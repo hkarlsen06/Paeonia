@@ -209,6 +209,12 @@ final class CallOverlayModel {
         }
     }
 
+    /// Opens where the partner is, from the place badge on the call's bubble. The covers over the app
+    /// close first.
+    func openPartnerPlace(_ destination: PresenceDestination) {
+        AppCovers.close { [presence] in presence.open(destination) }
+    }
+
     /// The keyboard is up. It sits above this window and could cover a ring at the avatar, so a ring
     /// that is already there moves to the top.
     var keyboardIsUp = false {

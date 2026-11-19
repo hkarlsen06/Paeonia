@@ -37649,6 +37649,24 @@
         }
       }
     },
+    "presence.action.goToPartner" : {
+      "comment" : "VoiceOver action on the partner's floating picture, or on the call over the app, that opens the game, drawing or chat the partner is in. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go where %@ is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå dit %@ er"
+          }
+        }
+      }
+    },
     "presence.action.tuck" : {
       "comment" : "VoiceOver action that moves the partner's floating picture off the side of the screen, leaving a small tab.",
       "extractionState" : "manual",

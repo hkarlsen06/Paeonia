@@ -94,6 +94,17 @@ final class PartnerPresenceModel {
         return nil
     }
 
+    /// What a tap on the partner's place badge opens: the game, the drawing or the chat they are in.
+    /// Nil while this person has it open too, or the partner is elsewhere in the app.
+    var placeTarget: PresenceDestination? {
+        switch feed.partner.map(PresencePlace.init) {
+        case let .playing(game) where game != viewer.openGame: .game(game)
+        case .drawing where !viewer.isDrawing: .drawing
+        case let .chatting(chat) where chat != viewer.visibleChat: .chat(chat)
+        default: nil
+        }
+    }
+
     /// What Message opens: the chat with the partner's newest unread message, or else
     /// `viewer.messageChat`. Nil while that chat is already on screen.
     var messageTarget: ThreadChatSubject? {

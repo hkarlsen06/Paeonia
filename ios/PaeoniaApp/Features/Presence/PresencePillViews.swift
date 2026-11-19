@@ -94,6 +94,8 @@ nonisolated private struct IslandRevealShape: Shape {
 struct PresenceAvatar: View {
     let participants: DailyChallengeParticipants
     let place: PresencePlace
+    /// Opens where the partner is from a tap on the badge (`PresencePlaceBadge.open`).
+    var openPlace: (() -> Void)?
 
     static let size: CGFloat = 44
     /// The face with the glass around it, which is what sits at the edge.
@@ -107,7 +109,7 @@ struct PresenceAvatar: View {
             size: Self.size
         )
         .padding(PaeoniaSpacing.space4)
-        .overlay(alignment: .bottomTrailing) { PresencePlaceBadge(place: place) }
+        .overlay(alignment: .bottomTrailing) { PresencePlaceBadge(place: place, open: openPlace) }
         // The photo's own frame, which the call's photo matches. The badge reaches past it and
         // scales with it, so it grows out of the call and back into it with the photo.
         .frame(width: Self.size, height: Self.size)
@@ -118,9 +120,25 @@ struct PresenceAvatar: View {
 
 /// Where the partner is, as a small badge for the bottom trailing corner of their face: the game's
 /// picture, a pencil for the drawing or a chat bubble. Nothing while they are elsewhere in the app.
-/// The partner's avatar wears it, and the call's bubble while it covers the avatar.
+/// The partner's avatar wears it, and the call's bubble while it covers the avatar. With `open`, a
+/// tap on it goes there. The face or the bubble under it offers the same as a VoiceOver action.
 struct PresencePlaceBadge: View {
     let place: PresencePlace
+    /// Nil while this person is there too, which leaves the badge a picture.
+    var open: (() -> Void)?
+
+    var body: some View {
+        if let open {
+            Button(action: open) {
+                picture
+                    // A finger is bigger than the badge, so a tap just beside it counts too.
+                    .contentShape(Circle().inset(by: -PaeoniaSpacing.space8))
+            }
+            .buttonStyle(.plain)
+        } else {
+            picture
+        }
+    }
 
     private func symbolBadge(_ name: String) -> some View {
         Image(systemName: name)
@@ -131,7 +149,8 @@ struct PresencePlaceBadge: View {
             .accessibilityHidden(true)
     }
 
-    var body: some View {
+    @ViewBuilder
+    private var picture: some View {
         switch place {
         case let .playing(kind):
             // The pictures are rectangles, so they get a size whose corners stay inside the circle.

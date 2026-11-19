@@ -4,13 +4,16 @@ import SwiftUI
 /// face, the call time, mute and end. A video call shows the partner's video, at the size the
 /// person pinched it to, blurred while it has stopped (`CallPartnerVideoCover`). Either way it
 /// wears the partner's place badge at its bottom trailing corner, as their avatar does, because it
-/// covers the avatar. A tap opens the call screen again.
+/// covers the avatar, and a tap on the badge opens where they are. A tap anywhere else opens the
+/// call screen again.
 struct CallBubble: View {
     let center: CallCenter
     let session: CallSession
     let participants: DailyChallengeParticipants
     /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
     var place: PresencePlace?
+    /// Opens where the partner is. Nil while this person is there too.
+    var openPlace: (() -> Void)?
     /// How much bigger or smaller than `videoSize(for:)` the video shows.
     var videoScale: CGFloat = 1
     /// VoiceOver's swipe up or down makes the video bigger or smaller.
@@ -56,6 +59,11 @@ struct CallBubble: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text(.callsOpenCall), open)
         .accessibilityAction(named: Text(.presenceActionTuck), tuck)
+        .accessibilityActions {
+            if let openPlace, !isEnded {
+                Button(.presenceActionGoToPartner(participants.partnerName), action: openPlace)
+            }
+        }
     }
 
     /// Picture in Picture grows out of it while the partner shows no video.
@@ -79,7 +87,7 @@ struct CallBubble: View {
 
     @ViewBuilder
     private var placeBadge: some View {
-        if let place, !isEnded { PresencePlaceBadge(place: place) }
+        if let place, !isEnded { PresencePlaceBadge(place: place, open: openPlace) }
     }
 
     private var voice: some View {

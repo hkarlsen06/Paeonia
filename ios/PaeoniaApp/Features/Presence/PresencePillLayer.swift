@@ -164,7 +164,11 @@ struct PresencePillLayer: View {
     }
 
     private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
-        PresenceAvatar(participants: overlay.participants, place: status.place)
+        let placeTarget = coversHoldUnsavedWork ? nil : model.placeTarget
+        return PresenceAvatar(
+            participants: overlay.participants, place: status.place,
+            openPlace: placeTarget.map { target in { open(target) } }
+        )
             .contentShape(Circle())
             .onTapGesture { model.toggleToolbar() }
             .gesture(drag(in: placement))
@@ -177,6 +181,11 @@ struct PresencePillLayer: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.toggleToolbar() }
             .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(overlay.spot.edge) }
+            .accessibilityActions {
+                if let placeTarget {
+                    Button(.presenceActionGoToPartner(partnerName)) { open(placeTarget) }
+                }
+            }
             .accessibilityIdentifier("presence.avatar")
     }
 
