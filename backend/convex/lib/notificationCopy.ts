@@ -365,22 +365,22 @@ export function notificationAlertBody(
           return nb ? "Dere starter på nytt sammen." : "You're starting fresh together.";
       }
     case "pairing_invite_reminder":
-      return nb ? "Kanskje lenken ble borte. Send den til partneren din igjen." : "Maybe the link got lost. Send it to your partner again.";
+      return nb ? "Send invitasjonslenken på nytt." : "Send the invite link again.";
     case "date_reminder":
       switch (dateReminderKind(payload)) {
         case "partner_birthday_soon":
-          return nb ? "Nå er det tid til å planlegge noe fint." : "Time to plan something nice.";
+          return nb ? "Fortsatt tid til å planlegge." : "Still time to plan.";
         case "partner_birthday_today":
-          return nb ? "Send en hilsen, så starter dagen fint." : "Send a message to start their day well.";
+          return nb ? "Gratuler med dagen." : "Wish them a happy birthday.";
         case "own_birthday":
-          return nb ? "Håper du får en fin dag." : "Hope you have a lovely day.";
+          return nb ? "Håper du får en fin dag." : "Have a great day.";
         case "anniversary_soon":
-          return nb ? "Tid til å planlegge noe sammen." : "Time to plan something together.";
+          return nb ? "Fortsatt tid til å planlegge." : "Still time to plan.";
         case "milestone":
           if (payload.route === "recap") {
             return nb ? "Se tilbake på det dere har delt." : "Look back at what you've shared.";
           }
-          return nb ? "Ta dere tid til å feire." : "Take a moment to celebrate.";
+          return nb ? "En ny milepæl sammen." : "Another milestone together.";
         case "countdown":
           return payloadCount(payload.count) > 1
             ? nb
@@ -390,35 +390,35 @@ export function notificationAlertBody(
               ? "En dato dere har telt ned til er her."
               : "A date you've been counting down to is here.";
         case "visit_tomorrow":
-          return nb ? "Bare én natt igjen." : "Just one more night to go.";
+          return nb ? "Bare én natt igjen." : "Just one night left.";
         default:
           return null;
       }
     case "question_time_reminder":
       switch (dailyVariant(payload.expires_at, QUESTION_TIME_VARIANTS)) {
         case 1:
-          return nb ? "Svar på det, så ser du hva partneren din sa." : "Answer it, then see what your partner said.";
+          return nb ? "Svar for å se hva partneren din sa." : "Answer to see what your partner said.";
         case 2:
-          return nb ? "Svar når du har noen minutter." : "Answer when you have a few minutes.";
+          return nb ? "Svar når det passer." : "Answer whenever you're ready.";
         default:
-          return nb ? "Dagens spørsmål venter. Det tar bare et par minutter." : "Today's question is waiting. It takes a minute or two.";
+          return nb ? "Svar når du har tid." : "Answer when you have a moment.";
       }
     case "streak_reminder":
       // `partner_checked_in`: the partner already did their part today (streaks.ts).
       if (payload.partner_checked_in === true) {
-        return nb ? "Noe lite fra deg holder rekken i gang." : "Anything small from you keeps your streak going.";
+        return nb ? "Delta i dag for å holde rekken i gang." : "Check in today to keep your streak.";
       }
       switch (dailyVariant(payload.next_activity_deadline_at, STREAK_VARIANTS)) {
         case 1:
           return nb
-            ? "Litt fra hver av dere holder rekken i gang."
-            : "One small thing from each of you keeps your streak going.";
+            ? "Begge må delta i dag for å holde rekken."
+            : "Both check in today to keep your streak.";
         case 2:
           return nb
-            ? "En melding, en tegning eller et svar er nok."
-            : "A message, a drawing or an answer all count as a check-in.";
+            ? "En melding, tegning eller et svar holder rekken."
+            : "A message, drawing, or answer keeps your streak.";
         default:
-          return nb ? "Noe lite holder, som en melding eller en tegning." : "Anything small counts, like a message or a drawing.";
+          return nb ? "Send en melding eller tegning for å holde rekken." : "Send a message or drawing to keep your streak.";
       }
     case "subscription_trial_reminder":
       // The queued copy. `prepare_notification` writes it again at the send (`freshBody` in pushQueue.ts).
@@ -584,7 +584,7 @@ export async function notificationAlertTitle(
         case 2:
           return nb ? `Si hei til ${inSentence}` : `Say hi to ${inSentence}`;
         default:
-          return nb ? "Tid for et lite hei" : "Time for a quick check-in";
+          return nb ? "Hold rekken i gang" : "Keep your streak going";
       }
     case "subscription_trial_reminder":
       return nb ? "Prøveperioden avsluttes snart" : "Your free trial ends soon";

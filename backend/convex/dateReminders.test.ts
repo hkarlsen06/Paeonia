@@ -80,7 +80,7 @@ describe("enqueue_date_reminders", () => {
     const forPartner = rows.find((row) => row.recipient_user_id === a.userId)!;
     expect(forPartner).toMatchObject({
       title: "Second Partner has a birthday today",
-      body: "Send a message to start their day well.",
+      body: "Wish them a happy birthday.",
       payload: {
         type: "date_reminder",
         reminder: "partner_birthday_today",
@@ -119,7 +119,7 @@ describe("enqueue_date_reminders", () => {
     expect(row).toMatchObject({
       recipient_user_id: a.userId,
       title: "Second Partner has a birthday in a week",
-      body: "Time to plan something nice.",
+      body: "Still time to plan.",
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
