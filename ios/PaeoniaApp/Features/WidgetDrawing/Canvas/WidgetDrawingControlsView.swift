@@ -34,34 +34,56 @@ protocol WidgetDrawingToolControlling: AnyObject {
 
 extension WidgetDrawingViewModel: WidgetDrawingToolControlling {}
 
-/// Color swatches and the custom color well. Every swatch keeps a 44 point
-/// tap target even though the visible dot is smaller.
+/// Color swatches, then the custom color well, on one row. Every swatch takes
+/// taps over at least 44 by 44 points though its dot is 30. When the cells fit,
+/// they share the row's width. Otherwise the row scrolls: the cells widen so the
+/// last one in view is cut in half, and the side with more colors fades out.
 struct WidgetDrawingColorControlsView: View {
     let viewModel: any WidgetDrawingToolControlling
 
-    private static let swatchSize: CGFloat = 30
+    static let swatchSize: CGFloat = 30
     private static let hitTarget: CGFloat = 44
+    private static let inset = PaeoniaSpacing.space8
+    private static let fadeWidth = PaeoniaSpacing.space24
 
-    /// Extra controls wrap the swatches and enlarge the color well. Otherwise
-    /// they stay on one row.
-    @AccessibilityPresentation(.controls) private var showsControls
+    @State private var rowWidth: CGFloat = 0
+    @State private var fades = EdgeFades()
 
     var body: some View {
-        Group {
-            if showsControls {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.hitTarget), spacing: 0)], spacing: 0) {
-                    swatches
-                }
-            } else {
-                HStack(spacing: 0) { swatches }
-            }
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) { swatches }
+                .padding(.horizontal, Self.inset)
         }
-        .padding(.horizontal, PaeoniaSpacing.space8)
+        .frame(height: Self.hitTarget)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .onScrollGeometryChange(for: EdgeFades.self) { geometry in
+            EdgeFades(
+                leading: min(1, max(0, geometry.visibleRect.minX / Self.fadeWidth)),
+                trailing: min(1, max(0, (geometry.contentSize.width - geometry.visibleRect.maxX) / Self.fadeWidth))
+            )
+        } action: { _, newFades in
+            fades = newFades
+        }
+        .mask { fadeMask }
         .background(.paeoniaSurfaceSecondary)
-        .clipShape(showsControls
-            ? AnyShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-            : AnyShape(Capsule(style: .continuous)))
+        .clipShape(Capsule(style: .continuous))
         .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.52)
+        .accessibilityIdentifier("widgetDrawing.colors")
+    }
+
+    /// Fills the row when every cell fits at 44 points. Otherwise the cells
+    /// widen just enough that the last one in view is cut in half.
+    private static func cellWidth(rowWidth: CGFloat, count: Int) -> CGFloat {
+        let fitting = (rowWidth - inset * 2) / CGFloat(count)
+        if fitting >= hitTarget { return fitting }
+        let cellsInView = ((rowWidth - inset) / hitTarget - 0.5).rounded(.down) + 0.5
+        return max(hitTarget, (rowWidth - inset) / cellsInView)
+    }
+
+    private var cellWidth: CGFloat {
+        Self.cellWidth(rowWidth: rowWidth, count: viewModel.colorChoices.count + 1)
     }
 
     @ViewBuilder
@@ -73,7 +95,7 @@ struct WidgetDrawingColorControlsView: View {
                 PaeoniaHaptics.selection()
             } label: {
                 colorSwatch(choice)
-                    .frame(maxWidth: .infinity, minHeight: Self.hitTarget)
+                    .frame(width: cellWidth, height: Self.hitTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -84,26 +106,27 @@ struct WidgetDrawingColorControlsView: View {
             )
         }
 
-        customColorPicker
-            .frame(maxWidth: .infinity, minHeight: Self.hitTarget)
+        DrawingCustomColorWell(
+            color: viewModel.selectedCGColor,
+            isEnabled: viewModel.isColorSelectionEnabled,
+            onPick: { viewModel.selectCustomColor($0) }
+        )
+        .frame(width: cellWidth, height: Self.hitTarget)
+        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
     }
 
-    // The system color well is the custom-color control; show it bare while
-    // preserving its accessibility label.
-    private var customColorPicker: some View {
-        ColorPicker(
-            String(localized: .widgetDrawingColorCustom),
-            selection: Binding(
-                get: { viewModel.selectedCGColor },
-                set: { viewModel.selectCustomColor($0) }
-            ),
-            supportsOpacity: false
-        )
-        .labelsHidden()
-        .scaleEffect(showsControls ? 44.0 / 28.0 : 1)
-        .frame(width: showsControls ? 44 : nil, height: showsControls ? 44 : nil)
-        .disabled(!viewModel.isColorSelectionEnabled)
-        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
+    private var fadeMask: some View {
+        HStack(spacing: 0) {
+            LinearGradient(
+                colors: [.black.opacity(1 - fades.leading), .black], startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: Self.fadeWidth)
+            Rectangle()
+            LinearGradient(
+                colors: [.black, .black.opacity(1 - fades.trailing)], startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: Self.fadeWidth)
+        }
     }
 
     private func colorSwatch(_ choice: WidgetDrawingColorChoice) -> some View {
@@ -121,6 +144,13 @@ struct WidgetDrawingColorControlsView: View {
     private func selectedStrokeWidth(for choice: WidgetDrawingColorChoice) -> CGFloat {
         viewModel.selectedColorChoiceID == choice.id ? 2 : 0
     }
+}
+
+/// How far each end of the color row fades out, from 0 to 1. An end fades only
+/// while colors are hidden past it.
+private struct EdgeFades: Equatable {
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
 }
 
 /// The size slider, then the line style button.

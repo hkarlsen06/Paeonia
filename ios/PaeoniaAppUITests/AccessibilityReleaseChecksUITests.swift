@@ -20,8 +20,7 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
     @MainActor func testHomeTargets() throws { try sweep("paired-home") }
     @MainActor func testQuestionsTargets() throws { try sweep("questions") }
     @MainActor func testAnswerTargets() throws { try sweep("question-answer-flow") }
-    @MainActor func testDrawingTargets() throws { try sweep("widget-drawing") }
-    @MainActor func testDrawingTargetsWithExtraControls() throws { try sweep("widget-drawing", extraControls: true) }
+    @MainActor func testDrawingTargets() throws { try sweep("widget-drawing", scrollingRow: "widgetDrawing.colors") }
     @MainActor func testMemoryEditorTargets() throws { try sweep("memory-editor") }
     @MainActor func testSettingsTargets() throws { try sweep("settings") }
     @MainActor func testGamesHubTargets() throws { try sweep("games-hub-your-turn") }
@@ -191,30 +190,30 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
     }
 
+    /// - Parameter scrollingRow: A row that scrolls sideways. Its controls past the
+    ///   screen's edge are checked after a swipe to its end.
     @MainActor
-    private func sweep(_ scenario: String, extraControls: Bool = false, answerFormat: String? = nil) throws {
+    private func sweep(_ scenario: String, answerFormat: String? = nil, scrollingRow: String? = nil) throws {
         continueAfterFailure = true
-        let app = launch(scenario, extraControls: extraControls, answerFormat: answerFormat)
+        let app = launch(scenario, answerFormat: answerFormat)
         defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
         sleep(3)
-        let root = try app.snapshot()
-        let window = app.windows.firstMatch.frame
         attach("\(scenario) accessibility tree", app.debugDescription)
         capture(app, scenario)
-        let small = root.flattened(skipping: Self.systemSizedContainers).filter { element in
-            Self.interactiveTypes.contains(element.elementType)
-                && !Self.exempt(element, scenario: scenario, extraControls: extraControls)
-                && window.contains(element.frame)
-                && (element.frame.width < Self.minimumTarget - 0.5 || element.frame.height < Self.minimumTarget - 0.5)
-        }
-        for element in small {
-            let size = "\(Int(element.frame.width.rounded()))x\(Int(element.frame.height.rounded()))"
-            record(XCTIssue(
-                type: .assertionFailure,
-                compactDescription: "\(scenario): \(size) pt target '\(element.identifier)' '\(element.label)' "
-                    + "at \(element.frame.origin)"
-            ))
+        try checkTargets(app, scenario)
+        if let scrollingRow {
+            let row = app.descendants(matching: .any)[scrollingRow]
+            XCTAssertTrue(row.exists, "\(scenario) has no \(scrollingRow)")
+            row.swipeLeft()
+            sleep(1)
+            let last = try row.snapshot().flattened().last { Self.interactiveTypes.contains($0.elementType) }
+            XCTAssertTrue(
+                last.map { app.windows.firstMatch.frame.contains($0.frame) } ?? false,
+                "\(scrollingRow) did not scroll its last control into view"
+            )
+            capture(app, "\(scenario) after scrolling \(scrollingRow)")
+            try checkTargets(app, scenario)
         }
         // Every finding is attached. Only a hit region fails this test. The contrast audit
         // reports text that measures over 5:1 in the screenshot, so contrast is measured
@@ -229,13 +228,33 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         }
     }
 
+    /// Records each control in the window under 44 points.
+    @MainActor
+    private func checkTargets(_ app: XCUIApplication, _ scenario: String) throws {
+        let window = app.windows.firstMatch.frame
+        let small = try app.snapshot().flattened(skipping: Self.systemSizedContainers).filter { element in
+            Self.interactiveTypes.contains(element.elementType)
+                && !Self.exempt(element, scenario: scenario)
+                && window.contains(element.frame)
+                && (element.frame.width < Self.minimumTarget - 0.5 || element.frame.height < Self.minimumTarget - 0.5)
+        }
+        for element in small {
+            let size = "\(Int(element.frame.width.rounded()))x\(Int(element.frame.height.rounded()))"
+            record(XCTIssue(
+                type: .assertionFailure,
+                compactDescription: "\(scenario): \(size) pt target '\(element.identifier)' '\(element.label)' "
+                    + "at \(element.frame.origin)"
+            ))
+        }
+    }
+
     /// System bars, keyboards and pickers size their own controls, and UIKit gives a bar
     /// button a larger hit area than its frame.
     private static let systemSizedContainers: Set<XCUIElement.ElementType> = [.keyboard, .navigationBar, .datePicker]
 
     /// Targets under 44 points that are not a defect, with the reason.
     @MainActor
-    private static func exempt(_ element: XCUIElementSnapshot, scenario: String, extraControls: Bool) -> Bool {
+    private static func exempt(_ element: XCUIElementSnapshot, scenario: String) -> Bool {
         switch element.elementType {
         // A slider's frame is its track. UISlider takes touches in a larger area around the thumb.
         case .slider: return true
@@ -248,16 +267,8 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         // leave it unchanged.
         if ["pairing.codeEntry.paste", "welcome.paste"].contains(element.identifier) { return true }
         // Links inside the agreement sentence (WCAG 2.5.8 inline exception).
-        if scenario == "sign-in", ["terms", "privacy"].contains(element.identifier) { return true }
-        // By design the colors stay on one row, at about 38 points each on a 6.3-inch
-        // phone. Extra controls (More > Accessibility, or any assistive technology) wrap
-        // them into 44-point cells, which testDrawingTargetsWithExtraControls checks.
-        return scenario == "widget-drawing" && !extraControls && drawingColors.contains(element.label)
+        return scenario == "sign-in" && ["terms", "privacy"].contains(element.identifier)
     }
-
-    private static let drawingColors: Set<String> = [
-        "Blush", "Petal pink", "Pink", "Warm pink", "Green", "Gold", "Blue", "Lavender", "Custom color"
-    ]
 
     private static let interactiveTypes: Set<XCUIElement.ElementType> = [
         .button, .link, .textField, .secureTextField, .textView, .switch, .toggle, .slider,
@@ -265,20 +276,14 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
     ]
 
     @MainActor
-    private func launch(
-        _ scenario: String, extraControls: Bool = false, answerFormat: String? = nil
-    ) -> XCUIApplication {
+    private func launch(_ scenario: String, answerFormat: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = scenario
         app.launchArguments = [
             "-paeonia-scenario-hide-controls", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
         ]
         if let answerFormat { app.launchArguments += ["-paeonia-answer-format", answerFormat] }
-        if extraControls {
-            app.launchWithExtraAccessibilityTools()
-        } else {
-            app.launch()
-        }
+        app.launch()
         return app
     }
 

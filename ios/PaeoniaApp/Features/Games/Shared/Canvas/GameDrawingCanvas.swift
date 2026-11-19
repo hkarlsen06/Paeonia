@@ -52,27 +52,13 @@ struct GameDrawingTools: View {
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             }
-            ViewThatFits(in: .horizontal) {
-                colors
-                ScrollView(.horizontal) {
-                    colors
-                }
-                .frame(height: PaeoniaSpacing.compactButtonHeight)
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-            }
+            WidgetDrawingColorControlsView(viewModel: board)
             WidgetDrawingSizeControlsView(viewModel: board)
             if showsComposition {
                 DrawingCompositionButton(action: onBuildWithShapes)
             }
         }
         .disabled(board.isFinishing)
-    }
-
-    private var colors: some View {
-        WidgetDrawingColorControlsView(viewModel: board)
-            .frame(minWidth: CGFloat(board.colorChoices.count + 1) * PaeoniaSpacing.compactButtonHeight
-                + PaeoniaSpacing.space8 * 2)
     }
 }
 
