@@ -45,11 +45,14 @@ struct StoryChainStoryView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
-            GameLiveReactionButtons(isAvailable: viewModel.canSendLiveReaction, identifierPrefix: "storyChain") {
-                viewModel.sendLiveReaction($0)
+            // The story has no canvas to keep still, so the row leaves with the partner.
+            if viewModel.canSendLiveReaction {
+                GameLiveReactionButtons(isAvailable: true, identifierPrefix: "storyChain") {
+                    viewModel.sendLiveReaction($0)
+                }
+                .padding(.vertical, PaeoniaSpacing.space8)
+                .background(.paeoniaBackgroundSecondary)
             }
-            .padding(.vertical, viewModel.canSendLiveReaction ? PaeoniaSpacing.space8 : 0)
-            .background(.paeoniaBackgroundSecondary)
         }
         // The page moves with the bottom when it changes, instead of jumping to keep
         // its bottom in place before the new bottom has faded in.

@@ -1,34 +1,39 @@
 import SwiftUI
 
+/// The row keeps its height while it is unavailable, because the partner's
+/// presence comes and goes and a drawing canvas below is sized from the rows above it.
 struct GameLiveReactionButtons: View {
     let isAvailable: Bool
     let identifierPrefix: String
     let send: (GameLiveReaction) -> Void
 
     var body: some View {
-        if isAvailable {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                ForEach(GameLiveReaction.allCases, id: \.self) { reaction in
-                    Button {
-                        send(reaction)
-                    } label: {
-                        Text(verbatim: reaction.glyph)
-                            .font(PaeoniaTypography.title.bold())
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .frame(
-                                minWidth: PaeoniaSpacing.compactButtonHeight,
-                                minHeight: PaeoniaSpacing.compactButtonHeight
-                            )
-                            .background(.paeoniaSurfaceSecondary, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(reaction.label))
-                    .accessibilityIdentifier("\(identifierPrefix).liveReaction.\(reaction.rawValue)")
+        HStack(spacing: PaeoniaSpacing.space12) {
+            ForEach(GameLiveReaction.allCases, id: \.self) { reaction in
+                Button {
+                    send(reaction)
+                } label: {
+                    Text(verbatim: reaction.glyph)
+                        .font(PaeoniaTypography.title.bold())
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .frame(
+                            minWidth: PaeoniaSpacing.compactButtonHeight,
+                            minHeight: PaeoniaSpacing.compactButtonHeight
+                        )
+                        .background(.paeoniaSurfaceSecondary, in: Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(reaction.label))
+                .accessibilityIdentifier("\(identifierPrefix).liveReaction.\(reaction.rawValue)")
             }
-            .frame(maxWidth: .infinity)
         }
+        .frame(maxWidth: .infinity)
+        .opacity(isAvailable ? 1 : 0)
+        .disabled(!isAvailable)
+        .accessibilityHidden(!isAvailable)
+        // Only opacity changes, so this also suits Reduce Motion.
+        .animation(PaeoniaMotion.stateChange, value: isAvailable)
     }
 }
 
