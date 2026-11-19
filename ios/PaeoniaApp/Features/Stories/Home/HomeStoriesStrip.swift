@@ -30,6 +30,8 @@ struct HomeStoriesStrip: View {
 
     @State private var viewer: StoryViewerContent?
     @State private var isComposing = false
+    /// A story went from the composer, so its wave plays once the sheet has closed.
+    @State private var hasPostedStory = false
     @State private var openNote: OpenNote?
     /// Both avatars on screen, so the note screen can fly them from here.
     @State private var ownAvatarFrame: CGRect = .zero
@@ -43,6 +45,7 @@ struct HomeStoriesStrip: View {
     @State private var partnerNoteHeight: CGFloat = 0
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
+    @Environment(\.screenWave) private var screenWave
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// A marker's width in the row at accessibility sizes, so its name and the add button fit
@@ -83,9 +86,11 @@ struct HomeStoriesStrip: View {
             viewModel.consumeComposerRequest()
             isComposing = true
         }
-        .sheet(isPresented: $isComposing) {
-            StoryComposerView(viewModel: viewModel, partnerName: people.partnerName)
-                .analyticsScreen("story_composer")
+        .sheet(isPresented: $isComposing, onDismiss: playPostedWave) {
+            StoryComposerView(viewModel: viewModel, partnerName: people.partnerName) {
+                hasPostedStory = true
+            }
+            .analyticsScreen("story_composer")
         }
         .sheet(isPresented: $isStyling) {
             if let avatarStyling {
@@ -138,6 +143,16 @@ struct HomeStoriesStrip: View {
         let id = UUID()
         let mode: StoryNoteScreen.Mode
         let sourceFrame: CGRect
+    }
+
+    /// A wave from a sheet would play under it, so the story's wave waits for the composer to
+    /// close and rings out from your avatar, which now shows the new story.
+    private func playPostedWave() {
+        guard hasPostedStory else { return }
+        hasPostedStory = false
+        if !screenWave(from: ownAvatarFrame, style: .storyPosted) {
+            PaeoniaHaptics.storyShared()
+        }
     }
 
     private func showNote(_ mode: StoryNoteScreen.Mode, from sourceFrame: CGRect) {

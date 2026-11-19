@@ -10,6 +10,9 @@ import SwiftUI
 struct StoryComposerView: View {
     let viewModel: StoriesViewModel
     let partnerName: String
+    /// Called once the story is posted, before the composer closes. The caller plays its
+    /// haptic, with the wave that follows.
+    let onPosted: () -> Void
 
     @State private var model = StoryComposerModel()
     @State private var caption = ""
@@ -200,7 +203,7 @@ struct StoryComposerView: View {
     private func post() async {
         guard let media = model.postMedia else { return }
         if await viewModel.post(media, caption: caption, accessibilityText: accessibilityText) {
-            PaeoniaHaptics.storyShared()
+            onPosted()
             dismiss()
         }
     }
