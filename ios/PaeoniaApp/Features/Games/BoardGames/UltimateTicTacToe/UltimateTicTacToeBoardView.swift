@@ -217,6 +217,7 @@ struct UltimateTicTacToeBoardView: View {
                 lastTurnCells: Set(partnerLastTurn.filter { $0 / 9 == index }.map { $0 % 9 }),
                 emphasis: emphasis,
                 glowColor: glowColor(for: emphasis.glow),
+                showsBeam: canPlay && look.activeBoard == index,
                 zoomScale: zoomScale,
                 styles: styles,
                 pulseCount: playback.pulseCounts[index],

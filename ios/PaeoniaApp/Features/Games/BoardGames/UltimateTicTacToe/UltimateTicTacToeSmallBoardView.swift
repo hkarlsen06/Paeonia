@@ -1,3 +1,4 @@
+import BorderBeamKit
 import SwiftUI
 
 /// What VoiceOver needs from the screen to describe one small board and pick
@@ -29,6 +30,8 @@ struct UltimateTicTacToeSmallBoardView: View {
     let emphasis: UltimateTicTacToeEmphasis
     /// The color for `emphasis.glow`. Unused when there is no glow.
     let glowColor: Color
+    /// True when it is my turn and this is the one board my move goes to.
+    let showsBeam: Bool
     /// The camera's zoom. The glow shrinks by it, so a zoomed board glows as wide
     /// on screen as an unzoomed one and stays inside the board view's clip.
     let zoomScale: CGFloat
@@ -54,6 +57,7 @@ struct UltimateTicTacToeSmallBoardView: View {
     var body: some View {
         ZStack {
             surface
+            beam
             ZStack {
                 gridLines
                 marks
@@ -81,15 +85,49 @@ struct UltimateTicTacToeSmallBoardView: View {
         emphasis.glow != .none
     }
 
+    private var isBeamActive: Bool {
+        showsBeam && !reduceMotion
+    }
+
+    /// Under the beam the outline is fainter, or it would hide the beam.
     private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+        let strokeOpacity = isBeamActive ? 0.6 : isGlowing ? 0.95 : 0
         return shape
             .fill(.paeoniaSurfaceSecondary)
             .overlay { shape.fill(glowColor.opacity(isGlowing ? 0.14 : 0)) }
             .overlay {
-                shape.strokeBorder(glowColor.opacity(isGlowing ? 0.95 : 0), lineWidth: max(1.5, side * 0.02))
+                shape.strokeBorder(glowColor.opacity(strokeOpacity), lineWidth: max(1.5, side * 0.02))
             }
             .shadow(color: glowColor.opacity(isGlowing ? 0.5 : 0), radius: side * 0.06 / zoomScale)
+    }
+
+    /// The kit's rotate family caps `strength` at 1 and ignores `tuning`, so
+    /// one beam is too faint over the outline and three are added together.
+    /// It ignores Reduce Motion too. Its ring and blobs are sized in points, so
+    /// it draws at its size on screen and is scaled back into the zoomed board.
+    private var beam: some View {
+        ZStack {
+            ForEach(0..<3, id: \.self) { _ in
+                BorderBeam(
+                    size: .md,
+                    colorVariant: .mono,
+                    theme: .dark,
+                    duration: 2.8,
+                    active: isBeamActive,
+                    borderRadius: Double(PaeoniaRadius.radius12 * zoomScale),
+                    brightness: 3
+                ) {
+                    Color.clear.frame(width: side * zoomScale, height: side * zoomScale)
+                }
+            }
+        }
+        .colorMultiply(styles[access.me].color.mix(with: .white, by: 0.6))
+        .blendMode(.plusLighter)
+        .scaleEffect(1 / zoomScale)
+        .frame(width: side, height: side)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var gridLines: some View {

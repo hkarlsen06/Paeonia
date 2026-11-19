@@ -152,6 +152,13 @@ nonisolated struct UltimateTicTacToeLook: Equatable {
         UltimateTicTacToeSmallBoardContent(board: board, index: index, hold: hold)
     }
 
+    /// The one small board the next move goes to, once the rules or a pick fix
+    /// it. Nil while a move's beat plays.
+    var activeBoard: Int? {
+        guard board.outcome == nil, !glowHeld else { return nil }
+        return playingBoard ?? (board.openBoards.count == 1 ? board.openBoards.first : nil)
+    }
+
     func emphasis(of index: Int) -> UltimateTicTacToeEmphasis {
         if let result = board.outcome {
             return emphasis(of: index, after: result)
