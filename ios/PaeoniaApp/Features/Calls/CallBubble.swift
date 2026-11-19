@@ -12,8 +12,9 @@ struct CallBubble: View {
     let participants: DailyChallengeParticipants
     /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
     var place: PresencePlace?
-    /// Opens where the partner is. Nil while this person is there too.
+    /// Opens where the partner is, from a tap on the badge. Nil while this person is there too.
     var openPlace: (() -> Void)?
+    var placeTapFrameChanged: (CGRect) -> Void = { _ in }
     /// How much bigger or smaller than `videoSize(for:)` the video shows.
     var videoScale: CGFloat = 1
     /// VoiceOver's swipe up or down makes the video bigger or smaller.
@@ -35,6 +36,9 @@ struct CallBubble: View {
     static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
     private static let avatarSize: CGFloat = 44
 
+    /// Where the place badge takes taps (`PresencePlaceBadge.tapTarget(_:contains:)`).
+    @State private var placeTapFrame = CGRect.zero
+
     /// The bubble shows `session`'s video, which a pinch resizes, and not its voice controls.
     static func showsVideo(_ session: CallSession) -> Bool {
         if case .ended = session.phase { return false }
@@ -54,8 +58,15 @@ struct CallBubble: View {
                 voice
             }
         }
-        .contentShape(.rect)
-        .onTapGesture(perform: open)
+        // Behind, because a content shape on the bubble would stop the place badge's taps past it.
+        .background { Color.clear.contentShape(.rect) }
+        .onTapGesture(coordinateSpace: .global) { location in
+            if let openPlace, !isEnded, PresencePlaceBadge.tapTarget(placeTapFrame, contains: location) {
+                openPlace()
+            } else {
+                open()
+            }
+        }
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text(.callsOpenCall), open)
         .accessibilityAction(named: Text(.presenceActionTuck), tuck)
@@ -87,7 +98,12 @@ struct CallBubble: View {
 
     @ViewBuilder
     private var placeBadge: some View {
-        if let place, !isEnded { PresencePlaceBadge(place: place, open: openPlace) }
+        if let place, !isEnded {
+            PresencePlaceBadge(place: place, tapFrameChanged: openPlace == nil ? nil : { frame in
+                placeTapFrame = frame
+                placeTapFrameChanged(frame)
+            })
+        }
     }
 
     private var voice: some View {

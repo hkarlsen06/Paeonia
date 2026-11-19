@@ -67,6 +67,7 @@ struct CallBubbleLayer: View {
                 center: model.center, session: session, participants: model.participants,
                 place: model.presence.status?.place,
                 openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
+                placeTapFrameChanged: { model.bubbleBadgeFrame = $0 },
                 videoScale: scale,
                 resizeVideo: resize, tuck: tuck, open: { model.openFull(showing: .partner) })
         } notices: { _ in

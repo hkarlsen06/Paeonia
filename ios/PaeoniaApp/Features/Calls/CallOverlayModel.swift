@@ -103,11 +103,15 @@ final class CallOverlayModel {
     var bubbleFrame = CGRect.zero
     /// The call's news and what the partner just did, beside the bubble (`CallNotices`).
     var bubbleNoticesFrame = CGRect.zero
+    /// The tap target of the partner's place badge on the bubble, which reaches past the bubble.
+    var bubbleBadgeFrame = CGRect.zero
     var screenFrame = CGRect.zero
     var screenTabFrame = CGRect.zero
     var ringFrame = CGRect.zero
     /// The partner's avatar with its notice and toolbar.
     var avatarFrame = CGRect.zero
+    /// The tap target of the place badge on the avatar, which reaches past the avatar's glass.
+    var avatarBadgeFrame = CGRect.zero
     /// The tab at the edge while the avatar or the bubble is tucked away.
     var tabFrame = CGRect.zero
     /// The last call the overlay showed, so the screen, the bubble or the pill can leave on screen
@@ -248,19 +252,21 @@ final class CallOverlayModel {
         case .ring: .frame(ringFrame)
         case .presence:
             switch presence.mode {
-            case .avatar: .frame(avatarFrame)
+            case .avatar: .frames(presence.placeTarget == nil ? [avatarFrame] : [avatarFrame, avatarBadgeFrame])
             case .expanded: .everywhere
             case .tucked: .frame(tabFrame)
             }
         }
     }
 
-    /// The bubble or its tab, its notices, and the screen's window or its tab.
+    /// The bubble or its tab, its badge and notices, and the screen's window or its tab.
     private var smallCallFrames: [CGRect] {
         var frames = [bubble.isTucked ? tabFrame : bubbleFrame]
-        if let session = center.session ?? lastSession, !bubble.isTucked,
-           CallNotices.showsAny(session, callout: presence.callCallout) {
-            frames.append(bubbleNoticesFrame)
+        if let session = center.session ?? lastSession, !bubble.isTucked {
+            // An ended call's bubble wears no badge (`CallBubble.placeBadge`).
+            let wearsBadge = if case .ended = session.phase { false } else { true }
+            if wearsBadge, presence.placeTarget != nil { frames.append(bubbleBadgeFrame) }
+            if CallNotices.showsAny(session, callout: presence.callCallout) { frames.append(bubbleNoticesFrame) }
         }
         if let screenWindow { frames.append(screenWindow.isTucked ? screenTabFrame : screenFrame) }
         return frames

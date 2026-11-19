@@ -167,10 +167,18 @@ struct PresencePillLayer: View {
         let placeTarget = coversHoldUnsavedWork ? nil : model.placeTarget
         return PresenceAvatar(
             participants: overlay.participants, place: status.place,
-            openPlace: placeTarget.map { target in { open(target) } }
+            placeTapFrameChanged: placeTarget == nil ? nil : { overlay.avatarBadgeFrame = $0 }
         )
-            .contentShape(Circle())
-            .onTapGesture { model.toggleToolbar() }
+            // A content shape here would also stop the place badge's taps past the face, so the
+            // circle behind the face takes the taps on its glass ring instead.
+            .background { Color.clear.contentShape(Circle()) }
+            .onTapGesture(coordinateSpace: .global) { location in
+                if let placeTarget, PresencePlaceBadge.tapTarget(overlay.avatarBadgeFrame, contains: location) {
+                    open(placeTarget)
+                } else {
+                    model.toggleToolbar()
+                }
+            }
             .gesture(drag(in: placement))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
