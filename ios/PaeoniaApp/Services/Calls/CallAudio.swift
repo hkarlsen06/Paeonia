@@ -104,7 +104,23 @@ enum CallAudio {
         queue.async {
             noteSystemActivation(true)
             setEngineAvailable(true)
-            module.setRecordingAlwaysPreparedMode(true)
+        }
+    }
+
+    /// The phones connected and need the microphone running. When recording failed to start while
+    /// the session or route was still settling, a brief check starts it again.
+    nonisolated static func noteMediaConnected() {
+        queue.async {
+            isRecordingWanted = true
+            guard isEngineAvailable, hasMicrophonePermission else { return }
+            if !module.engineAvailability.isInputAvailable.boolValue {
+                setEngineAvailable(false)
+                setEngineAvailable(true)
+            } else if !module.isRecordingAlwaysPreparedMode {
+                ensureRecording()
+            } else if !module.isRecording {
+                scheduleRecordingCheck(reason: "connected")
+            }
         }
     }
 
@@ -126,30 +142,61 @@ enum CallAudio {
     /// Only touched on `queue`.
     nonisolated(unsafe) private static var hasSystemActivation = false
 
+    /// The system deactivated the call's audio, such as during an interruption. Keeps
+    /// `isRecordingWanted` so reactivation brings the microphone back.
     nonisolated static func didDeactivate(_: AVAudioSession) {
-        stopEngine()
+        queue.async {
+            deactivateEngine()
+        }
     }
 
     /// Stops the engine when the call ends, even if the system never deactivates its audio.
     nonisolated static func stopEngine() {
         queue.async {
-            module.setRecordingAlwaysPreparedMode(false)
-            setEngineAvailable(false)
-            noteSystemActivation(false)
+            isRecordingWanted = false
+            deactivateEngine()
         }
+    }
+
+    /// Runs on `queue`.
+    nonisolated private static func deactivateEngine() {
+        recoveryCheckGeneration += 1
+        recordingGeneration += 1
+        module.setRecordingAlwaysPreparedMode(false)
+        setEngineAvailable(false)
+        noteSystemActivation(false)
     }
 
     /// Runs on `queue`. The module refuses to build its engine while the session is still
     /// changing, such as right after a new category, when the microphone reports no format yet.
     /// It leaves the engine unavailable then, and the call would stay silent, so this tries
     /// again for as long as the engine is still wanted.
-    nonisolated private static func setEngineAvailable(_ isOn: Bool, attempt: Int = 1) {
+    ///
+    /// Input stays unavailable until microphone permission is granted, so WebRTC does not fail
+    /// `StartRecording` against an unanswered permission prompt. Once availability succeeds with
+    /// permission granted, recording is prepared (and started if the call has connected).
+    nonisolated private static func setEngineAvailable(
+        _ isOn: Bool,
+        attempt: Int = 1,
+        generation: Int? = nil
+    ) {
+        if generation == nil {
+            engineGeneration += 1
+            recordingGeneration += 1
+        }
+        let currentGeneration = generation ?? engineGeneration
         isEngineAvailable = isOn
-        let availability = ObjCBool(isOn)
+        let inputAvailable = isOn && hasMicrophonePermission
         let result = module.setEngineAvailability(
-            LKRTCAudioEngineAvailability(isInputAvailable: availability, isOutputAvailable: availability)
+            LKRTCAudioEngineAvailability(
+                isInputAvailable: ObjCBool(inputAvailable),
+                isOutputAvailable: ObjCBool(isOn)
+            )
         )
         guard isOn, result != 0 else {
+            if isOn, hasMicrophonePermission {
+                ensureRecording()
+            }
             let engineBack = onEngineBack
             onEngineBack = nil
             if isOn, let engineBack {
@@ -160,22 +207,110 @@ enum CallAudio {
         log.error("engine not available, error \(result), attempt \(attempt)")
         guard attempt < engineAttempts else { return }
         queue.asyncAfter(deadline: .now() + engineRetryDelay) {
-            guard isEngineAvailable else { return }
-            setEngineAvailable(true, attempt: attempt + 1)
+            guard currentGeneration == engineGeneration, isEngineAvailable else { return }
+            setEngineAvailable(true, attempt: attempt + 1, generation: currentGeneration)
+        }
+    }
+
+    /// Runs on `queue`. Prepares the microphone (and starts recording if the call has connected
+    /// and the module is not recording yet), retrying while the audio session settles after a
+    /// permission grant, interruption or service restart.
+    nonisolated private static func ensureRecording(attempt: Int = 1, generation: Int? = nil) {
+        guard isEngineAvailable, hasMicrophonePermission else { return }
+        if generation == nil {
+            recordingGeneration += 1
+        }
+        let currentGeneration = generation ?? recordingGeneration
+        if !module.isRecordingAlwaysPreparedMode {
+            let prepared = module.setRecordingAlwaysPreparedMode(true)
+            if prepared != 0 {
+                log.error("recording prepare failed, error \(prepared), attempt \(attempt)")
+                retryEnsureRecording(attempt: attempt, generation: currentGeneration)
+                return
+            }
+        }
+        if isRecordingWanted, !module.isRecording {
+            let started = module.initAndStartRecording()
+            if started != 0 {
+                log.error("recording start failed, error \(started), attempt \(attempt)")
+                retryEnsureRecording(attempt: attempt, generation: currentGeneration)
+                return
+            }
+            log.notice("recording started on recovery, attempt \(attempt)")
+        }
+    }
+
+    nonisolated private static func retryEnsureRecording(attempt: Int, generation: Int) {
+        guard attempt < engineAttempts else { return }
+        queue.asyncAfter(deadline: .now() + engineRetryDelay) {
+            guard generation == recordingGeneration, isEngineAvailable, hasMicrophonePermission else { return }
+            ensureRecording(attempt: attempt + 1, generation: generation)
+        }
+    }
+
+    /// Checks after a short beat that WebRTC's own recovery resumed the engine and microphone.
+    /// Does nothing when both are already running.
+    nonisolated static func verifyRunning(after reason: String) {
+        queue.async {
+            scheduleRecordingCheck(reason: reason)
+        }
+    }
+
+    nonisolated private static func scheduleRecordingCheck(reason: String) {
+        recoveryCheckGeneration += 1
+        let generation = recoveryCheckGeneration
+        queue.asyncAfter(deadline: .now() + recoveryCheckDelay) {
+            guard generation == recoveryCheckGeneration,
+                  isEngineAvailable,
+                  isRecordingWanted,
+                  hasMicrophonePermission
+            else { return }
+            guard !module.isEngineRunning || !module.isRecording else { return }
+            log.error("""
+                audio not recording after \(reason, privacy: .public): \
+                running=\(module.isEngineRunning) recording=\(module.isRecording), recovering
+                """)
+            if !module.isEngineRunning || !module.engineAvailability.isInputAvailable.boolValue {
+                setEngineAvailable(false)
+                setEngineAvailable(true)
+            } else {
+                ensureRecording()
+            }
         }
     }
 
     /// Enough tries to last until the call gives up on its audio (`CallMachine.audioActivationTimeout`).
     nonisolated private static let engineAttempts = 15
     nonisolated private static let engineRetryDelay: TimeInterval = 0.3
+    nonisolated private static let recoveryCheckDelay: TimeInterval = 0.5
     /// Set by `rebuildAfterServiceRestart`. Only touched on `queue`.
     nonisolated(unsafe) private static var onEngineBack: (@MainActor @Sendable () -> Void)?
 
     /// Only touched on `queue`.
     nonisolated(unsafe) private static var isEngineAvailable = false
+    nonisolated(unsafe) private static var isRecordingWanted = false
+    nonisolated(unsafe) private static var engineGeneration = 0
+    nonisolated(unsafe) private static var recordingGeneration = 0
+    nonisolated(unsafe) private static var recoveryCheckGeneration = 0
+
+    nonisolated private static var hasMicrophonePermission: Bool {
+        AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    nonisolated private static var microphonePermissionLabel: String {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: "granted"
+        case .denied: "denied"
+        default: "undetermined"
+        }
+    }
 
     nonisolated static let log = Logger(subsystem: "no.paeonia.app", category: "CallAudio")
+}
 
+// MARK: Diagnostics, routes and permissions
+
+extension CallAudio {
     /// Logs the session's state at each audio step of a call. A device's console shows it when
     /// the app launches with `OS_ACTIVITY_DT_MODE=YES`.
     nonisolated static func logState(_ moment: String) {
@@ -184,13 +319,17 @@ enum CallAudio {
             let outputs = session.currentRoute.outputs
                 .map { "\($0.portType.rawValue)/\($0.channels?.count ?? 0)ch" }
                 .joined(separator: ",")
+            let inputs = session.currentRoute.inputs
+                .map { "\($0.portType.rawValue)/\($0.channels?.count ?? 0)ch" }
+                .joined(separator: ",")
             log.notice("""
                 \(moment, privacy: .public): outputs=\(outputs, privacy: .public) \
+                inputs=\(inputs, privacy: .public) mic=\(microphonePermissionLabel, privacy: .public) \
                 category=\(session.category.rawValue, privacy: .public) \
                 mode=\(session.mode.rawValue, privacy: .public) \
                 options=\(session.categoryOptions.rawValue) volume=\(session.outputVolume) \
                 engineRunning=\(module.isEngineRunning) playing=\(module.isPlaying) recording=\(module.isRecording) \
-                otherAudio=\(session.isOtherAudioPlaying)
+                alwaysPrepared=\(module.isRecordingAlwaysPreparedMode) otherAudio=\(session.isOtherAudioPlaying)
                 """)
         }
     }
@@ -245,6 +384,7 @@ enum CallAudio {
             guard isEngineAvailable else { return }
             setEngineAvailable(false)
             setEngineAvailable(true)
+            scheduleRecordingCheck(reason: "microphone granted")
         }
     }
 

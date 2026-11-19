@@ -41,6 +41,33 @@ extension CallEngine: CallSystemDelegate {
         }
     }
 
+    /// Follows audio interruptions (Siri, alarms, other apps) so a WebRTC audio engine that fails
+    /// to resume recording when the interruption ends gets recovered.
+    func observeAudioInterruptions() -> [any NSObjectProtocol] {
+        let inactive = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.didBecomeInactiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isIdle else { return }
+                CallAudio.logState("session inactive")
+            }
+        }
+        let resume = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.resumptionRecommendationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isIdle else { return }
+                CallAudio.logState("resumption recommended")
+                CallAudio.verifyRunning(after: "interruption")
+            }
+        }
+        return [inactive, resume]
+    }
+
     /// Follows restarts of the system's audio service, which iOS announces with
     /// `mediaServicesWereResetNotification`.
     func rebuildAudioAfterServiceRestarts() -> any NSObjectProtocol {

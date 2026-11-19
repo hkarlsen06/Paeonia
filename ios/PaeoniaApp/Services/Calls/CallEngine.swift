@@ -74,6 +74,7 @@ final class CallEngine {
     var partnerTimeZoneRefresh: Task<Void, Never>?
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
+    private var interruptionObservers: [any NSObjectProtocol] = []
     private var audioRestartObserver: (any NSObjectProtocol)?
     private var clearTask: Task<Void, Never>?
 
@@ -105,6 +106,7 @@ final class CallEngine {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshAudioRoute() }
         }
+        interruptionObservers = observeAudioInterruptions()
         audioRestartObserver = rebuildAudioAfterServiceRestarts()
         watchLiveCalls()
     }
@@ -206,6 +208,9 @@ final class CallEngine {
         )
         media.onConnectionChange = { [weak self, weak run] isConnected in
             guard let self, let run else { return }
+            if isConnected {
+                CallAudio.noteMediaConnected()
+            }
             send(isConnected ? .connected : .connectionLost, to: run)
         }
         media.onPartnerCamera = { [weak self, weak run] state in

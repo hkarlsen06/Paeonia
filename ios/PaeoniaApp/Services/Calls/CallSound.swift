@@ -257,7 +257,6 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         context: [AnyHashable: Any]
     ) -> Int {
         CallScreenAudio.shared.connectInput(in: engine, from: source, to: destination, format: format)
-        return 0
     }
 
     func audioDeviceModule(

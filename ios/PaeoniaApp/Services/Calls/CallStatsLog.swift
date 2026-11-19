@@ -360,7 +360,8 @@ nonisolated struct CallStatsSample: Sendable {
             "encoder resets \(encoderTrouble.resets - previous.encoderTrouble.resets)"
                 + " failed \(encoderTrouble.failedFrames - previous.encoderTrouble.failedFrames)"
                 + " dropped \(encoderTrouble.droppedFrames - previous.encoderTrouble.droppedFrames)",
-            "receive \(kbps(bytesReceived, previous.bytesReceived, elapsed)) kbps",
+            "receive audio \(kbps(audioReceived.bytesReceived, previous.audioReceived.bytesReceived, elapsed)) kbps"
+                + " video \(kbps(videoReceived.bytesReceived, previous.videoReceived.bytesReceived, elapsed)) kbps",
             "lost \(packetsLost - previous.packetsLost)",
             "rtt \(whole(roundTripSeconds.map { $0 * 1_000 })) ms",
             "available \(whole(availableOutgoingBitsPerSecond.map { $0 / 1_000 })) kbps",

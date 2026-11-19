@@ -144,6 +144,7 @@ extension CallEngine: CallEngineActions {
     func refreshAudioRoute() {
         guard !isIdle, let center else { return }
         CallAudio.logState("route refresh")
+        CallAudio.verifyRunning(after: "route change")
         let route = CallAudio.currentRoute()
         if center.session?.audioRoute != route {
             center.session?.audioRoute = route
