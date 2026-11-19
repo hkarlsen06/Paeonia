@@ -42,7 +42,7 @@ struct DrawAndGuessStatusView: View {
             PaeoniaLoadFailureView(
                 failure: viewModel.startFailure ?? .other,
                 offlineTitle: .gamesNoticeStartFailedTitle,
-                offlineMessage: .gamesNoticeStartFailedMessage,
+                offlineMessage: .commonOfflineMessage,
                 failedMessage: .commonActionFailedMessage
             ) {
                 Button {

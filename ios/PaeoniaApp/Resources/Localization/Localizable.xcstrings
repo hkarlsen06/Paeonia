@@ -2755,24 +2755,6 @@
         }
       }
     },
-    "auth.notice.deleteAccountFailed.message" : {
-      "comment" : "Alert message shown when account deletion fails because the phone is offline.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
-          }
-        }
-      }
-    },
     "auth.notice.deleteAccountFailed.title" : {
       "comment" : "Alert title shown when account deletion fails.",
       "extractionState" : "manual",
@@ -2823,24 +2805,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oppsettet ble ikke lagret"
-          }
-        }
-      }
-    },
-    "auth.notice.relationshipEndedAcknowledgeFailed.message" : {
-      "comment" : "Alert message shown when confirming the relationship-ended notice fails because the phone is offline.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -2931,24 +2895,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klarte ikke å sjekke innloggingen"
-          }
-        }
-      }
-    },
-    "auth.notice.signInFailed.message" : {
-      "comment" : "Banner message when sign-in fails because the phone is offline.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -6909,6 +6855,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laster"
+          }
+        }
+      }
+    },
+    "common.offline.message" : {
+      "comment" : "Message of a banner, alert or screen when an action or a load failed because the phone has no internet connection. Shown only when the phone is offline.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your connection and try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -11589,24 +11553,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For sent å endre den"
-          }
-        }
-      }
-    },
-    "dailyChat.error.load.message" : {
-      "comment" : "Message for a chat history loading error",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -18727,24 +18673,6 @@
         }
       }
     },
-    "games.notice.hideFailed.message" : {
-      "comment" : "Banner message when Not now on a game card failed because the phone is offline.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
-          }
-        }
-      }
-    },
     "games.notice.hideFailed.title" : {
       "comment" : "Banner title when tapping Not now on a game card did not work.",
       "extractionState" : "manual",
@@ -18759,24 +18687,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunne ikke flytte spillet"
-          }
-        }
-      }
-    },
-    "games.notice.inviteFailed.message" : {
-      "comment" : "Banner message when the invite to play could not be sent",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -18871,24 +18781,6 @@
         }
       }
     },
-    "games.notice.settingsFailed.message" : {
-      "comment" : "Banner message when saving the couple's game choices failed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
-          }
-        }
-      }
-    },
     "games.notice.settingsFailed.title" : {
       "comment" : "Banner title when saving the couple's game choices failed",
       "extractionState" : "manual",
@@ -18903,24 +18795,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunne ikke lagre valgene dine"
-          }
-        }
-      }
-    },
-    "games.notice.startFailed.message" : {
-      "comment" : "Banner message when the game could not be started",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -33959,24 +33833,6 @@
         }
       }
     },
-    "pairing.invite.error.message" : {
-      "comment" : "Message when partner invite creation fails.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
-          }
-        }
-      }
-    },
     "pairing.invite.error.replaceFailed" : {
       "comment" : "Top banner shown when making a new invite code fails. The current code stays on screen.",
       "extractionState" : "manual",
@@ -39611,24 +39467,6 @@
         }
       }
     },
-    "reactions.error.offline" : {
-      "comment" : "Banner message when a reaction could not be saved because the phone has no connection.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
-          }
-        }
-      }
-    },
     "reactions.error.title" : {
       "comment" : "Banner title when a reaction could not be saved.",
       "extractionState" : "manual",
@@ -43476,24 +43314,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prøveperioden slutter"
-          }
-        }
-      }
-    },
-    "settings.purchases.failed.message" : {
-      "comment" : "Check your connection and try again.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }
@@ -52168,24 +51988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen tegninger ennå"
-          }
-        }
-      }
-    },
-    "widget.history.error.message" : {
-      "comment" : "Message shown when drawing history could not load",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check your connection and try again."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk nettet og prøv igjen."
           }
         }
       }

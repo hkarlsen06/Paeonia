@@ -201,7 +201,7 @@ struct WidgetDrawingHistoryView: View {
         PaeoniaEmptyStateView(
             title: .widgetHistoryErrorTitle,
             // Only a phone without a connection is told to check it.
-            message: failure == .offline ? .widgetHistoryErrorMessage : .commonLoadFailedMessage,
+            message: failure == .offline ? .commonOfflineMessage : .commonLoadFailedMessage,
             systemImage: "exclamationmark.triangle"
         ) {
             VStack(spacing: PaeoniaSpacing.space8) {

@@ -62,11 +62,10 @@ nonisolated enum GamesNotice: Equatable, Sendable {
     /// phone is offline.
     private var message: LocalizedStringResource {
         switch self {
-        case .couldNotSaveSettings(.offline): .gamesNoticeSettingsFailedMessage
-        case .couldNotStartGame(.offline): .gamesNoticeStartFailedMessage
+        case .couldNotSaveSettings(.offline), .couldNotStartGame(.offline), .couldNotSendInvite(.offline),
+             .couldNotHideGame(.offline):
+            .commonOfflineMessage
         case .piccanteSniffFailed(.offline): .piccanteSniffFailedOffline
-        case .couldNotSendInvite(.offline): .gamesNoticeInviteFailedMessage
-        case .couldNotHideGame(.offline): .gamesNoticeHideFailedMessage
         case .couldNotSaveSettings(.other), .couldNotStartGame(.other), .couldNotSendInvite(.other),
              .couldNotHideGame(.other), .piccanteSniffFailed(.other):
             .commonActionFailedMessage

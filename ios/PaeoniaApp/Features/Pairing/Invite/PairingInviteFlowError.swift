@@ -13,7 +13,7 @@ enum PairingInviteFlowError: Equatable {
         let isOffline = failure == .offline
         return switch self {
         case .createFailed:
-            isOffline ? .pairingInviteErrorMessage : .commonActionFailedMessage
+            isOffline ? .commonOfflineMessage : .commonActionFailedMessage
         case .replaceFailed:
             isOffline ? .pairingInviteErrorReplaceFailed : .pairingInviteErrorReplaceFailedLater
         }

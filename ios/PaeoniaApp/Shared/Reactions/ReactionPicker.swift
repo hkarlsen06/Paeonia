@@ -7,7 +7,7 @@ enum ReactionFailureBanner {
         .error(
             title: String(localized: .reactionsErrorTitle),
             message: failure == .offline
-                ? String(localized: .reactionsErrorOffline)
+                ? String(localized: .commonOfflineMessage)
                 : String(localized: .reactionsErrorFailed)
         )
     }

@@ -27,7 +27,7 @@ extension ThreadChatViewModel.Notice {
         switch self {
         // Only a phone without a connection is told to check it.
         case .loadFailed(let failure):
-            failure == .offline ? .dailyChatErrorLoadMessage : .commonLoadFailedMessage
+            failure == .offline ? .commonOfflineMessage : .commonLoadFailedMessage
         case .sendFailed: .dailyChatErrorSendMessage
         case .deliveryFailed: .dailyChatErrorDeliveryMessage
         case .messageTooLong: .dailyChatErrorTooLongMessage
@@ -43,7 +43,7 @@ extension ThreadChatViewModel.Notice {
             failure == .offline ? .dailyChatErrorEditMessage : .dailyChatErrorEditFailedMessage
         case .editWindowClosed: .dailyChatErrorEditClosedMessage
         case .reactionFailed(let failure):
-            failure == .offline ? .reactionsErrorOffline : .reactionsErrorFailed
+            failure == .offline ? .commonOfflineMessage : .reactionsErrorFailed
         case .deleteFailed: .dailyChatErrorDeleteMessage
         case .deleteWaiting: .dailyChatErrorDeleteWaitingMessage
         }

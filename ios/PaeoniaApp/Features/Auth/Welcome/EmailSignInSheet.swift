@@ -304,7 +304,7 @@ extension EmailSignInError {
         case .wrongCode: .authEmailErrorWrongCode
         case .codeExpired: .authEmailErrorCodeExpired
         case .tooManyTries: .authEmailErrorTooManyTries
-        case .failed(.offline): .authNoticeSignInFailedMessage
+        case .failed(.offline): .commonOfflineMessage
         case .failed(.other): .commonActionFailedMessage
         }
     }

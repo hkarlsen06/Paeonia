@@ -425,6 +425,6 @@ extension SettingsView {
 private extension PaeoniaFailure {
     /// Only a phone without a connection is told to check it.
     var restorePurchasesMessage: LocalizedStringResource {
-        self == .offline ? .settingsPurchasesFailedMessage : .commonActionFailedMessage
+        self == .offline ? .commonOfflineMessage : .commonActionFailedMessage
     }
 }

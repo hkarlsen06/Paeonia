@@ -40,15 +40,15 @@ extension RootNotice {
         case .sessionEnded:
             .authNoticeSessionEndedMessage
         case let .signInFailed(failure):
-            failure == .offline ? .authNoticeSignInFailedMessage : .commonActionFailedMessage
+            failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage
         case .onboardingFailed:
             .authNoticeOnboardingFailedMessage
         case .signOutFailed:
             .authNoticeSignOutFailedMessage
         case let .deleteAccountFailed(failure):
-            failure == .offline ? .authNoticeDeleteAccountFailedMessage : .commonActionFailedMessage
+            failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage
         case let .relationshipEndedAcknowledgeFailed(failure):
-            failure == .offline ? .authNoticeRelationshipEndedAcknowledgeFailedMessage : .commonActionFailedMessage
+            failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage
         }
     }
 }
