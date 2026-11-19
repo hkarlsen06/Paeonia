@@ -7,7 +7,7 @@ import SwiftUI
 /// so the user can fix the code. The caller reports why through the banner.
 struct PairingCodeEntrySheet: View {
     let title: LocalizedStringResource
-    let message: LocalizedStringResource
+    var message: LocalizedStringResource?
     let submitTitle: LocalizedStringResource
     let onSubmit: (String) async -> Bool
 
@@ -34,11 +34,13 @@ struct PairingCodeEntrySheet: View {
                                 .multilineTextAlignment(.center)
                                 .accessibilityAddTraits(.isHeader)
 
-                            Text(message)
-                                .font(PaeoniaTypography.body)
-                                .foregroundStyle(.paeoniaTextSecondary)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if let message {
+                                Text(message)
+                                    .font(PaeoniaTypography.body)
+                                    .foregroundStyle(.paeoniaTextSecondary)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
 
                         codeField
@@ -284,7 +286,6 @@ struct PairingCodeCellLayout<Cell: View>: View {
         .sheet(isPresented: .constant(true)) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
-                message: .welcomeInviteCodeSubtitle,
                 submitTitle: .welcomeInviteCodeContinue,
                 onSubmit: { _ in true }
             )

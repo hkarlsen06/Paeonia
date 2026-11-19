@@ -19,7 +19,6 @@ struct AppLockSettingsView: View {
                 Section {
                     Toggle(isOn: lockBinding) {
                         Text(.appLockLockWith(model.capability.biometry.name))
-                        Text(.appLockToggleSubtitle)
                     }
                     .disabled(model.isAuthenticating || (!model.capability.canAuthenticate && !model.isEnabled))
 

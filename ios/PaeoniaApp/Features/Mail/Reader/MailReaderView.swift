@@ -154,11 +154,6 @@ struct MailReaderView: View {
             .disabled(mail.openingLetterID != nil)
             .accessibilityLabel(Text(.mailReaderOpenAction))
             .accessibilityIdentifier("mail.reader.envelope")
-            Text(.mailReaderTapToOpen)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-                .accessibilityHidden(true)
         }
     }
 

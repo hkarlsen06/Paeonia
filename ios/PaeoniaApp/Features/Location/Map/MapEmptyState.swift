@@ -10,7 +10,7 @@ import SwiftUI
 /// `CoupleMapCard` adds the rounded frame, stroke, and shadow around it.
 struct MapEmptyState: View {
     let title: LocalizedStringResource
-    let message: LocalizedStringResource
+    var message: LocalizedStringResource?
     let systemImage: String
     var actionTitle: LocalizedStringResource?
     var actionSystemImage: String?
@@ -68,9 +68,11 @@ struct MapEmptyState: View {
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
 
-            Text(message)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
+            if let message {
+                Text(message)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
 
             // Under the text rather than trailing, so the message keeps the full
             // width on a narrow phone.

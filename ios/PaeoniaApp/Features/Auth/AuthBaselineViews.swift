@@ -27,17 +27,11 @@ struct AuthDeletingAccountView: View {
                     .controlSize(.large)
                     .tint(.paeoniaAccentPrimary)
 
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    Text(.authDeletingTitle)
-                        .font(PaeoniaTypography.title)
-                        .foregroundStyle(.paeoniaTextPrimary)
-
-                    Text(.authDeletingMessage)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                Text(.authDeletingTitle)
+                    .font(PaeoniaTypography.title)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)

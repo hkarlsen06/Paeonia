@@ -29,11 +29,6 @@ struct RelationshipDateEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            Text(isEditing ? .homeMilestoneEditorEditMessage : .homeMilestoneEditorSetupMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             DatePicker(
                 selection: $selectedDate,
                 in: ...Date(),

@@ -138,7 +138,6 @@ struct MailboxView: View {
         if tab == .sent {
             PaeoniaEmptyStateView(
                 title: .mailMailboxEmptySentTitle,
-                message: .mailMailboxEmptySentMessage(people.partnerName),
                 illustration: .mailTemplateBlank
             ) {
                 Button {
@@ -152,7 +151,6 @@ struct MailboxView: View {
         } else {
             PaeoniaEmptyStateView(
                 title: .mailMailboxEmptyReceivedTitle,
-                message: .mailMailboxEmptyReceivedMessage(people.partnerName),
                 illustration: .homeEnvelopeSealed
             ) {
                 Button {

@@ -22,11 +22,6 @@ struct TopicFinishedView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
 
-                Text(.topicsFinishedMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .multilineTextAlignment(.center)
-
                 Button(action: onDone) {
                     Text(.topicsFinishedButton)
                 }

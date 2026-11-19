@@ -57,7 +57,6 @@
       case .pairingJoin:
         PairingCodeEntrySheet(
           title: .welcomeInviteCodeTitle,
-          message: .welcomeInviteCodeSubtitle,
           submitTitle: .welcomeInviteCodeContinue,
           onSubmit: { _ in true }
         )

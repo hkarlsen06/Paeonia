@@ -35,15 +35,10 @@ struct GameSettingsOptions: View {
 
     private var languageSection: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(.gamesSetupLanguageTitle)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(.gamesSetupLanguageSubtitle)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
+            Text(.gamesSetupLanguageTitle)
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
 
             ForEach(GameLanguage.allCases, id: \.self) { option in
                 GameOptionRow(title: option.title, detail: nil, isSelected: language == option) {

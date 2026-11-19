@@ -108,7 +108,6 @@ struct StoryChainHistoryScreen: View {
         if viewModel.filter == .starred, !viewModel.hasNoStories {
             PaeoniaEmptyStateView(
                 title: .storyChainHistoryEmptyStarredTitle,
-                message: .storyChainHistoryEmptyStarredMessage,
                 systemImage: "star"
             )
         } else {

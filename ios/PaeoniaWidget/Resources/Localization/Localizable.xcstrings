@@ -65,13 +65,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to add yours"
+            "value" : "Draw"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trykk for å legge til din"
+            "value" : "Tegn"
           }
         }
       }
@@ -731,13 +731,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You're in! Waiting for %@."
+            "value" : "Waiting for %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du er med! Venter på %@."
+            "value" : "Venter på %@"
           }
         }
       }
@@ -749,13 +749,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is in. Your turn!"
+            "value" : "%@ checked in. Your turn."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ er med. Nå er det din tur!"
+            "value" : "%@ er med. Din tur."
           }
         }
       }
@@ -785,13 +785,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to join"
+            "value" : "Join"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trykk for å bli med"
+            "value" : "Bli med"
           }
         }
       }
@@ -1309,13 +1309,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nice work, you two! See you tomorrow."
+            "value" : "Both answered"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Godt jobba, dere to! Vi ses i morgen."
+            "value" : "Begge har svart"
           }
         }
       }
@@ -1363,13 +1363,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ answered! Answer to see theirs."
+            "value" : "%@ answered"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ har svart! Svar for å se svaret."
+            "value" : "%@ har svart"
           }
         }
       }
@@ -1381,13 +1381,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New question! Want to go first?"
+            "value" : "New question"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nytt spørsmål! Vil du svare først?"
+            "value" : "Nytt spørsmål"
           }
         }
       }
@@ -1399,13 +1399,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Done! Now it's %@'s turn."
+            "value" : "Waiting for %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ferdig! Nå er det %@ sin tur."
+            "value" : "Venter på %@"
           }
         }
       }
@@ -1765,13 +1765,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to open Paeonia"
+            "value" : "Open Paeonia"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trykk for å åpne Paeonia"
+            "value" : "Åpne Paeonia"
           }
         }
       }

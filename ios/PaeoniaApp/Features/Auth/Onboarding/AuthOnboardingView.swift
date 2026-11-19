@@ -143,19 +143,13 @@ struct AuthOnboardingView: View {
                 .id(Self.photoFieldID)
                 .screenEntrance(order: 1)
 
-            VStack(spacing: PaeoniaSpacing.space8) {
-                Text(.authOnboardingTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(.authOnboardingMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .screenEntrance(order: 2)
+            Text(.authOnboardingTitle)
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .screenEntrance(order: 2)
 
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
                 displayNameField

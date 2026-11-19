@@ -50,22 +50,15 @@ struct PairingJoinInviterContent: View {
     }
 
     private var header: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            // The name arrives in the same update that starts the entrance, so the
-            // text swaps at once instead of blending with the placeholder copy.
-            Text(inviterName.map { .pairingJoinInvitedTitle($0) } ?? .pairingJoinInvitedTitleFallback)
-                .font(PaeoniaTypography.heroTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .contentTransition(.identity)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(inviterName.map { .pairingJoinMessage($0) } ?? .pairingJoinMessageFallback)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .contentTransition(.identity)
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+        // The name arrives in the same update that starts the entrance, so the
+        // text swaps at once instead of blending with the placeholder copy.
+        Text(inviterName.map { .pairingJoinInvitedTitle($0) } ?? .pairingJoinInvitedTitleFallback)
+            .font(PaeoniaTypography.heroTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .contentTransition(.identity)
+            .accessibilityAddTraits(.isHeader)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

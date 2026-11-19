@@ -55,11 +55,6 @@ struct VisitEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            Text(.visitEditorMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             datesSection
 
             MemoryPlaceField(place: $place, media: [], knownPlaces: knownPlaces)

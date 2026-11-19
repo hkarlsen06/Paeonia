@@ -137,7 +137,6 @@ struct ExquisiteCorpseHistoryScreen: View {
         if viewModel.filter == .starred, !viewModel.hasNoCreatures {
             PaeoniaEmptyStateView(
                 title: .exquisiteCorpseHistoryEmptyStarredTitle,
-                message: .exquisiteCorpseHistoryEmptyStarredMessage,
                 systemImage: "star"
             )
         } else {

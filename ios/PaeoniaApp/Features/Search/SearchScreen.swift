@@ -192,7 +192,6 @@ struct SearchScreen: View {
             } else {
                 PaeoniaEmptyStateView(
                     title: .searchIdleTitle,
-                    message: .searchIdleMessage,
                     systemImage: "magnifyingglass"
                 )
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)

@@ -55,8 +55,6 @@ struct CoupleDateEditorSheet: View {
         case let .birthday(userID):
             BirthdayEditorView(
                 title: CoupleDateNames.birthdayTitle(for: userID, names: names),
-                isOwnBirthday: userID == names.currentUserID,
-                partnerName: names.partnerName,
                 birthday: coupleDates.dates.birthdays[userID]
                     .flatMap { try? PairingStartDate(rawValue: $0) }?
                     .date(),

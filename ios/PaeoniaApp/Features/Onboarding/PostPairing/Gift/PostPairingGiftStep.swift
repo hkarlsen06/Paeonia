@@ -71,11 +71,10 @@ struct PostPairingGiftStep: View {
             : .onboardingFirstDayGiftTitle(partnerName)
     }
 
-    private var message: LocalizedStringResource {
+    private var message: LocalizedStringResource? {
         switch model.phase {
-        case .wrapped, .opening: .onboardingFirstDayGiftTapMessage
+        case .wrapped, .opening, .finished: nil
         case .replaying: .onboardingFirstDayGiftHoldHint
-        case .finished: .onboardingFirstDayGiftFinishedMessage(partnerName)
         }
     }
 

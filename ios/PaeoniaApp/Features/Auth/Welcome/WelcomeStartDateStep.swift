@@ -75,19 +75,13 @@ struct WelcomeStartDateStep: View {
             Spacer(minLength: PaeoniaSpacing.space24)
 
             VStack(spacing: PaeoniaSpacing.space32) {
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    Text(.homeMilestoneEditorSetupTitle)
-                        .font(PaeoniaTypography.title)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Text(.onboardingStartDateMessage)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .screenEntrance(order: 1)
+                Text(.homeMilestoneEditorSetupTitle)
+                    .font(PaeoniaTypography.title)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .screenEntrance(order: 1)
 
                 datePicker
                     .screenEntrance(order: 2)

@@ -36,13 +36,6 @@ struct StreakMilestoneView: View {
                     Text(isSave ? .streakSavedEyebrow : StreakMilestoneCopy.title(days: days))
                         .font(PaeoniaTypography.heroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
-
-                    if !isSave {
-                        Text(StreakMilestoneCopy.message(days: days))
-                            .font(PaeoniaTypography.body)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
                 .multilineTextAlignment(.center)
                 .opacity(showDetails ? 1 : 0)
@@ -114,28 +107,24 @@ struct StreakMilestoneCheck: Equatable {
     let isScreenBusy: Bool
 }
 
-/// The title and line for each celebrated streak length. The flame already shows
-/// the number of days, so neither repeats it.
+/// The title for each celebrated streak length. The flame already shows
+/// the number of days, so the title names the milestone in words.
 enum StreakMilestoneCopy {
-    private static let copy: [Int: (title: LocalizedStringResource, message: LocalizedStringResource)] = [
-        3: (.streakMilestoneTitleThreeDays, .streakMilestoneMessageThreeDays),
-        7: (.streakMilestoneTitleOneWeek, .streakMilestoneMessageOneWeek),
-        14: (.streakMilestoneTitleTwoWeeks, .streakMilestoneMessageTwoWeeks),
-        30: (.streakMilestoneTitleOneMonth, .streakMilestoneMessageOneMonth),
-        50: (.streakMilestoneTitleFiftyDays, .streakMilestoneMessageFiftyDays),
-        100: (.streakMilestoneTitleHundredDays, .streakMilestoneMessageHundredDays),
-        200: (.streakMilestoneTitleTwoHundredDays, .streakMilestoneMessageTwoHundredDays),
-        365: (.streakMilestoneTitleOneYear, .streakMilestoneMessageOneYear),
-        500: (.streakMilestoneTitleFiveHundredDays, .streakMilestoneMessageFiveHundredDays),
+    private static let titles: [Int: LocalizedStringResource] = [
+        3: .streakMilestoneTitleThreeDays,
+        7: .streakMilestoneTitleOneWeek,
+        14: .streakMilestoneTitleTwoWeeks,
+        30: .streakMilestoneTitleOneMonth,
+        50: .streakMilestoneTitleFiftyDays,
+        100: .streakMilestoneTitleHundredDays,
+        200: .streakMilestoneTitleTwoHundredDays,
+        365: .streakMilestoneTitleOneYear,
+        500: .streakMilestoneTitleFiveHundredDays,
     ]
 
-    /// Every full year after the first shares one title and line.
+    /// Every full year after the first shares one title.
     static func title(days: Int) -> LocalizedStringResource {
-        copy[days]?.title ?? .streakMilestoneTitleAnotherYear
-    }
-
-    static func message(days: Int) -> LocalizedStringResource {
-        copy[days]?.message ?? .streakMilestoneMessageAnotherYear
+        titles[days] ?? .streakMilestoneTitleAnotherYear
     }
 }
 

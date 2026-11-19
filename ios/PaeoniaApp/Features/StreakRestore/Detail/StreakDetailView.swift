@@ -33,9 +33,9 @@ struct StreakDetailView: View {
     }
 
     /// The streak broke and both partners can still bring it back for free today.
-    /// Custom copy, such as the restore celebration, is never about a save day.
+    /// Celebrations and custom copy are never about a save day.
     private var isSaveDay: Bool {
-        message == nil && streak.isSavable
+        message == nil && !playsCelebration && streak.isSavable
     }
 
     private var hasNotStarted: Bool {
@@ -46,15 +46,16 @@ struct StreakDetailView: View {
         isSaveDay ? .streakSaveTitle : title
     }
 
-    private var messageText: LocalizedStringResource {
+    private var messageText: LocalizedStringResource? {
         if let message { return message }
+        if playsCelebration { return nil }
         if isSaveDay { return .streakSaveMessage(streak.restorableCount) }
         return hasNotStarted ? .streakDetailEmptyMessage : .streakDetailMessage
     }
 
-    /// Custom copy, such as the restore celebration, replaces the whole note, freeze line included.
+    /// Celebrations and custom copy leave out the freeze line.
     private var freezeNoteText: LocalizedStringResource? {
-        guard message == nil, let note = streak.freezeNote() else { return nil }
+        guard message == nil, !playsCelebration, let note = streak.freezeNote() else { return nil }
         switch note {
         case .savedStreak:
             return .streakDetailFreezeSaved
@@ -104,10 +105,12 @@ struct StreakDetailView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
             }
 
-            Text(messageText)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let messageText {
+                Text(messageText)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .multilineTextAlignment(.center)
     }
@@ -136,7 +139,7 @@ struct StreakDetailView: View {
     /// it would show is the one that broke.
     @ViewBuilder
     private var notes: some View {
-        if message == nil {
+        if message == nil, !playsCelebration {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if let people {
                     StreakTodayRow(streak: streak, people: people)
@@ -274,7 +277,6 @@ private struct StreakDetailReveal: ViewModifier {
             restoreDeadline: nil
         ),
         title: .streakRestoreSuccessTitle,
-        message: .streakRestoreSuccessMessage,
         playsCelebration: true,
         ambientMotion: false
     )

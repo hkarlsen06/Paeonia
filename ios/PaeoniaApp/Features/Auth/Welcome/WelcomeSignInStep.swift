@@ -55,7 +55,6 @@ struct WelcomeSignInStep: View {
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
-                message: .welcomeInviteCodeSubtitle,
                 submitTitle: .welcomeInviteCodeContinue
             ) { code in
                 onSubmitInviteCode(code)
@@ -146,9 +145,11 @@ struct WelcomeSignInStep: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("welcome.signIn.title")
 
-            Text(message)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
+            if let message {
+                Text(message)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -182,12 +183,10 @@ struct WelcomeSignInStep: View {
         }
     }
 
-    private var message: LocalizedStringResource {
+    private var message: LocalizedStringResource? {
         switch mode {
         case .start(hasDrawing: true): .welcomeSignInDrawingMessage
-        case .start(hasDrawing: false): .welcomeSignInStartMessage
-        case .joining: .welcomeSignInJoiningMessage
-        case .returning: .welcomeSignInReturningMessage
+        case .start(hasDrawing: false), .joining, .returning: nil
         }
     }
 

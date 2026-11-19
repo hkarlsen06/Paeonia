@@ -62,7 +62,6 @@ struct CoupleMapCard: View {
             emptyCard(
                 MapEmptyState(
                     title: .homeMapLocatingTitle,
-                    message: .homeMapLocatingMessage,
                     systemImage: "location.fill",
                     showsProgress: true
                 )

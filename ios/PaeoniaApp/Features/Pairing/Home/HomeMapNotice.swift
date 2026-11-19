@@ -5,7 +5,7 @@ struct HomeMapNotice {
     /// Which situation this is, so a "Not now" covers only this one.
     var id = ""
     let title: LocalizedStringResource
-    let message: LocalizedStringResource
+    let message: LocalizedStringResource?
     let systemImage: String
     var actionTitle: LocalizedStringResource?
     var actionSystemImage: String?
@@ -55,7 +55,7 @@ struct HomeMapNotice {
         case .locatingCurrent:
             self.init(
                 title: .homeMapLocatingTitle,
-                message: .homeMapLocatingMessage,
+                message: nil,
                 systemImage: "location.fill",
                 showsProgress: true
             )
@@ -111,7 +111,7 @@ struct HomeMapNotice {
 
     private init(
         title: LocalizedStringResource,
-        message: LocalizedStringResource,
+        message: LocalizedStringResource?,
         systemImage: String,
         actionTitle: LocalizedStringResource? = nil,
         actionSystemImage: String? = nil,
@@ -145,10 +145,12 @@ struct HomeMapNoticeView: View {
             Text(notice.title)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
-            Text(notice.message)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(maxWidth: 300)
+            if let message = notice.message {
+                Text(message)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .frame(maxWidth: 300)
+            }
             actionOrProgress
             Button(action: onDismiss) {
                 Text(.gamesHubNotNow)

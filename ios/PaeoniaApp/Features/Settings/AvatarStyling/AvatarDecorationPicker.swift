@@ -34,11 +34,6 @@ struct AvatarDecorationPicker: View {
                 .accessibilityLabel(Text(.avatarDecorationPreview))
                 .accessibilityValue(Text(selection.title))
 
-                Text(.avatarDecorationExplanation)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .multilineTextAlignment(.center)
-
                 LazyVGrid(columns: columns, spacing: PaeoniaSpacing.space12) {
                     ForEach(AvatarDecoration.allCases, id: \.self) { decoration in
                         choice(decoration)

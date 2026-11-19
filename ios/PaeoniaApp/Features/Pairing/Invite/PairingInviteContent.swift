@@ -51,7 +51,6 @@ struct PairingInviteContent: View {
             .sheet(isPresented: $isEnteringCode) {
                 PairingCodeEntrySheet(
                     title: .pairingCodeEntryTitle,
-                    message: .pairingCodeEntryMessage,
                     submitTitle: .pairingCodeEntrySubmit,
                     onSubmit: { await onSubmitJoinCode($0) }
                 )

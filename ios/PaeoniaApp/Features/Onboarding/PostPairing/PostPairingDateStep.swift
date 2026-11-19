@@ -152,7 +152,7 @@ struct PostPairingDateStep: View {
     private var ask: some View {
         OnboardingStepScaffold(
             title: .onboardingFirstDayDateAskTitle,
-            message: .onboardingFirstDayDateAskMessage,
+            message: nil,
             placement: .standalone,
             primary: OnboardingStepAction(
                 title: .onboardingFirstDayDateSaveButton,

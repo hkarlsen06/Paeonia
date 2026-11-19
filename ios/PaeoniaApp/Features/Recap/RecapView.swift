@@ -83,9 +83,6 @@ struct RecapView: View {
             Text(RecapCopy.periodLine(recap))
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
-            Text(.recapIntroSwipe)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("recap.page.intro")

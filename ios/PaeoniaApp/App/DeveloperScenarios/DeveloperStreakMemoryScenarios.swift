@@ -87,7 +87,6 @@
         StreakDetailView(
           streak: healthyStreak,
           title: .streakRestoreSuccessTitle,
-          message: .streakRestoreSuccessMessage,
           playsCelebration: true,
           ambientMotion: false
         )

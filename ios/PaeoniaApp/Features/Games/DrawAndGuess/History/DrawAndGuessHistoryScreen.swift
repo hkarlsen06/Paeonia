@@ -131,7 +131,6 @@ struct DrawAndGuessHistoryScreen: View {
         if viewModel.filter == .starred, !viewModel.hasNoDrawings {
             PaeoniaEmptyStateView(
                 title: .gamesDrawAndGuessHistoryEmptyStarredTitle,
-                message: .gamesDrawAndGuessHistoryEmptyStarredMessage,
                 systemImage: "star"
             )
         } else {

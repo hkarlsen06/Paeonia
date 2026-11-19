@@ -70,11 +70,6 @@ struct CountdownEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            Text(.homeMilestoneCountdownEditorMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             MemoryTextField(
                 text: $title,
                 placeholder: .homeMilestoneCountdownTitlePlaceholder,

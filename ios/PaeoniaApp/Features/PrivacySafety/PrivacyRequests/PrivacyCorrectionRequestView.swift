@@ -51,11 +51,6 @@ struct PrivacyCorrectionRequestView: View {
 
     private var formContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            Text(.privacySafetyCorrectionFormDescription)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             detailsField
         }
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)

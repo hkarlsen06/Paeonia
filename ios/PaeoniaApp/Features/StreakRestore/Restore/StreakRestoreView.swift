@@ -94,7 +94,6 @@ struct StreakRestoreView: View {
         StreakDetailView(
             streak: restoredStreak(count: count),
             title: .streakRestoreSuccessTitle,
-            message: .streakRestoreSuccessMessage,
             playsCelebration: true,
             ambientMotion: false,
             onClose: onClose

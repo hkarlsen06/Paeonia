@@ -58,7 +58,6 @@ struct WelcomeView: View {
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
-                message: .welcomeInviteCodeSubtitle,
                 submitTitle: .welcomeInviteCodeContinue
             ) { code in
                 onSubmitInviteCode(code)

@@ -46,10 +46,6 @@ struct GamesSetupView: View {
                 .font(PaeoniaTypography.largeTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(.gamesSetupSubtitle)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -107,9 +103,6 @@ struct GamesPartnerPickedView: View {
                         .font(PaeoniaTypography.largeTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text(.gamesPartnerPickedSubtitle)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
                 }
 
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {

@@ -5,9 +5,6 @@ import SwiftUI
 struct BirthdayEditorView: View {
     /// "Your birthday" or "Oda's birthday".
     let title: String
-    /// Whose birthday it is, for the explanation under the title.
-    let isOwnBirthday: Bool
-    let partnerName: String
     /// The stored birthday, or nil when none is set yet.
     let birthday: Date?
     let onSave: (Date?) async -> Bool
@@ -18,14 +15,10 @@ struct BirthdayEditorView: View {
 
     init(
         title: String,
-        isOwnBirthday: Bool,
-        partnerName: String,
         birthday: Date?,
         onSave: @escaping (Date?) async -> Bool
     ) {
         self.title = title
-        self.isOwnBirthday = isOwnBirthday
-        self.partnerName = partnerName
         self.birthday = birthday
         self.onSave = onSave
         _day = State(initialValue: birthday ?? Calendar.current.date(byAdding: .year, value: -20, to: Date()) ?? Date())
@@ -45,13 +38,6 @@ struct BirthdayEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            Text(isOwnBirthday
-                ? .homeMilestoneBirthdayEditorOwnMessage(partnerName)
-                : .homeMilestoneBirthdayEditorPartnerMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             DatePicker(selection: $day, in: ...Date(), displayedComponents: .date) {
                 Text(verbatim: title)
             }

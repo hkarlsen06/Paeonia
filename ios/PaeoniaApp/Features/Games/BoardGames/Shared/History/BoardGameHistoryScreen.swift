@@ -45,7 +45,6 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
         } else {
             PaeoniaEmptyStateView(
                 title: .boardGamesHistoryEmptyTitle,
-                message: .boardGamesHistoryEmptyMessage,
                 systemImage: "clock"
             )
         }

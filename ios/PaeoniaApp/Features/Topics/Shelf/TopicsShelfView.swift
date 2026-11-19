@@ -47,7 +47,6 @@ struct TopicsShelfView: View {
         } else if viewModel.overview.isEmpty {
             PaeoniaEmptyStateView(
                 title: .topicsShelfEmptyTitle,
-                message: .topicsShelfEmptyMessage,
                 systemImage: "books.vertical"
             )
         } else {

@@ -180,7 +180,7 @@ struct MailDeliveryPicker: View {
     var body: some View {
         let now = Date.now
         VStack(spacing: PaeoniaSpacing.space12) {
-            option(.now, title: .mailDeliveryNowTitle, detail: String(localized: .mailDeliveryNowDetail(partnerName)))
+            option(.now, title: .mailDeliveryNowTitle, detail: nil)
             option(.morning, title: .mailDeliveryMorningTitle, detail: morningDetail(now: now))
             nextMeeting
             option(.at(setTime), title: .mailDeliveryAtTitle, detail: nil)
