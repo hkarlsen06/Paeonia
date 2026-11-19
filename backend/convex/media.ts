@@ -643,6 +643,8 @@ const CLEANUP_LIMIT = 100;
 // Reservations last at most 24 hours, so an unreferenced blob older than that is garbage.
 const ORPHAN_BLOB_MIN_AGE_MS = 25 * HOUR_MS;
 const ORPHAN_BLOB_WINDOW_MS = 24 * HOUR_MS;
+// A page deletes up to `limit` blobs, and back-to-back pages can reach the server's write rate limit.
+const BLOB_PAGE_GAP_MS = 1000;
 
 /** Port of `claim_expired_pending_uploads`. A pending upload has no blob attached, so it is marked deleted directly. */
 export async function expirePendingUploads(ctx: MutationCtx, now: string, limit: number): Promise<number> {
@@ -752,21 +754,26 @@ export async function deleteQueuedMediaStorage(
 }
 
 /**
- * Deletes blobs that no asset points at. Uploads that never finish, and uploads
- * that `finalize_media_upload` rejected, leave such blobs, and nothing else
- * would find them. Looks only at blobs created in a 24 hour window that ends
- * 25 hours ago. Run it at least every 24 hours, and every blob gets checked.
+ * Deletes blobs that no asset points at, one page of the blobs created in the 24 hours before
+ * `windowEnd`. Uploads that never finish, and uploads that `finalize_media_upload` rejected,
+ * leave such blobs, and nothing else would find them. A sweep fixes `windowEnd` 25 hours before
+ * it starts and pages through the whole window. Run one at least every 24 hours, and every blob
+ * gets checked.
  */
-export async function sweepOrphanStorage(ctx: MutationCtx, limit: number): Promise<number> {
-  const newest = Date.now() - ORPHAN_BLOB_MIN_AGE_MS;
-  const blobs = await ctx.db.system
+export async function sweepOrphanStorage(
+  ctx: MutationCtx,
+  windowEnd: number,
+  limit: number,
+  cursor: string | null,
+): Promise<{ removed: number; continueCursor: string | null }> {
+  const page = await ctx.db.system
     .query("_storage")
     .withIndex("by_creation_time", (q) =>
-      q.gte("_creationTime", newest - ORPHAN_BLOB_WINDOW_MS).lt("_creationTime", newest),
+      q.gte("_creationTime", windowEnd - ORPHAN_BLOB_WINDOW_MS).lt("_creationTime", windowEnd),
     )
-    .take(limit);
+    .paginate({ cursor, numItems: limit });
   let removed = 0;
-  for (const blob of blobs) {
+  for (const blob of page.page) {
     const asset = await ctx.db
       .query("media_assets")
       .withIndex("by_storage_id", (q) => q.eq("storage_id", blob._id))
@@ -794,7 +801,7 @@ export async function sweepOrphanStorage(ctx: MutationCtx, limit: number): Promi
       removed += 1;
     }
   }
-  return removed;
+  return { removed, continueCursor: page.isDone ? null : page.continueCursor };
 }
 
 /** The 5 minute job. Expires stale reservations, then deletes queued blobs. */
@@ -820,7 +827,8 @@ export const cleanup_media_storage = internalMutation({
 
 /**
  * The 6 hour job. Queues orphaned assets nothing caught, one page per run, and schedules the next
- * page until every asset was checked. The first page also deletes unreferenced blobs.
+ * page until every asset was checked. The first page also deletes the first page of unreferenced
+ * blobs and starts `sweep_orphan_blobs` on the rest. `blobs` counts the first page only.
  */
 export const sweep_orphan_storage = internalMutation({
   args: { limit: v.optional(v.number()), cursor: v.optional(v.string()) },
@@ -829,7 +837,29 @@ export const sweep_orphan_storage = internalMutation({
     if (continueCursor !== null) {
       await ctx.scheduler.runAfter(0, internal.media.sweep_orphan_storage, { limit: args.limit, cursor: continueCursor });
     }
-    const blobs = args.cursor === undefined ? await sweepOrphanStorage(ctx, args.limit ?? 500) : 0;
-    return { queued, blobs };
+    if (args.cursor !== undefined) return { queued, blobs: 0 };
+    const windowEnd = Date.now() - ORPHAN_BLOB_MIN_AGE_MS;
+    const limit = args.limit ?? 500;
+    const blobs = await sweepOrphanStorage(ctx, windowEnd, limit, null);
+    if (blobs.continueCursor !== null) {
+      await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, {
+        window_end: windowEnd,
+        limit,
+        cursor: blobs.continueCursor,
+      });
+    }
+    return { queued, blobs: blobs.removed };
+  },
+});
+
+/** The next page of the blobs a `sweep_orphan_storage` run started on, and the one after it until the window ends. */
+export const sweep_orphan_blobs = internalMutation({
+  args: { window_end: v.number(), limit: v.number(), cursor: v.string() },
+  handler: async (ctx, args) => {
+    const { removed, continueCursor } = await sweepOrphanStorage(ctx, args.window_end, args.limit, args.cursor);
+    if (continueCursor !== null) {
+      await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, { ...args, cursor: continueCursor });
+    }
+    return removed;
   },
 });

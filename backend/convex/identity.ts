@@ -6,6 +6,7 @@ import { requestAccountDeletion, runDeleteAccount } from "./accountDeletion";
 import { endLiveCallOfUser } from "./lib/calls";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
+import { isApnsToken } from "./lib/apns";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
 import { authProviderFromIdentity, ensureCurrentUser, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
@@ -161,7 +162,7 @@ export const register_user_device = mutation({
       return fail("23514", "unsupported device platform");
     }
     const token = args.p_push_token;
-    if (token === null || charLength(token) < 20 || charLength(token) > 4096) {
+    if (token === null || !isApnsToken(token)) {
       return fail("23514", "invalid push token");
     }
     const environment = args.p_apns_environment;
@@ -169,7 +170,7 @@ export const register_user_device = mutation({
       return fail("23514", "unsupported APNs environment");
     }
     const voipToken = args.p_voip_push_token ?? undefined;
-    if (voipToken !== undefined && (charLength(voipToken) < 20 || charLength(voipToken) > 4096)) {
+    if (voipToken !== undefined && !isApnsToken(voipToken)) {
       return fail("23514", "invalid voip push token");
     }
 

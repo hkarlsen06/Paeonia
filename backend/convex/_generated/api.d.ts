@@ -98,6 +98,7 @@ import type * as lib_games from "../lib/games.js";
 import type * as lib_guessMySpot from "../lib/guessMySpot.js";
 import type * as lib_hearts from "../lib/hearts.js";
 import type * as lib_ids from "../lib/ids.js";
+import type * as lib_inviteCodes from "../lib/inviteCodes.js";
 import type * as lib_json from "../lib/json.js";
 import type * as lib_letters from "../lib/letters.js";
 import type * as lib_liveActivities from "../lib/liveActivities.js";
@@ -287,6 +288,7 @@ declare const fullApi: ApiFromModules<{
   "lib/guessMySpot": typeof lib_guessMySpot;
   "lib/hearts": typeof lib_hearts;
   "lib/ids": typeof lib_ids;
+  "lib/inviteCodes": typeof lib_inviteCodes;
   "lib/json": typeof lib_json;
   "lib/letters": typeof lib_letters;
   "lib/liveActivities": typeof lib_liveActivities;

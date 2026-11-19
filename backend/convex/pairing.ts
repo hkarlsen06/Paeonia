@@ -11,6 +11,7 @@ import { fail, uniqueViolation } from "./lib/errors";
 import { newUuid, optionalDateArg, optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
+import { INVITE_CODE_PATTERN } from "./lib/inviteCodes";
 import { findActiveReviewAccessCode, redeemReviewAccess } from "./lib/reviewAccess";
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
@@ -20,14 +21,12 @@ import { signMediaUrl } from "./media";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
 
-const CODE_PATTERN = /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{6}$/;
-
 /**
  * Port of `internal.hash_pairing_invite_code`: HMAC-SHA256 of the six-character
  * code with the `INVITE_CODE_PEPPER` environment variable, as lowercase hex.
  */
 export async function hashPairingInviteCode(code: string | null | undefined): Promise<string> {
-  if (code === null || code === undefined || !CODE_PATTERN.test(code)) {
+  if (code === null || code === undefined || !INVITE_CODE_PATTERN.test(code)) {
     return fail("23514", "invalid invite code");
   }
   const pepper = process.env.INVITE_CODE_PEPPER;
@@ -247,7 +246,11 @@ export const preview_pairing_invite = mutation({
     const userId = await requireUserId(ctx);
     const now = nowIso();
 
-    // App Review demo codes bypass invites.
+    const codeHash = await hashPairingInviteCode(args.p_invite_code);
+    const prefix = codeHash.slice(0, 12);
+    await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
+
+    // App Review demo codes bypass invites. They are looked up after the limiter, so they cannot be guessed past it.
     const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
     if (reviewCode) {
       const partner = reviewCode.seeded_partner_user_id
@@ -270,10 +273,6 @@ export const preview_pairing_invite = mutation({
         },
       ];
     }
-
-    const codeHash = await hashPairingInviteCode(args.p_invite_code);
-    const prefix = codeHash.slice(0, 12);
-    await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
 
     const invite = await findInviteByCodeHash(ctx, codeHash);
     if (!invite || invite.status !== "pending" || invite.expires_at <= now) {
@@ -436,11 +435,6 @@ export const accept_pairing_invite = mutation({
   handler: async (ctx, args): Promise<JoinResult> => {
     const userId = await requireUserId(ctx);
 
-    const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
-    if (reviewCode) {
-      return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
-    }
-
     const codeHash = await hashPairingInviteCode(args.p_invite_code);
     const prefix = codeHash.slice(0, 12);
     await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
@@ -453,6 +447,12 @@ export const accept_pairing_invite = mutation({
       request: { kind: "accept_pairing_invite", code_hash: codeHash, started_on: startedOn ?? "unset", restore },
     });
     return await runClientOperation(ctx, userId, input, async (): Promise<JoinResult> => {
+      // An App Review demo code is looked up only here, after every check that can throw. A throw
+      // between the lookup and the counted refusal would tell a guesser the code is wrong for free.
+      const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
+      if (reviewCode) {
+        return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
+      }
       const refuse = async (refusal: string): Promise<JoinResult> => {
         await recordAttempt(ctx, userId, prefix, false);
         return { couple_id: null, refusal };

@@ -48,6 +48,10 @@ const LIMITS = {
   // often that key may ask. The app calls it after a link or unlink and on launch until it worked.
   // Keyed by the Clerk user id.
   signInMethodsSync: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
+  // `verify_purchase` and `redeem_streak_restore` ask Apple's App Store Server API with the app's key
+  // on every call. The app verifies a purchase when it happens and the current ones when it syncs,
+  // a few per launch.
+  purchaseVerify: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
   // Starting a call. A retry of the same call and answering a ringing call count too.
   startCall: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
 } as const;

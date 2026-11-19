@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation } from "./_generated/server";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
+import { isApnsToken } from "./lib/apns";
 import { requireUserId } from "./lib/auth";
 import { sha256Hex } from "./lib/crypto";
 import { getByUuid, type WriterCtx } from "./lib/db";
@@ -47,8 +48,7 @@ export const register_live_activity_token = mutation({
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const installId = uuidArg(args.p_install_id);
-    const tokenLength = charLength(args.p_token);
-    if (tokenLength < 20 || tokenLength > 4096) fail("23514", "invalid live activity token");
+    if (!isApnsToken(args.p_token)) fail("23514", "invalid live activity token");
     if (args.p_apns_environment !== "sandbox" && args.p_apns_environment !== "production") {
       fail("23514", "unsupported APNs environment");
     }

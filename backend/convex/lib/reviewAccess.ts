@@ -5,6 +5,7 @@ import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { fail, uniqueViolation } from "./errors";
 import { newUuid } from "./ids";
+import { INVITE_CODE_PATTERN } from "./inviteCodes";
 import { cleanupCoupleContent, purgeCoupleContent } from "./relationshipCleanup";
 import { deleteCoupleRecords } from "./relationshipRecords";
 import { updateProfile } from "./profiles";
@@ -279,6 +280,10 @@ export async function issueReviewAccessCode(
     maxRedemptions: number;
   },
 ): Promise<string> {
+  // A reviewer enters the code as an invite code, and the pairing functions refuse any other shape before the lookup.
+  if (!INVITE_CODE_PATTERN.test(args.code)) {
+    return fail("23514", "invalid invite code");
+  }
   if (args.scenario !== "purchase_flow_unentitled" && args.seededPartnerUserId === undefined) {
     return fail(
       "23514",

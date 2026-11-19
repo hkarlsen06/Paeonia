@@ -7,6 +7,7 @@ import {
   isActiveCoupleMember,
 } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
+import { isApnsToken } from "./lib/apns";
 import { requireUserId } from "./lib/auth";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -417,8 +418,7 @@ export const register_widget_push_device = mutation({
     const widgetKind = btrim(args.p_widget_kind);
     const kindLength = charLength(widgetKind);
     if (kindLength < 1 || kindLength > 128) fail("23514", "invalid widget kind");
-    const tokenLength = charLength(args.p_widget_push_token);
-    if (tokenLength < 20 || tokenLength > 4096) fail("23514", "invalid widget push token");
+    if (!isApnsToken(args.p_widget_push_token)) fail("23514", "invalid widget push token");
     if (args.p_apns_environment !== "sandbox" && args.p_apns_environment !== "production") {
       fail("23514", "unsupported APNs environment");
     }

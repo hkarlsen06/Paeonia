@@ -424,6 +424,15 @@ export function buildVoipRequest(ring: PreparedCallRing, bundleId: string): Apns
   };
 }
 
+/**
+ * True for a device, VoIP, widget or Live Activity token the app may register: 20 to 4096
+ * lowercase hex characters, as the app sends them. `apnsHeaders` puts the token into the
+ * request path as it is.
+ */
+export function isApnsToken(token: string): boolean {
+  return /^[0-9a-f]{20,4096}$/.test(token);
+}
+
 /** The HTTP/2 request headers, including the pseudo headers. */
 export function apnsHeaders(jwt: string, request: ApnsSendRequest): Record<string, string> {
   const headers: Record<string, string> = {

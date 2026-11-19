@@ -1,6 +1,6 @@
 import { type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalQuery, mutation, query, type ActionCtx } from "./_generated/server";
+import { action, internalMutation, internalQuery, mutation, query, type ActionCtx } from "./_generated/server";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
 import {
   type AppleRenewalInfo,
@@ -20,6 +20,7 @@ import {
 import { activeUserIdForSubject, getCurrentUserId } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 import { storekitEnvironment } from "./lib/validators";
 
@@ -62,6 +63,15 @@ export const get_or_create_app_account_token = mutation({
 export const user_id_for_subject = internalQuery({
   args: { subject: v.string() },
   handler: async (ctx, args) => await activeUserIdForSubject(ctx, args.subject),
+});
+
+/** Takes one of the user's purchase verifications, before the action asks Apple. */
+export const take_purchase_verification = internalMutation({
+  args: { user_id: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    await consumeRateLimit(ctx, "purchaseVerify", args.user_id);
+    return null;
+  },
 });
 
 // ---- Purchase actions ----
@@ -135,6 +145,7 @@ async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs) {
   if (args.environment === "xcode") {
     return fail("invalid_request", "Local StoreKit transactions cannot be verified by Apple");
   }
+  await ctx.runMutation(internal.access.take_purchase_verification, { user_id: userId });
   const verified = await verifyTransactionWithApple(
     args.transactionId,
     args.environment === "sandbox" ? "Sandbox" : "Production",
@@ -285,7 +296,8 @@ async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promi
  * Returns `{ entitled, subscription }`. Fails with `not_signed_in`,
  * `invalid_request`, `transaction_mismatch`, `invalid_transaction`,
  * `app_account_token_missing`, `purchase_linked_to_another_account`,
- * `apple_verification_failed`, `service_not_ready`, `purchase_not_saved`, or
+ * `apple_verification_failed`, `service_not_ready`, `purchase_not_saved`,
+ * `53300` when the user has asked Apple too often (`purchaseVerify`), or
  * `unexpected`. The message is written for the app to show or log.
  */
 export const verify_purchase = action({
