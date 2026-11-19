@@ -481,7 +481,10 @@
 				"# Plain builds skip this phase. The dSYM input makes Xcode run it after dsymutil. Without it,",
 				"# an incremental archive can start the script first, and the script times out waiting for the dSYM.",
 				"# It needs posthog-cli, signed in once with `posthog-cli login` on the Mac that archives.",
-				"\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/posthog-ios/build-tools/upload-symbols.sh\"",
+				"# A target whose code did not change keeps its dSYM UUID, but its dSYM bytes differ between",
+				"# archives, and PostHog refuses them as content_hash_mismatch. The copy already uploaded",
+				"# describes the same binary, so skip it instead of failing the archive.",
+				"POSTHOG_SKIP_ON_CONFLICT=1 \"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/posthog-ios/build-tools/upload-symbols.sh\"",
 				"",
 			);
 			showEnvVarsInLog = 0;
