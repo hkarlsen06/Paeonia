@@ -258,7 +258,7 @@ struct ConsensioRevealView: View {
 
     @ViewBuilder
     private var actions: some View {
-        let isShown = (isHeld && viewModel.sendState.isHeldOnPhone) || timeline.actionsShown
+        let isShown = (isHeld && viewModel.sendState.isHeldOnPhone) || timeline.titleShown
         VStack(spacing: PaeoniaSpacing.space12) {
             Button {
                 PaeoniaHaptics.gameContinued()

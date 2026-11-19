@@ -29,12 +29,12 @@ nonisolated struct GuessMySpotRevealSchedule: Sendable {
     var distanceGap: TimeInterval = 0.15
     /// As the flight settles.
     var verdict: TimeInterval = 4.95
-    /// The result card rises with the photo.
+    /// The result card rises with the photo, and the button and the map's controls come with it,
+    /// so neither waits for the points to count.
     var card: TimeInterval = 5.25
     var points: TimeInterval = 5.55
     var pointSteps = 10
     var pointGap: TimeInterval = 0.07
-    var actions: TimeInterval = 6.25
     /// How long the petal bloom runs. It is `GamePetalBloom.duration`.
     var bloomDuration: TimeInterval = 0.9
 
@@ -56,7 +56,6 @@ nonisolated enum GuessMySpotRevealEvent: Equatable, Sendable {
     case card
     /// The shared total counts up to `step` of `pointSteps`.
     case points(step: Int)
-    case actions
 }
 
 nonisolated struct GuessMySpotRevealStep: Equatable, Sendable {
@@ -94,7 +93,6 @@ nonisolated enum GuessMySpotRevealScript {
                 steps.append(GuessMySpotRevealStep(at: time, event: .points(step: step)))
             }
         }
-        steps.append(GuessMySpotRevealStep(at: schedule.actions, event: .actions))
         return steps.enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }
             .map(\.element)

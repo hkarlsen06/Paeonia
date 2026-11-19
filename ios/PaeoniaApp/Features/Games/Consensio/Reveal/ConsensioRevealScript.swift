@@ -14,11 +14,11 @@ nonisolated struct ConsensioRevealSchedule: Sendable {
     /// The gold thread draws between the two markers.
     var thread: TimeInterval = 1.55
     var verdict: TimeInterval = 1.95
+    /// The title and the score line come up with the button, so Continue works while the points count.
     var title: TimeInterval = 2.35
     /// The first point counts up. Each next point follows `pointGap` later.
     var points: TimeInterval = 2.65
     var pointGap: TimeInterval = 0.07
-    var actions: TimeInterval = 3.05
     /// How long the petal bloom runs. It is `GamePetalBloom.duration`.
     var bloomDuration: TimeInterval = 0.9
 
@@ -36,7 +36,6 @@ nonisolated enum ConsensioRevealEvent: Equatable, Sendable {
     case title
     /// The shared total counts up to `count` points of this round.
     case point(count: Int)
-    case actions
 }
 
 nonisolated struct ConsensioRevealStep: Equatable, Sendable {
@@ -67,7 +66,6 @@ nonisolated enum ConsensioRevealScript {
                 steps.append(ConsensioRevealStep(at: time, event: .point(count: count)))
             }
         }
-        steps.append(ConsensioRevealStep(at: schedule.actions, event: .actions))
         return steps.enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }
             .map(\.element)

@@ -62,7 +62,6 @@ final class ConsensioRevealTimeline {
     private(set) var titleShown = false
     /// How many of the round's points have counted up.
     private(set) var countedPoints = 0
-    private(set) var actionsShown = false
     private(set) var isSettled = false
 
     @ObservationIgnored private let schedule: Schedule
@@ -153,7 +152,7 @@ final class ConsensioRevealTimeline {
         switch event {
         case .start, .pulse, .drop, .thread:
             applyBuildUp(event)
-        case .verdict, .bloomEnd, .title, .point, .actions:
+        case .verdict, .bloomEnd, .title, .point:
             applyResult(event)
         }
     }
@@ -182,7 +181,7 @@ final class ConsensioRevealTimeline {
         }
     }
 
-    /// The verdict and what follows it: the bloom, the title, the points and the button.
+    /// The verdict and what follows it: the bloom, the title with the button, and the points.
     private func applyResult(_ event: ConsensioRevealEvent) {
         switch event {
         case let .verdict(verdict):
@@ -205,10 +204,6 @@ final class ConsensioRevealTimeline {
             withAnimation(PaeoniaMotion.buttonPress) {
                 countedPoints = count
             }
-        case .actions:
-            withAnimation(PaeoniaMotion.cardReveal) {
-                actionsShown = true
-            }
         default:
             break
         }
@@ -230,7 +225,6 @@ final class ConsensioRevealTimeline {
         bloomStart = nil
         titleShown = true
         countedPoints = plan.points
-        actionsShown = true
         isSettled = true
     }
 

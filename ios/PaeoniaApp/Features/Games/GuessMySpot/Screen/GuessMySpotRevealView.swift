@@ -129,8 +129,8 @@ struct GuessMySpotRevealView: View {
         .onChange(of: timeline.camera) { _, stage in moveCamera(to: stage) }
         // A tap can settle the reveal while the camera still flies down. It lands at once
         // then, so the flight never moves the map under the partner's own pan.
-        .onChange(of: timeline.isSettled) { _, settled in
-            guard settled else { return }
+        .onChange(of: timeline.cardShown) { _, shown in
+            guard shown else { return }
             moveCamera(to: timeline.camera)
             // Reduce Motion settles on both pins when they fit above the card. Otherwise
             // on the pin that dropped, the partner's.
@@ -143,7 +143,7 @@ struct GuessMySpotRevealView: View {
         // Both pins that don't fit above the expanded card stay where they are, and the
         // button turns on again, so a tap collapses the card again.
         .onChange(of: controlsHeight) {
-            guard timeline.isSettled, let focus else { return }
+            guard timeline.cardShown, let focus else { return }
             if focus == .both, !isCardCollapsed, framing.settledOverview()?.fits == false {
                 self.focus = nil
                 return
@@ -209,8 +209,8 @@ struct GuessMySpotRevealView: View {
             position: $camera,
             pins: pins,
             line: line,
-            isInteractive: timeline.isSettled,
-            showsSatelliteButton: timeline.isSettled,
+            isInteractive: timeline.cardShown,
+            showsSatelliteButton: timeline.cardShown,
             accessibilityValue: .guessMySpotMapPinDropped,
             satellite: $isSatellite,
             // Only a map with realistic elevation draws the globe. See `GuessMySpotGlobe`.
@@ -228,7 +228,7 @@ struct GuessMySpotRevealView: View {
             placeFirstCamera()
             preloadIfReady()
         }
-        .accessibilityHidden(!timeline.isSettled)
+        .accessibilityHidden(!timeline.cardShown)
     }
 
     // MARK: Card
@@ -261,9 +261,9 @@ struct GuessMySpotRevealView: View {
         }
     }
 
-    /// Collapses or expands the card, once the reveal settled.
+    /// Collapses or expands the card, once it is up.
     private var cardToggle: (() -> Void)? {
-        guard timeline.isSettled else { return nil }
+        guard timeline.cardShown else { return nil }
         return { toggleCard() }
     }
 
@@ -277,7 +277,7 @@ struct GuessMySpotRevealView: View {
 
     @ViewBuilder
     private var actions: some View {
-        let isShown = (isHeld && viewModel.sendState.isHeldOnPhone) || timeline.actionsShown
+        let isShown = (isHeld && viewModel.sendState.isHeldOnPhone) || timeline.cardShown
         Button {
             PaeoniaHaptics.gameContinued()
             viewModel.continueFromReveal()
@@ -313,10 +313,10 @@ extension GuessMySpotRevealView {
             .frame(maxWidth: .infinity)
             .padding(.leading, isWide ? Self.cardColumn : 0)
             .allowsHitTesting(false)
-            .accessibilityHidden(!timeline.isSettled)
+            .accessibilityHidden(!timeline.cardShown)
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
         }
-        if timeline.isSettled {
+        if timeline.cardShown {
             GuessMySpotRevealCameraButtons(
                 myStyle: viewModel.myStyle,
                 partnerStyle: viewModel.partnerStyle,
@@ -377,12 +377,12 @@ extension GuessMySpotRevealView {
     /// MapKit runs its own way. See `GuessMySpotFlight`.
     private func moveCamera(to stage: GuessMySpotRevealTimeline.Camera) {
         flight?.cancel()
-        if timeline.isSettled, stage == .overview {
+        if timeline.cardShown, stage == .overview {
             settleOnOverview()
             return
         }
         guard let target = flightEnds[stage] ?? framing.target(for: stage) else { return }
-        guard !reduceMotion, !timeline.isSettled, let path = framing.path(from: camera, to: target) else {
+        guard !reduceMotion, !timeline.cardShown, let path = framing.path(from: camera, to: target) else {
             camera = target
             return
         }

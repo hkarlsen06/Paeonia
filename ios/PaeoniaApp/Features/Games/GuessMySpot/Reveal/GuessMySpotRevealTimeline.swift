@@ -89,10 +89,10 @@ final class GuessMySpotRevealTimeline {
     private(set) var verdict: GuessMySpotVerdict?
     /// When the petal bloom started. Nil before it and after it.
     private(set) var bloomStart: Date?
+    /// The result card is up, with the button. The map takes touches from here on.
     private(set) var cardShown = false
     /// How far the points have counted, in steps of `schedule.pointSteps`.
     private(set) var pointStep = 0
-    private(set) var actionsShown = false
     private(set) var isSettled = false
 
     @ObservationIgnored let schedule: Schedule
@@ -180,7 +180,7 @@ final class GuessMySpotRevealTimeline {
         switch event {
         case .start, .pulse, .zoomOut, .line, .drop, .land, .distance:
             applyBuildUp(event)
-        case .verdict, .bloomEnd, .card, .points, .actions:
+        case .verdict, .bloomEnd, .card, .points:
             applyResult(event)
         }
     }
@@ -217,7 +217,7 @@ final class GuessMySpotRevealTimeline {
         }
     }
 
-    /// The verdict and what follows it: the bloom, the card, the points and the button.
+    /// The verdict and what follows it: the bloom, the card with the button, and the points.
     private func applyResult(_ event: GuessMySpotRevealEvent) {
         switch event {
         case let .verdict(verdict):
@@ -232,10 +232,6 @@ final class GuessMySpotRevealTimeline {
             haptics.tick(GuessMySpotRevealScript.pointIntensity)
             withAnimation(PaeoniaMotion.buttonPress) {
                 pointStep = step
-            }
-        case .actions:
-            withAnimation(PaeoniaMotion.cardReveal) {
-                actionsShown = true
             }
         default:
             break
@@ -267,7 +263,6 @@ final class GuessMySpotRevealTimeline {
         bloomStart = nil
         cardShown = true
         pointStep = schedule.pointSteps
-        actionsShown = true
         isSettled = true
     }
 

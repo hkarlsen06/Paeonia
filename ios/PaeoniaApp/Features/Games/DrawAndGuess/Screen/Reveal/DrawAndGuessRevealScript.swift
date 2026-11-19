@@ -30,8 +30,6 @@ nonisolated struct DrawAndGuessRevealSchedule: Sendable {
     var countLead: TimeInterval = 0.30
     /// From the first count tick to the last.
     var countSpan: TimeInterval = 0.40
-    /// The reaction row appears after the count.
-    var actions: TimeInterval = 2.40
     /// The missed round fills the answer over this long, then moves on.
     var missedFill: TimeInterval = 0.50
     var missedTitle: TimeInterval = 0.90
@@ -130,7 +128,8 @@ nonisolated enum DrawAndGuessRevealScript {
                 ))
             }
         }
-        steps.append(Step(at: schedule.actions, event: .actions))
+        // The reaction row, the star and share come with the points, so none of them waits for the count.
+        steps.append(Step(at: plan.pointsAdded > 0 ? schedule.panel : schedule.title, event: .actions))
         return steps
     }
 
