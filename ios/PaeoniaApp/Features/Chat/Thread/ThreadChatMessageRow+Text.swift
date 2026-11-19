@@ -27,8 +27,9 @@ extension ThreadChatMessageRow {
     }
 }
 
-/// A message's text with its web links, phone numbers and addresses made tappable.
-/// Detection runs once per text, not on every redraw.
+/// A message's text with its web links and phone numbers made tappable. Detection runs once
+/// per text, not on every redraw. Addresses are left out, because the detector reads ordinary
+/// Norwegian phrases that start with a number, such as "1 av en lang", as street addresses.
 enum ThreadChatLinkedText {
     private final class Entry {
         let text: AttributedString?
@@ -39,7 +40,6 @@ enum ThreadChatLinkedText {
     private static let detector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue
             | NSTextCheckingResult.CheckingType.phoneNumber.rawValue
-            | NSTextCheckingResult.CheckingType.address.rawValue
     )
 
     /// Nil when the text has nothing to tap.
@@ -76,10 +76,6 @@ enum ThreadChatLinkedText {
         case .phoneNumber:
             let dialable = (match.phoneNumber ?? matched).filter { $0.isNumber || $0 == "+" }
             return dialable.isEmpty ? nil : URL(string: "tel:\(dialable)")
-        case .address:
-            var components = URLComponents(string: "https://maps.apple.com/")
-            components?.queryItems = [URLQueryItem(name: "q", value: matched)]
-            return components?.url
         default:
             return nil
         }

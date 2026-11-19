@@ -279,7 +279,8 @@ struct ThreadChatView: View {
             }
             .allowsHitTesting(false)
         }
-        .overlay(alignment: .bottomTrailing) { scrollToNewestButton }
+        // In the middle, because the partner's avatar and the call bubble rest at the edges.
+        .overlay(alignment: .bottom) { scrollToNewestButton }
         .onAppear { applyOpeningScroll() }
     }
 
@@ -502,7 +503,6 @@ extension ThreadChatView {
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: isAwayFromNewest)
-        .padding(.trailing, PaeoniaSpacing.space12)
         .padding(.bottom, composerHeight + PaeoniaSpacing.space8)
     }
 
