@@ -132,7 +132,7 @@ The proposed v1 iPhone and iPad sets are in `ios/ASConnectScreenshots/1.0.0/3d/`
 
 ## TestFlight
 
-There is no external beta. Internal TestFlight builds go straight to App Review once these pass. Build 20261118.2257 was uploaded on 2026-11-18.
+There is no external beta. Internal TestFlight builds go straight to App Review once these pass. Build 20261119.0759 was uploaded on 2026-11-19.
 
 - [ ] Feedback collection path exists.
 - [ ] Crash reports are monitored.
