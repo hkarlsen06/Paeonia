@@ -5,7 +5,8 @@ extension View {
     /// closed it once it is out of sight, and returns false when the game is no longer in front.
     /// Each time `partnerOpened` changes for `openGame` while `partnerPeeks` is true, that game's
     /// chat peeks up under the game with the partner's face, however well the person knows the
-    /// swipe. A tap or swipe up on either peek opens the chat from where it sits.
+    /// swipe, once the person is not touching the screen or typing. A tap or swipe up on either
+    /// peek opens the chat from where it sits.
     func gameChatPanel(
         _ destination: Binding<GameChatDestination?>,
         openGame: GameKind?,
@@ -71,16 +72,17 @@ struct GameChatPanel: ViewModifier {
     /// again, so the chat is there for both slides.
     @State private var mounted: GameChatDestination?
     @State private var isRaised = false
-    /// Where the panel starts when it rises from an active peek, so it does not drop first.
+    /// Where the panel starts when it rises from a peek, so it does not drop first.
     @State private var raiseStartLift: CGFloat = 0
-    /// The peek currently shown under the game, until it is down again.
+    /// The peek under the game, from when it starts to rise until it is down again.
     @State private var activePeek: GameChatActivePeek?
-    @State private var nextPeekID = 0
     @State private var isPeekRaised = false
-    /// Live mirror of `gameChatIsOpen` for async peek tasks, which cannot read updated environment values.
-    @State private var isChatOpening = false
-    /// The peek for the partner opening the chat, which leaving the screen ends early.
+    /// The chat is on its way up, so a peek stays for it to rise from. It follows `gameChatIsOpen`,
+    /// which a peek's task would read as it was when the task began.
+    @State private var chatIsComing = false
+    /// The peek for the partner opening the chat.
     @State private var partnerPeek: Task<Void, Never>?
+    @State private var screenUse = GameScreenUse()
     /// How the person closed the chat, until the tabs have heard it.
     @State private var closing: GameChatClosing?
 
@@ -95,7 +97,7 @@ struct GameChatPanel: ViewModifier {
     func body(content: Content) -> some View {
         let panel = isPanel ? destination : nil
         let panelHeight = screen.height * Self.panelFraction
-        content
+        followingPeeks(content)
             // Followed while the panel is open, since a game opened together with its chat is
             // still settling.
             .onPreferenceChange(GameChatControlsTopKey.self) { controlsTop = $0 }
@@ -127,7 +129,6 @@ struct GameChatPanel: ViewModifier {
                     lower()
                 }
             }
-            .modifier(peekObservers)
             .sheet(item: isPanel ? .constant(nil) : sheetDestination, onDismiss: reportClosing, content: sheetContent)
     }
 
@@ -190,7 +191,6 @@ struct GameChatPanel: ViewModifier {
     /// a peek, then slides it up one turn later. A panel on its way down turns round.
     private func raise(_ panel: GameChatDestination) {
         closing = nil
-        partnerPeek?.cancel()
         raiseStartLift = isPeekRaised ? Self.peekLift : 0
         mounted = panel
         DispatchQueue.main.async {
@@ -259,100 +259,74 @@ struct GameChatPanel: ViewModifier {
 }
 
 private extension GameChatPanel {
-    var peekObservers: GameChatPeekObservers {
-        GameChatPeekObservers(
-            partnerOpened: partnerOpened,
-            partnerPeeks: partnerPeeks,
-            openGame: openGame,
-            isPanel: isPanel,
-            gameChatIsOpen: gameChatIsOpen,
-            onPartnerOpened: startPartnerPeek(for:),
-            onPartnerPeeksChanged: handlePartnerPeeksChanged(_:),
-            onOpenGameChanged: handleOpenGameChanged(_:),
-            onIsPanelChanged: handleIsPanelChanged(_:),
-            onGameChatIsOpenChanged: handleGameChatIsOpenChanged(_:)
-        )
-    }
-
-    func startPartnerPeek(for opened: PartnerGameChatOpen?) {
-        partnerPeek?.cancel()
-        guard let opened, partnerPeeks, openGame == opened.kind else { return }
-        partnerPeek = Task { await runPartnerPeek(for: opened.kind) }
-    }
-
-    func handlePartnerPeeksChanged(_ welcome: Bool) {
-        if !welcome, !isChatOpening, !gameChatIsOpen { partnerPeek?.cancel() }
-    }
-
-    func handleOpenGameChanged(_ current: GameKind?) {
-        if let activePeek, activePeek.showsPartner, activePeek.kind != current { partnerPeek?.cancel() }
-    }
-
-    func handleIsPanelChanged(_ isPanel: Bool) {
-        guard !isPanel else { return }
-        partnerPeek?.cancel()
-        hidePeek()
-    }
-
-    func handleGameChatIsOpenChanged(_ isOpen: Bool) {
-        isChatOpening = isOpen
-        if !isOpen, mounted == nil, activePeek != nil { hidePeek() }
+    /// Starts the partner's peek when they open the chat, and ends it when the game in front
+    /// changes or something comes over it.
+    func followingPeeks(_ content: Content) -> some View {
+        content
+            .background { GameScreenUseWatcher(use: screenUse) }
+            .onChange(of: partnerOpened) { startPartnerPeek() }
+            .onChange(of: partnerPeeks && isPanel ? openGame : nil) { partnerPeek?.cancel() }
+            .onChange(of: gameChatIsOpen, initial: true) {
+                chatIsComing = gameChatIsOpen
+                // The chat opened somewhere else, such as in Chats for a game that can't open yet.
+                if !gameChatIsOpen, mounted == nil { hidePeek() }
+            }
     }
 
     /// A moment after the partner opens this game's chat, the chat peeks up under the game with
-    /// their face and goes back down. Leaving the game or opening a sheet ends it early.
-    func runPartnerPeek(for kind: GameKind) async {
-        guard isPanel, mounted == nil, !isChatOpening, chatContext.isAvailable,
-            chatContext.openGameChat != nil, !reduceMotion
+    /// their face and goes back down. It waits until the person is not touching the screen or
+    /// typing, because the peek lifts the game.
+    func startPartnerPeek() {
+        partnerPeek?.cancel()
+        guard let opened = partnerOpened, partnerPeeks, isPanel, openGame == opened.kind, !reduceMotion,
+            chatContext.isAvailable, chatContext.openGameChat != nil
         else { return }
-        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-        guard !Task.isCancelled, !isChatOpening, mounted == nil, !PaeoniaAppWindow.isCovered,
-            let peek = showPeek(kind: kind, showsPartner: true)
-        else { return }
-        try? await Task.sleep(for: .seconds(1.4))
-        guard !isChatOpening, mounted == nil, activePeek?.id == peek.id else { return }
-        hidePeek(matching: peek.id)
+        partnerPeek = Task {
+            defer { hidePeek(showsPartner: true) }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard await screenUse.becomesFree(within: .seconds(5)), mounted == nil, !PaeoniaAppWindow.isCovered
+            else { return }
+            showPeek(opened.kind, showsPartner: true)
+            try? await Task.sleep(for: .seconds(1.4))
+        }
     }
 
+    /// The swipe lesson's peek, which gives way to the partner's.
     func showLessonPeek(_ kind: GameKind) {
-        guard activePeek == nil else { return }
-        showPeek(kind: kind, showsPartner: false)
+        if activePeek == nil { showPeek(kind, showsPartner: false) }
     }
 
     func hideLessonPeek() {
-        guard let activePeek, !activePeek.showsPartner else { return }
-        hidePeek(matching: activePeek.id)
+        hidePeek(showsPartner: false)
     }
 
-    @discardableResult
-    func showPeek(kind: GameKind, showsPartner: Bool) -> GameChatActivePeek? {
-        guard mounted == nil else { return nil }
-        nextPeekID += 1
-        let peek = GameChatActivePeek(id: nextPeekID, kind: kind, showsPartner: showsPartner)
-        let alreadyRaised = isPeekRaised
+    func showPeek(_ kind: GameKind, showsPartner: Bool) {
+        guard mounted == nil else { return }
+        let peek = GameChatActivePeek(kind: kind, showsPartner: showsPartner)
+        let wasRaised = isPeekRaised
         activePeek = peek
-        guard !alreadyRaised else { return peek }
+        guard !wasRaised else { return }
         // Built under the screen's bottom edge first, like the panel.
         DispatchQueue.main.async {
-            guard activePeek?.id == peek.id, mounted == nil else { return }
+            guard activePeek == peek, mounted == nil else { return }
             withAnimation(slide) { isPeekRaised = true }
         }
-        return peek
     }
 
-    func hidePeek(matching id: Int? = nil) {
-        guard let current = activePeek, id == nil || current.id == id else { return }
-        let targetID = current.id
+    /// Lowers the peek, only the partner's or only the lesson's when `showsPartner` says which. A
+    /// chat on its way up rises from the peek instead.
+    func hidePeek(showsPartner: Bool? = nil) {
+        guard let peek = activePeek, showsPartner == nil || peek.showsPartner == showsPartner, !chatIsComing
+        else { return }
         withAnimation(slide) {
             isPeekRaised = false
         } completion: {
-            if !isPeekRaised, activePeek?.id == targetID { activePeek = nil }
+            if !isPeekRaised, activePeek == peek { activePeek = nil }
         }
     }
 
     func openFromPeek(_ kind: GameKind, swiped: Bool) {
-        guard !isChatOpening, !gameChatIsOpen, mounted == nil else { return }
-        isChatOpening = true
+        guard !gameChatIsOpen, mounted == nil else { return }
         if swiped { SwipeLessons[.gameChat].swiped() }
         chatContext.openGameChat?(kind, nil, nil)
     }
@@ -374,31 +348,8 @@ private extension GameChatPanel {
 }
 
 private struct GameChatActivePeek: Equatable {
-    let id: Int
     let kind: GameKind
     let showsPartner: Bool
-}
-
-private struct GameChatPeekObservers: ViewModifier {
-    let partnerOpened: PartnerGameChatOpen?
-    let partnerPeeks: Bool
-    let openGame: GameKind?
-    let isPanel: Bool
-    let gameChatIsOpen: Bool
-    let onPartnerOpened: (PartnerGameChatOpen?) -> Void
-    let onPartnerPeeksChanged: (Bool) -> Void
-    let onOpenGameChanged: (GameKind?) -> Void
-    let onIsPanelChanged: (Bool) -> Void
-    let onGameChatIsOpenChanged: (Bool) -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: partnerOpened) { _, opened in onPartnerOpened(opened) }
-            .onChange(of: partnerPeeks) { _, welcome in onPartnerPeeksChanged(welcome) }
-            .onChange(of: openGame) { _, current in onOpenGameChanged(current) }
-            .onChange(of: isPanel) { _, isPanel in onIsPanelChanged(isPanel) }
-            .onChange(of: gameChatIsOpen, initial: true) { _, isOpen in onGameChatIsOpenChanged(isOpen) }
-    }
 }
 
 /// The top of a game's chat while it peeks up under the game. During a swipe lesson it shows the

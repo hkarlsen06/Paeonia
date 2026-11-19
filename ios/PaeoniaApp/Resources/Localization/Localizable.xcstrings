@@ -15314,7 +15314,7 @@
       }
     },
     "games.conversation.partnerInChat" : {
-      "comment" : "Spoken on a game's chat button while the partner has that chat open. %@ is the partner's name.",
+      "comment" : "Spoken on a game's chat button while the partner has that chat open, and shown beside the partner's photo when the chat peeks up under the game because they opened it. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
