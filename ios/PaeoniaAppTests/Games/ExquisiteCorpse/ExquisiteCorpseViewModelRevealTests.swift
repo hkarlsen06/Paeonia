@@ -48,7 +48,12 @@ struct ExquisiteCorpseViewModelRevealTests {
         await viewModel.reload()
         let ready = await waitUntil { viewModel.revealContent?.isReady == true }
         #expect(ready)
+        // I drew the feet, so Continue waits for a name.
+        #expect(viewModel.revealContent?.naming == .mine)
+        await viewModel.continueFromReveal()
+        #expect(await env.queued(.exquisiteCorpseRevealSeen).isEmpty)
 
+        viewModel.nameDraft = "  Sir   Wiggles "
         await viewModel.continueFromReveal()
         await viewModel.continueFromReveal()
 
@@ -59,6 +64,7 @@ struct ExquisiteCorpseViewModelRevealTests {
             from: try #require(marks.first?.requestData)
         )
         #expect(payload.figureID == figure.id)
+        #expect(payload.name == "Sir Wiggles")
         #expect(marks.first?.idempotencyScope == "exquisite-corpse-reveal-seen:\(figure.id.uuidString.lowercased())")
         // The next head is mine, and the screen goes straight to it.
         #expect(viewModel.phase == .drawing)
@@ -85,6 +91,7 @@ struct ExquisiteCorpseViewModelRevealTests {
         #expect(reopened.revealContent?.startsSettled == true)
         #expect(await env.queued(.exquisiteCorpseRevealSeen).isEmpty)
 
+        reopened.nameDraft = "Sir Wiggles"
         await reopened.continueFromReveal()
         #expect(reopened.phase == .drawing)
         #expect(reopened.part == .head)
@@ -117,6 +124,7 @@ struct ExquisiteCorpseViewModelRevealTests {
         let (env, _) = reveal(of: 1)
         let viewModel = env.viewModel()
         await viewModel.reload()
+        viewModel.nameDraft = "Sir Wiggles"
         await viewModel.continueFromReveal()
 
         // The server saw the mark: it sends the figure back as seen.
@@ -128,6 +136,7 @@ struct ExquisiteCorpseViewModelRevealTests {
             starterUserID: figure.starterUserID,
             createdAt: figure.createdAt,
             finishedAt: figure.finishedAt,
+            name: "Sir Wiggles",
             myRevealSeenAt: Fixture.now,
             parts: figure.parts
         )]

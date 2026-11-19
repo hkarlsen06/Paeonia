@@ -2,9 +2,9 @@ import Foundation
 
 /// The Story Chain rules the phone checks before it sends a move. They mirror
 /// `backend/convex/lib/storyChain.ts`, which checks the same rules again on the
-/// server, so change both sides together. Lengths count Unicode code points
-/// (`unicodeScalars`), not the characters a person sees, so a family emoji
-/// made of three people joined by two joiners counts as 5.
+/// server, so change both sides together. The text tidying and the title rule
+/// are shared with other games in `GameText`. Lengths count Unicode code points
+/// (`unicodeScalars`), not the characters a person sees.
 nonisolated enum StoryChainRules {
     /// A line is 2 to 240 code points after normalizing.
     static let minLineLength = 2
@@ -15,38 +15,14 @@ nonisolated enum StoryChainRules {
     static let endFromLine = 8
     /// The story always ends with this line number.
     static let maxLines = 20
-    static let maxTitleLength = 40
     /// A dare word is one word of this many letters.
     static let dareWordLength = 2...20
 
     // MARK: Text
 
-    /// Trims the text and turns every run of whitespace, line breaks included,
-    /// into one space. So a line is always one run of prose.
-    static func normalizeText(_ text: String) -> String {
-        text.unicodeScalars
-            .split(whereSeparator: { isWhitespace($0) })
-            .map { String($0) }
-            .joined(separator: " ")
-    }
-
-    /// The length that counts against the limits: code points of the normalized text.
-    static func length(_ text: String) -> Int {
-        normalizeText(text).unicodeScalars.count
-    }
-
     static func isValidLine(_ text: String) -> Bool {
-        let count = length(text)
+        let count = GameText.length(text)
         return count >= minLineLength && count <= maxLineLength
-    }
-
-    /// The title to send, or nil when it is empty or longer than 40 code points.
-    static func normalizedTitle(_ title: String) -> String? {
-        let normalized = normalizeText(title)
-        guard !normalized.isEmpty, normalized.unicodeScalars.count <= maxTitleLength else {
-            return nil
-        }
-        return normalized
     }
 
     /// Where a draft exceeds the normalized line limit, without changing its
@@ -56,7 +32,7 @@ nonisolated enum StoryChainRules {
         var pendingSpace: String.Index?
         for index in text.indices {
             for scalar in text[index].unicodeScalars {
-                if isWhitespace(scalar) {
+                if GameText.isWhitespace(scalar) {
                     if count > 0, pendingSpace == nil { pendingSpace = index }
                     continue
                 }
@@ -78,9 +54,9 @@ nonisolated enum StoryChainRules {
     /// Letters of any script count, so "café" and "smørbrød" work. The result is
     /// in NFC and lowercase.
     static func normalizedDareWord(_ word: String) -> String? {
-        // `normalizeText` trims. It also squeezes inner spaces, but a space is not
+        // `collapseWhitespace` trims. It also squeezes inner spaces, but a space is not
         // a letter, so a text with inner spaces still fails the letter test below.
-        let folded = normalizeText(word.precomposedStringWithCanonicalMapping)
+        let folded = GameText.collapseWhitespace(word.precomposedStringWithCanonicalMapping)
             .lowercased()
             .precomposedStringWithCanonicalMapping
         let scalars = folded.unicodeScalars
@@ -123,16 +99,6 @@ nonisolated enum StoryChainRules {
         text.precomposedStringWithCanonicalMapping.lowercased()
     }
 
-    /// The same set as `\s` in JavaScript, which the server uses.
-    private static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
-            true
-        default:
-            false
-        }
-    }
-
     private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
@@ -146,7 +112,7 @@ nonisolated enum StoryChainRules {
 /// What the composer knows about a draft: the text that would be sent and
 /// whether it may be sent.
 nonisolated struct StoryChainLineCheck: Equatable, Sendable {
-    /// The draft after `StoryChainRules.normalizeText`. This is what goes out.
+    /// The draft after `GameText.collapseWhitespace`. This is what goes out.
     let text: String
     /// Code points in `text`.
     let length: Int
@@ -156,7 +122,7 @@ nonisolated struct StoryChainLineCheck: Equatable, Sendable {
     let usesDare: Bool?
 
     init(draft: String, dare: String? = nil) {
-        let normalized = StoryChainRules.normalizeText(draft)
+        let normalized = GameText.collapseWhitespace(draft)
         let count = normalized.unicodeScalars.count
         text = normalized
         length = count

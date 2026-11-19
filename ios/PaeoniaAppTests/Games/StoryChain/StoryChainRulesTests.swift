@@ -11,17 +11,17 @@ struct StoryChainRulesTests {
     // MARK: Text
 
     @Test func collapsesEveryRunOfWhitespaceAndLineBreaksToOneSpace() {
-        #expect(Rules.normalizeText("  The   night\n\nbus\t left \r\n early.  ") == "The night bus left early.")
-        #expect(Rules.normalizeText("a\u{00A0}\u{2003}\u{3000}b") == "a b")
-        #expect(Rules.normalizeText(" \n\t ").isEmpty)
-        #expect(Rules.normalizeText("").isEmpty)
+        #expect(GameText.collapseWhitespace("  The   night\n\nbus\t left \r\n early.  ") == "The night bus left early.")
+        #expect(GameText.collapseWhitespace("a\u{00A0}\u{2003}\u{3000}b") == "a b")
+        #expect(GameText.collapseWhitespace(" \n\t ").isEmpty)
+        #expect(GameText.collapseWhitespace("").isEmpty)
     }
 
     @Test func whitespaceIsTheSetTheServerUses() {
         // JavaScript's `\s` has U+FEFF and not U+0085.
-        #expect(Rules.normalizeText("\u{FEFF}hi\u{FEFF}") == "hi")
-        #expect(Rules.normalizeText("a\u{0085}b") == "a\u{0085}b")
-        #expect(Rules.normalizeText("a\u{200D}b") == "a\u{200D}b")
+        #expect(GameText.collapseWhitespace("\u{FEFF}hi\u{FEFF}") == "hi")
+        #expect(GameText.collapseWhitespace("a\u{0085}b") == "a\u{0085}b")
+        #expect(GameText.collapseWhitespace("a\u{200D}b") == "a\u{200D}b")
     }
 
     @Test func aLineHasTwoToTwoHundredFortyCodePoints() {
@@ -36,9 +36,9 @@ struct StoryChainRulesTests {
     @Test func aLineOfEmojiIsCountedByCodePointAtTheLimit() {
         let atLimit = String(repeating: "\u{1F600}", count: 240)
 
-        #expect(Rules.length(atLimit) == 240)
+        #expect(GameText.length(atLimit) == 240)
         #expect(Rules.isValidLine(atLimit))
-        #expect(Rules.length(atLimit + "\u{1F600}") == 241)
+        #expect(GameText.length(atLimit + "\u{1F600}") == 241)
         #expect(!Rules.isValidLine(atLimit + "\u{1F600}"))
     }
 
@@ -46,7 +46,7 @@ struct StoryChainRulesTests {
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         let atLimit = String(repeating: "a", count: 235) + family
 
-        #expect(Rules.length(family) == 5)
+        #expect(GameText.length(family) == 5)
         #expect(Rules.isValidLine(atLimit))
         #expect(!Rules.isValidLine(atLimit + "a"))
     }
@@ -54,20 +54,20 @@ struct StoryChainRulesTests {
     @Test func theLengthIsCountedAfterNormalizing() {
         let padded = "  " + String(repeating: "a", count: 240) + "\n\n"
 
-        #expect(Rules.length(padded) == 240)
+        #expect(GameText.length(padded) == 240)
         #expect(Rules.isValidLine(padded))
-        #expect(Rules.length("a\n\n\n\nb") == 3)
+        #expect(GameText.length("a\n\n\n\nb") == 3)
     }
 
     @Test func aTitleHasOneToFortyCodePoints() {
-        #expect(Rules.normalizedTitle("  The night bus \n") == "The night bus")
-        #expect(Rules.normalizedTitle("A\n\nB") == "A B")
-        #expect(Rules.normalizedTitle("") == nil)
-        #expect(Rules.normalizedTitle(" \n ") == nil)
-        #expect(Rules.normalizedTitle(String(repeating: "a", count: 40)) != nil)
-        #expect(Rules.normalizedTitle(String(repeating: "a", count: 41)) == nil)
-        #expect(Rules.normalizedTitle(String(repeating: "\u{1F600}", count: 40)) != nil)
-        #expect(Rules.normalizedTitle(String(repeating: "\u{1F600}", count: 41)) == nil)
+        #expect(GameText.title("  The night bus \n") == "The night bus")
+        #expect(GameText.title("A\n\nB") == "A B")
+        #expect(GameText.title("") == nil)
+        #expect(GameText.title(" \n ") == nil)
+        #expect(GameText.title(String(repeating: "a", count: 40)) != nil)
+        #expect(GameText.title(String(repeating: "a", count: 41)) == nil)
+        #expect(GameText.title(String(repeating: "\u{1F600}", count: 40)) != nil)
+        #expect(GameText.title(String(repeating: "\u{1F600}", count: 41)) == nil)
     }
 
     @Test func overflowStartsAtTheFirstCharacterPastTheNormalizedLimit() {
@@ -79,7 +79,7 @@ struct StoryChainRulesTests {
 
     @Test func overflowIgnoresPaddingAndCountsInnerWhitespaceOnlyOnce() {
         let atLimit = " \t" + String(repeating: "a", count: 238) + " \n\t" + "b"
-        #expect(Rules.length(atLimit) == 240)
+        #expect(GameText.length(atLimit) == 240)
         #expect(Rules.overflowStart(in: atLimit + " \n") == nil)
         let draft = atLimit + " \nextra"
         #expect(Rules.overflowStart(in: draft).map { String(draft[$0...]) } == " \nextra")

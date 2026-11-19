@@ -4,7 +4,7 @@ import SwiftUI
 /// and holds no game rules: `ExquisiteCorpseViewModel` decides the phase, and the
 /// phase views call its actions.
 struct ExquisiteCorpseScreen: View {
-    let viewModel: ExquisiteCorpseViewModel
+    @Bindable var viewModel: ExquisiteCorpseViewModel
     /// Opens "Our creatures". The hub model passes its navigation.
     let openHistory: () -> Void
 
@@ -169,6 +169,7 @@ struct ExquisiteCorpseScreen: View {
         } else if let content = viewModel.revealContent {
             ExquisiteCorpseRevealView(
                 content: content,
+                nameDraft: $viewModel.nameDraft,
                 reduceMotion: reduceMotion,
                 continuation: viewModel.continuation,
                 onContinue: { Task { await viewModel.continueFromReveal() } },

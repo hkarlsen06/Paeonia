@@ -82,7 +82,7 @@ extension StoryChainViewModel {
     }
 
     var canName: Bool {
-        phase == .naming && !isSavingMove && StoryChainRules.normalizedTitle(titleDraft) != nil
+        phase == .naming && !isSavingMove && GameText.title(titleDraft) != nil
     }
 
     // MARK: - Starting a story
@@ -182,7 +182,7 @@ extension StoryChainViewModel {
     /// Gives the finished story its title. The reveal shows at once.
     func nameStory() async {
         guard canName, let userID = currentUserID, let storyID = story?.id,
-              let title = StoryChainRules.normalizedTitle(titleDraft)
+              let title = GameText.title(titleDraft)
         else { return }
         isSavingMove = true
         isNamingInFlight = true
@@ -350,7 +350,7 @@ extension StoryChainViewModel {
     /// The text is a line of the story already, sent or queued, such as when the
     /// app stopped right after Send and before the draft was forgotten.
     private func isAlreadyWritten(_ text: String) -> Bool {
-        let line = StoryChainRules.normalizeText(text)
+        let line = GameText.collapseWhitespace(text)
         let stories = [story?.story, state?.previousStory].compactMap(\.self)
         return stories.contains { $0.lines.contains { $0.text == line } }
     }

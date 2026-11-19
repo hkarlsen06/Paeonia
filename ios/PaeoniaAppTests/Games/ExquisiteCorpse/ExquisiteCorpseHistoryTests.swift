@@ -80,7 +80,10 @@ final class ScriptedCorpseHistoryGateway: ExquisiteCorpseGateway, @unchecked Sen
         throw Failure()
     }
 
-    func markExquisiteCorpseRevealSeen(figureID _: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+    func markExquisiteCorpseRevealSeen(
+        figureID _: UUID,
+        name _: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
         throw Failure()
     }
 }

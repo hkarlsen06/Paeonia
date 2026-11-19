@@ -64,8 +64,8 @@ struct StoryChainNamingBottom: View {
     }
 
     private var counter: some View {
-        let length = StoryChainRules.length(viewModel.titleDraft)
-        let limit = StoryChainRules.maxTitleLength
+        let length = GameText.length(viewModel.titleDraft)
+        let limit = GameText.maxTitleLength
         return Text(verbatim: "\(length)/\(limit)")
             .font(PaeoniaTypography.caption.monospacedDigit())
             .foregroundStyle(length > limit ? .paeoniaErrorText : .paeoniaTextTertiary)

@@ -24,7 +24,7 @@ nonisolated struct FavoriteSummary: Decodable, Equatable, Sendable {
     /// Widget drawing: the stored drawing and its bounds, which give the canvas size.
     let mediaAssetID: UUID?
     let bounds: WidgetDrawingBounds?
-    /// Game items: the round, creature or story number, and the word or title.
+    /// Game items: the round, creature or story number, and the word, name or title.
     let number: Int?
     let title: String?
     /// When the saved thing was made.

@@ -69,9 +69,12 @@ nonisolated extension ExquisiteCorpseQueuedUpload {
     }
 }
 
-/// This person moved past the reveal of a finished figure.
+/// This person moved past the reveal of a finished figure. The partner who drew
+/// the feet names it with the same mark.
 nonisolated struct ExquisiteCorpseRevealSeenPayload: Codable, Equatable, Sendable {
     let figureID: UUID
+    /// The name the feet drawer gave the creature. Nil from the other partner.
+    var name: String?
     let createdAt: Date
 }
 
@@ -103,6 +106,17 @@ nonisolated struct ExquisiteCorpsePendingWork: Equatable, Sendable {
 
     func hasRevealSeen(figureID: UUID) -> Bool {
         revealsSeen.contains { $0.figureID == figureID }
+    }
+
+    /// The figure with the name this person gave it, while that name waits to be
+    /// sent. A name the server already has stays, as the server keeps the first.
+    func applyingQueuedName(to figure: RemoteExquisiteCorpseFigure) -> RemoteExquisiteCorpseFigure {
+        guard figure.name == nil,
+              let name = revealsSeen.first(where: { $0.figureID == figure.id && $0.name != nil })?.name
+        else { return figure }
+        var named = figure
+        named.name = name
+        return named
     }
 
     /// Reads the queue. Payloads that fail to decode are skipped.

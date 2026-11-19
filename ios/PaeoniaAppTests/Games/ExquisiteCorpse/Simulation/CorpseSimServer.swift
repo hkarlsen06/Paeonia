@@ -26,6 +26,7 @@ final class CorpseSimServer {
         let starter: UUID
         let createdAt: Date
         var finishedAt: Date?
+        var name: String?
         var seenAt: [UUID: Date] = [:]
     }
 
@@ -267,14 +268,28 @@ final class CorpseSimServer {
         return at
     }
 
-    /// `mark_exquisite_corpse_reveal_seen`: the first time wins, for the caller's own side.
-    func markRevealSeen(user: UUID, figureID: UUID) throws -> RemoteExquisiteCorpseRevealSeenResult {
+    /// `mark_exquisite_corpse_reveal_seen`: the first time wins, for the caller's own side. The
+    /// feet drawer names an unnamed figure with it, and the first name wins.
+    func markRevealSeen(user: UUID, figureID: UUID, name: String?) throws -> RemoteExquisiteCorpseRevealSeenResult {
         let at = try requireFinishedFigure(figureID)
+        let drewFeet = figures[at].starter != user
+        if !drewFeet, name != nil { throw fail("22023", "only the feet drawer names the creature") }
+        if drewFeet, figures[at].name == nil {
+            guard let name, let title = GameText.title(name) else {
+                throw fail("23514", "the creature needs a name")
+            }
+            figures[at].name = title
+            changed()
+        }
         if let earlier = figures[at].seenAt[user] {
-            return RemoteExquisiteCorpseRevealSeenResult(figureID: figureID, revealSeenAt: earlier)
+            return RemoteExquisiteCorpseRevealSeenResult(
+                figureID: figureID,
+                revealSeenAt: earlier,
+                name: figures[at].name
+            )
         }
         figures[at].seenAt[user] = now
         changed()
-        return RemoteExquisiteCorpseRevealSeenResult(figureID: figureID, revealSeenAt: now)
+        return RemoteExquisiteCorpseRevealSeenResult(figureID: figureID, revealSeenAt: now, name: figures[at].name)
     }
 }

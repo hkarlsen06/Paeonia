@@ -164,6 +164,7 @@ final class ExquisiteCorpseHistoryDetailViewModel {
         return ExquisiteCorpseRevealContent(
             figureID: figure.id,
             number: figure.number,
+            naming: figure.naming(for: participants.currentUserID),
             parts: parts,
             partnerName: participants.partnerName,
             nextIsMine: figure.startsNextFigure(participants.currentUserID)

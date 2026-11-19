@@ -102,6 +102,9 @@ struct GameConversationHeader: View {
                     }
                 }
             }
+            if let name = figure.name {
+                Text(verbatim: name).font(PaeoniaTypography.sectionTitle)
+            }
             ExquisiteCorpseRevealCredits(
                 parts: figure.parts.compactMap { part in
                     guard let kind = part.kind else { return nil }

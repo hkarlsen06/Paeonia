@@ -13195,6 +13195,42 @@
         }
       }
     },
+    "exquisiteCorpse.history.cell.named.a11y" : {
+      "comment" : "VoiceOver label of a creature with a name in the grid. %1$@ is the name the players gave it, %2$lld its number and %3$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, creature %2$lld, by you and %3$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, skapning %2$lld, av deg og %3$@"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.history.cell.named.starred.a11y" : {
+      "comment" : "VoiceOver label of a creature with a name that the player starred. %1$@ is the name the players gave it, %2$lld its number and %3$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, creature %2$lld, by you and %3$@, starred"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, skapning %2$lld, av deg og %3$@, stjernemerket"
+          }
+        }
+      }
+    },
     "exquisiteCorpse.history.cell.starred.a11y" : {
       "comment" : "VoiceOver label of a creature the player starred. %1$lld is its number and %2$@ is the partner's name.",
       "extractionState" : "manual",
@@ -13909,6 +13945,24 @@
         }
       }
     },
+    "exquisiteCorpse.reveal.figure.named.a11y" : {
+      "comment" : "VoiceOver label of a finished creature that has a name. %1$@ is the name the players gave it, %2$lld its number and %3$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, creature %2$lld, drawn by you and %3$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, skapning %2$lld, tegnet av deg og %3$@"
+          }
+        }
+      }
+    },
     "exquisiteCorpse.reveal.loading" : {
       "comment" : "Shown with a slow shimmer on the folded paper while the finished creature is loading. Ends with an ellipsis.",
       "extractionState" : "manual",
@@ -13923,6 +13977,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpner …"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.reveal.name.a11y" : {
+      "comment" : "VoiceOver label of the field where the player who drew the feet names the finished creature.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name your creature"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi skapningen et navn"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.reveal.name.count.a11y" : {
+      "comment" : "VoiceOver label of the character counter under the creature's name field. %1$lld is the count, %2$lld the limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld characters"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld av %2$lld tegn"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.reveal.name.placeholder" : {
+      "comment" : "Placeholder of the field where the player who drew the feet names the finished creature.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give it a name"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi den et navn"
           }
         }
       }
@@ -13959,6 +14067,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skapning %lld"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.reveal.partnerNames" : {
+      "comment" : "Line under the reveal title when the partner drew the feet and names the finished creature. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will give it a name."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gir den et navn."
           }
         }
       }
@@ -14089,6 +14215,24 @@
         }
       }
     },
+    "exquisiteCorpse.reveal.ready.named.a11y" : {
+      "comment" : "VoiceOver announcement when the reveal of a creature that already has a name finishes. %1$@ is the creature's name and %2$@ a spoken summary of who drew each part.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is ready. %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ er klar. %2$@"
+          }
+        }
+      }
+    },
     "exquisiteCorpse.reveal.replay" : {
       "comment" : "Button that plays the creature's strokes again.",
       "extractionState" : "manual",
@@ -14157,6 +14301,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "deg"
+          }
+        }
+      }
+    },
+    "exquisiteCorpse.share.namedSubtitle" : {
+      "comment" : "Small line under a named creature's name on its shared picture. %1$lld is the creature's number and %2$@ the name of the game, Odd Creatures.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creature %1$lld in %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skapning %1$lld i %2$@"
           }
         }
       }

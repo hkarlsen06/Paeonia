@@ -5,7 +5,11 @@ extension ExquisiteCorpseRevealContent {
     var shareable: PaeoniaShareable? {
         guard isReady else { return nil }
         let parts = parts
-        let title = String(localized: .exquisiteCorpseRevealNumber(number))
+        let numbered = String(localized: .exquisiteCorpseRevealNumber(number))
+        let gameName = String(localized: .exquisiteCorpseName)
+        // A named creature keeps its number on the card, under the name.
+        let title = name ?? numbered
+        let subtitle = name == nil ? gameName : String(localized: .exquisiteCorpseShareNamedSubtitle(number, gameName))
         return PaeoniaShareable(title: title) {
             let shared = parts.compactMap { part in
                 part.drawing
@@ -20,7 +24,7 @@ extension ExquisiteCorpseRevealContent {
             }
             guard shared.count == ExquisiteCorpsePartKind.allCases.count else { return nil }
             return PaeoniaShareRenderer.png(
-                PaeoniaShareCardFrame(title: title, subtitle: String(localized: .exquisiteCorpseName)) {
+                PaeoniaShareCardFrame(title: title, subtitle: subtitle) {
                     ExquisiteCorpseShareCard(parts: shared)
                 }
             )

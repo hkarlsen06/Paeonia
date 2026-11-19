@@ -74,6 +74,9 @@ final class ExquisiteCorpseViewModel {
     var isLoadingReveal = false
     /// A drawing of the reveal could not be fetched. `retryLoadingReveal()` tries again.
     var revealLoadFailed = false
+    /// The name this person types for the creature they drew the feet of. It
+    /// stays while the same creature's reveal shows again.
+    var nameDraft = ""
 
     /// Creating the game is in progress.
     var isStartingGame = false
@@ -131,6 +134,8 @@ final class ExquisiteCorpseViewModel {
     @ObservationIgnored var startTask: Task<Void, Never>?
     @ObservationIgnored var stripTask: Task<Void, Never>?
     @ObservationIgnored var revealTasks: [UUID: Task<Void, Never>] = [:]
+    /// The figure `nameDraft` is for.
+    @ObservationIgnored var nameDraftFigureID: UUID?
 
     // The canvas.
     /// The part the canvas holds.

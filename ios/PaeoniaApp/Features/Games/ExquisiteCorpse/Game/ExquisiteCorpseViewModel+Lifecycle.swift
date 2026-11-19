@@ -99,6 +99,8 @@ extension ExquisiteCorpseViewModel {
         pending = .none
         savedIdeaIDs = [:]
         lastSettledRevealFigureID = nil
+        nameDraft = ""
+        nameDraftFigureID = nil
         phase = .loading
         refreshFailure = nil
         part = nil

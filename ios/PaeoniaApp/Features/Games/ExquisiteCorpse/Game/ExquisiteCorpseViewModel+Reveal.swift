@@ -23,6 +23,10 @@ extension ExquisiteCorpseViewModel {
         if revealFigureID != figure.id {
             resetReveal()
             revealFigureID = figure.id
+            if nameDraftFigureID != figure.id {
+                nameDraftFigureID = figure.id
+                nameDraft = ""
+            }
         }
         for remote in figure.parts {
             guard let kind = remote.kind, revealDrawings[kind] == nil, let drawing = drawingOnPhone(for: remote) else {
@@ -67,6 +71,7 @@ extension ExquisiteCorpseViewModel {
         let content = ExquisiteCorpseRevealContent(
             figureID: figure.id,
             number: figure.number,
+            naming: naming(of: figure),
             parts: parts,
             partnerName: partnerName,
             nextIsMine: figure.startsNextFigure(userID),
@@ -161,15 +166,24 @@ extension ExquisiteCorpseViewModel {
         await reload()
     }
 
+    /// Who names the figure, with a name queued on this phone applied.
+    private func naming(of figure: RemoteExquisiteCorpseFigure) -> ExquisiteCorpseNaming {
+        pending.applyingQueuedName(to: figure).naming(for: currentUserID)
+    }
+
     /// Leaves the reveal for the next turn. The "I have seen this" mark is saved on
     /// the phone first, so the screen moves on at once without the network. The
     /// server keeps it per person, so a second phone and a fresh install do not
-    /// show the same figure again.
+    /// show the same figure again. The partner who drew the feet names the
+    /// creature first, and the name goes with the mark.
     func continueFromReveal() async {
-        guard phase == .reveal, let figure, !isContinuing, !pending.hasRevealSeen(figureID: figure.id) else { return }
+        guard phase == .reveal, let figure, !isContinuing, !pending.hasRevealSeen(figureID: figure.id),
+              naming(of: figure).allowsContinue(draft: nameDraft)
+        else { return }
         isContinuing = true
         defer { isContinuing = false }
-        let payload = ExquisiteCorpseRevealSeenPayload(figureID: figure.id, createdAt: dependencies.now())
+        let name = naming(of: figure).nameToSend(draft: nameDraft)
+        let payload = ExquisiteCorpseRevealSeenPayload(figureID: figure.id, name: name, createdAt: dependencies.now())
         await enqueue(
             .exquisiteCorpseRevealSeen,
             scope: "exquisite-corpse-reveal-seen:\(figure.id.uuidString.lowercased())",

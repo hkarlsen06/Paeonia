@@ -138,7 +138,7 @@ struct ExquisiteCorpseRevealStage: View {
 
     private var figureLabel: Text {
         content.isReady
-            ? Text(.exquisiteCorpseRevealFigureA11Y(content.number, content.partnerName))
+            ? content.figureAccessibilityLabel
             : Text(.exquisiteCorpseRevealLoading)
     }
 }

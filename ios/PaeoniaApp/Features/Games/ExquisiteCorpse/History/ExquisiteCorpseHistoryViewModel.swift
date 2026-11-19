@@ -32,6 +32,9 @@ final class ExquisiteCorpseHistoryViewModel {
     @ObservationIgnored private var participants: GameParticipants
     @ObservationIgnored private var hasReadCache = false
     private var listings: [Filter: ExquisiteCorpseHistoryListing] = [:]
+    /// This person's reveal seen marks that wait to be sent. A creature they named
+    /// shows its name from here until the server has it.
+    private var pending = ExquisiteCorpsePendingWork.none
 
     init(
         dependencies: GamesDependencies,
@@ -60,6 +63,7 @@ final class ExquisiteCorpseHistoryViewModel {
         participants = newParticipants
         if identityChanged {
             listings = [:]
+            pending = .none
             hasReadCache = false
         }
     }
@@ -70,16 +74,21 @@ final class ExquisiteCorpseHistoryViewModel {
         listings[filter] ?? ExquisiteCorpseHistoryListing()
     }
 
+    /// The loaded creatures of a filter, with a name that waits to be sent applied.
+    private func figures(_ filter: Filter) -> [RemoteExquisiteCorpseFigure] {
+        listing(filter).figures.map(pending.applyingQueuedName(to:))
+    }
+
     /// The creatures of the selected filter, newest first. "Starred" shows the
     /// creatures this person favorited, with unsent changes applied: one that was
     /// just unstarred leaves the list, and one that was just starred joins it.
     var visibleFigures: [RemoteExquisiteCorpseFigure] {
         switch filter {
         case .all:
-            return listing(.all).figures
+            return figures(.all)
         case .starred:
             var byID: [UUID: RemoteExquisiteCorpseFigure] = [:]
-            for figure in listing(.all).figures + listing(.starred).figures {
+            for figure in figures(.all) + figures(.starred) {
                 byID[figure.id] = figure
             }
             return byID.values
@@ -135,7 +144,7 @@ final class ExquisiteCorpseHistoryViewModel {
     }
 
     func figure(withID figureID: UUID) -> RemoteExquisiteCorpseFigure? {
-        (listing(.all).figures + listing(.starred).figures).first { $0.id == figureID }
+        (figures(.all) + figures(.starred)).first { $0.id == figureID }
     }
 
     func makeDetail(figureID: UUID) -> ExquisiteCorpseHistoryDetailViewModel? {
@@ -157,7 +166,7 @@ final class ExquisiteCorpseHistoryViewModel {
         guard let userID = currentUserID else { return nil }
         let fetched = try await dependencies.exquisiteCorpseGateway.loadExquisiteCorpseFigure(figureID: figureID)
         guard !Task.isCancelled, currentUserID == userID else { return nil }
-        return fetched
+        return fetched.map(pending.applyingQueuedName(to:))
     }
 
     // MARK: - Reading
@@ -165,12 +174,24 @@ final class ExquisiteCorpseHistoryViewModel {
     /// Shows the cache, then reads the first page of the selected filter from the
     /// server. A failed read keeps what is on screen.
     func refresh() async {
+        await readQueuedNames()
         await readCache()
         await fetchFirstPage(filter)
     }
 
     func retry() async {
         await refresh()
+    }
+
+    private func readQueuedNames() async {
+        guard let userID = currentUserID,
+              let work = await ExquisiteCorpsePendingWork.load(
+                  from: dependencies.pendingOperationStore,
+                  ownerUserID: userID
+              ),
+              currentUserID == userID
+        else { return }
+        pending = work
     }
 
     private func readCache() async {

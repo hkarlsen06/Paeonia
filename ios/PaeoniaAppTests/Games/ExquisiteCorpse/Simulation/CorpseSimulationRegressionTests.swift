@@ -72,6 +72,7 @@ struct CorpseSimulationRegressionTests {
         #expect(starter.leaks.isEmpty && other.leaks.isEmpty)
 
         await revealStarter.continueFromReveal()
+        revealOther.nameDraft = "Sir Wiggles"
         await revealOther.continueFromReveal()
         await driver.settle()
         try driver.require(other, in: .drawing)

@@ -10,12 +10,20 @@ struct ExquisiteCorpseHistoryCell: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             picture
             VStack(alignment: .leading, spacing: 0) {
-                Text(.exquisiteCorpseRevealNumber(figure.number))
+                if let name = figure.name {
+                    // A name gets two lines, so most names show whole in a narrow column.
+                    Text(verbatim: name)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .lineLimit(2)
+                } else {
+                    Text(.exquisiteCorpseRevealNumber(figure.number))
+                        .lineLimit(1)
+                }
                 Text(shortDate)
+                    .lineLimit(1)
             }
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
-            .lineLimit(1)
             .padding(.horizontal, PaeoniaSpacing.space4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,9 +37,12 @@ struct ExquisiteCorpseHistoryCell: View {
     }
 
     private var accessibilityText: Text {
-        isStarred
-            ? Text(.exquisiteCorpseHistoryCellStarredA11Y(figure.number, partnerName))
-            : Text(.exquisiteCorpseHistoryCellA11Y(figure.number, partnerName))
+        switch (figure.name, isStarred) {
+        case let (name?, true): Text(.exquisiteCorpseHistoryCellNamedStarredA11Y(name, figure.number, partnerName))
+        case let (name?, false): Text(.exquisiteCorpseHistoryCellNamedA11Y(name, figure.number, partnerName))
+        case (nil, true): Text(.exquisiteCorpseHistoryCellStarredA11Y(figure.number, partnerName))
+        case (nil, false): Text(.exquisiteCorpseHistoryCellA11Y(figure.number, partnerName))
+        }
     }
 
     private var picture: some View {

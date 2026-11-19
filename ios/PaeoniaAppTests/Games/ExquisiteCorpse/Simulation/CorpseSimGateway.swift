@@ -51,8 +51,11 @@ final class CorpseSimGateway: DrawAndGuessGateway, ExquisiteCorpseGateway, @unch
         }
     }
 
-    func markExquisiteCorpseRevealSeen(figureID: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
-        try await call("revealSeen") { try $0.markRevealSeen(user: $1, figureID: figureID) }
+    func markExquisiteCorpseRevealSeen(
+        figureID: UUID,
+        name: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+        try await call("revealSeen") { try $0.markRevealSeen(user: $1, figureID: figureID, name: name) }
     }
 
     // swiftlint:disable async_without_await

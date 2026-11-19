@@ -67,7 +67,7 @@ extension SearchResult {
             return SearchResult(
                 kind: .creature,
                 key: id,
-                title: String(localized: .favoritesRowCreature(favorite.number ?? 0)),
+                title: favorite.title ?? String(localized: .favoritesRowCreature(favorite.number ?? 0)),
                 label: String(localized: GameKind.exquisiteCorpse.name),
                 date: favorite.occurredAt,
                 destination: .exquisiteCorpseFigure(id)

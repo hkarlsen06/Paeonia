@@ -1,9 +1,9 @@
 import Foundation
 
 // What the Exquisite corpse screens read. Backend functions are
-// `exquisiteCorpse:get_exquisite_corpse`, `submit_exquisite_corpse_part` and
-// `get_exquisite_corpse_history`. The state is cached as JSON, so the types
-// encode as they decode.
+// `exquisiteCorpse:get_exquisite_corpse`, `submit_exquisite_corpse_part`,
+// `mark_exquisite_corpse_reveal_seen` and `get_exquisite_corpse_history`. The
+// state is cached as JSON, so the types encode as they decode.
 
 /// An idea from the couple's list, such as "a grandma". Ids are text such as
 /// `head-grandma`, not UUIDs, because the lists are written by hand.
@@ -50,6 +50,9 @@ nonisolated struct RemoteExquisiteCorpseFigure: Codable, Equatable, Identifiable
     let starterUserID: UUID
     let createdAt: Date
     let finishedAt: Date?
+    /// Given by the partner who drew the feet when they move past the reveal. Nil
+    /// until then.
+    var name: String?
     /// When this person moved past the reveal. The partner's is never sent.
     let myRevealSeenAt: Date?
     /// By part index. Only the parts this person may see.
@@ -61,6 +64,7 @@ nonisolated struct RemoteExquisiteCorpseFigure: Codable, Equatable, Identifiable
         case starterUserID = "starter_user_id"
         case createdAt = "created_at"
         case finishedAt = "finished_at"
+        case name
         case myRevealSeenAt = "my_reveal_seen_at"
         case parts
     }
@@ -73,6 +77,38 @@ nonisolated extension RemoteExquisiteCorpseFigure {
 
     func part(at index: Int) -> RemoteExquisiteCorpsePart? {
         parts.first { $0.partIndex == index }
+    }
+
+    /// Who names the creature, or its name once it has one.
+    func naming(for userID: UUID?) -> ExquisiteCorpseNaming {
+        if let name { return .named(name) }
+        return startsNextFigure(userID) ? .mine : .partners
+    }
+}
+
+/// Whether a finished creature has its name, and who gives it one. The partner
+/// who drew the feet names it before they draw the next head.
+nonisolated enum ExquisiteCorpseNaming: Equatable, Sendable {
+    case named(String)
+    /// This person drew the feet, so they name it before they move on.
+    case mine
+    /// The partner drew the feet and names it.
+    case partners
+
+    var name: String? {
+        if case let .named(name) = self { name } else { nil }
+    }
+
+    /// The name to send with the reveal seen mark: the typed name when this
+    /// person names the creature, else nil.
+    func nameToSend(draft: String) -> String? {
+        self == .mine ? GameText.title(draft) : nil
+    }
+
+    /// Continue works, because the creature needs no name from this person or
+    /// they have typed one of 1 to 40 characters.
+    func allowsContinue(draft: String) -> Bool {
+        self != .mine || nameToSend(draft: draft) != nil
     }
 }
 
@@ -178,9 +214,12 @@ nonisolated struct RemoteExquisiteCorpseRevealSeenResult: Decodable, Equatable, 
     let figureID: UUID
     /// The first time this person moved past the reveal, also on a repeat call.
     let revealSeenAt: Date
+    /// The creature's name. The first name stays, also when a retry sent another.
+    var name: String?
 
     enum CodingKeys: String, CodingKey {
         case figureID = "figure_id"
         case revealSeenAt = "reveal_seen_at"
+        case name
     }
 }

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// "Meet your creature" with "Creature 12" under it.
+/// "Meet your creature" with "Creature 12" under it. Once the creature has a
+/// name, the name takes the place of "Meet your creature".
 struct ExquisiteCorpseRevealTitle: View {
     let number: Int
+    var name: String?
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
-            Text(.exquisiteCorpseRevealTitle)
+            heading
                 .font(PaeoniaTypography.heroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
@@ -18,6 +20,10 @@ struct ExquisiteCorpseRevealTitle: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("corpse.reveal.title")
+    }
+
+    private var heading: Text {
+        name.map { Text(verbatim: $0) } ?? Text(.exquisiteCorpseRevealTitle)
     }
 }
 

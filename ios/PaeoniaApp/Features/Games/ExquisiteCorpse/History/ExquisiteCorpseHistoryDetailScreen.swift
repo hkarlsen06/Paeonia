@@ -93,7 +93,7 @@ struct ExquisiteCorpseHistoryDetailHost: View {
 }
 
 /// A finished creature: the folded paper opens once at the pace of the reveal,
-/// then shows the number, the date, who drew each part, and the star toggle.
+/// then shows the name and number, the date, who drew each part, and the star toggle.
 struct ExquisiteCorpseHistoryDetailScreen: View {
     let viewModel: ExquisiteCorpseHistoryDetailViewModel
 
@@ -200,7 +200,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
     private var figureLabel: Text {
         viewModel.drawingState == .loading
             ? Text(.gamesDrawingLoading)
-            : Text(.exquisiteCorpseRevealFigureA11Y(viewModel.content.number, viewModel.content.partnerName))
+            : viewModel.content.figureAccessibilityLabel
     }
 
     // MARK: - Below the figure
@@ -223,13 +223,25 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
     private var details: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             VStack(spacing: PaeoniaSpacing.space4) {
-                Text(.exquisiteCorpseRevealNumber(viewModel.content.number))
-                    .font(PaeoniaTypography.heroTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: viewModel.dateText)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                Group {
+                    if let name = viewModel.content.name {
+                        Text(verbatim: name)
+                    } else {
+                        Text(.exquisiteCorpseRevealNumber(viewModel.content.number))
+                    }
+                }
+                .font(PaeoniaTypography.heroTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+                Group {
+                    if viewModel.content.name != nil {
+                        Text(.exquisiteCorpseRevealNumber(viewModel.content.number))
+                    }
+                    Text(verbatim: viewModel.dateText)
+                }
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)

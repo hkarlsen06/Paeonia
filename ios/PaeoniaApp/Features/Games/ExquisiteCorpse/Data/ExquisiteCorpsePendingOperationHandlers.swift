@@ -173,9 +173,10 @@ struct ExquisiteCorpseSubmitPartHandler: PendingSyncOperationHandling {
 
 // MARK: - Move past the reveal
 
-/// Tells the server this person moved past a finished figure's reveal. It waits
-/// for this person's queued part of the figure, because the server marks only a
-/// finished figure. The server keeps the first time, so a retry is safe. Only a
+/// Tells the server this person moved past a finished figure's reveal, with the
+/// creature's name when this person drew the feet. It waits for this person's
+/// queued part of the figure, because the server marks only a finished figure.
+/// The server keeps the first time and the first name, so a retry is safe. Only a
 /// refusal a retry can never fix drops it, without a notice, because the server's
 /// state is what the screens show. Any other error keeps it in the queue.
 struct ExquisiteCorpseRevealSeenHandler: PendingSyncOperationHandling {
@@ -208,7 +209,7 @@ struct ExquisiteCorpseRevealSeenHandler: PendingSyncOperationHandling {
             return .retry(after: nil)
         }
         do {
-            _ = try await gateway.markExquisiteCorpseRevealSeen(figureID: payload.figureID)
+            _ = try await gateway.markExquisiteCorpseRevealSeen(figureID: payload.figureID, name: payload.name)
             return await readExquisiteCorpseStateAfterAcceptedMove(operation, gateway: gateway, cache: cache)
         } catch let error as PaeoniaConvexError {
             guard GameServerRejection.isPermanent(error) else { throw error }

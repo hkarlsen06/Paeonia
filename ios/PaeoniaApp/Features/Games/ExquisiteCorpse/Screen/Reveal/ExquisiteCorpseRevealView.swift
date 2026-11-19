@@ -14,6 +14,8 @@ import SwiftUI
 /// per creature on this phone.
 struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_length
     let content: ExquisiteCorpseRevealContent
+    /// What this person types to name the creature, when they drew the feet.
+    @Binding var nameDraft: String
     let reduceMotion: Bool
     let continuation: GameContinuation?
     let onContinue: () -> Void
@@ -25,6 +27,11 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     /// Measured with the settled text, so the figure gets the height that is left.
     @State private var textHeight: CGFloat = 0
     @State private var isWide = false
+    /// The height the reveal had before the name field took focus. The figure is
+    /// laid out once and only scaled after that, so while the field has the
+    /// keyboard the stage keeps this height and the keyboard covers it.
+    @State private var heightWithoutKeyboard: CGFloat = 0
+    @FocusState private var isNaming: Bool
     @State private var bloomStart: Date?
     @State private var holdTask: Task<Void, Never>?
     @State private var didStartHold = false
@@ -34,6 +41,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     /// `timeline` and `player` are for previews and tests, which want to step them.
     init(
         content: ExquisiteCorpseRevealContent,
+        nameDraft: Binding<String>,
         reduceMotion: Bool,
         continuation: GameContinuation? = nil,
         onContinue: @escaping () -> Void,
@@ -43,6 +51,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         player: ExquisiteCorpseFigurePlayer? = nil
     ) {
         self.content = content
+        _nameDraft = nameDraft
         self.reduceMotion = reduceMotion
         self.continuation = continuation
         self.onContinue = onContinue
@@ -63,6 +72,9 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
             .overlay(alignment: .bottomTrailing) {
                 fastForwardGlyph
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if !isNaming { heightWithoutKeyboard = height }
         }
         // A tap or a hold anywhere on the reveal, while there is something to skip or speed up.
         .simultaneousGesture(pressGesture, isEnabled: isInteractive)
@@ -120,8 +132,9 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         let padding = PaeoniaSpacing.screenHorizontalPadding
         let width = min(size.width, PaeoniaSpacing.readableContentWidth) - padding * 2
         let spacing = PaeoniaSpacing.space16
-        let viewport = size.height - PaeoniaSpacing.space8 - PaeoniaSpacing.space16
-        let height = max(viewport, size.height * Self.minOverviewShare + textHeight + spacing)
+        let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
+        let viewport = screenHeight - PaeoniaSpacing.space8 - PaeoniaSpacing.space16
+        let height = max(viewport, screenHeight * Self.minOverviewShare + textHeight + spacing)
         return ScrollView {
             stage(
                 width: width,
@@ -151,18 +164,20 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         let width = min(GameMetrics.maxSquare,
                         max(Self.minWideStage, size.width - column - PaeoniaSpacing.space32 - padding * 2))
         let height = size.height - PaeoniaSpacing.space16
+        let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
+        let stageHeight = screenHeight - PaeoniaSpacing.space16
         return HStack(spacing: PaeoniaSpacing.space32) {
-            stage(width: width, height: height, overviewHeight: height, viewportHeight: size.height)
+            stage(width: width, height: stageHeight, overviewHeight: stageHeight, viewportHeight: screenHeight)
+                .frame(height: height, alignment: .top)
                 .offset(x: timeline.isZoomedOut ? 0 : (column + PaeoniaSpacing.space32) / 2)
                 .animation(reduceMotion ? nil : PaeoniaMotion.celebrationReveal, value: timeline.isZoomedOut)
-            ViewThatFits(in: .vertical) {
+            // One scroll view, centered while the details fit. Two copies in a ViewThatFits would
+            // swap when the keyboard comes up and take the focus away from the name field.
+            ScrollView {
                 wideDetails
-                    .fixedSize(horizontal: false, vertical: true)
-                ScrollView {
-                    wideDetails
-                }
-                .scrollBounceBehavior(.basedOnSize)
+                    .frame(minHeight: height)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .frame(width: column, height: height)
         }
         .padding(.horizontal, padding)
@@ -181,7 +196,15 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
 
     private var textBlock: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            ExquisiteCorpseRevealTitle(number: content.number)
+            VStack(spacing: PaeoniaSpacing.space12) {
+                ExquisiteCorpseRevealTitle(number: content.number, name: content.name)
+                ExquisiteCorpseRevealNaming(
+                    naming: content.naming,
+                    partnerName: content.partnerName,
+                    draft: $nameDraft,
+                    isFocused: $isNaming
+                )
+            }
             ExquisiteCorpseRevealCredits(parts: content.parts)
             ReactionSection(target: .exquisiteCorpseFigure(content.figureID), alignment: .center)
         }
@@ -238,6 +261,8 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
                 )
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
+            // The partner who drew the feet names the creature before moving on.
+            .disabled(!content.naming.allowsContinue(draft: nameDraft))
             .accessibilityIdentifier("corpse.reveal.continue")
             if reduceMotion {
                 Button { playAgain() } label: { Text(.exquisiteCorpseRevealReplay) }
@@ -274,7 +299,10 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     }
 
     private var readyAnnouncement: String {
-        String(localized: .exquisiteCorpseRevealReadyA11Y(content.spokenCredits))
+        guard let name = content.name else {
+            return String(localized: .exquisiteCorpseRevealReadyA11Y(content.spokenCredits))
+        }
+        return String(localized: .exquisiteCorpseRevealReadyNamedA11Y(name, content.spokenCredits))
     }
 
     // MARK: Moves

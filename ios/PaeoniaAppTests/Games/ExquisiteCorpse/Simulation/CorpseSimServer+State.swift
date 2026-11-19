@@ -64,6 +64,7 @@ extension CorpseSimServer {
             starterUserID: figure.starter,
             createdAt: figure.createdAt,
             finishedAt: figure.finishedAt,
+            name: figure.name,
             myRevealSeenAt: figure.seenAt[user],
             parts: figureParts.map { part in
                 let isVisible = isFinished || part.drawer == user

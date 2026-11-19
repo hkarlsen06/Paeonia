@@ -20,8 +20,9 @@
       switch self {
       case .exquisiteCorpseDrawHead, .exquisiteCorpseDrawBody, .exquisiteCorpseDrawLegs, .exquisiteCorpseDrawFeet,
         .exquisiteCorpseWaiting, .exquisiteCorpseWatching, .exquisiteCorpseHandoff, .exquisiteCorpseWaitingToSync,
-        .exquisiteCorpseReveal, .exquisiteCorpseRevealLoading, .exquisiteCorpseHistory, .exquisiteCorpseHistoryEmpty,
-        .exquisiteCorpseHistoryStarred, .exquisiteCorpseHistoryDetail:
+        .exquisiteCorpseReveal, .exquisiteCorpseRevealPartnerNamed, .exquisiteCorpseRevealLoading,
+        .exquisiteCorpseHistory, .exquisiteCorpseHistoryEmpty, .exquisiteCorpseHistoryStarred,
+        .exquisiteCorpseHistoryDetail:
         true
       default:
         false
@@ -50,6 +51,8 @@
         return Fixture.partnerLegsTurn()
       case .exquisiteCorpseHubReveal, .exquisiteCorpseReveal, .exquisiteCorpseRevealLoading:
         return Fixture.unseenReveal()
+      case .exquisiteCorpseRevealPartnerNamed:
+        return Fixture.unseenRevealNamedByPartner()
       case .exquisiteCorpseHubNotStarted:
         return Fixture.notStarted()
       case .exquisiteCorpseDrawHead:
@@ -118,9 +121,11 @@
         keep(figure: 3, partIndex: 1, isStrip: true)
       case .exquisiteCorpseDrawFeet:
         keep(figure: 4, partIndex: 2, isStrip: true)
-      case .exquisiteCorpseReveal:
+      case .exquisiteCorpseReveal, .exquisiteCorpseRevealPartnerNamed:
+        // The unseen creature: 2, whose feet Alex drew, or 3, whose feet Robin drew.
+        let figure = scenario == .exquisiteCorpseReveal ? 2 : 3
         for index in 0..<ExquisiteCorpsePartKind.allCases.count {
-          keep(figure: 2, partIndex: index, isStrip: false)
+          keep(figure: figure, partIndex: index, isStrip: false)
         }
       case .exquisiteCorpseRevealLoading:
         keep(figure: 2, partIndex: ExquisiteCorpsePartKind.body.rawValue, isStrip: false)
@@ -207,8 +212,15 @@
       )
     }
 
-    func markExquisiteCorpseRevealSeen(figureID: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
-      RemoteExquisiteCorpseRevealSeenResult(figureID: figureID, revealSeenAt: ExquisiteCorpseDeveloperFixture.now)
+    func markExquisiteCorpseRevealSeen(
+      figureID: UUID,
+      name: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+      RemoteExquisiteCorpseRevealSeenResult(
+        figureID: figureID,
+        revealSeenAt: ExquisiteCorpseDeveloperFixture.now,
+        name: name
+      )
     }
 
     func loadExquisiteCorpseHistory(

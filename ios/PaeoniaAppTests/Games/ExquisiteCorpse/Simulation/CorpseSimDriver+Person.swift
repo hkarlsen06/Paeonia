@@ -146,6 +146,8 @@ extension CorpseSimDriver {
         log.add("\(phone.name) continue")
         let kind = SyncPendingOperationKind.exquisiteCorpseRevealSeen
         let before = await ledgerCount(phone, kind)
+        // The feet drawer names the creature first. The other partner's phone ignores the draft.
+        viewModel.nameDraft = "Creature \(figureID.uuidString.prefix(4))"
         await viewModel.continueFromReveal()
         if await ledgerCount(phone, kind) > before {
             continued[phone.name, default: []].insert(figureID)

@@ -148,7 +148,7 @@ struct StoryChainPageText: View {
             if let ghost = content.ghost {
                 Text(verbatim: ghost.text)
                     .accessibilityValue(Text(.storyChainWriteCountA11Y(
-                        StoryChainRules.length(ghost.text), StoryChainRules.maxLineLength
+                        GameText.length(ghost.text), StoryChainRules.maxLineLength
                     )))
             }
         }

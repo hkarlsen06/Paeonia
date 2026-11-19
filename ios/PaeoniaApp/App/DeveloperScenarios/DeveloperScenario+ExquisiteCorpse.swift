@@ -8,8 +8,9 @@
       exquisiteCorpseHubYourTurn, exquisiteCorpseHubPartnerDrawing, exquisiteCorpseHubReveal,
       exquisiteCorpseHubNotStarted, exquisiteCorpseDrawHead, exquisiteCorpseDrawBody, exquisiteCorpseDrawLegs,
       exquisiteCorpseDrawFeet, exquisiteCorpseWaiting, exquisiteCorpseWatching, exquisiteCorpseHandoff,
-      exquisiteCorpseWaitingToSync, exquisiteCorpseReveal, exquisiteCorpseRevealLoading, exquisiteCorpseHistory,
-      exquisiteCorpseHistoryEmpty, exquisiteCorpseHistoryStarred, exquisiteCorpseHistoryDetail,
+      exquisiteCorpseWaitingToSync, exquisiteCorpseReveal, exquisiteCorpseRevealPartnerNamed,
+      exquisiteCorpseRevealLoading, exquisiteCorpseHistory, exquisiteCorpseHistoryEmpty, exquisiteCorpseHistoryStarred,
+      exquisiteCorpseHistoryDetail,
     ]
 
     static let exquisiteCorpseHubYourTurn = exquisiteCorpseHub(
@@ -61,7 +62,12 @@
       "Your feet are saved on the phone and not sent yet"
     )
     static let exquisiteCorpseReveal = exquisiteCorpseScreen(
-      "corpse-reveal", "Exquisite corpse · reveal", "A finished creature unfolds part by part, with the credits"
+      "corpse-reveal", "Exquisite corpse · reveal",
+      "A finished creature unfolds part by part, with the credits. You drew the feet, so you name it"
+    )
+    static let exquisiteCorpseRevealPartnerNamed = exquisiteCorpseScreen(
+      "corpse-reveal-partner-named", "Exquisite corpse · reveal, Robin named it",
+      "Robin drew the feet and named the creature, and its name is the title"
     )
     static let exquisiteCorpseRevealLoading = exquisiteCorpseScreen(
       "corpse-reveal-loading", "Exquisite corpse · reveal, drawings still loading",

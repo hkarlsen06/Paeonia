@@ -103,6 +103,7 @@
       _ number: Int,
       parts count: Int = ExquisiteCorpsePartKind.allCases.count,
       ideas: [String?] = [],
+      name: String? = nil,
       isRevealSeen: Bool = true
     ) -> RemoteExquisiteCorpseFigure {
       let isFinished = count == ExquisiteCorpsePartKind.allCases.count
@@ -113,6 +114,7 @@
         starterUserID: starter(ofFigure: number),
         createdAt: finishedAt.addingTimeInterval(-7_200),
         finishedAt: isFinished ? finishedAt : nil,
+        name: isFinished ? name : nil,
         myRevealSeenAt: isFinished && isRevealSeen ? finishedAt.addingTimeInterval(600) : nil,
         parts: (0..<count).map { index in
           let idea = ideas.indices.contains(index) ? ideas[index] : nil
@@ -214,6 +216,7 @@
       )
     }
 
+    /// Alex drew the feet of creature 2 and has not named it yet.
     nonisolated static func unseenReveal(figuresFinished: Int = 2) -> RemoteExquisiteCorpseState {
       state(
         game: game(figure: 3, partIndex: 0, turn: me, figuresFinished: figuresFinished),
@@ -221,55 +224,22 @@
       )
     }
 
+    /// Robin drew the feet of creature 3, named it and draws the next head. Alex
+    /// has not seen it yet.
+    nonisolated static func unseenRevealNamedByPartner() -> RemoteExquisiteCorpseState {
+      state(
+        game: game(figure: 4, partIndex: 0, turn: partner, figuresFinished: 3),
+        recent: [
+          figure(3, ideas: ["a robot", "a teapot", nil, "roller skates"], name: "Captain Teapot", isRevealSeen: false),
+          figure(2, name: historyNames[2]),
+          figure(1),
+        ]
+      )
+    }
+
     /// The game does not exist yet.
     nonisolated static func notStarted() -> RemoteExquisiteCorpseState {
       state(game: nil)
-    }
-
-    // MARK: History
-
-    nonisolated private static let historyIdeas: [[String?]] = [
-      ["a cat", nil, "a flamingo", "duck feet"],
-      [nil, "a sweater", nil, nil],
-      ["a robot", "a teapot", nil, "roller skates"],
-    ]
-
-    /// Newest first, creature 12 down to creature 1.
-    nonisolated static func historyFigures() -> [RemoteExquisiteCorpseFigure] {
-      (1...12).reversed().map { number in
-        figure(number, ideas: historyIdeas[number % historyIdeas.count])
-      }
-    }
-
-    /// The creatures this person has starred: 12, 9, 6 and 3.
-    nonisolated static let historyStarredFigureIDs: Set<UUID> = Set([12, 9, 6, 3].map(figureID))
-
-    /// The favorites of the "Our creatures" scenarios: the starred creatures.
-    @MainActor
-    static func favoritesStore() -> FavoritesStore {
-      FavoritesStore.preloaded(
-        ownerUserID: me,
-        favorites: historyStarredFigureIDs.map { FavoriteRef(target: .corpseFigure($0), createdAt: now) }
-      )
-    }
-
-    /// The server's answer for a page: creatures before the cursor, optionally
-    /// only the starred ones. The tests use it too.
-    nonisolated static func historyPage(
-      from figures: [RemoteExquisiteCorpseFigure] = historyFigures(),
-      starred: Set<UUID> = historyStarredFigureIDs,
-      starredOnly: Bool,
-      before: Int?,
-      limit: Int
-    ) -> RemoteExquisiteCorpseHistoryPage {
-      let matching = figures.filter { figure in
-        (before.map { figure.number < $0 } ?? true) && (!starredOnly || starred.contains(figure.id))
-      }
-      let page = Array(matching.prefix(limit))
-      return RemoteExquisiteCorpseHistoryPage(
-        figures: page,
-        nextBeforeFigureNumber: matching.count > limit ? page.last?.number : nil
-      )
     }
 
     // MARK: Overview
@@ -311,6 +281,60 @@
         strip: nil,
         idea: nil,
         createdAt: now.addingTimeInterval(-120)
+      )
+    }
+  }
+
+  extension ExquisiteCorpseDeveloperFixture {
+    // MARK: History
+
+    nonisolated private static let historyIdeas: [[String?]] = [
+      ["a cat", nil, "a flamingo", "duck feet"],
+      [nil, "a sweater", nil, nil],
+      ["a robot", "a teapot", nil, "roller skates"],
+    ]
+
+    /// The names of creatures 1 to 12. Creatures 1 and 5 have none.
+    nonisolated private static let historyNames: [Int: String] = [
+      2: "Sir Wiggles", 3: "Mrs. Fluffington", 4: "Toast Lord", 6: "Captain Noodle", 7: "Wobbly Pete",
+      8: "Gerald", 9: "Professor Beans", 10: "Sparkle Pants", 11: "The Duchess of Socks", 12: "Bob",
+    ]
+
+    /// Newest first, creature 12 down to creature 1.
+    nonisolated static func historyFigures() -> [RemoteExquisiteCorpseFigure] {
+      (1...12).reversed().map { number in
+        figure(number, ideas: historyIdeas[number % historyIdeas.count], name: historyNames[number])
+      }
+    }
+
+    /// The creatures this person has starred: 12, 9, 6 and 3.
+    nonisolated static let historyStarredFigureIDs: Set<UUID> = Set([12, 9, 6, 3].map(figureID))
+
+    /// The favorites of the "Our creatures" scenarios: the starred creatures.
+    @MainActor
+    static func favoritesStore() -> FavoritesStore {
+      FavoritesStore.preloaded(
+        ownerUserID: me,
+        favorites: historyStarredFigureIDs.map { FavoriteRef(target: .corpseFigure($0), createdAt: now) }
+      )
+    }
+
+    /// The server's answer for a page: creatures before the cursor, optionally
+    /// only the starred ones. The tests use it too.
+    nonisolated static func historyPage(
+      from figures: [RemoteExquisiteCorpseFigure] = historyFigures(),
+      starred: Set<UUID> = historyStarredFigureIDs,
+      starredOnly: Bool,
+      before: Int?,
+      limit: Int
+    ) -> RemoteExquisiteCorpseHistoryPage {
+      let matching = figures.filter { figure in
+        (before.map { figure.number < $0 } ?? true) && (!starredOnly || starred.contains(figure.id))
+      }
+      let page = Array(matching.prefix(limit))
+      return RemoteExquisiteCorpseHistoryPage(
+        figures: page,
+        nextBeforeFigureNumber: matching.count > limit ? page.last?.number : nil
       )
     }
   }

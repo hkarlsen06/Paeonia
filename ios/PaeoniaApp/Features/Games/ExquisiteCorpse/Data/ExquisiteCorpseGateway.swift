@@ -15,8 +15,12 @@ nonisolated protocol ExquisiteCorpseGateway: Sendable {
         operation: SyncClientOperation
     ) async throws -> RemoteExquisiteCorpseSubmitPartResult
     /// This person moved past the finished figure's reveal. The server keeps the
-    /// first time.
-    func markExquisiteCorpseRevealSeen(figureID: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult
+    /// first time. The partner who drew the feet sends the creature's name, and
+    /// the server keeps the first name.
+    func markExquisiteCorpseRevealSeen(
+        figureID: UUID,
+        name: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult
     /// A page of the couple's finished figures, newest first, before
     /// `beforeFigureNumber`. With `starredOnly`, only the figures this person starred.
     func loadExquisiteCorpseHistory(
@@ -61,10 +65,13 @@ nonisolated struct LiveExquisiteCorpseGateway: ExquisiteCorpseGateway {
         )
     }
 
-    func markExquisiteCorpseRevealSeen(figureID: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+    func markExquisiteCorpseRevealSeen(
+        figureID: UUID,
+        name: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
         try await client.mutation(
             "exquisiteCorpse:mark_exquisite_corpse_reveal_seen",
-            args: FigureRequest(figureID: figureID)
+            args: RevealSeenRequest(figureID: figureID, name: name)
         )
     }
 
@@ -144,6 +151,17 @@ nonisolated private struct FigureRequest: Encodable {
     }
 }
 
+nonisolated private struct RevealSeenRequest: Encodable {
+    let figureID: UUID
+    /// Nil from the partner who did not draw the feet, so the key is left out.
+    let name: String?
+
+    enum CodingKeys: String, CodingKey {
+        case figureID = "p_figure_id"
+        case name = "p_name"
+    }
+}
+
 nonisolated private struct HistoryRequest: Encodable {
     let starredOnly: Bool
     /// Nil for the first page, so the key is left out.
@@ -182,7 +200,10 @@ nonisolated struct UnavailableExquisiteCorpseGateway: ExquisiteCorpseGateway {
         throw Unavailable()
     }
 
-    func markExquisiteCorpseRevealSeen(figureID _: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+    func markExquisiteCorpseRevealSeen(
+        figureID _: UUID,
+        name _: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
         throw Unavailable()
     }
 

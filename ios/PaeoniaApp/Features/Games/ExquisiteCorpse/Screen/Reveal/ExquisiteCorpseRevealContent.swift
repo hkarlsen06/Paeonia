@@ -55,6 +55,8 @@ struct ExquisiteCorpseRevealContent {
     let figureID: UUID
     /// The creature's number, counting from 1.
     let number: Int
+    /// The creature's name, or who gives it one.
+    let naming: ExquisiteCorpseNaming
     let parts: [Part]
     let partnerName: String
     /// The next figure starts with me, so the button says "Draw the next head".
@@ -70,8 +72,19 @@ struct ExquisiteCorpseRevealContent {
         Dictionary(parts.compactMap { part in part.drawing.map { (part.kind, $0) } }) { _, last in last }
     }
 
+    var name: String? {
+        naming.name
+    }
+
     func part(_ kind: ExquisiteCorpsePartKind) -> Part? {
         parts.first { $0.kind == kind }
+    }
+
+    /// The VoiceOver label of the whole figure: "Creature 12, drawn by you and
+    /// Robin", with the name first once it has one.
+    var figureAccessibilityLabel: Text {
+        guard let name else { return Text(.exquisiteCorpseRevealFigureA11Y(number, partnerName)) }
+        return Text(.exquisiteCorpseRevealFigureNamedA11Y(name, number, partnerName))
     }
 
     var spokenCredits: String {

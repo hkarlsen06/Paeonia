@@ -196,11 +196,18 @@ final class ScriptedExquisiteCorpseGateway: ExquisiteCorpseGateway, @unchecked S
         )
     }
 
-    func markExquisiteCorpseRevealSeen(figureID: UUID) async throws -> RemoteExquisiteCorpseRevealSeenResult {
+    func markExquisiteCorpseRevealSeen(
+        figureID: UUID,
+        name: String?
+    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
         begin("revealSeen")
         if let error = read(\.revealSeenError) { throw error }
         write { $0.revealSeen.append(figureID) }
-        return RemoteExquisiteCorpseRevealSeenResult(figureID: figureID, revealSeenAt: ExquisiteCorpseFixture.now)
+        return RemoteExquisiteCorpseRevealSeenResult(
+            figureID: figureID,
+            revealSeenAt: ExquisiteCorpseFixture.now,
+            name: name
+        )
     }
 
     func loadExquisiteCorpseHistory(

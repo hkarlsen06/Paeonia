@@ -2,12 +2,13 @@
 import SwiftUI
 
 extension ExquisiteCorpseRevealContent {
-    static func preview(isLoaded: Bool = true, nextIsMine: Bool = true) -> Self {
+    static func preview(isLoaded: Bool = true, nextIsMine: Bool = true, name: String? = nil) -> Self {
         let robin = GamePlayer(name: "Robin")
         let me = GamePlayer(name: "Hjalmar")
         return Self(
             figureID: UUID(uuidString: "5C1B7F6E-2D4A-4C0E-9F53-7A1D2E3B4C5D") ?? UUID(),
             number: 12,
+            naming: name.map(ExquisiteCorpseNaming.named) ?? (nextIsMine ? .mine : .partners),
             parts: [
                 Part(
                     kind: .head,
@@ -45,27 +46,44 @@ extension ExquisiteCorpseRevealContent {
 }
 
 #Preview("Reveal") {
-    ExquisiteCorpseRevealView(content: .preview(), reduceMotion: false, onContinue: {})
-        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-        .preferredColorScheme(.dark)
+    ExquisiteCorpseRevealView(
+        content: .preview(), nameDraft: .constant(""), reduceMotion: false, onContinue: {}
+    )
+    .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    .preferredColorScheme(.dark)
 }
 
 #Preview("Opening") {
-    ExquisiteCorpseRevealView(content: .preview(isLoaded: false), reduceMotion: false, onContinue: {})
-        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-        .preferredColorScheme(.dark)
+    ExquisiteCorpseRevealView(
+        content: .preview(isLoaded: false), nameDraft: .constant(""), reduceMotion: false, onContinue: {}
+    )
+    .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    .preferredColorScheme(.dark)
 }
 
 #Preview("Reduce Motion") {
-    ExquisiteCorpseRevealView(content: .preview(nextIsMine: false), reduceMotion: true, onContinue: {})
-        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-        .preferredColorScheme(.dark)
+    ExquisiteCorpseRevealView(
+        content: .preview(nextIsMine: false), nameDraft: .constant(""), reduceMotion: true, onContinue: {}
+    )
+    .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Robin named it") {
+    ExquisiteCorpseRevealView(
+        content: .preview(nextIsMine: false, name: "Captain Teapot"), nameDraft: .constant(""), reduceMotion: true,
+        onContinue: {}
+    )
+    .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    .preferredColorScheme(.dark)
 }
 
 #Preview("Large text") {
-    ExquisiteCorpseRevealView(content: .preview(), reduceMotion: true, onContinue: {})
-        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-        .dynamicTypeSize(.accessibility3)
-        .preferredColorScheme(.dark)
+    ExquisiteCorpseRevealView(
+        content: .preview(), nameDraft: .constant(""), reduceMotion: true, onContinue: {}
+    )
+    .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    .dynamicTypeSize(.accessibility3)
+    .preferredColorScheme(.dark)
 }
 #endif
