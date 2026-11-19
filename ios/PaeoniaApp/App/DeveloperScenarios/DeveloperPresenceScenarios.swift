@@ -7,7 +7,7 @@
     static let presence: [DeveloperScenario] = [
       presenceUsTab, presencePlaying, presenceMessage, presenceTyping, presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presenceOpenedGame, presenceOpenedDrawing,
-      presenceOpenedJustUs, localFlowPresence, localFlowPresenceGameChat,
+      presenceOpenedJustUs, presenceOpenedGameChat, localFlowPresence, localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -86,6 +86,20 @@
       "presence-opened-just-us", "Presence · Robin opens Just us",
       "Robin opens Just us a few seconds after the app shows, and its edge peeks in with Robin's face", .presence
     ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(), later: PartnerPresence(chat: .couple)) }
+
+    static let presenceOpenedGameChat = DeveloperScenario(
+      "presence-opened-game-chat", "Presence · Robin opens Four in a Row's chat",
+      "Robin opens Four in a Row's chat a few seconds after the board shows, and the chat peeks up with Robin's face",
+      .presence
+    ) { _ in
+      let subject = GameChatSubject(coupleID: DeveloperScenarioFixture.coupleID, kind: .connectFour)
+      return DeveloperLocalFlowHost(
+        seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games/connect-four",
+        avatarStories: .noStory,
+        presence: DeveloperPresenceFixture.model(
+          partner: PartnerPresence(games: [.connectFour]),
+          later: PartnerPresence(games: [.connectFour], chat: .game(subject))))
+    }
 
     static let localFlowPresence = DeveloperScenario(
       "local-flow-presence", "Local flow · Robin in Mind Meld",

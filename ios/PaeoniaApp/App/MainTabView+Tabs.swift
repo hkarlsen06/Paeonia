@@ -155,7 +155,13 @@ extension MainTabView {
     private var gamesTab: some View {
         clearingGamesBadge(
             on: GamesRootView(viewModel: gamesViewModel, path: $gamesPath, tabBarVisibility: gameTabBarVisibility)
-                .gameChatPanel($gameChatSheet, onClosed: gameChatClosed)
+                .gameChatPanel(
+                    $gameChatSheet,
+                    openGame: openGameKind,
+                    partnerOpened: presenceModel.partnerOpenedGameChat,
+                    partnerPeeks: gameChatPartnerPeekIsWelcome,
+                    onClosed: gameChatClosed
+                )
                 .environment(\.gameChatIsOpen, gameChatIsOpen)
         )
     }

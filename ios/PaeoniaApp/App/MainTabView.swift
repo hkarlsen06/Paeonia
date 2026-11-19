@@ -503,6 +503,17 @@ extension MainTabView {
     var coupleChatPartnerPeekIsWelcome: Bool {
         !isModalOpen && launchIntroComplete && scenePhase == .active
     }
+
+    /// The game currently in front on the Games tab, if any.
+    var openGameKind: GameKind? {
+        selection.wrappedValue == .games ? gamesPath.last?.gameKind : nil
+    }
+
+    /// The Games tab is in front on a game with nothing over it, so that game's chat may peek up
+    /// under it when the partner opens it.
+    var gameChatPartnerPeekIsWelcome: Bool {
+        openGameKind != nil && !gameChatIsOpen && coupleChatPartnerPeekIsWelcome
+    }
 }
 
 #if DEBUG

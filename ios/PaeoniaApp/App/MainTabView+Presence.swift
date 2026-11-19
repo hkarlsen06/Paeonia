@@ -76,7 +76,7 @@ extension MainTabView {
 
     /// What this person has on screen, so the avatar leaves out the chat and the game they are in.
     private var presenceViewer: PresenceViewerPlace {
-        let openGame = selection.wrappedValue == .games ? gamesPath.last?.gameKind : nil
+        let openGame = openGameKind
         return PresenceViewerPlace(
             visibleChat: visibleChatSubject,
             openGame: openGame,

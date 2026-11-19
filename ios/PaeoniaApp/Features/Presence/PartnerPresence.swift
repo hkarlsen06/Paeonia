@@ -25,6 +25,14 @@ nonisolated struct PartnerPresence: Equatable, Sendable {
     }
 }
 
+/// One time the partner opened a game's chat while both have Paeonia open, so that game's chat
+/// can peek up under the game. `count` grows on each open so opening the same chat again still
+/// looks new.
+nonisolated struct PartnerGameChatOpen: Equatable, Sendable {
+    let kind: GameKind
+    let count: Int
+}
+
 /// One reading of the presence query: this person's own "Show when I'm here", and the partner while
 /// they are in the app and both partners show it.
 nonisolated struct PartnerPresenceReading: Equatable, Sendable {

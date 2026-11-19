@@ -39,6 +39,9 @@ final class PartnerPresenceModel {
     /// Grows each time the partner opens "Just us" while this person is here, so its edge can
     /// peek in.
     private(set) var partnerOpenedCoupleChat = 0
+    /// Changes each time the partner opens a game's chat while this person is here, so that
+    /// game's chat can peek up under it.
+    private(set) var partnerOpenedGameChat: PartnerGameChatOpen?
 
     private let gateway: any PartnerPresenceGateway
     private let heartbeatInterval: Duration
@@ -179,14 +182,18 @@ final class PartnerPresenceModel {
         // "Opened Ludo" that waited while the avatar was away is no longer true once they left Ludo.
         choose(pill.chosen.keepingNotice { $0.isTrue(of: partner) })
         if let callNotice, !callNotice.isTrue(of: partner) { setCallNotice(nil) }
-        // The first reading of a run finds the partner where they already were. After that, a game
-        // or the drawing or "Just us" that appears was just opened.
+        // The first reading of a run finds the partner where they already were. After that, a game,
+        // the drawing, "Just us" or a game's chat that appears was just opened.
         guard case let .reading(before) = previous, let partner else { return }
         for kind in partner.games where before?.games.contains(kind) != true {
             receive(.openedGame(kind))
         }
         if partner.isDrawing, before?.isDrawing != true { receive(.openedDrawing) }
         if partner.chat == .couple, before?.chat != .couple { partnerOpenedCoupleChat += 1 }
+        if case let .game(game) = partner.chat, before?.chat != partner.chat {
+            partnerOpenedGameChat = PartnerGameChatOpen(
+                kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
+        }
     }
 
     /// Whenever the partner goes, their notices go too.

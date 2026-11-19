@@ -3,10 +3,25 @@ import SwiftUI
 extension View {
     /// Shows a game's chat over the lower part of the Games tab. `onClosed` hears how the person
     /// closed it once it is out of sight, and returns false when the game is no longer in front.
+    /// Each time `partnerOpened` changes for `openGame` while `partnerPeeks` is true, that game's
+    /// chat peeks up under the game with the partner's face, however well the person knows the
+    /// swipe. A tap or swipe up on either peek opens the chat from where it sits.
     func gameChatPanel(
-        _ destination: Binding<GameChatDestination?>, onClosed: @escaping (GameChatClosing) -> Bool
+        _ destination: Binding<GameChatDestination?>,
+        openGame: GameKind?,
+        partnerOpened: PartnerGameChatOpen?,
+        partnerPeeks: Bool,
+        onClosed: @escaping (GameChatClosing) -> Bool
     ) -> some View {
-        modifier(GameChatPanel(destination: destination, onClosed: onClosed))
+        modifier(
+            GameChatPanel(
+                destination: destination,
+                openGame: openGame,
+                partnerOpened: partnerOpened,
+                partnerPeeks: partnerPeeks,
+                onClosed: onClosed
+            )
+        )
     }
 }
 
@@ -33,11 +48,16 @@ struct GameChatPanel: ViewModifier {
     private static let peekLift: CGFloat = 56
 
     @Binding var destination: GameChatDestination?
+    let openGame: GameKind?
+    let partnerOpened: PartnerGameChatOpen?
+    let partnerPeeks: Bool
     let onClosed: (GameChatClosing) -> Bool
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.gameChatIsOpen) private var gameChatIsOpen
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var screen = CGSize.zero
     /// The screen inside its safe area, in global coordinates.
@@ -51,9 +71,16 @@ struct GameChatPanel: ViewModifier {
     /// again, so the chat is there for both slides.
     @State private var mounted: GameChatDestination?
     @State private var isRaised = false
-    /// The game whose chat peeks up. It stays until the peek is down again.
-    @State private var peekKind: GameKind?
+    /// Where the panel starts when it rises from an active peek, so it does not drop first.
+    @State private var raiseStartLift: CGFloat = 0
+    /// The peek currently shown under the game, until it is down again.
+    @State private var activePeek: GameChatActivePeek?
+    @State private var nextPeekID = 0
     @State private var isPeekRaised = false
+    /// Live mirror of `gameChatIsOpen` for async peek tasks, which cannot read updated environment values.
+    @State private var isChatOpening = false
+    /// The peek for the partner opening the chat, which leaving the screen ends early.
+    @State private var partnerPeek: Task<Void, Never>?
     /// How the person closed the chat, until the tabs have heard it.
     @State private var closing: GameChatClosing?
 
@@ -77,11 +104,14 @@ struct GameChatPanel: ViewModifier {
             }
             .environment(\.gameChatShrink, isRaised ? shrink(above: panelHeight) : nil)
             .environment(\.gameChatLift, isPeekRaised ? Self.peekLift : 0)
-            .environment(\.gameChatPeek, isPanel && mounted == nil ? GameChatPeek(show: showPeek, hide: hidePeek) : nil)
+            .environment(
+                \.gameChatPeek,
+                isPanel && mounted == nil ? GameChatPeek(show: showLessonPeek, hide: hideLessonPeek) : nil
+            )
             .allowsHitTesting(mounted == nil)
             .accessibilityHidden(mounted != nil)
             // Shows around the small game, and around its corners while its chat peeks up.
-            .background { if mounted != nil || peekKind != nil { Color.black.ignoresSafeArea() } }
+            .background { if mounted != nil || activePeek != nil { Color.black.ignoresSafeArea() } }
             .overlay {
                 Color.clear
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { safeFrame = $0 }
@@ -92,22 +122,24 @@ struct GameChatPanel: ViewModifier {
             .ignoresSafeArea(.keyboard, edges: mounted == nil ? [] : .bottom)
             .onChange(of: panel?.id) {
                 if let panel {
-                    hidePeek()
                     raise(panel)
                 } else {
                     lower()
                 }
             }
-            .sheet(item: isPanel ? .constant(nil) : sheetDestination, onDismiss: reportClosing) { destination in
-                ThreadChatScreen(
-                    viewModel: destination.viewModel,
-                    presentation: .sheet,
-                    onClose: { close(.away) }
-                )
-                // Half height leaves the board visible. The keyboard raises the sheet to full height.
-                .presentationDetents([.medium, .large])
-                .presentationContentInteraction(.scrolls)
-            }
+            .modifier(peekObservers)
+            .sheet(item: isPanel ? .constant(nil) : sheetDestination, onDismiss: reportClosing, content: sheetContent)
+    }
+
+    private func sheetContent(for destination: GameChatDestination) -> some View {
+        ThreadChatScreen(
+            viewModel: destination.viewModel,
+            presentation: .sheet,
+            onClose: { close(.away) }
+        )
+        // Half height leaves the board visible. The keyboard raises the sheet to full height.
+        .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
     }
 
     /// The screen as large as it can be with its first row under the status bar and the top
@@ -154,16 +186,23 @@ struct GameChatPanel: ViewModifier {
         )
     }
 
-    /// Builds the chat under the screen's bottom edge, then slides it up one turn later,
-    /// when it has been built. A panel on its way down turns round.
+    /// Builds the chat under the screen's bottom edge, or at the peek's height when raising from
+    /// a peek, then slides it up one turn later. A panel on its way down turns round.
     private func raise(_ panel: GameChatDestination) {
         closing = nil
+        partnerPeek?.cancel()
+        raiseStartLift = isPeekRaised ? Self.peekLift : 0
         mounted = panel
         DispatchQueue.main.async {
             guard destination?.id == panel.id else { return }
             // Again, in case a panel on its way down was taken out in between.
             mounted = panel
-            withAnimation(slide) { isRaised = true }
+            withAnimation(slide) {
+                isRaised = true
+                isPeekRaised = false
+                activePeek = nil
+                raiseStartLift = 0
+            }
             AccessibilityNotification.ScreenChanged().post()
         }
     }
@@ -175,30 +214,14 @@ struct GameChatPanel: ViewModifier {
         PaeoniaKeyboard.dismiss()
         withAnimation(slide) {
             isRaised = false
+            isPeekRaised = false
+            activePeek = nil
+            raiseStartLift = 0
         } completion: {
             guard !isRaised else { return }
             mounted = nil
             AccessibilityNotification.ScreenChanged().post()
             reportClosing()
-        }
-    }
-
-    private func showPeek(_ kind: GameKind) {
-        guard mounted == nil else { return }
-        peekKind = kind
-        // Built under the screen's bottom edge first, like the panel.
-        DispatchQueue.main.async {
-            guard peekKind == kind, mounted == nil else { return }
-            withAnimation(slide) { isPeekRaised = true }
-        }
-    }
-
-    private func hidePeek() {
-        guard peekKind != nil else { return }
-        withAnimation(slide) {
-            isPeekRaised = false
-        } completion: {
-            if !isPeekRaised { peekKind = nil }
         }
     }
 
@@ -208,11 +231,14 @@ struct GameChatPanel: ViewModifier {
         ZStack(alignment: .bottom) {
             Color.clear
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
-            if mounted == nil, let peekKind {
-                GameChatPeekStrip(kind: peekKind)
+                .allowsHitTesting(false)
+            if mounted == nil, let activePeek {
+                GameChatPeekStrip(kind: activePeek.kind, showsPartner: activePeek.showsPartner)
                     .frame(height: height)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openFromPeek(activePeek.kind, swiped: false) }
+                    .gesture(peekSwipeUpGesture(for: activePeek.kind))
                     .modifier(PanelSlide(offset: height - (isPeekRaised ? Self.peekLift : 0)))
-                    .allowsHitTesting(false)
             }
             if let mounted {
                 // A tap on the game goes back to it. The panel has the close button.
@@ -222,7 +248,7 @@ struct GameChatPanel: ViewModifier {
                     .accessibilityHidden(true)
                 ChatPanelSurface(viewModel: mounted.viewModel) { close(.away) }
                     .frame(height: height)
-                    .modifier(PanelSlide(offset: isRaised ? 0 : height))
+                    .modifier(PanelSlide(offset: isRaised ? 0 : height - raiseStartLift))
                     .id(mounted.id)
             }
         }
@@ -232,10 +258,155 @@ struct GameChatPanel: ViewModifier {
     }
 }
 
-/// The top of a game's chat while it peeks up under the game. It shows the chat's latest
-/// message, so it reads as the chat the swipe up opens.
+private extension GameChatPanel {
+    var peekObservers: GameChatPeekObservers {
+        GameChatPeekObservers(
+            partnerOpened: partnerOpened,
+            partnerPeeks: partnerPeeks,
+            openGame: openGame,
+            isPanel: isPanel,
+            gameChatIsOpen: gameChatIsOpen,
+            onPartnerOpened: startPartnerPeek(for:),
+            onPartnerPeeksChanged: handlePartnerPeeksChanged(_:),
+            onOpenGameChanged: handleOpenGameChanged(_:),
+            onIsPanelChanged: handleIsPanelChanged(_:),
+            onGameChatIsOpenChanged: handleGameChatIsOpenChanged(_:)
+        )
+    }
+
+    func startPartnerPeek(for opened: PartnerGameChatOpen?) {
+        partnerPeek?.cancel()
+        guard let opened, partnerPeeks, openGame == opened.kind else { return }
+        partnerPeek = Task { await runPartnerPeek(for: opened.kind) }
+    }
+
+    func handlePartnerPeeksChanged(_ welcome: Bool) {
+        if !welcome, !isChatOpening, !gameChatIsOpen { partnerPeek?.cancel() }
+    }
+
+    func handleOpenGameChanged(_ current: GameKind?) {
+        if let activePeek, activePeek.showsPartner, activePeek.kind != current { partnerPeek?.cancel() }
+    }
+
+    func handleIsPanelChanged(_ isPanel: Bool) {
+        guard !isPanel else { return }
+        partnerPeek?.cancel()
+        hidePeek()
+    }
+
+    func handleGameChatIsOpenChanged(_ isOpen: Bool) {
+        isChatOpening = isOpen
+        if !isOpen, mounted == nil, activePeek != nil { hidePeek() }
+    }
+
+    /// A moment after the partner opens this game's chat, the chat peeks up under the game with
+    /// their face and goes back down. Leaving the game or opening a sheet ends it early.
+    func runPartnerPeek(for kind: GameKind) async {
+        guard isPanel, mounted == nil, !isChatOpening, chatContext.isAvailable,
+            chatContext.openGameChat != nil, !reduceMotion
+        else { return }
+        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        guard !Task.isCancelled, !isChatOpening, mounted == nil, !PaeoniaAppWindow.isCovered,
+            let peek = showPeek(kind: kind, showsPartner: true)
+        else { return }
+        try? await Task.sleep(for: .seconds(1.4))
+        guard !isChatOpening, mounted == nil, activePeek?.id == peek.id else { return }
+        hidePeek(matching: peek.id)
+    }
+
+    func showLessonPeek(_ kind: GameKind) {
+        guard activePeek == nil else { return }
+        showPeek(kind: kind, showsPartner: false)
+    }
+
+    func hideLessonPeek() {
+        guard let activePeek, !activePeek.showsPartner else { return }
+        hidePeek(matching: activePeek.id)
+    }
+
+    @discardableResult
+    func showPeek(kind: GameKind, showsPartner: Bool) -> GameChatActivePeek? {
+        guard mounted == nil else { return nil }
+        nextPeekID += 1
+        let peek = GameChatActivePeek(id: nextPeekID, kind: kind, showsPartner: showsPartner)
+        let alreadyRaised = isPeekRaised
+        activePeek = peek
+        guard !alreadyRaised else { return peek }
+        // Built under the screen's bottom edge first, like the panel.
+        DispatchQueue.main.async {
+            guard activePeek?.id == peek.id, mounted == nil else { return }
+            withAnimation(slide) { isPeekRaised = true }
+        }
+        return peek
+    }
+
+    func hidePeek(matching id: Int? = nil) {
+        guard let current = activePeek, id == nil || current.id == id else { return }
+        let targetID = current.id
+        withAnimation(slide) {
+            isPeekRaised = false
+        } completion: {
+            if !isPeekRaised, activePeek?.id == targetID { activePeek = nil }
+        }
+    }
+
+    func openFromPeek(_ kind: GameKind, swiped: Bool) {
+        guard !isChatOpening, !gameChatIsOpen, mounted == nil else { return }
+        isChatOpening = true
+        if swiped { SwipeLessons[.gameChat].swiped() }
+        chatContext.openGameChat?(kind, nil, nil)
+    }
+
+    func peekSwipeUpGesture(for kind: GameKind) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                let up = -value.translation.height
+                guard up > abs(value.translation.width) * 1.5, up >= 24 else { return }
+                openFromPeek(kind, swiped: true)
+            }
+            .onEnded { value in
+                let up = -value.translation.height
+                let projected = -value.predictedEndTranslation.height
+                guard up > abs(value.translation.width) * 1.5, up >= 20 || projected >= 40 else { return }
+                openFromPeek(kind, swiped: true)
+            }
+    }
+}
+
+private struct GameChatActivePeek: Equatable {
+    let id: Int
+    let kind: GameKind
+    let showsPartner: Bool
+}
+
+private struct GameChatPeekObservers: ViewModifier {
+    let partnerOpened: PartnerGameChatOpen?
+    let partnerPeeks: Bool
+    let openGame: GameKind?
+    let isPanel: Bool
+    let gameChatIsOpen: Bool
+    let onPartnerOpened: (PartnerGameChatOpen?) -> Void
+    let onPartnerPeeksChanged: (Bool) -> Void
+    let onOpenGameChanged: (GameKind?) -> Void
+    let onIsPanelChanged: (Bool) -> Void
+    let onGameChatIsOpenChanged: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: partnerOpened) { _, opened in onPartnerOpened(opened) }
+            .onChange(of: partnerPeeks) { _, welcome in onPartnerPeeksChanged(welcome) }
+            .onChange(of: openGame) { _, current in onOpenGameChanged(current) }
+            .onChange(of: isPanel) { _, isPanel in onIsPanelChanged(isPanel) }
+            .onChange(of: gameChatIsOpen, initial: true) { _, isOpen in onGameChatIsOpenChanged(isOpen) }
+    }
+}
+
+/// The top of a game's chat while it peeks up under the game. During a swipe lesson it shows the
+/// chat's latest message. When the partner opens the chat it shows their face and says they are
+/// in it, so it reads as the chat waiting to be opened.
 private struct GameChatPeekStrip: View {
     let kind: GameKind
+    let showsPartner: Bool
 
     @Environment(\.threadChatContext) private var context
 
@@ -246,16 +417,35 @@ private struct GameChatPeekStrip: View {
     }
 
     var body: some View {
-        Label(line, systemImage: "bubble.left.and.bubble.right")
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaTextSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, PaeoniaSpacing.space24)
-            .padding(.top, PaeoniaSpacing.space16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(.paeoniaBackgroundPrimary)
-            .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, topTrailingRadius: PaeoniaRadius.radius28))
-            .accessibilityHidden(true)
+        Group {
+            if showsPartner {
+                HStack(spacing: PaeoniaSpacing.space8) {
+                    PaeoniaCoupleAvatar(
+                        mediaAssetID: context.participants.partnerProfilePhotoAssetID,
+                        name: context.participants.partnerName,
+                        tint: .paeoniaPartnerTwo,
+                        size: 28,
+                        isCurrentUser: false
+                    )
+                    Text(.gamesConversationPartnerInChat(context.participants.partnerName))
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .lineLimit(1)
+                }
+                .padding(.top, PaeoniaSpacing.space12)
+            } else {
+                Label(line, systemImage: "bubble.left.and.bubble.right")
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .lineLimit(1)
+                    .padding(.top, PaeoniaSpacing.space16)
+            }
+        }
+        .padding(.horizontal, PaeoniaSpacing.space24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(.paeoniaBackgroundPrimary)
+        .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, topTrailingRadius: PaeoniaRadius.radius28))
+        .accessibilityHidden(true)
     }
 }
 
