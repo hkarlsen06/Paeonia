@@ -43,7 +43,7 @@ Uploads skip existing matching images by default. `--replace` replaces only the 
 
 The finished app preview films are in `ios/ASConnectScreenshots/<version>/app-preview/<locale>/paeonia-showcase-<locale>.mp4`, one for `en-US` and one for `no`. Git ignores that folder, like the screenshots, so the files exist only on the Mac that rendered them. [video/README.md](../../video/README.md) says how to render them again, and the screen recordings they need are in `ios/ASConnectScreenshots/<version>/raw/<locale>/`.
 
-No command uploads a preview. Add each film by hand in App Store Connect, under the version's iPhone previews for its language. Each film is 886 x 1920 and 29.5 s, in H.264 with AAC sound, which App Store Connect accepts for every iPhone size. Set the poster frame to 5.0 s, where the question holds under its headline. The frame at 2.0 s is also a clean hold.
+`bun run app-store` does not upload previews, but `asc` does. Run it through `withAsc` in `scripts/lib/app-store-connect.mjs`, which sets up the API key, with `asc video-previews upload --version-localization <id> --path <film> --device-type IPHONE_67 --time-code 00:00:05:00 --replace --confirm` for each language. Run it with `--dry-run` first. The version localization ids are in the `screenshots` plan output. It waits until Apple has processed the film. Each film is 886 x 1920 and 29.5 s, in H.264 with AAC sound, which App Store Connect accepts for every iPhone size. The poster frame is 5.0 s, where the question holds under its headline. The frame at 2.0 s is also a clean hold.
 
 ## Native commands and verification
 
