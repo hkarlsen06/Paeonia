@@ -151,7 +151,10 @@
   struct DeveloperGuessMySpotScenarioView: View {
     let scenario: DeveloperScenario
     @State private var hub: GuessMySpotHubModel
-    @State private var isReady = false
+    @State private var path: [GamesDestination] = []
+    /// A call button and a chat button in the toolbar, as in the app, so the score
+    /// shares the bar with them. Neither does anything here.
+    @State private var callStarter = CallStarter(center: CallCenter(engine: DeveloperCallEngine()))
     private let chatContext: ThreadChatContext
 
     init(scenario: DeveloperScenario) {
@@ -179,37 +182,31 @@
           partnerUserID: DeveloperGamesFixture.partner, partnerDisplayName: participants.partnerName
         ),
         service: conversation.chat,
-        operationProvider: dependencies.operationProvider
+        operationProvider: dependencies.operationProvider,
+        openGameChat: { _, _, _ in }
       )
     }
 
     var body: some View {
-      NavigationStack {
-        if isReady {
-          root
-            .navigationDestination(for: GamesDestination.self) { destination in
-              if let screen = hub.screen(for: destination) {
-                screen
-              }
+      NavigationStack(path: $path) {
+        Color.paeoniaBackgroundPrimary
+          .navigationDestination(for: GamesDestination.self) { destination in
+            if let screen = hub.screen(for: destination) {
+              screen
             }
-        } else {
-          Color.paeoniaBackgroundPrimary
-        }
+          }
       }
       .environment(\.threadChatContext, chatContext)
+      .environment(callStarter)
       .task {
         await seed()
-        isReady = true
+        // Pushed without a slide, as if opened from the hub, so the toolbar has its back button.
+        var opening = Transaction()
+        opening.disablesAnimations = true
+        withTransaction(opening) {
+          path = [scenario == .guessMySpotHistory ? .guessMySpotHistory : .game(.guessMySpot)]
+        }
         await arrange()
-      }
-    }
-
-    @ViewBuilder
-    private var root: some View {
-      if scenario == .guessMySpotHistory {
-        GuessMySpotHistoryScreen(viewModel: hub.history)
-      } else {
-        GuessMySpotScreen(viewModel: hub.game)
       }
     }
 
