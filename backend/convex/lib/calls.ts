@@ -33,6 +33,11 @@ export async function liveCallOfCouple(ctx: ReaderCtx, coupleId: string): Promis
     .first();
 }
 
+/** True while the couple is in an answered call. A ringing call does not count. */
+export async function hasActiveCall(ctx: ReaderCtx, coupleId: string): Promise<boolean> {
+  return (await liveCallOfCouple(ctx, coupleId))?.state === "active";
+}
+
 export function isCallMember(call: Doc<"calls">, userId: string): boolean {
   return call.caller_user_id === userId || call.callee_user_id === userId;
 }

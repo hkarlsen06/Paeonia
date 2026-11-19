@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
+import { hasActiveCall } from "./calls";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { fail } from "./errors";
 import { enqueueNotificationForUser } from "./notifications";
@@ -130,7 +131,7 @@ export async function enqueueGamePush(
     skipIfPresent?: boolean;
     /** A fixed token the game picks, such as `last_line`, never content. It picks the copy in `GamePushCopy.steps`. */
     step?: string;
-    /** Sends the push this long from now instead of at once. The drain checks it again when it is due. */
+    /** Sends the push this long from now instead of at once, except during an active call. The drain checks it again when it is due. */
     delay_ms?: number;
   },
 ): Promise<number> {
@@ -140,6 +141,7 @@ export async function enqueueGamePush(
   if (args.skipIfPresent && (await isGamePresent(ctx, args.couple_id, args.game_kind, args.recipient_user_id))) {
     return 0;
   }
+  const delayMs = args.delay_ms && !(await hasActiveCall(ctx, args.couple_id)) ? args.delay_ms : 0;
   return await enqueueNotificationForUser(ctx, {
     recipient_user_id: args.recipient_user_id,
     kind: args.kind,
@@ -159,7 +161,7 @@ export async function enqueueGamePush(
     redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `game:${args.game_kind}:${args.couple_id}`,
-    scheduled_for: args.delay_ms ? addMs(nowIso(), args.delay_ms) : nowIso(),
+    scheduled_for: delayMs > 0 ? addMs(nowIso(), delayMs) : nowIso(),
   });
 }
 

@@ -16,6 +16,7 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
 import { uuidArg } from "./lib/ids";
+import { endCoupleGameActivities } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
 import { isPaused, isSharingNow } from "./lib/locationPause";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -99,7 +100,10 @@ export const start_call = mutation({
   },
 });
 
-/** Moves a ringing call to active, answered from `deviceId`. The heartbeat clock starts now. */
+/**
+ * Moves a ringing call to active, answered from `deviceId`. The heartbeat clock starts now, and
+ * any running game Live Activity for the couple ends so turn and result pushes go out at once.
+ */
 async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Promise<void> {
   const now = nowIso();
   await ctx.db.patch(call._id, {
@@ -109,6 +113,7 @@ async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Pro
     caller_seen_at: now,
     callee_seen_at: now,
   });
+  await endCoupleGameActivities(ctx, call.couple_id);
 }
 
 /** The callee answers from `p_device_id`. The first phone wins. Anything but a ringing call refuses with P0002. */

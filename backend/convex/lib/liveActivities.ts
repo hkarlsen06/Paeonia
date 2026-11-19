@@ -1,6 +1,7 @@
 import type { Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
+import { hasActiveCall } from "./calls";
 import type { ReaderCtx, WriterCtx } from "./db";
 import type { GameKind } from "./games";
 import { newUuid } from "./ids";
@@ -14,7 +15,8 @@ import type { liveActivityDelivery } from "./validators";
 // activity runs, one per viewer and couple. It starts on the partner's game screen heartbeat,
 // follows the partner to another game, shows whose turn it is in that game, and ends a while after
 // the partner left every game. It names the partner and the game, never a move. None starts while
-// the couple is together that day. lib/games.ts imports this file, so it must not import lib/games.ts.
+// the couple is together that day, and none runs during an active call. lib/games.ts imports this
+// file, so it must not import lib/games.ts.
 
 /** How often the `check-game-activities` cron looks for the partner of each activity. */
 export const GAME_ACTIVITY_CHECK_MS = 30_000;
@@ -336,9 +338,9 @@ export async function stopGameActivities(ctx: WriterCtx, viewerUserId: string): 
 
 /**
  * Whether an activity may start for a viewer at `at`: they have a phone that can show it, allow
- * game pushes, do not have that game open already, and the couple is not together that day by a
- * visit or by location (`isCoupleTogetherAt`). Reads the cheapest answer first. Nothing is stored
- * when it fails, so the partner's next heartbeat asks again.
+ * game pushes, do not have that game open already, have no active call, and the couple is not
+ * together that day by a visit or by location (`isCoupleTogetherAt`). Reads the cheapest answer
+ * first. Nothing is stored when it fails, so the partner's next heartbeat asks again.
  */
 async function mayStart(ctx: WriterCtx, coupleId: string, viewerUserId: string, kind: GameKind, at: string): Promise<boolean> {
   const startToken = await ctx.db
@@ -352,6 +354,7 @@ async function mayStart(ctx: WriterCtx, coupleId: string, viewerUserId: string, 
     .unique();
   if (!(preference?.games_enabled ?? false)) return false;
   if (await isGamePresent(ctx, coupleId, kind, viewerUserId)) return false;
+  if (await hasActiveCall(ctx, coupleId)) return false;
   return !(await isCoupleTogetherAt(ctx, coupleId, at));
 }
 
@@ -392,9 +395,9 @@ export async function queueLiveActivityPush(ctx: WriterCtx, token: Doc<"live_act
 }
 
 /**
- * The couple ended. Every activity gets its end on each phone that shows it, and the
- * couple's rows go. The relationship end calls it, and the cleanup and purge call it again in
- * case a row came after. Returns how many rows it deleted.
+ * Ends every running game activity for the couple on each phone that shows it and deletes the
+ * couple's rows. Answering a call and ending the relationship call it, and cleanup and purge call
+ * it again in case a row came after. Returns how many rows it deleted.
  */
 export async function endCoupleGameActivities(ctx: WriterCtx, coupleId: string): Promise<number> {
   const rows = await coupleActivities(ctx, coupleId);
