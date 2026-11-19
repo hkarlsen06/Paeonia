@@ -10,7 +10,7 @@ import { fail } from "./errors";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, TURN_REMINDER_AFTER_MS } from "./games";
 import type { GameLanguage } from "./gameWords";
-import { charLength } from "./text";
+import { charLength, collapseWhitespace } from "./text";
 import { addMs, nowIso } from "./time";
 
 export type StoryOpening = { id: string; text: string };
@@ -23,7 +23,6 @@ const MAX_LINE_LENGTH = 240;
 const END_FROM_LINE = 8;
 /** The story always ends with this line number. */
 const MAX_LINES = 20;
-const MAX_TITLE_LENGTH = 40;
 /** How many openings or dare words Paeonia suggests at once. */
 export const CHOICE_COUNT = 3;
 
@@ -39,29 +38,14 @@ export const STORY_WORDS: Record<GameLanguage, readonly StoryWord[]> = {
   nb: nbWords.words,
 };
 
-/** Trims and collapses every run of whitespace, line breaks included, to one space. */
-export function normalizeStoryText(input: string): string {
-  return input.trim().replace(/\s+/g, " ");
-}
-
 /** Normalizes a story line and checks its length (2 to 240 code points). Returns the normalized text. */
 export function requireStoryLine(input: string): string {
-  const text = normalizeStoryText(input);
+  const text = collapseWhitespace(input);
   const length = charLength(text);
   if (length < MIN_LINE_LENGTH || length > MAX_LINE_LENGTH) {
     fail("23514", "story line must be 2 to 240 characters");
   }
   return text;
-}
-
-/** Normalizes a story title and checks its length (1 to 40 code points). Returns the normalized text. */
-export function requireStoryTitle(input: string): string {
-  const title = normalizeStoryText(input);
-  const length = charLength(title);
-  if (length < 1 || length > MAX_TITLE_LENGTH) {
-    fail("23514", "story title must be 1 to 40 characters");
-  }
-  return title;
 }
 
 /**

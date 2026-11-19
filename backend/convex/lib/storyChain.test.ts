@@ -6,15 +6,14 @@ import {
   lineUsesDare,
   mustEndAt,
   normalizeDareWord,
-  normalizeStoryText,
   pickChoices,
   requireStoryLine,
-  requireStoryTitle,
   seededRandom,
   STORY_OPENINGS,
   STORY_WORDS,
 } from "./storyChain";
 import type { GameLanguage } from "./gameWords";
+import { collapseWhitespace, requireGameTitle } from "./text";
 
 const LANGUAGES = ["en", "nb"] as const satisfies readonly GameLanguage[];
 
@@ -70,7 +69,7 @@ describe.each(LANGUAGES)("openings %s", (language) => {
         !opening.text.endsWith(".") ||
         /[.!?]/.test(opening.text.slice(0, -1)) ||
         !/^\p{Lu}/u.test(opening.text) ||
-        opening.text !== normalizeStoryText(opening.text),
+        opening.text !== collapseWhitespace(opening.text),
     );
     expect(bad).toEqual([]);
   });
@@ -131,7 +130,7 @@ describe("dare words whose forms keep the stem", () => {
   });
 });
 
-describe("normalizeStoryText", () => {
+describe("collapseWhitespace", () => {
   test.each([
     ["  hello  ", "hello"],
     ["a   b", "a b"],
@@ -141,7 +140,7 @@ describe("normalizeStoryText", () => {
     ["", ""],
     [" \n\t ", ""],
   ])("%j", (input, expected) => {
-    expect(normalizeStoryText(input)).toBe(expected);
+    expect(collapseWhitespace(input)).toBe(expected);
   });
 });
 
@@ -183,26 +182,26 @@ describe("requireStoryLine", () => {
   });
 });
 
-describe("requireStoryTitle", () => {
+describe("requireGameTitle", () => {
   const message = "story title must be 1 to 40 characters";
 
   test("returns the normalized title", () => {
-    expect(requireStoryTitle("  The  goat\nand the bus ")).toBe("The goat and the bus");
-    expect(requireStoryTitle("Å")).toBe("Å");
+    expect(requireGameTitle("  The  goat\nand the bus ", "story title")).toBe("The goat and the bus");
+    expect(requireGameTitle("Å", "story title")).toBe("Å");
   });
 
   test.each([[""], ["   "], ["\n\t"]])("rejects %j", (input) => {
-    expect(failure(() => requireStoryTitle(input)).data).toEqual({ code: "23514", message });
+    expect(failure(() => requireGameTitle(input, "story title")).data).toEqual({ code: "23514", message });
   });
 
   test("accepts 40 characters and rejects 41", () => {
-    expect(requireStoryTitle("a".repeat(40))).toBe("a".repeat(40));
-    expect(failure(() => requireStoryTitle("a".repeat(41))).data).toEqual({ code: "23514", message });
+    expect(requireGameTitle("a".repeat(40), "story title")).toBe("a".repeat(40));
+    expect(failure(() => requireGameTitle("a".repeat(41), "story title")).data).toEqual({ code: "23514", message });
   });
 
   test("counts emoji as one character each", () => {
-    expect(requireStoryTitle("😀".repeat(40))).toBe("😀".repeat(40));
-    expect(failure(() => requireStoryTitle("😀".repeat(41))).data).toEqual({ code: "23514", message });
+    expect(requireGameTitle("😀".repeat(40), "story title")).toBe("😀".repeat(40));
+    expect(failure(() => requireGameTitle("😀".repeat(41), "story title")).data).toEqual({ code: "23514", message });
   });
 });
 

@@ -15,6 +15,7 @@ import {
   corpseGameJson,
   dealIdeas,
   deckSeed,
+  drewFeet,
   figureJson,
   findIdea,
   getCorpseGame,
@@ -32,6 +33,7 @@ import {
 import { dataEpoch, enqueueGamePush, getGameSettings, requireCoupleAccess, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import { applyCoupleActivity } from "./lib/streaks";
+import { requireGameTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
 
 // Exquisite corpse functions. The rules and decisions are in docs/games/exquisite-corpse.md.
@@ -103,9 +105,9 @@ export const ensure_exquisite_corpse_game = mutation({
  * Result: `{ user_id, partner_user_id, couple_id, game, current_figure, recent_figures, ideas }`.
  * `game` is null before the game exists. `current_figure` is the figure in progress, or null between
  * figures. `recent_figures` are the latest 10 finished figures, newest first. A figure has `id`,
- * `number`, `starter_user_id`, `created_at`, `finished_at`, `my_reveal_seen_at`, `starred_by_me`, and
- * `parts` in drawing order. A part has `id`, `part_index`, `drawer_user_id`, `created_at`,
- * `strip_media_asset_id`, `drawing_media_asset_id`, and `idea`. The drawing id and the idea are null
+ * `number`, `starter_user_id`, `created_at`, `finished_at`, `name`, `my_reveal_seen_at`, `starred_by_me`,
+ * and `parts` in drawing order. `name` is null until the feet drawer names the figure. A part has `id`,
+ * `part_index`, `drawer_user_id`, `created_at`, `strip_media_asset_id`, `drawing_media_asset_id`, and `idea`. The drawing id and the idea are null
  * unless the caller drew the part or the figure is finished. The strip id is there for the head, body and legs.
  *
  * `ideas` is a deck of 12 `{ id, text }` for the next part in the game language while it is the
@@ -292,21 +294,34 @@ export const submit_exquisite_corpse_part = mutation({
 /**
  * Records that the caller dismissed the finished figure's reveal. It sets the caller's own field once
  * and keeps the first time, so a second device or a retry changes nothing. The figure must be finished.
- * Result: `{ figure_id, reveal_seen_at }`.
+ *
+ * The feet drawer names the figure here, because for them moving on is naming it. Until the figure
+ * has a name their call needs `p_name`, 1 to 40 characters once whitespace collapses. Once it has one,
+ * the first name stays and a later `p_name` is ignored, so a retry is safe. The partner, who did not
+ * draw the feet, sends no `p_name`.
+ *
+ * Result: `{ figure_id, reveal_seen_at, name }`. `name` is the stored name, or null.
  */
 export const mark_exquisite_corpse_reveal_seen = mutation({
-  args: { p_figure_id: v.string() },
+  args: { p_figure_id: v.string(), p_name: nullableString },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const figure = await requireFinishedFigure(ctx, userId, uuidArg(args.p_figure_id));
+    const namesIt = drewFeet(figure, userId);
+    const sentName = args.p_name ?? undefined;
+    if (!namesIt && sentName !== undefined) fail("22023", "only the feet drawer names the creature");
+    if (namesIt && figure.name === undefined && sentName === undefined) fail("23514", "the creature needs a name");
+    const name = figure.name ?? (sentName === undefined ? undefined : requireGameTitle(sentName, "creature name"));
+
+    const now = nowIso();
     const earlier = revealSeenAt(figure, userId);
-    const seenAt = earlier ?? nowIso();
-    if (earlier === undefined) {
+    const seenAt = earlier ?? now;
+    if (earlier === undefined || name !== figure.name) {
       const seen = figure.starter_user_id === userId ? { starter_reveal_seen_at: seenAt } : { partner_reveal_seen_at: seenAt };
-      await ctx.db.patch(figure._id, { ...seen, updated_at: seenAt });
+      await ctx.db.patch(figure._id, { ...seen, name, updated_at: now });
     }
-    return { figure_id: figure.id, reveal_seen_at: seenAt };
+    return { figure_id: figure.id, reveal_seen_at: seenAt, name: name ?? null };
   },
 });
 

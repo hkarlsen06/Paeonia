@@ -141,6 +141,9 @@ describe("access", () => {
     const prepared = await prepare(s, s.b, { figureId: newUuid(), index: 0 });
     expect((await failure(submit(other.first, prepared.args))).code).toBe("42501");
     expect((await failure(other.first.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId }))).code).toBe("42501");
+    expect(
+      (await failure(other.first.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId, p_name: "Bob" }))).code,
+    ).toBe("42501");
     expect((await failure(favoriteFigure(other.first, figureId))).code).toBe("23514");
     expect(await other.first.as.query(api.exquisiteCorpse.get_exquisite_corpse, {})).toMatchObject({ game: null, current_figure: null, recent_figures: [] });
     await settle(s);
@@ -634,8 +637,11 @@ describe("media", () => {
 });
 
 describe("reveal seen", () => {
-  const seen = (user: TestUser, figureId: string) =>
-    user.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId });
+  const seen = (user: TestUser, figureId: string, name?: string) =>
+    user.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, {
+      p_figure_id: figureId,
+      ...(name === undefined ? {} : { p_name: name }),
+    });
 
   test("each partner's time is set once, keeps the first write, and leaves the other empty", async () => {
     const s = await startGame();
@@ -643,10 +649,10 @@ describe("reveal seen", () => {
     const mine = (user: TestUser) => view(user).then((data) => data.recent_figures[0].my_reveal_seen_at);
     expect(await mine(s.a)).toBeNull();
 
-    const first = await seen(s.b, figureId);
-    expect(first).toEqual({ figure_id: figureId, reveal_seen_at: await transactionIso(s.t) });
+    const first = await seen(s.b, figureId, "Bob");
+    expect(first).toEqual({ figure_id: figureId, reveal_seen_at: await transactionIso(s.t), name: "Bob" });
     tick(60);
-    expect(await seen(s.b, figureId)).toEqual(first);
+    expect(await seen(s.b, figureId, "Bob")).toEqual(first);
     expect(await mine(s.b)).toBe(first.reveal_seen_at);
     expect(await mine(s.a)).toBeNull();
 
@@ -663,6 +669,54 @@ describe("reveal seen", () => {
     await send(s, s.a, { figureId, index: 0 });
     expect((await failure(seen(s.a, figureId))).message).toMatch(/not finished/);
     expect((await failure(seen(s.a, newUuid()))).code).toBe("42501");
+    await settle(s);
+  });
+
+  test("the feet drawer names the creature, and both partners read the name", async () => {
+    const s = await startGame();
+    const { figureId } = await playFigure(s, s.a, s.b);
+    expect((await view(s.a)).recent_figures[0].name).toBeNull();
+
+    expect(await seen(s.b, figureId, "  Sir   Wiggles\n")).toMatchObject({ name: "Sir Wiggles" });
+    for (const user of [s.a, s.b]) {
+      expect((await view(user)).recent_figures[0].name).toBe("Sir Wiggles");
+      expect((await user.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: figureId }))?.name).toBe("Sir Wiggles");
+    }
+    await favoriteFigure(s.a, figureId);
+    const saved = await s.a.as.query(api.favorites.get_favorite_summaries, { p_items: [{ kind: "corpse_figure", target_id: figureId }] });
+    expect(saved.map((row) => row.summary)).toMatchObject([{ number: 1, title: "Sir Wiggles" }]);
+    await settle(s);
+  });
+
+  test("the feet drawer cannot move on without a name, or with an empty or too long one", async () => {
+    const s = await startGame();
+    const { figureId } = await playFigure(s, s.a, s.b);
+    for (const name of [undefined, "", "  \n ", "a".repeat(41), "😀".repeat(41)]) {
+      expect((await failure(seen(s.b, figureId, name))).code).toBe("23514");
+    }
+    expect((await view(s.b)).recent_figures[0]).toMatchObject({ name: null, my_reveal_seen_at: null });
+    expect(await seen(s.b, figureId, "😀".repeat(40))).toMatchObject({ name: "😀".repeat(40) });
+    await settle(s);
+  });
+
+  test("a retry with another name keeps the first name", async () => {
+    const s = await startGame();
+    const { figureId } = await playFigure(s, s.a, s.b);
+    const first = await seen(s.b, figureId, "Bob");
+    tick(60);
+    expect(await seen(s.b, figureId, "Robert")).toEqual(first);
+    expect(await seen(s.b, figureId)).toEqual(first);
+    expect((await view(s.a)).recent_figures[0].name).toBe("Bob");
+    await settle(s);
+  });
+
+  test("the partner who did not draw the feet cannot name the creature", async () => {
+    const s = await startGame();
+    const { figureId } = await playFigure(s, s.a, s.b);
+    expect((await failure(seen(s.a, figureId, "Bob"))).code).toBe("22023");
+    expect(await seen(s.a, figureId)).toMatchObject({ name: null });
+    expect(await seen(s.b, figureId, "Bob")).toMatchObject({ name: "Bob" });
+    expect(await seen(s.a, figureId)).toMatchObject({ name: "Bob" });
     await settle(s);
   });
 });

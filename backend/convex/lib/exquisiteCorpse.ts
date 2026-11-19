@@ -126,6 +126,11 @@ export function canSeePartContent(part: Pick<CorpsePart, "drawer_user_id">, user
   return figureFinished || part.drawer_user_id === userId;
 }
 
+/** Whether `userId` drew the figure's feet. The partner who did not start a figure draws its feet, and names it. */
+export function drewFeet(figure: Pick<CorpseFigure, "starter_user_id">, userId: string): boolean {
+  return figure.starter_user_id !== userId;
+}
+
 /** The reveal seen time of `userId`: the starter's own field, or the partner's. */
 export function revealSeenAt(
   figure: Pick<CorpseFigure, "starter_user_id" | "starter_reveal_seen_at" | "partner_reveal_seen_at">,
@@ -205,6 +210,7 @@ export async function figureJson(ctx: ReaderCtx, figure: CorpseFigure, userId: s
     starter_user_id: figure.starter_user_id,
     created_at: figure.created_at,
     finished_at: figure.finished_at ?? null,
+    name: figure.name ?? null,
     my_reveal_seen_at: revealSeenAt(figure, userId) ?? null,
     parts: await Promise.all(parts.map(async (part) => ({
       ...partJson(part, userId, finished),

@@ -807,7 +807,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   exquisite_corpse_figures: shared("by_couple_id_number", {
     group: "games",
-    about: { en: "The creatures you made together.", nb: "Skapningene dere laget sammen." },
+    about: { en: "The creatures you made together, with their names.", nb: "Skapningene dere laget sammen, med navnene deres." },
   }),
   exquisite_corpse_parts: yours("by_couple_id", "drawer_user_id", {
     group: "games",

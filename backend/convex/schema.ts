@@ -2240,6 +2240,7 @@ export default defineSchema({
     .index("by_turn_reminder_sent_at_turn_started_at", ["turn_reminder_sent_at", "turn_started_at"]),
 
   // FK: game_id -> exquisite_corpse_games cascade. The client makes the id. The reveal seen times keep the first write.
+  // The feet drawer names the finished figure with their reveal seen mark, and the first name stays.
   exquisite_corpse_figures: defineTable({
     id: uuid,
     couple_id: uuid,
@@ -2248,6 +2249,7 @@ export default defineSchema({
     starter_user_id: uuid,
     created_at: ts,
     finished_at: optTs,
+    name: optString,
     starter_reveal_seen_at: optTs,
     partner_reveal_seen_at: optTs,
     updated_at: ts,

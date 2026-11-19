@@ -26,13 +26,13 @@ import {
   patchStory,
   patchStoryChainGame,
   requireStoryLine,
-  requireStoryTitle,
   storyJson,
   wordChoices,
   type Story,
   type StoryChainGame,
 } from "./lib/storyChain";
 import { applyCoupleActivity } from "./lib/streaks";
+import { requireGameTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
 
 // Story Chain functions. The rules and decisions are in docs/games/story-chain.md. Rules and
@@ -323,7 +323,7 @@ export const name_story = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const storyId = uuidArg(args.p_story_id);
-    const title = requireStoryTitle(args.p_title);
+    const title = requireGameTitle(args.p_title, "story title");
     return await runClientOperation(
       ctx,
       userId,

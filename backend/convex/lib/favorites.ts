@@ -41,7 +41,7 @@ export type FavoriteSummary = {
   /** Widget drawing: the stored drawing and its bounds, which give the canvas size. */
   media_asset_id: string | null;
   bounds: unknown;
-  /** Game items: the round, creature or story number, and the word or title when there is one. */
+  /** Game items: the round, creature or story number, and the word, name or title when there is one. */
   number: number | null;
   title: string | null;
   /** When the saved thing was made. */
@@ -154,7 +154,7 @@ const LOADERS: Record<FavoriteKind, Loader> = {
   corpse_figure: async (ctx, _userId, coupleId, figureId) => {
     const figure = await getByUuid(ctx, "exquisite_corpse_figures", figureId);
     if (!figure || figure.couple_id !== coupleId || figure.finished_at === undefined) return null;
-    return { ordinal: figure.number, summary: summary(figure.finished_at, { number: figure.number }) };
+    return { ordinal: figure.number, summary: summary(figure.finished_at, { number: figure.number, title: figure.name ?? null }) };
   },
 
   story_chain_story: async (ctx, _userId, coupleId, storyId) => {
