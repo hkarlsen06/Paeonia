@@ -15,6 +15,7 @@ Keep this file current. When a decision lands or the design changes, update it i
 - **Play style doesn't apply.** A figure is always made together, so there are no points in either style. The hub shows how many figures the couple has made.
 - **Each sent part counts toward the streak.**
 - **Push copy names the part.** "Robin drew the head. Your turn to draw the body."
+- **The feet drawer names every creature.** After the reveal, the partner who drew the feet must give the creature a name before they draw the next head. See "Naming". (Decided on 2026-11-20.)
 - **The history is "Our creatures".** Norwegian "Skapningene våre". Finished figures, newest first, with private stars, like "Our drawings". A star is a favorite (`FavoriteKind.corpseFigure`, `docs/implementation-map.md`, Favorites), so it also shows in Search.
 
 ## Why this game
@@ -40,6 +41,19 @@ Keep this file current. When a decision lands or the design changes, update it i
 - **The legs and feet drawers** see only the strip of the part above. Their own earlier part stays folded away, as on paper.
 - **The strip leaves the phone on its own.** When the drawer taps Done, the phone clips the drawing to the strip and uploads it as a separate file, next to the full part. The server lets the partner read the strip at once, and the full part only once the figure is finished. So the hidden part of a drawing never reaches the partner's phone before the reveal, also not through a cache or a crafted request.
 - **Clipping.** A stroke that is only above the fold is left out. A stroke that crosses the fold keeps the points below it, plus one point on the fold line where it crosses, so its line starts exactly at the fold. A stroke inside the strip is kept whole. Ink, width and transform are kept. Erased ink is clipped the same way, so the strip never shows erased ink (`PKStroke.mask`, as in the Draw & Guess replay).
+
+## Naming
+
+Every finished creature gets a name, and the partner who drew its feet gives it. They see the reveal first and keep the turn, so the name has one writer and no partner waits on it. In Story Chain, too, one fixed partner titles the story (`docs/games/story-chain.md`, "The title").
+
+- **Rules.** A name is 1 to 40 characters after trimming, with every run of whitespace turned into one space. Characters are code points, as for a Story Chain title. The server checks it with `requireGameTitle` (`backend/convex/lib/text.ts`), and the phone checks the same rule first with `GameText.title` (`Features/Games/Shared/GameText.swift`). Story Chain titles use both.
+- **The field.** On the settled reveal of the feet drawer, under "Meet your creature" and "Creature 12", a centered one-line field in the serif `title2` font, with a rule under it and a counter, "12/40". The placeholder is "Give it a name", VoiceOver calls it "Name your creature", autocorrect is on and Return puts the keyboard away. It fades in with the title, so nobody names a creature before seeing it. On a wide screen it sits in the side column above the button. While the field has the keyboard, the reveal keeps the height it had before, so the keyboard covers the lower part of the stage and the page scrolls the field into view. The figure is laid out once and only scaled after that, so letting the keyboard shrink the stage would crop it.
+- **The forced step.** "Draw the next head" stays disabled until the name is valid. A tap queues the reveal seen mark with the name and moves on at once, as before. The draft stays in the view model for that creature, so leaving and reopening its reveal keeps what was typed.
+- **The other partner.** Without a name they read "Robin will give it a name." under the title, and Continue works as before. Once the name arrives, it replaces "Meet your creature".
+- **The write.** The name rides on `mark_exquisite_corpse_reveal_seen` as `p_name`, because for the feet drawer moving on is naming. The feet drawer's mark needs a name while the creature has none. A later mark keeps the first name and ignores a new one, so a retry is safe. The other partner may send no name. The server does not refuse the next head while the previous creature is unnamed, because the phone queues the mark and the head under different scopes and the head can arrive first. The phone forces the step, and the server forces that the feet drawer's mark carries a name.
+- **On this phone at once.** While the mark waits to be sent, "Our creatures" and its detail screen show the queued name (`ExquisiteCorpsePendingWork.applyingQueuedName`).
+- **Where the name shows.** A named creature shows its name where it said "Creature 12", and "Creature 12" moves to the line under it: the reveal title, "Our creatures", the detail screen, Saved and Search, the game chat, the VoiceOver labels and the shared picture. A creature without a name shows its number, as before.
+- **Privacy.** A name is something the couple wrote, so it never goes into a push or onto the lock screen. "Download my data" includes it with the creature, like a Story Chain title.
 
 ## Ideas
 
@@ -92,7 +106,7 @@ Purpose. The best ten seconds of the game. Neither partner has seen the whole fi
 Who sees it when.
 - The feet drawer sees the reveal right after Done, once the server has the part. Offline, the phone keeps the part and the folded figure waits for the upload without a save-status line.
 - The partner sees it the next time they open the game, or at once when they watch live.
-- A figure's reveal shows until this person taps Continue. The server keeps a "reveal seen" time for each partner, so a second phone or a fresh install doesn't show it again. Like Draw & Guess, the latest unseen reveal comes before a new turn.
+- A figure's reveal shows until this person taps Continue. The server keeps a "reveal seen" time for each partner, so a second phone or a fresh install doesn't show it again. The feet drawer's mark carries the creature's name (see "Naming"). Like Draw & Guess, the latest unseen reveal comes before a new turn.
 - Once the unfolding finishes or is skipped, reopening shows the finished creature and its buttons at once. Reduce Motion counts as shown too. The phone keeps this separately from Continue, so watching the reveal does not start the next turn. Leaving during the unfolding does not mark it finished.
 
 Beats, in seconds from the start. The later times assume each part plays for the full 2.5 s. Shorter parts move everything after them earlier.
@@ -114,14 +128,14 @@ Beats, in seconds from the start. The later times assume each part plays for the
 - A tap on the screen jumps to the settled state, as `PairingCelebrationTimeline.skip` does, without repeating haptics.
 - The reveal runs on `ExquisiteCorpseRevealTimeline`, built like `DrawAndGuessRevealTimeline`: a run id, an injected schedule and injected haptics, so tests can run it fast.
 - Reduce Motion. No 3D folds, camera moves, bloom or glow. The whole figure shows at once, settled, with `answerRevealed()`. A "Play again" button plays the strokes on request, part by part, without the folds.
-- VoiceOver. On the settled state, one announcement: "Your creature is ready. Head by Robin, a grandma. Body by you. Legs by Robin. Feet by you." The figure is one element, "Creature 12, drawn by you and Robin", with the actions "Play again" and "Show the whole figure". The bloom and glow are hidden.
+- VoiceOver. On the settled state, one announcement: "Your creature is ready. Head by Robin, a grandma. Body by you. Legs by Robin. Feet by you." A creature that already has a name starts with it instead: "Sir Wiggles is ready." The figure is one element, "Creature 12, drawn by you and Robin", or "Sir Wiggles, creature 12, drawn by you and Robin" once it has a name, with the actions "Play again" and "Show the whole figure". The bloom and glow are hidden.
 - The figure fits the screen at the end: the side of a part is the smaller of the width and a quarter of the height left for it. While a part plays, the view frames it larger (up to 55% of the height) and the parts above slide up.
 
 Settled state, top to bottom.
 1. The figure, centered, with a 2 pt hairline between parts in `.paeoniaTextTertiary` at 0.3 opacity, so the folds stay readable.
-2. Title "Meet your creature" (`heroTitle`) and "Creature 12" (`caption`, `.paeoniaTextSecondary`).
+2. Title "Meet your creature" (`heroTitle`) and "Creature 12" (`caption`, `.paeoniaTextSecondary`). Once the creature has a name, the name replaces "Meet your creature". Under it, the feet drawer's name field, or "Robin will give it a name." for the other partner (see "Naming").
 3. Credits. One per drawer, the avatar followed by the parts, "Head and legs" for the starter and "Body and feet" for the partner (see "3. Reveal"). Avatars tinted `.paeoniaPartnerOne` for me and `.paeoniaPartnerTwo` for the partner.
-4. Pinned bottom: the primary button. "Draw the next head" when the next figure starts with me, which is when I drew the feet, otherwise "Continue". It queues the reveal seen mark and moves on at once.
+4. Pinned bottom: the primary button. "Draw the next head" when the next figure starts with me, which is when I drew the feet, otherwise "Continue". "Draw the next head" stays disabled until I have typed a valid name. It queues the reveal seen mark, with the name, and moves on at once.
 
 Star. The shared favorite star (`FavoriteStarButton`, `star`, `star.fill`, `selection()`), next to an "Our creatures" button. The first favorite on a phone shows the banner "Only you can see your favorites." once (`FavoritesStore`).
 
@@ -131,12 +145,12 @@ The history of finished figures. It follows "Our drawings" in look and behavior 
 
 - No records section. The game has no scores.
 - The header shows the count: "12 creatures" (`sectionTitle`).
-- The grid uses adaptive columns of at least 76 pt, which gives 4 columns on a phone 393 pt wide or wider. A cell is the whole figure as a 1:4 thumbnail on `.paeoniaBackgroundPrimary` (`radius12`), with "Creature 12" and "Oct 12" on two lines under it in `caption`. A `star.fill` badge sits at the top trailing corner when I starred it.
+- The grid uses adaptive columns of at least 76 pt, which gives 4 columns on a phone 393 pt wide or wider. A cell is the whole figure as a 1:4 thumbnail on `.paeoniaBackgroundPrimary` (`radius12`), with the name and "Oct 12" under it in `caption`. The name may wrap to two lines. The name is in `.paeoniaTextPrimary`. A creature without a name shows "Creature 12" in its place. A `star.fill` badge sits at the top trailing corner when I starred it.
 - A page is 30 figures, newest first, with All and Starred. Paging, caching, offline and empty states work as in "Our drawings".
-- The detail screen shows the figure with the credits and plays the reveal's unfold without the bloom, once. "Play again" starts it over. The toolbar star toggles my private favorite.
+- The detail screen shows the figure with the credits and plays the reveal's unfold without the bloom, once. Under the figure, the name as the title, then "Creature 12" and the date. Without a name, "Creature 12" is the title. "Play again" starts it over. The toolbar star toggles my private favorite.
 - Entry points: "Our creatures" in the `…` toolbar menu on the game screen, a long press on the hub card or tile, and a quiet link on the hub card once a figure is finished.
 
-VoiceOver. A cell is one element, "Creature 12, by you and Robin, starred". The detail figure reads like the reveal's figure.
+VoiceOver. A cell is one element, "Creature 12, by you and Robin, starred", or "Sir Wiggles, creature 12, by you and Robin, starred" once it has a name. The detail figure reads like the reveal's figure.
 
 ## Streak
 
@@ -149,7 +163,7 @@ Sending a part counts toward the couple's streak as `game_turn_completed`, with 
 - A new figure needs no push of its own. The feet drawer keeps the turn and sees the reveal right after Done. Their partner gets the finished push, and the usual turn push once the next head arrives.
 - Reminder: "Your turn in Odd Creatures", once, when a turn has waited 72 hours.
 - Invite: the shared "[Name] wants to play Odd Creatures with you".
-- The lock screen never shows a drawing or an idea. The payload holds only ids, the step and the deep link `paeonia://games/exquisite-corpse`.
+- The lock screen never shows a drawing, an idea or a creature's name. The payload holds only ids, the step and the deep link `paeonia://games/exquisite-corpse`.
 - The drain drops a turn push once the turn has moved on, and a finished push once the recipient has seen the reveal.
 
 | Push | Title (English / Norwegian) | Body (English / Norwegian) |
@@ -171,7 +185,7 @@ Made on 2026-10-14 while the developer was away. Each can change after review.
 - **Ideas.** 50 hand-written ideas per part per language, dealt as a deck of 12 per part. Both lists still need the developer's read (see "Open questions").
 - **Reveal details.** The fold flaps swing away from the viewer. "Opening…" sits on the middle fold while the drawings load. A press counts as a hold after 0.2 seconds, and a hold carries over into the next part. The title and credits sit under the figure. There is no "hold to speed up" hint, unlike the Draw & Guess replay.
 - **Reactions.** Either partner can put one emoji on a finished figure, on the reveal (under the credits) and on the detail screen in "Our creatures". The emoji of both partners shows on the grid cell. They work like every reaction (`docs/implementation-map.md`, "Reactions"): kind `exquisite_corpse_figure`, one gentle push for a first reaction, no queue. The reveal appears only for a figure the server finished, so the row never meets a refusal. (Decided on 2026-10-21.)
-- **Sharing.** The shared picture of a creature has "Head by Robin" beside each part, so whoever sees it knows who drew what. It uses each drawer's own name, never "you" or a nickname (`GamePlayer.sharedName`). When a name is not known, the figure shows without credits. (Decided on 2026-11-16.)
+- **Sharing.** The shared picture of a creature has "Head by Robin" beside each part, so whoever sees it knows who drew what. It uses each drawer's own name, never "you" or a nickname (`GamePlayer.sharedName`). When a name is not known, the figure shows without credits. (Decided on 2026-11-16.) A named creature's picture is titled with its name, with "Creature 12 in Odd Creatures" under it, and the share sheet uses the name as its title. Without a name, the title is "Creature 12" with "Odd Creatures" under it. The reveal and the detail screen share the same picture (`ExquisiteCorpseRevealContent.shareable`).
 - **Not built.** No records in "Our creatures". The game has no scores, and stars cover finding a figure again.
 
 Made on 2026-11-14 with the change to four parts.
