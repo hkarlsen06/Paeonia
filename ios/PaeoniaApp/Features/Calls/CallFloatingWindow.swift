@@ -9,11 +9,12 @@ nonisolated struct CallFloat: Equatable {
 }
 
 /// One window of the small call, at its spot (`CallBubblePlacement`): the bubble, or the partner's
-/// shared screen. A drag moves it, and it settles against the side it is thrown toward, at the
-/// height it is dropped. Pushed into the side of the screen, it tucks away as a tab there
-/// (`PresenceTab`), which brings it back out. A pinch on a window that `zooms` makes it bigger or
-/// smaller and moves it with the fingers at the same time (`CallBubbleGesture`). `notices` hang off
-/// its top or bottom edge, toward the middle of the screen.
+/// shared screen. A drag moves it, and it settles against the edge it is thrown toward: a side, at
+/// the height it is dropped, or the top or bottom, where it is dropped across the screen. Pushed
+/// into the side of the screen, it tucks away as a tab there (`PresenceTab`), which brings it back
+/// out. A pinch on a window that `zooms` makes it bigger or smaller and moves it with the fingers at
+/// the same time (`CallBubbleGesture`). `notices` hang off its top or bottom edge, toward the middle
+/// of the screen.
 struct CallFloatingWindow<Content: View, Notices: View>: View {
     let placement: CallBubblePlacement
     @Binding var float: CallFloat
@@ -138,8 +139,8 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
         min(max(scale, scales.lowerBound), scales.upperBound)
     }
 
-    /// The window settles against the side it was thrown toward, at the height and the size the
-    /// fingers left it. A push over the left or right edge, or a hard fling at it, tucks it away.
+    /// The window settles against the edge it was thrown toward, at the size the fingers left it. A
+    /// push over the left or right edge, or a hard fling at it, tucks it away.
     private func drop(translation: CGSize, scale: CGFloat, velocity: CGSize, within scales: ClosedRange<CGFloat>) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -148,7 +149,7 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
             pinch = 1
         }
         let landing = placement.landing(
-            from: float.spot, translation: translation, velocity: velocity, bubble: size)
+            from: float.spot, translation: translation, velocity: velocity, bubble: size, alongTopAndBottom: true)
         withAnimation(motion) {
             float.spot = landing.spot
             if case .tucked = landing { float.isTucked = true }

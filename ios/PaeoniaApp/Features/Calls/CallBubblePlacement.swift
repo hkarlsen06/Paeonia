@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Where the call bubble and the partner's avatar sit: against the left or the right edge, at the
-/// height the person dropped it. They share one spot, so the bubble shows where the avatar was.
+/// height the person dropped it, or for the call's windows also along the top or the bottom, where
+/// it was dropped across the screen. They share one spot, so the bubble shows where the avatar was.
 nonisolated struct CallBubbleSpot: Equatable, Sendable {
     enum Height: Equatable, Sendable {
         /// Just above the screen's bottom controls, such as the tab bar or a chat's composer. Where it
@@ -15,9 +16,12 @@ nonisolated struct CallBubbleSpot: Equatable, Sendable {
         case center(CGFloat)
     }
 
-    /// The side it sits against, and where it tucks away.
+    /// The side it sits against, or is nearest along the top or the bottom, and where it tucks away.
     var edge: HorizontalEdge
     var height: Height
+    /// Where across the screen a window sits along the top (`.top`) or the bottom (`.aboveControls`
+    /// or `.bottom`). Nil keeps it against `edge`.
+    var x: CGFloat?
 
     /// Bottom right, above the tab bar.
     static let initial = CallBubbleSpot(edge: .trailing, height: .aboveControls)
@@ -62,7 +66,9 @@ nonisolated struct CallBubblePlacement {
     /// The center of a bubble of `bubble` size at `spot`, kept inside the free area. With no room
     /// left, such as above an open chat panel, it goes to the top.
     func center(of spot: CallBubbleSpot, bubble: CGSize) -> CGPoint {
-        let x = spot.isLeading ? area.minX + bubble.width / 2 : area.maxX - bubble.width / 2
+        let leftmost = area.minX + bubble.width / 2
+        let rightmost = max(leftmost, area.maxX - bubble.width / 2)
+        let x = spot.x.map { min(max($0, leftmost), rightmost) } ?? (spot.isLeading ? leftmost : rightmost)
         let highest = area.minY + bubble.height / 2
         let lowest = max(area.minY, area.maxY - bubble.height) + bubble.height / 2
         let y: CGFloat = switch spot.height {
@@ -94,16 +100,22 @@ nonisolated struct CallBubblePlacement {
         }
     }
 
-    /// Where a bubble that started at `spot` settles once the finger lets go: against the edge it was
-    /// thrown toward, at the height it was let go. The throw picks only that edge and whether a fling
-    /// tucks it, so the bubble never slides up or down past the finger.
-    func landing(from spot: CallBubbleSpot, translation: CGSize, velocity: CGSize, bubble: CGSize) -> Landing {
-        let start = center(of: spot, bubble: bubble)
+    /// Where a bubble that started at `spot` settles once the finger lets go: against the left or the
+    /// right edge the throw heads for, at the height it was let go. One that goes `alongTopAndBottom`
+    /// goes instead to the top, under the toolbar, or to the bottom, where it was let go across the
+    /// screen, when the throw heads nearer to that edge than to a side. The throw
+    /// picks only the edge and whether a fling tucks it, so the bubble never slides on along the edge.
+    func landing(
+        from spot: CallBubbleSpot, translation: CGSize, velocity: CGSize, bubble: CGSize, alongTopAndBottom: Bool
+    ) -> Landing {
+        // The partner's avatar sits against the side even where the call's bubble sat along an end.
+        let from = alongTopAndBottom ? spot : CallBubbleSpot(edge: spot.edge, height: spot.height)
+        let start = center(of: from, bubble: bubble)
         let released = CGPoint(x: start.x + translation.width, y: start.y + translation.height)
         let carried = CGPoint(
             x: released.x + velocity.width * Self.throwCarry, y: released.y + velocity.height * Self.throwCarry)
         let edge: HorizontalEdge = carried.x < size.width / 2 ? .leading : .trailing
-        let landed = CallBubbleSpot(edge: edge, height: settledHeight(released.y, bubble: bubble))
+        var landed = CallBubbleSpot(edge: edge, height: settledHeight(released.y, bubble: bubble))
         // How far the bubble's middle went past the edge. A finger can't leave the screen, and it may
         // hold the bubble anywhere, so a quarter of the bubble over the edge, and at most 24 pt of it,
         // is enough to tuck it.
@@ -113,7 +125,28 @@ nonisolated struct CallBubblePlacement {
         let startsNearEdge = pastEdge > -bubble.width * 1.5
         let flungPastEdge = edge == .leading ? -carried.x : carried.x - size.width
         let tucks = overEdge > min(bubble.width / 4, 24) || (startsNearEdge && flungPastEdge > bubble.width)
-        return tucks ? .tucked(landed) : .spot(landed)
+        if tucks { return .tucked(landed) }
+        if alongTopAndBottom, let end = nearerEnd(than: edge, to: carried, bubble: bubble) {
+            landed.height = end
+            landed.x = released.x
+        }
+        return .spot(landed)
+    }
+
+    /// The top or the bottom, if a bubble whose center heads for `point` is nearer to it than to the
+    /// side `edge`. Each distance is how far the bubble would move to sit against that edge. The bottom
+    /// is just above the bottom controls, such as the tab bar, or below them for a bubble that heads
+    /// over them, so it covers them only when the person puts it there.
+    private func nearerEnd(than edge: HorizontalEdge, to point: CGPoint, bubble: CGSize) -> CallBubbleSpot.Height? {
+        let against = { center(of: CallBubbleSpot(edge: edge, height: $0), bubble: bubble) }
+        // Over the controls once its middle is below their top.
+        let bottom: CallBubbleSpot.Height = point.y > controlsMaxY + Self.margin ? .bottom : .aboveControls
+        // Each is below zero for a throw that heads past that edge.
+        let toTop = point.y - against(.top).y
+        let toBottom = against(bottom).y - point.y
+        let toSide = edge == .leading ? point.x - against(.top).x : against(.top).x - point.x
+        guard min(toTop, toBottom) < toSide else { return nil }
+        return toTop < toBottom ? .top : bottom
     }
 
     /// Where a second window of `size` first shows beside the bubble, which is at `bubble` in the layer
