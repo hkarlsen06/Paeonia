@@ -358,7 +358,7 @@ describe("preview_pairing_invite", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("review_access_codes", {
         id: codeId,
-        code_hash: await sha256Hex("REVIEW-CODE"),
+        code_hash: await sha256Hex("RVW123"),
         seeded_partner_user_id: partner.userId,
         scenario: "pre_paired_entitled",
         status: "active",
@@ -367,7 +367,7 @@ describe("preview_pairing_invite", () => {
         created_at: NOW,
       });
     });
-    const rows = await reviewer.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "REVIEW-CODE" });
+    const rows = await reviewer.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "RVW123" });
     const timestamp = await transactionClock(t);
     expect(rows).toEqual([
       {
@@ -382,6 +382,35 @@ describe("preview_pairing_invite", () => {
         first_day_gifts: [],
       },
     ]);
+  });
+
+  test("an account out of misses cannot try an App Review demo code", async () => {
+    const t = newTest();
+    const partner = await createSignedInUser(t, { name: "Demo Partner" });
+    await t.mutation(internal.review.issue_review_access_code, { p_code: "RVW123", p_seeded_partner_user_id: partner.userId });
+    const guesser = await createSignedInUser(t, {});
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const code = `Q${String(attempt).padStart(5, "0")}`;
+      expect(await guesser.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toEqual([]);
+    }
+    await expectFail(guesser.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "RVW123" }), "53300");
+    await expectFail(guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...operation() }), "53300");
+    expect(await t.run((ctx) => ctx.db.query("couples").collect())).toHaveLength(0);
+  });
+
+  test("a call that fails before its attempt is counted fails the same way for an App Review demo code", async () => {
+    const t = newTest();
+    const partner = await createSignedInUser(t, { name: "Demo Partner" });
+    await t.mutation(internal.review.issue_review_access_code, { p_code: "RVW123", p_seeded_partner_user_id: partner.userId });
+    const guesser = await createSignedInUser(t, {});
+    await expectFail(
+      guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...operation(), p_started_on: "not-a-date" }),
+      "22007",
+    );
+    const used = operation();
+    await guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "Q00000", ...used });
+    await expectFail(guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...used }), "23505");
+    expect(await t.run((ctx) => ctx.db.query("couples").collect())).toHaveLength(0);
   });
 });
 

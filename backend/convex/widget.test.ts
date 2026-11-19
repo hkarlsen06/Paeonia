@@ -234,12 +234,12 @@ describe("submit_widget_drawing_revision", () => {
     await addDevice(t, couple.first.userId, { token: "a" });
     await couple.second.as.mutation(api.widget.register_widget_push_device, {
       p_widget_kind: "PaeoniaWidget",
-      p_widget_push_token: "w".repeat(64),
+      p_widget_push_token: "e".repeat(64),
       p_apns_environment: "sandbox",
     });
     await couple.first.as.mutation(api.widget.register_widget_push_device, {
       p_widget_kind: "PaeoniaWidget",
-      p_widget_push_token: "x".repeat(64),
+      p_widget_push_token: "f".repeat(64),
       p_apns_environment: "sandbox",
     });
     const canvas = await canvasOf(couple.first);
@@ -594,7 +594,7 @@ describe("register_widget_push_device", () => {
   const register = (user: TestUser, overrides: Record<string, unknown> = {}) =>
     user.as.mutation(api.widget.register_widget_push_device, {
       p_widget_kind: "PaeoniaWidget",
-      p_widget_push_token: "t".repeat(64),
+      p_widget_push_token: "c".repeat(64),
       p_apns_environment: "sandbox",
       ...overrides,
     });
@@ -654,6 +654,7 @@ describe("register_widget_push_device", () => {
     ["a blank kind", { p_widget_kind: "  " }, "invalid widget kind"],
     ["a long kind", { p_widget_kind: "k".repeat(129) }, "invalid widget kind"],
     ["a short token", { p_widget_push_token: "short" }, "invalid widget push token"],
+    ["a token that is not hex", { p_widget_push_token: "../../4/broadcasts/apps/no.paeonia.app?x=1" }, "invalid widget push token"],
     ["an unknown environment", { p_apns_environment: "staging" }, "unsupported APNs environment"],
   ])("rejects %s", async (_name, overrides, message) => {
     const t = newTest();

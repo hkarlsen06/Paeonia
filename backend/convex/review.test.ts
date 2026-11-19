@@ -121,7 +121,7 @@ describe("redeem_review_access", () => {
 
     await redeem(t, codeId, reviewer.userId);
     const code2 = await t.mutation(internal.review.issue_review_access_code, {
-      p_code: "SECOND",
+      p_code: "SEC0ND",
       p_seeded_partner_user_id: partner.userId,
     });
     const another = await createSignedInUser(t);
@@ -170,23 +170,26 @@ describe("review code lookup", () => {
       t.mutation(internal.review.issue_review_access_code, { p_code: "ABC123", p_seeded_partner_user_id: partner.userId }),
     ).rejects.toThrow(/23505.*review_access_codes_code_hash_unique/);
     await expect(
-      t.mutation(internal.review.issue_review_access_code, { p_code: "NOPARTNER", p_seeded_partner_user_id: null }),
+      t.mutation(internal.review.issue_review_access_code, { p_code: "N0PRTN", p_seeded_partner_user_id: null }),
     ).rejects.toThrow(/23514.*review_access_codes_prepaired_partner_check/);
     await expect(
+      t.mutation(internal.review.issue_review_access_code, { p_code: "review-1", p_seeded_partner_user_id: partner.userId }),
+    ).rejects.toThrow(/23514.*invalid invite code/);
+    await expect(
       t.mutation(internal.review.issue_review_access_code, {
-        p_code: "ZERO",
+        p_code: "ZER000",
         p_seeded_partner_user_id: partner.userId,
         p_max_redemptions: 0,
       }),
     ).rejects.toThrow(/23514/);
     // The purchase-flow scenario needs no partner, and an explicit null never expires.
     await t.mutation(internal.review.issue_review_access_code, {
-      p_code: "BUY",
+      p_code: "PAY000",
       p_seeded_partner_user_id: null,
       p_scenario: "purchase_flow_unentitled",
       p_expires_at: null,
     });
-    const code = await t.query(internal.review.find_active_review_access_code, { p_code: "BUY" });
+    const code = await t.query(internal.review.find_active_review_access_code, { p_code: "PAY000" });
     expect(code).toMatchObject({ scenario: "purchase_flow_unentitled", max_redemptions: 1, redemption_count: 0 });
     expect(code!.expires_at).toBeUndefined();
   });
@@ -298,7 +301,7 @@ describe("reset_review_demo", () => {
 
     // The partner is free to be redeemed again with a new code.
     const next = await t.mutation(internal.review.issue_review_access_code, {
-      p_code: "AGAIN",
+      p_code: "AGA1NN",
       p_seeded_partner_user_id: partner.userId,
     });
     expect(await redeem(t, next, reviewer.userId)).not.toBe(demoCoupleId);

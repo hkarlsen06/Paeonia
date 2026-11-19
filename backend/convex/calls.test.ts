@@ -535,9 +535,9 @@ describe("ringing", () => {
   test("register_user_device stores the PushKit token and null clears it", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
-    const args = { p_platform: "ios", p_push_token: "push".padEnd(40, "0"), p_apns_environment: "sandbox" };
-    await user.as.mutation(api.identity.register_user_device, { ...args, p_voip_push_token: "voip".padEnd(64, "a") });
-    expect((await t.run((ctx) => ctx.db.query("user_devices").first()))?.voip_push_token).toBe("voip".padEnd(64, "a"));
+    const args = { p_platform: "ios", p_push_token: "ab".padEnd(64, "0"), p_apns_environment: "sandbox" };
+    await user.as.mutation(api.identity.register_user_device, { ...args, p_voip_push_token: "cd".padEnd(64, "a") });
+    expect((await t.run((ctx) => ctx.db.query("user_devices").first()))?.voip_push_token).toBe("cd".padEnd(64, "a"));
     await user.as.mutation(api.identity.register_user_device, { ...args, p_voip_push_token: null });
     expect((await t.run((ctx) => ctx.db.query("user_devices").first()))?.voip_push_token).toBeUndefined();
     expect((await failure(user.as.mutation(api.identity.register_user_device, { ...args, p_voip_push_token: "short" }))).message).toBe("invalid voip push token");

@@ -141,6 +141,13 @@ describe("register_live_activity_token", () => {
     expect((await failure(result)).code).toBe("42501");
   });
 
+  test("refuses a token that is not hex, and saves nothing", async () => {
+    const { t, viewer } = await setup();
+    const result = register(viewer, { p_install_id: newUuid(), p_kind: "start", p_token: "../../4/broadcasts/apps/no.paeonia.app?x=1" });
+    expect(await failure(result)).toEqual({ code: "23514", message: "invalid live activity token" });
+    expect((await tokens(t)).map((row) => row.token)).toEqual([START_TOKEN]);
+  });
+
   test("refuses an install that holds another account's tokens, and saves nothing", async () => {
     const { t, partner, installId } = await setup();
     expect(await register(partner, { p_install_id: installId, p_kind: "start", p_token: "c3".repeat(32) })).toBe("install_taken");

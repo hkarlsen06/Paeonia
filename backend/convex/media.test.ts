@@ -1054,4 +1054,39 @@ describe("storage cleanup", () => {
     expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ blobs: 0 });
     expect(await blobExists(t, storageId)).toBe(true);
   });
+
+  test("one sweep reaches an orphan behind more kept blobs than fit on a page", async () => {
+    const t = newTest();
+    const kept = [];
+    for (let index = 0; index < 2; index += 1) {
+      const storageId = await storeBlob(t, new TextEncoder().encode(`kept-${index}`), "application/json");
+      kept.push(storageId);
+      await t.run(async (ctx) => {
+        const now = new Date().toISOString();
+        await ctx.db.insert("report_snapshot_assets", {
+          id: newUuid(),
+          report_id: newUuid(),
+          source_bucket: "couple-media",
+          source_storage_path: `a/${index}.jpg`,
+          bucket: "report-snapshots",
+          storage_path: `r/${index}.jpg`,
+          media_type: "image",
+          copy_status: "copied",
+          storage_delete_status: "none",
+          storage_delete_attempts: 0,
+          storage_id: storageId as never,
+          created_at: now,
+          updated_at: now,
+        });
+      });
+      vi.advanceTimersByTime(1000);
+    }
+    const orphan = await storeBlob(t, new TextEncoder().encode("orphan"), "image/jpeg");
+
+    vi.setSystemTime(new Date("2026-10-11T14:00:00.000Z"));
+    await t.mutation(internal.media.sweep_orphan_storage, { limit: 2 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await blobExists(t, orphan)).toBe(false);
+    for (const storageId of kept) expect(await blobExists(t, storageId)).toBe(true);
+  });
 });

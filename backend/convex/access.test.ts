@@ -423,6 +423,18 @@ describe("verify_purchase", () => {
     );
   });
 
+  test("refuses a burst past 20 verifications without asking Apple", async () => {
+    const { user, token } = await setup();
+    const info = transactionInfo(token);
+    appleReturns(info, { originalTransactionId: info.originalTransactionId, autoRenewStatus: 1 });
+    for (let call = 0; call < 20; call += 1) {
+      expect(await user.as.action(api.access.verify_purchase, uploadBody(info))).toMatchObject({ entitled: true });
+    }
+    const requests = fetchMock.mock.calls.length;
+    await expect(user.as.action(api.access.verify_purchase, uploadBody(info))).rejects.toMatchObject({ data: { code: "53300" } });
+    expect(fetchMock.mock.calls.length).toBe(requests);
+  });
+
   test("rejects a Clerk user that has no Paeonia account yet", async () => {
     const t = newTest();
     await seedProducts(t);
