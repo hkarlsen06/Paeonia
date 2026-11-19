@@ -73,24 +73,26 @@ struct SubjectConversationCard: View {
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(2)
-            if conversation.isUnread {
-                Text(.dailyChatCardUnreadTitle(people.partnerName))
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-            }
-            Text(max(conversation.startedAt, conversation.summary.lastMessageAt ?? .distantPast),
-                 format: .dateTime.day().month(.abbreviated).hour().minute())
+            Text(verbatim: timestamp)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
+                // Unread shows only as the bold preview, so VoiceOver hears it in words here.
+                .accessibilityLabel(Text(verbatim: conversation.isUnread
+                    ? "\(String(localized: .dailyChatCardUnreadTitle(people.partnerName))). \(timestamp)"
+                    : timestamp))
             if let preview = conversation.summary.lastMessagePreview {
                 let name = conversation.summary.lastMessageSenderUserID == people.currentUserID
                     ? String(localized: .chatsCoupleChatYou) : people.partnerName
                 Text(.chatsCoupleChatPreview(name, preview))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                    .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.caption)
+                    .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .lineLimit(2)
             }
         }
+    }
+
+    private var timestamp: String {
+        ChatRowTimestamp.text(for: max(conversation.startedAt, conversation.summary.lastMessageAt ?? .distantPast))
     }
 
     /// The memory's title or the story's caption, else what it is and when.
@@ -102,8 +104,7 @@ struct SubjectConversationCard: View {
         case .memory:
             return Text(.questionsMemoryChatUntitled(header.detail ?? ""))
         case .story(let story):
-            let posted = story.createdAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
-            return Text(.questionsStoryChatUntitled(posted))
+            return Text(.questionsStoryChatUntitled(ChatRowTimestamp.text(for: story.createdAt)))
         case .game(let source):
             return Text(source.kind.name)
         }

@@ -12,6 +12,7 @@ struct RelationshipDateEditorView: View {
     let onSave: (Date) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
         NavigationStack {
@@ -22,6 +23,7 @@ struct RelationshipDateEditorView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { editorToolbar }
         }
+        .paeoniaBanner(bannerCenter)
         .presentationDetents([.large])
         .presentationBackground(.paeoniaSurfacePrimary)
         .interactiveDismissDisabled(isSaving)
@@ -77,6 +79,7 @@ struct RelationshipDateEditorView: View {
     private func save() {
         Task {
             if await onSave(selectedDate) {
+                PaeoniaHaptics.memorySaved()
                 dismiss()
             }
         }

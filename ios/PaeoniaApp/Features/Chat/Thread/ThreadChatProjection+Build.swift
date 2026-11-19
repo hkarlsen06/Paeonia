@@ -9,8 +9,11 @@ extension ThreadChatProjection {
         let row: ThreadChatRow
         let user: ExyteChat.User
         let redrawToken: UUID
+        /// What Copy in the long-press menu copies.
         var text = ""
         var status: ExyteChat.Message.Status?
+        /// Marks a voice message, whose text is its transcript and can't be edited.
+        var isVoice = false
         /// The user's own reaction, so the long-press menu marks it.
         var reactions: [ExyteChat.Reaction] = []
     }
@@ -222,10 +225,18 @@ extension ThreadChatProjection {
                 mediaKind: round.mediaKind,
                 reactions: reactions
             ),
-            text: answer.textBody ?? ""
+            text: copyText(of: answer, input: input)
         )
         placed.reactions = ownExyteReaction(in: reactions, input: input)
         return placed
+    }
+
+    /// The words the answer shows: the picked option or person, then the written part.
+    private static func copyText(of answer: DailyQuestionAnswerDetail, input: Input) -> String {
+        let pickedName = answer.selectedUserID.map { $0 == input.currentUserID ? input.youName : input.partnerName }
+        return [answer.selectedOptionLabel ?? pickedName, answer.textBody]
+            .compactMap { $0?.trimmedNonEmpty }
+            .joined(separator: "\n")
     }
 
     /// The reactions on an item, in the same order every time.
@@ -292,9 +303,10 @@ extension ThreadChatProjection {
                 quotedPreview: quotedPreview,
                 reactions: reactions
             ),
-            text: message.voice == nil ? message.body : "",
+            text: message.voice.map { $0.transcript ?? "" } ?? message.body,
             status: message.isUnsent ? .sending : .sent
         )
+        placed.isVoice = message.voice != nil
         placed.reactions = ownExyteReaction(in: reactions, input: input)
         return placed
     }
@@ -436,7 +448,8 @@ extension ThreadChatProjection {
                 status: item.status,
                 createdAt: time,
                 text: item.text,
-                reactions: item.reactions
+                reactions: item.reactions,
+                recording: item.isVoice ? ExyteChat.Recording() : nil
             )
             message.triggerRedraw = item.redrawToken
             exyteMessages.append(message)

@@ -15,6 +15,7 @@ struct PairingCodeEntrySheet: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var code = ""
     @State private var isSubmitting = false
+    @State private var submittedCode: String?
     @FocusState private var fieldFocused: Bool
 
     private var isComplete: Bool {
@@ -91,6 +92,12 @@ struct PairingCodeEntrySheet: View {
                     let cleaned = PairingInviteCode.entryText(newValue)
                     if cleaned != newValue {
                         code = cleaned
+                        return
+                    }
+                    // A seventh character is trimmed back to the same six, which must not
+                    // send a code that was just turned down again.
+                    if isComplete, cleaned != submittedCode {
+                        submit()
                     }
                 }
                 .onSubmit(submit)
@@ -135,6 +142,7 @@ struct PairingCodeEntrySheet: View {
         }
 
         isSubmitting = true
+        submittedCode = entry
         Task {
             let shouldDismiss = await onSubmit(entry)
             isSubmitting = false

@@ -14,7 +14,6 @@ struct MapHeartsButton: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flights = HeartFlights()
-    @State private var tapCount = 0
     @State private var beatCount = 0
     @State private var hasBeaten = false
 
@@ -26,7 +25,6 @@ struct MapHeartsButton: View {
 
     var body: some View {
         Button {
-            tapCount += 1
             GameSound.send.play()
             flights.send()
             onSend()
@@ -39,7 +37,7 @@ struct MapHeartsButton: View {
                 flights.receive(count: burst.flyingCount)
             }
         }
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: tapCount)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.heartsSendAction))
         .accessibilityHint(Text(.heartsSendHint(partnerName)))
@@ -66,7 +64,7 @@ struct MapHeartsButton: View {
                 size: Self.avatarDiameter
             )
         }
-        .overlay { GlossyHeart(width: Self.heartWidth, tapCount: tapCount, beatCount: beatCount) }
+        .overlay { GlossyHeart(width: Self.heartWidth, tapCount: flights.sentCount, beatCount: beatCount) }
         .frame(width: Self.width, height: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())
         // Hearts fly over the whole button, and past its edge on a wide arc.

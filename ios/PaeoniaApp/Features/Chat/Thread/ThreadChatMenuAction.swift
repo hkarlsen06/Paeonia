@@ -2,8 +2,8 @@ import ExyteChat
 import SwiftUI
 
 /// The long-press menu on a chat row, like Tidex's. The menu only gets ExyteChat's
-/// message, so the choice rests on the row id, who sent it, its text, and whether
-/// the server has it yet (see `ThreadChatProjection.make`).
+/// message, so the choice rests on the row id, who sent it, its text, whether it is a
+/// voice message, and whether the server has it yet (see `ThreadChatProjection.make`).
 enum ThreadChatMenuAction: MessageMenuAction, Sendable {
     case reply
     case edit
@@ -61,8 +61,9 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
         if isAnswer || isOnServer {
             items.append(.reply)
         }
-        // Your own text, for five minutes after the server has it. Answers never.
-        if !isAnswer, !isPartner, isOnServer, hasText,
+        // Your own text, for five minutes after the server has it. Answers and voice
+        // messages never, since their text is what the answer shows or a transcript.
+        if !isAnswer, !isPartner, isOnServer, hasText, message.recording == nil,
            Date.now.timeIntervalSince(message.createdAt) <= ThreadChatMessage.editWindow {
             items.append(.edit)
         }

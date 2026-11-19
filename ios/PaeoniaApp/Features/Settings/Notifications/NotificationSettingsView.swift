@@ -58,6 +58,11 @@ struct NotificationSettingsView: View {
         }
     }
 
+    /// With notifications off in iOS, nothing arrives whatever the switches say.
+    private var canChangeSettings: Bool {
+        viewModel.isNotificationSettingsLoaded && viewModel.systemNotificationPermission != .denied
+    }
+
     private var partnerSection: some View {
         Section {
             toggleRow(
@@ -143,7 +148,7 @@ struct NotificationSettingsView: View {
             Text(.settingsNotificationsQuestionTimeTitle)
             Text(.settingsNotificationsQuestionTimeSubtitle)
         }
-        .disabled(!viewModel.isNotificationSettingsLoaded)
+        .disabled(!canChangeSettings)
 
         if viewModel.questionTime.isEnabled {
             DatePicker(
@@ -159,7 +164,7 @@ struct NotificationSettingsView: View {
             ) {
                 Text(.settingsNotificationsQuestionTimeTimeLabel)
             }
-            .disabled(!viewModel.isNotificationSettingsLoaded)
+            .disabled(!canChangeSettings)
         }
     }
 
@@ -179,7 +184,7 @@ struct NotificationSettingsView: View {
             Text(title)
             if let subtitle { Text(subtitle) }
         }
-        .disabled(!viewModel.isNotificationSettingsLoaded)
+        .disabled(!canChangeSettings)
     }
 
     /// Turning a switch on here does nothing while iOS has notifications off for

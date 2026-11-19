@@ -62,7 +62,7 @@ struct RecapView: View {
             intro
         case let .number(id):
             if let number = numbers.first(where: { $0.id == id }) {
-                RecapNumberPage(number: number, countedOn: recap.countedOn)
+                RecapNumberPage(number: number, countedOn: recap.countedOn, isSelected: self.page == page)
             }
         case .moments:
             momentsPage
@@ -182,9 +182,14 @@ nonisolated enum RecapCopy {
     }
 }
 
+/// One number, which counts up from 0 when its page first comes into view.
 private struct RecapNumberPage: View {
     let number: RecapNumber
     let countedOn: String
+    let isSelected: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
@@ -192,11 +197,13 @@ private struct RecapNumberPage: View {
                 .font(.system(size: 36, weight: .semibold))
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .accessibilityHidden(true)
-            Text(number.value.formatted())
+            Text((reduceMotion ? number.value : shown).formatted())
                 .font(.system(size: 88, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .contentTransition(.numericText(value: Double(shown)))
+                .accessibilityLabel(Text(number.value.formatted()))
             Text(number.label)
                 .font(PaeoniaTypography.heroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
@@ -209,6 +216,14 @@ private struct RecapNumberPage: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("recap.page.\(number.id)")
+        .onChange(of: isSelected, initial: true) { _, selected in
+            guard selected, !reduceMotion, shown != number.value else { return }
+            withAnimation(PaeoniaMotion.celebrationReveal) {
+                shown = number.value
+            } completion: {
+                PaeoniaHaptics.selection()
+            }
+        }
     }
 }
 

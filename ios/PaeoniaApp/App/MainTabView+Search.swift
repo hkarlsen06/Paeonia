@@ -94,6 +94,7 @@ extension View {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel(Text(.searchTitle))
+                .keyboardShortcut("f", modifiers: .command)
             }
         }
     }

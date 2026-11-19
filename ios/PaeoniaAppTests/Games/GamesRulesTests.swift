@@ -114,10 +114,10 @@ struct GamesRulesTests {
 
     @Test func everyGameHasALinkThatOpensIt() {
         for kind in GameKind.allCases {
-            #expect(PaeoniaDeepLink(PaeoniaDeepLink.gameURL(kind)) == .game(kind))
+            #expect(PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://games/\(kind.path)"]) == .game(kind))
         }
-        #expect(PaeoniaDeepLink.gameURL(.ultimateTicTacToe).absoluteString == "paeonia://games/ultimate-tic-tac-toe")
-        #expect(PaeoniaDeepLink.gameURL(.ludo).absoluteString == "paeonia://games/ludo")
+        #expect(PaeoniaDeepLink(URL(string: "paeonia://games/ultimate-tic-tac-toe")!) == .game(.ultimateTicTacToe))
+        #expect(PaeoniaDeepLink(URL(string: "paeonia://games/ludo")!) == .game(.ludo))
         #expect(PaeoniaDeepLink(URL(string: "paeonia://games/draw-and-guess")!) == .game(.drawAndGuess))
         #expect(PaeoniaDeepLink(URL(string: "paeonia://games/draw_and_guess")!) == nil)
         #expect(PaeoniaDeepLink(URL(string: "paeonia://games/other")!) == nil)

@@ -38,7 +38,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @State var topBarHeight = Self.headerHeight
     @State var compass = PartnerCompass()
     @State private var flights = HeartFlights()
-    @State private var heartTaps = 0
     /// Changes on every frame the camera moves, so only the views that place things on the
     /// map read it, not this body.
     @State private var camera = HomeMapCamera()
@@ -81,6 +80,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // and Home came back from a sheet's keyboard with that inset gone and its last cards
         // under the tab bar.
         .ignoresSafeArea(isNoteOpen ? .keyboard : [])
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .onPreferenceChange(HomeNoteIsOpenKey.self) { isNoteOpen = $0 }
         .onChange(of: mapState, initial: true) { _, _ in
             retainMapLocations()
@@ -394,8 +394,11 @@ extension HomeMapLayout {
         screen.topInset + topBarHeight + PaeoniaSpacing.space8
     }
 
+    /// Every way of sending a heart (the row's heart, a tap on the map, the VoiceOver action)
+    /// sounds and taps the same.
     func sendHeart() {
         guard let hearts else { return }
+        GameSound.send.play()
         flights.send()
         hearts.tap()
     }
@@ -475,17 +478,12 @@ extension HomeMapLayout {
 
     /// Side by side, the glossy heart sits in the gap between the two avatars and sends hearts.
     private var togetherHeart: some View {
-        Button {
-            heartTaps += 1
-            GameSound.send.play()
-            sendHeart()
-        } label: {
-            GlossyHeart(width: Self.heartWidth, tapCount: heartTaps)
+        Button(action: sendHeart) {
+            GlossyHeart(width: Self.heartWidth, tapCount: flights.sentCount)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: heartTaps)
         .accessibilityLabel(Text(.heartsSendAction))
         .accessibilityHint(Text(.heartsSendHint(partnerName)))
     }

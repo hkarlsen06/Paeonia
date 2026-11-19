@@ -44,17 +44,7 @@ struct SettingsAccountSection: View {
             isConfirmingLogout = true
         }
         .accessibilityIdentifier("settings.account.logout")
-        .alert(Text(.settingsAccountLogoutConfirmTitle), isPresented: $isConfirmingLogout) {
-            Button(role: .destructive, action: onLogout) {
-                Text(.settingsAccountLogoutButton)
-            }
-            .accessibilityIdentifier("settings.account.logout.confirm")
-            Button(role: .cancel, action: {}) {
-                Text(.commonCancel)
-            }
-        } message: {
-            Text(.settingsAccountLogoutConfirmMessage)
-        }
+        .signOutConfirmation(isPresented: $isConfirmingLogout, onSignOut: onLogout)
     }
 
     private var leaveRow: some View {

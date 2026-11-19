@@ -268,6 +268,7 @@ final class MailViewModel {
             try await gateway.delete(id: letter.id, operation: operationProvider.makeOperation())
             composer.endChange(of: letter)
             await forget(letter.id, stamp: stamp)
+            PaeoniaHaptics.destructiveActionConfirmed()
             return true
         } catch {
             post(PaeoniaFailure(error) == .offline ? .deleteOffline : .deleteFailed)
@@ -369,6 +370,7 @@ extension MailViewModel {
         switch outcome {
         case let .sent(letter):
             guard let letter else { return }
+            PaeoniaHaptics.answerSent()
             await storeSent(letter, stamp: stamp, isChange: isChange)
         case let .sentWithoutLastChanges(letter):
             await storeSent(letter, stamp: stamp)

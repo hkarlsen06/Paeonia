@@ -29,6 +29,7 @@ struct PairingJoinView: View {
     @State private var shownPreview: PairingInvitePreview?
     @State private var isEnteringCode = false
     @State private var isConfirmingDelete = false
+    @State private var isConfirmingSignOut = false
     /// The join went through. The button keeps its spinner until the next screen
     /// arrives.
     @State private var didJoin = false
@@ -99,6 +100,7 @@ struct PairingJoinView: View {
         } message: {
             Text(.authDeleteAccountConfirmMessage)
         }
+        .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
     }
 
     // MARK: - Layout
@@ -293,7 +295,9 @@ extension PairingJoinView {
 
                 if replacesPaywall {
                     Section {
-                        Button(action: onSignOut) {
+                        Button {
+                            isConfirmingSignOut = true
+                        } label: {
                             Label { Text(.authSignOutButton) } icon: {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
                             }

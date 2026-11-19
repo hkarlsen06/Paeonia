@@ -202,8 +202,9 @@ extension ProfileHeaderEditorView {
         // Only a first name is allowed, so do not offer to fill in a full name.
         .textContentType(.givenName)
         .textInputAutocapitalization(.words)
+        .autocorrectionDisabled()
         .submitLabel(.done)
-        .onSubmit { PaeoniaKeyboard.dismiss() }
+        .onSubmit(save)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(.paeoniaSurfaceSecondary)
@@ -216,11 +217,14 @@ extension ProfileHeaderEditorView {
         draft.hasChanges || editor.isSaving
     }
 
+    /// Return saves too. The editor ignores it while there is nothing to save.
+    private func save() {
+        PaeoniaKeyboard.dismiss()
+        Task { await editor.save(using: onSave) }
+    }
+
     private var saveButton: some View {
-        Button {
-            PaeoniaKeyboard.dismiss()
-            Task { await editor.save(using: onSave) }
-        } label: {
+        Button(action: save) {
             Text(.settingsProfileSave)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: editor.isSaving))

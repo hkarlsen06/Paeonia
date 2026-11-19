@@ -6,6 +6,8 @@ import SwiftUI
 @Observable
 final class HeartFlights {
     private(set) var kisses: [TapKiss] = []
+    /// One more for each heart the person sends, so the card can squish its heart and tap the phone.
+    private(set) var sentCount = 0
 
     /// Hearts in the air at once. The oldest goes first when a new one starts.
     static let maxConcurrent = 24
@@ -14,6 +16,7 @@ final class HeartFlights {
 
     /// A heart from the person to the partner, in the air right away.
     func send() {
+        sentCount += 1
         launch(forward: true, after: 0)
     }
 

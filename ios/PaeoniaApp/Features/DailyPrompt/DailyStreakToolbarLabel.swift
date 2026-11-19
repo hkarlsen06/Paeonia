@@ -137,6 +137,7 @@ struct DailyStreakToolbarLabel: View {
     /// streak badge reads at the same scale as the logo. Grows with Dynamic Type
     /// like the count next to it.
     @ScaledMetric(relativeTo: .subheadline) private var flameHeight: CGFloat = 22
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Draws again when the save day ends, a restore offer lapses, or the streak gets close to its end,
@@ -172,6 +173,8 @@ struct DailyStreakToolbarLabel: View {
 
             Text(state.displayCount, format: .number)
                 .monospacedDigit()
+                .contentTransition(.numericText(value: Double(state.displayCount)))
+                .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: state.displayCount)
                 .foregroundStyle(
                     state.isMilestone ? .paeoniaInkGold
                         : state.isPaused ? .paeoniaTextSecondary : .paeoniaTextPrimary

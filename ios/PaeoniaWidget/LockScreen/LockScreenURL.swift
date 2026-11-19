@@ -8,6 +8,8 @@ enum LockScreenURL {
     static let dailyQuestion = URL(string: "paeonia://daily/today")
     /// The dates screen: days together, milestones, countdowns and birthdays.
     static let dates = URL(string: "paeonia://dates")
+    /// The Us tab, whose map shows where each of you is.
+    static let us = URL(string: "paeonia://us")
 
     /// `gamePath` is the path `LockScreenYourMove` returns, such as `draw-and-guess`.
     static func game(path: String?) -> URL? {

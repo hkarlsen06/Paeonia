@@ -49,9 +49,8 @@ struct MailReaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundPrimary)
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            Text(.mailDeleteSealedTitle), isPresented: $isConfirmingUnsend, titleVisibility: .visible
-        ) {
+        .alert(Text(.mailDeleteSealedTitle), isPresented: $isConfirmingUnsend) {
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
                 Task { await unsend() }
             } label: {
@@ -184,6 +183,7 @@ struct MailReaderView: View {
             isOpeningEnvelope = false
             return
         }
+        PaeoniaHaptics.giftUnwrapped()
         withAnimation(reduceMotion ? nil : .spring(duration: 0.5)) { opening = .letterOut }
         if !reduceMotion { try? await Task.sleep(for: .milliseconds(700)) }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
@@ -284,20 +284,27 @@ nonisolated enum MailLetterPhotoCache {
     }
 }
 
-/// The photo in a letter. A failed photo retries on tap.
+/// The photo in a letter. A tap opens it full screen, and a failed photo retries on tap.
 struct MailLetterPhoto: View {
     let mediaAssetID: UUID
     @State private var load = ImageLoad<UUID>.loading
+    @State private var viewerSelection: PaeoniaImageViewerSelection?
 
     private static let maxPixelSize = MailLetterPhotoCache.maxPixelSize
 
     var body: some View {
         ZStack {
             if let image = load.image(for: mediaAssetID) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .accessibilityLabel(Text(.mailReaderPhoto))
+                Button {
+                    showFullScreen(image)
+                } label: {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(.mailReaderPhoto))
+                .accessibilityIdentifier("mail.reader.photo")
             } else if load.hasFailed(for: mediaAssetID) {
                 Button {
                     Task { await loadPhoto() }
@@ -319,6 +326,22 @@ struct MailLetterPhoto: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
         .task(id: mediaAssetID) { await loadPhoto() }
+        .paeoniaImageViewer(selection: $viewerSelection)
+    }
+
+    /// The viewer loads the full photo itself, since `image` is decoded smaller and looks soft when zoomed.
+    private func showFullScreen(_ image: UIImage) {
+        let mediaAssetID = mediaAssetID
+        let description = String(localized: .mailReaderPhoto)
+        let item = if let provider = MemoryMediaImageProviderFactory.shared {
+            PaeoniaImageViewerItem(id: mediaAssetID, accessibilityText: description) {
+                guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
+                return UIImage(data: data)
+            }
+        } else {
+            PaeoniaImageViewerItem(id: mediaAssetID, image: image, accessibilityText: description)
+        }
+        viewerSelection = PaeoniaImageViewerSelection(items: [item], initialItemID: mediaAssetID.uuidString)
     }
 
     private func loadPhoto() async {

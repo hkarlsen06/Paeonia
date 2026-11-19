@@ -24,10 +24,13 @@ struct DailyPartnerAnswerFlow: View {
     /// Moves on to the topic's next question, from the chat's Next.
     var onNext: (() -> Void)?
     /// The answer is saved and the partner has not answered, so there is nothing new to
-    /// see. Moves on to the next question with a note that it was sent.
-    var onSent: (() -> Void)?
+    /// see. Moves on to the next question with a note that it was sent. True when the
+    /// composer had the keyboard.
+    var onSent: ((_ wasTyping: Bool) -> Void)?
     /// Shows that the previous question's answer was just sent.
     var showsSentNote = false
+    /// Opens with the keyboard up, after the previous question was sent while typing.
+    var focusesComposer = false
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     /// The question's chat, made when the answer is sent.
@@ -73,6 +76,7 @@ struct DailyPartnerAnswerFlow: View {
                 answering
             }
         }
+        .onAppear { if focusesComposer { isComposerFocused = true } }
         .onChange(of: viewModel.notice) { _, notice in showBanner(for: notice) }
         .onChange(of: wasAnswerReturned) { _, returned in
             if returned {
@@ -102,7 +106,7 @@ struct DailyPartnerAnswerFlow: View {
                 onClose: dismiss,
                 canSkip: onSkip != nil,
                 skipTitle: .dailyChallengeSkipButton,
-                isSkipDisabled: isSubmitting,
+                isSkipDisabled: isSubmitting || viewModel.hasDraftContent(for: question.id),
                 onSkip: { onSkip?() },
                 sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
             )
@@ -169,14 +173,15 @@ struct DailyPartnerAnswerFlow: View {
 
         PaeoniaHaptics.answerSent()
         submittedAnswer = viewModel.sendingPreview(for: question)
-        isComposerFocused = false
 
         // Nothing new to see until the partner answers. The composer keeps its hold
         // while the next question fades in, so the sent answer never flashes back.
+        // Focus stays while typing, so the keyboard moves to the next composer.
         if !liveQuestion.hasPartnerAnswer, let onSent {
-            onSent()
+            onSent(isComposerFocused)
             return
         }
+        isComposerFocused = false
 
         // The answer is safe on this phone. Open its conversation without waiting
         // for the upload or the partner's answer.

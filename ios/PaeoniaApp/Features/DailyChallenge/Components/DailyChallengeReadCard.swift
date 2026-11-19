@@ -146,7 +146,7 @@ struct DailyChallengeReadCard: View {
                     .foregroundStyle(.paeoniaTextSecondary)
             }
             if let activityDate {
-                Text(activityDate, format: .dateTime.day().month(.abbreviated).hour().minute())
+                Text(verbatim: ChatRowTimestamp.text(for: activityDate))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
@@ -181,11 +181,15 @@ struct DailyChallengeReadCard: View {
                 }
             }
 
-            statusText
-                .font(isNew ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.caption)
-                .foregroundStyle(isNew ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let statusText {
+                statusText
+                    .font(isNew ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.caption)
+                    .foregroundStyle(isNew ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
 
             if !dynamicTypeSize.isAccessibilitySize {
                 accessory
@@ -193,8 +197,9 @@ struct DailyChallengeReadCard: View {
         }
     }
 
-    /// What the row says about the question, in the order the cases can happen.
-    private var statusText: Text {
+    /// What the row says about the question, in the order the cases can happen. Nothing once
+    /// both answered and the chat's newest message already shows above.
+    private var statusText: Text? {
         if isAnswerable {
             return Text(.dailyChallengePartnerHiddenMessage(participants.partnerName))
         }
@@ -210,7 +215,7 @@ struct DailyChallengeReadCard: View {
             return Text(.dailyChallengePartnerHidden(participants.partnerName))
         }
         if isNew { return Text(.dailyChallengeRowNewPartnerAnswer(participants.partnerName)) }
-        return Text(.dailyChallengeRowBothAnswered)
+        return lastMessagePreview?.trimmedNonEmpty == nil ? Text(.dailyChallengeRowBothAnswered) : nil
     }
 
     @ViewBuilder

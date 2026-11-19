@@ -10,8 +10,6 @@ struct PaeoniaImageViewerControls: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             if let index, count > 1 {
-                Text(.imageViewerPageCounter((index + 1).formatted(), count.formatted()))
-                    .accessibilityIdentifier("imageViewer.pageCounter")
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: PaeoniaSpacing.space12) { pageButtons(index: index) }
                         .fixedSize(horizontal: true, vertical: false)

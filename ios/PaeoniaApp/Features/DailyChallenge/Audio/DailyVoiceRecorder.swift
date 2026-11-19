@@ -172,11 +172,11 @@ final class DailyVoiceRecorder {
         tickTask?.cancel()
         tickTask = nil
         deactivateSession()
-        PaeoniaHaptics.selection()
 
         let captured = min(max(duration, elapsed), maxDuration)
         let durationMs = Int((captured * 1_000).rounded())
         guard Self.isUsableTake(durationMs: durationMs) else {
+            PaeoniaHaptics.validationError()
             discardRecordedFile()
             recordedDurationMs = nil
             elapsed = 0
@@ -185,6 +185,7 @@ final class DailyVoiceRecorder {
             return
         }
 
+        PaeoniaHaptics.selection()
         recordedDurationMs = durationMs
         elapsed = captured
         phase = .recorded

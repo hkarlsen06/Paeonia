@@ -12,6 +12,7 @@ struct PartnerNicknameView: View {
     let savedNickname: String?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var isFieldFocused: Bool
 
     var body: some View {
         Form {
@@ -48,6 +49,7 @@ struct PartnerNicknameView: View {
         .onChange(of: savedNickname, initial: true) { _, nickname in
             editor.updateSavedNickname(nickname)
         }
+        .task { isFieldFocused = true }
     }
 
     private var partnerNameForCopy: String {
@@ -62,9 +64,11 @@ struct PartnerNicknameView: View {
             ) {
                 Text(.settingsPartnerNicknameFieldLabel)
             }
+            .focused($isFieldFocused)
             .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
             .submitLabel(.done)
-            .onSubmit { PaeoniaKeyboard.dismiss() }
+            .onSubmit(save)
             .disabled(editor.isSaving)
             .accessibilityIdentifier("settings.partnerNickname.field")
         } footer: {
@@ -106,11 +110,14 @@ struct PartnerNicknameView: View {
         editor.hasChanges || editor.isSaving
     }
 
+    /// Return saves too. The editor ignores it while there is nothing to save.
+    private func save() {
+        PaeoniaKeyboard.dismiss()
+        Task { await editor.save() }
+    }
+
     private var saveBar: some View {
-        Button {
-            PaeoniaKeyboard.dismiss()
-            Task { await editor.save() }
-        } label: {
+        Button(action: save) {
             HStack(spacing: PaeoniaSpacing.space8) {
                 if editor.isSaving {
                     ProgressView()

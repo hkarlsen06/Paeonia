@@ -45,7 +45,7 @@ struct MemoryMediaImageView: View {
         self.allowsViewing = allowsViewing
         self.onTapImage = onTapImage
 
-        // Seed from the cache so a cached photo is in the very first frame, with no spinner.
+        // Seed from the cache so a cached photo is in the very first frame, with no placeholder.
         if let mediaAssetID = media?.assetID,
            let cached = MemoryImageDecoding.cachedImage(
                for: mediaAssetID,
@@ -84,7 +84,7 @@ struct MemoryMediaImageView: View {
     @ViewBuilder
     private var imageSurface: some View {
         if allowsViewing {
-            // The button trait is conditional (not while the spinner shows), which the rule can't see.
+            // The button trait is conditional (not while the photo loads), which the rule can't see.
             // swiftlint:disable:next accessibility_trait_for_button
             baseImageSurface
                 .contentShape(imageShape)
@@ -134,8 +134,6 @@ struct MemoryMediaImageView: View {
                 .font(.largeTitle)
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
-        } else {
-            ProgressView()
         }
     }
 

@@ -5,6 +5,7 @@ struct DrawAndGuessScoreCapsule: View {
     let score: DrawAndGuessScore
     let me: GamePlayer
     let partner: GamePlayer
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
@@ -14,14 +15,17 @@ struct DrawAndGuessScoreCapsule: View {
                     .gameCapsuleIconStyle()
                     .accessibilityHidden(true)
                 Text(.gamesDrawAndGuessPoints(total))
+                    .contentTransition(.numericText(value: Double(total)))
             case let .against(mine, theirs):
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: me, isMe: true, size: 22)
                     Text(verbatim: "\(mine)")
+                        .contentTransition(.numericText(value: Double(mine)))
                 }
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: partner, isMe: false, size: 22)
                     Text(verbatim: "\(theirs)")
+                        .contentTransition(.numericText(value: Double(theirs)))
                 }
             }
         }
@@ -30,6 +34,7 @@ struct DrawAndGuessScoreCapsule: View {
         .padding(horizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space4)
         .gameCapsuleStyle()
+        .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: score)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityIdentifier("draw.score")

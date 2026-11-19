@@ -173,6 +173,8 @@ extension PiccanteScreen {
                 .scaledToFit().frame(maxHeight: 220)
             if viewModel.canAct {
                 PiccanteSizeChoices { size in
+                    PaeoniaHaptics.gameContinued()
+                    GameSound.tap.play()
                     Task { await viewModel.act(.choose, size: size) }
                 }
             }
@@ -272,6 +274,7 @@ extension PiccanteScreen {
         PiccanteResultNotes(game: game, userID: viewModel.userID, partnerName: viewModel.partnerName)
         if viewModel.state?.game?.gameNumber != game.gameNumber {
             Button {
+                PaeoniaHaptics.gameContinued()
                 Task { await viewModel.continueResult() }
             } label: {
                 Text(.piccanteContinue)
@@ -279,6 +282,7 @@ extension PiccanteScreen {
             .buttonStyle(PaeoniaPrimaryButtonStyle())
         } else {
             Button {
+                PaeoniaHaptics.gameContinued()
                 Task { await viewModel.act(.rematch) }
             } label: {
                 Text(.piccantePlayAgain)

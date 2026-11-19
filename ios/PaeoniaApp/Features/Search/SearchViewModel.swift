@@ -16,7 +16,8 @@ final class SearchViewModel {
 
     var query = "" {
         didSet {
-            if query != oldValue { restart() }
+            // A trailing space or a change of case searches for the same words.
+            if SearchQuery(query).words != words { restart() }
         }
     }
 
@@ -109,9 +110,11 @@ final class SearchViewModel {
             clear()
             return
         }
-        localResults = []
-        remoteResults = []
-        results = .empty
+        // Earlier matches that still contain every word stay until the new ones arrive, so the
+        // list does not empty and jump on each letter.
+        localResults = localResults.filter { Self.contains(parsed.words, $0) }
+        remoteResults = remoteResults.filter { Self.contains(parsed.words, $0) }
+        publish()
         onlineProblem = nil
         phase = .searching
         let snapshot = content
@@ -146,6 +149,11 @@ final class SearchViewModel {
 
     private func publish() {
         results = SearchResults(localResults + remoteResults)
+    }
+
+    private static func contains(_ words: [String], _ result: SearchResult) -> Bool {
+        let text = [result.title, result.detail, result.label].compactMap(\.self).joined(separator: "\n")
+        return SearchText.containsEveryWord(words, in: text)
     }
 
     private static func isCancellation(_ error: any Error) -> Bool {

@@ -16,6 +16,8 @@ struct TopicAnswerSession: View {
     @State private var question: DailyChallengeQuestion
     /// The previous question's answer was just sent, so the header says so for a moment.
     @State private var showsSentNote = false
+    /// The person was typing when they sent the previous answer, so the keyboard stays up.
+    @State private var focusesComposer = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -46,9 +48,10 @@ struct TopicAnswerSession: View {
             onClose: onClose,
             topicTitle: question.topicKey.flatMap { topics.topic($0)?.title },
             onSkip: skip,
-            onNext: next,
+            onNext: { next() },
             onSent: sent,
-            showsSentNote: showsSentNote
+            showsSentNote: showsSentNote,
+            focusesComposer: focusesComposer
         )
         // A fresh flow per question, so its phase and held composer start over.
         .id(question.id)
@@ -72,15 +75,16 @@ struct TopicAnswerSession: View {
 
     /// The answer is saved and the partner has not answered. The next question opens
     /// with a short note that it was sent, or the cover closes after the last one.
-    private func sent() {
+    private func sent(wasTyping: Bool) {
         let partnerName = dailyChallenge.participants.partnerName
         AccessibilityNotification.Announcement(String(localized: .topicsFlowSentNote(partnerName))).post()
-        next()
+        next(focusingComposer: wasTyping)
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { showsSentNote = true }
     }
 
-    private func next() {
+    private func next(focusingComposer: Bool = false) {
         showsSentNote = false
+        focusesComposer = focusingComposer
         guard let nextQuestion else {
             onClose()
             return
@@ -92,8 +96,10 @@ struct TopicAnswerSession: View {
 
     private func skip() {
         showsSentNote = false
+        focusesComposer = false
         let skipped = question
         let following = nextQuestion
+        PaeoniaHaptics.selection()
         Task { await topics.setSkipped(skipped, skipped: true) }
         guard let following else {
             onClose()

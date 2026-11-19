@@ -16,8 +16,6 @@ final class PartnerNicknameEditorModel {
     private(set) var typedNickname: String?
     private(set) var isSaving = false
     private(set) var event: Event?
-    /// Counts successful saves, so the view can play one success haptic per save.
-    private(set) var completedSaveCount = 0
 
     @ObservationIgnored private let gateway: (any PartnerNicknameGateway)?
 
@@ -91,7 +89,6 @@ final class PartnerNicknameEditorModel {
             let stored = try await gateway.setNickname(normalizedNickname)
             savedNickname = stored ?? ""
             typedNickname = nil
-            completedSaveCount += 1
             event = .saved(nickname: stored)
         } catch {
             // Keep the typed text so the person can try again.

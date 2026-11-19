@@ -299,13 +299,9 @@ extension MainTabView {
     /// act on stale state nor clear the newer link.
     @MainActor
     func handleDeepLink(_ deepLink: PaeoniaDeepLink?) async {
-        guard let deepLink else {
+        guard let deepLink, await clearScreen(for: deepLink) else {
             return
         }
-        // The couple chat over the tabs would hide where any other link goes.
-        isCoupleChatSlidOver = isCoupleChatSlidOver && deepLink == .coupleChat
-        // A link goes somewhere new, so backing out no longer leads to where a visit began.
-        gameChatVisit = nil
 
         switch deepLink {
         case .widgetDrawing, .search:
@@ -379,6 +375,7 @@ extension MainTabView {
             memoriesPath = []
             memoriesViewModel.startNewMemory(adding: MemoryPhotoInbox.take(photoIDs), for: identity.currentUserID)
         default:
+            memoriesPath = []
             await memoriesViewModel.refresh()
             guard isCurrent(deepLink) else { return }
         }
@@ -454,6 +451,9 @@ extension MainTabView {
 
         switch deepLink {
         case .dailyReveal(let instanceID, _):
+            // The row is on the list, so a chat or topic pushed over it would hide it.
+            questionsPath = []
+            dailyChatQuestion = nil
             focusedDailyQuestionIDs = [instanceID]
         case .dailyChat(let questionID):
             await openDailyChat(questionID: questionID)
@@ -517,7 +517,7 @@ extension MainTabView {
         return isCurrent(deepLink)
     }
 
-    private func isCurrent(_ deepLink: PaeoniaDeepLink) -> Bool {
+    func isCurrent(_ deepLink: PaeoniaDeepLink) -> Bool {
         !Task.isCancelled && self.deepLink.wrappedValue == deepLink
     }
 }

@@ -61,20 +61,23 @@ struct StoryPhotoView: View {
             return
         }
         load = .loading
-        let generation = MemoryImageDecoding.generation
-        var decoded: UIImage?
-        if let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID) {
-            decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)
-        }
+        let decoded = await Self.download(mediaAssetID)
         guard !Task.isCancelled else { return }
-        if let decoded {
-            MemoryImageDecoding.store(
-                decoded, for: mediaAssetID, maxPixelSize: Self.maxPixelSize, generation: generation
-            )
-        }
         // A downloaded photo fades in over the spinner. A cached one shows at once above.
         withAnimation(PaeoniaMotion.stateChange) {
             load = ImageLoad(decoded, for: mediaAssetID)
         }
+    }
+
+    /// Downloads the photo and keeps it decoded in the cache `init` seeds from, so the
+    /// viewer can get the next story ready before it shows. Nil when it failed or was cancelled.
+    static func download(_ mediaAssetID: UUID) async -> UIImage? {
+        let generation = MemoryImageDecoding.generation
+        guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID),
+              let decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: maxPixelSize),
+              !Task.isCancelled
+        else { return nil }
+        MemoryImageDecoding.store(decoded, for: mediaAssetID, maxPixelSize: maxPixelSize, generation: generation)
+        return decoded
     }
 }

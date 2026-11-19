@@ -67,7 +67,7 @@ extension BoardGameViewModel {
             expectedVersion: snapshot.version,
             createdAt: dependencies.now()
         )
-        PaeoniaHaptics.selection()
+        PaeoniaHaptics.gameContinued()
         localActionRevision += 1
         rematchedGameNumber = snapshot.gameNumber + 1
         outcomeTask?.cancel()

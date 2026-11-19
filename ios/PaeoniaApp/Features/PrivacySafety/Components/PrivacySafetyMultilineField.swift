@@ -7,6 +7,7 @@ struct PrivacySafetyMultilineField: View {
     let placeholder: LocalizedStringResource
     var lineLimit: ClosedRange<Int> = 3...7
     var characterLimit = 4_000
+    var focusesOnAppear = false
 
     @FocusState private var isFocused: Bool
 
@@ -21,7 +22,7 @@ struct PrivacySafetyMultilineField: View {
             field
 
             if charactersLeft <= Self.counterThreshold {
-                Text(.privacySafetyFieldCharactersLeft(charactersLeft.formatted()))
+                Text(.commonCharactersLeft(charactersLeft))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(charactersLeft == 0 ? .paeoniaErrorText : .paeoniaTextSecondary)
             }
@@ -30,6 +31,9 @@ struct PrivacySafetyMultilineField: View {
             if newValue.count > characterLimit {
                 text = String(newValue.prefix(characterLimit))
             }
+        }
+        .task {
+            if focusesOnAppear { isFocused = true }
         }
     }
 

@@ -261,7 +261,7 @@ extension RootView {
                 { PaeoniaNotificationRouter.shared.route(deepLink) }
             }
         )
-        bannerCenter.show(banner)
+        bannerCenter.showNews(banner)
         PaeoniaNotificationRouter.shared.consumeForegroundNotice()
     }
 

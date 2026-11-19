@@ -206,8 +206,17 @@ struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
 struct PaeoniaDestructiveButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let isLoading: Bool
+
+    /// Same loading behavior as `PaeoniaPrimaryButtonStyle`.
+    init(isLoading: Bool = false) {
+        self.isLoading = isLoading
+    }
+
+    private var showsEnabled: Bool { isEnabled || isLoading }
 
     func makeBody(configuration: Configuration) -> some View {
+        let labelColor: Color = showsEnabled ? .paeoniaTextInverse : .paeoniaTextTertiary
         configuration.label
             .font(PaeoniaTypography.button)
             .multilineTextAlignment(.center)
@@ -215,16 +224,18 @@ struct PaeoniaDestructiveButtonStyle: ButtonStyle {
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space12)
             .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
-            .foregroundStyle(isEnabled ? .paeoniaTextInverse : .paeoniaTextTertiary)
+            .foregroundStyle(labelColor)
+            .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: labelColor))
             .background(backgroundColor(isPressed: configuration.isPressed))
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
-            .scaleEffect(configuration.isPressed && isEnabled && !reduceMotion ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && showsEnabled && !reduceMotion ? 0.98 : 1)
             .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: configuration.isPressed)
+            .allowsHitTesting(!isLoading)
     }
 
     private func backgroundColor(isPressed: Bool) -> Color {
-        if !isEnabled {
+        if !showsEnabled {
             return .paeoniaSurfaceDisabled
         }
 

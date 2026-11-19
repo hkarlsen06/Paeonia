@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Sits above the composer while the person changes a message they sent, like
-/// Tidex's edit banner. The cross stops editing.
+/// Tidex's edit banner. The cross, or Escape on a keyboard, stops editing.
 struct ThreadChatEditBanner: View {
     let onCancel: () -> Void
 
@@ -32,6 +32,7 @@ struct ThreadChatEditBanner: View {
                     .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel(Text(.dailyChatComposerCancelEdit))
             .padding(.trailing, PaeoniaSpacing.space8)
         }

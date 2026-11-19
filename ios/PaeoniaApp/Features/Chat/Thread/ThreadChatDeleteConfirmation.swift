@@ -5,19 +5,21 @@ struct ThreadChatDeleteConfirmation: ViewModifier {
     @Bindable var viewModel: ThreadChatViewModel
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(
+        content.alert(
             Text(.dailyChatDeleteTitle),
             isPresented: Binding(
                 get: { viewModel.deleteTarget != nil },
                 set: { if !$0 { viewModel.cancelDelete() } }
             ),
-            titleVisibility: .visible,
             presenting: viewModel.deleteTarget
-        ) { _ in
+        ) { target in
             Button(role: .destructive) {
-                Task { await viewModel.confirmDelete() }
+                Task { await viewModel.confirmDelete(target) }
             } label: {
                 Text(.dailyChatDeleteAction)
+            }
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
             }
         } message: { target in
             // A message that never left the phone is not on the partner's phone yet.

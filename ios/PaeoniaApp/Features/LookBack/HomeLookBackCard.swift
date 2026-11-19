@@ -27,7 +27,6 @@ struct HomeLookBackCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: Text(.homeLookBackOpenAction), onOpen)
     }
 
     /// Beside a picture the column is too narrow for how long ago, and the date under the title says it.

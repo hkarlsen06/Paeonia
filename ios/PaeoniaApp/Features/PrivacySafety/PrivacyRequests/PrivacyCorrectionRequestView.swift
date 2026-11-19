@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The sheet covers the app's root banner, so it mounts the shared banner itself.
 /// `PrivacySafetyView` still turns the view model's notices into banners. A failed
-/// send keeps the typed text and leaves the sheet open.
+/// send keeps the typed text and leaves the sheet open. Cancel and a swipe down keep
+/// the text too.
 struct PrivacyCorrectionRequestView: View {
     @Bindable var viewModel: PrivacySafetyViewModel
 
@@ -38,7 +39,6 @@ struct PrivacyCorrectionRequestView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button {
-                    viewModel.correctionDraft = ""
                     dismiss()
                 } label: {
                     Text(.commonCancel)
@@ -69,7 +69,8 @@ struct PrivacyCorrectionRequestView: View {
                 text: $viewModel.correctionDraft,
                 label: .privacySafetyCorrectionDetailsLabel,
                 placeholder: .privacySafetyCorrectionDetailsPlaceholder,
-                lineLimit: 4...9
+                lineLimit: 4...9,
+                focusesOnAppear: true
             )
             .accessibilityIdentifier("privacy.correction.details")
             .disabled(isSubmitting)

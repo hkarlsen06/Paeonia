@@ -29,25 +29,22 @@ struct PaeoniaDeepLinkTests {
     @Test func parsesDailyRevealURL() throws {
         let instanceID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
         let coupleDayID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
-        let url = PaeoniaDeepLink.dailyRevealURL(instanceID: instanceID, coupleDayID: coupleDayID)
+        let url = try #require(URL(string: "paeonia://daily/reveal?instanceId=11111111-1111-1111-1111-111111111111&coupleDayId=22222222-2222-2222-2222-222222222222"))
 
-        #expect(url.absoluteString == "paeonia://daily/reveal?instanceId=11111111-1111-1111-1111-111111111111&coupleDayId=22222222-2222-2222-2222-222222222222")
         #expect(PaeoniaDeepLink(url) == .dailyReveal(instanceID: instanceID, coupleDayID: coupleDayID))
     }
 
     @Test func parsesDailyTodayURL() throws {
         let coupleDayID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
-        let url = PaeoniaDeepLink.dailyTodayURL(coupleDayID: coupleDayID)
+        let url = try #require(URL(string: "paeonia://daily/today?coupleDayId=22222222-2222-2222-2222-222222222222"))
 
-        #expect(url.absoluteString == "paeonia://daily/today?coupleDayId=22222222-2222-2222-2222-222222222222")
         #expect(PaeoniaDeepLink(url) == .dailyToday(coupleDayID: coupleDayID))
     }
 
     @Test func parsesDailyChatURL() throws {
         let questionID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
-        let url = PaeoniaDeepLink.dailyChatURL(questionID: questionID)
+        let url = try #require(URL(string: "paeonia://daily/chat?questionId=11111111-1111-1111-1111-111111111111"))
 
-        #expect(url.absoluteString == "paeonia://daily/chat?questionId=11111111-1111-1111-1111-111111111111")
         #expect(PaeoniaDeepLink(url) == .dailyChat(questionID: questionID))
     }
 
@@ -86,12 +83,18 @@ struct PaeoniaDeepLinkTests {
     @Test func memoryAndStoryLinksCarryTheirIDAndTheConversationFlag() throws {
         let id = try #require(UUID(uuidString: "44444444-4444-4444-4444-444444444444"))
 
-        #expect(PaeoniaDeepLink(PaeoniaDeepLink.memoryURL(memoryID: id)) == .memory(memoryID: id, showsComments: false))
         #expect(
-            PaeoniaDeepLink(PaeoniaDeepLink.memoryURL(memoryID: id, showsComments: true))
+            PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://memories/memory?memoryId=\(id.uuidString)"])
+                == .memory(memoryID: id, showsComments: false)
+        )
+        #expect(
+            PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://memories/memory?memoryId=\(id.uuidString)&comments=1"])
                 == .memory(memoryID: id, showsComments: true)
         )
-        #expect(PaeoniaDeepLink(PaeoniaDeepLink.storyURL(storyID: id)) == .story(storyID: id, showsReplies: false))
+        #expect(
+            PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://stories/story?storyId=\(id.uuidString)"])
+                == .story(storyID: id, showsReplies: false)
+        )
         #expect(
             PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://stories/story?storyId=\(id.uuidString)&replies=1"])
                 == .story(storyID: id, showsReplies: true)

@@ -38,6 +38,7 @@ struct StoryViewer: View {
     @State private var dragOffset: CGFloat = 0
     /// When the finger came down on the story, while it is down.
     @State private var touchStart: Date?
+    @State private var isHolding = false
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
     @State private var isReadingDescription = false
@@ -125,8 +126,10 @@ struct StoryViewer: View {
                 .id(story.id)
                 .ignoresSafeArea(edges: .bottom)
                 overlay(for: story)
+                    .opacity(isHolding && !showsControls ? 0 : 1)
             }
         }
+        .task(id: touchStart) { await trackHold() }
         .offset(y: dragOffset)
         .preferredColorScheme(.dark)
         .task(id: TimerKey(
@@ -134,6 +137,9 @@ struct StoryViewer: View {
             isPaused: isPaused, playsOnItsOwn: playsOnItsOwn, isAppActive: scenePhase == .active
         )) {
             await runTimer()
+        }
+        .task(id: isMediaShown ? nextStory?.id : nil, priority: .low) {
+            if isMediaShown, let next = nextStory { await Self.warm(next) }
         }
         .onChange(of: story?.id, initial: true) { _, _ in
             progress = 0
@@ -383,6 +389,41 @@ struct StoryViewer: View {
             index = shown
         } else {
             index = min(index, stories.count - 1)
+        }
+    }
+}
+
+// MARK: - Holding and the next story
+
+private extension StoryViewer {
+    var nextStory: Story? {
+        stories.indices.contains(index + 1) ? stories[index + 1] : nil
+    }
+
+    /// A finger held still on the story clears the bars off the photo until it lifts.
+    func trackHold() async {
+        guard touchStart != nil else {
+            setHolding(false)
+            return
+        }
+        try? await Task.sleep(for: .seconds(Self.holdDuration))
+        guard !Task.isCancelled, dragOffset == 0, !isReplyFocused else { return }
+        setHolding(true)
+    }
+
+    func setHolding(_ holding: Bool) {
+        guard isHolding != holding else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isHolding = holding }
+    }
+
+    /// Downloads a story ahead of time, so a tap forward finds it ready instead of a spinner.
+    static func warm(_ story: Story) async {
+        if story.isVideo {
+            _ = try? await VideoFileCache.shared?.fileURL(for: story.mediaAssetID, priority: .poster)
+        } else if MemoryImageDecoding.cachedImage(
+            for: story.mediaAssetID, maxPixelSize: StoryPhotoView.maxPixelSize
+        ) == nil {
+            _ = await StoryPhotoView.download(story.mediaAssetID)
         }
     }
 }

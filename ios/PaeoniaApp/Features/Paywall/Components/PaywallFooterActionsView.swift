@@ -21,6 +21,8 @@ struct PaywallFooterActionsView: View {
     let onRequestDataExport: () -> Void
     let onRequestDeleteAccount: () -> Void
 
+    @State private var isConfirmingSignOut = false
+
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             Divider()
@@ -116,6 +118,7 @@ struct PaywallFooterActionsView: View {
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextTertiary)
         .disabled(isBusy)
+        .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
     }
 
     private func privacyButton(_ action: @escaping () -> Void) -> some View {
@@ -127,7 +130,9 @@ struct PaywallFooterActionsView: View {
     }
 
     private var signOutButton: some View {
-        Button(action: onSignOut) {
+        Button {
+            isConfirmingSignOut = true
+        } label: {
             footerLabel(.authSignOutButton)
         }
         .buttonStyle(.plain)

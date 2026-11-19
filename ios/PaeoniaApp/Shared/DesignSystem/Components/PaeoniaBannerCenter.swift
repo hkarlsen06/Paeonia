@@ -136,6 +136,8 @@ final class PaeoniaBannerCenter {
     private let infoDuration: Duration
     private let isVoiceOverRunning: @MainActor () -> Bool
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
+    /// The newest news that came while an error was on screen.
+    @ObservationIgnored private var waitingNews: PaeoniaBannerContent?
 
     /// Errors and actionable notices stay until dismissed so reading or operating
     /// another control never makes someone miss a problem or an available action.
@@ -186,10 +188,28 @@ final class PaeoniaBannerCenter {
         scheduleDismiss(of: content)
     }
 
+    /// Shows news that arrived by itself, such as the partner's message or a notification.
+    /// An error stays until dismissed, so the news waits for it instead of replacing it unread.
+    /// The answer to the person's own action goes through `show`, because it may be the retry
+    /// that fixed the error.
+    func showNews(_ content: PaeoniaBannerContent) {
+        if self.content?.style == .error {
+            waitingNews = content
+        } else {
+            // Older news must not come back after this.
+            waitingNews = nil
+            show(content)
+        }
+    }
+
     func dismiss() {
         dismissTask?.cancel()
         dismissTask = nil
         content = nil
+        if let waitingNews {
+            self.waitingNews = nil
+            show(waitingNews)
+        }
     }
 
     /// Dismisses only if the banner with `id` is still the one on screen, so a
@@ -204,6 +224,7 @@ final class PaeoniaBannerCenter {
 
     /// Dismisses the banner if it announces a message in `chat`, which is now on screen.
     func dismiss(announcing chat: ThreadChatSubject) {
+        if waitingNews?.chat == chat { waitingNews = nil }
         guard content?.chat == chat else {
             return
         }

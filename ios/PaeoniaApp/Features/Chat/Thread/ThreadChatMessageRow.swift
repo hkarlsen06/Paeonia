@@ -179,7 +179,7 @@ struct ThreadChatMessageRow: View {
                             attachmentPayloads(attachments, message: message)
                         } else {
                             bubbleBody(fill: bubbleFill) {
-                                messageText(message.body)
+                                senderAndTime(messageText(message.body))
                             }
                         }
                     }
@@ -199,13 +199,6 @@ struct ThreadChatMessageRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.dailyChatTyping(participants.partnerName)))
         }
-    }
-
-    private func messageText(_ text: String) -> some View {
-        Text(verbatim: text)
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func voicePayload(_ message: ThreadChatMessage) -> some View {
@@ -306,14 +299,16 @@ extension ThreadChatMessageRow {
         let count = attachments.count + (hasCaption ? 1 : 0)
         return VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 2) {
             ForEach(Array(attachments.enumerated()), id: \.offset) { index, attachment in
-                Button { if !isInMenu { onOpenAttachment(attachment) } } label: {
+                senderAndTime(Button {
+                    if !isInMenu { onOpenAttachment(attachment) }
+                } label: {
                     ThreadChatAttachmentCard(
                         attachment: attachment,
                         size: ThreadChatAttachmentLayout.frameSize(for: attachment),
                         shape: ThreadChatBubbleShape.shape(for: payloadGroupContext(index: index, count: count)),
                         isCurrentUser: isCurrentUser
                     )
-                }
+                })
                 .buttonStyle(.plain)
                 .frameGetterIfNeeded(index == count - 1 ? messageFrame : nil)
                 .disabled(isInMenu)
@@ -419,8 +414,7 @@ extension ThreadChatMessageRow {
         HStack(spacing: 3) {
             switch status {
             case .sending:
-                ProgressView().controlSize(.mini)
-                Text(.dailyChatStatusSending)
+                ThreadChatSendingStatus(writtenAt: row.createdAt)
             case .sent:
                 Image(systemName: "checkmark")
                     .font(.caption2.weight(.semibold))
@@ -442,6 +436,7 @@ extension ThreadChatMessageRow {
                 Button(action: onRetry) {
                     Text(.commonTryAgain)
                         .foregroundStyle(.paeoniaAccentPrimary)
+                        .paeoniaTapTarget()
                 }
                 .buttonStyle(.plain)
                 .disabled(isInMenu)

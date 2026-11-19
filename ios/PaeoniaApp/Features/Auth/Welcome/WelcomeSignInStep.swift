@@ -1,4 +1,3 @@
-import SafariServices
 import SwiftUI
 import UIKit
 
@@ -317,10 +316,7 @@ private struct WelcomeSignInAgreement: View {
             .accessibilityAddTraits(.isLink)
         }
         .font(PaeoniaTypography.caption)
-        .sheet(item: $activeLink) { link in
-            SafariView(url: link.url)
-                .ignoresSafeArea()
-        }
+        .legalLinkSheet($activeLink)
     }
 
     /// The sentence with its links underlined, so they read as links in any colour.
@@ -423,38 +419,6 @@ private struct WelcomeSignInButtonStyle: ButtonStyle {
             .allowsHitTesting(!isLoading)
             .accessibilityValue(isLoading ? Text(.commonLoading) : Text(verbatim: ""))
     }
-}
-
-/// A legal page Paeonia can show in its in-app browser. `Identifiable` so it can drive a
-/// `.sheet(item:)` presentation directly.
-private enum LegalLink: String, Identifiable {
-    case privacy
-    case terms
-    case support
-
-    var id: String { rawValue }
-
-    var url: URL {
-        guard let url = URL(string: "https://paeonia.no/\(rawValue)") else {
-            preconditionFailure("Invalid Paeonia legal URL path: \(rawValue)")
-        }
-
-        return url
-    }
-}
-
-/// A thin SwiftUI wrapper around `SFSafariViewController` so legal pages open in an
-/// in-app browser instead of leaving the app for Safari.
-private struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.dismissButtonStyle = .close
-        return controller
-    }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 #if DEBUG

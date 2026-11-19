@@ -32,8 +32,6 @@ final class ProfileEditorViewModel {
     private(set) var isSaving = false
     var cropRequest: CropRequest?
     private(set) var event: Event?
-    /// Counts successful saves, so the view can play one success haptic per save.
-    private(set) var completedSaveCount = 0
 
     @ObservationIgnored private var photoLoadTask: Task<Void, Never>?
     @ObservationIgnored private var photoLoadGeneration = 0
@@ -173,7 +171,6 @@ final class ProfileEditorViewModel {
             // Editing is locked while saving, so the edits still match what was
             // sent and can all go.
             clearEdits()
-            completedSaveCount += 1
             event = .saved
         } else {
             // Keep the edits so the user can try again.

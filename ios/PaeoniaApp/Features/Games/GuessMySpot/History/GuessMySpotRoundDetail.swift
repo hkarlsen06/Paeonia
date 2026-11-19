@@ -52,20 +52,19 @@ struct GuessMySpotRoundDetail: View {
                 }
             }
         }
-        .confirmationDialog(
-            Text(.guessMySpotHistoryDeleteConfirmTitle),
-            isPresented: $isConfirmingDelete,
-            titleVisibility: .visible
-        ) {
+        .alert(Text(.guessMySpotHistoryDeleteConfirmTitle), isPresented: $isConfirmingDelete) {
             Button(role: .destructive) {
                 Task {
                     if await history.delete(round) {
-                        PaeoniaHaptics.selection()
+                        PaeoniaHaptics.destructiveActionConfirmed()
                         dismiss()
                     }
                 }
             } label: {
                 Text(.guessMySpotHistoryDeleteConfirmAction)
+            }
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
             }
         } message: {
             Text(.guessMySpotHistoryDeleteConfirmMessage(history.partnerName))

@@ -169,6 +169,7 @@ struct GamesPartnerPickedView: View {
 struct GamesSettingsSheet: View {
     let viewModel: GamesViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var playStyle: GamePlayStyle
     @State private var language: GameLanguage
 
@@ -199,8 +200,14 @@ struct GamesSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
         }
+        // The sheet covers the app's banner, so it mounts its own copy for a failed save.
+        .paeoniaBanner(bannerCenter)
         .presentationDetents([.large])
         .presentationBackground(.paeoniaBackgroundPrimary)
+    }
+
+    private var hasChanges: Bool {
+        playStyle != viewModel.settings?.playStyle || language != viewModel.settings?.language
     }
 
     @ToolbarContentBuilder
@@ -216,13 +223,14 @@ struct GamesSettingsSheet: View {
             Button {
                 Task {
                     if await viewModel.saveSettings(playStyle: playStyle, language: language) {
+                        PaeoniaHaptics.gameContinued()
                         dismiss()
                     }
                 }
             } label: {
                 Text(.gamesSettingsSave)
             }
-            .disabled(viewModel.isSavingSettings)
+            .disabled(viewModel.isSavingSettings || !hasChanges)
             .accessibilityIdentifier("games.settings.save")
         }
     }

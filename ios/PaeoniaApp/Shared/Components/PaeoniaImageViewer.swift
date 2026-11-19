@@ -237,6 +237,14 @@ struct PaeoniaImageViewerOverlay: View {
                 Task { await saveSelectedImage() }
             }
             Spacer()
+            if items.count > 1, let selectedIndex {
+                Text(.imageViewerPageCounter((selectedIndex + 1).formatted(), items.count.formatted()))
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("imageViewer.pageCounter")
+                Spacer()
+            }
             PaeoniaViewerCloseButton(accessibilityIdentifier: "imageViewer.close", action: onDismiss)
         }
         .padding(.vertical, PaeoniaSpacing.space4)

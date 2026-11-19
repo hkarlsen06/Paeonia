@@ -30,6 +30,8 @@ struct TopicProgressLine: View {
     let topic: TopicSummary
     var ringSize: CGFloat = 16
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             TopicProgressRing(progress: topic.progress, tint: TopicStyle.tint(for: topic.id), size: ringSize)
@@ -37,6 +39,8 @@ struct TopicProgressLine: View {
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.numericText(value: Double(topic.togetherCount)))
+                .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: topic.togetherCount)
         }
     }
 

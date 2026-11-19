@@ -162,6 +162,7 @@ struct VisitEditorView: View {
         isWorking = true
         Task {
             if await visits.saveVisit(id: visit?.id, from: start, to: end, place: place) {
+                PaeoniaHaptics.memorySaved()
                 dismiss()
             } else {
                 isWorking = false
@@ -174,6 +175,7 @@ struct VisitEditorView: View {
         isWorking = true
         Task {
             if await visits.deleteVisit(id: visit.id) {
+                PaeoniaHaptics.destructiveActionConfirmed()
                 dismiss()
             } else {
                 isWorking = false

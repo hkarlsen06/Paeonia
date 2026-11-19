@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct PaeoniaLegalLinksView: View {
+    @State private var activeLink: LegalLink?
+
     var body: some View {
         // Side by side when they fit, stacked at large text sizes so they do not clip.
         ViewThatFits(in: .horizontal) {
@@ -17,32 +19,30 @@ struct PaeoniaLegalLinksView: View {
         }
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextSecondary)
+        .legalLinkSheet($activeLink)
     }
 
-    @ViewBuilder
     private var termsLink: some View {
-        if let termsURL = Self.termsURL {
-            Link(destination: termsURL) {
-                footerLabel(.authSignInLegalTerms)
-            }
+        link(.terms, title: .authSignInLegalTerms)
             .accessibilityIdentifier("legal.terms")
-        }
     }
 
-    @ViewBuilder
     private var privacyLink: some View {
-        if let privacyURL = Self.privacyURL {
-            Link(destination: privacyURL) {
-                footerLabel(.authSignInLegalPrivacy)
-            }
+        link(.privacy, title: .authSignInLegalPrivacy)
             .accessibilityIdentifier("legal.privacy")
-        }
     }
 
-    private func footerLabel(_ text: LocalizedStringResource) -> some View {
-        Text(text)
-            .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
-            .contentShape(Rectangle())
+    private func link(_ link: LegalLink, title: LocalizedStringResource) -> some View {
+        Button {
+            activeLink = link
+        } label: {
+            Text(title)
+                .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(Rectangle())
+        }
+        // It opens a web page, so VoiceOver and UI tests treat it as a link.
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isLink)
     }
 
     private var separator: some View {
@@ -50,7 +50,4 @@ struct PaeoniaLegalLinksView: View {
             .foregroundStyle(.paeoniaTextTertiary)
             .accessibilityHidden(true)
     }
-
-    private static let termsURL = URL(string: "https://paeonia.no/terms")
-    private static let privacyURL = URL(string: "https://paeonia.no/privacy")
 }

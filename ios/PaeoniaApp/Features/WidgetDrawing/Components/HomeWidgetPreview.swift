@@ -149,6 +149,7 @@ struct HomeWidgetCard: View {
         .buttonStyle(.paeoniaPressableCard)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.homeWidgetCardLabel))
+        .accessibilityValue(Text(verbatim: accessibilityStatus))
         .accessibilityHint(Text(.homeWidgetCardHint))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home.widgetDrawing")
@@ -171,6 +172,7 @@ struct HomeWidgetCard: View {
         .onDisappear {
             live?.stop()
         }
+        .keepsScreenAwake(live?.isShowingPartnerCanvas == true)
         // Refresh the preview the moment a sync writes a new payload, instead of
         // waiting for this card to reappear (e.g. after visiting the drawing
         // screen).
@@ -250,9 +252,27 @@ struct HomeWidgetCard: View {
             .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
     }
 
+    /// What the line under the drawing says, for VoiceOver.
+    private var accessibilityStatus: String {
+        if live?.partnerActivity == .drawing, let partnerName {
+            return String(localized: .homeWidgetPartnerDrawing(partnerName))
+        }
+        if let savedAt = model.content.savedAt {
+            let when = Self.timestampText(savedAt)
+            guard let authorName = model.content.authorName else {
+                return when
+            }
+            return String(localized: .homeWidgetCardDrawnBy(authorName, when))
+        }
+        return model.content.isAwaitingSync ? "" : String(localized: .homeWidgetCta)
+    }
+
     private static func timestampText(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
             return date.formatted(date: .omitted, time: .shortened)
+        }
+        if Calendar.current.isDateInYesterday(date) {
+            return String(localized: .homeWidgetYesterday)
         }
         return date.formatted(date: .abbreviated, time: .omitted)
     }

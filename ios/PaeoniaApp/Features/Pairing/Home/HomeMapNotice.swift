@@ -186,7 +186,7 @@ struct HomeMapNoticeView: View {
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextInverse)
                 .padding(.horizontal, PaeoniaSpacing.space16)
-                .frame(minHeight: 40)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .background(.paeoniaAccentPrimary, in: Capsule())
             }
             .buttonStyle(.plain)

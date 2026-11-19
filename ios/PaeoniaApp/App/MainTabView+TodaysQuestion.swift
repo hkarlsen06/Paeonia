@@ -233,7 +233,7 @@ extension MainTabView {
     }
 }
 
-private extension PaeoniaDeepLink {
+extension PaeoniaDeepLink {
     var opensTodaysQuestion: Bool {
         switch self {
         case .dailyToday, .firstDayAnswer: true

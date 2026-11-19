@@ -67,12 +67,12 @@ struct MailboxView: View {
             // The Sent list shows that the partner opened a letter, so its push has been seen.
             if tab == .sent { await DeliveredNotifications.clear(types: ["letter_opened"]) }
         }
-        .confirmationDialog(
+        .alert(
             Text(letterToDelete?.state == .sealed ? .mailDeleteSealedTitle : .mailDeleteTitle),
             isPresented: Binding(get: { letterToDelete != nil }, set: { if !$0 { letterToDelete = nil } }),
-            titleVisibility: .visible,
             presenting: letterToDelete
         ) { letter in
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
                 Task { _ = await mail.delete(letter) }
             } label: {
@@ -230,8 +230,20 @@ private struct MailboxRow: View {
                 return String(localized: .mailStatusOpened(partnerName))
             }
         }
-        return letter.state == .opened
-            ? String(localized: .mailReaderFrom(partnerName))
-            : String(localized: .mailStatusSealed)
+        guard letter.state == .opened, let arrived = letter.deliveredAt else {
+            return String(localized: .mailStatusSealed)
+        }
+        return Self.arrivalDay(arrived)
+    }
+
+    /// The time for a letter that came today, then "Yesterday", then the day and month.
+    private static func arrivalDay(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+        if calendar.isDateInYesterday(date) { return String(localized: .mailMailboxArrivedYesterday) }
+        if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
+            return date.formatted(.dateTime.day().month(.abbreviated))
+        }
+        return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 }

@@ -160,9 +160,13 @@ struct MilestoneCountdownCard: View {
         let line: Text
         if let milestone, !isLoading {
             let title = milestone.title(names: names)
-            let isToday = milestone.daysRemaining == 0
-            face = isToday ? .today : .days(shownDays(milestone.daysRemaining))
-            line = isToday ? Text(verbatim: title) : Text(.homeMilestoneUntil(milestone.tileTitle(names: names)))
+            face = switch milestone.daysRemaining {
+            case 0: .today
+            case 1: .tomorrow
+            case let days: .days(shownDays(days))
+            }
+            line = milestone.daysRemaining <= 1
+                ? Text(verbatim: title) : Text(.homeMilestoneUntil(milestone.tileTitle(names: names)))
         } else {
             face = isLoading ? .loading : .empty
             line = Text(.homeMilestoneSetupTitle)
@@ -195,19 +199,17 @@ struct MilestoneCountdownCard: View {
         .milestoneTileChrome(keepsSquare: !dynamicTypeSize.isAccessibilitySize)
     }
 
-    /// "days until 500 days together", for VoiceOver. On screen the page says "days" under the
-    /// number, and the line under the calendar says only "until 500 days".
-    private func untilLine(for milestone: CoupleDateEvent, title: String) -> LocalizedStringResource {
-        milestone.daysRemaining == 1 ? .homeMilestoneUntilEventOne(title) : .homeMilestoneUntilEvent(title)
-    }
-
-    /// One sentence for VoiceOver, such as "104 days until 500 days together".
+    /// One sentence for VoiceOver, such as "104 days until 500 days together". On screen the
+    /// page says "days" under the number, and the line under the calendar says only "until 500 days".
     private func accessibilityLabel(for milestone: CoupleDateEvent, title: String) -> Text {
-        if milestone.daysRemaining == 0 {
-            return Text(verbatim: "\(String(localized: .homeMilestoneToday)), \(title)")
+        switch milestone.daysRemaining {
+        case 0:
+            Text(verbatim: "\(String(localized: .homeMilestoneToday)), \(title)")
+        case 1:
+            Text(verbatim: "\(String(localized: .homeMilestoneTomorrow)), \(title)")
+        case let days:
+            Text(verbatim: "\(days.formatted()) \(String(localized: .homeMilestoneUntilEvent(title)))")
         }
-        let line = String(localized: untilLine(for: milestone, title: title))
-        return Text(verbatim: "\(milestone.daysRemaining.formatted()) \(line)")
     }
 
     /// The number on the page. On the first showing after launch it starts lower, then

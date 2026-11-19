@@ -10,6 +10,8 @@ struct CountdownCalendarView: View {
         case days(Int)
         /// The event is today. The page says so instead of showing a 0.
         case today
+        /// The event is tomorrow. The page says so instead of showing a 1.
+        case tomorrow
     }
 
     let face: Face
@@ -79,8 +81,8 @@ struct CountdownCalendarView: View {
                     .font(.system(size: rect.height * 0.58 * textScale, weight: .heavy, design: .rounded))
             case let .days(days):
                 daysFace(days, in: rect)
-            case .today:
-                Text(.homeMilestoneToday)
+            case .today, .tomorrow:
+                Text(face == .today ? .homeMilestoneToday : .homeMilestoneTomorrow)
                     .font(.system(size: rect.height * 0.28 * textScale, weight: .heavy))
             }
         }

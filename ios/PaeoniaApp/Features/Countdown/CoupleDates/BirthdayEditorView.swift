@@ -10,7 +10,9 @@ struct BirthdayEditorView: View {
     let onSave: (Date?) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var day: Date
+    @State private var isConfirmingRemove = false
     @State private var isWorking = false
 
     init(
@@ -31,9 +33,22 @@ struct BirthdayEditorView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
+        .paeoniaBanner(bannerCenter)
         .presentationDetents([.medium, .large])
         .presentationBackground(.paeoniaSurfacePrimary)
         .interactiveDismissDisabled(isWorking)
+        .alert(Text(.homeMilestoneBirthdayRemoveConfirmTitle), isPresented: $isConfirmingRemove) {
+            Button(role: .destructive) {
+                save(nil)
+            } label: {
+                Text(.homeMilestoneBirthdayRemoveAction)
+            }
+            Button(role: .cancel) {} label: {
+                Text(.homeMilestoneEditorCancelAction)
+            }
+        } message: {
+            Text(.homeMilestoneBirthdayRemoveConfirmMessage)
+        }
     }
 
     private var editorContent: some View {
@@ -47,7 +62,7 @@ struct BirthdayEditorView: View {
 
             if birthday != nil {
                 Button(role: .destructive) {
-                    save(nil)
+                    isConfirmingRemove = true
                 } label: {
                     Text(.homeMilestoneBirthdayRemoveAction)
                         .frame(maxWidth: .infinity)
@@ -83,6 +98,11 @@ struct BirthdayEditorView: View {
         isWorking = true
         Task {
             if await onSave(day) {
+                if day == nil {
+                    PaeoniaHaptics.destructiveActionConfirmed()
+                } else {
+                    PaeoniaHaptics.memorySaved()
+                }
                 dismiss()
             }
             isWorking = false

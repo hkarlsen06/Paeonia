@@ -44,7 +44,7 @@ struct GuessMySpotWaitingView: View {
                 GameSound.nudge.play()
             }
         }
-
+        .keepsScreenAwake(isWaitingForGuess && viewModel.partnerStatus == .guessing)
     }
 
     private var stateChange: Animation {

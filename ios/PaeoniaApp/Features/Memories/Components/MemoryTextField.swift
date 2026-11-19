@@ -3,7 +3,7 @@ import SwiftUI
 /// A styled multiline text field matching the daily composer: surface background, a
 /// hairline border that brightens on focus, and Dynamic Type-friendly body text.
 /// With `characterLimit`, typing stops at the limit, so the text never gets longer
-/// than the server accepts.
+/// than the server accepts, and the last tenth of the limit shows how much is left.
 struct MemoryTextField<Field: Hashable>: View {
     @Binding var text: String
     let placeholder: LocalizedStringResource
@@ -19,12 +19,22 @@ struct MemoryTextField<Field: Hashable>: View {
     }
 
     var body: some View {
-        textInput
-        .font(PaeoniaTypography.body)
-        .foregroundStyle(.paeoniaTextPrimary)
-        .focused(isFocused, equals: field)
-        .paeoniaTextFieldChrome(isFocused: isActive) { isFocused.wrappedValue = field }
-        .animation(PaeoniaMotion.stateChange, value: isActive)
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            textInput
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .focused(isFocused, equals: field)
+                .paeoniaTextFieldChrome(isFocused: isActive) { isFocused.wrappedValue = field }
+                .animation(PaeoniaMotion.stateChange, value: isActive)
+            if let characterLimit {
+                let left = characterLimit - text.unicodeScalars.count
+                if left <= characterLimit / 10 {
+                    Text(.commonCharactersLeft(max(left, 0)))
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
+            }
+        }
         .onChange(of: text) { _, newText in
             guard let characterLimit, MemoryDataService.isOverLimit(newText, characterLimit) else { return }
             text = MemoryDataService.prefix(newText, fittingCodePoints: characterLimit)

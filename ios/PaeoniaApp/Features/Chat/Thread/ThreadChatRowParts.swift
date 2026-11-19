@@ -224,3 +224,32 @@ extension DailyChallengeParticipants {
         ReactionParticipants(currentUserID: currentUserID, partnerName: partnerName)
     }
 }
+
+/// Most messages reach the server within a second, so Sending shows only for one that has
+/// waited longer. Until then it keeps its space, and the line under the bubble doesn't jump.
+/// It counts from when the message was written, because a redraw of the list makes this view anew.
+struct ThreadChatSendingStatus: View {
+    private static let delay: TimeInterval = 1
+
+    let writtenAt: Date
+    @State private var isShown: Bool
+
+    init(writtenAt: Date) {
+        self.writtenAt = writtenAt
+        _isShown = State(initialValue: Date.now.timeIntervalSince(writtenAt) >= Self.delay)
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ProgressView().controlSize(.mini)
+            Text(.dailyChatStatusSending)
+        }
+        .opacity(isShown ? 1 : 0)
+        .accessibilityHidden(!isShown)
+        .task {
+            guard !isShown else { return }
+            try? await Task.sleep(for: .seconds(Self.delay - Date.now.timeIntervalSince(writtenAt)))
+            isShown = true
+        }
+    }
+}

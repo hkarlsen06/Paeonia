@@ -173,7 +173,7 @@ struct ThreadChatComposer: View {
         return switch recorder.setback {
         case .permissionDenied: .dailyChatComposerPermissionDenied
         case .takeTooShort: .dailyChallengeVoiceTooShort
-        case .startFailed, nil: staging.notice
+        case .startFailed, nil: lengthNotice ?? staging.notice
         }
     }
 
@@ -219,7 +219,7 @@ struct ThreadChatComposer: View {
 
     /// Something to send: text, picked attachments, or both.
     private var canSend: Bool {
-        (!trimmedText.isEmpty || !staging.staged.isEmpty) && !staging.isProcessing
+        (!trimmedText.isEmpty || !staging.staged.isEmpty) && !staging.isProcessing && !isTooLong
     }
 
     private var textField: some View {
@@ -316,7 +316,8 @@ extension ThreadChatComposer {
                     isBusy: isSubmitting,
                     action: saveEdit
                 )
-                .disabled(trimmedText.isEmpty)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(trimmedText.isEmpty || isTooLong)
             } else if trimmedText.isEmpty, staging.staged.isEmpty, !staging.isProcessing {
                 roundButton(
                     systemImage: "mic.fill",
@@ -326,19 +327,45 @@ extension ThreadChatComposer {
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             } else {
-                roundButton(
-                    systemImage: "arrow.up",
-                    label: .dailyChatComposerSend,
-                    isProminent: true,
-                    isBusy: isSubmitting || staging.isProcessing,
-                    action: sendText
-                )
-                .accessibilityIdentifier("chat.composer.send")
-                .disabled(!canSend)
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                sendButton
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
         .frame(height: Self.controlHeight)
+    }
+
+    private var sendButton: some View {
+        roundButton(
+            systemImage: "arrow.up",
+            label: .dailyChatComposerSend,
+            isProminent: true,
+            isBusy: isSubmitting || staging.isProcessing,
+            action: sendText
+        )
+        .accessibilityIdentifier("chat.composer.send")
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!canSend)
+    }
+
+    // MARK: - Length
+
+    private static let lengthNoticeThreshold = 200
+
+    /// The server counts code points, so one emoji made of several counts as several.
+    private var textLength: Int {
+        trimmedText.unicodeScalars.count
+    }
+
+    private var isTooLong: Bool {
+        textLength > ThreadChatViewModel.maximumMessageLength
+    }
+
+    /// What is left to type once the text nears the limit, and how much to cut once past it.
+    private var lengthNotice: LocalizedStringResource? {
+        let left = ThreadChatViewModel.maximumMessageLength - textLength
+        if left < 0 { return .dailyChatComposerTooLong((-left).formatted()) }
+        if left <= Self.lengthNoticeThreshold { return .commonCharactersLeft(left) }
+        return nil
     }
 
     private func sendText() {
@@ -413,6 +440,7 @@ extension ThreadChatComposer {
                     .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel(Text(.dailyChatReplyCancel))
             .padding(PaeoniaSpacing.space8)
         }

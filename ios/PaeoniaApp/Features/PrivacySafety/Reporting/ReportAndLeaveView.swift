@@ -52,13 +52,13 @@ struct ReportAndLeaveView: View {
                     }
                 } label: {
                     Label {
-                        Text(submitButtonTitle)
+                        Text(.reportAndLeaveSubmitButton(partnerName))
                     } icon: {
                         Image(systemName: "heart.slash.fill")
                             .accessibilityHidden(true)
                     }
                 }
-                .buttonStyle(PaeoniaDestructiveButtonStyle())
+                .buttonStyle(PaeoniaDestructiveButtonStyle(isLoading: viewModel.isSubmitting))
                 .disabled(!viewModel.canSubmit)
             }
             .disabled(viewModel.isFormLocked)
@@ -68,6 +68,8 @@ struct ReportAndLeaveView: View {
             .paeoniaReadableWidth(alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneToolbar()
         .paeoniaScreenBackground()
         .navigationTitle(Text(.reportAndLeaveTitle))
         .navigationBarTitleDisplayMode(.inline)
@@ -158,12 +160,6 @@ struct ReportAndLeaveView: View {
             return .reportAndLeaveConfirmBlockMessage(partnerName)
         }
         return .reportAndLeaveConfirmMessage(partnerName)
-    }
-
-    private var submitButtonTitle: LocalizedStringResource {
-        viewModel.isSubmitting
-            ? .reportAndLeaveSubmitting
-            : .reportAndLeaveSubmitButton(partnerName)
     }
 
     /// Reports success from the same task that sent the report, so the app still

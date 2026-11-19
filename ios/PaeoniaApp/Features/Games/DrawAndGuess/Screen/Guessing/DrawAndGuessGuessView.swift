@@ -75,6 +75,7 @@ struct DrawAndGuessGuessView: View {
             }
         }
         .onDisappear { timeline.stop() }
+        .keepsScreenAwake(isLive)
         .favoriteToolbarItem(
             viewModel.round.map { .gameRound($0.id) },
             isShown: isRevealed && timeline.actionsShown,

@@ -199,6 +199,7 @@ final class StoriesViewModel {
         do {
             try await gateway.delete(id: story.id, operation: operationProvider.makeOperation())
             await save(stamp: stamp) { snapshot in snapshot.stories.removeAll { $0.id == story.id } }
+            PaeoniaHaptics.destructiveActionConfirmed()
             return true
         } catch {
             #if DEBUG

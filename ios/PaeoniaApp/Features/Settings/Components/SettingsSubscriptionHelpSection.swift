@@ -11,6 +11,8 @@ struct SettingsSubscriptionHelpSection: View {
     let privacyOperationProvider: (any SyncClientOperationProviding)?
     let onLeftRelationship: () -> Void
 
+    @State private var activeLink: LegalLink?
+
     var body: some View {
         Section {
             NavigationLink {
@@ -86,19 +88,21 @@ struct SettingsSubscriptionHelpSection: View {
         .accessibilityIdentifier("settings.licences")
     }
 
-    @ViewBuilder
     private var supportRow: some View {
-        if let supportURL = URL(string: "https://paeonia.no/support") {
-            Link(destination: supportURL) {
-                LabeledContent {
-                    Image(systemName: "arrow.up.right")
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
-                        .accessibilityHidden(true)
-                } label: {
-                    SettingsMenuLabel(.authSignInSupport, systemImage: "questionmark.circle.fill")
-                }
+        Button {
+            activeLink = .support
+        } label: {
+            LabeledContent {
+                Image(systemName: "arrow.up.right")
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .accessibilityHidden(true)
+            } label: {
+                SettingsMenuLabel(.authSignInSupport, systemImage: "questionmark.circle.fill")
             }
         }
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isLink)
+        .legalLinkSheet($activeLink)
     }
 }

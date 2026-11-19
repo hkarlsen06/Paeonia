@@ -20,9 +20,9 @@ extension ThreadChatViewModel {
     /// Takes back the message the user confirmed. It shows as deleted at once, also offline,
     /// and the delete waits in the send queue until the phone is online. A message that
     /// never left the phone is dropped, and the partner never sees it.
-    func confirmDelete() async {
-        guard let target = deleteTarget, let ownerUserID = participants.currentUserID else { return }
+    func confirmDelete(_ target: ThreadChatMessage) async {
         deleteTarget = nil
+        guard let ownerUserID = participants.currentUserID else { return }
         // The list may have moved on while the question was open, for example the message
         // was sent or the partner's phone confirmed it.
         let message = messages.first { $0.id == target.id } ?? target
@@ -40,7 +40,7 @@ extension ThreadChatViewModel {
             notice = .deleteFailed
             return
         }
-        PaeoniaHaptics.selection()
+        PaeoniaHaptics.destructiveActionConfirmed()
         await readStore(ownerUserID: ownerUserID)
         syncInBackground()
     }

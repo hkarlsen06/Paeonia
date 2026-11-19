@@ -167,6 +167,8 @@ struct MainTabView: View {
     @State var showStreakDetail = false
     /// The Search sheet, opened from the search button in a tab's navigation bar.
     @State var isSearchPresented = false
+    /// Until when a notification tap waits for the sheets it closed to leave the screen.
+    @State var modalsLeaveBy: ContinuousClock.Instant?
     /// The streak milestone moment, shown once per milestone on this phone, or again
     /// from the streak badge for the rest of that streak day.
     @State var streakMilestone: StreakMilestoneMoment?
@@ -471,7 +473,8 @@ struct MainTabView: View {
 extension MainTabView {
     /// A sheet or full-screen cover from this screen is up, or the couple chat covers the
     /// tabs. A new sheet would not show over a sheet and would interrupt the chat, so a
-    /// moment that opens by itself waits while this is true. Add every new sheet or cover here.
+    /// moment that opens by itself waits while this is true. Add every new sheet or cover here,
+    /// and to `closeModals(hiding:)`, which closes them for a notification tap.
     var isModalOpen: Bool {
         isAnswerFlowPresented
             || partnerAnswerQuestion != nil

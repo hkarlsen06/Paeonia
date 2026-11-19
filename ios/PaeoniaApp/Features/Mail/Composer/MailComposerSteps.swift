@@ -79,7 +79,7 @@ struct MailNoteEditor: View {
                 .accessibilityIdentifier("mail.composer.note")
             let used = LetterBody.length(text)
             if used > LetterBody.maxLength - 200 {
-                Text(.mailComposerNoteRemaining(LetterBody.maxLength - used))
+                Text(.commonCharactersLeft(LetterBody.maxLength - used))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }

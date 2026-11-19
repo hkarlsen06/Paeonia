@@ -168,6 +168,7 @@ struct CoupleMapSnapshot: View {
                     }
                 }
         }
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
     }
 
     @ViewBuilder
@@ -293,9 +294,8 @@ struct CoupleMapSnapshot: View {
     private func spawnTapKiss() {
         // No heart without visible avatars to fly between: ignore taps before the first
         // map and while a sweep is still uncovering them.
-        guard snapshot != nil, !isRevealing else {
-            return
-        }
+        guard snapshot != nil, !isRevealing else { return }
+        GameSound.send.play()
         flights.send()
         onSendHeart()
     }

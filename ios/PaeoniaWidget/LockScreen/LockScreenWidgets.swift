@@ -48,6 +48,7 @@ struct TheirTimeLockScreenWidget: Widget {
         ) { entry in
             TheirTimeLockScreenView(entry: entry)
                 .containerBackground(.clear, for: .widget)
+                .widgetURL(LockScreenURL.us)
         }
         .configurationDisplayName(String(localized: .widgetLockScreenTheirTimeName))
         .description(String(localized: .widgetLockScreenTheirTimeDescription))
@@ -64,6 +65,7 @@ struct DistanceLockScreenWidget: Widget {
         ) { entry in
             DistanceLockScreenView(entry: entry)
                 .containerBackground(.clear, for: .widget)
+                .widgetURL(LockScreenURL.us)
         }
         .configurationDisplayName(String(localized: .widgetLockScreenDistanceName))
         .description(String(localized: .widgetLockScreenDistanceDescription))

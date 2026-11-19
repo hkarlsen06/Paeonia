@@ -19,6 +19,7 @@ struct StoryComposerView: View {
     @State private var accessibilityText = ""
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsExplainer = false
+    @State private var isConfirmingDiscard = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -33,13 +34,20 @@ struct StoryComposerView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button {
-                            dismiss()
+                            if model.holdsMedia { isConfirmingDiscard = true } else { dismiss() }
                         } label: {
                             Text(.commonCancel)
                         }
                         .accessibilityIdentifier("story.composer.cancel")
                         .disabled(viewModel.isPosting)
                     }
+                }
+                .alert(Text(.storiesComposerDiscardTitle), isPresented: $isConfirmingDiscard) {
+                    Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
+                    Button(role: .destructive) { dismiss() } label: { Text(.storiesComposerDiscardAction) }
+                        .accessibilityIdentifier("story.composer.discard")
+                } message: {
+                    Text(.storiesComposerDiscardMessage(partnerName))
                 }
                 .paeoniaBottomBar {
                     if model.media != nil {
@@ -165,18 +173,26 @@ struct StoryComposerView: View {
     // MARK: - Caption and share
 
     private var captionField: some View {
-        PaeoniaMultilineTextField(
-            text: $caption,
-            label: .storiesComposerCaptionPlaceholder,
-            prompt: Text(.storiesComposerCaptionPlaceholder)
-        )
-        .lineLimit(1...3)
-        .font(PaeoniaTypography.body)
-        .padding(PaeoniaSpacing.space16)
-        .background(
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-                .fill(.paeoniaSurfaceSecondary)
-        )
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            PaeoniaMultilineTextField(
+                text: $caption,
+                label: .storiesComposerCaptionPlaceholder,
+                prompt: Text(.storiesComposerCaptionPlaceholder)
+            )
+            .lineLimit(1...3)
+            .font(PaeoniaTypography.body)
+            .padding(PaeoniaSpacing.space16)
+            .background(
+                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    .fill(.paeoniaSurfaceSecondary)
+            )
+            let left = Story.maxCaptionLength - caption.count
+            if left <= Story.maxCaptionLength / 10 {
+                Text(.commonCharactersLeft(max(left, 0)))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+        }
         .onChange(of: caption) { _, text in
             if text.count > Story.maxCaptionLength {
                 caption = String(text.prefix(Story.maxCaptionLength))

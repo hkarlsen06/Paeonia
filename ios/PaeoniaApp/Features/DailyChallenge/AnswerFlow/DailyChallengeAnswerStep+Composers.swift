@@ -74,7 +74,7 @@ extension DailyChallengeAnswerStep {
                         fallbackDurationMs: voiceDurationMs
                     )
                     Button(action: removeStagedMedia) {
-                        Image(systemName: "xmark")
+                        Image(systemName: "arrow.counterclockwise")
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }

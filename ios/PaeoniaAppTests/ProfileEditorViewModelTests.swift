@@ -56,7 +56,6 @@ struct ProfileEditorViewModelTests {
         #expect(editor.event == .saveFailed)
         #expect(editor.draft.name == "Sam")
         #expect(editor.draft.hasChanges)
-        #expect(editor.completedSaveCount == 0)
     }
 
     /// A second tap while the first save runs must not send the profile twice,

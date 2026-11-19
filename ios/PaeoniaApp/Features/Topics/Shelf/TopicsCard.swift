@@ -11,6 +11,8 @@ struct TopicsCard: View {
     let partnerPhotoAssetID: UUID?
     let onOpen: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
     var body: some View {
@@ -89,6 +91,8 @@ struct TopicsCard: View {
                 Text(verbatim: "\(topic.togetherCount)/\(topic.totalCount)")
                     .font(PaeoniaTypography.caption.monospacedDigit())
                     .foregroundStyle(.paeoniaTextSecondary)
+                    .contentTransition(.numericText(value: Double(topic.togetherCount)))
+                    .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: topic.togetherCount)
             }
         }
         .padding(.vertical, PaeoniaSpacing.space8)

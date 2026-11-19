@@ -50,6 +50,7 @@ final class CallCenter {
             if UIDevice.current.isProximityMonitoringEnabled != usesProximitySensor {
                 UIDevice.current.isProximityMonitoringEnabled = usesProximitySensor
             }
+            PaeoniaScreenAwake.set(session.map(Self.keepsScreenAwake) ?? false, for: .call)
             sessionDidChange?(oldValue, session)
         }
     }
@@ -76,5 +77,20 @@ final class CallCenter {
             return false
         }
         return true
+    }
+
+    /// Video or a shared screen is watched without touching the phone, so it must not dim. A voice
+    /// call leaves the screen to the proximity sensor and the idle timer.
+    private static func keepsScreenAwake(_ session: CallSession) -> Bool {
+        let showsPicture = session.isCameraOn || session.isPartnerCameraOn
+            || session.isSharingScreen || session.isPartnerSharingScreen
+        guard showsPicture else {
+            return false
+        }
+        return switch session.phase {
+        case .ringing: session.direction == .outgoing
+        case .connecting, .active, .reconnecting: true
+        case .ended: false
+        }
     }
 }

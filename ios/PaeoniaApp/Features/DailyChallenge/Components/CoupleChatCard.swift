@@ -54,14 +54,9 @@ struct CoupleChatCard: View {
             Text(.chatsCoupleChatTitle)
                 .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
-            if isUnread {
-                Text(.dailyChatCardUnreadTitle(participants.partnerName))
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-            }
             Text(verbatim: previewLine)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
+                .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

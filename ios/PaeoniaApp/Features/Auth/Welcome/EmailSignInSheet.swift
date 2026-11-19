@@ -32,9 +32,11 @@ struct EmailSignInSheet: View {
     @State private var status = Status.idle
     @State private var email = ""
     @State private var code = ""
+    @State private var resendSecondsLeft = 0
     @FocusState private var focusedField: Field?
 
     private static let codeLength = 6
+    private static let resendCooldownSeconds = 30
 
     private var isWorking: Bool {
         status == .working
@@ -74,6 +76,7 @@ struct EmailSignInSheet: View {
         .onChange(of: status) { _, newStatus in
             switch newStatus {
             case let .failed(error):
+                PaeoniaHaptics.validationError()
                 AccessibilityNotification.Announcement(String(localized: error.message)).post()
             case .sentNewCode:
                 AccessibilityNotification.Announcement(String(localized: .authEmailResent)).post()
@@ -137,6 +140,7 @@ struct EmailSignInSheet: View {
             } else {
                 status = .idle
                 code = ""
+                resendSecondsLeft = Self.resendCooldownSeconds
                 step = .code(sentTo: address)
             }
         }
@@ -151,6 +155,7 @@ struct EmailSignInSheet: View {
 
         VStack(spacing: PaeoniaSpacing.space8) {
             codeField
+            pasteButton
             statusLine
         }
 
@@ -158,10 +163,17 @@ struct EmailSignInSheet: View {
             Button {
                 resendCode(to: address)
             } label: {
-                Text(.authEmailResend)
+                resendLabel
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
+            .disabled(resendSecondsLeft > 0)
             .accessibilityIdentifier("auth.email.resend")
+            .task(id: resendSecondsLeft) {
+                guard resendSecondsLeft > 0 else { return }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                withAnimation(PaeoniaMotion.stateChange) { resendSecondsLeft -= 1 }
+            }
 
             Button(action: changeEmail) {
                 Text(.authEmailChange)
@@ -170,6 +182,33 @@ struct EmailSignInSheet: View {
             .accessibilityIdentifier("auth.email.change")
         }
         .disabled(isWorking)
+    }
+
+    @ViewBuilder
+    private var resendLabel: some View {
+        if resendSecondsLeft > 0 {
+            let wait = Duration.seconds(resendSecondsLeft).formatted(.time(pattern: .minuteSecond))
+            Text(.authEmailResendWait(wait))
+                .contentTransition(.numericText(countsDown: true))
+        } else {
+            Text(.authEmailResend)
+        }
+    }
+
+    /// The code field takes no touches and the number pad has no paste key.
+    private var pasteButton: some View {
+        PasteButton(payloadType: String.self) { strings in
+            code = Self.codeDigits(strings.joined())
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonBorderShape(.capsule)
+        .tint(.paeoniaAccentSecondary)
+        .disabled(isWorking)
+        .accessibilityIdentifier("auth.email.paste")
+    }
+
+    private static func codeDigits(_ text: String) -> String {
+        String(text.filter { $0.isASCII && $0.isNumber }.prefix(codeLength))
     }
 
     /// An invisible field under the code cells, like the invite code sheet.
@@ -190,7 +229,7 @@ struct EmailSignInSheet: View {
                 .opacity(0.01)
                 .allowsHitTesting(false)
                 .onChange(of: code) { _, newValue in
-                    let digits = String(newValue.filter { $0.isASCII && $0.isNumber }.prefix(Self.codeLength))
+                    let digits = Self.codeDigits(newValue)
                     if digits != newValue {
                         code = digits
                         return
@@ -240,6 +279,7 @@ struct EmailSignInSheet: View {
                 status = .failed(error)
             } else {
                 status = .sentNewCode
+                resendSecondsLeft = Self.resendCooldownSeconds
             }
             focusedField = .code
         }
@@ -250,9 +290,11 @@ struct EmailSignInSheet: View {
         code = ""
         step = .email
     }
+}
 
-    // MARK: Shared
+// MARK: Shared
 
+extension EmailSignInSheet {
     private func header(title: LocalizedStringResource, message: Text) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(title)

@@ -2665,6 +2665,24 @@
         }
       }
     },
+    "auth.email.resendWait" : {
+      "comment" : "Disabled button on the email code step while the person waits before asking for another sign-in code. The argument is the time left, such as 0:25.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a new code in %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send ny kode om %@"
+          }
+        }
+      }
+    },
     "auth.email.resent" : {
       "comment" : "Confirmation under the code field after a new sign-in code was emailed.",
       "extractionState" : "manual",
@@ -6657,6 +6675,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avbryt"
+          }
+        }
+      }
+    },
+    "common.charactersLeft" : {
+      "comment" : "Quiet line by a text field near its length limit. %lld is how many more characters fit",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters left: %lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegn igjen: %lld"
           }
         }
       }
@@ -11017,6 +11053,24 @@
         }
       }
     },
+    "dailyChat.composer.scrollToNewest" : {
+      "comment" : "VoiceOver label of the round arrow button that jumps to the newest message in a chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to newest message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå til nyeste melding"
+          }
+        }
+      }
+    },
     "dailyChat.composer.send" : {
       "comment" : "VoiceOver label for the chat's send button.",
       "extractionState" : "manual",
@@ -11071,6 +11125,24 @@
         }
       }
     },
+    "dailyChat.composer.tooLong" : {
+      "comment" : "Above the chat message box when the message is longer than can be sent. Send stays off until it is shorter. %@ is how many characters must go.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long to send. Characters to remove: %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For lang til å sendes. Tegn å fjerne: %@"
+          }
+        }
+      }
+    },
     "dailyChat.composer.videoDescription" : {
       "comment" : "Label above the field where the sender describes a picked video for people who can't see it",
       "extractionState" : "manual",
@@ -11103,6 +11175,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beskriv hva som skjer i videoen"
+          }
+        }
+      }
+    },
+    "dailyChat.coupleEmpty.message" : {
+      "comment" : "Line under the title in the empty Just us chat. %@ is the partner's name. The message box is below it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only you and %@ can read what you write here. Say hi."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare du og %@ kan lese det du skriver her. Si hei."
+          }
+        }
+      }
+    },
+    "dailyChat.coupleEmpty.title" : {
+      "comment" : "Title in the couple's own Just us chat before anyone has written in it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just the two of you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare dere to"
           }
         }
       }
@@ -11643,6 +11751,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
+          }
+        }
+      }
+    },
+    "dailyChat.message.senderYou" : {
+      "comment" : "VoiceOver reads this after a chat message the person sent themselves, before its time, to say who wrote it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du"
           }
         }
       }
@@ -22063,24 +22189,6 @@
         }
       }
     },
-    "home.lookBack.open.action" : {
-      "comment" : "VoiceOver action name on the Us tab look-back card. It opens the question chat, the drawing history or the memory.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Åpne"
-          }
-        }
-      }
-    },
     "home.lookBack.question.accessibility" : {
       "comment" : "VoiceOver text for a daily question on the Us tab look-back card. %@ is the short question.",
       "extractionState" : "manual",
@@ -23000,7 +23108,7 @@
       }
     },
     "home.milestone.birthday.removeAction" : {
-      "comment" : "Button in the birthday editor that removes the birthday for both partners",
+      "comment" : "Button in the birthday editor that removes the birthday for both partners, and the confirm button in the remove alert",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -23013,6 +23121,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fjern bursdagen"
+          }
+        }
+      }
+    },
+    "home.milestone.birthday.removeConfirm.message" : {
+      "comment" : "Message in the alert before removing a birthday. The birthday is shared, so it goes for both partners",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be removed for both of you."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den forsvinner for dere begge."
+          }
+        }
+      }
+    },
+    "home.milestone.birthday.removeConfirm.title" : {
+      "comment" : "Title of the alert before removing a birthday from the milestones",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this birthday?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjerne bursdagen?"
           }
         }
       }
@@ -23863,6 +24007,24 @@
         }
       }
     },
+    "home.milestone.tomorrow" : {
+      "comment" : "Written on the calendar page on the Us tab countdown tile in place of the day count when the event is tomorrow. Must be short, it is drawn large on a small page. Also the caption in the milestones sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I morgen"
+          }
+        }
+      }
+    },
     "home.milestone.until" : {
       "comment" : "Line under the calendar on the Us tab countdown tile. The page above it shows the day count and 'days', so together they read '18 days until 2 months'. %@ is a short event name, such as '2 months', '500 days', 'Oda's birthday' or a countdown the couple named. Keep it short so it fits on one line.",
       "extractionState" : "manual",
@@ -23895,24 +24057,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "dager til %@"
-          }
-        }
-      }
-    },
-    "home.milestone.untilEvent.one" : {
-      "comment" : "Same line as home.milestone.untilEvent when exactly 1 day remains, so it reads 'day until Oda's birthday' under a 1 on the calendar. %@ is the event name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "day until %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dag til %@"
           }
         }
       }
@@ -24237,6 +24381,24 @@
         }
       }
     },
+    "home.widget.card.drawnBy" : {
+      "comment" : "VoiceOver description of the drawing tile on the Us tab. %1$@ is the name of the person who drew it, %2$@ is when, such as 14:05, Yesterday or 12 Nov 2026.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drawn by %1$@, %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegnet av %1$@, %2$@"
+          }
+        }
+      }
+    },
     "home.widget.card.hint" : {
       "comment" : "Accessibility hint for the tappable widget preview on the home screen",
       "extractionState" : "manual",
@@ -24305,6 +24467,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ tegner"
+          }
+        }
+      }
+    },
+    "home.widget.yesterday" : {
+      "comment" : "Shown under the drawing on the Us tab when it was drawn yesterday, in place of the date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I går"
           }
         }
       }
@@ -25755,20 +25935,38 @@
         }
       }
     },
-    "mail.composer.discardChangesMaybeSavedTitle" : {
-      "comment" : "Question before throwing away changes to a sent letter whose last save got no answer, so they may already be in the letter",
+    "mail.composer.discardChangesMaybeSavedMessage" : {
+      "comment" : "Under the question before throwing away changes to a sent letter whose last save got no answer, so they may already be in the letter",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Discard changes? They may already be saved, so check Sent afterwards."
+            "value" : "They may already be saved, so check Sent afterwards."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forkaste endringer? De kan allerede være lagret, så sjekk Sendt etterpå."
+            "value" : "De kan allerede være lagret, så sjekk Sendt etterpå."
+          }
+        }
+      }
+    },
+    "mail.composer.discardChangesMessage" : {
+      "comment" : "Under the question before throwing away changes to a letter you sent. Says the sent letter is not affected",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The letter stays as it was."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet blir som det var."
           }
         }
       }
@@ -25780,13 +25978,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Discard your changes? The letter stays as it was."
+            "value" : "Discard your changes?"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vil du forkaste endringene? Brevet blir som det var."
+            "value" : "Vil du forkaste endringene?"
           }
         }
       }
@@ -25859,24 +26057,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skriv noe til %@"
-          }
-        }
-      }
-    },
-    "mail.composer.noteRemaining" : {
-      "comment" : "How many characters are left in the note. %lld is the number",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld characters left"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld tegn igjen"
           }
         }
       }
@@ -27029,6 +27209,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brevet er for langt. Kort det ned og prøv igjen."
+          }
+        }
+      }
+    },
+    "mail.mailbox.arrivedYesterday" : {
+      "comment" : "Under a received letter in the mailbox, saying it arrived yesterday",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I går"
+          }
+        }
+      }
+    },
+    "mail.mailbox.emptyReceived.message" : {
+      "comment" : "Line in the empty received list. %@ is the partner's name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %@ writes to you, the letter shows up here."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %@ skriver til deg, dukker brevet opp her."
           }
         }
       }
@@ -29063,6 +29279,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til et minne"
+          }
+        }
+      }
+    },
+    "memories.empty.message" : {
+      "comment" : "Line under the Memories empty-state title, inviting the couple to save their first memory",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a day you want to remember, with photos and a few words."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta vare på en dag dere vil huske, med bilder og noen ord."
           }
         }
       }
@@ -38315,24 +38549,6 @@
         }
       }
     },
-    "privacySafety.field.charactersLeft" : {
-      "comment" : "Counter under a text field that is close to its limit. %@ is the number of characters the user can still type.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Characters left: %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tegn igjen: %@"
-          }
-        }
-      }
-    },
     "privacySafety.loadFailed.message" : {
       "comment" : "Banner message when privacy requests cannot be loaded",
       "extractionState" : "manual",
@@ -38892,7 +39108,7 @@
       }
     },
     "questions.storyChat.untitled" : {
-      "comment" : "Title of a row on the Chats tab for a conversation about a story that has no caption. %@ is the date and time the story was shared, such as 26 Oct, 14:05",
+      "comment" : "Title of a row on the Chats tab for a conversation about a story that has no caption. %@ is when the story was shared: the time today, Yesterday, a weekday or a date, such as 14:05 or 26 Oct",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -40183,24 +40399,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rapport sendt"
-          }
-        }
-      }
-    },
-    "reportAndLeave.submitting" : {
-      "comment" : "Button label while a report-and-leave request is being submitted",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sending report…"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sender rapport …"
           }
         }
       }
@@ -45172,6 +45370,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slett video"
+          }
+        }
+      }
+    },
+    "stories.composer.discard.action" : {
+      "comment" : "Destructive button that closes the new story screen and throws away its photo or video",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forkast"
+          }
+        }
+      }
+    },
+    "stories.composer.discard.keep" : {
+      "comment" : "Button that keeps the new story screen open with its photo or video",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep editing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett å redigere"
+          }
+        }
+      }
+    },
+    "stories.composer.discard.message" : {
+      "comment" : "Alert message when closing the new story screen. The photo or video taken here is thrown away and nothing is shared. %@ is the partner's name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ won't see it, and the photo or video you took here won't be kept."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ får ikke se den, og bildet eller videoen du tok her, blir ikke tatt vare på."
+          }
+        }
+      }
+    },
+    "stories.composer.discard.title" : {
+      "comment" : "Alert title when closing the new story screen while it holds a photo or video",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard this story?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du forkaste storyen?"
           }
         }
       }

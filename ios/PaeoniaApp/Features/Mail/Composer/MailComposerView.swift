@@ -63,16 +63,19 @@ struct MailComposerView: View {
                 }
             }
         }
-        .confirmationDialog(
-            Text(discardTitle),
-            isPresented: $isConfirmingDiscard, titleVisibility: .visible
+        .alert(
+            Text(isChange ? .mailComposerDiscardChangesTitle : .mailComposerDiscardTitle),
+            isPresented: $isConfirmingDiscard
         ) {
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
                 composer.discard()
                 dismiss()
             } label: {
                 Text(isChange ? .mailComposerDiscardChanges : .mailComposerDiscard)
             }
+        } message: {
+            if let discardMessage { Text(discardMessage) }
         }
         .navigationBarBackButtonHidden(composer.isSending)
         // The letter reached the server, from this send or one whose answer was lost.
@@ -95,11 +98,11 @@ struct MailComposerView: View {
     }
 
     /// A change whose save may have landed can't promise that the letter stays as it was.
-    private var discardTitle: LocalizedStringResource {
-        guard isChange else { return .mailComposerDiscardTitle }
+    private var discardMessage: LocalizedStringResource? {
+        guard isChange else { return nil }
         return composer.draft?.unconfirmed == true
-            ? .mailComposerDiscardChangesMaybeSavedTitle
-            : .mailComposerDiscardChangesTitle
+            ? .mailComposerDiscardChangesMaybeSavedMessage
+            : .mailComposerDiscardChangesMessage
     }
 
     private var hasPhoto: Bool {

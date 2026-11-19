@@ -203,8 +203,6 @@ struct SettingsView: View {
             bannerCenter.show(event.banner)
             nicknameEditor.consumeEvent()
         }
-        .sensoryFeedback(.success, trigger: profileEditor.completedSaveCount)
-        .sensoryFeedback(.success, trigger: nicknameEditor.completedSaveCount)
     }
 }
 

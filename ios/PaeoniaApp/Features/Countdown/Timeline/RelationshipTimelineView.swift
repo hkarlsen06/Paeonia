@@ -26,6 +26,7 @@ struct RelationshipTimelineView: View {
     var names = CoupleDateNames()
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     /// The couple's visits. Nil leaves them out (previews).
     @Environment(VisitsViewModel.self) private var visits: VisitsViewModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -71,6 +72,7 @@ struct RelationshipTimelineView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
+        .paeoniaBanner(bannerCenter)
         .presentationDetents([.large])
         .presentationBackground(.paeoniaSurfacePrimary)
         .onCalendarDayChange { now = Date() }
@@ -233,6 +235,9 @@ struct RelationshipTimelineView: View {
     private func caption(for event: CoupleDateEvent) -> Text {
         if event.daysRemaining == 0 {
             return Text(.homeMilestoneToday)
+        }
+        if event.daysRemaining == 1 {
+            return Text(.homeMilestoneTomorrow)
         }
         let date = event.date.formatted(dateFormat(for: event.date))
         if event.daysRemaining < 0 {
@@ -419,6 +424,7 @@ private struct TimelineVeilEffect: ViewModifier {
                 onSave: { _ in true }
             )
         }
+        .environment(PaeoniaBannerCenter())
         .preferredColorScheme(.dark)
 }
 #endif

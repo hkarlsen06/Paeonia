@@ -1,36 +1,6 @@
 import Observation
 import SwiftUI
 
-/// A screen the Games tab can open.
-nonisolated enum GamesDestination: Hashable, Sendable {
-    /// A game's main screen. Hub cards, the Us tab card, deep links and pushes open it.
-    case game(GameKind)
-
-    // Each game adds its other screens below, named with its Swift prefix.
-
-    /// "Our drawings".
-    case drawAndGuessHistory
-    case drawAndGuessHistoryDetail(UUID)
-
-    /// "Our stories".
-    case storyChainHistory
-    case storyChainHistoryDetail(UUID)
-    /// "Our melds".
-    case mindMeldHistory
-    case mindMeldHistoryDetail(UUID)
-    /// "What we know".
-    case consensioHistory
-    case consensioHistoryDetail(UUID)
-    /// "Our guesses".
-    case guessMySpotHistory
-    /// "Our creatures".
-    case exquisiteCorpseHistory
-    case exquisiteCorpseHistoryDetail(UUID)
-    /// A board game's "Past games", and one of them played again.
-    case boardGameHistory(GameKind)
-    case boardGameReplay(GameKind, gameNumber: Int)
-}
-
 /// The Games tab: first-time setup, the hub, and the couple's game settings.
 ///
 /// It reads the Games cache, which the live feeds keep current, so the hub shows
@@ -96,8 +66,8 @@ final class GamesViewModel {
     /// The built games, in `GameKind` order. A kind that is not here shows nowhere.
     var games: [any GameHubModel] {
         [
-            ludo, drawAndGuess, connectFour, mindMeld, consensio, guessMySpot, dotsAndBoxes, ultimateTicTacToe, piccante,
-            storyChain, exquisiteCorpse,
+            ludo, drawAndGuess, connectFour, mindMeld, consensio, guessMySpot, dotsAndBoxes, ultimateTicTacToe,
+            piccante, storyChain, exquisiteCorpse,
         ]
     }
 
@@ -257,10 +227,15 @@ extension GamesViewModel {
             }
         }
         guard currentUserID == userID, !Task.isCancelled, overview != nil else { return }
-        for game in games {
-            await game.refresh()
-            guard currentUserID == userID, !Task.isCancelled else { return }
-        }
+        await refreshGames(userID: userID)
+    }
+
+    /// Reads every game's state at the same time, then shows them.
+    private func refreshGames(userID: UUID) async {
+        // Tasks on the main actor, because a hub model can't cross to a task group's child.
+        let refreshes = games.map { game in Task { await game.refresh() } }
+        for refresh in refreshes { await refresh.value }
+        guard currentUserID == userID, !Task.isCancelled else { return }
         await reload()
     }
 
@@ -352,7 +327,7 @@ extension GamesViewModel {
     /// Saves a change from the settings sheet. Returns whether it saved.
     @discardableResult
     func saveSettings(playStyle: GamePlayStyle, language: GameLanguage) async -> Bool {
-        guard !isSavingSettings, currentUserID != nil else { return false }
+        guard !isSavingSettings, let userID = currentUserID else { return false }
         isSavingSettings = true
         defer { isSavingSettings = false }
         do {
@@ -361,8 +336,10 @@ extension GamesViewModel {
             notice = .couldNotSaveSettings(PaeoniaFailure(error))
             return false
         }
-        // Read the overview and the games again, so the hub and every game agree.
-        await refresh()
+        _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
+        await reload()
+        // The games read the new settings after the sheet closes.
+        Task { await refreshGames(userID: userID) }
         return true
     }
 

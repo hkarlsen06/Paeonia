@@ -22,6 +22,8 @@ struct ThreadChatView: View {
     private static let highlightDuration: Duration = .seconds(1.6)
     /// Long enough for the reveal's build-up, bounce, sparkles, and petals to finish.
     private static let revealDuration: Duration = .seconds(2)
+    /// How far up the list scrolls before the button back to the newest message shows.
+    private static let scrollToNewestThreshold: CGFloat = 240
 
     @State var viewModel: ThreadChatViewModel
     /// The day a question's chat opened from. Nil for a memory's or a story's chat.
@@ -51,6 +53,7 @@ struct ThreadChatView: View {
     @State private var highlightedRowID: String?
     /// Where the list scrolls next. Nil keeps the list where it is.
     @State private var scrollTarget: ScrollToParams?
+    @State private var isAwayFromNewest = false
     @State private var didApplyOpeningScroll = false
     /// The page opened before the server's list of days arrived, so it scrolls once more
     /// when the list does.
@@ -216,9 +219,11 @@ struct ThreadChatView: View {
                     onCancelReply: viewModel.cancelReply,
                     onCancelEdit: viewModel.cancelEdit,
                     onSaveEdit: { await viewModel.saveEdit($0) },
-                    onSendText: { await viewModel.send($0) },
-                    onSendAttachments: { await viewModel.send($0, attachments: $1) },
-                    onSendVoice: { await viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2) },
+                    onSendText: { await showingNewest(after: viewModel.send($0)) },
+                    onSendAttachments: { await showingNewest(after: viewModel.send($0, attachments: $1)) },
+                    onSendVoice: {
+                        await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
+                    },
                     beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
                     beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
                     onTextChanged: viewModel.draftChanged
@@ -253,11 +258,16 @@ struct ThreadChatView: View {
         .keyboardDismissMode(.interactive)
         .contentInsets(bottom: Self.bottomComposerClearance)
         .scrollTo(scrollTarget)
+        // The list is upside down, so the offset is the distance from the newest message.
+        .onContentOffsetChange { offset in
+            let isAway = offset > Self.scrollToNewestThreshold
+            if isAway != isAwayFromNewest { isAwayFromNewest = isAway }
+        }
         .enableLoadMoreOlderMessages(hasMoreToLoad: viewModel.hasOlderMessages) {
             await viewModel.loadOlderMessages()
         }
         .chatTheme(chatTheme)
-        .overlay { gameChatEmptyState }
+        .overlay { chatEmptyState }
         .overlay {
             ZStack {
                 if swipeRightCloses { ThreadChatNavigationGestureBridge { close() } }
@@ -269,6 +279,7 @@ struct ThreadChatView: View {
             }
             .allowsHitTesting(false)
         }
+        .overlay(alignment: .bottomTrailing) { scrollToNewestButton }
         .onAppear { applyOpeningScroll() }
     }
 
@@ -476,6 +487,35 @@ extension ThreadChatView {
             try? await Task.sleep(for: Self.highlightDuration)
             if highlightedRowID == rowID { highlightedRowID = nil }
         }
+    }
+
+    private var scrollToNewestButton: some View {
+        ZStack {
+            if isAwayFromNewest {
+                Button(action: scrollToNewest) {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 16, weight: .bold))
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .accessibilityLabel(Text(.dailyChatComposerScrollToNewest))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
+            }
+        }
+        .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: isAwayFromNewest)
+        .padding(.trailing, PaeoniaSpacing.space12)
+        .padding(.bottom, composerHeight + PaeoniaSpacing.space8)
+    }
+
+    /// The person's own send lands at the bottom, so the list goes there to show it.
+    private func showingNewest(after sent: Bool) -> Bool {
+        if sent { scrollToNewest() }
+        return sent
+    }
+
+    /// Cleared first, so a second tap scrolls again even though the target is the same.
+    private func scrollToNewest() {
+        scrollTarget = nil
+        Task { @MainActor in scrollTarget = ScrollToParams(.newestMessage) }
     }
 
     private func close() {

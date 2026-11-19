@@ -223,6 +223,7 @@ struct MemoriesScreen: View {
                 .paeoniaReadableWidth()
             PaeoniaEmptyStateView(
                 title: .memoriesEmptyTitle,
+                message: .memoriesEmptyMessage,
                 illustration: .memoriesPhotoStack
             ) {
                 Button {
@@ -230,7 +231,7 @@ struct MemoriesScreen: View {
                 } label: {
                     Text(.memoriesEmptyAction)
                 }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
                 .frame(maxWidth: 280)
                 .padding(.top, PaeoniaSpacing.space8)
             }

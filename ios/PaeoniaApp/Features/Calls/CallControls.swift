@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The row of round buttons at the bottom of the call screen: mute, speaker (or the system's
 /// picker with AirPods or a car), camera, flip while your camera is on, and end.
@@ -142,7 +143,13 @@ struct CallControlButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            // A switch answers the finger. Not at the ear, where iOS skips its own call taps too.
+            if isOn != nil, !UIDevice.current.proximityState {
+                PaeoniaHaptics.selection()
+            }
+            action()
+        } label: {
             VStack(spacing: PaeoniaSpacing.space8) {
                 Image(systemName: systemImage)
                     .font(.system(size: 24, weight: .semibold))

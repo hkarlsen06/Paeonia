@@ -7,6 +7,8 @@ struct PaeoniaBanner: View {
     let onDismiss: () -> Void
     var onTap: (() -> Void)?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             mainContent
@@ -53,7 +55,8 @@ struct PaeoniaBanner: View {
                 if let title = content.titleText {
                     Text(verbatim: title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(verbatim: content.message)
                     .font(.subheadline)

@@ -11,6 +11,7 @@ struct CountdownEditorView: View {
     let onDelete: () async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var title: String
     @State private var day: Date
     @State private var repeatsYearly: Bool
@@ -50,6 +51,7 @@ struct CountdownEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
+        .paeoniaBanner(bannerCenter)
         .presentationDetents([.large])
         .presentationBackground(.paeoniaSurfacePrimary)
         .interactiveDismissDisabled(isWorking)
@@ -162,6 +164,7 @@ struct CountdownEditorView: View {
         isWorking = true
         Task {
             if await onSave(title, day, repeatsYearly) {
+                PaeoniaHaptics.memorySaved()
                 dismiss()
             }
             isWorking = false
@@ -172,6 +175,7 @@ struct CountdownEditorView: View {
         isWorking = true
         Task {
             if await onDelete() {
+                PaeoniaHaptics.destructiveActionConfirmed()
                 dismiss()
             }
             isWorking = false

@@ -20,6 +20,7 @@ struct BoardGameScoreCapsule: View {
     let score: BoardGameScore
     let me: BoardGamePlayerInfo
     let partner: BoardGamePlayerInfo
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
@@ -29,14 +30,17 @@ struct BoardGameScoreCapsule: View {
                     .gameCapsuleIconStyle()
                     .accessibilityHidden(true)
                 Text(.boardGamesScoreGames(games))
+                    .contentTransition(.numericText(value: Double(games)))
             case let .against(mine, theirs):
                 HStack(spacing: PaeoniaSpacing.space4) {
                     BoardGameAvatar(player: me, size: 22)
                     Text(verbatim: "\(mine)")
+                        .contentTransition(.numericText(value: Double(mine)))
                 }
                 HStack(spacing: PaeoniaSpacing.space4) {
                     BoardGameAvatar(player: partner, size: 22)
                     Text(verbatim: "\(theirs)")
+                        .contentTransition(.numericText(value: Double(theirs)))
                 }
             }
         }
@@ -45,6 +49,7 @@ struct BoardGameScoreCapsule: View {
         .padding(horizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space4)
         .gameCapsuleStyle()
+        .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: score)
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(score.spoken(partnerName: partner.name)))

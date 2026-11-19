@@ -1,0 +1,79 @@
+import SwiftUI
+
+/// What a notification tap clears before it opens its destination.
+extension MainTabView {
+    /// Clears what would hide where the link goes. False when a newer link arrived while
+    /// a sheet was leaving.
+    func clearScreen(for deepLink: PaeoniaDeepLink) async -> Bool {
+        // The couple chat over the tabs would hide where any other link goes.
+        isCoupleChatSlidOver = isCoupleChatSlidOver && deepLink == .coupleChat
+        // A link goes somewhere new, so backing out no longer leads to where a visit began.
+        gameChatVisit = nil
+        // RootView opens these over everything itself.
+        guard deepLink != .subscription, deepLink != .dataExport else {
+            return true
+        }
+        var leaveBy = modalsLeaveBy
+        if closeModals(hiding: deepLink) {
+            leaveBy = ContinuousClock.now + .seconds(1)
+            modalsLeaveBy = leaveBy
+        }
+        // A link that arrives while an earlier link's sheets are still leaving waits for them too.
+        guard let leaveBy, ContinuousClock.now < leaveBy else {
+            return true
+        }
+        await waitForModalsToLeave(by: leaveBy)
+        return isCurrent(deepLink)
+    }
+
+    /// Closes the sheets and covers from this screen, keeping the one the link leads to.
+    /// An answer being written stays in its draft. True when one closed.
+    private func closeModals(hiding deepLink: PaeoniaDeepLink) -> Bool {
+        var closed = false
+        if isSearchPresented, !deepLink.isSearch {
+            isSearchPresented = false
+            closed = true
+        }
+        if deepLink != .streak, showStreakDetail || showStreakRestore || streakMilestone != nil {
+            showStreakDetail = false
+            showStreakRestore = false
+            streakMilestone = nil
+            closed = true
+        }
+        if isAnswerFlowPresented, !deepLink.opensTodaysQuestion {
+            isAnswerFlowPresented = false
+            closed = true
+        }
+        if partnerAnswerQuestion != nil {
+            partnerAnswerQuestion = nil
+            closed = true
+        }
+        if isLookBackDrawingHistoryPresented {
+            isLookBackDrawingHistoryPresented = false
+            closed = true
+        }
+        if models.recap.presented != nil, !deepLink.isRecap {
+            models.recap.presented = nil
+            closed = true
+        }
+        return closed
+    }
+
+    /// SwiftUI can't present a sheet while another is still leaving, so a link that opens
+    /// one waits until the screen is clear. A sheet RootView keeps up ends the wait after a second.
+    private func waitForModalsToLeave(by deadline: ContinuousClock.Instant) async {
+        while PaeoniaAppWindow.isCovered, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
+private extension PaeoniaDeepLink {
+    var isSearch: Bool {
+        if case .search = self { true } else { false }
+    }
+
+    var isRecap: Bool {
+        if case .recap = self { true } else { false }
+    }
+}

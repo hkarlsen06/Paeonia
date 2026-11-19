@@ -92,6 +92,7 @@ struct VisitDetailView: View {
         Section {
             ForEach(visits.state.items) { item in
                 TogetherListRow(item: item) {
+                    PaeoniaHaptics.selection()
                     Task { await visits.setItemDone(item, !item.isDone) }
                 }
                 .swipeActions {
@@ -246,6 +247,7 @@ private struct TogetherListRow: View {
     let onToggle: () -> Void
 
     @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 28
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: onToggle) {
@@ -253,6 +255,8 @@ private struct TogetherListRow: View {
                 Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(item.isDone ? .paeoniaAccentPrimary : .paeoniaTextTertiary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: item.isDone)
                     // Both symbols get one box, so a ticked row is as tall as the others.
                     .frame(width: iconSize, height: iconSize)
                     .accessibilityHidden(true)
