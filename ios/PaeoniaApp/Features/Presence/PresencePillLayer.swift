@@ -225,7 +225,7 @@ struct PresencePillLayer: View {
             .onEnded { value in
                 let landing = placement.landing(
                     from: overlay.spot, translation: value.translation, velocity: value.velocity,
-                    bubble: PresenceAvatar.outerSize, staysWhereDropped: false)
+                    bubble: PresenceAvatar.outerSize)
                 withAnimation(motion) {
                     overlay.spot = landing.spot
                     if case let .tucked(spot) = landing { model.tuck(spot.edge) }
