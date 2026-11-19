@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Prints string catalog entries as plain text, so reading a feature's copy
+doesn't mean paging through the catalog's JSON."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+DEFAULT_CATALOG = (
+    Path(__file__).resolve().parent.parent
+    / "ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings"
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Print the key, translator comment and every translation of the "
+            "catalog entries whose key starts with a prefix or whose text "
+            "contains a phrase. With neither, prints the whole catalog."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""examples:
+  scripts/xcstrings-get games.notice
+  scripts/xcstrings-get --text "try again"
+  scripts/xcstrings-get --catalog ios/PaeoniaWidget/Resources/Localization/Localizable.xcstrings widget.
+""",
+    )
+    parser.add_argument("prefixes", nargs="*", metavar="PREFIX", help="Key prefix to print.")
+    parser.add_argument(
+        "--text",
+        metavar="PHRASE",
+        help="Only entries with a translation containing PHRASE, ignoring case.",
+    )
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        default=DEFAULT_CATALOG,
+        help="Path to the .xcstrings file. Defaults to the app's Localizable catalog.",
+    )
+    return parser.parse_args()
+
+
+def translations(value, path: str = ""):
+    """Yields (label, text, state) for every stringUnit under a localization, labelling
+    plural and device variations by their path, such as `plural.one`."""
+    if not isinstance(value, dict):
+        return
+    for key, child in value.items():
+        if key == "stringUnit" and isinstance(child, dict):
+            yield path, child.get("value", ""), child.get("state")
+        elif key in ("variations", "substitutions"):
+            for name, variants in child.items() if isinstance(child, dict) else ():
+                for variant, inner in variants.items() if isinstance(variants, dict) else ():
+                    label = f"{path}.{name}.{variant}" if path else f"{name}.{variant}"
+                    yield from translations(inner, label)
+
+
+def main() -> None:
+    args = parse_args()
+    try:
+        strings = json.loads(args.catalog.read_text(encoding="utf-8"))["strings"]
+    except (OSError, ValueError, KeyError) as error:
+        print(f"xcstrings-get: cannot read {args.catalog}: {error}", file=sys.stderr)
+        raise SystemExit(2)
+
+    phrase = args.text.casefold() if args.text else None
+    printed = 0
+    for key, entry in strings.items():
+        if args.prefixes and not key.startswith(tuple(args.prefixes)):
+            continue
+        localizations = entry.get("localizations", {})
+        locales = sorted(localizations, key=lambda locale: (locale != "en", locale != "nb", locale))
+        rows = [
+            (f"{locale}{'.' + label if label else ''}", text, state)
+            for locale in locales
+            for label, text, state in translations(localizations[locale])
+        ]
+        if phrase and not any(phrase in text.casefold() for _, text, _ in rows):
+            continue
+        comment = entry.get("comment")
+        print(f"{key}  # {comment}" if comment else key)
+        for label, text, state in rows:
+            marker = f"  [{state}]" if state and state != "translated" else ""
+            print(f"  {label}  {json.dumps(text, ensure_ascii=False)[1:-1]}{marker}")
+        printed += 1
+
+    if printed == 0:
+        print("xcstrings-get: no matching keys", file=sys.stderr)
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

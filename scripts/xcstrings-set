@@ -22,7 +22,7 @@ VALID_STATES = ("new", "needs_review", "stale", "translated")
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Add or update a plain stringUnit entry in an Xcode .xcstrings catalog. "
+            "Add, update or delete a plain stringUnit entry in an Xcode .xcstrings catalog. "
             "Changing English or Norwegian marks the key's other existing translations "
             "as needs_review, except locales supplied in the same command."
         ),
@@ -37,6 +37,8 @@ def parse_args() -> argparse.Namespace:
     --comment "Widget display name" \\
     --en "Paeonia" \\
     --nb "Paeonia"
+
+  scripts/xcstrings-set ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings pairing.invite.button --delete
 """,
     )
     parser.add_argument("catalog", type=Path, help="Path to the .xcstrings file.")
@@ -60,6 +62,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--extraction-state",
         help="Set the entry extractionState. New entries default to manual.",
+    )
+    parser.add_argument(
+        "--delete",
+        action="store_true",
+        help="Remove the key from the catalog.",
     )
     parser.add_argument(
         "--allow-missing-comment",
@@ -368,8 +375,22 @@ def main() -> None:
     args = parse_args()
     locale_values = parse_locale_assignments(args)
 
-    if not locale_values and args.comment is None and args.extraction_state is None:
-        fail("nothing to update; pass --en, --nb, --locale, --comment, or --extraction-state")
+    has_update = bool(locale_values) or args.comment is not None or args.extraction_state is not None
+
+    if args.delete:
+        if has_update:
+            fail("--delete takes no values; pass it alone")
+        with exclusive_catalog_lock(args.catalog):
+            catalog = load_catalog(args.catalog)
+            if args.key not in catalog["strings"]:
+                fail(f"{args.key} is not in {args.catalog}")
+            del catalog["strings"][args.key]
+            write_and_validate(args.catalog, serialize_catalog(catalog), args.skip_xcstringstool_check)
+        print(f"Deleted {args.key} from {args.catalog}")
+        return
+
+    if not has_update:
+        fail("nothing to update; pass --en, --nb, --locale, --comment, --extraction-state, or --delete")
 
     with exclusive_catalog_lock(args.catalog):
         catalog = load_catalog(args.catalog)

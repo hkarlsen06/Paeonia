@@ -25,5 +25,15 @@ For ordinary plain string entries, use the repo helper instead of hand-editing `
 - The helper writes the catalog exactly as Xcode's String Catalog editor saves it, so a later save in Xcode leaves no diff. Edit catalogs with the helper or Xcode, not by hand or with other JSON tools. Another script that writes a catalog should pipe its JSON through `scripts/xcstrings-set --format-stdin`.
 - Changing a key's English or Norwegian text marks its other existing translations `needs_review`, except locales passed in the same command, so a later translation pass knows to redo them.
 - The helper locks the catalog while it edits, so parallel agents can add keys at the same time. If the edited catalog fails `xcstringstool` validation, it restores the original.
+- `--delete` removes a key. Delete a key when you remove its last caller.
 - Use Xcode's String Catalog editor or XLIFF export/import for pluralization, substitutions, device variants, or bulk translator workflows.
 - After catalog changes, `scripts/app-typecheck` shows whether the generated symbols still match.
+
+To read entries, use `scripts/xcstrings-get` instead of reading the catalog's JSON. It prints each key with its translator comment and translations, and marks translations that aren't `translated`:
+
+```bash
+./scripts/xcstrings-get games.notice          # keys that start with a prefix
+./scripts/xcstrings-get --text "try again"    # keys whose text contains a phrase
+```
+
+Before you add a key, search for the phrase. Reuse a `common.*` key when the meaning is the same everywhere, such as `common.offline.message` for any failure shown only while the phone is offline. Give a short label such as "Play" or "Open" its own key per screen, because other languages may need different words in different places.

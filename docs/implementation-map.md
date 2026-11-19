@@ -366,6 +366,7 @@ Do not discard a last-known partner location merely because it is old. Current p
 - `ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings`: ordinary app strings.
 - `ios/PaeoniaApp/Resources/Localization/InfoPlist.xcstrings`: system permission copy.
 - `scripts/xcstrings-set`: preferred helper for ordinary plain string entries.
+- `scripts/xcstrings-get`: prints a key prefix's or a phrase's entries as plain text.
 
 Use generated `LocalizedStringResource` symbols in Swift, not raw string keys. Use `./scripts/xcstrings-set` for plain entries so English, Norwegian Bokmal, and translator comments stay consistent.
 
