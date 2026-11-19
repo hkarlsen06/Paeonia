@@ -103,7 +103,6 @@ Production is self-hosted Convex on `one-s` (see `backend/AGENTS.md`). The earli
 
 Run these on real devices where possible.
 
-- [ ] Fresh install -> Apple sign-in -> onboarding -> paywall.
 - [ ] One user answers a question the partner answered on an earlier day -> reveal works.
 - [ ] User enables location; map waits for partner.
 - [ ] Partner enables location; distance/location appears.
