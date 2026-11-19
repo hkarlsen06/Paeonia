@@ -94,11 +94,13 @@ struct DrawAndGuessDrawingView: View {
     // MARK: Live row
 
     /// The slots keep the word's layout whatever the partner does, so the canvas
-    /// keeps its size.
+    /// keeps its size. They stay empty until the partner places a letter, because
+    /// the word line above already spells the word.
     @ViewBuilder
     private var partnerSlots: some View {
         if let word = viewModel.round?.word, !word.isEmpty {
-            DrawAndGuessPartnerSlots(word: word, guess: viewModel.partnerGuessWithLetters, size: .compact)
+            DrawAndGuessPartnerSlots(word: word, guess: viewModel.partnerGuessWithLetters, size: .compact,
+                                     spellsWord: false)
                 .accessibilityIdentifier("draw.partnerSlots")
         }
     }

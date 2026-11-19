@@ -149,7 +149,7 @@ extension DrawAndGuessViewModel {
     }
 
     /// The partner's guess screen once a slot holds a letter, a hint included.
-    /// Until then the drawing screen shows the word and says the partner is watching.
+    /// Until then the drawing screen says the partner is watching.
     var partnerGuessWithLetters: DrawAndGuessPartnerGuess? {
         guard let partnerGuess, !partnerGuess.slots.placedTileIDs.isEmpty else { return nil }
         return partnerGuess

@@ -47,28 +47,31 @@ struct DrawAndGuessDrawerSlots: View {
     }
 }
 
-/// Read-only slots that spell the drawer's word. While `guess` is set they show
+/// Read-only slots in the drawer's word's layout. While `guess` is set they show
 /// the partner's letters in the same place, so nothing moves when the partner
-/// starts or stops.
+/// starts or stops. Without a guess they spell the word, or stay empty when
+/// `spellsWord` is false because the screen shows the word elsewhere.
 struct DrawAndGuessPartnerSlots: View {
     let word: String
     let guess: DrawAndGuessPartnerGuess?
     var size: DrawAndGuessTileSize = .regular
+    var spellsWord = true
 
     /// Never begins, so the slots never light up as on the reveal.
     @State private var timeline = DrawAndGuessRevealTimeline()
     @Namespace private var namespace
 
-    private var wordSlots: DrawAndGuessSlots {
-        let answer = DrawAndGuessSlots(answer: word).answer
-        return DrawAndGuessSlots(answer: word, letters: answer.map(Optional.some))
+    private var idleSlots: DrawAndGuessSlots {
+        let empty = DrawAndGuessSlots(answer: word)
+        guard spellsWord else { return empty }
+        return DrawAndGuessSlots(answer: word, letters: empty.answer.map(Optional.some))
     }
 
     var body: some View {
         // The word and the partner's letters cross-fade on top of each other.
         ZStack {
             DrawAndGuessAnswerSlots(
-                slots: guess?.slots ?? wordSlots,
+                slots: guess?.slots ?? idleSlots,
                 timeline: timeline,
                 namespace: namespace,
                 isRevealed: false,
