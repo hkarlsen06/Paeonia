@@ -208,7 +208,9 @@ final class CallEngine {
         )
         media.onConnectionChange = { [weak self, weak run] isConnected in
             guard let self, let run else { return }
-            if isConnected {
+            // A late report from a call that already ended would turn the microphone on early in
+            // the next one.
+            if isConnected, run === self.run, !run.isFinished {
                 CallAudio.noteMediaConnected()
             }
             send(isConnected ? .connected : .connectionLost, to: run)

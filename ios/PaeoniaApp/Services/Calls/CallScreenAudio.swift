@@ -58,18 +58,21 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     }
 
     /// WebRTC is about to connect its engine's input, which it does again when the route or
-    /// format changes. `source` is the microphone, and `mixer` WebRTC's input mixer.
-    @discardableResult
+    /// format changes. `source` is the microphone, and `mixer` WebRTC's input mixer. A failure
+    /// is only logged. Reported to WebRTC, it could stop the engine and the partner's voice
+    /// with it.
     func connectInput(
         in engine: AVAudioEngine,
         from source: AVAudioNode?,
         to mixer: AVAudioNode,
         format: AVAudioFormat
-    ) -> Int {
+    ) {
         lock.withLock {
-            guard engine === self.engine, let playerFormat = Self.format else { return 0 }
+            guard engine === self.engine, let playerFormat = Self.format else { return }
             isMicrophoneOnOwnMixer = false
-            let result = source.map { connectMicrophone(in: engine, from: $0, to: mixer, format: format) } ?? 0
+            if let source {
+                connectMicrophone(in: engine, from: source, to: mixer, format: format)
+            }
             do {
                 try engine.connectNode(player, to: mixer, format: playerFormat)
             } catch {
@@ -80,7 +83,6 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
                 engine input connected: source=\(source != nil) ownMixer=\(ownMixer) \
                 format=\(format, privacy: .public)
                 """)
-            return result
         }
     }
 
@@ -91,22 +93,19 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         from source: AVAudioNode,
         to mixer: AVAudioNode,
         format: AVAudioFormat
-    ) -> Int {
+    ) {
         do {
             try engine.connectNode(source, to: microphone, format: format)
             try engine.connectNode(microphone, to: mixer, format: format)
             isMicrophoneOnOwnMixer = true
-            return 0
         } catch {
             CallAudio.log.error(
                 "microphone mixer not connected, trying direct: \(error.localizedDescription, privacy: .public)"
             )
             do {
                 try engine.connectNode(source, to: mixer, format: format)
-                return 0
             } catch {
                 CallAudio.log.error("microphone not connected: \(error.localizedDescription, privacy: .public)")
-                return -1
             }
         }
     }

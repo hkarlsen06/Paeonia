@@ -162,6 +162,8 @@ enum CallAudio {
     nonisolated private static func deactivateEngine() {
         recoveryCheckGeneration += 1
         recordingGeneration += 1
+        recoveries = 0
+        onEngineBack = nil
         module.setRecordingAlwaysPreparedMode(false)
         setEngineAvailable(false)
         noteSystemActivation(false)
@@ -193,13 +195,14 @@ enum CallAudio {
                 isOutputAvailable: ObjCBool(isOn)
             )
         )
-        guard isOn, result != 0 else {
-            if isOn, hasMicrophonePermission {
+        isEngineUp = isOn && result == 0
+        guard isOn else { return }
+        guard result != 0 else {
+            if hasMicrophonePermission {
                 ensureRecording()
             }
-            let engineBack = onEngineBack
-            onEngineBack = nil
-            if isOn, let engineBack {
+            if let engineBack = onEngineBack {
+                onEngineBack = nil
                 Task { @MainActor in engineBack() }
             }
             return
@@ -256,19 +259,36 @@ enum CallAudio {
         }
     }
 
-    nonisolated private static func scheduleRecordingCheck(reason: String) {
-        recoveryCheckGeneration += 1
+    /// WebRTC rebuilds its engine on its own after a route change, and stepping in while it
+    /// does restarts the engine again, so this steps in only when the engine is up and the
+    /// microphone is still off at two checks in a row. A new event starts the checks over.
+    /// While `setEngineAvailable` still retries, its retries own the engine, and stepping in
+    /// would cancel them.
+    nonisolated private static func scheduleRecordingCheck(reason: String, check: Int = 1) {
+        if check == 1 {
+            recoveryCheckGeneration += 1
+        }
         let generation = recoveryCheckGeneration
         queue.asyncAfter(deadline: .now() + recoveryCheckDelay) {
             guard generation == recoveryCheckGeneration,
-                  isEngineAvailable,
+                  isEngineUp,
                   isRecordingWanted,
                   hasMicrophonePermission
             else { return }
-            guard !module.isEngineRunning || !module.isRecording else { return }
+            guard !module.isEngineRunning || !module.isRecording else {
+                recoveries = 0
+                return
+            }
+            guard check >= recoveryChecks else {
+                scheduleRecordingCheck(reason: reason, check: check + 1)
+                return
+            }
+            guard recoveries < maxRecoveries else { return }
+            recoveries += 1
             log.error("""
                 audio not recording after \(reason, privacy: .public): \
-                running=\(module.isEngineRunning) recording=\(module.isRecording), recovering
+                running=\(module.isEngineRunning) recording=\(module.isRecording), recovering \
+                (\(recoveries) of \(maxRecoveries))
                 """)
             if !module.isEngineRunning || !module.engineAvailability.isInputAvailable.boolValue {
                 setEngineAvailable(false)
@@ -283,11 +303,21 @@ enum CallAudio {
     nonisolated private static let engineAttempts = 15
     nonisolated private static let engineRetryDelay: TimeInterval = 0.3
     nonisolated private static let recoveryCheckDelay: TimeInterval = 0.5
-    /// Set by `rebuildAfterServiceRestart`. Only touched on `queue`.
+    nonisolated private static let recoveryChecks = 2
+    /// A recovery that fails restarts the engine, which changes the route and checks again.
+    /// The cap keeps a microphone that cannot start from cutting the partner's voice every
+    /// second. A check that finds the microphone recording resets it.
+    nonisolated private static let maxRecoveries = 3
+    /// Set by `rebuildAfterServiceRestart`, and dropped when the call's audio turns off. Only
+    /// touched on `queue`.
     nonisolated(unsafe) private static var onEngineBack: (@MainActor @Sendable () -> Void)?
 
     /// Only touched on `queue`.
     nonisolated(unsafe) private static var isEngineAvailable = false
+    /// The last time the engine was wanted, the module accepted it. False while
+    /// `setEngineAvailable` retries.
+    nonisolated(unsafe) private static var isEngineUp = false
+    nonisolated(unsafe) private static var recoveries = 0
     nonisolated(unsafe) private static var isRecordingWanted = false
     nonisolated(unsafe) private static var engineGeneration = 0
     nonisolated(unsafe) private static var recordingGeneration = 0
