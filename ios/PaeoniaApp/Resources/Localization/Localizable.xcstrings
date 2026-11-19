@@ -5654,19 +5654,19 @@
       }
     },
     "calls.microphoneWaiting" : {
-      "comment" : "Call screen line after answering a call before allowing the microphone. iOS asks for the microphone once the person opens the app. %@ is the partner's name.",
+      "comment" : "Call screen line after answering a call before allowing the microphone, while iOS asks for it. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ can't hear you yet. Open Paeonia and allow the microphone."
+            "value" : "%@ can't hear you until you allow the microphone."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ hører deg ikke ennå. Åpne Paeonia og gi tilgang til mikrofonen."
+            "value" : "%@ hører deg ikke før du gir tilgang til mikrofonen."
           }
         }
       }
