@@ -15,20 +15,31 @@ struct CallMachineTests {
         CallMachine.incoming(callID: callID, deviceID: deviceID, ringDeadline: start + 50).0
     }
 
-    private func row(_ state: LiveCall.State, id: UUID? = nil, answeredOn device: UUID? = nil) -> LiveCall {
+    /// The server's row. The caller is on this test's device unless `callerOn` says otherwise.
+    private func row(
+        _ state: LiveCall.State, id: UUID? = nil, callerOn caller: UUID? = nil, answeredOn device: UUID? = nil,
+        version: Int = 1
+    ) -> LiveCall {
         LiveCall(
             callID: id ?? callID,
             callerUserID: UUID(),
             calleeUserID: UUID(),
             state: state,
-            answeredDeviceID: device,
+            callerDeviceID: caller ?? deviceID,
+            calleeDeviceID: device,
+            devicesVersion: version,
             ringExpiresAt: start + 45
         )
     }
 
+    /// What `start_call` returned, for this test's call unless `id` says otherwise.
+    private func started(_ outcome: StartedCall.Outcome, id: UUID? = nil, version: Int = 1) -> CallEvent {
+        .registered(StartedCall(callID: id ?? callID, outcome: outcome, devicesVersion: version))
+    }
+
     @Test func outgoingCallConnectsAfterThePartnerAnswers() {
         var machine = outgoing()
-        _ = machine.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = machine.reduce(started(.ringing), now: start)
         _ = machine.reduce(.liveCall(row(.ringing)), now: start + 1)
         #expect(machine.phase == .ringing)
 
@@ -48,24 +59,24 @@ struct CallMachineTests {
             .startTimer(.ring, fireAt: start + 50),
         ])
         var calling = outgoing()
-        #expect(calling.reduce(.registered(callID: callID, answeredIncoming: false), now: start) == [.prepareMedia])
+        #expect(calling.reduce(started(.ringing), now: start) == [.prepareMedia])
 
         let (ringing, effects) = CallMachine.incoming(callID: callID, deviceID: deviceID, ringDeadline: start + 50)
         #expect(effects.contains(.prepareMedia))
         #expect(!effects.contains(.connectMedia))
         var answering = ringing
-        #expect(answering.reduce(.answered, now: start + 3).contains(.connectMedia))
+        #expect(answering.reduce(.answered(devicesVersion: 2), now: start + 3).contains(.connectMedia))
 
         // Calling while the partner's call rings answers it at once.
         var joining = outgoing()
-        let joined = joining.reduce(.registered(callID: UUID(), answeredIncoming: true), now: start)
+        let joined = joining.reduce(started(.answered, id: UUID(), version: 2), now: start)
         #expect(joined.contains(.connectMedia))
         #expect(!joined.contains(.prepareMedia))
     }
 
     @Test func anOutgoingCallThatConnectsBeforeTheServerSaysSoWasAnswered() {
         var machine = outgoing()
-        _ = machine.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = machine.reduce(started(.ringing), now: start)
         _ = machine.reduce(.liveCall(row(.ringing)), now: start + 1)
         _ = machine.reduce(.audioActivated, now: start + 2)
 
@@ -87,14 +98,18 @@ struct CallMachineTests {
 
     @Test func reconnectingKeepsTheCallTimeAndGivesUpAfterTheTimer() {
         var machine = outgoing()
-        _ = machine.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = machine.reduce(started(.ringing), now: start)
         _ = machine.reduce(.liveCall(row(.active)), now: start + 5)
         _ = machine.reduce(.connected, now: start + 7)
+        #expect(machine.reduce(.partnerReturned, now: start + 8).isEmpty)
 
         let lost = machine.reduce(.connectionLost, now: start + 60)
         #expect(machine.phase == .reconnecting(since: start + 7))
         #expect(lost.contains(.restartConnection))
         #expect(lost.contains(.startTimer(.reconnect, fireAt: start + 90)))
+
+        // The partner's app came back after iOS closed it, so the new connection gets its own 30 seconds.
+        #expect(machine.reduce(.partnerReturned, now: start + 65) == [.startTimer(.reconnect, fireAt: start + 95)])
 
         _ = machine.reduce(.connected, now: start + 70)
         #expect(machine.phase == .active(since: start + 7))
@@ -107,7 +122,7 @@ struct CallMachineTests {
 
     @Test func aMissingRowEndsTheCallOnlyAfterTheRowWasSeen() {
         var machine = outgoing()
-        _ = machine.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = machine.reduce(started(.ringing), now: start)
         // The live query can still hold the result from before `start_call`.
         #expect(machine.reduce(.liveCall(nil), now: start + 1).isEmpty)
         #expect(machine.phase == .ringing)
@@ -120,7 +135,7 @@ struct CallMachineTests {
 
     @Test func theRowGoingAwayDuringACallIsAHangUp() {
         var machine = incoming()
-        _ = machine.reduce(.answered, now: start + 3)
+        _ = machine.reduce(.answered(devicesVersion: 2), now: start + 3)
         _ = machine.reduce(.connected, now: start + 4)
         _ = machine.reduce(.liveCall(nil), now: start + 100)
         #expect(machine.phase == .ended(.hungUp))
@@ -141,7 +156,7 @@ struct CallMachineTests {
         #expect(ringing.reduce(.hangUp, now: start) == [.finish(.hungUp, server: .decline)])
 
         var answered = incoming()
-        _ = answered.reduce(.answered, now: start)
+        _ = answered.reduce(.answered(devicesVersion: 2), now: start)
         #expect(answered.reduce(.hangUp, now: start + 1) == [.finish(.hungUp, server: .end)])
 
         // The server never heard of a call that `start_call` has not returned for.
@@ -162,22 +177,22 @@ struct CallMachineTests {
 
     @Test func nothingMovesAfterTheCallEnded() {
         var machine = incoming()
-        _ = machine.reduce(.ended(.busy), now: start)
-        #expect(machine.reduce(.answered, now: start + 1).isEmpty)
+        _ = machine.reduce(.ended(.missed), now: start)
+        #expect(machine.reduce(.answered(devicesVersion: 2), now: start + 1).isEmpty)
         #expect(machine.reduce(.connected, now: start + 2).isEmpty)
         #expect(machine.reduce(.timerFired(.ring), now: start + 60).isEmpty)
-        #expect(machine.phase == .ended(.busy))
+        #expect(machine.phase == .ended(.missed))
     }
 
     @Test func aCallWithoutSystemAudioFails() {
         var silent = incoming()
-        let answered = silent.reduce(.answered, now: start)
+        let answered = silent.reduce(.answered(devicesVersion: 2), now: start)
         #expect(answered.contains(.startTimer(.audioActivation, fireAt: start + 5)))
         let timedOut = silent.reduce(.timerFired(.audioActivation), now: start + 5)
         #expect(timedOut == [.finish(.failed(.other), server: .end)])
 
         var heard = incoming()
-        _ = heard.reduce(.answered, now: start)
+        _ = heard.reduce(.answered(devicesVersion: 2), now: start)
         #expect(heard.reduce(.audioActivated, now: start + 1) == [.cancelTimer(.audioActivation)])
         #expect(heard.reduce(.timerFired(.audioActivation), now: start + 5).isEmpty)
         #expect(heard.phase == .connecting)
@@ -185,7 +200,7 @@ struct CallMachineTests {
 
     @Test func aCallThatLosesItsAudioFailsUnlessTheAudioComesBack() {
         var lost = incoming()
-        _ = lost.reduce(.answered, now: start)
+        _ = lost.reduce(.answered(devicesVersion: 2), now: start)
         _ = lost.reduce(.audioActivated, now: start + 1)
         _ = lost.reduce(.connected, now: start + 2)
         #expect(lost.reduce(.audioLost, now: start + 60) == [.startTimer(.audioActivation, fireAt: start + 65)])
@@ -202,7 +217,7 @@ struct CallMachineTests {
     @Test func startingWhileThePartnersCallRingsJoinsTheirCall() {
         var machine = outgoing()
         let partnersCall = UUID()
-        let effects = machine.reduce(.registered(callID: partnersCall, answeredIncoming: true), now: start)
+        let effects = machine.reduce(started(.answered, id: partnersCall, version: 2), now: start)
         #expect(machine.callID == partnersCall)
         #expect(machine.phase == .connecting)
         #expect(effects.contains(.connectMedia))
@@ -212,9 +227,76 @@ struct CallMachineTests {
         #expect(machine.phase == .connecting)
     }
 
+    @Test func startingDuringARunningCallRejoinsItWithItsTimeAndSide() {
+        var machine = outgoing()
+        let running = UUID()
+        let effects = machine.reduce(started(.rejoined(asCaller: false, since: start - 300), id: running), now: start)
+        #expect(machine.callID == running)
+        #expect(!machine.isCaller)
+        #expect(machine.phase == .reconnecting(since: start - 300))
+        #expect(effects.contains(.connectMedia))
+        #expect(effects.contains(.startTimer(.reconnect, fireAt: start + 30)))
+
+        _ = machine.reduce(.connected, now: start + 2)
+        #expect(machine.phase == .active(since: start - 300))
+
+        var lost = outgoing()
+        _ = lost.reduce(started(.rejoined(asCaller: true, since: start), id: running), now: start)
+        let gaveUp = lost.reduce(.timerFired(.reconnect), now: start + 30)
+        #expect(gaveUp == [.finish(.failed(.couldNotConnect), server: .end)])
+    }
+
+    @Test func aCallThatMovesToAnotherDeviceEndsHereButARowFromBeforeTheMoveDoesNot() {
+        var phone = outgoing()
+        _ = phone.reduce(started(.ringing), now: start)
+        _ = phone.reduce(.liveCall(row(.active, answeredOn: UUID(), version: 2)), now: start + 5)
+        _ = phone.reduce(.audioActivated, now: start + 5)
+        _ = phone.reduce(.connected, now: start + 6)
+        let ipad = UUID()
+        let movedRow = row(.active, callerOn: ipad, answeredOn: UUID(), version: 3)
+        let moved = phone.reduce(.liveCall(movedRow), now: start + 60)
+        // The person goes on talking on the iPad, so the phone plays no goodbye.
+        #expect(moved == [.finish(.movedElsewhere, server: nil)])
+
+        // The iPad's live query can still hold the row that names the phone.
+        var taking = CallMachine.outgoing(callID: UUID(), deviceID: ipad, ringDeadline: start + 110).0
+        _ = taking.reduce(started(.rejoined(asCaller: true, since: start + 5), version: 3), now: start + 60)
+        #expect(taking.reduce(.liveCall(row(.active, answeredOn: UUID(), version: 2)), now: start + 61).isEmpty)
+        #expect(taking.phase == .reconnecting(since: start + 5))
+        // No row follows the iPad's own start, and the call moves back to the phone.
+        let back = taking.reduce(.liveCall(row(.active, answeredOn: UUID(), version: 4)), now: start + 90)
+        #expect(back == [.finish(.movedElsewhere, server: nil)])
+    }
+
+    @Test func thePartnersMoveToANewDeviceGivesTheirConnectionTheFullTime() {
+        var machine = incoming()
+        _ = machine.reduce(.answered(devicesVersion: 2), now: start)
+        _ = machine.reduce(.connected, now: start + 1)
+        _ = machine.reduce(.connectionLost, now: start + 60)
+        // The caller's side moved, and this phone's side still names this phone.
+        let callerMoved = row(.active, callerOn: UUID(), answeredOn: deviceID, version: 3)
+        let moved = machine.reduce(.liveCall(callerMoved), now: start + 85)
+        #expect(moved == [.startTimer(.reconnect, fireAt: start + 115)])
+    }
+
+    @Test func aCallerDoesNotConnectOnARowThatNamesItsOtherDevice() {
+        var phone = outgoing()
+        // The iPad took the ring, and the partner answered, before this phone's start returned.
+        let taken = row(.active, callerOn: UUID(), answeredOn: UUID(), version: 3)
+        #expect(phone.reduce(.liveCall(taken), now: start + 1).isEmpty)
+        _ = phone.reduce(started(.ringing), now: start + 2)
+        #expect(phone.reduce(.liveCall(taken), now: start + 3) == [.finish(.movedElsewhere, server: nil)])
+    }
+
+    @Test func aRingMovedHereEndsWhenItsRowGoesAway() {
+        var ipad = outgoing()
+        _ = ipad.reduce(started(.ringing, id: UUID(), version: 2), now: start)
+        #expect(ipad.reduce(.liveCall(nil), now: start + 10) == [.finish(.noAnswer, server: nil)])
+    }
+
     @Test func theRingTimerEndsAnUnansweredCall() {
         var calling = outgoing()
-        _ = calling.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = calling.reduce(started(.ringing), now: start)
         #expect(calling.reduce(.timerFired(.ring), now: start + 50) == [.finish(.noAnswer, server: .end)])
 
         var ringing = incoming()
@@ -223,7 +305,7 @@ struct CallMachineTests {
 
     @Test func theCallerHearsTheRingbackOnlyWhileRingingInTheCallsAudio() {
         var machine = outgoing()
-        #expect(machine.reduce(.registered(callID: callID, answeredIncoming: false), now: start) == [.prepareMedia])
+        #expect(machine.reduce(started(.ringing), now: start) == [.prepareMedia])
         #expect(machine.reduce(.audioActivated, now: start + 1).first == .ringback(isOn: true))
         #expect(machine.reduce(.audioDeactivated, now: start + 2) == [.ringback(isOn: false)])
         _ = machine.reduce(.audioActivated, now: start + 3)
@@ -242,7 +324,7 @@ struct CallMachineTests {
 
     @Test func theConnectedSoundPlaysOnceWhenTheCallFirstConnectsWithAudio() {
         var machine = incoming()
-        _ = machine.reduce(.answered, now: start)
+        _ = machine.reduce(.answered(devicesVersion: 2), now: start)
         #expect(!machine.reduce(.connected, now: start + 1).contains(.playConnected(haptic: false)))
         #expect(machine.reduce(.audioActivated, now: start + 2).contains(.playConnected(haptic: false)))
 
@@ -251,7 +333,7 @@ struct CallMachineTests {
 
         // A call that drops before its audio arrives stays quiet when it reconnects.
         var dropped = incoming()
-        _ = dropped.reduce(.answered, now: start)
+        _ = dropped.reduce(.answered(devicesVersion: 2), now: start)
         _ = dropped.reduce(.connected, now: start + 1)
         _ = dropped.reduce(.connectionLost, now: start + 2)
         _ = dropped.reduce(.audioActivated, now: start + 3)
@@ -259,7 +341,7 @@ struct CallMachineTests {
 
         // Only the caller's phone taps when the partner answers, as an iPhone does.
         var calling = outgoing()
-        _ = calling.reduce(.registered(callID: callID, answeredIncoming: false), now: start)
+        _ = calling.reduce(started(.ringing), now: start)
         _ = calling.reduce(.audioActivated, now: start + 1)
         _ = calling.reduce(.liveCall(row(.active)), now: start + 5)
         #expect(calling.reduce(.connected, now: start + 6).contains(.playConnected(haptic: true)))
@@ -268,7 +350,7 @@ struct CallMachineTests {
     @Test func theEndedSoundPlaysOnlyAfterTalkingAndTheHapticOnlyWhenThePartnerEnds() {
         func talking() -> CallMachine {
             var machine = incoming()
-            _ = machine.reduce(.answered, now: start)
+            _ = machine.reduce(.answered(devicesVersion: 2), now: start)
             _ = machine.reduce(.audioActivated, now: start + 1)
             _ = machine.reduce(.connected, now: start + 2)
             return machine
@@ -290,7 +372,7 @@ struct CallMachineTests {
 
         // A call that never connected ends without a goodbye.
         var connecting = incoming()
-        _ = connecting.reduce(.answered, now: start)
+        _ = connecting.reduce(.answered(devicesVersion: 2), now: start)
         _ = connecting.reduce(.audioActivated, now: start + 1)
         #expect(connecting.reduce(.hangUp, now: start + 2) == [.finish(.hungUp, server: .end)])
     }

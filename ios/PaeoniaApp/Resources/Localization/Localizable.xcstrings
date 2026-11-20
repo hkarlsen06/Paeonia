@@ -5365,24 +5365,6 @@
         }
       }
     },
-    "calls.ended.busy" : {
-      "comment" : "Call screen line when a call cannot start because the couple already has one going.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're already in a call"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du er allerede i en samtale"
-          }
-        }
-      }
-    },
     "calls.ended.hungUp" : {
       "comment" : "Call screen line after someone ended the call.",
       "extractionState" : "manual",
@@ -5415,6 +5397,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tapt anrop"
+          }
+        }
+      }
+    },
+    "calls.ended.movedElsewhere" : {
+      "comment" : "Call screen line on a device whose call the person moved to another of their devices by calling from it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved to your other device"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flyttet til den andre enheten din"
           }
         }
       }
@@ -5919,6 +5919,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kan ta opp når samtalen er ferdig"
+          }
+        }
+      }
+    },
+    "calls.rejoin.accessibilityLabel" : {
+      "comment" : "VoiceOver label of the pill that offers to rejoin a call the person is still in. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your call with %@ is still going"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtalen med %@ pågår fortsatt"
+          }
+        }
+      }
+    },
+    "calls.rejoin.call" : {
+      "comment" : "VoiceOver label of the green button in the rejoin pill, and of the phone button while the person can rejoin a call they are still in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoin call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bli med i samtalen igjen"
+          }
+        }
+      }
+    },
+    "calls.rejoin.status" : {
+      "comment" : "Line under the partner's name in the pill that offers to rejoin a call the person is still in, after the app closed during it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call still going"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtalen pågår fortsatt"
           }
         }
       }

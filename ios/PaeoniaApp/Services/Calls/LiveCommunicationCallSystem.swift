@@ -60,8 +60,8 @@ final class LiveCommunicationCallSystem: CallSystem {
         report(.conversationStartedConnecting(.now), for: conversationID)
     }
 
-    func reportConnected(_ conversationID: UUID) {
-        report(.conversationConnected(.now), for: conversationID)
+    func reportConnected(_ conversationID: UUID, at date: Date) {
+        report(.conversationConnected(date), for: conversationID)
     }
 
     /// Says whether the call shows video, and never allows pausing or merging.
@@ -70,9 +70,11 @@ final class LiveCommunicationCallSystem: CallSystem {
     }
 
     func reportEnded(_ conversationID: UUID, reason: CallEndReason) {
-        guard reason != .noAnswer else {
+        guard reason != .noAnswer, reason != .movedElsewhere else {
             // iOS shows its own "unavailable" sheet over the app for an outgoing call that the
             // other side ends before it connects, whatever the reason, so the caller ends it here.
+            // A call that moved to another device ends here the same way, connected or not, since
+            // a ring the person moved is such an outgoing call.
             Task { try? await requestEnd(conversationID) }
             return
         }
@@ -102,9 +104,10 @@ final class LiveCommunicationCallSystem: CallSystem {
             .remoteEnded
         case .missed:
             .unanswered
-        case .answeredElsewhere:
+        // `reportEnded` ends a moved call itself, so `.movedElsewhere` never reaches here.
+        case .answeredElsewhere, .movedElsewhere:
             .joinedElsewhere
-        case .busy, .failed:
+        case .failed:
             .failed
         }
     }

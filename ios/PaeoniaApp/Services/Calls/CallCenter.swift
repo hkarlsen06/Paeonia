@@ -63,6 +63,9 @@ final class CallCenter {
     /// overlay can decide in the same change whether the call shows full or small
     /// (`CallOverlayModel`).
     @ObservationIgnored var sessionDidChange: ((_ old: CallSession?, _ new: CallSession?) -> Void)?
+    /// A call this person is in that the app runs no call for, such as after iOS closed the app
+    /// during it. Only the engine sets it. A call button or the rejoin pill takes the call up here.
+    var callToRejoin: CallToRejoin?
     /// Nil unless the back camera is on and sending. Kept out of `session`, because the call
     /// screen animates every change to it, and the zoom slider would then lag behind the finger.
     var backCamera: CallBackCamera?

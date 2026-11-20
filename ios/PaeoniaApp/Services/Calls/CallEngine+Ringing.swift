@@ -28,7 +28,7 @@ extension CallEngine {
         let callID = UUID()
         let ringDeadline = Date.now + IncomingRing.defaultRingDuration + Self.ringGrace
         let (machine, effects) = CallMachine.outgoing(callID: callID, deviceID: deviceID, ringDeadline: ringDeadline)
-        let run = begin(CallRun(machine: machine, conversationID: callID, role: .offerer), effects: effects)
+        let run = begin(CallRun(machine: machine, conversationID: callID), effects: effects)
         guard await CallAudio.microphoneAllowed() else {
             send(.failed(.microphoneDenied), to: run)
             return
@@ -43,13 +43,19 @@ extension CallEngine {
     }
 
     /// Reads the server's row every `ringWatchInterval` while the call rings, once the server has
-    /// it. The live query reports an answer or a cancel at once, but its socket can stay on a
-    /// network the phone left. After Wi-Fi turned off, a caller kept ringing for 18 seconds after
-    /// the answer. Each read opens on the current network.
+    /// it, and while it connects or reconnects. The live query reports an answer, a cancel or a move at once,
+    /// but its socket can stay on a network the phone left. After Wi-Fi turned off, a caller kept
+    /// ringing for 18 seconds after the answer. Each read opens on the current network.
     func updateRingWatch(_ run: CallRun) {
-        let isRinging = run.machine.phase == .ringing && run.machine.isRegistered
-        guard isRinging != (run.ringWatch != nil) else { return }
-        guard isRinging else {
+        let isWatched = switch run.machine.phase {
+        case .ringing: run.machine.isRegistered
+        // A call that moved to another device leaves this one reconnecting, and its live query
+        // may be stuck on a network the phone left.
+        case .connecting, .reconnecting: true
+        case .active, .ended: false
+        }
+        guard isWatched != (run.ringWatch != nil) else { return }
+        guard isWatched else {
             run.ringWatch?.cancel()
             run.ringWatch = nil
             return
@@ -63,7 +69,9 @@ extension CallEngine {
                 } catch {
                     continue
                 }
-                guard !Task.isCancelled, let self, let run else { return }
+                guard !Task.isCancelled, let self, let run, run === self.run else { return }
+                // The rejoin offer after the run ends reads it.
+                latestLiveCall = row
                 send(.liveCall(row), to: run)
             }
         }
@@ -78,23 +86,27 @@ extension CallEngine {
             do {
                 let started = try await backend.startCall(callID: run.callID, deviceID: deviceID)
                 guard run === self.run, !run.isFinished else {
-                    // The person hung up while the server started the call. Stop it ringing.
                     request.fail()
-                    try? await backend.endCall(callID: started.callID)
+                    // The person hung up while the server started the call, so stop a ring this
+                    // phone started. A call it joined ends only when the person hung up here,
+                    // because the partner is still in it, and can be rejoined.
+                    if started.outcome == .ringing || run.machine.phase == .ended(.hungUp) {
+                        finishedCallIDs.insert(started.callID)
+                        try? await backend.endCall(callID: started.callID, deviceID: deviceID)
+                    }
                     return
                 }
                 request.fulfill()
-                if started.answeredIncoming {
-                    // The partner called first. Their phone sends the offer.
-                    run.role = .answerer
+                send(.registered(started), to: run)
+                // The live query can have named another device before `start_call` returned, while
+                // the run still had its own id and passed the row over.
+                if let latest = latestLiveCall, latest.callID == started.callID {
+                    send(.liveCall(latest), to: run)
                 }
-                send(.registered(callID: started.callID, answeredIncoming: started.answeredIncoming), to: run)
                 reportCapabilities(of: run)
             } catch {
                 request.fail()
-                if CallBackend.isServerError(error, code: CallBackend.busyCode) {
-                    send(.ended(.busy), to: run)
-                } else if CallBackend.isServerError(error) {
+                if CallBackend.isServerError(error) {
                     send(.failed(CallFailure(error)), to: run)
                 } else {
                     // The answer may be lost after the server started the call, so the partner's
@@ -130,6 +142,8 @@ extension CallEngine {
                         await receiveLiveCall(call)
                     }
                 }
+                latestLiveCall = nil
+                center?.callToRejoin = nil
                 // The stream ends when the server refuses, such as without access. Try again later.
                 try? await Task.sleep(for: .seconds(30))
             }
@@ -137,10 +151,12 @@ extension CallEngine {
     }
 
     private func receiveLiveCall(_ call: LiveCall?) async {
+        latestLiveCall = call
         if let run, !run.isFinished {
             send(.liveCall(call), to: run)
             return
         }
+        offerRejoin(call)
         guard let call, call.state == .ringing, call.ringExpiresAt > .now,
               let partner = await CallPartner.current(), call.callerUserID == partner.userID
         else {
@@ -152,6 +168,19 @@ extension CallEngine {
             ringExpiresAt: call.ringExpiresAt
         )
         await reportIncoming(ring, mustReport: false)
+    }
+
+    /// Offers the couple's running call when the app runs no call. A call that just ended here can
+    /// still show as running for a moment, so it is offered only while it runs on another device.
+    func offerRejoin(_ call: LiveCall?) {
+        let rejoin = call.flatMap { call -> CallToRejoin? in
+            let isHeldHere = call.callerDeviceID == deviceID || call.calleeDeviceID == deviceID
+            guard call.state == .active, !(isHeldHere && finishedCallIDs.contains(call.callID)) else { return nil }
+            return CallToRejoin(wasOnThisDevice: isHeldHere)
+        }
+        if center?.callToRejoin != rejoin {
+            center?.callToRejoin = rejoin
+        }
     }
 
     /// Rings for the partner's call, and reports it to the system before anything slow runs, even
@@ -180,7 +209,7 @@ extension CallEngine {
             ringDeadline: ring.ringExpiresAt + Self.ringGrace
         )
         let run = begin(
-            CallRun(machine: machine, conversationID: ring.callID, role: .answerer),
+            CallRun(machine: machine, conversationID: ring.callID),
             effects: effects,
             ringsInApp: UIApplication.shared.applicationState == .active
         )
@@ -228,17 +257,17 @@ extension CallEngine {
         }
         Task {
             do {
-                try await backend.answerCall(callID: run.callID, deviceID: deviceID)
+                let devicesVersion = try await backend.answerCall(callID: run.callID, deviceID: deviceID)
                 guard run === self.run, run.machine.phase == .ringing else {
                     // The call ended here while the server took the answer, so end it there too.
                     request.fail()
-                    try? await backend.endCall(callID: run.callID)
+                    try? await backend.endCall(callID: run.callID, deviceID: deviceID)
                     return
                 }
                 request.fulfill()
                 // The ring is over. A ring that showed inside the app goes on as any other call.
                 center?.session?.ringsInApp = false
-                send(.answered, to: run)
+                send(.answered(devicesVersion: devicesVersion), to: run)
                 if microphone != .granted {
                     askForMicrophone(during: run)
                 }

@@ -35,7 +35,7 @@ final class SimulatorCallSystem: CallSystem {
 
     func reportConnecting(_ conversationID: UUID) {}
 
-    func reportConnected(_ conversationID: UUID) {}
+    func reportConnected(_ conversationID: UUID, at date: Date) {}
 
     func reportUpdated(_ conversationID: UUID, hasVideo: Bool) {}
 

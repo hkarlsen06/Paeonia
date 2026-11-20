@@ -15,10 +15,10 @@ extension CallEngine {
     }
 
     /// Sends the report once, without holding up the end of the call. A failed send is dropped.
-    /// The server never had a call that was not registered, and a call answered on another
-    /// device goes on there, which reports for this person.
+    /// The server never had a call that was not registered, and a call answered on or moved to
+    /// another device goes on there, which reports for this person.
     func sendQualityReport(of run: CallRun, reason: CallEndReason) {
-        guard run.machine.isRegistered, reason != .answeredElsewhere else { return }
+        guard run.machine.isRegistered, reason != .answeredElsewhere, reason != .movedElsewhere else { return }
         run.quality.noteHeat(ProcessInfo.processInfo.thermalState)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let report = run.quality.report(endReason: reason, appBuild: build)

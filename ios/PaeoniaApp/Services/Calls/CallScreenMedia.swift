@@ -24,7 +24,9 @@ final class CallScreenMedia {
         capture.onShareChange = { [weak self] share in self?.shareChanged(share) }
     }
 
+    /// Also takes the transceiver of a connection that replaced the call's first one.
     func use(_ transceiver: LKRTCRtpTransceiver, limits: CallVideoLimits) {
+        partnerTrack?.remove(partnerFeed)
         self.transceiver = transceiver
         transceiver.sender.track = isSharing ? track : nil
         limit(to: limits)

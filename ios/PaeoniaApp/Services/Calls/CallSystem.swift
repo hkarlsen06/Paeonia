@@ -14,7 +14,8 @@ protocol CallSystem: AnyObject {
     /// Rings for the partner's call. Throws when the system will not ring, such as under a Focus.
     func reportIncoming(_ conversationID: UUID, from handle: Handle) async throws
     func reportConnecting(_ conversationID: UUID)
-    func reportConnected(_ conversationID: UUID)
+    /// `date` is when the call connected, so the system's call time matches the app's.
+    func reportConnected(_ conversationID: UUID, at date: Date)
     func reportUpdated(_ conversationID: UUID, hasVideo: Bool)
     func reportEnded(_ conversationID: UUID, reason: CallEndReason)
     /// The requests below come back as requests to the delegate. They throw when the system has

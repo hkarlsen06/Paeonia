@@ -10,7 +10,7 @@
       callOutgoing, callIncoming, callIncomingPill, callConnecting, callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
       callReconnecting,
-      callEnded, callEndedNoAnswer, callFailedOffline, callBusy, callBubbleVoiceGame, callBubbleVideoGame,
+      callEnded, callEndedNoAnswer, callFailedOffline, callRejoin, callBubbleVoiceGame, callBubbleVideoGame,
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
@@ -76,9 +76,16 @@
       "call-ended-no-answer", "Call · no answer", "Robin did not answer", phase: .ended(.noAnswer))
     static let callFailedOffline = screen(
       "call-failed-offline", "Call · offline", "The phone has no connection", phase: .ended(.failed(.offline)))
-    static let callBusy = screen("call-busy", "Call · busy", "The couple already has a call", phase: .ended(.busy))
 
     // MARK: Over the app
+
+    static let callRejoin = DeveloperScenario(
+      "call-rejoin", "Call · rejoin pill",
+      "Paeonia closed during a call with Robin, whose phone still waits, and the pill at the top rejoins it",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(callToRejoin: CallToRejoin(wasOnThisDevice: true))
+    }
 
     static let callIncomingPill = DeveloperScenario(
       "call-incoming-pill", "Call · incoming pill", "Robin's call ringing in its pill at the top of Us", .calls

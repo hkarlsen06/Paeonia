@@ -9,6 +9,8 @@ nonisolated struct CallQualityTally: Sendable {
     /// counts no time.
     private var answeredAt: ContinuousClock.Instant?
     private var answerToConnected: Duration?
+    /// The phones reached each other at least once.
+    private var hasConnected = false
     private var reconnects = 0
     private var reconnectingSince: ContinuousClock.Instant?
     private var reconnecting = Duration.zero
@@ -42,8 +44,12 @@ nonisolated struct CallQualityTally: Sendable {
         if previousPhase == .ringing, phase == .connecting {
             noteAnswer(at: instant)
         }
-        if case .active = phase, answerToConnected == nil {
-            answerToConnected = instant - (answeredAt ?? instant)
+        if case .active = phase {
+            // A call that rejoined a running one first connects from reconnecting, with no answer here.
+            if !hasConnected, !previousPhase.isReconnecting {
+                answerToConnected = instant - (answeredAt ?? instant)
+            }
+            hasConnected = true
         }
         if let reconnectingSince, !phase.isReconnecting {
             reconnecting += instant - reconnectingSince
@@ -89,7 +95,7 @@ nonisolated struct CallQualityTally: Sendable {
     func report(endReason: CallEndReason, appBuild: String) -> CallQualityReport {
         CallQualityReport(
             endReason: CallQualityReport.EndReason(endReason),
-            mediaConnected: answerToConnected != nil,
+            mediaConnected: hasConnected,
             answerToConnectedMilliseconds: answerToConnectedMilliseconds,
             path: path.map { $0 == .direct ? .direct : .turn },
             reconnects: reconnects,
@@ -256,7 +262,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case noAnswer = "no_answer"
         case missed
         case answeredElsewhere = "answered_elsewhere"
-        case busy
+        case movedElsewhere = "moved_elsewhere"
         case offline
         case couldNotConnect = "could_not_connect"
         case microphoneDenied = "microphone_denied"
@@ -269,7 +275,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
             case .noAnswer: .noAnswer
             case .missed: .missed
             case .answeredElsewhere: .answeredElsewhere
-            case .busy: .busy
+            case .movedElsewhere: .movedElsewhere
             case let .failed(failure): Self(failure)
             }
         }

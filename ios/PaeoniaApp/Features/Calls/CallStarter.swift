@@ -27,7 +27,8 @@ final class CallStarter {
     }
 
     /// Answers the partner's ringing call, and opens the call screen while any other call is live.
-    /// Otherwise asks first when it is night for the partner, then calls.
+    /// Rejoins a call the person is still in at once. Otherwise asks first when it is night for the
+    /// partner, then calls.
     func start(partnerName: String, now: @escaping () -> Date = Date.init) {
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
@@ -36,6 +37,10 @@ final class CallStarter {
         }
         guard !center.isInCall else {
             overlay?.showFull()
+            return
+        }
+        if center.callToRejoin != nil {
+            call()
             return
         }
         guard !isChecking else { return }

@@ -12,8 +12,13 @@ nonisolated struct LiveCall: Decodable, Equatable, Sendable {
     let callerUserID: UUID
     let calleeUserID: UUID
     let state: State
-    /// The device that answered (`p_device_id`), once someone has.
-    let answeredDeviceID: UUID?
+    /// The device (`p_device_id`) the caller is in the call on. It moves when they start the call
+    /// again on another device, or after the app closed.
+    let callerDeviceID: UUID
+    /// The device the callee answered on, once they have. It moves like `callerDeviceID`.
+    let calleeDeviceID: UUID?
+    /// Goes up each time either device changes, so a newer row tells from an older one.
+    let devicesVersion: Int
     let ringExpiresAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -21,19 +26,72 @@ nonisolated struct LiveCall: Decodable, Equatable, Sendable {
         case callerUserID = "caller_user_id"
         case calleeUserID = "callee_user_id"
         case state
-        case answeredDeviceID = "answered_device_id"
+        case callerDeviceID = "caller_device_id"
+        case calleeDeviceID = "callee_device_id"
+        case devicesVersion = "devices_version"
         case ringExpiresAt = "ring_expires_at"
     }
 }
 
-nonisolated struct StartedCall: Decodable, Sendable {
+/// What `calls:start_call` did.
+nonisolated struct StartedCall: Decodable, Equatable, Sendable {
+    nonisolated enum Outcome: Equatable, Sendable {
+        /// The call rings the partner: a new call, or this person's ringing call, moved to this device.
+        case ringing
+        /// The partner's call was ringing, so the server answered it on this device instead.
+        case answered
+        /// The couple's running call moved to this device, after the app closed during it or
+        /// from another of this person's devices. `since` is when it was answered.
+        case rejoined(asCaller: Bool, since: Date)
+    }
+
     let callID: UUID
-    /// The partner's call was ringing, so the server answered it instead of starting a new one.
-    let answeredIncoming: Bool
+    let outcome: Outcome
+    /// The row's `devicesVersion` with this device in the call.
+    let devicesVersion: Int
+
+    init(callID: UUID, outcome: Outcome, devicesVersion: Int) {
+        self.callID = callID
+        self.outcome = outcome
+        self.devicesVersion = devicesVersion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case callID = "call_id"
+        case outcome
+        case devicesVersion = "devices_version"
+        case isCaller = "is_caller"
+        case answeredAt = "answered_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        callID = try container.decode(UUID.self, forKey: .callID)
+        devicesVersion = try container.decode(Int.self, forKey: .devicesVersion)
+        let outcome = try container.decode(String.self, forKey: .outcome)
+        switch outcome {
+        case "ringing":
+            self.outcome = .ringing
+        case "answered":
+            self.outcome = .answered
+        case "rejoined":
+            self.outcome = try .rejoined(
+                asCaller: container.decode(Bool.self, forKey: .isCaller),
+                since: container.decode(Date.self, forKey: .answeredAt)
+            )
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .outcome, in: container, debugDescription: "Unknown start outcome \(outcome)"
+            )
+        }
+    }
+}
+
+private nonisolated struct AnsweredCall: Decodable, Sendable {
+    let devicesVersion: Int
 
     enum CodingKeys: String, CodingKey {
-        case callID = "call_id"
-        case answeredIncoming = "answered_incoming"
+        case devicesVersion = "devices_version"
     }
 }
 
@@ -75,7 +133,6 @@ nonisolated struct CallIceServers: Decodable, Sendable {
 
 /// The server functions a call uses (`backend/convex/calls.ts`).
 nonisolated struct CallBackend: Sendable {
-    static let busyCode = "P0001"
     static let notRingingCode = "P0002"
 
     private func client() throws -> PaeoniaConvexClient {
@@ -89,19 +146,25 @@ nonisolated struct CallBackend: Sendable {
         )
     }
 
-    func answerCall(callID: UUID, deviceID: UUID) async throws {
-        try await client().mutation(
+    /// Returns the row's `devicesVersion` with this device in the call.
+    func answerCall(callID: UUID, deviceID: UUID) async throws -> Int {
+        let answered: AnsweredCall = try await client().mutation(
             "calls:answer_call",
             args: ["p_call_id": callID.uuidString, "p_device_id": deviceID.uuidString]
         )
+        return answered.devicesVersion
     }
 
     func declineCall(callID: UUID) async throws {
         try await client().mutation("calls:decline_call", args: ["p_call_id": callID.uuidString])
     }
 
-    func endCall(callID: UUID) async throws {
-        try await client().mutation("calls:end_call", args: ["p_call_id": callID.uuidString])
+    /// The server ignores it from a device the call moved away from.
+    func endCall(callID: UUID, deviceID: UUID) async throws {
+        try await client().mutation(
+            "calls:end_call",
+            args: ["p_call_id": callID.uuidString, "p_device_id": deviceID.uuidString]
+        )
     }
 
     func heartbeat(callID: UUID) async throws {
@@ -183,8 +246,8 @@ nonisolated extension CallFailure {
     }
 }
 
-/// A random id for this install of the app, sent as `p_device_id` so the server records which
-/// device answered.
+/// A random id for this install of the app, sent as `p_device_id` so the server records which of a
+/// person's devices is in the call.
 nonisolated enum CallDeviceID {
     private static let key = "paeonia.calls.deviceID"
 

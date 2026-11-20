@@ -44,7 +44,7 @@ struct CallStatusLine: View {
         case .noAnswer: .callsEndedNoAnswer
         case .missed: .callsEndedMissed
         case .answeredElsewhere: .callsEndedAnsweredElsewhere
-        case .busy: .callsEndedBusy
+        case .movedElsewhere: .callsEndedMovedElsewhere
         case let .failed(failure): text(for: failure)
         }
     }

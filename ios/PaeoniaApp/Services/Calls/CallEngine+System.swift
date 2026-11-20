@@ -131,10 +131,14 @@ extension CallEngine: CallSystemDelegate {
         case (.ringing, .connecting):
             system.reportConnecting(run.conversationID)
         case (.connecting, .active):
-            system.reportConnected(run.conversationID)
+            system.reportConnected(run.conversationID, at: .now)
         case (.ringing, .active):
             system.reportConnecting(run.conversationID)
-            system.reportConnected(run.conversationID)
+            system.reportConnected(run.conversationID, at: .now)
+        case let (.ringing, .reconnecting(since)):
+            // A call that rejoins a running one is under way from the start, and keeps its time.
+            system.reportConnecting(run.conversationID)
+            system.reportConnected(run.conversationID, at: since)
         default:
             break
         }

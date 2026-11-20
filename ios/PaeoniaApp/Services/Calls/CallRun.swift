@@ -6,7 +6,6 @@ final class CallRun {
     var machine: CallMachine
     /// The id the system call UI knows. It stays put if the server's call id changes.
     let conversationID: UUID
-    var role: CallMediaSession.Role
     var media: CallMediaSession?
     /// Starts `media` while it fetches the network servers. Nil once `media` exists or the start failed.
     var mediaStart: Task<Void, Never>?
@@ -22,7 +21,7 @@ final class CallRun {
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
     var timers: [CallTimer: Task<Void, Never>] = [:]
     var heartbeat: Task<Void, Never>?
-    /// Reads the server's row while the call rings (`CallEngine.updateRingWatch`).
+    /// Reads the server's row while the call rings, connects or reconnects (`CallEngine.updateRingWatch`).
     var ringWatch: Task<Void, Never>?
     /// Tells the server the call ended here.
     var serverEnd: Task<Void, Never>?
@@ -31,14 +30,18 @@ final class CallRun {
     /// Waits while the ended sound plays, before the system hears the call ended.
     var goodbye: Task<Void, Never>?
 
-    init(machine: CallMachine, conversationID: UUID, role: CallMediaSession.Role) {
+    init(machine: CallMachine, conversationID: UUID) {
         self.machine = machine
         self.conversationID = conversationID
-        self.role = role
     }
 
     var callID: UUID {
         machine.callID
+    }
+
+    /// The caller's phone sends the offers.
+    var role: CallMediaSession.Role {
+        machine.isCaller ? .offerer : .answerer
     }
 
     var isFinished: Bool {

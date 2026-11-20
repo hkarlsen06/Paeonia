@@ -258,7 +258,8 @@
       session: CallSession? = nil, presentation: CallPresentation = .full,
       backCamera: CallBackCamera? = nil, game: Bool = false,
       partnerMoves: Bool = false, partnerPlays: Bool = false, coupleCalls: Bool = false,
-      nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil
+      nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
+      callToRejoin: CallToRejoin? = nil
     ) {
       self.presentation = presentation
       self.partnerDoes = partnerDoes
@@ -269,6 +270,7 @@
       } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
+      center.callToRejoin = callToRejoin
       _center = State(initialValue: center)
       _starter = State(initialValue: CallStarter(center: center, nightPrompt: nightPrompt))
       self.game = game

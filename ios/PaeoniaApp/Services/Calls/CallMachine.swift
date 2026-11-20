@@ -3,17 +3,19 @@ import Foundation
 /// Something that happened to the call. `CallMachine.reduce` turns it into the next phase and the
 /// work the engine does next.
 nonisolated enum CallEvent: Equatable, Sendable {
-    /// `start_call` returned. `callID` is the call the server keeps, which is the partner's call
-    /// when theirs was ringing (`answeredIncoming`).
-    case registered(callID: UUID, answeredIncoming: Bool)
-    /// This phone answered the incoming call and the server accepted it.
-    case answered
+    /// `start_call` returned. Its call is the couple's live call when there was one: the partner's
+    /// ringing call, or a call that moved to this device.
+    case registered(StartedCall)
+    /// This phone answered the incoming call and the server accepted it, at this `devicesVersion`.
+    case answered(devicesVersion: Int)
     /// What `calls:get_live_call` returned. Nil when the couple has no live call.
     case liveCall(LiveCall?)
     /// The phones reached each other, for the first time or again.
     case connected
     /// The connection between the phones dropped.
     case connectionLost
+    /// The partner's app came back with a new connection, such as after iOS closed it.
+    case partnerReturned
     /// The system activated the call's audio (`conversationManager(_:didActivate:)`).
     case audioActivated
     /// The system deactivated it (`conversationManager(_:didDeactivate:)`).
@@ -23,8 +25,7 @@ nonisolated enum CallEvent: Equatable, Sendable {
     case audioLost
     /// The person ended or declined the call on this phone.
     case hangUp
-    /// The call ended somewhere the server already knows about, such as a busy line or an answer
-    /// that came too late.
+    /// The call ended somewhere the server already knows about, such as an answer that came too late.
     case ended(CallEndReason)
     /// Something failed on this phone.
     case failed(CallFailure)
@@ -92,10 +93,16 @@ nonisolated struct CallMachine: Equatable, Sendable {
     static let audioActivationTimeout: TimeInterval = 5
 
     let direction: CallDirection
-    /// This install's id (`p_device_id`), to tell an answer here from one on another device.
+    /// This install's id (`p_device_id`), to tell this device from the person's others.
     let deviceID: UUID
-    /// The call the server and the relay know. It changes once, when `start_call` answers the
-    /// partner's ringing call instead.
+    /// This person started the call, so their phone sends the offers. A call that rejoins a
+    /// running call takes the side its person had in it.
+    private(set) var isCaller: Bool
+    /// The newest `LiveCall.devicesVersion` at which the server had this person in the call on this
+    /// device. A newer row that names another device means the call moved there.
+    private(set) var heldVersion: Int?
+    /// The call the server and the relay know. It changes once, when `start_call` joins the
+    /// couple's live call instead.
     private(set) var callID: UUID
     private(set) var phase: CallPhase = .ringing
     /// The server has the call, so ending it here must tell the server.
@@ -116,6 +123,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
         let machine = CallMachine(
             direction: .outgoing,
             deviceID: deviceID,
+            isCaller: true,
             callID: callID,
             isRegistered: false,
             hasSeenLiveCall: false
@@ -133,6 +141,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
         let machine = CallMachine(
             direction: .incoming,
             deviceID: deviceID,
+            isCaller: false,
             callID: callID,
             isRegistered: true,
             hasSeenLiveCall: true
@@ -176,10 +185,11 @@ nonisolated struct CallMachine: Equatable, Sendable {
     // swiftlint:disable:next cyclomatic_complexity
     private mutating func transition(_ event: CallEvent, now: Date) -> [CallEffect] {
         switch event {
-        case let .registered(callID, answeredIncoming):
-            return register(callID: callID, answeredIncoming: answeredIncoming, now: now)
-        case .answered:
+        case let .registered(started):
+            return register(started, now: now)
+        case let .answered(devicesVersion):
             guard phase == .ringing else { return [] }
+            heldVersion = max(heldVersion ?? devicesVersion, devicesVersion)
             return beginConnecting(now: now) + audioTimer(now: now)
         case let .liveCall(row):
             return observe(row, now: now)
@@ -187,6 +197,10 @@ nonisolated struct CallMachine: Equatable, Sendable {
             return connect(now: now)
         case .connectionLost:
             return loseConnection(now: now)
+        case .partnerReturned:
+            // The partner's phone is back, so its new connection gets the full time to come up.
+            guard case .reconnecting = phase else { return [] }
+            return [.startTimer(.reconnect, fireAt: now + Self.reconnectTimeout)]
         case .audioActivated:
             hasAudio = true
             return [.cancelTimer(.audioActivation)]
@@ -245,13 +259,33 @@ nonisolated struct CallMachine: Equatable, Sendable {
         }
     }
 
-    private mutating func register(callID: UUID, answeredIncoming: Bool, now: Date) -> [CallEffect] {
+    private mutating func register(_ started: StartedCall, now: Date) -> [CallEffect] {
         guard !isRegistered else { return [] }
         isRegistered = true
-        self.callID = callID
-        guard answeredIncoming else { return [.prepareMedia] }
-        hasSeenLiveCall = true
-        return beginConnecting(now: now)
+        heldVersion = max(heldVersion ?? started.devicesVersion, started.devicesVersion)
+        if started.callID != callID {
+            // A ring that moved here already had its row, so its row going away ends it.
+            hasSeenLiveCall = true
+            callID = started.callID
+        }
+        switch started.outcome {
+        case .ringing:
+            return [.prepareMedia]
+        case .answered:
+            isCaller = false
+            hasSeenLiveCall = true
+            return beginConnecting(now: now)
+        case let .rejoined(asCaller, since):
+            // The partner's phone is still in the call and waits for this one to connect again.
+            isCaller = asCaller
+            hasSeenLiveCall = true
+            phase = .reconnecting(since: since)
+            return [
+                .cancelTimer(.ring),
+                .startTimer(.reconnect, fireAt: now + Self.reconnectTimeout),
+                .connectMedia,
+            ] + audioTimer(now: now)
+        }
     }
 
     private mutating func observe(_ row: LiveCall?, now: Date) -> [CallEffect] {
@@ -259,15 +293,27 @@ nonisolated struct CallMachine: Equatable, Sendable {
             return rowWentAway()
         }
         hasSeenLiveCall = true
-        guard row.state == .active, phase == .ringing else { return [] }
-        switch direction {
-        case .outgoing:
-            return beginConnecting(now: now)
-        case .incoming:
-            // This phone's own answer moves the phase through `.answered`.
-            guard row.answeredDeviceID != deviceID else { return [] }
-            return finish(.answeredElsewhere, server: nil)
+        if let holder = isCaller ? row.callerDeviceID : row.calleeDeviceID {
+            if holder == deviceID {
+                let previous = heldVersion
+                heldVersion = max(heldVersion ?? row.devicesVersion, row.devicesVersion)
+                if let previous, row.devicesVersion > previous, case .reconnecting = phase {
+                    // The partner's side moved to a new device, which gets the full time to connect.
+                    return [.startTimer(.reconnect, fireAt: now + Self.reconnectTimeout)]
+                }
+            } else if direction == .incoming, phase == .ringing {
+                return finish(.answeredElsewhere, server: nil)
+            } else if let heldVersion, row.devicesVersion > heldVersion {
+                // A live query can still hold a row from before this device took the call, which
+                // names the old device with an older version.
+                return finish(.movedElsewhere, server: nil)
+            }
         }
+        guard row.state == .active, phase == .ringing, direction == .outgoing, row.callerDeviceID == deviceID else {
+            return []
+        }
+        // An incoming call's own answer moves the phase through `.answered`.
+        return beginConnecting(now: now)
     }
 
     /// The server deletes the row whenever a call ends, however it ended.
@@ -327,7 +373,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case .active, .reconnecting: true
         default: false
         }
-        let goodbye: CallGoodbye? = hasTalked && hasAudio ? (isHere ? .hungUpHere : .endedThere) : nil
+        // The person goes on talking on their other device, so nothing here sounds like an end.
+        let goodbye: CallGoodbye? = hasTalked && hasAudio && reason != .movedElsewhere
+            ? (isHere ? .hungUpHere : .endedThere) : nil
         phase = .ended(reason)
         return [.finish(reason, server: server, goodbye: goodbye)]
     }

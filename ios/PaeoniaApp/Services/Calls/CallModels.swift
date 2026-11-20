@@ -4,7 +4,7 @@ import Foundation
 /// `docs/calling-plan.md` has the rules.
 nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// The conversation UUID. The same id names the call in Convex, LiveCommunicationKit and the relay.
-    /// It changes once, when `start_call` answers the partner's ringing call instead.
+    /// It changes once, when `start_call` joins the couple's live call instead.
     var id: UUID
     let direction: CallDirection
     var phase: CallPhase
@@ -134,9 +134,16 @@ nonisolated enum CallEndReason: Equatable, Sendable {
     case missed
     /// Another of your devices answered or declined.
     case answeredElsewhere
-    /// The couple already has a call going.
-    case busy
+    /// You started the call again on another of your devices, so it goes on there.
+    case movedElsewhere
     case failed(CallFailure)
+}
+
+/// A running call of this person's that the app runs no call for (`CallCenter.callToRejoin`).
+nonisolated struct CallToRejoin: Equatable, Sendable {
+    /// The server still has the person in the call on this device, so the app closed during it
+    /// and the partner's phone waits for it. Otherwise the call runs on another of their devices.
+    let wasOnThisDevice: Bool
 }
 
 nonisolated enum CallFailure: Equatable, Sendable {

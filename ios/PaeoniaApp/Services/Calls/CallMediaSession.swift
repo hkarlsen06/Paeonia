@@ -14,6 +14,11 @@ import Network
 /// newest offer but holds its answer, and sends nothing at all, until its person answers on it
 /// (`answer()`). So no sound or picture leaves it before then, and only the device that answered
 /// ever answers the offer when the partner has several.
+///
+/// The app on the partner's phone can come back during the call with a new connection, after iOS
+/// closed it or when the partner moved the call to another of their devices. Its offer or answer
+/// then carries new encryption keys, which WebRTC cannot move an open connection to, so this
+/// phone starts a new connection of its own (`replaceConnection`).
 final class CallMediaSession {
     nonisolated enum Role: Sendable {
         /// Sends the offers. The phone that started the call.
@@ -23,6 +28,8 @@ final class CallMediaSession {
 
     /// True when the phones reached each other, false when the connection dropped.
     var onConnectionChange: ((Bool) -> Void)?
+    /// The partner's app came back with a new connection, and this phone started one too.
+    var onPartnerReturned: (() -> Void)?
     var onPartnerCamera: ((CallCameraState) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
     /// The partner took a photo of this person's video.
@@ -39,7 +46,8 @@ final class CallMediaSession {
 
     private let role: Role
     private let relay: CallRelay
-    private let peerConnection: LKRTCPeerConnection
+    private let servers: CallIceServers
+    fileprivate private(set) var peerConnection: LKRTCPeerConnection
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
     private let videoTrack: LKRTCVideoTrack
@@ -67,11 +75,17 @@ final class CallMediaSession {
     private var shareTurns = CallShareTurns()
     /// The number of the newest offer: the one this phone sent, whose answer alone applies, or on
     /// the answering phone the one it took.
-    private var offerNumber = 0
+    private var offerNumber = Int.random(in: 1...1_000_000_000)
     /// A ringing phone whose person has not answered on it. It sends nothing to the relay.
     private var isHeld: Bool
     /// An offer waits in `work`, so another reason to offer needs no second one.
     private var isOfferQueued = false
+    /// When this phone sent its newest offer.
+    private var offerSentAt: ContinuousClock.Instant?
+    /// The newest `CallSignal.devicesVersion` the partner's messages carried. A message with an
+    /// older one comes from the device the partner's call moved away from, which can still offer
+    /// or answer before it hears of the move, and is dropped.
+    private var partnerDevicesVersion = 0
     /// Candidates that arrived before a session description they belong to.
     private var pendingCandidates: [LKRTCIceCandidate] = []
     /// Every relay message and every reason to offer, handled one at a time in order, so a
@@ -81,9 +95,11 @@ final class CallMediaSession {
     private let pathMonitor = NWPathMonitor()
     private var lastInterface: NWInterface.InterfaceType?
     private var pathMonitorHasReported = false
+    /// Set while `replaceConnection` reports the old connection's end, which needs no new relay socket.
+    private var isReplacingConnection = false
 
     private enum Work {
-        case signal(CallSignal.Message)
+        case signal(CallSignal.Message, devicesVersion: Int)
         case partnerPresent
         case offer
         case answer
@@ -91,6 +107,7 @@ final class CallMediaSession {
 
     init(
         callID: UUID,
+        devicesVersion: Int,
         role: Role,
         servers: CallIceServers,
         backend: CallBackend,
@@ -105,6 +122,7 @@ final class CallMediaSession {
         let factory = CallMediaFactory.shared
         let observer = PeerConnectionObserver()
         self.role = role
+        self.servers = servers
         peerConnection = try Self.makePeerConnection(servers: servers, observer: observer)
         self.observer = observer
         self.partnerFeed = partnerFeed
@@ -112,7 +130,7 @@ final class CallMediaSession {
         self.isCameraOn = isCameraOn
         isHeld = role == .answerer
         self.heat = heat
-        relay = CallRelay(callID: callID, backend: backend)
+        relay = CallRelay(callID: callID, devicesVersion: devicesVersion, backend: backend)
         audioTrack = factory.audioTrack(
             with: factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
             trackId: "audio"
@@ -136,7 +154,7 @@ final class CallMediaSession {
         if isCameraOn {
             startCamera(front: isFrontCamera)
         }
-        relay.onSignal = { continuation.yield(.signal($0)) }
+        relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
         relay.onPartnerPresent = { continuation.yield(.partnerPresent) }
         workTask = Task { [weak self] in
             for await item in stream {
@@ -200,8 +218,15 @@ final class CallMediaSession {
         work.yield(.answer)
     }
 
+    /// This phone's `CallSignal.devicesVersion`, which goes on each message it sends.
+    var devicesVersion: Int {
+        get { relay.devicesVersion }
+        set { relay.devicesVersion = newValue }
+    }
+
     /// Reconnects the relay now. When the partner is back in the room, the caller offers again.
     func restart() {
+        guard !isReplacingConnection else { return }
         relay.reconnectNow()
     }
 
@@ -221,12 +246,14 @@ final class CallMediaSession {
             switch role {
             case .offerer:
                 queueOffer()
-            case .answerer where peerConnection.remoteDescription != nil:
-                send(.restart)
             case .answerer:
-                break
+                // The caller's phone may still be connected to this person's other device, or to
+                // this app before iOS closed it, and then would not offer by itself.
+                send(.restart)
             }
-        case let .signal(message):
+        case let .signal(message, devicesVersion):
+            guard devicesVersion >= partnerDevicesVersion else { return }
+            partnerDevicesVersion = devicesVersion
             await receive(message)
         case .offer:
             isOfferQueued = false
@@ -259,12 +286,7 @@ final class CallMediaSession {
         case let .offer(sdp, number) where role == .answerer:
             await acceptOffer(sdp, number: number)
         case let .answer(sdp, number) where role == .offerer:
-            guard number == offerNumber, peerConnection.signalingState == .haveLocalOffer else { return }
-            try? await peerConnection.setRemoteDescription(LKRTCSessionDescription(type: .answer, sdp: sdp))
-            await addPendingCandidates()
-            // The answering phone ignored the camera and screen messages it heard while it rang.
-            send(.camera(cameraState))
-            send(.screen(turn: shareTurns.own))
+            await acceptAnswer(sdp, number: number)
         case let .candidate(candidate):
             await receive(candidate)
         case let .camera(state):
@@ -284,10 +306,34 @@ final class CallMediaSession {
         case .photo where !isHeld:
             onPartnerPhoto?()
         case .restart where role == .offerer:
+            // An answering phone asks as it joins the room, just as this phone offers on seeing it
+            // join. A second offer would take back the first after the partner answered it.
+            if peerConnection.signalingState == .haveLocalOffer, let offerSentAt,
+               ContinuousClock.now - offerSentAt < Self.offerAnswerWindow {
+                return
+            }
             queueOffer()
         case .offer, .answer, .restart, .photo:
             break
         }
+    }
+
+    private func acceptAnswer(_ sdp: String, number: Int) async {
+        guard number == offerNumber else { return }
+        if isFromNewConnection(sdp) {
+            // The partner's app came back, or the partner's other device answered after the
+            // one the call is moving from. The answer belongs to the old connection's offer,
+            // so a new connection offers again.
+            replaceConnection()
+            queueOffer()
+            return
+        }
+        guard peerConnection.signalingState == .haveLocalOffer else { return }
+        try? await peerConnection.setRemoteDescription(LKRTCSessionDescription(type: .answer, sdp: sdp))
+        await addPendingCandidates()
+        // The answering phone ignored the camera and screen messages it heard while it rang.
+        send(.camera(cameraState))
+        send(.screen(turn: shareTurns.own))
     }
 
     private func sendOffer() async {
@@ -296,7 +342,7 @@ final class CallMediaSession {
                 // The partner's phone rejoined before it answered, so the last offer is lost.
                 try await peerConnection.setLocalDescription(LKRTCSessionDescription(type: .rollback, sdp: ""))
             }
-            if offerNumber > 0 {
+            if peerConnection.localDescription != nil {
                 peerConnection.restartIce()
             }
             let offer = try await CallCodecs.withOpusDTX(peerConnection.offer(
@@ -305,20 +351,65 @@ final class CallMediaSession {
             try await peerConnection.setLocalDescription(offer)
             offerNumber += 1
             send(.offer(sdp: offer.sdp, number: offerNumber))
+            offerSentAt = .now
         } catch {
             // The next time the partner joins, or the call's connect timer, tries again.
         }
     }
 
+    /// Adds the waiting candidates that belong to the remote description just set. The others
+    /// wait for theirs, up to `maxWaitingCandidates`.
     private func addPendingCandidates() async {
-        let candidates = pendingCandidates
-        pendingCandidates = []
-        for candidate in candidates {
-            try? await peerConnection.add(candidate)
+        let ufrag = peerConnection.remoteDescription.flatMap { CallSDP.ufrag(in: $0.sdp) }
+        var waiting: [LKRTCIceCandidate] = []
+        for candidate in pendingCandidates {
+            if let candidateUfrag = CallSDP.candidateUfrag(candidate.sdp), candidateUfrag != ufrag {
+                waiting.append(candidate)
+            } else {
+                try? await peerConnection.add(candidate)
+            }
         }
+        pendingCandidates = Array(waiting.suffix(Self.maxWaitingCandidates))
     }
 
     private static let streamID = "paeonia"
+    /// Candidates of a description that never comes are dropped past this many.
+    private static let maxWaitingCandidates = 64
+    /// How long an offer may go unanswered before a request for one sends it again.
+    private static let offerAnswerWindow: Duration = .seconds(2)
+}
+
+// MARK: A partner that came back
+
+extension CallMediaSession {
+    /// The partner's offer or answer comes from a connection other than the one this phone is
+    /// connected to, because its keys changed.
+    private func isFromNewConnection(_ sdp: String) -> Bool {
+        guard let current = peerConnection.remoteDescription else { return false }
+        return CallSDP.fingerprint(in: current.sdp) != CallSDP.fingerprint(in: sdp)
+    }
+
+    /// Starts a new connection with the same tracks, in place of one the partner's phone left. A
+    /// connection that was up ends first, so the call shows "Reconnecting" until the new one is.
+    private func replaceConnection() {
+        guard let replacement = try? Self.makePeerConnection(servers: servers, observer: observer) else { return }
+        let old = peerConnection
+        peerConnection = replacement
+        old.close()
+        CallStatsLog.note("the partner's phone offers a new connection, so this one starts a new one")
+        if isConnected {
+            isReplacingConnection = true
+            connectionStateChanged(.disconnected)
+            isReplacingConnection = false
+        }
+        remoteVideoTrack?.remove(partnerFeed)
+        remoteVideoTrack = nil
+        videoTransceiver = nil
+        if role == .offerer {
+            addTransceivers()
+        }
+        onPartnerReturned?()
+    }
 }
 
 // MARK: Answering
@@ -328,11 +419,22 @@ extension CallMediaSession {
     /// and the encryption handshake with the caller, and the caller keeps only one early
     /// handshake, which could be the one from the partner's other ringing device.
     private func acceptOffer(_ sdp: String, number: Int) async {
+        if isFromNewConnection(sdp) {
+            replaceConnection()
+        }
+        let offer = LKRTCSessionDescription(type: .offer, sdp: sdp)
         do {
-            try await peerConnection.setRemoteDescription(LKRTCSessionDescription(type: .offer, sdp: sdp))
+            try await peerConnection.setRemoteDescription(offer)
         } catch {
-            // The caller offers again when the connection does not come up.
-            return
+            // The caller offers again when the connection does not come up. A connection that is
+            // up stays, whatever the refused offer was.
+            guard peerConnection.remoteDescription != nil, !isConnected else { return }
+            // A caller's phone that took back its first offer, such as when this phone asked for
+            // one just as it sent it, offers again with new media section ids. A connection that
+            // answered the first offer refuses those ("The order of m-lines in subsequent offer
+            // doesn't match"), so a new one takes the offer.
+            replaceConnection()
+            guard (try? await peerConnection.setRemoteDescription(offer)) != nil else { return }
         }
         offerNumber = number
         if videoTransceiver == nil {
@@ -436,8 +538,13 @@ extension CallMediaSession {
             sdpMLineIndex: candidate.sdpMLineIndex,
             sdpMid: candidate.sdpMid
         )
-        if peerConnection.remoteDescription == nil || peerConnection.signalingState == .haveLocalOffer {
-            pendingCandidates.append(iceCandidate)
+        // A candidate can arrive before the description it belongs to, such as one from a new
+        // connection on the partner's phone, and waits for it.
+        let remote = peerConnection.remoteDescription
+        let remoteUfrag = remote.flatMap { CallSDP.ufrag(in: $0.sdp) }
+        let isForAnotherDescription = CallSDP.candidateUfrag(candidate.sdp).map { $0 != remoteUfrag } ?? false
+        if remote == nil || peerConnection.signalingState == .haveLocalOffer || isForAnotherDescription {
+            pendingCandidates = Array((pendingCandidates + [iceCandidate]).suffix(Self.maxWaitingCandidates))
         } else {
             try? await peerConnection.add(iceCandidate)
         }
@@ -648,17 +755,18 @@ private nonisolated final class PeerConnectionObserver: NSObject, LKRTCPeerConne
             sdpMid: candidate.sdpMid,
             sdpMLineIndex: candidate.sdpMLineIndex
         )
-        onMain { $0.sendCandidate(value) }
+        onMain(peerConnection) { $0.sendCandidate(value) }
     }
 
     func peerConnection(_ peerConnection: LKRTCPeerConnection, didChange newState: LKRTCPeerConnectionState) {
-        onMain { $0.connectionStateChanged(newState) }
+        onMain(peerConnection) { $0.connectionStateChanged(newState) }
     }
 
-    private func onMain(_ body: @escaping @MainActor (CallMediaSession) -> Void) {
-        DispatchQueue.main.async {
+    /// Drops what a connection the session replaced still reports.
+    private func onMain(_ connection: LKRTCPeerConnection, _ body: @escaping @MainActor (CallMediaSession) -> Void) {
+        DispatchQueue.main.async { [weak connection] in
             MainActor.assumeIsolated {
-                if let session = self.session {
+                if let session = self.session, let connection, session.peerConnection === connection {
                     body(session)
                 }
             }

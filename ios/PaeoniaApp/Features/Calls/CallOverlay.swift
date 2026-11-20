@@ -140,6 +140,12 @@ private struct CallOverlayRoot: View {
                 ? String(localized: .callsWeakConnectionMine)
                 : String(localized: .callsWeakConnectionPartner(model.participants.partnerName))).post()
         }
+        .onChange(of: model.shownLayer == .rejoin) { _, isShown in
+            guard isShown else { return }
+            AccessibilityNotification.Announcement(
+                String(localized: .callsRejoinAccessibilityLabel(model.participants.partnerName))
+            ).post()
+        }
         .onChange(of: model.center.session?.screenShare == .failed) { _, failed in
             guard failed else { return }
             AccessibilityNotification.Announcement(String(localized: .callsSharingFailed)).post()
@@ -162,6 +168,9 @@ private struct CallOverlayRoot: View {
                 if let session = model.center.session ?? model.lastSession {
                     callLayer(session, screenTravel: screenTravel)
                 }
+            case .rejoin:
+                CallRejoinLayer(model: model)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             case .hidden:
                 EmptyView()
             }
@@ -205,7 +214,7 @@ private struct CallOverlayRoot: View {
                     insertion: arrives(from: .screen) || arrives(from: .presence) ? .opacity : slide,
                     removal: leavesByMorph ? .opacity : slide
                 ))
-        case .presence, .hidden:
+        case .rejoin, .presence, .hidden:
             EmptyView()
         }
     }
@@ -263,7 +272,7 @@ final class CallOverlayWindowController {
             PaeoniaKeyboard.dismiss()
             window.isHidden = false
             UIAccessibility.post(notification: .screenChanged, argument: window.rootViewController?.view)
-        case .bubble, .ring, .presence:
+        case .bubble, .ring, .rejoin, .presence:
             window.isHidden = false
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }

@@ -68,6 +68,9 @@ final class CallEngine {
     var reportedCallIDs: Set<UUID> = []
     /// Calls that ended on this phone, so a late push for one is reported and ended at once.
     var finishedCallIDs: Set<UUID> = []
+    /// The newest `calls:get_live_call` result, so the call to rejoin can be worked out again when
+    /// a run ends without a new one.
+    var latestLiveCall: LiveCall?
     /// The partner's time zone from the last read, nil when unknown or while their location
     /// sharing is off.
     var knownPartnerTimeZone: TimeZone?
@@ -123,6 +126,7 @@ final class CallEngine {
     func begin(_ run: CallRun, effects: [CallEffect], ringsInApp: Bool = false) -> CallRun {
         removeRun()
         self.run = run
+        center?.callToRejoin = nil
         watchPower(of: run)
         PaeoniaAudioSession.setCallActive(true)
         CallAudio.prepareCategory()
@@ -144,6 +148,8 @@ final class CallEngine {
         guard run === self.run else { return }
         let previous = run.machine.phase
         let effects = run.machine.reduce(event, now: .now)
+        // Before the effects, so an answer they send carries the version it was accepted at.
+        run.media?.devicesVersion = run.machine.heldVersion ?? 0
         noteQuality(of: run, from: previous)
         publish(run, previous: previous)
         for effect in effects {
@@ -156,7 +162,7 @@ final class CallEngine {
     private func publish(_ run: CallRun, previous: CallPhase) {
         guard let center, let current = center.session else { return }
         var session = current
-        // The id changes when `start_call` answered the partner's ringing call instead.
+        // The id changes when `start_call` joined the couple's live call instead.
         session.id = run.callID
         session.phase = run.machine.phase
         if session != current {
@@ -195,6 +201,7 @@ final class CallEngine {
         let session = center?.session
         let media = try CallMediaSession(
             callID: run.callID,
+            devicesVersion: run.machine.heldVersion ?? 0,
             role: run.role,
             servers: servers,
             backend: backend,
@@ -215,6 +222,7 @@ final class CallEngine {
             }
             send(isConnected ? .connected : .connectionLost, to: run)
         }
+        media.onPartnerReturned = { [weak self, weak run] in if let self, let run { send(.partnerReturned, to: run) } }
         media.onPartnerCamera = { [weak self, weak run] state in
             guard let self, let run else { return }
             partnerCameraChanged(state, in: run)
@@ -265,7 +273,7 @@ final class CallEngine {
                 case .decline:
                     try? await backend.declineCall(callID: callID)
                 case .end:
-                    try? await backend.endCall(callID: callID)
+                    try? await backend.endCall(callID: callID, deviceID: deviceID)
                 }
             }
         }
@@ -304,6 +312,7 @@ final class CallEngine {
             removeRun()
             center?.session = nil
             restoreAppAudio()
+            offerRejoin(latestLiveCall)
         }
     }
 
@@ -378,6 +387,8 @@ extension CallEngine {
     /// Hangs up and waits, up to `leavingTimeout`, for the server to hear it while requests still
     /// carry the sign-in.
     func endForLeaving() async {
+        latestLiveCall = nil
+        center?.callToRejoin = nil
         guard let run, !run.isFinished else { return }
         send(.hangUp, to: run)
         guard let serverEnd = run.serverEnd else { return }

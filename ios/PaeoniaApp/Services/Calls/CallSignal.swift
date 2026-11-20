@@ -6,7 +6,8 @@ import Foundation
 nonisolated struct CallSignal: Equatable, Sendable {
     nonisolated enum Message: Equatable, Sendable {
         /// The caller's session description. A later offer restarts the connection. `number`
-        /// counts the call's offers.
+        /// goes up with each offer from one connection, from a random start, so two of a
+        /// person's devices never send offers with the same number.
         case offer(sdp: String, number: Int)
         /// Carries the `number` of the offer it answers, so the caller can drop an answer to an
         /// offer it already replaced.
@@ -26,6 +27,10 @@ nonisolated struct CallSignal: Equatable, Sendable {
     }
 
     let callID: UUID
+    /// The sender's `LiveCall.devicesVersion`, the newest at which the server had its person in
+    /// the call on it. A device a call moved away from has an older one than the device it moved
+    /// to, so its late offers and answers are dropped.
+    let devicesVersion: Int
     let message: Message
 }
 
@@ -35,7 +40,8 @@ nonisolated struct CallIceCandidate: Equatable, Sendable {
     let sdpMLineIndex: Int32
 }
 
-/// How a call message travels: `{"call": {"call_id": "…", "type": "offer", "sdp": "…"}}`.
+/// How a call message travels:
+/// `{"call": {"call_id": "…", "devices_version": 3, "type": "offer", "sdp": "…", "offer_number": 7}}`.
 nonisolated struct CallLiveEnvelope: Codable, Sendable {
     let call: CallSignal
 }
@@ -61,6 +67,7 @@ nonisolated struct CallLiveEnvelopeTag: Decodable {
 nonisolated extension CallSignal: Codable {
     private enum CodingKeys: String, CodingKey {
         case callID = "call_id"
+        case devicesVersion = "devices_version"
         case type
         case sdp
         case offerNumber = "offer_number"
@@ -76,6 +83,7 @@ nonisolated extension CallSignal: Codable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         callID = try container.decode(UUID.self, forKey: .callID)
+        devicesVersion = try container.decode(Int.self, forKey: .devicesVersion)
         let type = try container.decode(String.self, forKey: .type)
         switch type {
         case "offer":
@@ -116,6 +124,7 @@ nonisolated extension CallSignal: Codable {
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(callID, forKey: .callID)
+        try container.encode(devicesVersion, forKey: .devicesVersion)
         switch message {
         case let .offer(sdp, number):
             try container.encode("offer", forKey: .type)
@@ -177,7 +186,9 @@ final class CallRelay {
     /// The relay reconnects fast during a call, because the call ends after 30 seconds without one.
     private static let maxBackoff: Duration = .seconds(2)
 
-    var onSignal: ((CallSignal.Message) -> Void)?
+    var onSignal: ((CallSignal.Message, _ devicesVersion: Int) -> Void)?
+    /// Goes on every message this phone sends (`CallSignal.devicesVersion`).
+    var devicesVersion: Int
     /// The partner's phone joined the room, or this phone joined a room the partner was in.
     var onPartnerPresent: (() -> Void)?
 
@@ -187,8 +198,9 @@ final class CallRelay {
     private let decoder = JSONDecoder()
     private var partnerSockets = 0
 
-    init(callID: UUID, backend: CallBackend) {
+    init(callID: UUID, devicesVersion: Int, backend: CallBackend) {
         self.callID = callID
+        self.devicesVersion = devicesVersion
         // The ticket names the call's room, so the connection's id is the call's.
         connection = WidgetLiveConnection(
             coupleID: callID,
@@ -226,7 +238,8 @@ final class CallRelay {
     }
 
     func send(_ message: CallSignal.Message) {
-        let envelope = CallLiveEnvelope(call: CallSignal(callID: callID, message: message))
+        let envelope = CallLiveEnvelope(
+            call: CallSignal(callID: callID, devicesVersion: devicesVersion, message: message))
         guard let data = try? encoder.encode(envelope) else {
             return
         }
@@ -256,6 +269,6 @@ final class CallRelay {
         else {
             return
         }
-        onSignal?(envelope.call.message)
+        onSignal?(envelope.call.message, envelope.call.devicesVersion)
     }
 }

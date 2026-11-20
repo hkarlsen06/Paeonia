@@ -44,6 +44,9 @@ final class CallOverlayModel {
         case bubble
         /// The partner's call ringing inside the app, as a pill (`ringAnchor`).
         case ring
+        /// A call this person is still in after the app closed during it, as a pill at the top
+        /// that rejoins it (`CallCenter.callToRejoin`).
+        case rejoin
         /// No call, and the partner is here: their avatar at its spot (`PresencePillLayer`).
         case presence
     }
@@ -108,6 +111,7 @@ final class CallOverlayModel {
     var screenFrame = CGRect.zero
     var screenTabFrame = CGRect.zero
     var ringFrame = CGRect.zero
+    var rejoinFrame = CGRect.zero
     /// The partner's avatar with its notice and toolbar.
     var avatarFrame = CGRect.zero
     /// The tap target of the place badge on the avatar, which reaches past the avatar's glass.
@@ -167,7 +171,9 @@ final class CallOverlayModel {
     /// app. An incoming call that rings on the system call UI shows none, and one that rings inside
     /// the app shows as the ring pill until the person opens the full call screen.
     var callLayer: Layer? {
-        guard let session = center.session else { return nil }
+        guard let session = center.session else {
+            return center.callToRejoin?.wasOnThisDevice == true ? .rejoin : nil
+        }
         if session.direction == .incoming, session.phase == .ringing, !session.ringsInApp { return nil }
         guard presentation == .small else { return .screen }
         return session.ringsInApp ? .ring : .bubble
@@ -252,6 +258,7 @@ final class CallOverlayModel {
         case .bubble:
             .frames(smallCallFrames)
         case .ring: .frame(ringFrame)
+        case .rejoin: .frame(rejoinFrame)
         case .presence:
             switch presence.mode {
             case .avatar: .frames(presence.placeTarget == nil ? [avatarFrame] : [avatarFrame, avatarBadgeFrame])
