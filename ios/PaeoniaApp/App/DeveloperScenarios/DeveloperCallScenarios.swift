@@ -111,7 +111,8 @@
 
     static let callBubblePartnerOpenedGame = DeveloperScenario(
       "call-bubble-partner-opened-game", "Call · Robin opens a game during a video call",
-      "Robin opens Mind Meld while the video bubble is over Us, and the bubble says so with Join", .calls
+      "Robin opens Mind Meld while the video bubble is over Us, and the bubble says so until you join or close it",
+      .calls
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
@@ -124,7 +125,8 @@
 
     static let callScreenPartnerOpenedGame = DeveloperScenario(
       "call-screen-partner-opened-game", "Call · Robin opens a game during a full-screen video call",
-      "Robin opens Mind Meld while the video call fills the screen, and the call says so above its buttons",
+      "Robin opens Mind Meld while the video call fills the screen, and the call says so above its buttons "
+        + "until you join or close it",
       .calls
     ) { _ in
       DeveloperCallLocalFlow(

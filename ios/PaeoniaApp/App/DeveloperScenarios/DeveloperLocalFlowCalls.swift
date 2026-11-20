@@ -262,8 +262,10 @@
     ) {
       self.presentation = presentation
       self.partnerDoes = partnerDoes
-      _presence = State(initialValue: partnerDoes.map { _ in
-        DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.mindMeld]))
+      // A notice that lasts gets the app's own few seconds, which it outlives.
+      _presence = State(initialValue: partnerDoes.map { notice in
+        DeveloperPresenceFixture.model(
+          partner: PartnerPresence(games: [.mindMeld]), noticeDuration: .seconds(notice.lasts ? 5 : 3_600))
       } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera

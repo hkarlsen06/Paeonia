@@ -72,15 +72,19 @@
 
     static let presenceOpenedGame = DeveloperScenario(
       "presence-opened-game", "Presence · Robin opens Mind Meld",
-      "Robin opens Mind Meld, and the picture opens with Call, Message and Join for a few seconds", .presence
+      "Robin opens Mind Meld, and the picture opens with Call, Message and Join until you tap it or join", .presence
     ) { _ in
-      DeveloperPresenceFlow(partner: PartnerPresence(games: [.mindMeld]), notice: .openedGame(.mindMeld))
+      DeveloperPresenceFlow(
+        partner: PartnerPresence(games: [.mindMeld]), notice: .openedGame(.mindMeld), noticeDuration: .seconds(5))
     }
 
     static let presenceOpenedDrawing = DeveloperScenario(
       "presence-opened-drawing", "Presence · Robin opens the drawing",
-      "Robin opens your drawing, and the picture opens with Call, Message and Join for a few seconds", .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(isDrawing: true), notice: .openedDrawing) }
+      "Robin opens your drawing, and the picture opens with Call, Message and Join until you tap it or join", .presence
+    ) { _ in
+      DeveloperPresenceFlow(
+        partner: PartnerPresence(isDrawing: true), notice: .openedDrawing, noticeDuration: .seconds(5))
+    }
 
     static let presenceOpenedJustUs = DeveloperScenario(
       "presence-opened-just-us", "Presence · Robin opens Just us",
