@@ -28,7 +28,6 @@ import { addMs, nowIso } from "./lib/time";
 // the WebRTC setup messages on the `call` channel, and Cloudflare TURN carries media that cannot go
 // directly. The rules are in docs/calling-plan.md and lib/calls.ts.
 
-const CALL_BUSY = "call_busy";
 const CALL_NOT_RINGING = "call_not_ringing";
 const CALL_NOT_LIVE = "call_not_live";
 
@@ -51,33 +50,44 @@ async function memberCallOrNull(ctx: ReaderCtx, userId: string, callId: string):
 }
 
 /**
- * Starts a call to the partner with the id the app proposes. When the partner's call to the viewer
- * is ringing, answers that call instead from `p_device_id` (`answered_incoming: true`). Any other live
- * call for the couple refuses with P0001 `call_busy`. Sending the same id again while that call is
- * live returns the same result. An id of a call that already ended refuses with P0002.
+ * Starts a call to the partner from `p_device_id` with the id the app proposes. When the couple
+ * already has a live call, which always includes the viewer, the viewer joins it on this phone
+ * instead:
+ *
+ * - the partner's ringing call is answered (`outcome: "answered"`),
+ * - the viewer's own ringing call moves here and keeps ringing (`outcome: "ringing"`, as for a new call),
+ * - a running call moves here (`outcome: "rejoined"`). The app may have closed during the call, or
+ *   the viewer may be in it on another phone, which then ends its part. The heartbeat clock restarts.
+ *
+ * Sending the same id again while that call is live joins it again, which raises its
+ * `devices_version`. An id of a call that already ended refuses with P0002, even while another
+ * call is live, so a late retry never takes over a newer call.
  */
 export const start_call = mutation({
   args: { p_call_id: v.string(), p_device_id: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<StartedCall> => {
     const userId = await requireUserId(ctx);
     const callId = uuidArg(args.p_call_id);
     const deviceId = uuidArg(args.p_device_id);
+    // An ended call left its row in the chat under its own id, so a late retry never rings or joins again.
+    if (await getByUuid(ctx, "thread_messages", callId)) return fail("P0002", CALL_NOT_RINGING);
+    // A call in progress finishes even if the subscription lapses, so a member rejoins it without one.
+    const couple = await findCurrentCouple(ctx, userId);
+    const running = couple ? await liveCallOfCouple(ctx, couple.id) : null;
+    if (running?.state === "active" && isCallMember(running, userId)) {
+      await consumeRateLimit(ctx, "startCall", userId);
+      return await joinLiveCall(ctx, running, userId, deviceId);
+    }
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     await consumeRateLimit(ctx, "startCall", userId);
 
     const live = await liveCallOfCouple(ctx, coupleId);
     if (live) {
-      if (live.id === callId && live.caller_user_id === userId) return { call_id: live.id, answered_incoming: false };
-      if (live.state === "ringing" && live.callee_user_id === userId) {
-        await answer(ctx, live, deviceId);
-        return { call_id: live.id, answered_incoming: true };
-      }
-      return fail("P0001", CALL_BUSY);
+      if (!isCallMember(live, userId)) return fail("42501", "live call access is required");
+      return await joinLiveCall(ctx, live, userId, deviceId);
     }
-    // An ended call left its row in the chat under its own id, so a late retry never rings again.
-    if ((await getByUuid(ctx, "calls", callId)) || (await getByUuid(ctx, "thread_messages", callId))) {
-      return fail("P0002", CALL_NOT_RINGING);
-    }
+    // Another couple's call keeps its id.
+    if (await getByUuid(ctx, "calls", callId)) return fail("P0002", CALL_NOT_RINGING);
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
     if (!partner) return fail("42501", "active entitled couple access is required");
 
@@ -88,6 +98,8 @@ export const start_call = mutation({
       couple_id: coupleId,
       caller_user_id: userId,
       callee_user_id: partner.user_id,
+      caller_device_id: deviceId,
+      devices_version: 1,
       state: "ringing",
       ring_expires_at: ringExpiresAt,
       turn_usernames: [],
@@ -96,27 +108,66 @@ export const start_call = mutation({
     });
     await ctx.scheduler.runAt(Date.parse(ringExpiresAt), internal.calls.ring_timed_out, { call_id: callId });
     await ctx.scheduler.runAfter(0, internal.push.send_call_ring, { call_id: callId });
-    return { call_id: callId, answered_incoming: false };
+    return { call_id: callId, outcome: "ringing", devices_version: 1 };
   },
 });
 
-/**
- * Moves a ringing call to active, answered from `deviceId`. The heartbeat clock starts now, and
- * any running game Live Activity for the couple ends so turn and result pushes go out at once.
- */
-async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Promise<void> {
+/** `devices_version` is the row's once this phone is in the call on it. */
+type StartedCall =
+  | { call_id: string; outcome: "ringing" | "answered"; devices_version: number }
+  | { call_id: string; outcome: "rejoined"; devices_version: number; is_caller: boolean; answered_at: string };
+
+/** `start_call` for a viewer whose couple already has `call`. */
+async function joinLiveCall(ctx: WriterCtx, call: Doc<"calls">, userId: string, deviceId: string): Promise<StartedCall> {
+  const isCaller = call.caller_user_id === userId;
+  const devices_version = call.devices_version + 1;
+  if (call.state === "ringing") {
+    if (isCaller) {
+      await ctx.db.patch(call._id, { caller_device_id: deviceId, devices_version });
+      return { call_id: call.id, outcome: "ringing", devices_version };
+    }
+    return { call_id: call.id, outcome: "answered", devices_version: await answer(ctx, call, deviceId) };
+  }
   const now = nowIso();
+  await ctx.db.patch(
+    call._id,
+    isCaller
+      ? { caller_device_id: deviceId, caller_seen_at: now, devices_version }
+      : { callee_device_id: deviceId, callee_seen_at: now, devices_version },
+  );
+  return {
+    call_id: call.id,
+    outcome: "rejoined",
+    devices_version,
+    is_caller: isCaller,
+    answered_at: call.answered_at ?? call.created_at,
+  };
+}
+
+/**
+ * Moves a ringing call to active, answered from `deviceId`, and returns its new `devices_version`.
+ * The heartbeat clock starts now, and any running game Live Activity for the couple ends so turn
+ * and result pushes go out at once.
+ */
+async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Promise<number> {
+  const now = nowIso();
+  const devices_version = call.devices_version + 1;
   await ctx.db.patch(call._id, {
     state: "active",
-    answered_device_id: deviceId,
+    callee_device_id: deviceId,
+    devices_version,
     answered_at: now,
     caller_seen_at: now,
     callee_seen_at: now,
   });
   await endCoupleGameActivities(ctx, call.couple_id);
+  return devices_version;
 }
 
-/** The callee answers from `p_device_id`. The first phone wins. Anything but a ringing call refuses with P0002. */
+/**
+ * The callee answers from `p_device_id`. The first phone wins. Anything but a ringing call refuses
+ * with P0002. Returns the row's `devices_version` with this phone in the call.
+ */
 export const answer_call = mutation({
   args: { p_call_id: v.string(), p_device_id: v.string() },
   handler: async (ctx, args) => {
@@ -124,8 +175,7 @@ export const answer_call = mutation({
     const deviceId = uuidArg(args.p_device_id);
     const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
     if (!call || call.state !== "ringing" || call.callee_user_id !== userId) return fail("P0002", CALL_NOT_RINGING);
-    await answer(ctx, call, deviceId);
-    return null;
+    return { devices_version: await answer(ctx, call, deviceId) };
   },
 });
 
@@ -143,14 +193,18 @@ export const decline_call = mutation({
 
 /**
  * Either member ends the call. A ringing call the caller ends is missed, one the callee ends is
- * declined, and a running one is completed with its length. Does nothing once the call is gone.
+ * declined, and a running one is completed with its length. Does nothing once the call is gone, or
+ * when `p_device_id` is a phone the member's part of the call moved away from, which may not have
+ * heard of the move yet.
  */
 export const end_call = mutation({
-  args: { p_call_id: v.string() },
+  args: { p_call_id: v.string(), p_device_id: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
     if (!call) return null;
+    const holder = call.caller_user_id === userId ? call.caller_device_id : call.callee_device_id;
+    if (args.p_device_id !== undefined && holder !== undefined && holder !== uuidArg(args.p_device_id)) return null;
     const reason = call.state === "active" ? "hung_up" : call.caller_user_id === userId ? "canceled" : "declined";
     await endCall(ctx, call, reason);
     return null;
@@ -400,22 +454,27 @@ const STUN_ONLY: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 
 /**
  * Checks that the viewer is a member of the live call. When `mint` is true, also counts one set of
- * TURN credentials for them, and refuses with P0003 `turn_limit_reached` past
- * `MAX_TURN_MINTS_PER_MEMBER`. `relay_only` is true only while the viewer has paused location
- * sharing, so someone who pauses to hide where they are does not give their partner their IP
- * address either. The rule and its reason are in docs/calling-plan.md.
+ * TURN credentials for them. Past `MAX_TURN_MINTS_PER_MEMBER` it counts nothing and says
+ * `minted: false`, or refuses with P0003 `turn_limit_reached` when the viewer must relay.
+ * `relay_only` is true only while the viewer has paused location sharing, so someone who pauses to
+ * hide where they are does not give their partner their IP address either. The rule and its reason are in docs/calling-plan.md.
  */
 export const ice_server_access = internalMutation({
   args: { call_id: v.string(), mint: v.boolean() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const call = await requireLiveCallMember(ctx, userId, uuidArg(args.call_id));
+    const relayOnly = isPaused(await locationPreference(ctx, call.couple_id, userId));
     if (args.mint) {
       const minted = call.turn_mint_user_ids.filter((id) => id === userId).length;
-      if (minted >= MAX_TURN_MINTS_PER_MEMBER) return fail("P0003", "turn_limit_reached");
+      if (minted >= MAX_TURN_MINTS_PER_MEMBER) {
+        // Each rejoin starts again, so a call with many can run out. Only a member who must relay needs TURN.
+        if (relayOnly) return fail("P0003", "turn_limit_reached");
+        return { call_id: call.id, relay_only: false, minted: false };
+      }
       await ctx.db.patch(call._id, { turn_mint_user_ids: [...call.turn_mint_user_ids, userId] });
     }
-    return { call_id: call.id, relay_only: isPaused(await locationPreference(ctx, call.couple_id, userId)) };
+    return { call_id: call.id, relay_only: relayOnly, minted: args.mint };
   },
 });
 
@@ -450,7 +509,8 @@ function parseIceServers(body: unknown): IceServer[] {
 /**
  * STUN and TURN servers for a member of the live call, with TURN credentials from Cloudflare that last
  * 24 hours and carry the call id as their custom identifier. The call's end revokes them. Each member
- * gets at most `MAX_TURN_MINTS_PER_MEMBER` sets per call, then P0003 `turn_limit_reached`.
+ * gets at most `MAX_TURN_MINTS_PER_MEMBER` sets per call, and then `STUN_ONLY`, or P0003
+ * `turn_limit_reached` when they must relay.
  * `relay_only` is true while the viewer has paused location sharing, so the partner's phone never
  * gets their address then. Everyone else connects directly and falls back to TURN. When Cloudflare
  * gives no TURN server, a viewer who must relay is refused with P0003 `turn_unavailable`, and
@@ -464,11 +524,12 @@ export const get_call_ice_servers = action({
     const keyId = process.env.CLOUDFLARE_TURN_KEY_ID;
     const token = process.env.CLOUDFLARE_TURN_API_TOKEN;
     const mint = Boolean(keyId && token);
-    const access: { call_id: string; relay_only: boolean } = await ctx.runMutation(internal.calls.ice_server_access, {
-      call_id: args.p_call_id,
-      mint,
-    });
+    const access: { call_id: string; relay_only: boolean; minted: boolean } = await ctx.runMutation(
+      internal.calls.ice_server_access,
+      { call_id: args.p_call_id, mint },
+    );
     if (!keyId || !token) return { ice_servers: [], relay_only: access.relay_only };
+    if (!access.minted) return { ice_servers: STUN_ONLY, relay_only: false };
 
     const iceServers = await mintIceServers(keyId, token, access.call_id);
     const usernames = iceServers.flatMap((server) => (server.username ? [server.username] : []));

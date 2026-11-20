@@ -1730,8 +1730,14 @@ export default defineSchema({
     caller_user_id: uuid,
     callee_user_id: uuid,
     state: literals("ringing", "active"),
-    // The callee's phone that answered. Their other phones stop ringing.
-    answered_device_id: optUuid,
+    // The phone each member is in the call on. The caller's is the phone that started the call,
+    // and the callee's the phone that answered, so their other phones stop ringing. Either moves
+    // when the member starts the call again from another phone or after the app closed
+    // (`start_call`), and the phone the call left ends its part.
+    caller_device_id: uuid,
+    callee_device_id: optUuid,
+    // Goes up by one each time either device changes, so a phone can tell a newer row from an older one.
+    devices_version: v.number(),
     ring_expires_at: ts,
     answered_at: optTs,
     // Each member's last heartbeat while the call runs. The heartbeat sweep ends a call that lost one.

@@ -173,7 +173,7 @@ export const callQualityReport = v.object({
     "no_answer",
     "missed",
     "answered_elsewhere",
-    "busy",
+    "moved_elsewhere",
     "offline",
     "could_not_connect",
     "microphone_denied",
