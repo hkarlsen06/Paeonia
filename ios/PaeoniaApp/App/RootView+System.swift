@@ -251,7 +251,7 @@ extension RootView {
             return
         }
 
-        let banner = PaeoniaBannerContent.info(
+        var banner = PaeoniaBannerContent.info(
             title: notice.title,
             message: notice.message,
             gameKind: notice.deepLink?.bannerGameKind,
@@ -261,6 +261,7 @@ extension RootView {
                 { PaeoniaNotificationRouter.shared.route(deepLink) }
             }
         )
+        banner.deepLink = notice.deepLink
         bannerCenter.showNews(banner)
         PaeoniaNotificationRouter.shared.consumeForegroundNotice()
     }

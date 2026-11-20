@@ -74,6 +74,19 @@ struct ForegroundNoticeTests {
         #expect(!ForegroundScreen.answering(instanceID: Self.instanceID, coupleDayID: Self.dayID).showsLive(.topics))
     }
 
+    @Test func drawingIsHeldBackOnlyOnTheDrawing() throws {
+        let content = UNMutableNotificationContent()
+        content.title = "Robin"
+        content.body = "Drew something for you"
+        content.threadIdentifier = "widget"
+        content.userInfo = ["type": "widget_updated", "actor_user_id": Self.partnerID]
+        let link = try #require(PaeoniaAppDelegate.foregroundNotice(for: content)?.deepLink)
+
+        #expect(ForegroundScreen.widgetDrawing.showsLive(link))
+        #expect(!ForegroundScreen.elsewhere.showsLive(link))
+        #expect(!ForegroundScreen.widgetDrawing.showsLive(.coupleChat))
+    }
+
     @Test func chatLinkIsHeldBackOnlyInThatChat() {
         let questionID = UUID()
 

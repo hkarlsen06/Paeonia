@@ -13,12 +13,15 @@ nonisolated enum ForegroundScreen: Equatable, Sendable {
     case answering(instanceID: UUID?, coupleDayID: UUID?)
     /// The Topics shelf or one topic.
     case topics
+    /// The shared drawing, which shows the partner's drawing as it arrives.
+    case widgetDrawing
     case chat(ThreadChatSubject)
 
     /// True when this screen shows where `link` leads.
     func showsLive(_ link: PaeoniaDeepLink) -> Bool {
         switch (self, link) {
-        case (.questions, .dailyToday), (.questions, .dailyReveal), (.questions, .topics), (.topics, .topics):
+        case (.questions, .dailyToday), (.questions, .dailyReveal), (.questions, .topics), (.topics, .topics),
+             (.widgetDrawing, .widgetDrawing):
             true
         case let (.answering(_, coupleDayID), .dailyToday(linkDayID)):
             coupleDayID != nil && (linkDayID == nil || linkDayID == coupleDayID)

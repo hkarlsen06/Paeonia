@@ -41,6 +41,8 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
     var appEntityIdentifier: EntityIdentifier?
     /// The chat whose message this banner announces. The banner leaves when that chat opens.
     var chat: ThreadChatSubject?
+    /// Where the notification this banner shows leads. The banner leaves when a screen that shows it opens.
+    var deepLink: PaeoniaDeepLink?
     let timing: PaeoniaBannerTiming
 
     init(
@@ -67,6 +69,7 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
         self.action = action
         self.appEntityIdentifier = nil
         self.chat = nil
+        self.deepLink = nil
         self.timing = timing
     }
 
@@ -84,12 +87,13 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
             && lhs.timing == rhs.timing
             && lhs.appEntityIdentifier == rhs.appEntityIdentifier
             && lhs.chat == rhs.chat
+            && lhs.deepLink == rhs.deepLink
     }
 
     /// True when `other` would look the same to the user, even with a different id.
     func hasSameText(as other: PaeoniaBannerContent) -> Bool {
         style == other.style && title == other.title && message == other.message && gameKind == other.gameKind
-            && appEntityIdentifier == other.appEntityIdentifier && chat == other.chat
+            && appEntityIdentifier == other.appEntityIdentifier && chat == other.chat && deepLink == other.deepLink
     }
 
     static func error(
@@ -226,6 +230,16 @@ final class PaeoniaBannerCenter {
     func dismiss(announcing chat: ThreadChatSubject) {
         if waitingNews?.chat == chat { waitingNews = nil }
         guard content?.chat == chat else {
+            return
+        }
+
+        dismiss()
+    }
+
+    /// Dismisses the banner, and drops waiting news, about what `screen` shows live, which is now on screen.
+    func dismiss(shownLiveOn screen: ForegroundScreen) {
+        if let link = waitingNews?.deepLink, screen.showsLive(link) { waitingNews = nil }
+        guard let link = content?.deepLink, screen.showsLive(link) else {
             return
         }
 

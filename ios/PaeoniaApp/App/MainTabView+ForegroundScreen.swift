@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the person has in front of them, which the notification router reads to hold back a notice
-/// about something already on screen.
+/// about something already on screen. A notice already showing leaves when its screen opens.
 extension MainTabView {
     var foregroundScreen: ForegroundScreen {
         if let visibleChatSubject { return .chat(visibleChatSubject) }
@@ -12,16 +12,22 @@ extension MainTabView {
         if let partnerAnswerQuestion {
             return .answering(instanceID: partnerAnswerQuestion.id, coupleDayID: partnerAnswerQuestion.coupleDayID)
         }
-        guard selection.wrappedValue == .questions, !isModalOpen, !widgetDrawingPresented.wrappedValue else {
+        guard !isModalOpen else { return .elsewhere }
+        switch selection.wrappedValue {
+        case .us where widgetDrawingPresented.wrappedValue:
+            return .widgetDrawing
+        case .questions where !widgetDrawingPresented.wrappedValue:
+            return questionsPath.isEmpty ? .questions : .topics
+        default:
             return .elsewhere
         }
-        return questionsPath.isEmpty ? .questions : .topics
     }
 
     func tellingRouterTheScreen(on content: some View) -> some View {
         content
             .onChange(of: foregroundScreen, initial: true) { _, screen in
                 PaeoniaNotificationRouter.shared.screen = screen
+                bannerCenter.dismiss(shownLiveOn: screen)
             }
             .onDisappear { PaeoniaNotificationRouter.shared.screen = .elsewhere }
     }
