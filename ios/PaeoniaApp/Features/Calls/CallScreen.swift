@@ -8,7 +8,8 @@ import SwiftUI
 /// inside the app. The message button at the top right shrinks the call to its bubble and slides
 /// "Just us" in over the app, as a tap on the partner's message notice does. What the partner just did
 /// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
-/// the app's banners are under the call. During video the controls fade out after a few seconds without
+/// the app's banners are under the call. Where the partner is in the app shows as their avatar's place badge,
+/// on the face or beside the name (`CallPlaceBadge`). During video the controls fade out after a few seconds without
 /// a touch, so nothing covers the video, and a tap brings them back. The partner's shared screen is the
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
@@ -22,6 +23,10 @@ struct CallScreen: View {
     var callout: PresenceCallout?
     /// Shrinks the call to its bubble and opens what the callout is about.
     var openCallout: (PresenceDestination) -> Void = { _ in }
+    /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
+    var place: PresencePlace?
+    /// Shrinks the call to its bubble and opens where the partner is. Nil while this person is there too.
+    var openPlace: (() -> Void)?
     /// Shrinks the call to its bubble, or to the ring pill while the partner's call rings in the app.
     var minimize: () -> Void = {}
     /// Which video fills the screen and how the previews follow it.
@@ -118,6 +123,7 @@ struct CallScreen: View {
         .gesture(swipeDown)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCameraZoom != nil)
         .task(id: session.id) {
             partnerTimeZone = await center.engine.partnerTimeZone()
@@ -184,7 +190,9 @@ struct CallScreen: View {
                     engine: center.engine,
                     session: session,
                     participants: participants,
-                    partnerTimeZone: partnerTimeZone
+                    partnerTimeZone: partnerTimeZone,
+                    place: place,
+                    openPlace: openPlace
                 )
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                 Spacer(minLength: PaeoniaSpacing.space24)
@@ -209,15 +217,7 @@ struct CallScreen: View {
             .accessibilityIdentifier("calls.minimize")
 
             if hasMainVideo {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    Text(verbatim: participants.partnerName)
-                        .font(PaeoniaTypography.sectionTitle)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .lineLimit(1)
-                    CallStatusLine(phase: session.phase, direction: session.direction, font: PaeoniaTypography.caption)
-                }
-                .accessibilityElement(children: .combine)
-                .transition(.opacity)
+                videoTitle
             }
             Spacer(minLength: 0)
             if isUnderWay {
@@ -322,6 +322,30 @@ struct CallScreen: View {
     private func bringForward(_ source: CallVideoSource) {
         changeStage(.spring(duration: 0.4, bounce: 0.12)) { stageOrder.bringForward(source, in: session) }
         hudTouches += 1
+    }
+}
+
+// MARK: - Over the video
+
+extension CallScreen {
+    /// The partner's name and what the call is doing, over the video, with their place badge.
+    @ViewBuilder
+    private var videoTitle: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(verbatim: participants.partnerName)
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(1)
+            CallStatusLine(phase: session.phase, direction: session.direction, font: PaeoniaTypography.caption)
+        }
+        .accessibilityElement(children: .combine)
+        .transition(.opacity)
+        if let place, place != .here, !isEnded {
+            CallPlaceBadge(place: place, open: openPlace, scale: 1.2)
+                // Level with the name.
+                .padding(.top, PaeoniaSpacing.space2)
+                .transition(.scale.combined(with: .opacity))
+        }
     }
 }
 

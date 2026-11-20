@@ -182,7 +182,10 @@ private struct CallOverlayRoot: View {
         case .screen:
             CallScreen(
                 center: model.center, session: session, participants: model.participants,
-                callout: model.presence.callCallout, openCallout: model.openCallout, minimize: model.minimize,
+                callout: model.presence.callCallout, openCallout: model.openCallout,
+                place: model.presence.status?.place,
+                openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
+                minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn)
                 .transition(.asymmetric(

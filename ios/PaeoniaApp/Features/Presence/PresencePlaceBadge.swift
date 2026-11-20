@@ -3,7 +3,8 @@ import SwiftUI
 /// Where the partner is, as a small badge for the bottom trailing corner of their face: the game's
 /// picture, a pencil for the drawing or a chat bubble. Nothing while they are elsewhere in the app.
 /// The partner's avatar wears it, and the call's bubble while it covers the avatar. A tap on it
-/// goes there, and the face or the bubble under it offers the same as a VoiceOver action.
+/// goes there, and the face or the bubble under it offers the same as a VoiceOver action. The full
+/// call screen wears it too, as a button of its own (`CallPlaceBadge`).
 ///
 /// The face or the bubble handles that tap and asks `tapTarget(_:contains:)` where it landed. A
 /// gesture on the badge itself also took taps on the middle of the face beside it, because SwiftUI
@@ -13,6 +14,8 @@ struct PresencePlaceBadge: View {
     /// Hears where the badge takes taps, in global coordinates, for the view under it and the call
     /// overlay's window. Nil while this person is there too, which leaves the badge a picture.
     var tapFrameChanged: ((CGRect) -> Void)?
+    /// How much bigger than on the avatar it draws, for a bigger face.
+    var scale: CGFloat = 1
 
     /// Whether `point` is in the round tap target that fills `frame`, both in global coordinates.
     static func tapTarget(_ frame: CGRect, contains point: CGPoint) -> Bool {
@@ -33,9 +36,9 @@ struct PresencePlaceBadge: View {
 
     private func symbolBadge(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 10 * scale, weight: .semibold))
             .foregroundStyle(.paeoniaTextPrimary)
-            .frame(width: 20, height: 20)
+            .frame(width: 20 * scale, height: 20 * scale)
             .background(.paeoniaSurfacePrimary, in: Circle())
             .accessibilityHidden(true)
     }
@@ -46,8 +49,8 @@ struct PresencePlaceBadge: View {
         case let .playing(kind):
             // The pictures are rectangles, so they get a size whose corners stay inside the circle.
             PaeoniaBannerGameIcon(kind: kind)
-                .frame(width: 16, height: 16)
-                .padding(PaeoniaSpacing.space4)
+                .frame(width: 16 * scale, height: 16 * scale)
+                .padding(PaeoniaSpacing.space4 * scale)
                 .background(.paeoniaSurfacePrimary, in: Circle())
         case .drawing:
             symbolBadge("pencil")

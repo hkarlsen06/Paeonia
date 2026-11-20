@@ -3,11 +3,16 @@ import ThinkingOrbsKit
 
 /// The partner's face, their name, what the call is doing and their time, in the middle of the call
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
+/// The face wears the partner's place badge, as their avatar does, because the call covers the avatar.
 struct CallIdentity: View {
     let engine: any CallEngineActions
     let session: CallSession
     let participants: DailyChallengeParticipants
     let partnerTimeZone: TimeZone?
+    /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
+    var place: PresencePlace?
+    /// Opens where the partner is. Nil while this person is there too.
+    var openPlace: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -17,6 +22,8 @@ struct CallIdentity: View {
     private static let glowScales: [CGFloat] = [0.86, 1]
     /// Wider than the glow, so the web shows around the photo. Its dots stop short of the name.
     private static let orbSize = avatarSize * 1.75
+    /// The avatar's badge grown with the face, but less, so it stays a badge.
+    private static let badgeScale: CGFloat = 1.8
 
     private var isEnded: Bool {
         if case .ended = session.phase { return true }
@@ -49,6 +56,7 @@ struct CallIdentity: View {
             size: Self.avatarSize,
             isCurrentUser: false
         )
+        .accessibilityHidden(true)
         // The photo's own frame, which the pill's and the partner's avatar's photos match. A
         // decoration reaches past it.
         .frame(width: Self.avatarSize, height: Self.avatarSize)
@@ -58,14 +66,26 @@ struct CallIdentity: View {
                 partnerPhoto: participants.partnerProfilePhotoAssetID,
                 partnerName: participants.partnerName
             )
+            .accessibilityHidden(true)
         }
         // The glow and the web grow and move with the photo.
-        .background { waitingDecoration.frame(width: Self.glowSize, height: Self.glowSize) }
+        .background {
+            waitingDecoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
+        }
+        // On the circle's edge, where the avatar's badge sits on its smaller face.
+        .overlay(alignment: .bottomTrailing) { placeBadge }
         .callMorph(.photo, size: Self.avatarSize)
         // The frame holds the glow at its largest in every phase, so it never reaches the name
         // and the name stays put when the call connects.
         .frame(width: Self.glowSize, height: Self.glowSize)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var placeBadge: some View {
+        if let place, place != .here, !isEnded {
+            CallPlaceBadge(place: place, open: openPlace, scale: Self.badgeScale)
+                .transition(.scale.combined(with: .opacity))
+        }
     }
 
     /// A soft glow that breathes while the call rings. While the phones connect, a web of

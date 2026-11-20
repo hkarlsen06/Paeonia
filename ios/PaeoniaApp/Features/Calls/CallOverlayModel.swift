@@ -213,9 +213,11 @@ final class CallOverlayModel {
         }
     }
 
-    /// Opens where the partner is, from the place badge on the call's bubble. The covers over the app
-    /// close first.
+    /// Opens where the partner is, from the place badge on the call's bubble or the full call screen.
+    /// The call shrinks to its bubble, so what opens shows under it, and the covers over the app close
+    /// first.
     func openPartnerPlace(_ destination: PresenceDestination) {
+        presentation = .small
         AppCovers.close { [presence] in presence.open(destination) }
     }
 
