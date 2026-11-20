@@ -66,6 +66,10 @@
       .environment(\.mediaAlternativeEditingService, environment.mediaAlternativeEditingService)
       .environment(\.homeWidgetPreviewLoader, environment.homeDrawing?.loader ?? HomeWidgetPreviewLoader())
       .modifier(DeveloperLocalFlowCalls(center: environment.callCenter))
+      // A tapped banner or notification routes here, as `PaeoniaApp` routes it to the production root.
+      .onChange(of: PaeoniaNotificationRouter.shared.pendingDeepLink) { _, link in
+        if let link { deepLink = link }
+      }
       .task {
         guard let partnerWritesAfter, let presence, let gameFlow = environment.gameConversationFlow else { return }
         while !presence.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
