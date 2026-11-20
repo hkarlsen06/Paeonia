@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// A story photo at full size, fitted to the screen. Uses the memory photo download and
+/// A story photo at full size, fitted to the screen over a blurred copy of itself. Uses the memory photo download and
 /// cache, since a story photo is stored the same way. A failed photo retries on tap.
 struct StoryPhotoView: View {
     let mediaAssetID: UUID
@@ -51,6 +51,19 @@ struct StoryPhotoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The same photo, blurred, fills the space the photo leaves around it.
+        .background {
+            if let image = load.image(for: mediaAssetID) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 40)
+                    .opacity(0.6)
+                    .clipped()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .task(id: mediaAssetID) { await loadPhoto() }
     }
 

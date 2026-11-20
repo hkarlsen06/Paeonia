@@ -274,11 +274,12 @@ struct GameChatPanelDrag: UIViewRepresentable {
             }
         }
 
-        /// On the panel, and on the game or the call above it, where a drag down pulls the panel
-        /// along. Not on a cover or sheet over the panel, such as a photo the chat opened, which
-        /// shares its window.
+        /// On the panel, and on the game, story or call above it, where a drag down pulls the
+        /// panel along. Not on a cover or sheet over the panel, such as a photo the chat opened,
+        /// which shares its window. The panel may itself be on a cover, as under a story.
         func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let panel, let window = panel.window, window.rootViewController?.presentedViewController == nil
+            guard let panel, let window = panel.window, let front = window.frontController,
+                panel.isDescendant(of: front.view)
             else { return false }
             let frame = panel.convert(panel.bounds, to: nil)
             let point = touch.location(in: nil)
@@ -301,6 +302,15 @@ struct GameChatPanelDrag: UIViewRepresentable {
         ) -> Bool {
             true
         }
+    }
+}
+
+private extension UIWindow {
+    /// The controller in front: the last one presented, or the root.
+    var frontController: UIViewController? {
+        var front = rootViewController
+        while let presented = front?.presentedViewController { front = presented }
+        return front
     }
 }
 

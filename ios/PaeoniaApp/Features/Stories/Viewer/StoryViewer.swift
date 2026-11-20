@@ -18,8 +18,9 @@ struct StoryViewerContent: Identifiable {
 }
 
 /// Full-screen stories. A tap on the right goes forward, a tap on the left goes back,
-/// and a swipe down closes. Opening the partner's story marks it seen. On your own
-/// story you can see whether your partner opened it, add another, or delete it.
+/// a swipe up opens the story's chat, and a swipe down closes. Opening the partner's story
+/// marks it seen. On your own story you can see whether your partner opened it, add
+/// another, or delete it.
 struct StoryViewer: View {
     let content: StoryViewerContent
     let people: StoryPeople
@@ -46,16 +47,33 @@ struct StoryViewer: View {
     @State private var isDeleting = false
     @State private var isReadingDescription = false
     @State private var shareable: PaeoniaShareable?
+    /// The height of the reply field or your own story's buttons under the story.
+    @State private var bottomBarHeight: CGFloat = 0
     /// The replies to the story on screen, and whether their chat is open over the story.
     @State var replies: StoryReplies
     @State var isShowingReplies = false
     /// A push about a reply opens the replies once, not each time the person comes back to the story.
     @State var didOpenRequestedReplies = false
+    /// The chat in the panel under the small story. It stays from before the panel rises
+    /// until the panel is down again, so the chat is there for both slides.
+    @State var panelChat: ThreadChatViewModel?
+    @State var isPanelRaised = false
+    /// How small the card is above the panel, worked out as the panel rises.
+    @State var storyShrink = StoryShrink()
+    /// The whole screen, and the part of it inside the safe area without a keyboard, in global
+    /// coordinates.
+    @State var screen = CGSize.zero
+    @State var safeFrame = CGRect.zero
+    /// The latest safe area, keyboard or not. It becomes `safeFrame` once no keyboard can be up,
+    /// or at once when the window changes size, which a keyboard never does.
+    @State private var measuredFrame = CGRect.zero
     @FocusState var isReplyFocused: Bool
     @Environment(\.threadChatContext) var chatContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
@@ -102,6 +120,8 @@ struct StoryViewer: View {
     private static let touchSlop: CGFloat = 10
     /// Dragging the story down this far closes it.
     private static let closeDistance: CGFloat = 120
+    /// Swiping up this far opens the story's chat, as it does on a game.
+    private static let chatDistance: CGFloat = 40
     private static let backdropFadeDistance: CGFloat = 360
 
     private var backdropOpacity: Double {
@@ -121,25 +141,43 @@ struct StoryViewer: View {
                 .opacity(backdropOpacity)
                 .ignoresSafeArea()
             if let story {
-                ZStack {
-                    // The tap zones sit under the photo, which only takes taps on its retry
-                    // button, so a failed photo can be retried without moving on.
-                    tapZones(for: story)
-                    Group {
-                        if story.isVideo {
-                            StoryVideoView(playback: videoPlayback, mediaAssetID: story.mediaAssetID) {
-                                shownPhotoID = story.id
-                            }
-                        } else {
-                            StoryPhotoView(mediaAssetID: story.mediaAssetID) { shownPhotoID = story.id }
-                        }
-                    }
-                    .id(story.id)
-                    .ignoresSafeArea(edges: .bottom)
-                    overlay(for: story)
-                        .opacity(isHolding && !showsControls ? 0 : 1)
+                page(for: story)
+                    .scaleEffect(1 - min(dragOffset, Self.backdropFadeDistance) / 3_000, anchor: .top)
+                    .offset(y: dragOffset)
+                    .allowsHitTesting(panelChat == nil)
+                    .accessibilityHidden(panelChat != nil)
+            }
+            repliesPanel
+        }
+        .overlay {
+            // Read only while no keyboard can be up. A keyboard changes the safe area, and the
+            // card must not move or shrink while someone writes a reply or in the chat.
+            Color.clear
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    measuredFrame = frame
+                    if !mayHaveKeyboard { safeFrame = frame }
                 }
-                .offset(y: dragOffset)
+                .allowsHitTesting(false)
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
+                .ignoresSafeArea()
+        }
+        .onChange(of: mayHaveKeyboard) { _, mayHave in
+            if !mayHave { safeFrame = measuredFrame }
+        }
+        .onChange(of: screen) {
+            safeFrame = measuredFrame
+            if isPanelRaised { storyShrink = panelShrink }
+        }
+        // The keyboard opens inside the chat panel. It would otherwise lift the panel.
+        .ignoresSafeArea(.keyboard, edges: panelChat == nil ? [] : .bottom)
+        .onChange(of: isShowingReplies && isPanel) { _, showsPanel in
+            if showsPanel {
+                raisePanel()
+            } else {
+                lowerPanel()
             }
         }
         .task(id: touchStart) { await trackHold() }
@@ -182,7 +220,8 @@ struct StoryViewer: View {
                 return copy
             }
         }
-        .sheet(isPresented: $isShowingReplies) { repliesSheet }
+        // A wide window and a landscape phone have no room above a panel, so the chat is a sheet.
+        .sheet(isPresented: isPanel ? .constant(false) : $isShowingReplies) { repliesSheet }
         .alert(Text(.storiesViewerDeleteTitle), isPresented: $isConfirmingDelete) {
             Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
@@ -201,10 +240,87 @@ struct StoryViewer: View {
 
     // MARK: - Layout
 
+    /// The story on a card from the status bar down to the reply field under it. The card
+    /// sits where the safe area without a keyboard puts it, so neither the reply's keyboard nor
+    /// the chat's moves it. The reply field rides up with the keyboard over the card, and leaves
+    /// while the chat is open.
+    private func page(for story: Story) -> some View {
+        ZStack {
+            card(for: story)
+                .frame(width: cardFrame.width, height: cardFrame.height)
+                .modifier(isPanelRaised ? storyShrink : StoryShrink())
+                .position(x: cardFrame.midX, y: cardFrame.midY)
+                .ignoresSafeArea()
+            if panelChat == nil {
+                bottomBar(for: story)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
+                    .opacity(chromeOpacity)
+                    .paeoniaBannerBottomEdge()
+                    .padding(.bottom, PaeoniaSpacing.space8)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+    }
+
+    /// Someone is writing a reply or the chat is open, so a keyboard may change the safe area.
+    private var mayHaveKeyboard: Bool {
+        isReplyFocused || panelChat != nil
+    }
+
+    /// Where the card is on screen: under the status bar and above the reply field.
+    var cardFrame: CGRect {
+        CGRect(
+            x: safeFrame.minX, y: safeFrame.minY + PaeoniaSpacing.space4, width: safeFrame.width,
+            height: max(0, safeFrame.height - PaeoniaSpacing.space4 - bottomBarHeight - 2 * PaeoniaSpacing.space8)
+        )
+    }
+
+    private func card(for story: Story) -> some View {
+        ZStack {
+            // The tap zones sit under the photo, which only takes taps on its retry
+            // button, so a failed photo can be retried without moving on.
+            tapZones(for: story)
+            Group {
+                if story.isVideo {
+                    StoryVideoView(playback: videoPlayback, mediaAssetID: story.mediaAssetID) {
+                        shownPhotoID = story.id
+                    }
+                } else {
+                    StoryPhotoView(mediaAssetID: story.mediaAssetID) { shownPhotoID = story.id }
+                }
+            }
+            .id(story.id)
+            overlay(for: story)
+                .opacity(chromeOpacity)
+            // The story dims while the person writes a reply over it.
+            Color.black
+                .opacity(isReplyFocused ? 0.5 : 0)
+                .animation(PaeoniaMotion.stateChange, value: isReplyFocused)
+                .allowsHitTesting(false)
+        }
+        .background(.white.opacity(0.06))
+        .clipShape(.rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
+    }
+
+    /// The bars and text fade while a finger holds the story and while its chat is open.
+    private var chromeOpacity: Double {
+        (isHolding && !showsControls) || panelChat != nil ? 0 : 1
+    }
+
+    @ViewBuilder
+    private func bottomBar(for story: Story) -> some View {
+        if people.isOwn(story) {
+            ownFooter(for: story)
+        } else if chatContext.isAvailable {
+            replyBar(for: story)
+        }
+    }
+
     /// One touch layer for the whole story. A tap on the left third goes back and anywhere
     /// else goes forward. Holding pauses the story until the finger lifts. Dragging down
-    /// closes it. One gesture tells these apart, because separate tap, hold and drag
-    /// gestures compete for the same touch.
+    /// closes it and swiping up opens its chat. One gesture tells these apart, because
+    /// separate tap, hold and drag gestures compete for the same touch.
     private func tapZones(for story: Story) -> some View {
         GeometryReader { proxy in
             Color.clear
@@ -217,6 +333,8 @@ struct StoryViewer: View {
         .accessibilityValue(Text(verbatim: mediaDescription(of: story)))
         .accessibilityAction(named: Text(.storiesViewerNext)) { goForward() }
         .accessibilityAction(named: Text(.storiesViewerPrevious)) { goBack() }
+        // VoiceOver can't swipe up, so the chat opens from here too.
+        .accessibilityAction(named: Text(.storiesViewerRepliesOpenAccessibility)) { openReplies() }
     }
 
     private func mediaDescription(of story: Story) -> String {
@@ -224,6 +342,8 @@ struct StoryViewer: View {
         return VideoBadge.accessibilityLabel(durationMs: story.durationMs, description: story.accessibilityText)
     }
 
+    /// The bars and header at the top of the card, and the caption and reactions at its
+    /// bottom, each over a shade that keeps the white on it readable on any photo.
     private func overlay(for story: Story) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             StoryViewerTopBar(
@@ -239,32 +359,26 @@ struct StoryViewer: View {
                 isCompact: true, onPresentationChanged: { isReadingDescription = $0 }
             )
             .padding(.horizontal, PaeoniaSpacing.space12)
-            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+            .background(.black.opacity(0.6), in: Capsule())
             Spacer(minLength: 0)
             if let caption = story.caption {
                 Text(caption)
-                    .font(PaeoniaTypography.bodyEmphasis)
+                    .font(PaeoniaTypography.sectionTitle)
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, PaeoniaSpacing.space16)
-                    .padding(.vertical, PaeoniaSpacing.space12)
-                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+                    .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
+                    .padding(.horizontal, PaeoniaSpacing.space8)
             }
-            VStack(spacing: PaeoniaSpacing.space12) {
-                StoryReactionBar(story: story, people: people)
-                if people.isOwn(story) {
-                    ownFooter(for: story)
-                } else if chatContext.isAvailable {
-                    replyBar(for: story)
-                }
-            }
-            .padding(PaeoniaSpacing.space8)
-            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
-            .paeoniaBannerBottomEdge()
+            StoryReactionBar(story: story, people: people)
         }
-        .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.top, PaeoniaSpacing.space8)
-        .padding(.bottom, PaeoniaSpacing.space16)
+        .padding(PaeoniaSpacing.space12)
+        .background {
+            VStack(spacing: 0) {
+                StoryScrim(edge: .top).frame(height: 140)
+                Spacer(minLength: 0)
+                StoryScrim(edge: .bottom).frame(height: 220)
+            }
+        }
     }
 
     private var navigationControls: some View {
@@ -277,7 +391,7 @@ struct StoryViewer: View {
     }
 
     private func ownFooter(for story: Story) -> some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        HStack(spacing: PaeoniaSpacing.space8) {
             Label {
                 Text(
                     story.seenAt == nil
@@ -288,8 +402,9 @@ struct StoryViewer: View {
                 Image(systemName: story.seenAt == nil ? "eye.slash" : "eye")
                     .accessibilityHidden(true)
             }
-            .font(PaeoniaTypography.caption)
+            .font(PaeoniaTypography.body)
             .foregroundStyle(.white.opacity(0.85))
+            .padding(.leading, PaeoniaSpacing.space4)
             Spacer(minLength: 0)
             if hasConversation(for: story) {
                 StoryRepliesButton(isUnread: hasUnreadReply(for: story), action: openReplies)
@@ -310,35 +425,53 @@ struct StoryViewer: View {
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
                 if touchStart == nil { touchStart = .now }
-                if dragOffset > 0 {
+                if dragOffset == 0, opensChat(value, ended: false) {
+                    openReplies()
+                } else if dragOffset > 0 {
                     dragOffset = max(0, value.translation.height)
                 } else if value.translation.height > Self.touchSlop,
                           value.translation.height > abs(value.translation.width) {
                     dragOffset = value.translation.height
                 }
             }
-            .onEnded { value in
-                let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
-                touchStart = nil
-                if value.translation.height > Self.closeDistance
-                    || value.predictedEndTranslation.height > Self.closeDistance * 2 {
-                    dismiss()
-                    return
-                }
-                withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
-                // A tap while the keyboard is up puts it away instead of moving on.
-                if isReplyFocused {
-                    isReplyFocused = false
-                    return
-                }
-                let moved = hypot(value.translation.width, value.translation.height)
-                guard moved < Self.touchSlop, heldFor < Self.holdDuration else { return }
-                if value.startLocation.x < width / 3 {
-                    goBack()
-                } else {
-                    goForward()
-                }
-            }
+            .onEnded { touchEnded($0, width: width) }
+    }
+
+    /// A drag far or fast enough down closes the story and one up opens its chat. A tap goes
+    /// back on the left third and forward anywhere else.
+    private func touchEnded(_ value: DragGesture.Value, width: CGFloat) {
+        let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
+        touchStart = nil
+        if value.translation.height > Self.closeDistance
+            || value.predictedEndTranslation.height > Self.closeDistance * 2 {
+            dismiss()
+            return
+        }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
+        if opensChat(value, ended: true) {
+            openReplies()
+            return
+        }
+        // A tap while the keyboard is up puts it away instead of moving on.
+        if isReplyFocused {
+            isReplyFocused = false
+            return
+        }
+        let moved = hypot(value.translation.width, value.translation.height)
+        guard moved < Self.touchSlop, heldFor < Self.holdDuration else { return }
+        if value.startLocation.x < width / 3 {
+            goBack()
+        } else {
+            goForward()
+        }
+    }
+
+    /// The finger moved mostly up, past the slop of a tap, and far enough to open the chat. A quick
+    /// flick up can end before it has gone the distance, so at the end its speed counts too.
+    private func opensChat(_ value: DragGesture.Value, ended: Bool) -> Bool {
+        let up = -value.translation.height
+        guard up > Self.touchSlop, up > abs(value.translation.width) * 1.5 else { return false }
+        return ended ? -value.predictedEndTranslation.height >= Self.chatDistance * 2 : up >= Self.chatDistance
     }
 
     // MARK: - Actions

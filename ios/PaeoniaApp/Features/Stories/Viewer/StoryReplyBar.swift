@@ -61,10 +61,11 @@ struct StoryReplyBar: View {
                     .accessibilityLabel(Text(.storiesViewerReplySend))
                 }
             }
-            .padding(.horizontal, PaeoniaSpacing.space16)
+            .padding(.leading, PaeoniaSpacing.space16)
+            .padding(.trailing, replies.canSend ? 0 : PaeoniaSpacing.space16)
             .frame(minHeight: 44)
-            .background(.white.opacity(0.15), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+            .background(.black.opacity(0.4), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
         }
     }
 }
@@ -79,18 +80,18 @@ struct StoryRepliesButton: View {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(.white.opacity(0.15), in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if isUnread {
-                        Circle()
-                            .fill(.paeoniaAccentPrimary)
-                            .frame(width: 12, height: 12)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 1.5))
-                    }
-                }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
+        .overlay(alignment: .topTrailing) {
+            if isUnread {
+                Circle()
+                    .fill(.paeoniaAccentPrimary)
+                    .frame(width: 12, height: 12)
+                    .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 1.5))
+                    .padding(PaeoniaSpacing.space2)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityLabel(Text(.storiesViewerRepliesOpenAccessibility))
         .accessibilityValue(isUnread ? Text(.storiesViewerRepliesUnread) : Text(verbatim: ""))
     }

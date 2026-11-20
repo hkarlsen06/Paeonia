@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// A round glass button on the story viewer.
 struct StoryViewerIconButton: View {
     let systemImage: String
     let label: LocalizedStringResource
@@ -10,10 +11,8 @@ struct StoryViewerIconButton: View {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(.white.opacity(0.15), in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
         .accessibilityLabel(Text(label))
     }
 }
@@ -27,38 +26,25 @@ struct StoryNavigationControls: View {
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            control("chevron.left", label: .storiesViewerPrevious, action: onPrevious)
+            StoryViewerIconButton(systemImage: "chevron.left", label: .storiesViewerPrevious, action: onPrevious)
                 .disabled(!canGoBack)
                 .accessibilityIdentifier("story.viewer.previous")
             Spacer(minLength: 0)
             if automaticAdvanceAvailable {
-                control(
-                    isPaused ? "play.fill" : "pause.fill",
+                StoryViewerIconButton(
+                    systemImage: isPaused ? "play.fill" : "pause.fill",
                     label: isPaused ? .storiesViewerResume : .storiesViewerPause
                 ) { isPaused.toggle() }
                 .accessibilityIdentifier("story.viewer.pause")
             }
             Spacer(minLength: 0)
-            control("chevron.right", label: .storiesViewerNext, action: onNext)
+            StoryViewerIconButton(systemImage: "chevron.right", label: .storiesViewerNext, action: onNext)
                 .accessibilityIdentifier("story.viewer.next")
         }
-        .padding(.horizontal, PaeoniaSpacing.space8)
-        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
-    }
-
-    private func control(_ image: String, label: LocalizedStringResource, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: image)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
     }
 }
 
+/// The progress bars and the header, straight on the top of the story.
 struct StoryViewerTopBar: View {
     let story: Story
     let people: StoryPeople
@@ -73,11 +59,10 @@ struct StoryViewerTopBar: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             if mode == .home {
                 StoryProgressBars(count: count, index: index, progress: progress)
+                    .padding(.horizontal, PaeoniaSpacing.space4)
             }
             StoryViewerHeader(story: story, people: people, mode: mode, onShare: onShare, onClose: onClose)
         }
-        .padding(PaeoniaSpacing.space8)
-        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
     }
 }
 
@@ -93,16 +78,17 @@ struct StoryProgressBars: View {
             ForEach(0..<count, id: \.self) { position in
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(.white.opacity(0.3))
+                        .fill(.white.opacity(0.35))
                         .overlay(alignment: .leading) {
                             Capsule()
                                 .fill(.white)
                                 .frame(width: proxy.size.width * fill(at: position))
                         }
                 }
-                .frame(height: 3)
+                .frame(height: 2.5)
             }
         }
+        .shadow(color: .black.opacity(0.25), radius: 2)
         .accessibilityHidden(true)
     }
 
@@ -127,8 +113,9 @@ struct StoryViewerHeader: View {
                 mediaAssetID: people.photoAssetID(of: story),
                 name: people.name(of: story),
                 tint: people.tint(of: story),
-                size: 32
+                size: 36
             )
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(people.name(of: story))
@@ -136,23 +123,16 @@ struct StoryViewerHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             shareButton
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.commonClose))
-            .accessibilityIdentifier("story.viewer.close")
+            StoryViewerIconButton(systemImage: "xmark", label: .commonClose, action: onClose)
+                .accessibilityIdentifier("story.viewer.close")
         }
     }
 
@@ -160,15 +140,11 @@ struct StoryViewerHeader: View {
     /// only its author can send it on.
     private var shareButton: some View {
         let canShare = people.isOwn(story)
-        return Button(action: onShare) {
-            Image(systemName: canShare ? "square.and.arrow.up" : "square.and.arrow.down")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(canShare ? .commonShare : .shareSave))
+        return StoryViewerIconButton(
+            systemImage: canShare ? "square.and.arrow.up" : "square.and.arrow.down",
+            label: canShare ? .commonShare : .shareSave,
+            action: onShare
+        )
         .accessibilityIdentifier("story.share")
     }
 
@@ -183,5 +159,20 @@ struct StoryViewerHeader: View {
         case .archive:
             return story.createdAt.formatted(date: .abbreviated, time: .shortened)
         }
+    }
+}
+
+/// Darkens the top or bottom of the story, so the white bars and text on it read on any photo.
+struct StoryScrim: View {
+    let edge: VerticalEdge
+
+    var body: some View {
+        LinearGradient(
+            colors: [.black.opacity(0.55), .black.opacity(0)],
+            startPoint: edge == .top ? .top : .bottom,
+            endPoint: edge == .top ? .bottom : .top
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

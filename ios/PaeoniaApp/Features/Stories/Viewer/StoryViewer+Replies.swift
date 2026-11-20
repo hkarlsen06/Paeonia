@@ -2,7 +2,16 @@ import SwiftUI
 
 /// Replying to a story and reading the replies. Both go through the story's chat
 /// (`StoryReplies`), the same chat view and send queue as a memory's comments.
+///
+/// On an upright iPhone the chat opens as a panel under the story, the way a game's chat
+/// opens under the game (`GameChatPanel`): the story shrinks above it, and a tap on the
+/// story or a drag down closes the panel. A wide window and a landscape phone get a sheet.
 extension StoryViewer {
+    /// The share of the screen's height the panel takes, as under a game.
+    private static let panelFraction: CGFloat = 0.64
+    /// The room between the small story, the status bar and the panel.
+    private static let storyPadding = PaeoniaSpacing.space8
+
     func replyBar(for story: Story) -> some View {
         StoryReplyBar(
             partnerName: people.partnerName,
@@ -48,7 +57,7 @@ extension StoryViewer {
     }
 
     func openReplies() {
-        guard replies.chat != nil else { return }
+        guard replies.chat != nil, !isShowingReplies else { return }
         isReplyFocused = false
         isShowingReplies = true
     }
@@ -65,5 +74,102 @@ extension StoryViewer {
             )
             .analyticsScreen("story_replies")
         }
+    }
+
+    // MARK: - The panel
+
+    var isPanel: Bool {
+        horizontalSizeClass == .compact && verticalSizeClass == .regular
+    }
+
+    private var panelHeight: CGFloat {
+        screen.height * Self.panelFraction
+    }
+
+    private var slide: Animation? {
+        reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
+    }
+
+    /// The panel at the bottom of the whole screen, where it keeps its place when the
+    /// keyboard opens inside it.
+    @ViewBuilder
+    var repliesPanel: some View {
+        if let panelChat {
+            ZStack(alignment: .bottom) {
+                // A tap on the story goes back to it. The panel has the close button.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { isShowingReplies = false }
+                    .accessibilityHidden(true)
+                ChatPanelSurface(viewModel: panelChat) { isShowingReplies = false }
+                    .frame(height: panelHeight)
+                    .modifier(PanelSlide(offset: isPanelRaised ? 0 : panelHeight))
+                    .analyticsScreen("story_replies")
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    /// The card as large as it fits between the status bar and the panel. The bar under it
+    /// has gone by then.
+    var panelShrink: StoryShrink {
+        let roomTop = safeFrame.minY + Self.storyPadding
+        let room = screen.height - panelHeight - Self.storyPadding - roomTop
+        let card = cardFrame
+        guard room > 0, card.height > 0 else { return StoryShrink() }
+        return StoryShrink(scale: min(room / card.height, 1), lift: roomTop - card.minY)
+    }
+
+    /// Builds the chat under the screen's bottom edge, then slides it up one turn later.
+    /// A panel on its way down turns round.
+    func raisePanel() {
+        guard let chat = replies.chat else {
+            isShowingReplies = false
+            return
+        }
+        isReplyFocused = false
+        storyShrink = panelShrink
+        panelChat = chat
+        DispatchQueue.main.async {
+            guard isShowingReplies, isPanel else { return }
+            withAnimation(slide) { isPanelRaised = true }
+            AccessibilityNotification.ScreenChanged().post()
+        }
+    }
+
+    /// Slides the panel down and then takes the chat out. A rotation ends up here too, when
+    /// the sheet takes over the chat.
+    func lowerPanel() {
+        guard panelChat != nil else { return }
+        // The keyboard leaves with the panel, not after it.
+        PaeoniaKeyboard.dismiss()
+        withAnimation(slide) {
+            isPanelRaised = false
+        } completion: {
+            guard !isPanelRaised else { return }
+            panelChat = nil
+            AccessibilityNotification.ScreenChanged().post()
+        }
+    }
+}
+
+/// Shrinks the story around its top middle and moves it down by `lift`. As a geometry
+/// effect, a video in the story shrinks with the animation instead of jumping.
+nonisolated struct StoryShrink: GeometryEffect {
+    var scale: CGFloat = 1
+    var lift: CGFloat = 0
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(scale, lift) }
+        set {
+            scale = newValue.first
+            lift = newValue.second
+        }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(
+            CGAffineTransform(translationX: size.width * (1 - scale) / 2, y: lift).scaledBy(x: scale, y: scale)
+        )
     }
 }
