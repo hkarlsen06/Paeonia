@@ -104,7 +104,7 @@
         return
       }
       center.session?.phase = .ended(.hungUp)
-      center.backCameraZoom = nil
+      center.backCamera = nil
       ring?.cancel()
       sounds.stopAll()
       if case .completed = call.outcome {
@@ -130,24 +130,22 @@
 
     func setCameraOn(_ isOn: Bool) {
       center?.session?.isCameraOn = isOn
-      updateBackCameraZoom()
+      updateBackCamera()
     }
 
     func flipCamera() {
       center?.session?.isUsingFrontCamera.toggle()
-      updateBackCameraZoom()
+      updateBackCamera()
     }
 
-    func setBackCameraZoom(_ factor: Double) {
-      guard let range = center?.backCameraZoom?.range else { return }
-      center?.backCameraZoom?.factor = min(max(factor, range.lowerBound), range.upperBound)
-    }
+    func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
+    func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
 
-    /// Starts at 1× each time the back camera starts, as `CallCamera` does.
-    private func updateBackCameraZoom() {
+    /// Starts at 1× with the flashlight off each time the back camera starts, as `CallCamera` does.
+    private func updateBackCamera() {
       guard let center else { return }
       let isBackCameraOn = center.session.map { $0.isCameraOn && !$0.isUsingFrontCamera } ?? false
-      center.backCameraZoom = isBackCameraOn ? CallCameraZoom(range: 0.5...10, factor: 1) : nil
+      center.backCamera = isBackCameraOn ? DeveloperCallFixture.backCamera : nil
     }
 
     // Unknown, so the call never waits on the night question and the call screen shows no time.
@@ -223,9 +221,9 @@
 
   /// The real paired app from a local flow, with a call center of its own. `game` opens Four in a
   /// Row on Robin's turn, and with `partnerMoves` Robin plays a disc a moment after the app shows.
-  /// `backCameraZoom` puts the back camera's zoom slider above the call's buttons. With `partnerPlays`
-  /// Robin is in Four in a Row, so the bubble wears its badge, and what the call says stays until the
-  /// scenario closes (`DeveloperPresenceFixture`).
+  /// `backCamera` puts the back camera's flashlight and zoom slider above the call's buttons. With
+  /// `partnerPlays` Robin is in Four in a Row, so the bubble wears its badge, and what the call says
+  /// stays until the scenario closes (`DeveloperPresenceFixture`).
   /// `coupleCalls` opens "Just us" with its call rows, and `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
   /// shows.
@@ -242,7 +240,7 @@
 
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
-      backCameraZoom: CallCameraZoom? = nil, game: Bool = false,
+      backCamera: CallBackCamera? = nil, game: Bool = false,
       partnerMoves: Bool = false, partnerPlays: Bool = false, coupleCalls: Bool = false,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil
     ) {
@@ -252,7 +250,7 @@
         DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.mindMeld]))
       } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
-      center.backCameraZoom = backCameraZoom
+      center.backCamera = backCamera
       _center = State(initialValue: center)
       _starter = State(initialValue: CallStarter(center: center, nightPrompt: nightPrompt))
       self.game = game
@@ -292,6 +290,20 @@
         guard !Task.isCancelled else { return }
         presence.receive(partnerDoes)
       }
+    }
+  }
+
+  extension CallCenter {
+    /// The zoom slider for the developer engines, which have no camera.
+    func developerZoom(_ factor: Double) {
+      guard let range = backCamera?.zoom?.range else { return }
+      backCamera?.zoom?.factor = min(max(factor, range.lowerBound), range.upperBound)
+    }
+
+    /// The flashlight button for the developer engines, which have no camera.
+    func developerTorch(_ isOn: Bool) {
+      guard backCamera?.isTorchOn != nil else { return }
+      backCamera?.isTorchOn = isOn
     }
   }
 #endif

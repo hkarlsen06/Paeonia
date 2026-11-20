@@ -14,6 +14,9 @@ final class CallCamera {
     /// True when iOS stops the running camera for now, such as when the app leaves the screen
     /// without Picture in Picture or another app takes the camera, and false when it sends again.
     var onInterruption: ((Bool) -> Void)?
+    /// The back camera's flashlight went on or off. iOS turns it off when the phone gets too hot,
+    /// and while the camera is stopped for now.
+    var onTorchChange: ((Bool) -> Void)?
     /// Captures about 640x480 instead of 1080p, in the same shape, so the viewfinder and the
     /// partner's picture keep theirs. A running camera takes a change at its next start.
     var isBesideScreen = false
@@ -25,6 +28,7 @@ final class CallCamera {
     private var device: AVCaptureDevice?
     /// The back camera while it runs, so the call screen can zoom it.
     private var backCamera: AVCaptureDevice?
+    private var torchObservation: NSKeyValueObservation?
     private var startedBesideScreen = false
     /// Lowered while the phone is hot or beside a shared screen (`CallVideoLimits`).
     private var maxFramesPerSecond = 30
@@ -54,19 +58,27 @@ final class CallCamera {
     }
 
     /// Starts the front or back camera, or switches to it. `onStarted` runs on the main thread
-    /// once frames come from that camera, with the back camera's zoom, which starts at the main
-    /// lens.
+    /// once frames come from that camera, with what the back camera can change: its zoom, which
+    /// starts at the main lens, and its flashlight, which starts off.
     ///
     /// A switch stops the running camera first. The capturer removes only inputs for the camera
     /// it is starting, so starting over a running one leaves the old connection on the shared
     /// multi-camera session, and adding the new one throws.
-    func start(front: Bool, onStarted: @escaping @MainActor @Sendable (CallCameraZoom?) -> Void) {
+    func start(front: Bool, onStarted: @escaping @MainActor @Sendable (CallBackCamera?) -> Void) {
         guard case let (device, format)? = Self.camera(front: front, besideScreen: isBesideScreen) else { return }
         stop()
         isCapturing = true
         self.device = device
         startedBesideScreen = isBesideScreen
         backCamera = front ? nil : device
+        if !front, device.hasTorch {
+            torchObservation = device.observe(\.isTorchActive, options: [.new]) { @Sendable [weak self] device, _ in
+                let isOn = device.isTorchActive
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.onTorchChange?(isOn) }
+                }
+            }
+        }
         capturer.startCapture(
             with: device,
             format: format,
@@ -75,7 +87,7 @@ final class CallCamera {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         // After the capturer's start, which sets a zoom of its own.
-                        onStarted(self?.zoomToMainLens())
+                        onStarted(self?.startedBackCamera())
                     }
                 }
             }
@@ -89,6 +101,8 @@ final class CallCamera {
     }
 
     func stop() {
+        torchObservation = nil
+        setTorch(false)
         backCamera = nil
         device = nil
         setInterrupted(false)
@@ -141,6 +155,26 @@ final class CallCamera {
         )
         backCamera.unlockForConfiguration()
         return applied
+    }
+
+    /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
+    func setTorch(_ isOn: Bool) {
+        guard let backCamera, backCamera.hasTorch, (backCamera.torchMode == .on) != isOn,
+              (try? backCamera.lockForConfiguration()) != nil
+        else { return }
+        if isOn {
+            // Throws while the phone is too hot for the flashlight.
+            try? backCamera.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+        } else {
+            backCamera.torchMode = .off
+        }
+        backCamera.unlockForConfiguration()
+    }
+
+    private func startedBackCamera() -> CallBackCamera? {
+        guard let backCamera else { return nil }
+        let state = CallBackCamera(zoom: zoomToMainLens(), isTorchOn: backCamera.hasTorch ? false : nil)
+        return state == CallBackCamera() ? nil : state
     }
 
     private func zoomToMainLens() -> CallCameraZoom? {

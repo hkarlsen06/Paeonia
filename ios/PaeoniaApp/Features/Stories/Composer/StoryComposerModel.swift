@@ -44,6 +44,9 @@ final class StoryComposerModel {
     /// A recording that could not be made ready. It stays until the person tries again or
     /// deletes it, because nothing else holds the video.
     private(set) var failedRecording: Recording?
+    /// The camera in use has a flashlight, which only the back camera has.
+    private(set) var hasTorch = false
+    private(set) var isTorchOn = false
     /// Shows an error or a notice to the person.
     @ObservationIgnored var onMessage: (PaeoniaBannerContent) -> Void = { _ in }
 
@@ -85,6 +88,7 @@ final class StoryComposerModel {
     func open() async {
         await Self.deleteFiles()
         availability = await camera.prepare()
+        hasTorch = await camera.hasTorch()
         if availability == .ready, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
@@ -97,7 +101,7 @@ final class StoryComposerModel {
         holdTask?.cancel()
         prepareTask?.cancel()
         camera.stopRecording()
-        camera.stop()
+        stopCamera()
         previewPlayer.stop()
         Task.detached { await Self.deleteFiles() }
     }
@@ -105,10 +109,10 @@ final class StoryComposerModel {
     /// The camera runs only while the viewfinder shows and the app is in front.
     func updateCamera(isAppActive: Bool) {
         self.isAppActive = isAppActive
-        if media == nil, !isPreparing, failedRecording == nil, availability == .ready, isAppActive {
+        if isViewfinderLive {
             camera.start()
         } else {
-            camera.stop()
+            stopCamera()
         }
     }
 
@@ -202,7 +206,7 @@ final class StoryComposerModel {
 
     func loadPicked(_ item: PhotosPickerItem) {
         isPreparing = true
-        camera.stop()
+        stopCamera()
         if item.isVideo {
             let ticket = VideoPreparation.ticket()
             prepareTask = Task {
@@ -282,7 +286,7 @@ final class StoryComposerModel {
     /// person to try again or delete, unless it is too long or a privacy purge removed it.
     private func prepareVideo(_ recording: Recording) {
         isPreparing = true
-        camera.stop()
+        stopCamera()
         prepareTask = Task {
             do {
                 show(try await VideoPreparation.prepare(
@@ -324,6 +328,33 @@ final class StoryComposerModel {
     @concurrent
     private nonisolated static func deleteFiles() async {
         try? FileManager.default.removeItem(at: directory())
+    }
+}
+
+// MARK: - Camera and flashlight
+
+extension StoryComposerModel {
+    /// Not while a video records.
+    func flipCamera() async {
+        guard shutter == .idle else { return }
+        isTorchOn = false
+        hasTorch = await camera.flip()
+    }
+
+    func toggleTorch() async {
+        let isOn = await camera.setTorch(!isTorchOn)
+        // The camera may have stopped meanwhile, which turned the flashlight off.
+        isTorchOn = isOn && isViewfinderLive
+    }
+
+    private var isViewfinderLive: Bool {
+        media == nil && !isPreparing && failedRecording == nil && availability == .ready && isAppActive
+    }
+
+    /// The flashlight goes off with the camera.
+    private func stopCamera() {
+        isTorchOn = false
+        camera.stop()
     }
 }
 

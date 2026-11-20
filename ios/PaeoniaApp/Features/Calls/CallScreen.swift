@@ -124,7 +124,7 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCameraZoom != nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .task(id: session.id) {
             partnerTimeZone = await center.engine.partnerTimeZone()
         }
@@ -251,8 +251,8 @@ struct CallScreen: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    if let zoom = center.backCameraZoom {
-                        CallZoomSlider(zoom: zoom, setZoom: center.engine.setBackCameraZoom) { isAdjustingZoom = $0 }
+                    if let backCamera = center.backCamera {
+                        CallBackCameraControls(backCamera: backCamera, engine: center.engine) { isAdjustingZoom = $0 }
                             .transition(.opacity)
                     }
                     // swiftlint:disable:next accessibility_trait_for_button

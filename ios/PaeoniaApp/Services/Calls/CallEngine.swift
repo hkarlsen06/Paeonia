@@ -222,9 +222,13 @@ final class CallEngine {
         watchConnection(of: media, in: run)
         watchScreens(of: media, in: run)
         watchPhotos(of: media, in: run)
-        media.onBackCameraZoom = { [weak self, weak run] zoom in
+        media.onBackCamera = { [weak self, weak run] backCamera in
             guard let self, let run, run === self.run else { return }
-            center?.backCameraZoom = zoom
+            center?.backCamera = backCamera
+        }
+        media.onBackCameraTorch = { [weak self, weak run] isOn in
+            guard let self, let run, run === self.run, center?.backCamera?.isTorchOn != nil else { return }
+            center?.backCamera?.isTorchOn = isOn
         }
         media.onStatsSample = { [weak run] sample in
             run?.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
@@ -318,7 +322,7 @@ final class CallEngine {
         clearTask = nil
         run?.stop()
         run = nil
-        center?.backCameraZoom = nil
+        center?.backCamera = nil
         sounds.stopAll()
         CallAudio.stopEngine()
         partnerVideo.clear()

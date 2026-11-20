@@ -5527,6 +5527,24 @@
         }
       }
     },
+    "calls.flashlight" : {
+      "comment" : "VoiceOver label of the call screen button that turns the back camera's flashlight on or off during a video call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashlight"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lommelykt"
+          }
+        }
+      }
+    },
     "calls.microphoneWaiting" : {
       "comment" : "Call screen line after answering a call before allowing the microphone, while iOS asks for it. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -45898,6 +45916,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synlig for %@ i Oss i 24 timer, deretter lagret i Minner."
+          }
+        }
+      }
+    },
+    "stories.composer.flashlight" : {
+      "comment" : "VoiceOver label for the button that turns the back camera's flashlight on or off in the story camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashlight"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lommelykt"
           }
         }
       }

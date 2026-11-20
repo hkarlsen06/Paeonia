@@ -91,6 +91,13 @@ nonisolated enum CallPhotoNotice: Equatable, Sendable {
     case failed
 }
 
+/// What the call screen can change about the back camera while it sends. Nil when the camera
+/// can't do that.
+nonisolated struct CallBackCamera: Equatable, Sendable {
+    var zoom: CallCameraZoom?
+    var isTorchOn: Bool?
+}
+
 /// The back camera's zoom, counted the way the Camera app counts it, where 1 is the main lens and
 /// 0.5 the ultra wide.
 nonisolated struct CallCameraZoom: Equatable, Sendable {

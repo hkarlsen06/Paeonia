@@ -70,8 +70,12 @@ extension CallEngine: CallEngineActions {
 
     func setBackCameraZoom(_ factor: Double) {
         if let applied = run?.media?.setBackCameraZoom(factor) {
-            center?.backCameraZoom?.factor = applied
+            center?.backCamera?.zoom?.factor = applied
         }
+    }
+
+    func setBackCameraTorch(_ isOn: Bool) {
+        run?.media?.setBackCameraTorch(isOn)
     }
 
     /// Returns the partner's time zone at once when already known and refreshes it

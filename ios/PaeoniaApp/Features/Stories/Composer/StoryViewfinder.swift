@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The live camera in the story composer, with the round shutter button at the bottom
-/// center and the switch-camera button beside it. Without camera access it says why
-/// and offers Settings. A recording that could not be made ready offers Try again and Delete.
+/// center, the switch-camera button on its right and, on the back camera, the flashlight
+/// button on its left. Without camera access it says why and offers Settings. A recording
+/// that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
     let model: StoryComposerModel
     let shape: RoundedRectangle
@@ -87,9 +88,14 @@ struct StoryViewfinder: View {
             onStopRecording: model.stopRecording
         )
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .leading) {
+            if model.hasTorch {
+                torchButton
+            }
+        }
         .overlay(alignment: .trailing) {
             Button {
-                model.camera.flip()
+                Task { await model.flipCamera() }
             } label: {
                 Image(systemName: "arrow.triangle.2.circlepath.camera")
                     .font(.title3.weight(.semibold))
@@ -104,6 +110,26 @@ struct StoryViewfinder: View {
             .opacity(model.isRecording ? 0 : 1)
         }
         .padding(.bottom, PaeoniaSpacing.space24)
+    }
+
+    /// Stays while a video records, so the light can go on or off mid-video.
+    private var torchButton: some View {
+        Button {
+            PaeoniaHaptics.selection()
+            Task { await model.toggleTorch() }
+        } label: {
+            Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(model.isTorchOn ? .black : .white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                .background(model.isTorchOn ? Color.white : Self.controlBackdrop, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(.storiesComposerFlashlight))
+        .accessibilityAddTraits(model.isTorchOn ? [.isToggle, .isSelected] : .isToggle)
+        .padding(.leading, PaeoniaSpacing.space24)
+        .disabled(model.isPreparing)
     }
 
     private func message(_ text: LocalizedStringResource, showsSettings: Bool) -> some View {

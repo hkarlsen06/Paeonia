@@ -58,19 +58,26 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Also turns the flashlight off.
     func stop() {
         queue.async {
             guard self.session.isRunning else { return }
+            _ = self.applyTorch(false)
             self.session.stopRunning()
         }
     }
 
-    /// Switches between the back and front camera. Not while a video records.
-    func flip() {
-        queue.async {
-            guard case .idle = self.recording else { return }
-            let next: AVCaptureDevice.Position = self.input?.device.position == .front ? .back : .front
-            _ = self.configure(position: next)
+    /// Switches between the back and front camera. Not while a video records. Returns
+    /// whether the camera in use now has a flashlight.
+    func flip() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                if case .idle = self.recording {
+                    let next: AVCaptureDevice.Position = self.input?.device.position == .front ? .back : .front
+                    _ = self.configure(position: next)
+                }
+                continuation.resume(returning: self.input?.device.hasTorch ?? false)
+            }
         }
     }
 
@@ -246,6 +253,8 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         else {
             return isConfigured
         }
+        // Off before the switch, so it never stays lit behind the front camera.
+        _ = applyTorch(false)
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         // `.photo` can't record movies. Photos are made smaller before upload anyway.
@@ -287,6 +296,45 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 layer.connection?.videoRotationAngle = angle
             }
         }
+    }
+}
+
+// MARK: - Flashlight
+
+nonisolated extension StoryCamera {
+    /// Whether the camera in use has a flashlight. The front camera has none.
+    func hasTorch() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.input?.device.hasTorch ?? false)
+            }
+        }
+    }
+
+    /// Turns the flashlight on or off while the camera runs. Returns whether it is on, which
+    /// stays false when the phone is too hot for it.
+    func setTorch(_ isOn: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.applyTorch(isOn))
+            }
+        }
+    }
+
+    /// Runs on `queue`. Returns whether the flashlight is on.
+    private func applyTorch(_ isOn: Bool) -> Bool {
+        guard let device = input?.device, device.hasTorch else { return false }
+        let turnsOn = isOn && session.isRunning && device.isTorchAvailable
+        guard (device.torchMode == .on) != turnsOn, (try? device.lockForConfiguration()) != nil else {
+            return device.torchMode == .on
+        }
+        defer { device.unlockForConfiguration() }
+        if turnsOn {
+            try? device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+        } else {
+            device.torchMode = .off
+        }
+        return device.torchMode == .on
     }
 }
 

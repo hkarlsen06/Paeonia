@@ -60,8 +60,8 @@
       phase: DeveloperCallFixture.active
     ) { $0.isCameraOn = true }
     static let callVideoBackCamera = screen(
-      "call-video-back-camera", "Call · back camera", "Your back camera on, with the zoom slider",
-      phase: DeveloperCallFixture.active, backCameraZoom: CallCameraZoom(range: 0.5...10, factor: 1)
+      "call-video-back-camera", "Call · back camera", "Your back camera on, with the flashlight and the zoom slider",
+      phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
     ) {
       $0.isCameraOn = true
       $0.partnerCamera = .on
@@ -183,7 +183,7 @@
           $0.partnerVideoAspectRatio = 9.0 / 16
           $0.isUsingFrontCamera = false
         },
-        backCameraZoom: CallCameraZoom(range: 0.5...10, factor: 1), game: true, partnerMoves: true,
+        backCamera: DeveloperCallFixture.backCamera, game: true, partnerMoves: true,
         partnerPlays: true)
     }
 
@@ -227,13 +227,13 @@
 
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
-      backCameraZoom: CallCameraZoom? = nil, turn: CallTurn? = nil,
+      backCamera: CallBackCamera? = nil, turn: CallTurn? = nil,
       configure: @escaping @Sendable (inout CallSession) -> Void = { _ in }
     ) -> DeveloperScenario {
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
           session: DeveloperCallFixture.session(phase: phase, direction: direction, configure: configure),
-          backCameraZoom: backCameraZoom, turn: turn)
+          backCamera: backCamera, turn: turn)
       }
     }
   }
@@ -243,6 +243,8 @@
     static let startedAt = Date.now.addingTimeInterval(-252)
     static let active = CallPhase.active(since: startedAt)
     static let callID = UUID(uuidString: "ca11ca11-0000-4000-8000-000000000001") ?? UUID()
+    /// The back camera as `CallCamera` starts it: at 1×, with the flashlight off.
+    static let backCamera = CallBackCamera(zoom: CallCameraZoom(range: 0.5...10, factor: 1), isTorchOn: false)
 
     static let participants = DailyChallengeParticipants(
       currentUserID: DeveloperScenarioFixture.currentUserID,
@@ -320,8 +322,8 @@
     }
   }
 
-  /// A call engine that does nothing but zoom. Its video is a still photo of each person, so the
-  /// tiles look like a call, and Robin is in Oslo.
+  /// A call engine that does nothing but zoom and turn the flashlight on and off. Its video is a
+  /// still photo of each person, so the tiles look like a call, and Robin is in Oslo.
   @MainActor
   final class DeveloperCallEngine: CallEngineActions {
     weak var center: CallCenter?
@@ -336,10 +338,8 @@
     func flipCamera() {}
     func refreshCallContext() {}
 
-    func setBackCameraZoom(_ factor: Double) {
-      guard let range = center?.backCameraZoom?.range else { return }
-      center?.backCameraZoom?.factor = min(max(factor, range.lowerBound), range.upperBound)
-    }
+    func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
+    func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
 
     // swiftlint:disable:next async_without_await
     func partnerTimeZone() async -> TimeZone? {
@@ -388,11 +388,11 @@
 
     private let turn: CallTurn?
 
-    init(session: CallSession, backCameraZoom: CallCameraZoom? = nil, turn: CallTurn? = nil) {
+    init(session: CallSession, backCamera: CallBackCamera? = nil, turn: CallTurn? = nil) {
       self.turn = turn
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
-      center.backCameraZoom = backCameraZoom
+      center.backCamera = backCamera
       engine.center = center
       _center = State(initialValue: center)
     }

@@ -31,8 +31,9 @@ final class CallMediaSession {
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
-    /// The back camera's zoom once it sends, and nil while any other camera or none runs.
-    var onBackCameraZoom: ((CallCameraZoom?) -> Void)?
+    /// The back camera's zoom and flashlight once it sends, and nil while any other camera or none
+    /// runs.
+    var onBackCamera: ((CallBackCamera?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
 
@@ -518,7 +519,7 @@ extension CallMediaSession {
             startCamera(front: front)
         } else {
             camera.stop()
-            onBackCameraZoom?(nil)
+            onBackCamera?(nil)
         }
         videoTransceiver?.sender.track = isOn ? videoTrack : nil
         send(.camera(cameraState))
@@ -532,18 +533,18 @@ extension CallMediaSession {
     /// The local video keeps the old camera's last frame and mirroring until the new camera
     /// sends, so flipping never shows the old picture mirrored the new way.
     ///
-    /// The start in `init` reports its zoom after the engine has set `onBackCameraZoom`, because
+    /// The start in `init` reports the back camera after the engine has set `onBackCamera`, because
     /// the camera reports from a later turn of the main queue.
     private func startCamera(front: Bool) {
         isFrontCamera = front
         cameraStarts += 1
         let start = cameraStarts
         localFeed.cameraWillStart()
-        onBackCameraZoom?(nil)
-        camera.start(front: front) { [weak self] zoom in
+        onBackCamera?(nil)
+        camera.start(front: front) { [weak self] backCamera in
             guard let self, start == cameraStarts else { return }
             localFeed.cameraStarted(isMirrored: front)
-            onBackCameraZoom?(zoom)
+            onBackCamera?(backCamera)
         }
     }
 
@@ -578,6 +579,20 @@ extension CallMediaSession {
     /// Tells the partner's phone this person took a photo of its video.
     func sendPhoto() {
         send(.photo)
+    }
+}
+
+// MARK: Flashlight
+
+extension CallMediaSession {
+    /// The back camera's flashlight went on or off (`CallCamera.onTorchChange`).
+    var onBackCameraTorch: ((Bool) -> Void)? {
+        get { camera.onTorchChange }
+        set { camera.onTorchChange = newValue }
+    }
+
+    func setBackCameraTorch(_ isOn: Bool) {
+        camera.setTorch(isOn)
     }
 }
 

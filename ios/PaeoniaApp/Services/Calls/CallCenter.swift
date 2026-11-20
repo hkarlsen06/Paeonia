@@ -30,6 +30,8 @@ protocol CallEngineActions: AnyObject {
     func dismissCameraOffSuggestion()
     /// Zooms the back camera. `factor` counts the way `CallCameraZoom` does.
     func setBackCameraZoom(_ factor: Double)
+    /// Turns the back camera's flashlight on or off. `CallCenter.backCamera` shows it once it does.
+    func setBackCameraTorch(_ isOn: Bool)
     /// The partner's time zone for the night check, or nil when it is not known.
     func partnerTimeZone() async -> TimeZone?
     /// Reads the partner and their time zone again in the background, so a call can start and
@@ -43,7 +45,7 @@ protocol CallEngineActions: AnyObject {
 }
 
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from
-/// the environment. Only the engine changes `session` and `backCameraZoom`.
+/// the environment. Only the engine changes `session` and `backCamera`.
 @MainActor
 @Observable
 final class CallCenter {
@@ -63,7 +65,7 @@ final class CallCenter {
     @ObservationIgnored var sessionDidChange: ((_ old: CallSession?, _ new: CallSession?) -> Void)?
     /// Nil unless the back camera is on and sending. Kept out of `session`, because the call
     /// screen animates every change to it, and the zoom slider would then lag behind the finger.
-    var backCameraZoom: CallCameraZoom?
+    var backCamera: CallBackCamera?
     /// Puts a photo from the call into the signed-in person's new-memory draft, which is saved on the
     /// phone. The app sets it while someone is signed in. Without it a photo fails.
     @ObservationIgnored var keepPhoto: (@MainActor (Data) -> Void)?
