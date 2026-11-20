@@ -128,8 +128,12 @@
       center?.session?.audioRoute = route == .speaker ? .receiver : .speaker
     }
 
+    /// The partner turns their camera on and off with yours, so the call shows their video and the
+    /// shutter.
     func setCameraOn(_ isOn: Bool) {
       center?.session?.isCameraOn = isOn
+      center?.session?.partnerCamera = isOn ? .on : .off
+      center?.session?.partnerVideoAspectRatio = isOn ? 9.0 / 16 : nil
       updateBackCamera()
     }
 
@@ -168,8 +172,20 @@
       center?.session?.cameraOffSuggestion = nil
     }
 
+    /// Saves Robin's photo as the photo of their video, through the app's own `keepPhoto`, so the
+    /// flow's memories get it as a real call's would.
     func takePhoto() {
-      center?.session?.photoNotice = DeveloperCallFixture.takenPhoto()
+      guard let center, let callID = center.session?.id, let keep = center.keepPhoto,
+            let photo = DeveloperAvatarFixture.photoData(for: DeveloperAvatarFixture.partnerPhoto),
+            let thumbnail = UIImage(data: photo).flatMap(CallPhoto.thumbnail(of:))
+      else {
+        center?.session?.photoNotice = .failed
+        return
+      }
+      Task {
+        let memoryID = await keep(photo, callID)
+        center.session?.photoNotice = memoryID.map { .taken(id: UUID(), thumbnail: thumbnail, memoryID: $0) } ?? .failed
+      }
     }
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {
