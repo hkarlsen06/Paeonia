@@ -21,6 +21,8 @@ final class ThreadChatAttachmentStaging {
         didSet { persistDraft() }
     }
     private var caption = ""
+    /// Delays caption disk writes until typing pauses, so keystrokes never touch the disk.
+    @ObservationIgnored private var captionSaveTask: Task<Void, Never>?
     /// Staging owns this callback so a pick finishing after the view disappears is still saved.
     @ObservationIgnored var onDraftChange: ((ThreadChatAttachmentDraft) -> Void)?
     /// Picks still loading or being prepared. While any are, the send button waits, so a
@@ -92,8 +94,24 @@ final class ThreadChatAttachmentStaging {
         staged[index].attachment.accessibilityText = text
     }
 
-    func updateCaption(_ caption: String) {
+    func updateCaption(_ caption: String, immediately: Bool = false) {
         self.caption = caption
+        captionSaveTask?.cancel()
+        captionSaveTask = nil
+        if immediately {
+            persistDraft()
+        } else {
+            captionSaveTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                self?.persistDraft()
+            }
+        }
+    }
+
+    /// Writes any debounced caption change immediately, such as when leaving the chat or backgrounding.
+    func flushPendingDraft() {
+        guard captionSaveTask != nil else { return }
         persistDraft()
     }
 
@@ -135,6 +153,8 @@ final class ThreadChatAttachmentStaging {
     }
 
     private func persistDraft() {
+        captionSaveTask?.cancel()
+        captionSaveTask = nil
         onDraftChange?(ThreadChatAttachmentDraft(attachments: attachments, caption: caption))
     }
 

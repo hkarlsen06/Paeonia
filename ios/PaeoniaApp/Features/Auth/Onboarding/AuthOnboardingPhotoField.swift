@@ -27,6 +27,7 @@ struct AuthOnboardingPhotoField: View {
     let savedPhotoAssetID: UUID?
     let name: String
     let nudge: AuthOnboardingPhotoNudge
+    let isLoading: Bool
     let isDisabled: Bool
     let isFocused: AccessibilityFocusState<Bool>.Binding
 
@@ -64,9 +65,16 @@ struct AuthOnboardingPhotoField: View {
         )
         return PhotosPicker(selection: $selection, matching: .images, photoLibrary: .shared()) {
             preview
+                .overlay {
+                    if isLoading {
+                        Circle()
+                            .fill(.black.opacity(0.45))
+                            .overlay { ProgressView().tint(.white) }
+                    }
+                }
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
+        .disabled(isDisabled || isLoading)
         .keyframeAnimator(
             initialValue: NudgeFrame(),
             // Reduce Motion never starts the keyframes.

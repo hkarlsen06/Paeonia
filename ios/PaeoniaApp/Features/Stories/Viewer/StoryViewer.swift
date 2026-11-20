@@ -36,6 +36,9 @@ struct StoryViewer: View {
     @State private var shownPhotoID: UUID?
     @State private var videoPlayback = StoryVideoPlayback()
     @State private var dragOffset: CGFloat = 0
+    /// Resets to false when the touch ends or the system cancels it, so a cancelled
+    /// drag still unpauses the story and springs back.
+    @GestureState private var isTouching = false
     /// When the finger came down on the story, while it is down.
     @State private var touchStart: Date?
     @State private var isHolding = false
@@ -99,6 +102,11 @@ struct StoryViewer: View {
     private static let touchSlop: CGFloat = 10
     /// Dragging the story down this far closes it.
     private static let closeDistance: CGFloat = 120
+    private static let backdropFadeDistance: CGFloat = 360
+
+    private var backdropOpacity: Double {
+        max(0, 1 - Double(dragOffset / Self.backdropFadeDistance))
+    }
 
     /// Reading and scanning must not race a timer. The same controls remain available
     /// when automatic advance is off, including when a system preference changes here.
@@ -109,28 +117,40 @@ struct StoryViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black
+                .opacity(backdropOpacity)
+                .ignoresSafeArea()
             if let story {
-                // The tap zones sit under the photo, which only takes taps on its retry
-                // button, so a failed photo can be retried without moving on.
-                tapZones(for: story)
-                Group {
-                    if story.isVideo {
-                        StoryVideoView(playback: videoPlayback, mediaAssetID: story.mediaAssetID) {
-                            shownPhotoID = story.id
+                ZStack {
+                    // The tap zones sit under the photo, which only takes taps on its retry
+                    // button, so a failed photo can be retried without moving on.
+                    tapZones(for: story)
+                    Group {
+                        if story.isVideo {
+                            StoryVideoView(playback: videoPlayback, mediaAssetID: story.mediaAssetID) {
+                                shownPhotoID = story.id
+                            }
+                        } else {
+                            StoryPhotoView(mediaAssetID: story.mediaAssetID) { shownPhotoID = story.id }
                         }
-                    } else {
-                        StoryPhotoView(mediaAssetID: story.mediaAssetID) { shownPhotoID = story.id }
                     }
+                    .id(story.id)
+                    .ignoresSafeArea(edges: .bottom)
+                    overlay(for: story)
+                        .opacity(isHolding && !showsControls ? 0 : 1)
                 }
-                .id(story.id)
-                .ignoresSafeArea(edges: .bottom)
-                overlay(for: story)
-                    .opacity(isHolding && !showsControls ? 0 : 1)
+                .offset(y: dragOffset)
             }
         }
         .task(id: touchStart) { await trackHold() }
-        .offset(y: dragOffset)
+        .onChange(of: isTouching) { _, touching in
+            guard !touching, touchStart != nil else { return }
+            touchStart = nil
+            setHolding(false)
+            if dragOffset != 0 {
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
+            }
+        }
         .preferredColorScheme(.dark)
         .task(id: TimerKey(
             storyID: story?.id, mediaShown: isMediaShown,
@@ -287,9 +307,13 @@ struct StoryViewer: View {
     private func touchGesture(width: CGFloat) -> some Gesture {
         // The viewer moves with the drag, so measure outside its moving coordinate space.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
                 if touchStart == nil { touchStart = .now }
-                if value.translation.height > Self.touchSlop {
+                if dragOffset > 0 {
+                    dragOffset = max(0, value.translation.height)
+                } else if value.translation.height > Self.touchSlop,
+                          value.translation.height > abs(value.translation.width) {
                     dragOffset = value.translation.height
                 }
             }

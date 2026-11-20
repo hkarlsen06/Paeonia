@@ -75,6 +75,7 @@ struct HomeStoriesStrip: View {
                 }
             )
             .analyticsScreen("story_viewer")
+            .presentationBackground(.clear)
         }
         // A story push opens its story. The deep link reads the stories before it asks.
         .onChange(of: viewModel.openRequest, initial: true) { _, request in

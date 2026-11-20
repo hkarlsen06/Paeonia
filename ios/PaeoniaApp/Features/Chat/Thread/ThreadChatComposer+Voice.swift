@@ -79,8 +79,11 @@ extension ThreadChatComposer {
                     tint: .paeoniaError,
                     action: discardRecording
                 )
-                if let url = recorder.recordedURL, let data = try? Data(contentsOf: url) {
-                    DailyVoicePlaybackView(source: .data(data), fallbackDurationMs: recorder.recordedDurationMs)
+                if let recordedPreviewData {
+                    DailyVoicePlaybackView(
+                        source: .data(recordedPreviewData),
+                        fallbackDurationMs: recorder.recordedDurationMs
+                    )
                 }
                 roundButton(
                     systemImage: "arrow.up",
@@ -119,8 +122,13 @@ extension ThreadChatComposer {
         }
     }
 
+    func refreshRecordedPreviewData() {
+        recordedPreviewData = recorder.recordedURL.flatMap { try? Data(contentsOf: $0) }
+    }
+
     private func discardRecording() {
         voiceDraftEditing?.discard()
+        recordedPreviewData = nil
         recorder.reset()
         voiceTranscript = ""
     }
@@ -138,6 +146,7 @@ extension ThreadChatComposer {
         }
         if recorder.recordedURL == url, voiceTranscript == sentTranscript {
             voiceDraftEditing?.discard()
+            recordedPreviewData = nil
             voiceTranscript = ""
             // The message keeps its own copy. Keep a take or transcript changed during the send.
             recorder.reset()
@@ -149,7 +158,7 @@ extension ThreadChatComposer {
         guard recorder.phase == .recorded, let url = recorder.recordedURL,
               let durationMs = recorder.recordedDurationMs else { return }
         do {
-            let audio = try Data(contentsOf: url)
+            let audio = try recordedPreviewData ?? Data(contentsOf: url)
             let draft = ThreadChatVoiceDraft(audio: audio, durationMs: durationMs, transcript: voiceTranscript)
             _ = voiceDraftEditing?.save(draft)
         } catch {
@@ -166,6 +175,7 @@ extension ThreadChatComposer {
         do {
             voiceTranscript = draft.transcript
             try recorder.restoreRecording(data: draft.audio, durationMs: draft.durationMs)
+            recordedPreviewData = draft.audio
         } catch {
             // The durable copy remains available for a later retry.
             bannerCenter.show(.error(message: String(localized: .chatVoiceDraftRestoreFailed)))

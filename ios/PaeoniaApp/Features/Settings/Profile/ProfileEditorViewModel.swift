@@ -207,7 +207,7 @@ final class ProfileEditorViewModel {
 
     /// A profile photo ends up small, so a 48-megapixel original only costs
     /// memory in the crop sheet. Scale anything larger than the limit down first.
-    nonisolated private static func cropReadyImage(from data: Data) -> UIImage? {
+    nonisolated static func cropReadyImage(from data: Data) -> UIImage? {
         guard let image = UIImage(data: data) else {
             return nil
         }

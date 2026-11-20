@@ -232,6 +232,18 @@ final class PaeoniaBannerCenter {
         dismiss()
     }
 
+    /// Holds or restarts the auto-dismiss timer while a finger is on the banner,
+    /// so it never disappears out from under a drag.
+    func setDismissTimerPaused(_ paused: Bool, for id: UUID) {
+        guard let current = content, current.id == id else { return }
+        if paused {
+            dismissTask?.cancel()
+            dismissTask = nil
+        } else if dismissTask == nil {
+            scheduleDismiss(of: current)
+        }
+    }
+
     private func scheduleDismiss(of banner: PaeoniaBannerContent) {
         dismissTask?.cancel()
         dismissTask = nil

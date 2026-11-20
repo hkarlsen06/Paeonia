@@ -109,6 +109,11 @@ private struct CoupleChatSlideOver: ViewModifier {
             .background { edgeSwipes }
             .overlay { if isMounted { slideOver } }
             .task(id: peeks && isEnabled && chatContext.isAvailable) { await peek(teaches: true) }
+            .task(id: PrewarmKey(
+                isEnabled: isEnabled, isAvailable: chatContext.isAvailable, coupleID: chatContext.coupleID
+            )) {
+                await prewarmChatIfNeeded()
+            }
             .onChange(of: partnerOpened) { _, _ in
                 partnerPeek?.cancel()
                 guard partnerPeeks, isEnabled else { return }
@@ -216,6 +221,24 @@ private struct CoupleChatSlideOver: ViewModifier {
         }
     }
 
+    private struct PrewarmKey: Equatable {
+        let isEnabled: Bool
+        let isAvailable: Bool
+        let coupleID: UUID?
+    }
+
+    /// Reads the couple chat's view model from the local store once the host settles,
+    /// so the first swipe slides in real messages instead of a blank surface. Mounting
+    /// `ThreadChatScreen` still waits for the swipe, so read marks and live updates do not start early.
+    private func prewarmChatIfNeeded() async {
+        guard isEnabled, chatContext.isAvailable, chat == nil, let coupleID = chatContext.coupleID else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled, chat == nil, chatContext.coupleID == coupleID else { return }
+        let model = await chatContext.makeViewModel(subject: .couple, header: nil)
+        guard !Task.isCancelled, chat == nil, chatContext.coupleID == coupleID else { return }
+        chat = model
+    }
+
     private func begin() {
         PaeoniaKeyboard.dismiss()
         swipeStart = position == .peeking ? Self.peekWidth : 0
@@ -256,6 +279,7 @@ private struct CoupleChatSlideOver: ViewModifier {
             hide()
             return
         }
+        PaeoniaHaptics.selection()
         SwipeLessons[.justUs].swiped()
         withAnimation(slide) { position = .shown }
         isPresented = true
@@ -264,6 +288,7 @@ private struct CoupleChatSlideOver: ViewModifier {
 
     private func endClosing(projectedDistance: CGFloat) {
         if projectedDistance > width * Self.settleFraction {
+            PaeoniaHaptics.selection()
             close()
         } else {
             withAnimation(slide) { position = .shown }

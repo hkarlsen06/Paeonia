@@ -31,11 +31,13 @@ struct ThreadChatComposer: View {
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     /// Voice messages cannot record while a call is on.
     @Environment(CallCenter.self) private var callCenter: CallCenter?
     @FocusState var isFocused: Bool
     @State var recorder = DailyVoiceRecorder()
+    @State var recordedPreviewData: Data?
     @State var voiceTranscript = ""
     @AccessibilityPresentation(.media) var showsMediaAlternatives
     @State var voiceDraftEditing: ThreadChatVoiceDraftEditing?
@@ -141,13 +143,25 @@ struct ThreadChatComposer: View {
         }
         .onChange(of: voiceTranscript) { _, _ in saveRecordingDraft() }
         .onChange(of: recorder.phase) { _, phase in
-            if phase == .recorded { saveRecordingDraft() }
+            if phase == .recorded {
+                refreshRecordedPreviewData()
+                saveRecordingDraft()
+            } else {
+                recordedPreviewData = nil
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                staging.flushPendingDraft()
+            }
         }
         .onDisappear {
             recorder.finishForDisappear()
             saveRecordingDraft()
             if !staging.staged.isEmpty || !text.wrappedValue.isEmpty {
-                saveAttachmentDraftCaption()
+                saveAttachmentDraftCaption(immediately: true)
+            } else {
+                staging.flushPendingDraft()
             }
         }
     }

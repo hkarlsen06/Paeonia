@@ -74,10 +74,13 @@ extension CallEngine: CallEngineActions {
         }
     }
 
-    /// Waits a moment for a fresh read, so a slow network never holds up the call. The read
-    /// keeps going and updates `knownPartnerTimeZone` for the next call.
+    /// Returns the partner's time zone at once when already known and refreshes it
+    /// in the background for the next call. Only a cold first call waits briefly.
     func partnerTimeZone() async -> TimeZone? {
         refreshCallContext()
+        if let knownPartnerTimeZone {
+            return knownPartnerTimeZone
+        }
         let deadline = ContinuousClock.now + .milliseconds(1_500)
         // Waiting on the read's task cannot stop early, so check every 50 ms.
         while partnerTimeZoneRefresh != nil, ContinuousClock.now < deadline {

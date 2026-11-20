@@ -147,18 +147,28 @@ private struct PaeoniaBannerPresentation: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
+    @State private var isDismissing = false
+    /// Resets to false when the drag ends or the system cancels it, so a cancelled
+    /// drag still springs back and restarts the auto-dismiss timer.
+    @GestureState private var isDragging = false
 
     var body: some View {
         PaeoniaBanner(content: content, onDismiss: { center.dismiss(id: content.id) }, onTap: open)
         .modifier(PaeoniaBannerSurface())
         .offset(y: dragOffset)
         .gesture(swipe)
-        .animation(reduceMotion ? nil : .interactiveSpring(response: 0.3, dampingFraction: 0.86), value: dragOffset)
+        .onChange(of: isDragging) { _, dragging in
+            center.setDismissTimerPaused(dragging, for: content.id)
+            if !dragging, !isDismissing, dragOffset != 0 {
+                settleBack()
+            }
+        }
     }
 
     private var open: (() -> Void)? {
         guard content.isTappable else { return nil }
         return {
+            isDismissing = true
             center.dismiss(id: content.id)
             (content.action ?? onTap)()
         }
@@ -166,6 +176,7 @@ private struct PaeoniaBannerPresentation: View {
 
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 10)
+            .updating($isDragging) { _, state, _ in state = true }
             .onChanged { value in
                 let moved = value.translation.height
                 // Up only a little, as a pull, and only when there is something to open.
@@ -173,12 +184,20 @@ private struct PaeoniaBannerPresentation: View {
             }
             .onEnded { value in
                 if value.translation.height > 28 || value.predictedEndTranslation.height > 80 {
+                    isDismissing = true
                     center.dismiss(id: content.id)
                 } else if let open, value.translation.height < -28 || value.predictedEndTranslation.height < -80 {
                     open()
+                } else {
+                    settleBack()
                 }
-                dragOffset = 0
             }
+    }
+
+    private func settleBack() {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
+            dragOffset = 0
+        }
     }
 }
 

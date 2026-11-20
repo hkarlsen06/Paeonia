@@ -7,46 +7,65 @@ struct PaeoniaImageViewerItem: Identifiable {
     let id: String
     let image: UIImage?
     let imageLoader: (@Sendable () async throws -> UIImage?)?
+    /// Returns the original file bytes when available, so Save writes the original
+    /// without re-encoding.
+    var saveDataLoader: (@Sendable () async throws -> Data?)?
     /// Set for an animated GIF. Its page plays the bytes, and Save keeps them, so the
     /// saved GIF still moves.
     var animatedDataLoader: (@Sendable () async throws -> Data?)?
 
-    init(id: String = UUID().uuidString, image: UIImage, accessibilityText: String? = nil) {
+    init(
+        id: String = UUID().uuidString,
+        image: UIImage,
+        accessibilityText: String? = nil,
+        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
+    ) {
         self.id = id
         self.accessibilityText = accessibilityText
         self.image = image
         self.imageLoader = nil
+        self.saveDataLoader = saveDataLoader
     }
 
-    init(id: UUID, image: UIImage, accessibilityText: String? = nil) {
+    init(
+        id: UUID,
+        image: UIImage,
+        accessibilityText: String? = nil,
+        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
+    ) {
         self.id = id.uuidString
         self.accessibilityText = accessibilityText
         self.image = image
         self.imageLoader = nil
+        self.saveDataLoader = saveDataLoader
     }
 
     init(
         id: String,
         image: UIImage? = nil,
         accessibilityText: String? = nil,
+        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
         imageLoader: @escaping @Sendable () async throws -> UIImage?
     ) {
         self.id = id
         self.accessibilityText = accessibilityText
         self.image = image
         self.imageLoader = imageLoader
+        self.saveDataLoader = saveDataLoader
     }
 
     init(
         id: UUID,
         image: UIImage? = nil,
         accessibilityText: String? = nil,
+        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
         imageLoader: @escaping @Sendable () async throws -> UIImage?
     ) {
         self.id = id.uuidString
         self.accessibilityText = accessibilityText
         self.image = image
         self.imageLoader = imageLoader
+        self.saveDataLoader = saveDataLoader
     }
 }
 
@@ -322,25 +341,59 @@ extension PaeoniaImageViewerOverlay {
         guard let item = items.first(where: { $0.id == selectedItemID }) else { return }
         isSaving = true
         defer { isSaving = false }
-        var loaded = item.image
-        var animatedData: Data?
+        let data: Data?
         do {
-            if let animatedDataLoader = item.animatedDataLoader {
-                animatedData = try await animatedDataLoader()
-            } else if loaded == nil {
-                loaded = try await item.imageLoader?()
-            }
+            data = try await loadDataForSaving(item)
         } catch {
             guard !Task.isCancelled else { return }
             showSaveFailure(PaeoniaFailure(error))
             return
         }
         guard !Task.isCancelled else { return }
-        guard let data = animatedData ?? loaded?.pngData() else {
+        guard let data else {
             showSaveFailure(.other)
             return
         }
         handleSaveResult(await PhotoLibrarySaver().saveImage(data), itemID: item.id)
+    }
+
+    private func loadDataForSaving(_ item: PaeoniaImageViewerItem) async throws -> Data? {
+        if let loader = item.animatedDataLoader, let raw = try await loader() {
+            return raw
+        }
+        if let loader = item.saveDataLoader, let raw = try await loader() {
+            return raw
+        }
+        let image = if let existing = item.image {
+            existing
+        } else {
+            try await item.imageLoader?()
+        }
+        guard let image else { return nil }
+        return await Self.encodeForPhotoLibrary(image)
+    }
+
+    /// Encodes off the main actor, keeping PNG when the image has transparency and
+    /// using JPEG for opaque photos so Photos does not get bloated multi-megabyte PNGs.
+    private nonisolated static func encodeForPhotoLibrary(_ image: UIImage) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            if hasTransparency(image) {
+                return image.pngData()
+            }
+            return image.jpegData(compressionQuality: 0.95) ?? image.pngData()
+        }.value
+    }
+
+    private nonisolated static func hasTransparency(_ image: UIImage) -> Bool {
+        guard let alphaInfo = image.cgImage?.alphaInfo else { return false }
+        switch alphaInfo {
+        case .first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly:
+            return true
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return false
+        @unknown default:
+            return false
+        }
     }
 
     private func handleSaveResult(_ result: PhotoLibrarySaveResult, itemID: String) {

@@ -9,6 +9,7 @@ struct PaeoniaImageViewerPage: View {
     let onFailureChanged: (Bool) -> Void
 
     @State private var image: UIImage?
+    @State private var hasLoadedFullImage: Bool
     @State private var failure: PaeoniaFailure?
     @State private var loadAttempt = 0
 
@@ -25,6 +26,7 @@ struct PaeoniaImageViewerPage: View {
         self.onZoomStateChanged = onZoomStateChanged
         self.onFailureChanged = onFailureChanged
         _image = State(initialValue: item.image)
+        _hasLoadedFullImage = State(initialValue: item.imageLoader == nil)
     }
 
     var body: some View {
@@ -67,20 +69,28 @@ struct PaeoniaImageViewerPage: View {
     }
 
     private func loadImageIfNeeded() async {
-        guard image == nil else { return }
+        guard !hasLoadedFullImage else { return }
         failure = nil
         guard let imageLoader = item.imageLoader else {
-            failure = .other
+            recordFailureIfEmpty(.other)
             return
         }
         do {
             let loadedImage = try await imageLoader()
             guard !Task.isCancelled else { return }
-            if let loadedImage { image = loadedImage }
-            else { failure = .other }
+            if let loadedImage {
+                image = loadedImage
+                hasLoadedFullImage = true
+            } else {
+                recordFailureIfEmpty(.other)
+            }
         } catch {
             guard !Task.isCancelled else { return }
-            failure = PaeoniaFailure(error)
+            recordFailureIfEmpty(PaeoniaFailure(error))
         }
+    }
+
+    private func recordFailureIfEmpty(_ newFailure: PaeoniaFailure) {
+        if image == nil { failure = newFailure }
     }
 }

@@ -27,6 +27,8 @@ struct AuthOnboardingView: View {
     @State private var selectedProfilePhotoItem: PhotosPickerItem?
     @State private var selectedProfilePhotoData: Data?
     @State private var selectedProfilePhotoImage: Image?
+    @State private var photoEncodeTask: Task<Data?, Never>?
+    @State private var isLoadingPhoto = false
     @State private var profilePhotoCropDraft: ProfilePhotoCropDraft?
     @State private var isConfirmingDelete = false
     @State private var page = Page.profile
@@ -313,7 +315,16 @@ extension AuthOnboardingView {
         }
         hasSubmitted = true
         PaeoniaHaptics.profileSetupSent()
-        onCompleteOnboarding(name, selectedProfilePhotoData)
+        if let data = selectedProfilePhotoData {
+            onCompleteOnboarding(name, data)
+        } else if let photoEncodeTask {
+            Task {
+                let data = await photoEncodeTask.value
+                onCompleteOnboarding(name, data)
+            }
+        } else {
+            onCompleteOnboarding(name, nil)
+        }
     }
 }
 
@@ -327,18 +338,22 @@ extension AuthOnboardingView {
             savedPhotoAssetID: savedPhotoAssetID,
             name: displayName,
             nudge: photoNudge,
+            isLoading: isLoadingPhoto,
             isDisabled: isWorking,
             isFocused: $isPhotoFocused
         )
     }
 
-    /// Loads the picked photo and opens the crop sheet. The picker selection is
-    /// cleared afterwards so picking the same photo again works, and a newer
-    /// pick cancels an older load through `.task(id:)`.
+    /// Loads the picked photo off the main actor and opens the crop sheet. The picker
+    /// selection is cleared afterwards so picking the same photo again works, and a
+    /// newer pick cancels an older load through `.task(id:)`.
     private func loadProfilePhoto(from item: PhotosPickerItem?) async {
         guard let item else {
             return
         }
+
+        isLoadingPhoto = true
+        defer { isLoadingPhoto = false }
 
         let data = try? await item.loadTransferable(type: Data.self)
         guard !Task.isCancelled else {
@@ -346,7 +361,18 @@ extension AuthOnboardingView {
         }
 
         selectedProfilePhotoItem = nil
-        guard let data, let image = UIImage(data: data) else {
+        let image: UIImage? = if let data {
+            await Task.detached(priority: .userInitiated) {
+                ProfileEditorViewModel.cropReadyImage(from: data)
+            }.value
+        } else {
+            nil
+        }
+        guard !Task.isCancelled else {
+            return
+        }
+
+        guard let image else {
             bannerCenter.show(
                 .error(
                     title: String(localized: .authOnboardingPhotoLoadFailedTitle),
@@ -361,15 +387,19 @@ extension AuthOnboardingView {
 
     private func applyCroppedProfilePhoto(_ image: UIImage) {
         profilePhotoCropDraft = nil
-        guard let imageData = image.jpegData(compressionQuality: 0.95) else {
-            return
-        }
-
+        selectedProfilePhotoData = nil
+        photoEncodeTask?.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
-            selectedProfilePhotoData = imageData
             selectedProfilePhotoImage = Image(uiImage: image)
         }
         PaeoniaHaptics.profilePhotoSet()
+        let task = Task {
+            let imageData = await ProfileEditorViewModel.encodeJPEG(image)
+            guard !Task.isCancelled else { return nil as Data? }
+            selectedProfilePhotoData = imageData
+            return imageData
+        }
+        photoEncodeTask = task
     }
 }
 

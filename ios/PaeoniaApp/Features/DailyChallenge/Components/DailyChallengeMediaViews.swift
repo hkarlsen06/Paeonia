@@ -260,22 +260,25 @@ struct DailyAnswerImageView: View {
         load = ImageLoad(loaded, for: loadKey)
     }
 
-    /// The viewer zooms, so it gets a larger copy than the frame shows.
+    /// Opens the viewer immediately with the shown preview and upgrades to a
+    /// zoom-sized copy in the background.
     private func presentImageViewer() {
         guard allowsViewing, let image else { return }
         guard let mediaAssetID, let provider else {
             imageViewerSelection = PaeoniaImageViewerSelection(image: image)
             return
         }
-        Task {
-            let data = await provider.imageData(for: mediaAssetID)
-            let large: UIImage? = if let data {
-                await MemoryImageDecoding.downsample(data, maxPixelSize: Self.viewerPixelSize)
-            } else {
-                nil
+        let item = PaeoniaImageViewerItem(
+            id: mediaAssetID,
+            image: image,
+            accessibilityText: authoredDescription,
+            saveDataLoader: { await provider.imageData(for: mediaAssetID) },
+            imageLoader: {
+                guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
+                return await MemoryImageDecoding.downsample(data, maxPixelSize: Self.viewerPixelSize)
             }
-            imageViewerSelection = PaeoniaImageViewerSelection(id: mediaAssetID, image: large ?? image)
-        }
+        )
+        imageViewerSelection = PaeoniaImageViewerSelection(items: [item], initialItemID: item.id)
     }
 
     private static let viewerPixelSize = 2_048
