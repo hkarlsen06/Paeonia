@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// Above the call's buttons while the back camera sends: the flashlight button, then the zoom
-/// slider, each only when the camera has it.
+/// slider, each only when the camera has it. The row starts at the mute button's left edge and
+/// ends at the end button's right edge.
 struct CallBackCameraControls: View {
     let backCamera: CallBackCamera
     let engine: any CallEngineActions
     let onZoomEditingChanged: (Bool) -> Void
+
+    @State private var width: CGFloat = 0
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
@@ -16,6 +19,9 @@ struct CallBackCameraControls: View {
                 CallZoomSlider(zoom: zoom, setZoom: engine.setBackCameraZoom, onEditingChanged: onZoomEditingChanged)
             }
         }
+        .padding(.horizontal, CallControls.circleInset(rowWidth: width))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

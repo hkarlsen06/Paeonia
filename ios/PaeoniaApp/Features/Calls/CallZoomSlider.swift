@@ -28,7 +28,6 @@ struct CallZoomSlider: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .frame(maxWidth: 300)
         .glassEffect(.regular, in: Capsule())
         // Flipping to the front camera mid-drag removes the slider before the drag can end.
         .onDisappear { onEditingChanged(false) }

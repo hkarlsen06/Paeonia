@@ -9,6 +9,12 @@ struct CallControls: View {
 
     @Environment(\.callTurn) private var turn
 
+    /// How far the outer buttons' circles sit in from the edges of a row `width` wide while the
+    /// camera is on, when the row holds five buttons. A row above lines its edges up with theirs.
+    static func circleInset(rowWidth width: CGFloat) -> CGFloat {
+        max(0, (width / 5 - CallControlButton.size) / 2)
+    }
+
     var body: some View {
         // Each button takes an equal share, so five fit on the smallest phone.
         HStack(alignment: .top, spacing: 0) {
