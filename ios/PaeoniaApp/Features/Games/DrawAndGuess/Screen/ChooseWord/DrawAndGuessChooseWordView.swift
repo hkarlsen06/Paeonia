@@ -25,6 +25,15 @@ struct DrawAndGuessChooseWordView: View {
         isWritingOwn ? viewModel.customWordValidation.word != nil : selected != nil
     }
 
+    /// Keeps Start tappable when a custom word is still too short so tapping it can
+    /// explain the minimum length instead of staying silently disabled.
+    private var isStartEnabled: Bool {
+        if isWritingOwn, case .invalid(.tooShort) = viewModel.customWordValidation {
+            return true
+        }
+        return canStart
+    }
+
     var body: some View {
         GameFocusedLayout(barRidesKeyboard: true) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
@@ -47,7 +56,7 @@ struct DrawAndGuessChooseWordView: View {
                 Text(.gamesDrawAndGuessChooseStart)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isStarting))
-            .disabled(!canStart)
+            .disabled(!isStartEnabled)
             .accessibilityIdentifier("draw.choose.start")
         }
         .onChange(of: viewModel.choices) { _, new in
@@ -120,6 +129,8 @@ struct DrawAndGuessChooseWordView: View {
                 )
             } else {
                 DrawAndGuessOwnWordRow {
+                    PaeoniaHaptics.selection()
+                    GameSound.tap.play()
                     selected = nil
                     isWritingOwn = true
                     isFieldFocused = true
@@ -134,6 +145,8 @@ struct DrawAndGuessChooseWordView: View {
         if isWritingOwn, case .invalid(.tooShort) = viewModel.customWordValidation {
             showsTooShort = true
             PaeoniaHaptics.validationError()
+            let message = String(localized: DrawAndGuessOwnWordField.message(for: .tooShort))
+            AccessibilityNotification.Announcement(message).post()
             return
         }
         guard canStart, !isStarting else { return }

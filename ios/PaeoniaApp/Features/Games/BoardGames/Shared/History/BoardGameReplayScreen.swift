@@ -19,21 +19,45 @@ struct BoardGameReplayHost<Board: BoardGameRules>: View {
     let gameNumber: Int
     let boardView: (BoardGameReplayBoard<Board>) -> AnyView
 
+    @State private var isRetrying = false
+
     var body: some View {
         let game = history.game(numbered: gameNumber)
         // The background sits under both states, so the crossfade between them does not dip.
         ZStack {
             if let game {
                 BoardGameReplayScreen(game: game, players: players, boardView: boardView)
-            } else {
+            } else if history.isLoading || isRetrying {
                 ProgressView()
                     .tint(.paeoniaAccentPrimary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .task { await history.load() }
+            } else {
+                PaeoniaLoadFailureView(
+                    failure: history.loadFailure ?? .other,
+                    offlineMessage: .boardGamesHistoryOfflineMessage,
+                    failedMessage: .boardGamesHistoryFailedMessage
+                ) {
+                    Button {
+                        Task {
+                            isRetrying = true
+                            await history.load()
+                            isRetrying = false
+                        }
+                    } label: {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+                    .accessibilityIdentifier("boardGames.replay.retry")
+                }
+                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .animation(PaeoniaMotion.stateChange, value: game != nil)
+        .animation(PaeoniaMotion.stateChange, value: history.isLoading || isRetrying)
     }
 }
 

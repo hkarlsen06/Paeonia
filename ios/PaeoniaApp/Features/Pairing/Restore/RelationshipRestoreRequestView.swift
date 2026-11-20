@@ -11,6 +11,7 @@ struct RelationshipRestoreRequestView: View {
     let onAnswered: () -> Void
 
     @State private var model: RelationshipRestoreRequestModel
+    @State private var isConfirmingStartFresh = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     /// - Parameter model: A local flow's model. Nil uses the live server.
@@ -71,7 +72,7 @@ struct RelationshipRestoreRequestView: View {
                 .accessibilityIdentifier("pairing.restore.request.bringBack")
 
                 Button {
-                    answer(restore: false)
+                    isConfirmingStartFresh = true
                 } label: {
                     Text(.pairingRestoreStartFresh)
                         .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
@@ -85,9 +86,23 @@ struct RelationshipRestoreRequestView: View {
             .onboardingBottomBarFade()
             .screenEntrance(order: 4)
         }
+        .alert(Text(.pairingRestoreStartFreshConfirmTitle), isPresented: $isConfirmingStartFresh) {
+            Button(role: .destructive) {
+                answer(restore: false)
+            } label: {
+                Text(.pairingRestoreStartFresh)
+            }
+            .accessibilityIdentifier("pairing.restore.startFresh.confirm")
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
+            }
+        } message: {
+            Text(.pairingRestoreStartFreshConfirmMessage)
+        }
     }
 
     private func answer(restore: Bool) {
+        PaeoniaHaptics.partnerJoinSent()
         Task {
             switch await model.answer(request, restore: restore) {
             case .paired(tooLate: false):

@@ -196,6 +196,9 @@ struct MainTabView: View {
     /// The drawing history, opened from the Home look-back card.
     @State var isLookBackDrawingHistoryPresented = false
     @State var lookBackDrawingRevisionID: UUID?
+    /// True after the person sends a drawing on this visit, so closing the canvas
+    /// can show the permission primer.
+    @State var didSendWidgetDrawing = false
     /// Where the tab bar sits, which decides whether a game hides it (`MainTabView+Tabs.swift`).
     @State var tabBarPlacement: TabBarPlacement?
     /// What the Games tab has open. A notification about a game sets it.

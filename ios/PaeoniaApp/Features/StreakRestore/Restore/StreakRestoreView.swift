@@ -6,9 +6,11 @@ import SwiftUI
 /// it turns into a celebratory streak detail screen with the restored count.
 struct StreakRestoreView: View {
     @State private var viewModel: StreakRestoreViewModel
+    @State private var visibleHeight: CGFloat = 0
     var onClose: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var restoreDeadline: Date? {
         viewModel.streak.restoreDeadline
@@ -40,6 +42,7 @@ struct StreakRestoreView: View {
             guard let error else { return }
             AccessibilityNotification.Announcement(error.message).post()
         }
+        .sensoryFeedback(.success, trigger: viewModel.restoredCount != nil)
     }
 
     private var restoreOffer: some View {
@@ -54,38 +57,46 @@ struct StreakRestoreView: View {
         // the stack so it does not replay its drain.
         let hasEnded = StreakRestoreDeadlineState.resolve(deadline: restoreDeadline, now: now).blocksPurchase
 
-        return VStack(spacing: PaeoniaSpacing.space24) {
-            if !hasEnded {
-                deadlineCountdown(now: now)
+        return ScrollView {
+            VStack(spacing: PaeoniaSpacing.space24) {
+                if !hasEnded {
+                    deadlineCountdown(now: now)
+                }
+
+                Spacer(minLength: 0)
+
+                PaeoniaStreakFlame(
+                    count: viewModel.restorableCount,
+                    playsCelebration: false,
+                    isBroken: true
+                )
+
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    Text(title(hasEnded: hasEnded))
+                        .font(PaeoniaTypography.heroTitle)
+                        .foregroundStyle(.paeoniaTextPrimary)
+
+                    Text(message(hasEnded: hasEnded))
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.center)
+
+                Spacer(minLength: 0)
+
+                actions(hasEnded: hasEnded)
             }
-
-            Spacer()
-
-            PaeoniaStreakFlame(
-                count: viewModel.restorableCount,
-                playsCelebration: false,
-                isBroken: true
-            )
-
-            VStack(spacing: PaeoniaSpacing.space8) {
-                Text(title(hasEnded: hasEnded))
-                    .font(PaeoniaTypography.heroTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-
-                Text(message(hasEnded: hasEnded))
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
-
-            Spacer()
-
-            actions(hasEnded: hasEnded)
+            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space32)
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            .frame(maxWidth: .infinity, minHeight: visibleHeight)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-        .padding(.vertical, PaeoniaSpacing.space32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
+            visibleHeight = height
+        }
         .background(.paeoniaSurfacePrimary)
         .closesOnSwipeRight(isEnabled: !viewModel.isPurchasing, perform: onClose)
     }
@@ -126,6 +137,8 @@ struct StreakRestoreView: View {
             Text(verbatim: text)
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .monospacedDigit()
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: text)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .multilineTextAlignment(.center)
@@ -176,7 +189,7 @@ struct StreakRestoreView: View {
         if let error = viewModel.error {
             Text(verbatim: error.message)
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextPrimary)
+                .foregroundStyle(error == .waitingForApproval ? .paeoniaTextSecondary : .paeoniaErrorText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

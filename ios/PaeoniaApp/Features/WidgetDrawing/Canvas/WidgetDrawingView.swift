@@ -20,6 +20,7 @@ struct WidgetDrawingView: View {
     /// Onboarding reuses this screen and moves on once the send finishes, while the
     /// wave would still show this screen, so only the Us tab's drawing screen plays it.
     private let showsSendWave: Bool
+    private let onSentDrawing: (() -> Void)?
     @State var isHistoryPresented = false
     @State private var isCompositionPresented = false
     @State private var isDescriptionPresented = false
@@ -47,7 +48,8 @@ struct WidgetDrawingView: View {
         showsShareButton: Bool = true,
         showsSendStatus: Bool = true,
         emptyCanvasHint: LocalizedStringResource? = nil,
-        showsSendWave: Bool = false
+        showsSendWave: Bool = false,
+        onSentDrawing: (() -> Void)? = nil
     ) {
         _viewModel = State(
             initialValue: viewModel ?? WidgetDrawingViewModel(
@@ -65,6 +67,7 @@ struct WidgetDrawingView: View {
         self.showsSendStatus = showsSendStatus
         self.emptyCanvasHint = emptyCanvasHint
         self.showsSendWave = showsSendWave
+        self.onSentDrawing = onSentDrawing
         partnerName = WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
             ?? String(localized: .pairingCelebrationPartnerName)
     }
@@ -359,7 +362,11 @@ private extension WidgetDrawingView {
             .disabled(!viewModel.canClear)
 
             Button {
-                Task { await viewModel.save() }
+                Task {
+                    if await viewModel.save() {
+                        onSentDrawing?()
+                    }
+                }
             } label: {
                 sendButtonLabel
             }

@@ -239,7 +239,9 @@ extension MainTabView {
                         authorName: identity.currentDisplayName,
                         viewModel: dependencies.widgetDrawingViewModel,
                         historyViewModel: dependencies.widgetHistoryViewModel,
-                        historyThumbnailLoader: dependencies.widgetHistoryThumbnailLoader, showsSendWave: true
+                        historyThumbnailLoader: dependencies.widgetHistoryThumbnailLoader,
+                        showsSendWave: true,
+                        onSentDrawing: { didSendWidgetDrawing = true }
                     )
                     .analyticsScreen("widget_drawing")
                 }
@@ -254,7 +256,10 @@ extension MainTabView {
                     onReportedAndLeft: actions.leftRelationship
                 ))
                 .onChange(of: widgetDrawingPresented.wrappedValue) { _, isPresented in
-                    if !isPresented, dependencies.widgetDrawingViewModel?.hasSentDrawing == true {
+                    if isPresented {
+                        didSendWidgetDrawing = false
+                    } else if didSendWidgetDrawing {
+                        didSendWidgetDrawing = false
                         actions.sentSomethingToPartner(.drawing)
                     }
                 }

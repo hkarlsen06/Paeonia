@@ -23,6 +23,11 @@ struct AppLockCoverView: View {
             }
         }
         .animation(PaeoniaMotion.easeOut(duration: 0.2), value: model.isLocked)
+        .onChange(of: model.lastUnlockFailed) { _, failed in
+            guard failed else { return }
+            PaeoniaHaptics.validationError()
+            AccessibilityNotification.Announcement(String(localized: .appLockUnlockFailed)).post()
+        }
         .preferredColorScheme(.dark)
     }
 

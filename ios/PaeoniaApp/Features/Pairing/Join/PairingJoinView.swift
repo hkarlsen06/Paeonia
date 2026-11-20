@@ -30,6 +30,7 @@ struct PairingJoinView: View {
     @State private var isEnteringCode = false
     @State private var isConfirmingDelete = false
     @State private var isConfirmingSignOut = false
+    @State private var isConfirmingStartFresh = false
     /// The join went through. The button keeps its spinner until the next screen
     /// arrives.
     @State private var didJoin = false
@@ -101,6 +102,19 @@ struct PairingJoinView: View {
             Text(.authDeleteAccountConfirmMessage)
         }
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
+        .alert(Text(.pairingRestoreStartFreshConfirmTitle), isPresented: $isConfirmingStartFresh) {
+            Button(role: .destructive) {
+                join(restore: false)
+            } label: {
+                Text(.pairingRestoreStartFresh)
+            }
+            .accessibilityIdentifier("pairing.restore.startFresh.confirm")
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
+            }
+        } message: {
+            Text(.pairingRestoreStartFreshConfirmMessage)
+        }
     }
 
     // MARK: - Layout
@@ -260,16 +274,26 @@ extension PairingJoinView {
     private var restoreButtons: some View {
         let isFreshLoading = (viewModel.isAccepting && !restoreChosen) || didJoin
         if showsWaiting {
-            joinButton(.pairingRestoreWaitingStartFresh, restore: false, id: "pairing.join.restore.startFreshInstead")
+            startFreshButton(.pairingRestoreWaitingStartFresh, id: "pairing.join.restore.startFreshInstead")
                 .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isFreshLoading))
         } else {
             joinButton(.pairingRestoreBringBack, restore: true, id: "pairing.join.restore.bringBack")
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isAccepting && restoreChosen))
                 .disabled(!canJoin)
-            joinButton(.pairingRestoreStartFresh, restore: false, id: "pairing.join.restore.startFresh")
+            startFreshButton(.pairingRestoreStartFresh, id: "pairing.join.restore.startFresh")
                 .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isFreshLoading))
                 .disabled(!canJoin)
         }
+    }
+
+    private func startFreshButton(_ title: LocalizedStringResource, id: String) -> some View {
+        Button {
+            isConfirmingStartFresh = true
+        } label: {
+            Text(title)
+                .frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier(id)
     }
 
     /// The other ways out: another code (the plain join has it as a link instead),

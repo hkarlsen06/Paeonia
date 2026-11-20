@@ -179,12 +179,14 @@ extension WidgetDrawingViewModel {
     func undoDrawing() {
         if let previous = history.undo(latestDrawing()) {
             showEdit(previous)
+            PaeoniaHaptics.selection()
         }
     }
 
     func redoDrawing() {
         if let next = history.redo(latestDrawing()) {
             showEdit(next)
+            PaeoniaHaptics.selection()
         }
     }
 }

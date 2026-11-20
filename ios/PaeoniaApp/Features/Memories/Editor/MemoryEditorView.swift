@@ -50,6 +50,7 @@ struct MemoryEditorView: View {
     var draftFailure: MemoryDraftFailure?
     var draftNeedsSaving = false
     var onRetryDraft: (() -> Void)?
+    var onKeepDraft: (() -> Void)?
     var onDiscardDraft: (() -> Void)?
     /// Reports a full save, a failure, or the saved baseline after a partial save.
     /// Unsaved input stays in the form.
@@ -70,6 +71,7 @@ struct MemoryEditorView: View {
     @State private var isDiscarded = false
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
+    @State private var isConfirmingDraftCancel = false
     @State private var removedExistingMediaIDs: Set<UUID> = []
     /// The edit form as it opened, to tell whether anything changed.
     @State private var initialDraft: MemoryDraft?
@@ -111,6 +113,19 @@ struct MemoryEditorView: View {
                     .accessibilityIdentifier("memories.editor.discard")
                 } message: {
                     Text(hasPartiallySaved ? .memoriesEditorDiscardRemainingMessage : .memoriesEditorDiscardMessage)
+                }
+                .alert(Text(.memoriesEditorDraftCancelTitle), isPresented: $isConfirmingDraftCancel) {
+                    Button {
+                        keepNewDraft()
+                    } label: { Text(.memoriesEditorDraftCancelKeep) }
+                    .accessibilityIdentifier("memories.editor.draftCancel.keep")
+                    Button(role: .destructive) {
+                        discardNewDraft()
+                    } label: { Text(.memoriesEditorDraftCancelDelete) }
+                    .accessibilityIdentifier("memories.editor.draftCancel.delete")
+                    Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
+                } message: {
+                    Text(.memoriesEditorDraftCancelMessage)
                 }
         }
         // The sheet covers the app's banner, so show it here too. Otherwise a
@@ -348,13 +363,15 @@ struct MemoryEditorView: View {
 
     // MARK: - Actions
 
-    /// Cancel on a new memory is a deliberate discard, so it clears the draft. Cancel on
-    /// an edit with changes asks first.
+    /// Cancel on a new memory with content lets the person choose whether to keep the
+    /// draft or delete it. Cancel on an edit with changes asks before throwing them away.
     private func cancel() {
         switch mode {
         case .create:
-            if draftFailure != nil || draftNeedsSaving {
+            if draftFailure != nil {
                 isConfirmingDiscard = true
+            } else if !draft.isEmpty || draftNeedsSaving {
+                isConfirmingDraftCancel = true
             } else {
                 discardNewDraft()
             }
@@ -394,6 +411,11 @@ struct MemoryEditorView: View {
                 removedExistingMediaIDs.formIntersection(visibleIDs)
             }
         }
+    }
+
+    private func keepNewDraft() {
+        onKeepDraft?()
+        dismiss()
     }
 
     private func discardNewDraft() {

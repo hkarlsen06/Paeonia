@@ -64,7 +64,7 @@ struct WidgetDrawingViewModelTests {
         let newerEdit = makeNonEmptyDrawing(seed: 88)
         viewModel.updateDrawing(newerEdit)
         await service.releaseSuspendedSave()
-        await saveTask.value
+        _ = await saveTask.value
 
         #expect(viewModel.hasUnsavedEdits)
         let draftData = try #require(draftStore.draft(for: draftKey(ownerUserID)))

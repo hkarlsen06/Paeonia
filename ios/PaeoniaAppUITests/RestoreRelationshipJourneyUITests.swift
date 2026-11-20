@@ -51,6 +51,10 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         XCTAssertTrue(startFresh.waitForExistence(timeout: 10))
         startFresh.tap()
 
+        let confirmStartFresh = app.alerts.buttons.matching(identifier: "pairing.restore.startFresh.confirm").firstMatch
+        XCTAssertTrue(confirmStartFresh.waitForExistence(timeout: 5))
+        confirmStartFresh.tap()
+
         // A new couple: the first pairing celebration, not the reunion.
         let getStarted = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(getStarted.waitForExistence(timeout: 10))

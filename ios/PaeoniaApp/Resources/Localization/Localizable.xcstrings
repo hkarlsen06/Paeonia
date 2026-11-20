@@ -29121,6 +29121,78 @@
         }
       }
     },
+    "memories.editor.draftCancel.delete" : {
+      "comment" : "Destructive button that deletes the new memory draft and closes the editor",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete draft"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett utkast"
+          }
+        }
+      }
+    },
+    "memories.editor.draftCancel.keep" : {
+      "comment" : "Button that keeps the new memory draft and closes the editor",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep draft"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behold utkast"
+          }
+        }
+      }
+    },
+    "memories.editor.draftCancel.message" : {
+      "comment" : "Alert message explaining the choices when cancelling a new memory draft",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can come back to this draft later, or delete it now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan komme tilbake til dette utkastet senere, eller slette det nå."
+          }
+        }
+      }
+    },
+    "memories.editor.draftCancel.title" : {
+      "comment" : "Alert title when cancelling a new memory that has content",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep or delete this draft?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beholde eller slette utkastet?"
+          }
+        }
+      }
+    },
     "memories.editor.editTitle" : {
       "comment" : "Navigation title for the sheet where an existing memory is edited",
       "extractionState" : "manual",
@@ -34909,6 +34981,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start på nytt"
+          }
+        }
+      }
+    },
+    "pairing.restore.startFresh.confirmMessage" : {
+      "comment" : "Alert message explaining that starting fresh gives up restoring past memories, answers, chats and drawings",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your past memories, answers, chats and drawings won't come back, and this can't be undone."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidligere minner, svar, samtaler og tegninger kommer ikke tilbake, og dette kan ikke angres."
+          }
+        }
+      }
+    },
+    "pairing.restore.startFresh.confirmTitle" : {
+      "comment" : "Alert title asking to confirm starting fresh instead of restoring a past relationship",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start fresh?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starte på nytt?"
           }
         }
       }

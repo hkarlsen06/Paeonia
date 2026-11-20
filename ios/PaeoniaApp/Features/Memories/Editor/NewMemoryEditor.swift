@@ -27,6 +27,7 @@ struct NewMemoryEditor: View {
                     viewModel.saveDraftNow()
                 }
             },
+            onKeepDraft: { viewModel.saveDraftNow() },
             onDiscardDraft: { viewModel.discardDraft() }
         ) { title, date, note, media, _, place in
             saving = viewModel.draft

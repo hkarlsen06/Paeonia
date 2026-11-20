@@ -145,15 +145,31 @@ nonisolated enum NotificationQuickActionHandler {
         )
         // The reply reads the pushed message, not messages that arrived after it.
         if let messageID = push.messageID {
-            let cached = await service.cachedMessages(ownerUserID: ownerUserID, subjectID: subject.id)
-            if let message = cached.first(where: { $0.id == messageID }) {
-                await service.markThreadRead(
-                    ownerUserID: ownerUserID, threadID: threadID,
-                    through: ThreadChatMessageCursor(createdAt: message.createdAt, messageID: messageID)
-                )
-            }
-            await service.markThreadReadOnServer(threadID: threadID, messageID: messageID)
+            await markChatMessageRead(
+                service: service,
+                ownerUserID: ownerUserID,
+                subjectID: subject.id,
+                threadID: threadID,
+                messageID: messageID
+            )
         }
+    }
+
+    private static func markChatMessageRead(
+        service: any ThreadChatServicing,
+        ownerUserID: UUID,
+        subjectID: UUID,
+        threadID: UUID,
+        messageID: UUID
+    ) async {
+        let cached = await service.cachedMessages(ownerUserID: ownerUserID, subjectID: subjectID)
+        if let message = cached.first(where: { $0.id == messageID }) {
+            await service.markThreadRead(
+                ownerUserID: ownerUserID, threadID: threadID,
+                through: ThreadChatMessageCursor(createdAt: message.createdAt, messageID: messageID)
+            )
+        }
+        await service.markThreadReadOnServer(threadID: threadID, messageID: messageID)
     }
 
     /// Sends the outbox once, with a service of its own, because a launch in the background
@@ -168,7 +184,7 @@ nonisolated enum NotificationQuickActionHandler {
     // MARK: - Heart
 
     private static func sendHeart(to push: NotificationQuickActionPush) async {
-        guard let target = push.reactionTarget, await signedInUserID() != nil else {
+        guard let target = push.reactionTarget, let ownerUserID = await signedInUserID() else {
             await FailureNotice.post(.heartNotSent, replyText: nil)
             return
         }
@@ -176,6 +192,20 @@ nonisolated enum NotificationQuickActionHandler {
             try await LiveReactionGateway().setReaction(heart, on: target)
         } catch {
             await FailureNotice.post(.heartNotSent, replyText: nil)
+            return
+        }
+        // Reacting to a message from its notification reads that message, like replying does.
+        if push.type == "thread_message_sent",
+           let threadID = push.threadID,
+           let messageID = push.messageID,
+           let subject = push.chatSubject {
+            await markChatMessageRead(
+                service: ThreadChatServiceFactory.makeDefault(),
+                ownerUserID: ownerUserID,
+                subjectID: subject.id,
+                threadID: threadID,
+                messageID: messageID
+            )
         }
     }
 

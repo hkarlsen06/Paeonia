@@ -295,17 +295,18 @@ final class WidgetDrawingViewModel {
 
 extension WidgetDrawingViewModel {
     /// Saves the drawing on this phone, shows it on both widgets, and sends it
-    /// to the partner.
-    func save() async {
+    /// to the partner. Returns true once the drawing is saved locally.
+    @discardableResult
+    func save() async -> Bool {
         guard canSave else {
-            return
+            return false
         }
 
         let sentDrawing = drawing
         let sentDescription = accessibilityText
         guard let uploadPayload = makeUploadPayload(for: sentDrawing) else {
             saveFailure = WidgetDrawingSaveFailure(reason: .tooBig)
-            return
+            return false
         }
 
         sentConfirmationTask?.cancel()
@@ -331,7 +332,7 @@ extension WidgetDrawingViewModel {
             await uploader.restorePending(previousPending, replacing: uploadPayload)
             delivery = .idle
             saveFailure = WidgetDrawingSaveFailure()
-            return
+            return false
         }
 
         hasSentDrawing = true
@@ -342,6 +343,7 @@ extension WidgetDrawingViewModel {
         adoptPublishedDrawing(sentDrawing.scaled(fromSide: canvasSide, toSide: currentCanvasSide()), savedAt: savedAt)
 
         applyDelivery(await uploader.send(uploadPayload))
+        return true
     }
 
     private func applyDelivery(_ outcome: WidgetDrawingDelivery) {
@@ -435,6 +437,7 @@ extension WidgetDrawingViewModel {
         applyEdit(savedBaseline)
         partnerSentWhileEditing = false
         persistDraftIfNeeded()
+        PaeoniaHaptics.selection()
     }
 
     /// The paint bucket was tapped at `point`, in canvas points.
@@ -448,5 +451,6 @@ extension WidgetDrawingViewModel {
             return
         }
         applyEdit(PKDrawing(strokes: drawing.strokes + [stroke]))
+        PaeoniaHaptics.selection()
     }
 }

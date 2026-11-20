@@ -75,6 +75,12 @@ struct PurchaseSettingsView: View {
                 // Only a phone without a connection is told to check it.
                 Text(failure == .offline ? .settingsPurchasesDetailsFailed : .settingsPurchasesDetailsFailedLater)
                     .foregroundStyle(.paeoniaTextSecondary)
+                SettingsActionRow(
+                    title: .commonTryAgain,
+                    systemImage: "arrow.clockwise"
+                ) {
+                    Task { await viewModel.loadSubscriptionDetails() }
+                }
             case let .loaded(details):
                 detailRows(details)
             }
