@@ -27,7 +27,7 @@ actor VisitJoinServer: MemoryGateway {
     private var joinedCreates: Set<UUID> = []
     private var updatedAt = Date(timeIntervalSince1970: 100)
     private var onNextLoad: (@Sendable () async throws -> Void)?
-    /// Refuses every attach the way the server refuses a sixth photo of one person.
+    /// Refuses every attach the way the server refuses a photo whose upload it can't use.
     private var refusesAttach = false
 
     private static let notWritable = PaeoniaConvexError.server(code: "42501", message: "memory is not writable")
@@ -137,7 +137,7 @@ actor VisitJoinServer: MemoryGateway {
     ) throws -> [UUID] {
         try requireJoined(payload.memoryID)
         if refusesAttach {
-            throw PaeoniaConvexError.server(code: "23514", message: "each partner can add at most 5 photos to a memory")
+            throw PaeoniaConvexError.server(code: "23514", message: "memory media asset is not usable")
         }
         attachedAssetIDs += payload.mediaAssetIDs
         photos += payload.optimisticMedia.map {

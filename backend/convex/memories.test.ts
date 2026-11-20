@@ -242,31 +242,26 @@ describe("memory media", () => {
     expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toHaveLength(1);
   });
 
-  test("enforces the media limits", async () => {
+  test("checks the media ids and lets each partner add any number of photos", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const memoryId = await createMemory(couple.first);
     const attach = (ids: string[]) =>
-      failure(couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: ids }));
+      couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: ids });
     const photos = [];
-    for (let i = 0; i < 6; i += 1) photos.push((await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId);
+    for (let i = 0; i < 12; i += 1) photos.push((await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId);
 
-    expect(await attach([])).toEqual({ code: "23514", message: "memory media asset ids are required" });
-    expect(await attach([photos[0], photos[0]])).toEqual({ code: "23514", message: "memory media asset ids must be unique" });
-    expect(await attach(Array.from({ length: 11 }, () => newUuid()))).toEqual({
-      code: "23514",
-      message: "a memory can attach at most 10 media assets at once",
-    });
-    expect(await attach(photos)).toEqual({ code: "23514", message: "each partner can add at most 5 photos or videos to a memory" });
+    expect(await failure(attach([]))).toEqual({ code: "23514", message: "memory media asset ids are required" });
+    expect(await failure(attach([photos[0], photos[0]]))).toEqual({ code: "23514", message: "memory media asset ids must be unique" });
     expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toHaveLength(0);
-    await couple.first.as.mutation(api.memories.attach_memory_media, {
-      ...op(),
-      p_memory_id: memoryId,
-      p_media_asset_ids: photos.slice(0, 5),
-    });
+
+    await attach(photos.slice(0, 5));
+    await attach(photos.slice(5));
+    const [row] = await getMemories(couple.second);
+    expect(row.media_asset_ids).toEqual(photos);
   });
 
-  test("a memory carries videos, and photos and videos share each partner's limit of five", async () => {
+  test("a memory carries videos, and each partner can add more than five photos and videos", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const clip = await uploadAsset(t, couple.first, video(couple.coupleId));
@@ -287,12 +282,11 @@ describe("memory media", () => {
     expect(row.memory_media_states[1]).toMatchObject({ media_type: "image", mime_type: "image/jpeg", duration_ms: null });
 
     const sixth = await uploadAsset(t, couple.first, video(couple.coupleId));
-    expect(
-      await failure(couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [sixth.assetId] })),
-    ).toEqual({ code: "23514", message: "each partner can add at most 5 photos or videos to a memory" });
+    await couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [sixth.assetId] });
     const partnerClip = await uploadAsset(t, couple.second, video(couple.coupleId));
     await couple.second.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [partnerClip.assetId] });
-    expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toHaveLength(6);
+    const [after] = await getMemories(couple.second);
+    expect(after.media_asset_ids).toEqual([clip.assetId, ...photos, sixth.assetId, partnerClip.assetId]);
   });
 
   test("rejects assets that are not the caller's finalized memory media", async () => {
@@ -946,10 +940,10 @@ describe("memories for a visit", () => {
     const first = await createMemory(couple.first, { p_visit_id: visitId });
     const sameAuthor = newMemory(couple.first, { p_visit_id: visitId, p_note_body: "Another note" });
     expect(await sameAuthor.call()).toBe(sameAuthor.memoryId);
-    const tooMany = newMemory(couple.second, {
+    const manyPhotos = newMemory(couple.second, {
       p_visit_id: visitId, p_note_body: null, p_media_asset_ids: await photos(t, couple.second, couple.coupleId, 6),
     });
-    expect(await failure(tooMany.call())).toMatchObject({ code: "23514" });
+    expect(await manyPhotos.call()).toBe(first);
 
     const rows = await memories(t);
     expect(rows.map((memory) => [memory.id, memory.visit_id])).toEqual(

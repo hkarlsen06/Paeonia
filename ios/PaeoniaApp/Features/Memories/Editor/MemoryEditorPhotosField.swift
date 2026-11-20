@@ -4,7 +4,7 @@ import UIKit
 
 /// The photos part of the memory form: photos and videos already on the memory, ones
 /// picked for this save, placeholders while picked ones load, and the library and camera
-/// buttons. Each partner can add up to five photos and videos to a memory.
+/// buttons.
 struct MemoryEditorPhotosField: View {
     @Binding var media: [MemoryDraftMedia]
     @Binding var existingDescriptions: [UUID: String]
@@ -26,8 +26,6 @@ struct MemoryEditorPhotosField: View {
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
     @State private var videoViewerItem: PaeoniaVideoViewerItem?
 
-    /// Photos and videos together.
-    static let maxPhotosPerPartner = 5
     private let thumbnailSize: CGFloat = 104
 
     var body: some View {
@@ -48,18 +46,8 @@ struct MemoryEditorPhotosField: View {
                 }
             }
 
-            if allowsPhotos, remainingPhotoSlots > 0 {
+            if allowsPhotos {
                 pickerControls
-            }
-
-            let overLimit = Self.photosOverLimit(
-                staged: media.count, existing: existingMedia, removed: removedExistingMediaIDs,
-                currentUserID: currentUserID)
-            if overLimit > 0 {
-                Text(.memoriesEditorPhotosOverLimit(overLimit))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onChange(of: pickerItems) { _, items in
@@ -170,7 +158,7 @@ struct MemoryEditorPhotosField: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             PhotosPicker(
                 selection: $pickerItems,
-                maxSelectionCount: max(1, remainingPhotoSlots),
+                maxSelectionCount: nil,
                 matching: .any(of: [.images, .videos])
             ) {
                 Label {
@@ -203,27 +191,21 @@ struct MemoryEditorPhotosField: View {
         existingMedia.filter { !removedExistingMediaIDs.contains($0.memoryMediaID) }
     }
 
-    private var remainingPhotoSlots: Int {
-        let ownVisible = visibleExistingMedia.filter { $0.ownerUserID == currentUserID }.count
-        return max(0, Self.maxPhotosPerPartner - ownVisible - media.count - loadingCount)
-    }
-
     private func loadPickedMedia(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
-        let picked = Array(items.prefix(remainingPhotoSlots))
         pickerItems = []
-        animateStrip { loadingCount += picked.count }
+        animateStrip { loadingCount += items.count }
         let ticket = VideoPreparation.ticket()
         Task {
-            let (loaded, failure) = await Self.load(picked, ticket: ticket)
+            let (loaded, failure) = await Self.load(items, ticket: ticket)
             guard !isDiscarded, VideoPreparation.isCurrent(ticket) else {
                 MemoryDraftMedia.deleteVideoFiles(of: loaded)
-                loadingCount -= picked.count
+                loadingCount -= items.count
                 return
             }
             // One append, so a saved draft writes its photo files once.
             animateStrip {
-                loadingCount -= picked.count
+                loadingCount -= items.count
                 media.append(contentsOf: loaded)
             }
             if let failure {
@@ -263,7 +245,7 @@ struct MemoryEditorPhotosField: View {
     }
 
     private func appendCapturedPhoto(_ data: Data) {
-        guard allowsPhotos, remainingPhotoSlots > 0 else { return }
+        guard allowsPhotos else { return }
         animateStrip { media.append(MemoryDraftMedia(content: .photo(data))) }
     }
 
@@ -282,19 +264,5 @@ struct MemoryEditorPhotosField: View {
             let fileURL = video.fileURL
             videoViewerItem = PaeoniaVideoViewerItem(id: item.id.uuidString) { PaeoniaVideoFile(url: fileURL) }
         }
-    }
-}
-
-extension MemoryEditorPhotosField {
-    /// How many of this person's photos and videos must go before the memory can be saved. The picker
-    /// stops at the limit, but photos from a call or from Siri join the draft without it, and the
-    /// server refuses a memory over it.
-    static func photosOverLimit(
-        staged: Int, existing: [MemoryMediaSnapshot], removed: Set<UUID>, currentUserID: UUID?
-    ) -> Int {
-        let ownExisting = existing.filter {
-            $0.ownerUserID == currentUserID && !removed.contains($0.memoryMediaID)
-        }.count
-        return max(0, ownExisting + staged - maxPhotosPerPartner)
     }
 }

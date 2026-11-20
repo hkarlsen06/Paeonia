@@ -54,9 +54,6 @@ struct CreateMemoryFromPhotosIntent {
     func perform() async throws -> some ReturnsValue<[MemoryPhotoEntity]> {
         _ = try await coupleToActFor()
         guard !files.isEmpty else { throw SiriFailure(.siriPhotosNoneToAdd) }
-        guard files.count <= MemoryEditorPhotosField.maxPhotosPerPartner else {
-            throw SiriFailure(.siriPhotosTooMany(MemoryEditorPhotosField.maxPhotosPerPartner.formatted()))
-        }
         let photos = files.map(\.data)
         guard photos.allSatisfy({ UIImage(data: $0) != nil }) else { throw SiriFailure(.siriPhotosUnreadable) }
         let ids = try photos.map(MemoryPhotoInbox.add)
@@ -174,10 +171,8 @@ extension MemoryPhotoEntity {
 /// and Delete: each change is queued and sent the way the form's save is.
 struct MemoryWrites {
     private let model = MemoriesViewModel()
-    private let ownerUserID: UUID
 
     init(couple: SiriCouple) async {
-        ownerUserID = couple.ownerUserID
         model.setLocalChangeSyncHandler { await SiriAppContext.shared.syncAfterLocalChange() }
         await model.configure(currentUserID: couple.ownerUserID, coupleID: couple.coupleID)
     }
@@ -192,9 +187,6 @@ struct MemoryWrites {
     func addPhotos(_ photos: [Data], to memoryID: UUID) async throws {
         guard !photos.isEmpty else { throw SiriFailure(.siriPhotosNoneToAdd) }
         let record = try record(memoryID)
-        let own = record.snapshot.media.filter { $0.isVisible && $0.ownerUserID == ownerUserID }.count
-        let limit = MemoryEditorPhotosField.maxPhotosPerPartner
-        guard own + photos.count <= limit else { throw SiriFailure(.siriPhotosTooMany(limit.formatted())) }
         guard model.canAttachPhotos else { throw SiriFailure(MemoriesNotice.photoUploadFailed.message) }
         try check((await model.saveEdits(edit(record, newMedia: MemoryDraftMedia.photos(photos)))).isSaved)
     }

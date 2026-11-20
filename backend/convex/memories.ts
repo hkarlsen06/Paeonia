@@ -24,12 +24,6 @@ import { normalizePlace, placeArg, type Place } from "./lib/places";
 const nullableUuidArray = v.optional(v.union(v.null(), v.array(v.string())));
 
 const MAX_NOTE_CODE_POINTS = 4000;
-/** Photos and videos together. */
-const MAX_PHOTOS_PER_PARTNER = 5;
-
-function isVisualMedia(asset: Doc<"media_assets">): boolean {
-  return asset.media_type === "image" || asset.media_type === "video";
-}
 
 /** Port of `internal.normalize_memory_title`. */
 export function normalizeMemoryTitle(title: string | null | undefined): string {
@@ -243,24 +237,13 @@ async function requireWritableMemory(ctx: ReaderCtx, userId: string, memoryId: s
   return memory;
 }
 
-/** How many photos and videos `userId` shows on the memory, and the highest sort order of their media on it. */
-async function ownMemoryMedia(ctx: ReaderCtx, memoryId: string, userId: string) {
+/** The highest sort order of `userId`'s media on the memory. */
+async function maxOwnSortOrder(ctx: ReaderCtx, memoryId: string, userId: string): Promise<number> {
   const mine = await ctx.db
     .query("memory_media")
     .withIndex("by_memory_id_owner_user_id_sort_order", (q) => q.eq("memory_id", memoryId).eq("owner_user_id", userId))
     .collect();
-  let visualCount = 0;
-  let maxSortOrder = 0;
-  for (const link of mine) {
-    if (link.deleted_at !== undefined) continue;
-    maxSortOrder = Math.max(maxSortOrder, link.sort_order);
-    if (link.moderation_status !== "visible") continue;
-    const asset = await getByUuid(ctx, "media_assets", link.media_asset_id);
-    if (asset && isVisualMedia(asset) && asset.deleted_at === undefined && asset.moderation_status === "visible") {
-      visualCount += 1;
-    }
-  }
-  return { visualCount, maxSortOrder };
+  return Math.max(0, ...mine.filter((link) => link.deleted_at === undefined).map((link) => link.sort_order));
 }
 
 /** Port of `internal.attach_memory_media_assets`. Returns the new memory_media ids. */
@@ -272,13 +255,10 @@ async function attachMemoryMediaAssets(
 ): Promise<string[]> {
   const mediaIds = mediaAssetIds.map(uuidArg);
   if (mediaIds.length === 0) return [];
-  if (mediaIds.length > 10) fail("23514", "a memory can attach at most 10 media assets at once");
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "memory media asset ids must be unique");
 
   const memory = await requireWritableMemory(ctx, userId, memoryId);
-  const own = await ownMemoryMedia(ctx, memory.id, userId);
-  let activeVisualCount = own.visualCount;
-  const maxSortOrder = own.maxSortOrder;
+  const maxSortOrder = await maxOwnSortOrder(ctx, memory.id, userId);
 
   const inserted: string[] = [];
   for (const [index, assetId] of mediaIds.entries()) {
@@ -293,12 +273,6 @@ async function attachMemoryMediaAssets(
       !isUsableMediaAsset(asset)
     ) {
       return fail("23514", "memory media asset is not usable");
-    }
-    if (isVisualMedia(asset)) {
-      activeVisualCount += 1;
-      if (activeVisualCount > MAX_PHOTOS_PER_PARTNER) {
-        fail("23514", `each partner can add at most ${MAX_PHOTOS_PER_PARTNER} photos or videos to a memory`);
-      }
     }
     await insertMemoryMedia(ctx, {
       id: asset.reserved_parent_id,
@@ -326,8 +300,7 @@ async function visitMemory(ctx: ReaderCtx, coupleId: string, visitId: string): P
  * Adds a second partner's new memory for a visit to the memory the visit already has: their
  * photos, and their note, with their title on top when it differs, so nothing they typed is
  * lost. The memory takes their place when it has none. Returns false and writes nothing when it
- * doesn't fit, because they already have a note there, or it would hold too many of their
- * photos or too long a note.
+ * doesn't fit, because they already have a note there or the note would be too long.
  */
 async function joinVisitMemory(
   ctx: WriterCtx,
@@ -345,8 +318,6 @@ async function joinVisitMemory(
       .first();
     if (ownNote) return false;
   }
-  const { visualCount } = await ownMemoryMedia(ctx, memory.id, userId);
-  if (visualCount + input.mediaIds.length > MAX_PHOTOS_PER_PARTNER) return false;
 
   if (note !== null) await insertMemoryNote(ctx, { memory_id: memory.id, user_id: userId, body: note });
   await attachMemoryMediaAssets(ctx, userId, memory.id, input.mediaIds);

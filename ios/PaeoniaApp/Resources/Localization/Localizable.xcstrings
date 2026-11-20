@@ -29517,48 +29517,6 @@
         }
       }
     },
-    "memories.editor.photosOverLimit" : {
-      "comment" : "Line under the photos in the memory form when this person has more than 5 of their own photos and videos on it, such as after taking many photos during a call. %lld is how many they must remove before the memory can be saved.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-              "stringUnit" : {
-                "state" : "translated",
-                "value" : "A memory holds up to 5 of your photos. Remove %lld to save."
-              }
-              },
-              "other" : {
-              "stringUnit" : {
-                "state" : "translated",
-                "value" : "A memory holds up to 5 of your photos. Remove %lld to save."
-              }
-              }
-            }
-          }
-        },
-        "nb" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-              "stringUnit" : {
-                "state" : "translated",
-                "value" : "Et minne har plass til 5 av bildene dine. Fjern %lld for å lagre."
-              }
-              },
-              "other" : {
-              "stringUnit" : {
-                "state" : "translated",
-                "value" : "Et minne har plass til 5 av bildene dine. Fjern %lld for å lagre."
-              }
-              }
-            }
-          }
-        }
-      }
-    },
     "memories.editor.removed.copied" : {
       "comment" : "Button label after the user's memory text was copied",
       "extractionState" : "manual",
@@ -45424,24 +45382,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det bildet er ikke i dette minnet."
-          }
-        }
-      }
-    },
-    "siri.photos.tooMany" : {
-      "comment" : "What Siri says when too many photos would go into a memory. %@ is the most photos each partner can add to one memory (5).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A memory can have up to %@ of your photos."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Et minne kan ha opptil %@ av bildene dine."
           }
         }
       }
