@@ -19,6 +19,8 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
         /// (`CallShareTurns`), and nil when the share stopped.
         case screen(turn: Int?)
+        /// The sender took a photo of this phone's video.
+        case photo
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -70,6 +72,7 @@ nonisolated extension CallSignal: Codable {
         case turn
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         callID = try container.decode(UUID.self, forKey: .callID)
@@ -97,6 +100,8 @@ nonisolated extension CallSignal: Codable {
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
             message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
+        case "photo":
+            message = .photo
         case "restart":
             message = .restart
         default:
@@ -134,6 +139,8 @@ nonisolated extension CallSignal: Codable {
         case let .screen(turn):
             try container.encode("screen", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
+        case .photo:
+            try container.encode("photo", forKey: .type)
         case .restart:
             try container.encode("restart", forKey: .type)
         }

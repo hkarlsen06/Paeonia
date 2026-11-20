@@ -21,6 +21,7 @@ extension MainTabView {
                 partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome
             )
             .callOverlay(participants: dailyChallengeParticipants, presence: presenceModel)
+            .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
     }
 
     /// Runs the presence model while the app is in front, keeps it told what is on screen, and opens
@@ -111,6 +112,27 @@ extension MainTabView {
             PaeoniaNotificationRouter.shared.route(link)
         case nil:
             break
+        }
+    }
+}
+
+/// Puts photos taken during a call into the signed-in person's new-memory draft. The call's notice
+/// opens the form with them (`.newMemory`).
+struct CallPhotoKeeping: ViewModifier {
+    let userID: UUID?
+    let memories: MemoriesViewModel
+
+    @Environment(CallCenter.self) private var callCenter: CallCenter?
+
+    func body(content: Content) -> some View {
+        content.task(id: userID) {
+            guard let userID else {
+                callCenter?.keepPhoto = nil
+                return
+            }
+            callCenter?.keepPhoto = { [memories] photo in
+                memories.addToDraft(photos: [photo], for: userID)
+            }
         }
     }
 }

@@ -3,8 +3,8 @@
   import UIKit
 
   /// The call screen and the small call with screen sharing as it starts, runs, fails and loads, a paused
-  /// or late partner video, a weak connection, the offer to turn the camera off, and the phone held on
-  /// its side.
+  /// or late partner video, a weak connection, the offer to turn the camera off, photos of the partner's
+  /// video, and the phone held on its side.
   nonisolated extension DeveloperScenario {
     static let callVideoScreenShare = screen(
       "call-video-screen-share", "Call · Robin shares their screen",
@@ -95,6 +95,21 @@
       $0.cameraOffSuggestion = .hot
       $0.weakConnection = .mine
     }
+    static let callPhotoTaken = screen(
+      "call-photo-taken", "Call · you took a photo of Robin",
+      "Above the buttons a small copy of the photo says it's in a new memory, with Open",
+      phase: DeveloperCallFixture.active
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.photoNotice = DeveloperCallFixture.takenPhoto()
+    }
+    static let callPartnerTookPhoto = screen(
+      "call-partner-took-photo", "Call · Robin took a photo of you",
+      "A small line above the buttons says Robin took a photo", phase: DeveloperCallFixture.active
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.photoNotice = .partnerTook
+    }
     static let callVideoSideways = screen(
       "call-video-sideways", "Call · phone on its side",
       "The phone is held with its top to the left, so Robin's video, your camera and the symbols turn",
@@ -183,6 +198,21 @@
       .padding(20)
       .frame(width: size.width, height: size.height, alignment: .topLeading)
       .background(Color(red: 1, green: 0.98, blue: 0.92))
+    }
+  }
+
+  nonisolated extension DeveloperCallFixture {
+    /// The notice right after a photo of Robin's video, with Robin's photo as the picture.
+    static func takenPhoto() -> CallPhotoNotice {
+      let photo = DeveloperAvatarFixture.photoData(for: DeveloperAvatarFixture.partnerPhoto)
+      let thumbnail = photo.flatMap(UIImage.init(data:)).flatMap(CallPhoto.thumbnail(of:))
+      return .taken(id: UUID(), thumbnail: thumbnail ?? Data())
+    }
+  }
+
+  extension DeveloperCallEngine {
+    func takePhoto() {
+      center?.session?.photoNotice = DeveloperCallFixture.takenPhoto()
     }
   }
 #endif

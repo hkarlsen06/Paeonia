@@ -5779,6 +5779,96 @@
         }
       }
     },
+    "calls.photo.failed" : {
+      "comment" : "Short notice on the call after this person tried to take a photo of their partner's video and the photo could not be saved. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo didn't save. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet ble ikke lagret. Prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.photo.open" : {
+      "comment" : "Short button next to 'Photo added to a new memory' on the call. It opens the form for the new memory with the photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne"
+          }
+        }
+      }
+    },
+    "calls.photo.open.accessibilityLabel" : {
+      "comment" : "VoiceOver label of the Open button next to 'Photo added to a new memory' on the call. It opens the form for the new memory with the photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the new memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne det nye minnet"
+          }
+        }
+      }
+    },
+    "calls.photo.partnerTook" : {
+      "comment" : "Short notice on the call when the partner took a photo of this person's video. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ took a photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tok et bilde"
+          }
+        }
+      }
+    },
+    "calls.photo.taken" : {
+      "comment" : "Short notice on the call, next to a small copy of the photo, right after this person took a photo of their partner's video. The photo was added to the draft of a new memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo added to a new memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet er lagt til i et nytt minne"
+          }
+        }
+      }
+    },
     "calls.preview.hint" : {
       "comment" : "VoiceOver hint on a small video preview on the call screen. Activating it makes that video fill the screen.",
       "extractionState" : "manual",
@@ -6135,6 +6225,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vis %@. Du deler skjermen din"
+          }
+        }
+      }
+    },
+    "calls.takePhoto" : {
+      "comment" : "VoiceOver label of the shutter button at the top of the call screen during a video call. It takes a photo of the partner's live video. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take a photo of %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta et bilde av %@"
+          }
+        }
+      }
+    },
+    "calls.takePhoto.hint" : {
+      "comment" : "VoiceOver hint of the shutter button on the call screen. The partner's phone says that a photo was taken, and the photo goes into the draft of a new memory in the app. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will see that you took it. It goes into a new memory."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ser at du tok det. Det havner i et nytt minne."
           }
         }
       }

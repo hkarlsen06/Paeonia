@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// What the call says beside its video, newest worries first: that this person shares their screen
-/// or that their share did not start, an offer to turn the camera off, a weak connection, and what
-/// the partner just did (`CallCallout`). The full call screen shows it above its buttons and the
-/// bubble beside itself.
+/// or that their share did not start, a photo of the partner's video, an offer to turn the camera
+/// off, a weak connection, and what the partner just did (`CallCallout`). The full call screen shows
+/// it above its buttons and the bubble beside itself.
 struct CallNotices: View {
     let session: CallSession
     let engine: any CallEngineActions
@@ -23,7 +23,8 @@ struct CallNotices: View {
     /// tucked away.
     static func hasNews(_ session: CallSession, callout: PresenceCallout?) -> Bool {
         if case .ended = session.phase { return false }
-        return session.screenShare == .failed || cameraOffSuggestion(in: session) != nil
+        return session.screenShare == .failed || session.photoNotice != nil
+            || cameraOffSuggestion(in: session) != nil
             || session.weakConnection != nil || callout != nil
     }
 
@@ -41,6 +42,12 @@ struct CallNotices: View {
                 }
                 if session.screenShare == .failed {
                     CallShareFailedLine()
+                        .transition(Self.arrival)
+                }
+                if let notice = session.photoNotice {
+                    CallPhotoNoticeView(
+                        notice: notice, partnerName: partnerName,
+                        open: { openCallout(.link(.newMemory(photoIDs: []))) })
                         .transition(Self.arrival)
                 }
                 if let suggestion = Self.cameraOffSuggestion(in: session) {
@@ -169,19 +176,9 @@ private struct CallWeakConnectionLine: View {
     let partnerName: String
 
     var body: some View {
-        Label {
-            Text(side == .mine ? .callsWeakConnectionMine : .callsWeakConnectionPartner(partnerName))
-        } icon: {
-            Image(systemName: "wifi.exclamationmark")
-        }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(.paeoniaTextPrimary)
-        .padding(.horizontal, PaeoniaSpacing.space12)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .fixedSize()
-        .glassEffect(.regular, in: Capsule())
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("calls.weakConnection")
+        CallNoticeLine(
+            text: side == .mine ? .callsWeakConnectionMine : .callsWeakConnectionPartner(partnerName),
+            symbol: "wifi.exclamationmark", identifier: "calls.weakConnection")
     }
 }
 
@@ -189,10 +186,21 @@ private struct CallWeakConnectionLine: View {
 /// be captured. It goes away after a few seconds, or at the next tap on Share.
 private struct CallShareFailedLine: View {
     var body: some View {
+        CallNoticeLine(text: .callsSharingFailed, symbol: "exclamationmark.circle", identifier: "calls.sharing.failed")
+    }
+}
+
+/// One plain line of news on the call, with a symbol.
+private struct CallNoticeLine: View {
+    let text: LocalizedStringResource
+    let symbol: String
+    let identifier: String
+
+    var body: some View {
         Label {
-            Text(.callsSharingFailed)
+            Text(text)
         } icon: {
-            Image(systemName: "exclamationmark.circle")
+            Image(systemName: symbol)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
         .foregroundStyle(.paeoniaTextPrimary)
@@ -201,6 +209,66 @@ private struct CallShareFailedLine: View {
         .fixedSize()
         .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("calls.sharing.failed")
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A photo of the partner's video went into a new memory, with Open, or did not save. On the partner's
+/// phone it says they took one.
+private struct CallPhotoNoticeView: View {
+    let notice: CallPhotoNotice
+    let partnerName: String
+    let open: () -> Void
+
+    var body: some View {
+        switch notice {
+        case let .taken(_, thumbnail):
+            CallPhotoTakenNotice(thumbnail: UIImage(data: thumbnail), open: open)
+        case .partnerTook:
+            CallNoticeLine(
+                text: .callsPhotoPartnerTook(partnerName), symbol: "camera.fill", identifier: "calls.photo.partnerTook")
+        case .failed:
+            CallNoticeLine(
+                text: .callsPhotoFailed, symbol: "exclamationmark.circle", identifier: "calls.photo.failed")
+        }
+    }
+}
+
+/// "Photo added to a new memory", with the photo and Open, which opens the new-memory form.
+private struct CallPhotoTakenNotice: View {
+    let thumbnail: UIImage?
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 36, height: 36)
+                    .clipShape(.rect(cornerRadius: PaeoniaRadius.radius8))
+                    .accessibilityHidden(true)
+            }
+            Text(.callsPhotoTaken)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextPrimary)
+            Button(action: open) {
+                Text(.callsPhotoOpen)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextInverse)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(.paeoniaTextPrimary, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(.callsPhotoOpenAccessibilityLabel))
+            .accessibilityIdentifier("calls.photo.open")
+        }
+        .padding(PaeoniaSpacing.space8)
+        .fixedSize()
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("calls.photo.taken")
     }
 }

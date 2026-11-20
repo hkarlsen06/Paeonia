@@ -221,6 +221,7 @@ final class CallEngine {
         }
         watchConnection(of: media, in: run)
         watchScreens(of: media, in: run)
+        watchPhotos(of: media, in: run)
         media.onBackCameraZoom = { [weak self, weak run] zoom in
             guard let self, let run, run === self.run else { return }
             center?.backCameraZoom = zoom

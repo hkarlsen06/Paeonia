@@ -170,6 +170,10 @@
       center?.session?.cameraOffSuggestion = nil
     }
 
+    func takePhoto() {
+      center?.session?.photoNotice = DeveloperCallFixture.takenPhoto()
+    }
+
     func makeVideoView(_ source: CallVideoSource) -> UIView {
       stills.makeVideoView(source)
     }

@@ -22,6 +22,9 @@ protocol CallEngineActions: AnyObject {
     func startScreenShare()
     /// Ends this person's screen share, and the system's sharing indicator goes away.
     func stopScreenShare()
+    /// Takes a photo of the partner's video while their camera sends. It goes into the new-memory
+    /// draft through `CallCenter.keepPhoto`, and the partner's phone says that a photo was taken.
+    func takePhoto()
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()
@@ -61,6 +64,9 @@ final class CallCenter {
     /// Nil unless the back camera is on and sending. Kept out of `session`, because the call
     /// screen animates every change to it, and the zoom slider would then lag behind the finger.
     var backCameraZoom: CallCameraZoom?
+    /// Puts a photo from the call into the signed-in person's new-memory draft, which is saved on the
+    /// phone. The app sets it while someone is signed in. Without it a photo fails.
+    @ObservationIgnored var keepPhoto: (@MainActor (Data) -> Void)?
     @ObservationIgnored let engine: any CallEngineActions
 
     init(engine: any CallEngineActions, session: CallSession? = nil) {

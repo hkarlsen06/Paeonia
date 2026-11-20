@@ -25,6 +25,8 @@ final class CallMediaSession {
     var onConnectionChange: ((Bool) -> Void)?
     var onPartnerCamera: ((CallCameraState) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
+    /// The partner took a photo of this person's video.
+    var onPartnerPhoto: (() -> Void)?
     /// Each change to this phone's screen share.
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
@@ -278,9 +280,11 @@ final class CallMediaSession {
             guard !isHeld else { return }
             health.isPartnersWeak = isWeak
             onWeakConnection?(health.weakSide)
+        case .photo where !isHeld:
+            onPartnerPhoto?()
         case .restart where role == .offerer:
             queueOffer()
-        case .offer, .answer, .restart:
+        case .offer, .answer, .restart, .photo:
             break
         }
     }
@@ -569,6 +573,11 @@ extension CallMediaSession {
     private func restartCameraInNewSize() {
         guard camera.needsRestart, !isCameraInterrupted else { return }
         startCamera(front: isFrontCamera)
+    }
+
+    /// Tells the partner's phone this person took a photo of its video.
+    func sendPhoto() {
+        send(.photo)
     }
 }
 

@@ -5,7 +5,8 @@ import SwiftUI
 /// buttons at the bottom keeps room for five on the smallest phone. Share asks the system's picker,
 /// and the call shares only once the person picks there. While the share starts the button spins and
 /// takes no tap. While they share the button is white, and a tap stops it. While the partner shares,
-/// a new share takes over and the partner's stops (`CallShareTurns`), so VoiceOver says so.
+/// a new share takes over and the partner's stops (`CallShareTurns`), so VoiceOver says so. While the
+/// partner's camera sends, a shutter left of Share takes a photo of it for a new memory.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
@@ -19,8 +20,25 @@ struct CallTopBarButtons: View {
         session.isPartnerSharingScreen && (session.screenShare == .off || session.screenShare == .failed)
     }
 
+    private var canTakePhoto: Bool {
+        session.partnerCamera == .on && session.partnerVideoAspectRatio != nil
+    }
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
+            if canTakePhoto {
+                Button(action: engine.takePhoto) {
+                    Image(systemName: "camera.shutter.button")
+                        .font(.system(size: 17, weight: .semibold))
+                        .callTurned()
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .accessibilityLabel(Text(.callsTakePhoto(partnerName)))
+                .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
+                .accessibilityIdentifier("calls.takePhoto")
+                .transition(.opacity)
+            }
+
             shareButton
 
             if canOpenChat {

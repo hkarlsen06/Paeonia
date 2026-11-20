@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CoreMedia
 import UIKit
 @preconcurrency import LiveKitWebRTC
@@ -46,6 +47,28 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         views.append(WeakVideoView(view: view))
         return view
     }
+
+    /// The newest frame upright and mirrored the way the views show it, for a photo of the call.
+    @MainActor
+    func snapshot() -> CGImage? {
+        guard let latest, case let .pixelBuffer(buffer) = latest.sample.content else { return nil }
+        let orientation: CGImagePropertyOrientation = switch latest.rotation {
+        case ._90: .right
+        case ._180: .down
+        case ._270: .left
+        default: .up
+        }
+        let isMirrored = isMirrored
+        return buffer.withUnsafeBuffer { pixelBuffer in
+            var image = CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation)
+            if isMirrored {
+                image = image.oriented(.upMirrored)
+            }
+            return Self.photoContext.createCGImage(image, from: image.extent)
+        }
+    }
+
+    @MainActor private static let photoContext = CIContext()
 
     /// Empties every view, such as when a call ends.
     @MainActor

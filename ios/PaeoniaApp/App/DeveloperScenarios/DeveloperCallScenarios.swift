@@ -15,7 +15,7 @@
       callScreenPartnerMessage,
       callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows,
       callVideoScreenShare, callVideoScreenShareWide, callVoiceScreenShare, callSharingScreen, callShareStarting,
-      callShareFailed,
+      callShareFailed, callPhotoTaken, callPartnerTookPhoto,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,

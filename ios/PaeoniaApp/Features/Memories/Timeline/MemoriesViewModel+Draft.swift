@@ -18,12 +18,18 @@ extension MemoriesViewModel {
         }
     }
 
-    /// Siri brought photos from another app for a new memory. They join the new-memory draft,
-    /// which keeps whatever the person had started, and the Memories screen opens the form.
-    /// Before the tab has loaded `userID`'s draft, the photos go into the stored draft, which
-    /// the tab then loads.
+    /// Siri brought photos from another app for a new memory. They join the new-memory draft
+    /// (`addToDraft`), and the Memories screen opens the form.
     func startNewMemory(adding photos: [Data], for userID: UUID?) {
         guard let userID else { return }
+        addToDraft(photos: photos, for: userID)
+        isNewMemoryRequested = true
+    }
+
+    /// Adds photos to the new-memory draft, which keeps whatever the person had started. Before
+    /// the tab has loaded `userID`'s draft, the photos go into the stored draft, which the tab
+    /// then loads.
+    func addToDraft(photos: [Data], for userID: UUID) {
         let added = MemoryDraftMedia.photos(photos)
         if currentUserID == userID, draftFailure == .read {
             pendingImportedPhotos[userID, default: []] += added
@@ -43,7 +49,6 @@ extension MemoriesViewModel {
                 notice = .draftSaveFailed
             }
         }
-        isNewMemoryRequested = true
     }
 
     /// Saves typed text that is still waiting for its delayed save. Call when the form

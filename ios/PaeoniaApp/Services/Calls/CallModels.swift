@@ -36,6 +36,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var isPartnerVideoStalled = false
     /// Why the call screen offers to turn this person's camera off, or nil when it does not.
     var cameraOffSuggestion: CallCameraOffSuggestion?
+    /// What the call says about a photo of the partner's video for a few seconds.
+    var photoNotice: CallPhotoNotice?
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false
@@ -76,6 +78,16 @@ nonisolated enum CallScreenShare: Equatable, Sendable {
     case on
     /// The picker could not show, or the stream did not start. The call says so for a few seconds,
     /// then it is `off` again.
+    case failed
+}
+
+nonisolated enum CallPhotoNotice: Equatable, Sendable {
+    /// This person took a photo, which went into the new-memory draft. `thumbnail` is a small JPEG
+    /// for the notice. `id` is new for each photo, so the call screen flashes once for each.
+    case taken(id: UUID, thumbnail: Data)
+    /// The partner took a photo of this person's video.
+    case partnerTook
+    /// The frame could not be read or saved.
     case failed
 }
 

@@ -13,7 +13,8 @@ import SwiftUI
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
 /// sits above them (`CallZoomSlider`). A phone held on its side turns the videos and the symbols the way
-/// it is held, while the screen stays upright (`CallTurn`).
+/// it is held, while the screen stays upright (`CallTurn`). Each photo of the partner's video flashes the
+/// screen white and taps the phone, like a camera's shutter.
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
@@ -50,6 +51,8 @@ struct CallScreen: View {
     @State private var turn = CallTurn.none
     /// Under Reduce Motion the videos fade out and back in instead of moving (`changeStage`).
     @State private var stageOpacity: Double = 1
+    /// Counts the photos taken while this screen shows, so each one flashes once.
+    @State private var photoFlashes = 0
 
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
@@ -102,6 +105,7 @@ struct CallScreen: View {
             if hasMainVideo, !isPartnerScreenMain {
                 scrims.callHUD(isShown: showsHUD)
             }
+            photoFlash
             hud
                 .environment(\.callTurn, turn)
         }
@@ -130,6 +134,10 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
+        .onChange(of: takenPhotoID) { _, id in
+            if id != nil { photoFlashes += 1 }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: photoFlashes)
         .accessibilityAction(.escape) { shrink() }
     }
 
@@ -363,6 +371,29 @@ extension CallScreen {
             change()
             withAnimation(fade) { stageOpacity = 1 }
         }
+    }
+}
+
+// MARK: - Photos
+
+extension CallScreen {
+    private var takenPhotoID: UUID? {
+        if case let .taken(id, _) = session.photoNotice { return id }
+        return nil
+    }
+
+    /// A camera's flash, once for each photo of the partner's video.
+    private var photoFlash: some View {
+        Color.white
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .keyframeAnimator(initialValue: 0.0, trigger: photoFlashes) { flash, opacity in
+                flash.opacity(opacity)
+            } keyframes: { _ in
+                MoveKeyframe(0.7)
+                CubicKeyframe(0, duration: 0.35)
+            }
     }
 }
 
