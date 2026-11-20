@@ -185,7 +185,14 @@ private struct CoupleChatSlideOver: ViewModifier {
                         Color.paeoniaBackgroundPrimary.ignoresSafeArea()
                     }
                 }
-                .shadow(color: .black.opacity(0.25 * progress), radius: 16)
+                // The shadow falls from a shape behind the chat. On a phone, a shadow on the chat
+                // itself keeps every touch from the photo picker in its drawer, which runs in
+                // another process.
+                .background {
+                    Color.paeoniaBackgroundPrimary
+                        .ignoresSafeArea()
+                        .shadow(color: .black.opacity(0.25 * progress), radius: 16)
+                }
                 .modifier(PanelSlide(offset: offset, axis: .horizontal))
                 .accessibilityAddTraits(.isModal)
                 .accessibilityAction(.escape, close)
