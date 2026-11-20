@@ -31,6 +31,8 @@ enum PaeoniaMotion {
     /// Its notification says 0.38 s, but measured frame by frame on iOS 27 it moves
     /// like this spring.
     static let keyboard = Animation.spring(duration: 0.25, bounce: 0)
+    /// The chat composer opening or closing its reply bar, edit bar, or attachment drawer.
+    static let composerBar = Animation.spring(response: 0.26, dampingFraction: 0.86)
     /// Something a finger dragged going back to rest, or on to where the drag sent it. A
     /// spring keeps the finger's speed when a new drag catches it halfway.
     static let dragRelease = Animation.spring(duration: motionDefault, bounce: 0.15)

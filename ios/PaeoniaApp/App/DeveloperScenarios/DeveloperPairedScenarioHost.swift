@@ -165,7 +165,7 @@
       }
     }
 
-    /// PROTOTYPE: the Home map's other states, by name, for screenshots.
+    /// The Home map's other states, by name, for screenshots.
     private static var protoMapState: CoupleMapState? {
       switch UserDefaults.standard.string(forKey: "proto.home.mapState") {
       case "loading": .loading
@@ -242,7 +242,7 @@
             relationshipStartedOn: DeveloperRecapFixture.startedOn(for: scenario) ?? "2025-09-14",
             accessNotice: scenario.accessNotice
           ),
-          // PROTOTYPE: a live map for the Home map layout, or the state named by
+          // A live map for the Home map layout, or the state named by
           // `-proto.home.mapState`.
           locationMapState: sharesLocationLater
             ? shareLocationState : Self.protoMapState ?? readyMapState,

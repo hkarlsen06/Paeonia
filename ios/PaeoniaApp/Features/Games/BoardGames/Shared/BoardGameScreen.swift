@@ -122,7 +122,6 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
             BoardGameScreenLayout(
                 content: shellContent,
                 stakeDraft: $viewModel.stakeDraft,
-                onCommitStake: {},
                 boardBleeds: boardBleeds,
                 onPickColor: viewModel.pickColor
             ) {

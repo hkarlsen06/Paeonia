@@ -25,14 +25,10 @@ struct ConsensioChooseView: View {
             .frame(maxWidth: .infinity)
         } bottom: {
             Button {
-                if viewModel.startPlacing() {
-                    PaeoniaHaptics.selection()
-                    GameSound.tap.play()
-                    focusedField = nil
-                } else {
-                    PaeoniaHaptics.validationError()
-                    GameSound.wrong.play()
-                }
+                guard viewModel.startPlacing() else { return }
+                PaeoniaHaptics.selection()
+                GameSound.tap.play()
+                focusedField = nil
             } label: {
                 Text(.consensioChooseStart)
             }
@@ -157,6 +153,7 @@ struct ConsensioChooseView: View {
             }
             .task {
                 try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
                 focusedField = .subject
             }
         } else {

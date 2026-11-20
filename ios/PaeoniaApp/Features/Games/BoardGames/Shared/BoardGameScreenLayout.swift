@@ -36,7 +36,6 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     let content: BoardGameShellContent
     /// The text the starter writes before the first move.
     @Binding var stakeDraft: String
-    let onCommitStake: () -> Void
     /// A board that fills the screen sideways, past the padding, and takes the
     /// height that is left. It fills any space it is given.
     var boardBleeds = false
@@ -94,8 +93,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             BoardGameStakeRow(
                 state: content.stake,
                 draft: $stakeDraft,
-                partnerName: content.partner.name,
-                onCommitDraft: onCommitStake
+                partnerName: content.partner.name
             )
         }
     }
@@ -363,7 +361,6 @@ private struct BoardGameLayoutPreview: View {
         BoardGameScreenLayout(
             content: shell,
             stakeDraft: $draft,
-            onCommitStake: {},
             onPickColor: { _ in },
             board: { BoardGamePreviewData.board },
             bottom: {

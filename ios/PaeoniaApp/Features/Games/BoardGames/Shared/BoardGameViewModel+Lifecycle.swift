@@ -91,7 +91,6 @@ extension BoardGameViewModel {
         hasDisplay = false
         displayedMoves = []
         displayedGameNumber = 0
-        replayQueue = []
         isReplaying = false
         stagedOutcomeGame = nil
         markImages = BoardMarkImages()

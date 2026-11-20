@@ -1,12 +1,12 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// PROTOTYPE. True on Home's map layout, where today's question sits on the page
+    /// True on Home's map layout, where today's question sits on the page
     /// instead of in a card.
     @Entry var dailyPromptIsInline = false
 }
 
-/// PROTOTYPE. Today's question as part of Home's page, with no card around it: the envelope
+/// Today's question as part of Home's page, with no card around it: the envelope
 /// beside the title and one line, then the button and the partner's waiting questions. The
 /// envelope sits beside the words so the map above keeps its height, and with it room to
 /// show both partners north up. At accessibility text sizes the words need the full width,

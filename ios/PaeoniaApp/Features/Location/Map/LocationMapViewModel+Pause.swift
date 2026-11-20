@@ -1,10 +1,11 @@
 import Foundation
 
 /// Pausing location sharing for a while. A pause is a sharing choice with an end
-/// time: sharing stays on, the phone sends nothing, the partner's map shows that
-/// sharing is paused, and the server ends the pause when its time comes. It uses the
-/// same queued operation as turning sharing on or off, so a pause made offline
-/// still reaches the server, and the phone stops sending at once either way.
+/// time: sharing stays on, the phone sends nothing, the partner keeps seeing the last
+/// saved location without being told about the pause, and the server ends the pause
+/// when its time comes. It uses the same queued operation as turning sharing on or
+/// off, so a pause made offline still reaches the server, and the phone stops sending
+/// at once either way.
 extension LocationMapViewModel {
     /// Pauses sharing until `end`. Does nothing when sharing is off.
     func pauseSharing(until end: Date) async {
@@ -119,8 +120,9 @@ extension LocationMapViewModel {
         try ensureCurrent()
 
         if end != nil {
-            // The server removes the stored location when a pause starts. Drop ours too,
-            // and any position still waiting in the queue, so none is sent after the pause begins.
+            // Drop our local copy and any position still waiting in the queue so nothing
+            // new is sent after the pause begins; the server keeps the last saved position
+            // so the partner is not alerted to the pause.
             try? await ownLocationStore.delete(ownerUserID: ownerUserID, coupleID: coupleID)
             await dropQueuedLocationUploads(
                 ownerUserID: ownerUserID,

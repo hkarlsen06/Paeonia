@@ -270,6 +270,12 @@ struct DailyVoicePlaybackView: View {
     /// flash it.
     private static var loadedAssetIDs = Set<UUID>()
 
+    /// Cleared on privacy purge so asset identifiers from a previous account or couple
+    /// do not remain in memory.
+    static func clearLoadedAssetIDs() {
+        loadedAssetIDs.removeAll()
+    }
+
     private var isDownloading: Bool {
         if case let .mediaAsset(id) = source {
             return loadState == .loading && !Self.loadedAssetIDs.contains(id)

@@ -2,7 +2,7 @@ import MapLibre
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-/// PROTOTYPE. Lets the person drag and pinch Home's map to look around, and brings it back
+/// Lets the person drag and pinch Home's map to look around, and brings it back
 /// to the couple. While they explore, the map stops following the couple's framing.
 @Observable
 final class HomeMapExplorer {

@@ -1,7 +1,7 @@
 import MapLibre
 import SwiftUI
 
-/// PROTOTYPE. When the map first shows, it fades in under the avatars and carries them from
+/// When the map first shows, it fades in under the avatars and carries them from
 /// where they waited, side by side, to where they land. The avatars ride on the map points
 /// under their landing spots (`introAnchors`), so the camera starts with those points on the
 /// waiting spots, then zooms and turns to the framing.

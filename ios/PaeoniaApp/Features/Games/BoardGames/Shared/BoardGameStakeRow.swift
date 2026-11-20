@@ -41,8 +41,6 @@ struct BoardGameStakeRow: View {
     /// The text the starter writes. It goes to the server with the first move.
     @Binding var draft: String
     let partnerName: String
-    /// The field was closed. `draft` holds the trimmed text, or nothing.
-    let onCommitDraft: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isFocused: Bool
@@ -212,7 +210,6 @@ struct BoardGameStakeRow: View {
         isEditing = false
         didOverflow = false
         draft = BoardGameStake.committed(draft) ?? ""
-        onCommitDraft()
     }
 }
 
@@ -220,15 +217,14 @@ struct BoardGameStakeRow: View {
 #Preview("Writable") {
     @Previewable @State var draft = ""
     VStack(spacing: PaeoniaSpacing.space24) {
-        BoardGameStakeRow(state: .writable, draft: $draft, partnerName: "Robin", onCommitDraft: {})
-        BoardGameStakeRow(state: .fixed("Loser makes coffee"), draft: $draft, partnerName: "Robin", onCommitDraft: {})
+        BoardGameStakeRow(state: .writable, draft: $draft, partnerName: "Robin")
+        BoardGameStakeRow(state: .fixed("Loser makes coffee"), draft: $draft, partnerName: "Robin")
         BoardGameStakeRow(
             state: .fixed("The loser makes dinner, does the dishes and picks the next film for a month"),
             draft: $draft,
-            partnerName: "Robin",
-            onCommitDraft: {}
+            partnerName: "Robin"
         )
-        BoardGameStakeRow(state: .hidden, draft: $draft, partnerName: "Robin", onCommitDraft: {})
+        BoardGameStakeRow(state: .hidden, draft: $draft, partnerName: "Robin")
     }
     .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
     .frame(maxHeight: .infinity)

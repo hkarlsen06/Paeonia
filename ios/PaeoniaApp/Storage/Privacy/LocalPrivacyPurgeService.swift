@@ -389,6 +389,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         await videoFileCache?.clearAll()
         await partnerAvatar?.clear()
         await dailyAnswerMediaCache?.clearAll()
+        await MainActor.run { DailyVoicePlaybackView.clearLoadedAssetIDs() }
         await memoryMediaCache?.clearAll()
         await profilePhotoCache?.clearAll()
     }

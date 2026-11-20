@@ -89,11 +89,11 @@ struct ThreadChatComposer: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.top, PaeoniaSpacing.space4)
         .padding(.bottom, PaeoniaSpacing.space8)
-        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86), value: replyPreview)
-        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86), value: editingMessage?.id)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: replyPreview)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: editingMessage?.id)
         .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: mode)
-        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86), value: staging.staged)
-        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86), value: staging.isDrawerOpen)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
         // Size every row to its content. ExyteChat offers the input the full screen height.
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: focusRequest) { isFocused = true }

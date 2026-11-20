@@ -118,7 +118,6 @@ final class BoardGameViewModel<Board: BoardGameRules> {
     var displayedGameNumber = 0
     var displayedMoves: [Int] = []
     @ObservationIgnored var hasDisplay = false
-    @ObservationIgnored var replayQueue: [Int] = []
     var isReplaying = false
     @ObservationIgnored var stagedOutcomeGame: Int?
     /// When the board finishes animating `lastMove`. The outcome waits for it.
