@@ -11,7 +11,8 @@
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
       callReconnecting,
       callEnded, callEndedNoAnswer, callFailedOffline, callBusy, callBubbleVoiceGame, callBubbleVideoGame,
-      callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenGameYourTurn, callScreenGameYourTurnZoom,
+      callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
+      callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
       callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows,
       callVideoScreenShare, callVideoScreenShareWide, callVoiceScreenShare, callSharingScreen, callShareStarting,
@@ -133,6 +134,27 @@
           $0.partnerVideoAspectRatio = 9.0 / 16
         },
         partnerDoes: .openedGame(.mindMeld))
+    }
+
+    static let callScreenVoicePartnerPlays = DeveloperScenario(
+      "call-screen-voice-partner-plays", "Call · full-screen voice call while Robin plays",
+      "Robin is in Four in a Row during a full-screen voice call, so the face wears the game's badge", .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), partnerPlays: true)
+    }
+
+    static let callScreenVideoPartnerPlays = DeveloperScenario(
+      "call-screen-video-partner-plays", "Call · full-screen video call while Robin plays",
+      "Robin is in Four in a Row during a full-screen video call, so the name wears the game's badge", .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          $0.isCameraOn = true
+          $0.partnerCamera = .on
+          $0.partnerVideoAspectRatio = 9.0 / 16
+        },
+        partnerPlays: true)
     }
 
     static let callScreenGameYourTurn = DeveloperScenario(
@@ -394,73 +416,6 @@
           sounds.stopAll()
           ring?.cancel()
         }
-    }
-  }
-
-  /// The real paired app from a local flow, with a call center of its own. `game` opens Four in a
-  /// Row on Robin's turn, and with `partnerMoves` Robin plays a disc a moment after the app shows.
-  /// `backCameraZoom` puts the back camera's zoom slider above the call's buttons. With `partnerPlays`
-  /// Robin is in Four in a Row, so the bubble wears its badge, and what the call says stays until the
-  /// scenario closes (`DeveloperPresenceFixture`).
-  /// `coupleCalls` opens "Just us" with its call rows, and `nightPrompt` has the night question up.
-  /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
-  /// shows.
-  struct DeveloperCallLocalFlow: View {
-    @State private var center: CallCenter
-    @State private var starter: CallStarter
-    @State private var presence: PartnerPresenceModel?
-    private let game: Bool
-    private let partnerMoves: Bool
-    private let coupleCalls: Bool
-    private let presentation: CallPresentation
-    private let partnerDoes: PresenceNotice?
-
-    init(
-      session: CallSession? = nil, presentation: CallPresentation = .full,
-      backCameraZoom: CallCameraZoom? = nil, game: Bool = false,
-      partnerMoves: Bool = false, partnerPlays: Bool = false, coupleCalls: Bool = false,
-      nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil
-    ) {
-      self.presentation = presentation
-      self.partnerDoes = partnerDoes
-      _presence = State(initialValue: partnerDoes.map { _ in
-        DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.mindMeld]))
-      } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
-      let center = CallCenter(engine: DeveloperCallEngine(), session: session)
-      center.backCameraZoom = backCameraZoom
-      _center = State(initialValue: center)
-      _starter = State(initialValue: CallStarter(center: center, nightPrompt: nightPrompt))
-      self.game = game
-      self.partnerMoves = partnerMoves
-      self.coupleCalls = coupleCalls
-    }
-
-    var body: some View {
-      Group {
-        if game {
-          DeveloperLocalFlowHost(
-            seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games/connect-four",
-            avatarStories: .noStory, presence: presence, partnerMovesAfter: partnerMoves ? .seconds(5) : nil)
-        } else if coupleCalls {
-          DeveloperLocalFlowHost(
-            seed: .paired, gameConversation: .mindMeldWrite, coupleCalls: true, launchLink: "paeonia://chat",
-            avatarStories: .noStory)
-        } else {
-          DeveloperLocalFlowHost(
-            seed: .paired, gameConversation: partnerDoes == nil ? nil : .mindMeldWrite, avatarStories: .noStory,
-            presence: presence)
-        }
-      }
-      .environment(center)
-      .environment(starter)
-      .environment(\.callInitialPresentation, presentation)
-      .task {
-        guard let presence, let partnerDoes else { return }
-        while !presence.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-        try? await Task.sleep(for: .seconds(1.5))
-        guard !Task.isCancelled else { return }
-        presence.receive(partnerDoes)
-      }
     }
   }
 #endif
