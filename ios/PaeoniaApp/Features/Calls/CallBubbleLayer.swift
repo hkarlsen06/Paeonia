@@ -19,6 +19,12 @@ struct CallBubbleLayer: View {
         model.presence.callCallout
     }
 
+    /// Where the partner is, for the bubble's badge, unless the callout beside it already names it.
+    private var badgePlace: PresencePlace? {
+        guard let place = model.presence.status?.place, callout?.names(place) != true else { return nil }
+        return place
+    }
+
     private var showsScreen: Bool {
         CallStageOrder.isShown(.partnerScreen, in: session)
     }
@@ -65,7 +71,7 @@ struct CallBubbleLayer: View {
         ) { scale, resize, tuck in
             CallBubble(
                 center: model.center, session: session, participants: model.participants,
-                place: model.presence.status?.place,
+                place: badgePlace,
                 openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
                 placeTapFrameChanged: { model.bubbleBadgeFrame = $0 },
                 videoScale: scale,
@@ -73,7 +79,8 @@ struct CallBubbleLayer: View {
         } notices: { _ in
             CallNotices(
                 session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
-                openCallout: model.openCallout, alignment: model.spot.isLeading ? .leading : .trailing)
+                openCallout: model.openCallout, dismissCallout: model.presence.clearCallNotice,
+                alignment: model.spot.isLeading ? .leading : .trailing)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
         }
     }

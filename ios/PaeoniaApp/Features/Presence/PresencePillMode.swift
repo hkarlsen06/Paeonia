@@ -30,9 +30,11 @@ nonisolated enum PresencePillMode: Equatable, Sendable {
         }
     }
 
-    /// A tap on the avatar opens the toolbar and puts the notice away, or closes the toolbar.
+    /// A tap on the avatar opens the toolbar and puts the notice away, or closes the toolbar. It
+    /// closes a lasting notice, which already shows the toolbar's buttons.
     var toggled: Self {
         switch self {
+        case let .avatar(notice) where notice?.lasts == true: .avatar(notice: nil)
         case .avatar: .expanded(pending: nil)
         case .expanded, .tucked: collapsed
         }

@@ -153,7 +153,7 @@ struct PresencePillLayer: View {
                 join: join, call: call, message: { open(.chat($0)) },
                 open: { open($0, clearingNotice: true) }
             )
-            .accessibilityAction(.escape) { model.collapse() }
+            .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
         case .place:
             Text(verbatim: model.status?.headline ?? "")
                 .font(PaeoniaTypography.caption.weight(.semibold))

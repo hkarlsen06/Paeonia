@@ -21,6 +21,7 @@ final class PartnerPresenceModel {
     var viewer = PresenceViewerPlace() {
         didSet {
             if isRunning, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
+            dropNoticesAboutTheScreen()
         }
     }
     /// The call that shows in the avatar's place. The call overlay keeps it current.
@@ -31,7 +32,8 @@ final class PartnerPresenceModel {
             }
         }
     }
-    /// What the partner just did, which the call says for a few seconds while it covers the avatar.
+    /// What the partner just did, which the call says while it covers the avatar, for a few seconds
+    /// or as long as a lasting notice stays (`PresenceNotice.lasts`).
     private(set) var callNotice: PresenceNotice?
     /// The chats with a message from the partner this person has not read, newest first, which the
     /// avatar counts once its notice has gone. `MainTabView` keeps it current.
@@ -208,9 +210,9 @@ final class PartnerPresenceModel {
     // MARK: - Notices
 
     /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes or
-    /// the avatar comes back from the edge or the cover over the app closes. A notice that tells this
-    /// person nothing new is dropped. While a call covers the avatar, the call says it instead
-    /// (`PresenceCallCover`).
+    /// the avatar comes back from the edge or the cover over the app closes. A lasting notice
+    /// (`PresenceNotice.lasts`) has no time. A notice that tells this person nothing new is dropped.
+    /// While a call covers the avatar, the call says it instead (`PresenceCallCover`).
     /// False while neither the avatar nor the call takes it, so the caller shows a banner instead.
     @discardableResult
     func receive(_ notice: PresenceNotice) -> Bool {
@@ -259,7 +261,7 @@ final class PartnerPresenceModel {
         guard next != pill else { return }
         if let notice = next.mode.shownNotice, notice != mode.shownNotice {
             noticeTask?.cancel()
-            noticeTask = expire(notice)
+            noticeTask = notice.lasts ? nil : expire(notice)
         } else if next.mode.shownNotice == nil {
             noticeTask?.cancel()
         }
@@ -270,7 +272,7 @@ final class PartnerPresenceModel {
     private func setCallNotice(_ notice: PresenceNotice?) {
         callNoticeTask?.cancel()
         callNotice = notice
-        guard let notice else { return }
+        guard let notice, !notice.lasts else { return }
         let duration = noticeDuration
         let sleep = sleep
         callNoticeTask = Task { [weak self] in
@@ -296,7 +298,7 @@ final class PartnerPresenceModel {
 
     // MARK: - The avatar
 
-    /// A tap on the avatar opens the toolbar, or closes it.
+    /// A tap on the avatar opens the toolbar, or closes it or a lasting notice.
     func toggleToolbar() {
         choose(pill.chosen.toggled)
     }
@@ -356,5 +358,14 @@ final class PartnerPresenceModel {
             }
         }
         return true
+    }
+}
+
+private extension PartnerPresenceModel {
+    /// A notice about what this person now has on screen goes, so it does not come back when they
+    /// leave it.
+    func dropNoticesAboutTheScreen() {
+        choose(pill.chosen.keepingNotice { $0.concerns(viewer) })
+        if let callNotice, !callNotice.concerns(viewer) { setCallNotice(nil) }
     }
 }

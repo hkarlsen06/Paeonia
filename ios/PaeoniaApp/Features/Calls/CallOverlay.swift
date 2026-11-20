@@ -183,6 +183,7 @@ private struct CallOverlayRoot: View {
             CallScreen(
                 center: model.center, session: session, participants: model.participants,
                 callout: model.presence.callCallout, openCallout: model.openCallout,
+                dismissCallout: model.presence.clearCallNotice,
                 place: model.presence.status?.place,
                 openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
                 minimize: model.minimize,

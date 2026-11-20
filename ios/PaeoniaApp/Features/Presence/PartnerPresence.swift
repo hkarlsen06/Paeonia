@@ -101,6 +101,10 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         }
     }
 
+    /// Stays until this person opens it or closes it, or the partner leaves. Other notices go after a
+    /// few seconds.
+    var lasts: Bool { callout.lasts }
+
     /// False for a game that needs this person. That is the game's news, so it stays when the
     /// partner leaves or hides their presence, and goes when the call no longer covers the game.
     var isAboutPartner: Bool {
@@ -152,6 +156,23 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case .openedDrawing: .drawing
         case let .typing(chat): .chat(chat)
         case let .update(update): update.deepLink.map(PresenceDestination.link)
+        }
+    }
+
+    /// Where the partner went stays true until they leave, so it is not missed with a glance away.
+    var lasts: Bool {
+        switch self {
+        case .openedGame, .openedDrawing: true
+        case .message, .typing, .update, .game: false
+        }
+    }
+
+    /// True when it says the partner went to `place`, so a badge for that place would say it twice.
+    func names(_ place: PresencePlace) -> Bool {
+        switch (self, place) {
+        case let (.openedGame(opened), .playing(game)): opened == game
+        case (.openedDrawing, .drawing): true
+        default: false
         }
     }
 }

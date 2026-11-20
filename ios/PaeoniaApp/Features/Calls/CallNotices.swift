@@ -10,6 +10,7 @@ struct CallNotices: View {
     let partnerName: String
     let callout: PresenceCallout?
     let openCallout: (PresenceDestination) -> Void
+    let dismissCallout: () -> Void
     /// The side the stack lines up on, the bubble's side over the app.
     var alignment = HorizontalAlignment.center
 
@@ -61,7 +62,8 @@ struct CallNotices: View {
                         .transition(Self.arrival)
                 }
                 if let callout {
-                    CallCallout(callout: callout, partnerName: partnerName, open: openCallout)
+                    CallCallout(
+                        callout: callout, partnerName: partnerName, open: openCallout, dismiss: dismissCallout)
                         .transition(Self.arrival)
                 }
             }

@@ -23,6 +23,7 @@ struct CallScreen: View {
     var callout: PresenceCallout?
     /// Shrinks the call to its bubble and opens what the callout is about.
     var openCallout: (PresenceDestination) -> Void = { _ in }
+    var dismissCallout: () -> Void = {}
     /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
     var place: PresencePlace?
     /// Shrinks the call to its bubble and opens where the partner is. Nil while this person is there too.
@@ -276,7 +277,7 @@ struct CallScreen: View {
     private var noticesView: some View {
         CallNotices(
             session: session, engine: center.engine, partnerName: participants.partnerName, callout: shownCallout,
-            openCallout: openCallout)
+            openCallout: openCallout, dismissCallout: dismissCallout)
             .frame(height: 0, alignment: .bottom)
             .offset(y: showsHUD || reduceMotion ? -PaeoniaSpacing.space16 : bottomHeight ?? 0)
     }
