@@ -206,7 +206,7 @@
     static func takenPhoto() -> CallPhotoNotice {
       let photo = DeveloperAvatarFixture.photoData(for: DeveloperAvatarFixture.partnerPhoto)
       let thumbnail = photo.flatMap(UIImage.init(data:)).flatMap(CallPhoto.thumbnail(of:))
-      return .taken(id: UUID(), thumbnail: thumbnail ?? Data())
+      return .taken(id: UUID(), thumbnail: thumbnail ?? Data(), memoryID: UUID())
     }
   }
 

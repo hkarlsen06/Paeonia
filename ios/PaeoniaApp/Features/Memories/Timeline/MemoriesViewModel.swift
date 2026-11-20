@@ -14,6 +14,7 @@ final class MemoriesViewModel {
     let memoryService: any MemoryDataServicing
     let operationProvider: any SyncClientOperationProviding
     let mediaPreparation: MemoryMediaPreparation
+    let mediaImageCache: (any MemoryMediaImageCacheWriting)?
     private let attachesMedia: Bool
     private let imageProvider: (any MemoryMediaImageProviding)?
     private let photoSaver: any PhotoLibrarySaving
@@ -27,7 +28,7 @@ final class MemoriesViewModel {
     #endif
 
     private(set) var currentUserID: UUID?
-    private var coupleID: UUID?
+    private(set) var coupleID: UUID?
     /// Bumped by every load, so a slow read that finishes after a newer one (or after
     /// the user changed) can't put older memories back on screen.
     private var loadGeneration = 0
@@ -65,6 +66,10 @@ final class MemoriesViewModel {
     var draft = MemoryDraft()
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
+    /// The memory each call's photos go into, by call id (`keepCallPhoto`).
+    @ObservationIgnored var callPhotoMemoryIDs: [UUID: UUID] = [:]
+    /// The last photo from a call that is saving. The next one waits for it.
+    @ObservationIgnored var callPhotoSave: Task<UUID?, Never>?
 
     init(
         memoryService: (any MemoryDataServicing)? = nil,
@@ -81,6 +86,7 @@ final class MemoriesViewModel {
         self.mediaPreparation = MemoryMediaPreparation(
             imageCache: mediaImageCache, operationProvider: operationProvider
         )
+        self.mediaImageCache = mediaImageCache
         self.attachesMedia = attachesMedia
         self.imageProvider = imageProvider
         self.photoSaver = photoSaver
@@ -118,6 +124,7 @@ final class MemoriesViewModel {
         if currentUserID == nil { pendingImportedPhotos.removeAll() }
         timeline = []
         joinedMemoryIDs = [:]
+        callPhotoMemoryIDs = [:]
         hasLoadedOnce = false
         loadFailure = nil
         mediaPreparation.reset()

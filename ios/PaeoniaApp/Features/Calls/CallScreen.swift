@@ -402,7 +402,7 @@ extension CallScreen {
 
 extension CallScreen {
     private var takenPhotoID: UUID? {
-        if case let .taken(id, _) = session.photoNotice { return id }
+        if case let .taken(id, _, _) = session.photoNotice { return id }
         return nil
     }
 

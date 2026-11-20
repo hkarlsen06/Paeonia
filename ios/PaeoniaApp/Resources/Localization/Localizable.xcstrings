@@ -5816,7 +5816,7 @@
       }
     },
     "calls.photo.open" : {
-      "comment" : "Short button next to 'Photo added to a new memory' on the call. It opens the form for the new memory with the photo.",
+      "comment" : "Short button next to 'Saved in a memory' on the call. It opens the memory the photo was saved in.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -5834,19 +5834,19 @@
       }
     },
     "calls.photo.open.accessibilityLabel" : {
-      "comment" : "VoiceOver label of the Open button next to 'Photo added to a new memory' on the call. It opens the form for the new memory with the photo.",
+      "comment" : "VoiceOver label of the Open button next to 'Saved in a memory' on the call. It opens the memory the photo was saved in.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open the new memory"
+            "value" : "Open the memory"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne det nye minnet"
+            "value" : "Åpne minnet"
           }
         }
       }
@@ -5869,20 +5869,20 @@
         }
       }
     },
-    "calls.photo.taken" : {
-      "comment" : "Short notice on the call, next to a small copy of the photo, right after this person took a photo of their partner's video. The photo was added to the draft of a new memory.",
+    "calls.photo.saved" : {
+      "comment" : "Short notice on the call, next to a small copy of the photo, right after this person took a photo of their partner's video. The photo was saved in a memory, the same one for every photo of this call.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo added to a new memory"
+            "value" : "Saved in a memory"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bildet er lagt til i et nytt minne"
+            "value" : "Lagret i et minne"
           }
         }
       }
@@ -6266,19 +6266,19 @@
       }
     },
     "calls.takePhoto.hint" : {
-      "comment" : "VoiceOver hint of the shutter button on the call screen. The partner's phone says that a photo was taken, and the photo goes into the draft of a new memory in the app. %@ is the partner's name.",
+      "comment" : "VoiceOver hint of the shutter button on the call screen. The partner's phone says that a photo was taken, and the photo is saved in a memory in the app. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will see that you took it. It goes into a new memory."
+            "value" : "%@ will see that you took it. It's saved in a memory."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ser at du tok det. Det havner i et nytt minne."
+            "value" : "%@ ser at du tok det. Det lagres i et minne."
           }
         }
       }
@@ -28775,6 +28775,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til et minne"
+          }
+        }
+      }
+    },
+    "memories.callPhoto.title" : {
+      "comment" : "Title of the memory that photos taken during a video call are saved in. Both partners see it, so it does not name either of them. The person can rename it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
           }
         }
       }

@@ -16,13 +16,14 @@ extension CallEngine {
             return
         }
         run.media?.sendPhoto()
+        let callID = run.callID
         Task { [weak self] in
-            let photo = await CallPhoto.make(from: frame)
-            // The draft takes the photo even when the call ended meanwhile.
-            if let photo {
-                keep(photo.jpeg)
+            // The memory takes the photo even when the call ended meanwhile.
+            guard let photo = await CallPhoto.make(from: frame), let memoryID = await keep(photo.jpeg, callID) else {
+                self?.photoNoticeChanged(.failed, in: run)
+                return
             }
-            self?.photoNoticeChanged(photo.map { .taken(id: UUID(), thumbnail: $0.thumbnail) } ?? .failed, in: run)
+            self?.photoNoticeChanged(.taken(id: UUID(), thumbnail: photo.thumbnail, memoryID: memoryID), in: run)
         }
     }
 
@@ -48,7 +49,7 @@ extension CallEngine {
     }
 }
 
-/// A photo of the partner's video: a JPEG for the new-memory draft and a small one for the notice.
+/// A photo of the partner's video: a JPEG for the memory and a small one for the notice.
 nonisolated struct CallPhoto: Sendable {
     static let thumbnailSide: CGFloat = 160
 

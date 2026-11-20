@@ -82,9 +82,9 @@ nonisolated enum CallScreenShare: Equatable, Sendable {
 }
 
 nonisolated enum CallPhotoNotice: Equatable, Sendable {
-    /// This person took a photo, which went into the new-memory draft. `thumbnail` is a small JPEG
-    /// for the notice. `id` is new for each photo, so the call screen flashes once for each.
-    case taken(id: UUID, thumbnail: Data)
+    /// This person took a photo, which was saved in the memory `memoryID`. `thumbnail` is a small
+    /// JPEG for the notice. `id` is new for each photo, so the call screen flashes once for each.
+    case taken(id: UUID, thumbnail: Data, memoryID: UUID)
     /// The partner took a photo of this person's video.
     case partnerTook
     /// The frame could not be read or saved.

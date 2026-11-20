@@ -116,8 +116,8 @@ extension MainTabView {
     }
 }
 
-/// Puts photos taken during a call into the signed-in person's new-memory draft. The call's notice
-/// opens the form with them (`.newMemory`).
+/// Saves photos taken during a call in a memory of the signed-in person's (`keepCallPhoto`). The
+/// call's notice opens that memory.
 struct CallPhotoKeeping: ViewModifier {
     let userID: UUID?
     let memories: MemoriesViewModel
@@ -126,12 +126,12 @@ struct CallPhotoKeeping: ViewModifier {
 
     func body(content: Content) -> some View {
         content.task(id: userID) {
-            guard let userID else {
+            guard userID != nil else {
                 callCenter?.keepPhoto = nil
                 return
             }
-            callCenter?.keepPhoto = { [memories] photo in
-                memories.addToDraft(photos: [photo], for: userID)
+            callCenter?.keepPhoto = { [memories] photo, callID in
+                await memories.keepCallPhoto(photo, callID: callID)
             }
         }
     }

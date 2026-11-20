@@ -47,7 +47,7 @@ struct CallNotices: View {
                 if let notice = session.photoNotice {
                     CallPhotoNoticeView(
                         notice: notice, partnerName: partnerName,
-                        open: { openCallout(.link(.newMemory(photoIDs: []))) })
+                        open: { openCallout(.link(.memory(memoryID: $0, showsComments: false))) })
                         .transition(Self.arrival)
                 }
                 if let suggestion = Self.cameraOffSuggestion(in: session) {
@@ -213,17 +213,17 @@ private struct CallNoticeLine: View {
     }
 }
 
-/// A photo of the partner's video went into a new memory, with Open, or did not save. On the partner's
+/// A photo of the partner's video was saved in a memory, with Open, or did not save. On the partner's
 /// phone it says they took one.
 private struct CallPhotoNoticeView: View {
     let notice: CallPhotoNotice
     let partnerName: String
-    let open: () -> Void
+    let open: (_ memoryID: UUID) -> Void
 
     var body: some View {
         switch notice {
-        case let .taken(_, thumbnail):
-            CallPhotoTakenNotice(thumbnail: UIImage(data: thumbnail), open: open)
+        case let .taken(_, thumbnail, memoryID):
+            CallPhotoTakenNotice(thumbnail: UIImage(data: thumbnail), open: { open(memoryID) })
         case .partnerTook:
             CallNoticeLine(
                 text: .callsPhotoPartnerTook(partnerName), symbol: "camera.fill", identifier: "calls.photo.partnerTook")
@@ -234,7 +234,7 @@ private struct CallPhotoNoticeView: View {
     }
 }
 
-/// "Photo added to a new memory", with the photo and Open, which opens the new-memory form.
+/// "Saved in a memory", with the photo and Open, which opens the memory.
 private struct CallPhotoTakenNotice: View {
     let thumbnail: UIImage?
     let open: () -> Void
@@ -249,7 +249,7 @@ private struct CallPhotoTakenNotice: View {
                     .clipShape(.rect(cornerRadius: PaeoniaRadius.radius8))
                     .accessibilityHidden(true)
             }
-            Text(.callsPhotoTaken)
+            Text(.callsPhotoSaved)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
             Button(action: open) {
