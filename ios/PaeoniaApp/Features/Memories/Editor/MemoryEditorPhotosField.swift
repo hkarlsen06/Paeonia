@@ -51,6 +51,16 @@ struct MemoryEditorPhotosField: View {
             if allowsPhotos, remainingPhotoSlots > 0 {
                 pickerControls
             }
+
+            let overLimit = Self.photosOverLimit(
+                staged: media.count, existing: existingMedia, removed: removedExistingMediaIDs,
+                currentUserID: currentUserID)
+            if overLimit > 0 {
+                Text(.memoriesEditorPhotosOverLimit(overLimit))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onChange(of: pickerItems) { _, items in
             loadPickedMedia(items)
@@ -272,5 +282,19 @@ struct MemoryEditorPhotosField: View {
             let fileURL = video.fileURL
             videoViewerItem = PaeoniaVideoViewerItem(id: item.id.uuidString) { PaeoniaVideoFile(url: fileURL) }
         }
+    }
+}
+
+extension MemoryEditorPhotosField {
+    /// How many of this person's photos and videos must go before the memory can be saved. The picker
+    /// stops at the limit, but photos from a call or from Siri join the draft without it, and the
+    /// server refuses a memory over it.
+    static func photosOverLimit(
+        staged: Int, existing: [MemoryMediaSnapshot], removed: Set<UUID>, currentUserID: UUID?
+    ) -> Int {
+        let ownExisting = existing.filter {
+            $0.ownerUserID == currentUserID && !removed.contains($0.memoryMediaID)
+        }.count
+        return max(0, ownExisting + staged - maxPhotosPerPartner)
     }
 }

@@ -12,7 +12,7 @@
   nonisolated extension DeveloperScenario {
     static let memoriesMap: [DeveloperScenario] = [
       memoriesMapTab, memoriesMapPopulated, memoriesMapSelected, memoriesMapCluster, memoriesMapEmpty,
-      memoryEditorPlace, memoryPlaceSheet,
+      memoryEditorPlace, memoryEditorTooManyPhotos, memoryPlaceSheet,
     ]
 
     /// The real path: the paired app on the Memories tab, whose toolbar map button pushes
@@ -37,6 +37,10 @@
       "memory-editor-place", "Memory · editor, photo place", "New memory with a photo taken at Bryggen",
       .memories
     ) { _ in DeveloperMemoryEditorPlaceScenarioView() }
+    static let memoryEditorTooManyPhotos = DeveloperScenario(
+      "memory-editor-too-many-photos", "Memory · editor, 7 photos",
+      "Seven photos from a call, two over the limit, so Save waits", .memories
+    ) { _ in DeveloperMemoryEditorPlaceScenarioView(photoCount: 7) }
     static let memoryPlaceSheet = DeveloperScenario(
       "memory-place-sheet", "Memory · place sheet", "Place picker with photo places and used places", .memories
     ) { _ in DeveloperMemoryPlaceSheetScenarioView() }
@@ -92,12 +96,17 @@
   }
 
   struct DeveloperMemoryEditorPlaceScenarioView: View {
-    @State private var draft = MemoryDraft(
-      title: "Rain all weekend",
-      date: DeveloperScenarioFixture.now,
-      note: "We hid in every café on Bryggen and didn't mind the rain one bit.",
-      media: DeveloperMemoriesMapFixture.bryggenPhotoWithLocation().map { MemoryDraftMedia.photos([$0]) } ?? []
-    )
+    @State private var draft: MemoryDraft
+
+    init(photoCount: Int = 1) {
+      let photo = DeveloperMemoriesMapFixture.bryggenPhotoWithLocation()
+      _draft = State(initialValue: MemoryDraft(
+        title: "Rain all weekend",
+        date: DeveloperScenarioFixture.now,
+        note: "We hid in every café on Bryggen and didn't mind the rain one bit.",
+        media: photo.map { MemoryDraftMedia.photos(Array(repeating: $0, count: photoCount)) } ?? []
+      ))
+    }
 
     var body: some View {
       MemoryEditorView(
