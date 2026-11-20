@@ -13,6 +13,25 @@ nonisolated extension DeveloperScenario {
     static let avatarStoriesEmpty = DeveloperScenario(
         "avatar-stories-empty", "Avatars, no partner story", "Decorations without a partner story", .localFlows
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .duringReveal, avatarStories: .noStory) }
+    static let storyViewerPartner = DeveloperScenario(
+        "story-viewer-partner", "Stories · Robin's story", "Robin's story open full screen. Swipe up for its chat",
+        .localFlows
+    ) { _ in storyViewer(DeveloperAvatarFixture.partnerStoryID) }
+    static let storyViewerPartnerChat = DeveloperScenario(
+        "story-viewer-partner-chat", "Stories · Robin's story with its chat", "The chat open under Robin's story",
+        .localFlows
+    ) { _ in storyViewer(DeveloperAvatarFixture.partnerStoryID, showsReplies: true) }
+    static let storyViewerOwn = DeveloperScenario(
+        "story-viewer-own", "Stories · your story", "Your own story open full screen, not seen yet", .localFlows
+    ) { _ in storyViewer(DeveloperAvatarFixture.ownStoryID) }
+
+    @MainActor
+    private static func storyViewer(_ storyID: UUID, showsReplies: Bool = false) -> DeveloperLocalFlowHost {
+        let replies = showsReplies ? "&replies=1" : ""
+        return DeveloperLocalFlowHost(
+            seed: .paired, launchLink: "paeonia://stories/story?storyId=\(storyID.uuidString)\(replies)",
+            avatarStories: .unseen)
+    }
 }
 
 enum DeveloperAvatarFixture {
@@ -24,18 +43,20 @@ enum DeveloperAvatarFixture {
     nonisolated static let ownPhoto = UUID(uuidString: "1e61a671-473d-421a-a881-420e6f148003") ?? UUID()
     nonisolated static let partnerPhoto = UUID(uuidString: "1e61a671-473d-421a-a881-420e6f148001") ?? UUID()
     nonisolated static let storyPhoto = UUID(uuidString: "1e61a671-473d-421a-a881-420e6f148002") ?? UUID()
+    nonisolated static let ownStoryID = UUID(uuidString: "1e61a671-473d-421a-a881-420e6f148004") ?? UUID()
+    nonisolated static let partnerStoryID = UUID(uuidString: "1e61a671-473d-421a-a881-420e6f148005") ?? UUID()
 
     static func storyDependencies(_ state: StoryRingState)
         -> (viewModel: StoriesViewModel, cache: DeveloperAvatarStoriesCache) {
         seedPhotos()
         let now = Date()
         var stories = [Story(
-            id: UUID(), authorUserID: DeveloperScenarioFixture.currentUserID,
+            id: ownStoryID, authorUserID: DeveloperScenarioFixture.currentUserID,
             mediaAssetID: storyPhoto, caption: "A little moment from today", createdAt: now, seenAt: nil
         )]
         if state != .noStory {
             stories.append(Story(
-                id: UUID(), authorUserID: DeveloperScenarioFixture.partnerUserID,
+                id: partnerStoryID, authorUserID: DeveloperScenarioFixture.partnerUserID,
                 mediaAssetID: storyPhoto, caption: "Wish you were here", createdAt: now,
                 seenAt: state == .seen ? now : nil
             ))
