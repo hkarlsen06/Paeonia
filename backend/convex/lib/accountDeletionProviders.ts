@@ -104,6 +104,23 @@ export async function deleteClerkUser(clerkUserId: string): Promise<void> {
   }
 }
 
+/** Whether Clerk still has this user. Throws unless Clerk answers with the user or a 404. */
+export async function clerkUserExists(clerkUserId: string): Promise<boolean> {
+  let response: Response;
+  try {
+    response = await fetch(`${CLERK_API}/users/${encodeURIComponent(clerkUserId)}`, {
+      headers: clerkHeaders(),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
+    throw new ProviderError("auth_unreachable");
+  }
+  if (response.status === 404) return false;
+  if (!response.ok) throw new ProviderError(`auth_http_${response.status}`);
+  return true;
+}
+
 const CLERK_USER_PAGE_SIZE = 500;
 
 type ClerkUser = {

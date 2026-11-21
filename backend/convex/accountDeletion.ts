@@ -18,6 +18,7 @@ import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import {
   deleteClerkUser,
   fetchAppleSubjects,
+  clerkUserExists,
   fetchClerkUserIds,
   revokeAppleAuthorization,
   stableAuthDeleteErrorCode,
@@ -685,11 +686,17 @@ export const reconcile_deleted_clerk_users = internalAction({
       accounts.push(...result.page);
       cursor = result.isDone ? null : result.continueCursor;
     } while (cursor !== null);
-    const missing = accounts.filter((account) => !clerkUserIds.has(account.clerk_user_id));
-    if (missing.length * 2 > accounts.length) {
+    const unlisted = accounts.filter((account) => !clerkUserIds.has(account.clerk_user_id));
+    if (unlisted.length * 2 > accounts.length) {
       throw new Error(
-        `${missing.length} of ${accounts.length} accounts have no Clerk user. Check that CLERK_SECRET_KEY belongs to this deployment's Clerk instance. Nothing was deleted.`,
+        `${unlisted.length} of ${accounts.length} accounts have no Clerk user. Check that CLERK_SECRET_KEY belongs to this deployment's Clerk instance. Nothing was deleted.`,
       );
+    }
+    // The list can miss a user who signed up after it was read, or whom paging skipped while
+    // users were deleted. So only a user Clerk answers 404 for counts as missing.
+    const missing: typeof accounts = [];
+    for (const account of unlisted) {
+      if (!(await clerkUserExists(account.clerk_user_id))) missing.push(account);
     }
     if (args.apply === true) {
       for (const account of missing) {
