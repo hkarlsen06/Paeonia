@@ -85,6 +85,8 @@ extension BoardGameViewModel {
         document = BoardGamesLocalDocument()
         overview = nil
         pending = []
+        held = []
+        savingHeld = []
         clearPartnerMoves()
         snapshot = nil
         partnerUserID = nil

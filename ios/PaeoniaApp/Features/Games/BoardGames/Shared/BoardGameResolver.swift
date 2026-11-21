@@ -39,9 +39,20 @@ nonisolated enum BoardGamePendingAction: Equatable, Sendable {
     }
 }
 
+/// An action this person took on top of a partner's move the server does not
+/// have yet. It shows at once and goes in the queue of unsent actions once the
+/// server has that move.
+nonisolated struct BoardGameHeldAction: Equatable, Sendable {
+    let action: BoardGamePendingAction
+    /// The game's moves when the action was taken. It applies only on that
+    /// board, so it never lands on a board the person never saw, such as when
+    /// the server refused the partner's move and the partner moved elsewhere.
+    let after: [Int]
+}
+
 /// The game as this phone shows it: the server's game with this phone's
 /// unsent actions on top, then the partner's moves that came live and the
-/// server does not have yet.
+/// server does not have yet, then this phone's actions held behind them.
 nonisolated struct BoardGameSnapshot<Board: BoardGameRules>: Equatable, Sendable {
     let id: UUID
     let gameNumber: Int
@@ -63,9 +74,11 @@ nonisolated struct BoardGameSnapshot<Board: BoardGameRules>: Equatable, Sendable
     /// Actions of this phone on top of the server's game that it has not taken yet.
     let unsentCount: Int
     /// A move of the partner's that came live is on top of the server's game.
-    /// The next move here names the version after it, so it waits until the
-    /// server has the partner's move.
+    /// An action taken here names the version after it, so it is held on this
+    /// phone until the server has the partner's move.
     let hasUnconfirmedPartnerMove: Bool
+    /// How many of the held actions applied, from the first.
+    let heldCount: Int
 
     /// The player this phone plays as in the current game.
     func player(for userID: UUID) -> BoardPlayer {
@@ -96,8 +109,9 @@ nonisolated extension BoardGameSnapshot {
     }
 }
 
-/// Builds the snapshot from the server's game, the unsent actions and the
-/// partner's live moves. Pure: no clock, no storage.
+/// Builds the snapshot from the server's game, the unsent actions, the
+/// partner's live moves and the actions held behind them. Pure: no clock, no
+/// storage.
 ///
 /// An action applies only when it names the version the game has reached, so
 /// an action the server already took (its answer can arrive before the action
@@ -109,6 +123,7 @@ nonisolated enum BoardGameResolver {
         _ game: RemoteBoardGame,
         pending: [BoardGamePendingAction],
         partnerMoves: [BoardGameMovePayload] = [],
+        held: [BoardGameHeldAction] = [],
         userID: UUID,
         partnerID: UUID,
         as _: Board.Type = Board.self
@@ -117,15 +132,8 @@ nonisolated enum BoardGameResolver {
         var state = State(game: game, board: board)
         var unsentCount = 0
         for action in pending where action.kind == game.kind {
-            switch action {
-            case let .move(payload):
-                if state.apply(payload, gameID: game.id, moverID: userID, userID: userID) {
-                    unsentCount += 1
-                }
-            case let .rematch(payload):
-                if state.apply(payload, gameID: game.id, userID: userID, partnerID: partnerID) {
-                    unsentCount += 1
-                }
+            if state.apply(action, gameID: game.id, userID: userID, partnerID: partnerID) {
+                unsentCount += 1
             }
         }
         var hasUnconfirmedPartnerMove = false
@@ -134,6 +142,7 @@ nonisolated enum BoardGameResolver {
                 hasUnconfirmedPartnerMove = true
             }
         }
+        let heldCount = state.apply(held, gameID: game.id, userID: userID, partnerID: partnerID)
         return BoardGameSnapshot(
             id: game.id,
             gameNumber: state.gameNumber,
@@ -151,7 +160,8 @@ nonisolated enum BoardGameResolver {
             gamesFinished: state.gamesFinished,
             previous: state.previous,
             unsentCount: unsentCount,
-            hasUnconfirmedPartnerMove: hasUnconfirmedPartnerMove
+            hasUnconfirmedPartnerMove: hasUnconfirmedPartnerMove,
+            heldCount: heldCount
         )
     }
 
@@ -186,6 +196,35 @@ nonisolated enum BoardGameResolver {
             draws = game.draws
             gamesFinished = game.gamesFinished
             previous = game.previous
+        }
+
+        /// An action of this person's. Returns whether it applied.
+        mutating func apply(
+            _ action: BoardGamePendingAction,
+            gameID: UUID,
+            userID: UUID,
+            partnerID: UUID
+        ) -> Bool {
+            switch action {
+            case let .move(payload):
+                apply(payload, gameID: gameID, moverID: userID, userID: userID)
+            case let .rematch(payload):
+                apply(payload, gameID: gameID, userID: userID, partnerID: partnerID)
+            }
+        }
+
+        /// The held actions, in order. Each also needs the board it was taken
+        /// on, and the ones after it build on it, so they stop at the first that
+        /// does not apply. Returns how many applied.
+        mutating func apply(_ held: [BoardGameHeldAction], gameID: UUID, userID: UUID, partnerID: UUID) -> Int {
+            var applied = 0
+            for action in held {
+                guard moves == action.after,
+                      apply(action.action, gameID: gameID, userID: userID, partnerID: partnerID)
+                else { break }
+                applied += 1
+            }
+            return applied
         }
 
         /// A move by `moverID`, this person or the partner, on the game it was

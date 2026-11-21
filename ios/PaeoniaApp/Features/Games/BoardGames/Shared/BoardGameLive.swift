@@ -5,7 +5,9 @@ import Foundation
 /// sync, sent once the save worked. Convex stays the record. The partner's
 /// board puts the move on top of the server's game (`BoardGameResolver`) until
 /// the server's game has it, and drops it after `BoardGameViewModel.partnerMoveLifetime`
-/// if the server never takes it.
+/// if the server never takes it. The partner can answer it at once. Their
+/// answer waits on their phone (`BoardGameHeldAction`) until the server has my
+/// move, and is dropped with it.
 nonisolated struct BoardGameLiveMove: GameLiveMessage, Equatable {
     static let game = "board_game_move"
 
@@ -16,8 +18,9 @@ nonisolated struct BoardGameLiveMove: GameLiveMessage, Equatable {
 // and takes the partner's.
 extension BoardGameViewModel {
     /// How long a partner's live move shows without the server's game taking
-    /// it. After that the board goes back to the server's game, so a move the
-    /// server refused, or one stuck on the partner's phone, never freezes it.
+    /// it. After that the board goes back to the server's game, with none of
+    /// the actions held on top of it, so a move the server refused, or one stuck
+    /// on the partner's phone, never freezes it.
     static var partnerMoveLifetime: Duration { .seconds(15) }
 
     /// Opens the room for the couple while the screen runs, and closes it when

@@ -17,9 +17,9 @@ nonisolated struct BoardGameMoveTiming: Sendable {
 
 /// One board game screen: Connect Four, Dots and Boxes, Ultimate Tic-Tac-Toe
 /// or Ludo. It reads the board games cache, which the live feed keeps current,
-/// puts this phone's unsent moves and the partner's live moves on top
-/// (`BoardGameResolver`), and plays the partner's new moves one at a time so
-/// the board can animate each.
+/// puts this phone's unsent moves, the partner's live moves and this phone's
+/// moves held behind them on top (`BoardGameResolver`), and plays the partner's
+/// new moves one at a time so the board can animate each.
 ///
 /// The board on screen (`board`) can trail the game while moves replay. Input
 /// waits until the replay has caught up.
@@ -87,7 +87,6 @@ final class BoardGameViewModel<Board: BoardGameRules> {
             && board.outcome == nil
             && board.next == me
             && displayedMovesMatchGame
-            && snapshot?.hasUnconfirmedPartnerMove != true
     }
 
     var bloomSeed: String {
@@ -111,6 +110,12 @@ final class BoardGameViewModel<Board: BoardGameRules> {
     /// came. Each shows until the server's game has it.
     @ObservationIgnored var partnerMoves: [BoardGameMovePayload] = []
     @ObservationIgnored var partnerMovesExpiry: Task<Void, Never>?
+    /// This person's actions on top of the partner's live move, in the order
+    /// they were taken. They go in the queue once the server has that move.
+    @ObservationIgnored var held: [BoardGameHeldAction] = []
+    /// Held actions on their way into the queue. The board shows them on top
+    /// of `pending` until they all saved, and new actions are held behind them.
+    @ObservationIgnored var savingHeld: [BoardGamePendingAction] = []
     // `canPlay` reads these, so they are observed.
     var snapshot: BoardGameSnapshot<Board>?
     @ObservationIgnored var partnerUserID: UUID?
@@ -216,9 +221,12 @@ final class BoardGameViewModel<Board: BoardGameRules> {
         guard let userID = currentUserID else { return }
         let reloadTicket = reloadGate.begin()
         let actionRevision = localActionRevision
+        // The queue before the games: the sync saves the server's answer to an
+        // action before the action leaves the queue, so this order never misses
+        // an action in both.
+        let queue = await queueState(ownerUserID: userID)
         let document = await dependencies.boardGamesCache.document(ownerUserID: userID)
         let overview = await dependencies.cache.document(ownerUserID: userID).overview
-        let queue = await queueState(ownerUserID: userID)
         let marks = await markImages.rendering(document.marks, userID: userID, partnerID: document.state?.partnerUserID)
         // A read that began before this phone's latest move or rematch could put
         // the board from before it back, so it is dropped as well.
@@ -288,14 +296,7 @@ final class BoardGameViewModel<Board: BoardGameRules> {
         }
         partnerUserID = state.partnerUserID
         guard let game = state.game(kind), let partnerID = state.partnerUserID,
-              let snapshot = BoardGameResolver.resolve(
-                  game,
-                  pending: pending,
-                  partnerMoves: partnerMoves,
-                  userID: userID,
-                  partnerID: partnerID,
-                  as: Board.self
-              )
+              let snapshot = resolveSettlingHeld(game, userID: userID, partnerID: partnerID)
         else {
             self.snapshot = nil
             summary = BoardGameHubSummary(status: .notStarted, score: nil)
@@ -313,6 +314,44 @@ final class BoardGameViewModel<Board: BoardGameRules> {
         guard isRunning, isActive else { return }
         advanceDisplay(to: snapshot, userID: userID)
         updateScreen()
+    }
+
+    /// Resolves the game, and sends or drops the held actions once the partner's
+    /// live move under them is settled. It runs while the screen is closed too,
+    /// because the hub keeps reloading this model.
+    private func resolveSettlingHeld(
+        _ game: RemoteBoardGame,
+        userID: UUID,
+        partnerID: UUID
+    ) -> BoardGameSnapshot<Board>? {
+        let resolve = {
+            BoardGameResolver.resolve(
+                game,
+                // An action that already saved is in both, and applies once.
+                pending: self.pending + self.savingHeld,
+                partnerMoves: self.partnerMoves,
+                held: self.held,
+                userID: userID,
+                partnerID: partnerID,
+                as: Board.self
+            )
+        }
+        guard let snapshot = resolve() else { return nil }
+        guard !held.isEmpty, savingHeld.isEmpty else { return snapshot }
+        if snapshot.heldCount < held.count {
+            // The board they were taken on is gone, because the partner's live
+            // move expired or the server's game went another way.
+            held = []
+            if notice == nil { notice = .moveRejected }
+            return resolve()
+        }
+        guard !snapshot.hasUnconfirmedPartnerMove else { return snapshot }
+        // The server has the partner's move.
+        savingHeld = held.map(\.action)
+        held = []
+        // Holds `self` until the actions are saved, so none is lost.
+        Task { await self.sendHeld(ownerUserID: userID) }
+        return snapshot
     }
 
     var displayedMovesMatchGame: Bool {

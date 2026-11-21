@@ -21,7 +21,8 @@ extension BoardGameViewModel {
     }
 
     /// Plays a move on the board at once and saves it on this phone. The sync
-    /// sends it.
+    /// sends it. A move on top of the partner's live move waits on this phone
+    /// until the server has theirs.
     func play(_ move: Int) async {
         guard canPlay, let snapshot, board.isLegal(move) else { return }
         let isFirstMove = displayedMoves.isEmpty
@@ -44,14 +45,16 @@ extension BoardGameViewModel {
         }
         hasDisplay = true
         updateScreen()
-        guard await enqueue(.move(payload)) else {
+        if mustHold(snapshot) {
+            hold(.move(payload), after: snapshot.moves)
+        } else if await !enqueue(.move(payload)) {
             // The move never left the screen, so the board goes back to the game.
             hasDisplay = false
             recompute()
             return
         }
-        // After the save, so the result reads the tallies with this move in them.
-        // The save's reload usually stages it first, with the same wait.
+        // After the save or the hold, so the result reads the tallies with this
+        // move in them. Their recompute usually stages it first, with the same wait.
         if board.outcome != nil {
             stageOutcome(animated: true, after: lastMoveRemaining)
         }
@@ -78,7 +81,9 @@ extension BoardGameViewModel {
         extraTurnCount = 0
         // The new game shows from its start, not as an ending of the old one.
         hasDisplay = false
-        if await !enqueue(.rematch(payload)) {
+        if mustHold(snapshot) {
+            hold(.rematch(payload), after: snapshot.moves)
+        } else if await !enqueue(.rematch(payload)) {
             // Nothing was saved, so the result and "Play again" come back.
             hasDisplay = true
             showsOutcome = true
@@ -96,29 +101,70 @@ extension BoardGameViewModel {
     /// send it now.
     @discardableResult
     func enqueue(_ action: BoardGamePendingAction) async -> Bool {
-        guard let userID = currentUserID else { return false }
-        do {
-            try await dependencies.pendingOperationStore.enqueue(
-                BoardGamePendingWork.request(
-                    for: action,
-                    ownerUserID: userID,
-                    operation: dependencies.operationProvider.makeOperation()
-                )
-            )
-        } catch {
-            notice = .couldNotSaveMove
-            return false
-        }
-        // Only a saved move goes to the partner. One that failed to save is
-        // taken back on this phone.
-        if case let .move(payload) = action {
-            moveChannel?.send(BoardGameLiveMove(move: payload))
-        }
+        guard let userID = currentUserID, await save([action], ownerUserID: userID) else { return false }
         await reload()
+        nudgeSync()
+        return true
+    }
+
+    /// An action now would name a version the server does not have yet, or
+    /// must stay behind actions that wait for it or are still saving.
+    private func mustHold(_ snapshot: BoardGameSnapshot<Board>) -> Bool {
+        snapshot.hasUnconfirmedPartnerMove || !held.isEmpty || !savingHeld.isEmpty
+    }
+
+    /// Keeps an action on the board, on top of the partner's live move, until
+    /// the server has that move (`recompute` sends it then).
+    private func hold(_ action: BoardGamePendingAction, after moves: [Int]) {
+        held.append(BoardGameHeldAction(action: action, after: moves))
+        recompute()
+    }
+
+    /// Saves the actions that were held, then shows the game the queue holds.
+    /// Actions held meanwhile follow.
+    func sendHeld(ownerUserID: UUID) async {
+        let saved = await save(savingHeld, ownerUserID: ownerUserID)
+        // A reload that read the queue before the save must not land.
+        localActionRevision += 1
+        await reload()
+        savingHeld = []
+        if !saved {
+            // The board goes back to the game, as after a move that failed to save.
+            hasDisplay = false
+        }
+        recompute()
+        nudgeSync()
+    }
+
+    /// Saves actions on this phone in order, and stops at the first that fails.
+    /// Returns whether all of them saved.
+    private func save(_ actions: [BoardGamePendingAction], ownerUserID: UUID) async -> Bool {
+        for action in actions {
+            do {
+                try await dependencies.pendingOperationStore.enqueue(
+                    BoardGamePendingWork.request(
+                        for: action,
+                        ownerUserID: ownerUserID,
+                        operation: dependencies.operationProvider.makeOperation()
+                    )
+                )
+            } catch {
+                notice = .couldNotSaveMove
+                return false
+            }
+            // Only a saved move goes to the partner. One that failed to save is
+            // taken back on this phone.
+            if case let .move(payload) = action {
+                moveChannel?.send(BoardGameLiveMove(move: payload))
+            }
+        }
+        return true
+    }
+
+    private func nudgeSync() {
         if let sync = localChangeSyncHandler {
             Task { await sync() }
         }
-        return true
     }
 
     // MARK: - Invite
