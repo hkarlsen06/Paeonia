@@ -177,10 +177,12 @@ final class CorpseSimPhone {
         socket.onSendGameData = { [weak self] data in self?.inspect(gameData: data) }
         socket.onSendMessage = { [weak self] message in self?.inspect(message) }
         self.socket = socket
+        // The simulation has no clock, so a canvas another phone asks for goes out at once.
         return WidgetLiveDrawing(
             connection: socket,
             role: .present,
-            presence: WidgetLivePresence(countsLatestHelloOnly: true)
+            presence: WidgetLivePresence(countsLatestHelloOnly: true),
+            snapshotInterval: 0
         )
     }
 

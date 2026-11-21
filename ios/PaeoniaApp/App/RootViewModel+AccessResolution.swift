@@ -101,7 +101,7 @@ extension RootViewModel {
     }
 
     /// Reads the photos from this phone and decodes them for display. A photo that
-    /// was never downloaded is left out, and its avatar loads it as usual.
+    /// was never downloaded or does not decode is left out, and its avatar loads it as usual.
     private func decodedSavedPhotos(_ mediaAssetIDs: [UUID]) async -> [UUID: UIImage] {
         guard let savedProfilePhotos else {
             return [:]
@@ -110,11 +110,13 @@ extension RootViewModel {
         var photos: [UUID: UIImage] = [:]
         for mediaAssetID in mediaAssetIDs {
             guard let data = await savedProfilePhotos.profilePhotoData(for: mediaAssetID),
-                  let image = UIImage(data: data)
+                  let image = await MemoryImageDecoding.downsample(
+                      data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
+                  )
             else {
                 continue
             }
-            photos[mediaAssetID] = await image.byPreparingForDisplay() ?? image
+            photos[mediaAssetID] = image
         }
         return photos
     }

@@ -87,22 +87,96 @@ nonisolated struct StoryNote: Codable, Equatable, Sendable {
 nonisolated struct StoriesSnapshot: Codable, Equatable, Sendable {
     var stories: [Story] = []
     var notes: [StoryNote] = []
+    /// The last story the live feed got. Nil before the first page.
+    var cursor: StoriesFeedCursor?
 
     /// `userID`'s note while it is still on Home.
     func note(of userID: UUID?, at now: Date) -> StoryNote? {
         notes.first { $0.userID == userID && $0.isOnHome(at: now) }
     }
+
+    /// Applies one page of `stories:get_stories`: each story replaces the one with its id, a
+    /// deleted one goes, the notes are the page's, and the cursor moves forward to the page's last
+    /// story. The live feed reads a little before the cursor again, so a page can end before it.
+    /// A page of another couple than the cursor's starts over.
+    mutating func apply(_ page: RemoteStories) {
+        if let cursor, cursor.coupleID != page.coupleID {
+            stories = []
+            self.cursor = nil
+        }
+        for change in page.stories {
+            stories.removeAll { $0.id == change.story.id }
+            if !change.isDeleted {
+                stories.append(change.story)
+            }
+        }
+        stories.sort { $0.createdAt > $1.createdAt }
+        notes = page.notes
+        if let last = page.stories.last {
+            let next = StoriesFeedCursor(coupleID: page.coupleID, updatedAt: last.updatedAt, storyID: last.story.id)
+            if let kept = cursor?.position, let reached = next.position, reached <= kept {
+                return
+            }
+            cursor = next
+        }
+    }
 }
 
-/// The result of `stories:get_stories`.
+/// Where `stories:get_stories` goes on from: the change time and id of the last story the phone got.
+nonisolated struct StoriesFeedCursor: Codable, Equatable, Sendable {
+    let coupleID: UUID
+    /// The server's own timestamp text, so the next request names exactly the same instant.
+    let updatedAt: String
+    let storyID: UUID
+
+    /// Where the story sits in the feed's order, or nil when the timestamp does not read as one.
+    var position: LiveFeedPosition? {
+        LiveFeedOverlap.date(fromServerTimestamp: updatedAt).map { LiveFeedPosition(updatedAt: $0, id: storyID) }
+    }
+
+    /// A cursor `LiveFeedOverlap.window` earlier, so a read from it gets the stories that changed
+    /// just before this one again. Itself when its timestamp does not read as one.
+    var rereadingWindow: StoriesFeedCursor {
+        guard let date = LiveFeedOverlap.date(fromServerTimestamp: updatedAt) else { return self }
+        return StoriesFeedCursor(
+            coupleID: coupleID,
+            updatedAt: LiveFeedOverlap.timestamp(date.addingTimeInterval(-LiveFeedOverlap.window)),
+            storyID: LiveFeedOverlap.lowestID
+        )
+    }
+}
+
+/// A story as `stories:get_stories` sends it: the story and when it last changed.
+nonisolated struct StoryChange: Decodable, Equatable, Sendable {
+    let story: Story
+    let updatedAt: String
+    let isDeleted: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case updatedAt = "updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    init(story: Story, updatedAt: String, isDeleted: Bool = false) {
+        self.story = story
+        self.updatedAt = updatedAt
+        self.isDeleted = isDeleted
+    }
+
+    init(from decoder: any Decoder) throws {
+        story = try Story(from: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        isDeleted = try container.decodeIfPresent(String.self, forKey: .deletedAt) != nil
+    }
+}
+
+/// One page of `stories:get_stories`: the stories that changed after the phone's cursor, oldest
+/// change first, and both notes.
 nonisolated struct RemoteStories: Decodable, Equatable, Sendable {
     let coupleID: UUID
-    let stories: [Story]
+    let stories: [StoryChange]
     let notes: [StoryNote]
-
-    var snapshot: StoriesSnapshot {
-        StoriesSnapshot(stories: stories, notes: notes)
-    }
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "couple_id"

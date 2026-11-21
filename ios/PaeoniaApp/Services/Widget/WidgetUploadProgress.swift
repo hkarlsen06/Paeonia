@@ -11,7 +11,7 @@ nonisolated struct WidgetUploadProgress: Codable, Equatable, Sendable {
         let mediaAssetID: UUID
         let bucket: String
         let storagePath: String
-        let uploadURL: URL
+        let uploadURL: URL?
 
         init(_ reservation: MediaUploadReservation) {
             mediaAssetID = reservation.mediaAssetID

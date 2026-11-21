@@ -29,7 +29,7 @@ extension DailyChallengeViewModel {
     /// combined question needs only one of its parts filled in.
     func hasDraftToSubmit(for question: DailyChallengeQuestion) -> Bool {
         // While a picked photo is still being prepared, sending would leave it out.
-        DailyAnswerDraft.measuredLength(of: mediaAccessibilityText(for: question.id)) <= 10_000
+        !PhotoDescription.isTooLong(mediaAccessibilityText(for: question.id))
             && !isDraftTextTooLong(for: question.id)
             && !isPreparingPhoto(for: question.id)
             && draftHasRequiredParts(for: question)

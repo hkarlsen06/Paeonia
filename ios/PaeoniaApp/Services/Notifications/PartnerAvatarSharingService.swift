@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Copies the partner's avatar into the App Group so the Notification Service
 /// Extension can show it on the widget update alert (a communication
@@ -14,6 +15,10 @@ nonisolated protocol PartnerAvatarSharing: Sendable {
 }
 
 actor PartnerAvatarSharingService: PartnerAvatarSharing {
+    /// Longest side of the staged avatar. Alerts and banners show it as a small circle,
+    /// and the extension has little memory, so it gets a small JPEG and never the
+    /// partner's file as it was uploaded.
+    nonisolated static let maxPixelSize = 256
     private let imageProvider: any ProfilePhotoImageProviding
     private let appGroupContainerURL: URL?
     /// Changes with every request and with `clear()`. Only the newest request
@@ -45,8 +50,15 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
         guard let data = await imageProvider.profilePhotoData(for: assetID) else {
             return false
         }
+        let jpeg = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)?
+            .jpegData(compressionQuality: 0.85)
         // A newer request or a purge took over while this one downloaded.
         guard requestedGeneration == generation, !Task.isCancelled else {
+            return true
+        }
+        // A file that does not decode is not worth a retry, and the old photo must not stay.
+        guard let jpeg else {
+            try? FileManager.default.removeItem(at: fileURL)
             return true
         }
 
@@ -54,7 +66,7 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? data.write(to: fileURL, options: .atomic)
+        try? jpeg.write(to: fileURL, options: .atomic)
         return true
     }
 

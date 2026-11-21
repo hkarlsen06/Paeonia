@@ -9,6 +9,13 @@ protocol ThreadChatCaching: Actor {
     /// Keeps the summaries. Returns whether they differ from what was kept.
     @discardableResult
     func saveSummaries(_ summaries: [ThreadChatSummary], ownerUserID: UUID) -> Bool
+    /// Where `threads:get_conversation_threads` goes on from. Nil before the first page.
+    func summaryCursor(ownerUserID: UUID) -> ThreadSummaryCursor?
+    /// Applies one page of changed chats and keeps its cursor, unless `clearAll()` ran after
+    /// `generation` was read. A page of another couple than the kept cursor's starts over.
+    /// Returns whether the summaries changed.
+    @discardableResult
+    func saveSummaryPage(_ page: ThreadSummaryPage, ownerUserID: UUID, unlessPurgedSince generation: Int) -> Bool
     func saveMessages(
         _ messages: [ThreadChatMessage],
         ownerUserID: UUID,
@@ -188,6 +195,18 @@ actor FileThreadChatCache: ThreadChatCaching {
     @discardableResult
     func saveSummaries(_ summaries: [ThreadChatSummary], ownerUserID: UUID) -> Bool {
         updateCore(ownerUserID) { $0.summaries = summaries }
+    }
+
+    func summaryCursor(ownerUserID: UUID) -> ThreadSummaryCursor? {
+        core(ownerUserID).summaryCursor
+    }
+
+    @discardableResult
+    func saveSummaryPage(_ page: ThreadSummaryPage, ownerUserID: UUID, unlessPurgedSince generation: Int) -> Bool {
+        guard generation == self.generation else { return false }
+        let before = core(ownerUserID).summaries
+        updateCore(ownerUserID) { $0.apply(page) }
+        return core(ownerUserID).summaries != before
     }
 
     func saveMessages(

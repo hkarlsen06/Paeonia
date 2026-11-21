@@ -45,6 +45,8 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
     private let pendingUploader: (any WidgetCanvasUploading)?
     private let defaults: UserDefaults
     private nonisolated static let lastSyncedKey = "paeonia.widgetCanvas.lastSyncedRevisionID"
+    /// A revision whose drawing did not decode. It is not downloaded again.
+    private nonisolated static let undecodableKey = "paeonia.widgetCanvas.undecodableRevisionID"
     private var inFlightSync: (identity: WidgetSyncIdentity, task: Task<Void, Never>)?
     private var pendingRerunIdentities: Set<WidgetSyncIdentity> = []
     private var privacyGeneration: UInt64 = 0
@@ -175,6 +177,7 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
 
     nonisolated static func clearPersistedState(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: lastSyncedKey)
+        defaults.removeObject(forKey: undecodableKey)
         defaults.set(true, forKey: awaitingSyncKey)
     }
 
@@ -270,51 +273,6 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
         return shownName != currentName
     }
 
-    /// Downloads the partner's revision, persists it (which re-renders previews
-    /// and reloads the widget), marks it seen, and tells an open drawing screen
-    /// to refresh.
-    private func applyRemoteRevision(
-        _ state: WidgetCanvasState,
-        revisionID: UUID,
-        mediaAssetID: UUID,
-        identity: WidgetSyncIdentity
-    ) async throws {
-        guard let url = try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID) else {
-            return
-        }
-
-        let data = try await downloader.download(from: url)
-        try Task.checkCancellation()
-        // Required precondition: only show data we can re-render.
-        guard (try? PKDrawing(data: data)) != nil else {
-            return
-        }
-
-        let canvasSide = state.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)
-        let authorName = Self.authorName(for: state.activeRevisionAuthorUserID, identity: identity)
-
-        // The download took a while. If the person saved a drawing meanwhile, it
-        // is marked as not sent yet and is newer than this one, so keep it.
-        guard !pendingStore.hasPending else {
-            return
-        }
-
-        // Persists locally, reloads the widget, and posts
-        // `.paeoniaWidgetCanvasDidUpdate` so open in-app surfaces refresh.
-        try await localStore.saveDescribedDrawing(
-            data,
-            canvasSize: CGSize(width: canvasSide, height: canvasSide),
-            authorName: authorName,
-            createdAt: state.revisionCreatedAt ?? Date(),
-            revisionID: revisionID,
-            accessibilityText: state.bounds?.accessibilityText,
-            publicationID: nil
-        )
-
-        try Task.checkCancellation()
-        defaults.set(revisionID.uuidString, forKey: Self.lastSyncedKey)
-    }
-
     private func retryPendingUploadIfNeeded(_ snapshot: WidgetPendingUploadSnapshot) async -> Bool {
         guard pendingStore.shouldRetry(snapshot) else {
             return false
@@ -401,5 +359,56 @@ extension WidgetCanvasSyncService {
         await MainActor.run {
             NotificationCenter.default.post(name: .paeoniaWidgetCanvasDidUpdate, object: nil)
         }
+    }
+}
+
+// Applying the partner's revision.
+extension WidgetCanvasSyncService {
+    /// Downloads the partner's revision, persists it (which re-renders previews
+    /// and reloads the widget), marks it seen, and tells an open drawing screen
+    /// to refresh.
+    private func applyRemoteRevision(
+        _ state: WidgetCanvasState,
+        revisionID: UUID,
+        mediaAssetID: UUID,
+        identity: WidgetSyncIdentity
+    ) async throws {
+        guard revisionID.uuidString != defaults.string(forKey: Self.undecodableKey),
+              let url = try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID)
+        else {
+            return
+        }
+
+        let data = try await downloader.download(from: url)
+        try Task.checkCancellation()
+        // Required precondition: only show data we can re-render.
+        guard (try? PKDrawing(data: data)) != nil else {
+            defaults.set(revisionID.uuidString, forKey: Self.undecodableKey)
+            return
+        }
+
+        let canvasSide = state.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)
+        let authorName = Self.authorName(for: state.activeRevisionAuthorUserID, identity: identity)
+
+        // The download took a while. If the person saved a drawing meanwhile, it
+        // is marked as not sent yet and is newer than this one, so keep it.
+        guard !pendingStore.hasPending else {
+            return
+        }
+
+        // Persists locally, reloads the widget, and posts
+        // `.paeoniaWidgetCanvasDidUpdate` so open in-app surfaces refresh.
+        try await localStore.saveDescribedDrawing(
+            data,
+            canvasSize: CGSize(width: canvasSide, height: canvasSide),
+            authorName: authorName,
+            createdAt: state.revisionCreatedAt ?? Date(),
+            revisionID: revisionID,
+            accessibilityText: state.bounds?.accessibilityText,
+            publicationID: nil
+        )
+
+        try Task.checkCancellation()
+        defaults.set(revisionID.uuidString, forKey: Self.lastSyncedKey)
     }
 }

@@ -8,6 +8,26 @@ nonisolated struct DailyChallengeTodayRequest: Encodable {
     }
 }
 
+/// One page of `daily:get_daily_questions_history` or `daily:get_daily_answer_history_details`.
+nonisolated struct DailyHistoryPageRequest: Encodable {
+    /// The `next_before` of the page before, as the server sent it. Nil for the newest page.
+    let before: String?
+
+    enum CodingKeys: String, CodingKey {
+        case before = "p_before"
+    }
+}
+
+nonisolated struct DailyHistoryPage<Row: Decodable & Sendable>: Decodable, Sendable {
+    let rows: [Row]
+    let nextBefore: String?
+
+    enum CodingKeys: String, CodingKey {
+        case rows
+        case nextBefore = "next_before"
+    }
+}
+
 nonisolated struct DailyChallengeClientOperationRequest: Encodable {
     let clientOperationID: UUID
     let clientID: UUID

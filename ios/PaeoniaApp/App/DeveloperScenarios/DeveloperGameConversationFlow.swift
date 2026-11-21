@@ -178,7 +178,15 @@
       presence.stream()
     }
 
-    func loadThreadSummaries() -> [ThreadChatSummary] { summaries }
+    func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) -> ThreadSummaryPage {
+      let changed = summaries.filter { summary in cursor.map { summary.updatedAt > $0.updatedAt } ?? true }
+        .sorted { $0.updatedAt < $1.updatedAt }
+      return ThreadSummaryPage(
+        changes: changed.map { ThreadSummaryPage.Change(threadID: $0.threadID, summary: $0) },
+        cursor: changed.last.map {
+          ThreadSummaryCursor(coupleID: $0.coupleID, updatedAt: $0.updatedAt, threadID: $0.threadID)
+        })
+    }
 
     func receivePartnerMessage() {
       _ = record(

@@ -19,6 +19,8 @@ nonisolated protocol MemoryMediaImageCacheClearing: Sendable {
 }
 
 actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
+    /// Past this the photos shown longest ago leave the cache.
+    private static let maxBytes = 500_000_000
     let directoryURL: URL
 
     init(directoryURL: URL = MemoryMediaImageDiskCache.defaultDirectoryURL()) {
@@ -29,7 +31,10 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
         guard let mediaAssetID else {
             return nil
         }
-        return try? Data(contentsOf: fileURL(for: mediaAssetID))
+        let file = fileURL(for: mediaAssetID)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        MediaCacheTrimming.markUsed(file)
+        return data
     }
 
     func cacheImageData(_ data: Data, for mediaAssetID: UUID) {
@@ -39,6 +44,7 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
     func store(_ data: Data, for mediaAssetID: UUID) {
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try? data.write(to: fileURL(for: mediaAssetID), options: [.atomic])
+        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
     }
 
     func remove(for mediaAssetID: UUID) {
@@ -209,7 +215,9 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
     }
 
     private func signedURL(for mediaAssetID: UUID) async throws -> URL? {
-        try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
+            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        }
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {

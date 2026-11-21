@@ -72,6 +72,23 @@ nonisolated struct WidgetLiveMessage: Codable, Equatable, Sendable {
         case peers, needsCanvas, from, role, width, seed, lineStyle, snap
     }
 
+    /// Whether the message stays inside what an honest canvas sends. One small message
+    /// past this could make this phone build millions of points.
+    var isWithinLimits: Bool {
+        (points?.count ?? 0) <= WidgetLivePlayback.maxSamplesPerStroke
+            && (removals?.count ?? 0) <= WidgetDrawingLimits.maxStrokes
+            && (ended?.count ?? 0) <= WidgetDrawingLimits.maxStrokes
+            && (side.map { WidgetCanvasSide.range.contains($0) } ?? true)
+            && (preparedUpserts.map { WidgetDrawingLimits.allows($0) } ?? true)
+    }
+
+    /// About how many bytes the message takes on the socket. The strokes, in base64, are nearly
+    /// all of a large one.
+    var approximateBytes: Int {
+        let removalBytes = (removals ?? []).reduce(0) { $0 + $1.utf8.count + 3 }
+        return (upserts?.utf8.count ?? 0) + removalBytes + 256
+    }
+
     /// The strokes in `upserts`, decoded from base64 and PencilKit data.
     func decodeUpserts() -> PKDrawing? {
         guard let upserts, let data = Data(base64Encoded: upserts) else {

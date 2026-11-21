@@ -3,6 +3,7 @@
 
     actor InMemoryThreadChatCache: ThreadChatCaching {
         private var storedSummaries: [UUID: [ThreadChatSummary]] = [:]
+        private var storedSummaryCursors: [UUID: ThreadSummaryCursor] = [:]
         private var storedMessages: [UUID: [UUID: [ThreadChatMessage]]] = [:]
         private var storedRounds: [UUID: [UUID: DailyQuestionChatRoundsRow]] = [:]
         private var storedGames: [UUID: [UUID: GameConversationResult]] = [:]
@@ -117,6 +118,22 @@
             return changed
         }
 
+        func summaryCursor(ownerUserID: UUID) -> ThreadSummaryCursor? {
+            storedSummaryCursors[ownerUserID]
+        }
+
+        @discardableResult
+        func saveSummaryPage(_ page: ThreadSummaryPage, ownerUserID: UUID, unlessPurgedSince generation: Int) -> Bool {
+            guard generation == self.generation else { return false }
+            var document = ThreadChatCoreDocument(
+                summaries: storedSummaries[ownerUserID] ?? [],
+                summaryCursor: storedSummaryCursors[ownerUserID]
+            )
+            document.apply(page)
+            storedSummaryCursors[ownerUserID] = document.summaryCursor
+            return saveSummaries(document.summaries, ownerUserID: ownerUserID)
+        }
+
         func saveMessages(
             _ messages: [ThreadChatMessage],
             ownerUserID: UUID,
@@ -216,6 +233,7 @@
             seenAnswers = [:]
             generation += 1
             storedSummaries = [:]
+            storedSummaryCursors = [:]
             storedMessages = [:]
             storedRounds = [:]
             storedGames = [:]

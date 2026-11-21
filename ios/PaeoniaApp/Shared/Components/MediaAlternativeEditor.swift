@@ -41,7 +41,9 @@ final class MediaAlternativeEditorModel {
         if case .widgetDrawing? = target { return .drawingDescriptionTooLong }
         return .mediaAccessibilityTooLong
     }
-    var isTooLong: Bool { DailyAnswerDraft.measuredLength(of: text) > (target?.maximumLength ?? 10_000) }
+    var isTooLong: Bool {
+        DailyAnswerDraft.measuredLength(of: text) > (target?.maximumLength ?? PhotoDescription.maximumLength)
+    }
 
     func matches(target: MediaAlternativeTarget?, context: ThreadChatContext) -> Bool {
         self.target == target && ownerUserID == context.participants.currentUserID && coupleID == context.coupleID

@@ -7,7 +7,8 @@ protocol ThreadChatGateway: Actor {
     func loadGameResult(coupleID: UUID, source: GameConversationSource) async throws -> GameConversationResult?
     nonisolated func liveGameResults(coupleID: UUID, source: GameConversationSource)
         -> AsyncStream<GameConversationResult?>
-    func loadThreadSummaries() async throws -> [ThreadChatSummary]
+    /// The chats that changed after `cursor`, one bounded page.
+    func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) async throws -> ThreadSummaryPage
     /// The newest page of the thread, or the page before `before`.
     func loadMessages(
         threadID: UUID,
@@ -130,12 +131,12 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         }
     }
 
-    func loadThreadSummaries() async throws -> [ThreadChatSummary] {
+    func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) async throws -> ThreadSummaryPage {
         let rows: [ConversationThreadRow] = try await client.query(
             "threads:get_conversation_threads",
-            args: PaeoniaConvexNoArgs()
+            args: ThreadSummaryCursor.arguments(after: cursor)
         )
-        return rows.compactMap(\.summary)
+        return ThreadSummaryPage(rows: rows)
     }
 
     func loadMessages(

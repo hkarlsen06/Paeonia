@@ -63,7 +63,10 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
         self.message = message
         self.gameKind = gameKind
         self.imageData = imageData
-        self.avatar = imageData.flatMap { UIImage(data: $0) }
+        let avatarSize = PartnerAvatarSharingService.maxPixelSize
+        self.avatar = imageData
+            .flatMap { MemoryImageDecoding.downsampledImage($0, maxPixelSize: avatarSize) }
+            .map { UIImage(cgImage: $0) }
         self.isTappable = isTappable || action != nil
         self.systemImage = systemImage
         self.action = action

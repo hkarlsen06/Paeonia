@@ -46,6 +46,11 @@ nonisolated struct ReactionRow: Codable, Equatable, Hashable, Sendable {
     let target: ReactionTarget
     let reaction: EmojiReaction
 
+    init(target: ReactionTarget, reaction: EmojiReaction) {
+        self.target = target
+        self.reaction = reaction
+    }
+
     private enum CodingKeys: String, CodingKey {
         case kind = "target_kind"
         case id = "target_id"
@@ -74,14 +79,92 @@ nonisolated struct ReactionRow: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// The result of `reactions:get_reactions`.
+/// A reaction that changed, as `reactions:get_reactions` sends it. A nil emoji means its person took it back.
+nonisolated struct ReactionChange: Decodable, Equatable, Sendable {
+    let target: ReactionTarget
+    let userID: UUID
+    let emoji: String?
+
+    init(target: ReactionTarget, userID: UUID, emoji: String?) {
+        self.target = target
+        self.userID = userID
+        self.emoji = emoji
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind = "target_kind"
+        case id = "target_id"
+        case userID = "user_id"
+        case emoji
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        target = ReactionTarget(
+            kind: try container.decode(ReactionTargetKind.self, forKey: .kind),
+            id: try container.decode(UUID.self, forKey: .id)
+        )
+        userID = try container.decode(UUID.self, forKey: .userID)
+        emoji = try container.decodeIfPresent(String.self, forKey: .emoji)
+    }
+
+    /// `rows` with `changes` applied in order: each replaces its person's reaction on its thing.
+    static func applying(_ changes: [ReactionChange], to rows: [ReactionRow]) -> [ReactionRow] {
+        var result = rows
+        for change in changes {
+            result.removeAll { $0.target == change.target && $0.reaction.userID == change.userID }
+            if let emoji = change.emoji {
+                let reaction = EmojiReaction(userID: change.userID, emoji: emoji)
+                result.append(ReactionRow(target: change.target, reaction: reaction))
+            }
+        }
+        return result
+    }
+}
+
+/// One page of `reactions:get_reactions`: what changed after the cursor the phone sent, oldest first.
 nonisolated struct RemoteReactions: Decodable, Equatable, Sendable {
     let coupleID: UUID
-    let reactions: [ReactionRow]
+    let reactions: [ReactionChange]
+    /// Where the next page starts. Nil when the page read nothing, so the phone is up to date.
+    let nextCursor: String?
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "couple_id"
         case reactions
+        case nextCursor = "next_cursor"
+    }
+}
+
+/// The server's `get_reactions` cursor, `updated_at|target_id|user_id|target_kind`, in the terms the live feed
+/// needs. The phone passes it back as it came, and reads it only to order cursors and to step back.
+nonisolated enum ReactionFeedCursor {
+    /// Where the cursor sits in the feed's order, or nil when it does not read as a cursor.
+    static func position(_ cursor: String) -> LiveFeedPosition? {
+        let parts = cursor.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 4, let date = LiveFeedOverlap.date(fromServerTimestamp: String(parts[0])) else {
+            return nil
+        }
+        return LiveFeedPosition(updatedAt: date, id: "\(parts[1])|\(parts[2])|\(parts[3])")
+    }
+
+    /// A cursor `LiveFeedOverlap.window` earlier, so a read from it gets the reactions that changed
+    /// just before this one again. Itself when it does not read as a cursor.
+    static func rereadingWindow(_ cursor: String) -> String {
+        guard let first = cursor.split(separator: "|").first,
+              let date = LiveFeedOverlap.date(fromServerTimestamp: String(first))
+        else {
+            return cursor
+        }
+        let lowest = LiveFeedOverlap.lowestID.uuidString.lowercased()
+        return "\(LiveFeedOverlap.timestamp(date.addingTimeInterval(-LiveFeedOverlap.window)))|\(lowest)|\(lowest)|"
+    }
+
+    /// The later of two cursors. A cursor that does not read as one loses to one that does.
+    static func later(_ lhs: String?, _ rhs: String?) -> String? {
+        guard let lhs, let left = position(lhs) else { return rhs ?? lhs }
+        guard let rhs, let right = position(rhs) else { return lhs }
+        return right > left ? rhs : lhs
     }
 }
 

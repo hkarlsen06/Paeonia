@@ -222,6 +222,9 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
     /// The SQLSTATE code the backend returns when the user has no access, such as a
     /// lapsed subscription, a missing sign-in or a rule about who may act.
     static let accessDeniedCode = "42501"
+    /// The code the backend returns when this person sent too much at once. A rate
+    /// limit gives the call back after a wait, so a write that gets it keeps retrying.
+    static let tooManyRequestsCode = "53300"
 
     var description: String {
         switch self {

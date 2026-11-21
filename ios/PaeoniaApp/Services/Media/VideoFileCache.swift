@@ -22,6 +22,9 @@ actor VideoFileCache: MediaCacheEvicting {
     private let client: PaeoniaConvexClient
     private let directoryURL: URL
     private let expiresInSeconds = 3_600
+    /// Past this the videos watched longest ago leave the cache. A partner's videos
+    /// would otherwise fill the phone.
+    private static let maxBytes = 1 << 30
     private var inFlightDownloads: [UUID: Download] = [:]
     /// Bumped by every purge, so a download that started before it drops its file
     /// instead of saving it.
@@ -72,6 +75,7 @@ actor VideoFileCache: MediaCacheEvicting {
     private func downloadedFile(for mediaAssetID: UUID, priority: Priority) async throws -> URL {
         let cached = fileURL(forCached: mediaAssetID)
         if FileManager.default.fileExists(atPath: cached.path) {
+            MediaCacheTrimming.markUsed(cached)
             return cached
         }
         let task: Task<URL, any Error>
@@ -138,6 +142,9 @@ actor VideoFileCache: MediaCacheEvicting {
         try? FileManager.default.removeItem(at: destination)
         // On APFS this is a clone, so the copy costs no extra space until one side changes.
         try? FileManager.default.copyItem(at: file, to: destination)
+        // The copy keeps the recording's date, which would make it the first to go.
+        MediaCacheTrimming.markUsed(destination)
+        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
     }
 
     func evict(mediaAssetIDs: [UUID]) {
@@ -184,6 +191,8 @@ actor VideoFileCache: MediaCacheEvicting {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: downloadedURL, to: destination)
+        MediaCacheTrimming.markUsed(destination)
+        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
         return destination
     }
 

@@ -60,25 +60,64 @@ struct StoryTimelineTests {
           {"id":"\(UUID().uuidString.lowercased())","author_user_id":"\(StoryFixture.partner.uuidString.lowercased())",
            "media_asset_id":"\(UUID().uuidString.lowercased())","caption":"Thinking of you",
            "media_type":"image","mime_type":"image/jpeg","width":1568,"height":1176,"duration_ms":null,
-           "created_at":"2026-10-16T08:30:00.123Z","seen_at":null},
+           "created_at":"2026-10-16T08:30:00.123Z","updated_at":"2026-10-16T08:30:00.123Z","seen_at":null,
+           "deleted_at":null},
           {"id":"\(UUID().uuidString.lowercased())","author_user_id":"\(StoryFixture.partner.uuidString.lowercased())",
            "media_asset_id":"\(UUID().uuidString.lowercased())","caption":null,
            "media_type":"video","mime_type":"video/mp4","width":720,"height":1280,"duration_ms":12500,
-           "created_at":"2026-10-16T08:40:00.000Z","seen_at":null}
+           "created_at":"2026-10-16T08:40:00.000Z","updated_at":"2026-10-16T08:41:00.000Z","seen_at":null,
+           "deleted_at":"2026-10-16T08:41:00.000Z"}
         ],"notes":[{"user_id":"\(StoryFixture.partner.uuidString.lowercased())","text":"coffee?",
           "created_at":"2026-10-16T08:31:00.000Z"}]}
         """
         let remote = try PaeoniaConvexClient.decoder.decode(RemoteStories.self, from: Data(json.utf8))
-        let story = try #require(remote.stories.first)
+        let first = try #require(remote.stories.first)
+        let story = first.story
+        #expect(first.updatedAt == "2026-10-16T08:30:00.123Z")
+        #expect(!first.isDeleted)
         #expect(story.authorUserID == StoryFixture.partner)
         #expect(story.caption == "Thinking of you")
         #expect(story.seenAt == nil)
         #expect(!story.isVideo)
-        let video = try #require(remote.stories.last)
+        let last = try #require(remote.stories.last)
+        #expect(last.isDeleted)
+        let video = last.story
         #expect(video.isVideo)
         #expect(video.durationMs == 12_500)
         #expect(video.width == 720 && video.height == 1_280)
         #expect(remote.notes.first?.text == "coffee?")
+    }
+
+    @Test func aPageReplacesChangedStoriesDropsDeletedOnesAndMovesTheCursor() {
+        let kept = StoryFixture.story(by: StoryFixture.partner, hoursAgo: 3)
+        let gone = StoryFixture.story(by: StoryFixture.me, hoursAgo: 2)
+        var snapshot = StoriesSnapshot(stories: [gone, kept])
+        var seen = kept
+        seen.seenAt = StoryFixture.now
+        let newer = StoryFixture.story(by: StoryFixture.partner, hoursAgo: 1)
+        let note = StoryNote(userID: StoryFixture.partner, text: "hi", createdAt: StoryFixture.now)
+
+        snapshot.apply(RemoteStories(coupleID: StoryFixture.couple, stories: [
+            StoryChange(story: seen, updatedAt: "2026-10-16T09:00:00.000Z"),
+            StoryChange(story: gone, updatedAt: "2026-10-16T09:00:00.001Z", isDeleted: true),
+            StoryChange(story: newer, updatedAt: "2026-10-16T09:00:00.002Z"),
+        ], notes: [note]))
+
+        #expect(snapshot.stories == [newer, seen])
+        #expect(snapshot.notes == [note])
+        #expect(snapshot.cursor == StoriesFeedCursor(
+            coupleID: StoryFixture.couple, updatedAt: "2026-10-16T09:00:00.002Z", storyID: newer.id
+        ))
+
+        // A page with no stories changes the notes and keeps the cursor.
+        snapshot.apply(RemoteStories(coupleID: StoryFixture.couple, stories: [], notes: []))
+        #expect(snapshot.notes.isEmpty)
+        #expect(snapshot.cursor?.storyID == newer.id)
+
+        // A page of another couple starts over.
+        snapshot.apply(RemoteStories(coupleID: UUID(), stories: [], notes: []))
+        #expect(snapshot.stories.isEmpty)
+        #expect(snapshot.cursor == nil)
     }
 
     @Test func aNoteShowsForADayAndOnlyForItsAuthor() {

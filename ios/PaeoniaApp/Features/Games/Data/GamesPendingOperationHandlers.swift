@@ -132,7 +132,8 @@ func readStateAfterAcceptedMove(
     }
 }
 
-/// 2, 4, 8, then 15 seconds between reads after a move the server took.
+/// About 2, 4, 8, then 15 seconds between reads after a move the server took, each
+/// scaled by a random 0.5 to 1.
 nonisolated let readAfterMoveRetryPolicy = PendingSyncOperationRetryPolicy(baseDelaySeconds: 2, maximumDelaySeconds: 15)
 
 // MARK: - Pick a word

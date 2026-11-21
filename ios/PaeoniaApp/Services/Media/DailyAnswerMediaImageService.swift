@@ -28,6 +28,8 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
     private let client: PaeoniaConvexClient
     private let directoryURL: URL
     private let expiresInSeconds = 3_600
+    /// Past this the files shown longest ago leave the cache.
+    private static let maxBytes = 500_000_000
     private var inFlightDownloads: [UUID: Task<Data?, Never>] = [:]
     private var misses = MediaMissLog()
 
@@ -50,6 +52,7 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
 
         if let cached = try? Data(contentsOf: fileURL(for: mediaAssetID)) {
             if !MediaDownloadCheck.isWebPage(cached, mimeType: nil) {
+                MediaCacheTrimming.markUsed(fileURL(for: mediaAssetID))
                 return cached
             }
             // A file that is a web page (for example a captive-portal page)
@@ -139,12 +142,15 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
     }
 
     private func signedURL(for mediaAssetID: UUID) async throws -> URL? {
-        try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
+            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        }
     }
 
     private func store(_ data: Data, for mediaAssetID: UUID) {
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try? data.write(to: fileURL(for: mediaAssetID), options: [.atomic])
+        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
     }
 
     private func fileURL(for mediaAssetID: UUID) -> URL {

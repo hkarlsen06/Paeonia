@@ -131,7 +131,7 @@ extension DrawAndGuessViewModel {
                     ownerUserID: userID, coupleID: coupleID, roundID: round.id
                 )
             }
-            guard (description?.unicodeScalars.count ?? 0) <= 10_000 else { return false }
+            guard !PhotoDescription.isTooLong(description) else { return false }
             publicationID = try LocalPrivacyWriteGuard.shared.write(ownerUserID: userID, token: drawingPrivacyToken) {
                 dependencies.drawingStore.saveDraft(data, ownerUserID: userID, roundID: round.id)
                 return try dependencies.drawingStore.markDraftForPublication(ownerUserID: userID, roundID: round.id)

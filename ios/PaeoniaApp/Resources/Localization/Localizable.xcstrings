@@ -28672,19 +28672,19 @@
       }
     },
     "media.accessibility.tooLong" : {
-      "comment" : "Validation for an authored photo description or audio transcript over 10000 Unicode characters",
+      "comment" : "Validation for an authored photo description or audio transcript over 2000 Unicode characters",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shorten this to 10,000 characters before sending."
+            "value" : "Shorten this to 2,000 characters before sending."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kort ned til 10 000 tegn før du sender."
+            "value" : "Kort ned til 2000 tegn før du sender."
           }
         }
       }

@@ -92,11 +92,18 @@ nonisolated struct MediaUploadReservation: Decodable, Sendable, Equatable {
     let mediaAssetID: UUID
     let bucket: String
     let storagePath: String
-    let uploadURL: URL
+    /// Nil when the reservation is already finalized, because its file needs no second upload.
+    let uploadURL: URL?
     /// `finalized` when a replayed reservation's file is already uploaded and finalized.
     var uploadStatus: String?
 
     var isFinalized: Bool { uploadStatus == "finalized" }
+
+    /// The URL to upload to, or `reservationFailed` for a finalized reservation.
+    func requireUploadURL() throws -> URL {
+        guard let uploadURL else { throw MediaUploadError.reservationFailed }
+        return uploadURL
+    }
 
     enum CodingKeys: String, CodingKey {
         case mediaAssetID = "media_asset_id"
@@ -135,7 +142,7 @@ nonisolated struct MediaUploader: Sendable {
         defer { Task { @MainActor in backgroundTask.end() } }
         let reservation = try await reserve(upload, operation: reserveOperation)
         if reservation.isFinalized { return reservation.mediaAssetID }
-        let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.uploadURL)
+        let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.requireUploadURL())
         return try await finalize(
             upload,
             reservation: reservation,

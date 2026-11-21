@@ -272,7 +272,9 @@ struct MemoryDetailView: View {
                 id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText)
             ) {
                 guard let data = await provider?.imageData(for: mediaAssetID) else { return nil }
-                return UIImage(data: data)
+                return await MemoryImageDecoding.downsample(
+                    data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+                )
             }
         }
         imageViewerSelection = PaeoniaImageViewerSelection(

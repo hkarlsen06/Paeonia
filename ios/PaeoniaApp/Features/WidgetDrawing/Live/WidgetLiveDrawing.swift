@@ -16,6 +16,9 @@ final class WidgetLiveDrawing {
     /// After an erase ends, PencilKit can still be finishing it. The partner's
     /// strokes that arrived during a stroke wait this long after it.
     private static let afterTouchDelay: Duration = .milliseconds(150)
+    /// The partner's finished strokes wait while a stroke is drawn here. A few a
+    /// second arrive in honest use, so past this the oldest are dropped.
+    private static let maxPendingRemote = 1_000
 
     /// What the partner is doing right now.
     private(set) var partnerActivity: WidgetLivePresence.PartnerActivity = .away
@@ -67,6 +70,8 @@ final class WidgetLiveDrawing {
     /// after a relaunch. It goes out once the canvas is attached.
     @ObservationIgnored private var isSnapshotOwed = false
     @ObservationIgnored private var pendingRemote: [WidgetLiveMessage] = []
+    @ObservationIgnored private var snapshotPacing: WidgetLiveSnapshotPacing
+    @ObservationIgnored private var snapshotTask: Task<Void, Never>?
     @ObservationIgnored private var presenceTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     @ObservationIgnored private var outgoing: WidgetLiveOutgoingStroke?
@@ -87,14 +92,18 @@ final class WidgetLiveDrawing {
     /// stroke back as their own unsent one.
     @ObservationIgnored private var removedHereKeys: Set<String> = []
 
+    /// `snapshotInterval` paces the answers to the partner's requests for this whole canvas
+    /// (`WidgetLiveSnapshotPacing`).
     init(
         connection: WidgetLiveConnection,
         role: WidgetLivePresence.Role = .drawing,
-        presence: WidgetLivePresence = WidgetLivePresence()
+        presence: WidgetLivePresence = WidgetLivePresence(),
+        snapshotInterval: TimeInterval = 2
     ) {
         self.connection = connection
         self.role = role
         self.presence = presence
+        snapshotPacing = WidgetLiveSnapshotPacing(interval: snapshotInterval)
         connection.onMessage = { [weak self] message in
             self?.handle(message)
         }
@@ -146,7 +155,7 @@ final class WidgetLiveDrawing {
             self?.inkEvent(event)
         }
         if isSnapshotOwed, role == .drawing, isConnected, presence.peerCount > 0 {
-            sendSnapshot()
+            requestSnapshot()
         }
     }
 
@@ -215,6 +224,9 @@ final class WidgetLiveDrawing {
             playback.remove(message.ended ?? [])
         case .ops:
             pendingRemote.append(message)
+            if pendingRemote.count > Self.maxPendingRemote {
+                pendingRemote.removeFirst()
+            }
             applyPendingRemote()
         }
         updatePresence()
@@ -246,7 +258,7 @@ final class WidgetLiveDrawing {
                 }
             }
             if role == .drawing, message.needsCanvas == true {
-                sendSnapshot()
+                requestSnapshot()
             }
         case .left:
             presence.left(id: message.id)
@@ -279,6 +291,8 @@ final class WidgetLiveDrawing {
         presenceTask?.cancel()
         presenceTask = nil
         isSnapshotOwed = false
+        snapshotTask?.cancel()
+        snapshotTask = nil
         isCanvasInStep = false
         presence.reset()
         outgoing = nil
@@ -319,39 +333,64 @@ final class WidgetLiveDrawing {
 // MARK: - Sending and applying strokes
 
 extension WidgetLiveDrawing {
-    /// Someone asked for this canvas. They take it as it is, also when it is
-    /// empty, so strokes erased here do not come back from their phone.
-    private func sendSnapshot() {
-        guard let canvasView, let currentDrawing else {
+    /// Answers a request for this canvas now, or once `snapshotPacing` allows an answer its
+    /// size. Requests that come while one waits share its answer.
+    private func requestSnapshot() {
+        guard snapshotTask == nil else { return }
+        guard let message = snapshotMessage() else {
             isSnapshotOwed = true
             return
         }
-        isSnapshotOwed = false
-        send(
+        let size = message.approximateBytes
+        let wait = snapshotPacing.wait(bytes: size, now: CACurrentMediaTime())
+        guard wait > 0 else {
+            isSnapshotOwed = false
+            snapshotPacing.record(bytes: size, now: CACurrentMediaTime())
+            connection.send(message)
+            isCanvasInStep = true
+            return
+        }
+        snapshotTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            snapshotTask = nil
+            // The partner who asked may have left meanwhile, and the canvas may have grown.
+            if role == .drawing, presence.peerCount > 0 { requestSnapshot() }
+        }
+    }
+
+    /// This canvas for someone who asked for it, nil while it is not on screen. They take it as
+    /// it is, also when it is empty, so strokes erased here do not come back from their phone.
+    private func snapshotMessage() -> WidgetLiveMessage? {
+        guard let canvasView, let currentDrawing else { return nil }
+        return Self.opsMessage(
             ops: currentDrawing().strokes,
             removals: removedHereKeys.sorted(),
             side: Self.side(of: canvasView),
             ended: [],
             snapshot: true
         )
-        isCanvasInStep = true
     }
 
-    private func send(
+    private func send(ops upserts: [PKStroke], removals: [String], side: CGFloat, ended: [String]) {
+        connection.send(Self.opsMessage(ops: upserts, removals: removals, side: side, ended: ended))
+    }
+
+    private static func opsMessage(
         ops upserts: [PKStroke],
         removals: [String],
         side: CGFloat,
         ended: [String],
         snapshot: Bool = false
-    ) {
-        connection.send(WidgetLiveMessage(
+    ) -> WidgetLiveMessage {
+        WidgetLiveMessage(
             type: .ops,
             side: Double(side),
             upserts: upserts.isEmpty ? nil : PKDrawing(strokes: upserts).dataRepresentation().base64EncodedString(),
             removals: removals.isEmpty ? nil : removals,
             ended: ended.isEmpty ? nil : ended,
             snapshot: snapshot ? true : nil
-        ))
+        )
     }
 
     /// Puts the partner's finished strokes on the canvas. Waits while a stroke
@@ -387,7 +426,9 @@ extension WidgetLiveDrawing {
             if message.snapshot == true, isAwaitingRoomState {
                 (merged, ownUnsent) = join(message, upserts: upserts, into: merged)
             } else {
-                merged = WidgetLiveStrokeSync.apply(upserts: upserts, removals: message.removals ?? [], to: merged)
+                let applied = WidgetLiveStrokeSync.apply(upserts: upserts, removals: message.removals ?? [], to: merged)
+                // The partner's phone could not save more than one drawing holds.
+                if WidgetDrawingLimits.allows(applied) { merged = applied }
             }
             playback.remove(message.ended ?? [])
         }

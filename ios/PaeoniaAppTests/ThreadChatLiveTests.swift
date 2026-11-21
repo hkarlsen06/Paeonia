@@ -103,7 +103,7 @@ struct ThreadChatLiveTests {
             "last_message_at":"2026-05-01T10:00:05.000Z",
             "last_message_sender_user_id":"\(fixture.partnerUserID.uuidString)",
             "last_message_deleted_at":null,"last_message_moderation_status":"visible","last_message_body":"Miss you",
-            "has_unread":true}]
+            "has_unread":true,"available":true}]
             """
         )
 
@@ -113,7 +113,9 @@ struct ThreadChatLiveTests {
         let summaries = await cache.summaries(ownerUserID: owner)
         #expect(summaries.first?.lastMessageBody == "Miss you")
         #expect(summaries.first?.threadID == fixture.threadID)
-        #expect(transport.openedPaths.value == ["threads:get_conversation_threads"])
+        // After a page with chats, the feed subscribes again from its last chat.
+        #expect(Set(transport.openedPaths.value) == ["threads:get_conversation_threads"])
+        #expect(await cache.summaryCursor(ownerUserID: owner)?.threadID == fixture.threadID)
         task.cancel()
         await task.value
     }

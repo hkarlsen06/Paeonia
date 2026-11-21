@@ -250,17 +250,17 @@ struct LudoBoardTests {
     @Test func aPassWithAPawnOutChangesNothingButTheTurn() throws {
         let after = try roll(board([56, 0, 0, 0]), 3, .pass)
 
-        #expect(after == LudoBoard(progress: [56, 0, 0, 0], next: .two, outcome: nil))
+        #expect(after == LudoBoard(progress: [56, 0, 0, 0], next: .two, moveCount: 1, outcome: nil))
     }
 
-    @Test func aPassOnASixGivesAnotherRoll() throws {
+    @Test func aPassOnASixEndsTheTurn() throws {
         // Both pawns are close to home, so a 6 moves neither.
         let board = board([56, 57, 0, 0])
 
         #expect(board.legalChoices(die: 6) == [.pass])
         let after = try roll(board, 6, .pass)
-        #expect(after.progress == [56, 57, 0, 0])
-        #expect(after.next == .one)
+        #expect(after == LudoBoard(progress: [56, 57, 0, 0], next: .two, moveCount: 1, outcome: nil))
+        #expect(try roll(self.board([53, 54, 0, 0]), 6, .pass).next == .two)
     }
 
     @Test func aPassIsIllegalWhileAPawnCouldMove() {
@@ -298,6 +298,16 @@ struct LudoBoardTests {
         #expect(done.transition(0) == nil)
     }
 
+    @Test func theMoveThatReachesTheMoveLimitEndsTheGameAsADraw() throws {
+        // Passes with no pawn out are legal for ever: three missed 6s, then the partner's three.
+        let pass = LudoBoard.move(die: 1, choice: .pass)
+        let passes = Array(repeating: pass, count: LudoBoard.maxMoves - 1)
+        #expect(try #require(LudoBoard.replay(passes)).outcome == nil)
+        let done = try #require(LudoBoard.replay(passes + [pass]))
+        #expect(done.outcome == BoardOutcome(winner: nil, line: []))
+        #expect(done.applying(LudoBoard.move(die: 6, choice: .first)) == nil)
+    }
+
     @Test func aMoveAfterTheWinningMoveMakesTheWholeListIllegal() throws {
         #expect(LudoBoard.replay(try LudoFixture.named("playerOneWins").moves + [0]) == nil)
         #expect(LudoBoard.replay(try LudoFixture.named("playerTwoWins").moves + [17]) == nil)
@@ -323,16 +333,16 @@ struct LudoBoardTests {
 extension LudoBoardTests {
     @Test func aPlayerWithNoPawnOutGetsThreeTriesToRollASix() throws {
         let first = try roll(.initial, 3, .pass)
-        #expect(first == LudoBoard(progress: [0, 0, 0, 0], next: .one, missedSixes: 1, outcome: nil))
+        #expect(first == LudoBoard(progress: [0, 0, 0, 0], next: .one, missedSixes: 1, moveCount: 1, outcome: nil))
         let second = try roll(first, 5, .pass)
-        #expect(second == LudoBoard(progress: [0, 0, 0, 0], next: .one, missedSixes: 2, outcome: nil))
-        #expect(try roll(second, 1, .pass) == LudoBoard(progress: [0, 0, 0, 0], next: .two, outcome: nil))
+        #expect(second == LudoBoard(progress: [0, 0, 0, 0], next: .one, missedSixes: 2, moveCount: 2, outcome: nil))
+        #expect(try roll(second, 1, .pass) == LudoBoard(progress: [0, 0, 0, 0], next: .two, moveCount: 3, outcome: nil))
     }
 
     @Test func aSixOnALaterTryBringsAPawnOut() throws {
         let after = try roll(roll(roll(.initial, 3, .pass), 2, .pass), 6, .first)
 
-        #expect(after == LudoBoard(progress: [1, 0, 0, 0], next: .one, outcome: nil))
+        #expect(after == LudoBoard(progress: [1, 0, 0, 0], next: .one, moveCount: 3, outcome: nil))
     }
 
     @Test func aPawnAlreadyHomeDoesNotCountAsOut() throws {

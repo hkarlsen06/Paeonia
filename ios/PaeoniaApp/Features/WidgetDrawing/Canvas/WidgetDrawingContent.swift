@@ -13,6 +13,12 @@ nonisolated enum WidgetDrawingLimits {
     static func allows(byteCount: Int, strokeCount: Int, pointCount: Int) -> Bool {
         byteCount <= maxPayloadBytes && strokeCount <= maxStrokes && pointCount <= maxPoints
     }
+
+    /// Whether strokes from the partner's live canvas fit in one drawing. Their phone
+    /// could not save more, and past this every redraw here would stall.
+    static func allows(_ drawing: PKDrawing) -> Bool {
+        drawing.strokes.count <= maxStrokes && drawing.strokes.reduce(0) { $0 + $1.path.count } <= maxPoints
+    }
 }
 
 extension PKDrawing {

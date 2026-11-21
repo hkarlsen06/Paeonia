@@ -333,7 +333,7 @@ struct MemoryEditorView: View {
     private var canSave: Bool {
         guard !isMemoryRemoved, !isNoteTooLong, draftFailure != .read, loadingMediaCount == 0 else { return false }
         guard (draft.media.map(\.accessibilityText) + Array(draft.existingDescriptions.values))
-            .allSatisfy({ $0.unicodeScalars.count <= 10_000 }) else { return false }
+            .allSatisfy({ !PhotoDescription.isTooLong($0) }) else { return false }
         guard !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }

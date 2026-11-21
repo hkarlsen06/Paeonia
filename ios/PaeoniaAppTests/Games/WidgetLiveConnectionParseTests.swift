@@ -61,6 +61,39 @@ struct WidgetLiveConnectionParseTests {
         #expect(object["upserts"] as? String == "AAAA")
     }
 
+    /// One small message past these could make this phone build millions of points.
+    @Test func aDrawingMessagePastTheLimitsIsDropped() async throws {
+        let point: [Double] = [10, 10, 0, 0, 1.5]
+        let messages = [
+            WidgetLiveMessage(
+                type: .live, id: "stroke", side: 320,
+                points: Array(repeating: point, count: WidgetLivePlayback.maxSamplesPerStroke + 1)
+            ),
+            WidgetLiveMessage(type: .ops, side: 320, removals: (0...WidgetDrawingLimits.maxStrokes).map(String.init)),
+            WidgetLiveMessage(
+                type: .ops, side: 1e9, upserts: makeNonEmptyDrawing().dataRepresentation().base64EncodedString()
+            ),
+        ]
+        for message in messages {
+            let text = try #require(String(data: try JSONEncoder().encode(message), encoding: .utf8))
+            #expect(await WidgetLiveConnection.parse(text) == nil)
+        }
+    }
+
+    @Test func aDrawingMessageAtTheLimitsArrives() async throws {
+        let message = WidgetLiveMessage(
+            type: .live, id: "stroke", side: 320,
+            points: Array(repeating: [10, 10, 0, 0, 1.5], count: WidgetLivePlayback.maxSamplesPerStroke)
+        )
+        let text = try #require(String(data: try JSONEncoder().encode(message), encoding: .utf8))
+
+        guard case let .live(decoded) = await WidgetLiveConnection.parse(text) else {
+            Issue.record("Expected a drawing message")
+            return
+        }
+        #expect(decoded.points?.count == WidgetLivePlayback.maxSamplesPerStroke)
+    }
+
     @Test func textThatIsNoMessageGivesNothing() async {
         #expect(await WidgetLiveConnection.parse("not json") == nil)
         #expect(await WidgetLiveConnection.parse(#"{"unknown":1}"#) == nil)

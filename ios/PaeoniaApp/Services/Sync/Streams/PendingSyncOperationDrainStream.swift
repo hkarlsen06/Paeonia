@@ -243,6 +243,7 @@ struct PendingSyncOperationDrainStream: SyncStream {
         handler: any PendingSyncOperationHandling,
         context: SyncContext
     ) async throws {
+        if try await recordedTooManyRequests(error, of: operation, handler: handler, context: context) { return }
         let timedOut = error is OperationDeadlineExceeded
         // The time limit's clock runs on while iOS pauses the app in the background, so a
         // try the person left the app during may have had little time to send.
@@ -400,6 +401,35 @@ struct PendingSyncOperationDrainStream: SyncStream {
     }
 }
 
+extension PendingSyncOperationDrainStream {
+    /// True when the server refused because this person sent too much at once. Nothing is
+    /// wrong with the write, so it never gives up. It waits at least its full delay, because
+    /// trying sooner spends the account's budget again.
+    private func recordedTooManyRequests(
+        _ error: any Error,
+        of operation: PendingSyncOperationSnapshot,
+        handler: any PendingSyncOperationHandling,
+        context: SyncContext
+    ) async throws -> Bool {
+        guard case .server(code: PaeoniaConvexError.tooManyRequestsCode, _)? = error as? PaeoniaConvexError else {
+            return false
+        }
+        let attemptNumber = operation.attemptCount + 1
+        try await recordRetryOrTerminalFailure(
+            operation: operation,
+            attemptNumber: attemptNumber,
+            failure: .retryLater,
+            nextRetryAt: retryPolicy.nextRetryDate(
+                attemptNumber: attemptNumber, now: Date(), scale: .random(in: 1...1.5)
+            ),
+            mayGiveUp: false,
+            handler: handler,
+            context: context
+        )
+        return true
+    }
+}
+
 private extension PendingSyncOperationSnapshot {
     /// Whether this write sits out a run for `reason` to wait for its retry date. A pull to
     /// refresh tries every write. A run at launch, on coming back to the app or when the
@@ -457,10 +487,13 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
         return attemptNumber > 3 && now.timeIntervalSince(createdAt) >= maximumAgeSeconds
     }
 
-    func nextRetryDate(attemptNumber: Int, now: Date) -> Date {
+    /// The delay doubles from `baseDelaySeconds` up to `maximumDelaySeconds`, times
+    /// `scale`. The random scale keeps phones that failed together from all trying
+    /// again at the same moment.
+    func nextRetryDate(attemptNumber: Int, now: Date, scale: Double = .random(in: 0.5...1)) -> Date {
         let exponent = max(0, attemptNumber - 1)
         let multiplier = pow(2.0, Double(min(exponent, 10)))
         let delay = min(baseDelaySeconds * multiplier, maximumDelaySeconds)
-        return now.addingTimeInterval(delay)
+        return now.addingTimeInterval(delay * scale)
     }
 }

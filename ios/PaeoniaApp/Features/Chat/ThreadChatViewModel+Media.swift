@@ -6,7 +6,7 @@ extension ThreadChatViewModel {
     /// Queues a message with attachments from the composer, already prepared, and the
     /// text as their caption.
     func send(_ text: String, attachments: [ThreadChatAttachment]) async -> Bool {
-        guard attachments.allSatisfy({ DailyAnswerDraft.measuredLength(of: $0.accessibilityText ?? "") <= 10_000 })
+        guard attachments.allSatisfy({ !PhotoDescription.isTooLong($0.accessibilityText) })
         else { return false }
         return await send(text, attachments: attachments, replacingFailed: nil, replyTo: nil)
     }
@@ -63,7 +63,7 @@ extension ThreadChatViewModel {
             notice = .unavailable
             return false
         }
-        guard !isQueueing, DailyAnswerDraft.measuredLength(of: transcript ?? "") <= 10_000 else { return false }
+        guard !isQueueing, !PhotoDescription.isTooLong(transcript) else { return false }
         isQueueing = true
         defer { isQueueing = false }
 

@@ -235,12 +235,18 @@ actor ChatTestGateway: ThreadChatGateway {
         waiting.forEach { $0.resume() }
     }
 
-    func loadThreadSummaries() async throws -> [ThreadChatSummary] {
+    /// The first page holds every remote summary, and a page after a cursor is empty.
+    func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) async throws -> ThreadSummaryPage {
         loadCallCount += 1
-        let result = summaries
+        let result = cursor == nil ? summaries : []
         await waitWhileHeld()
         if shouldFail { throw ChatTestError.requested }
-        return result
+        return ThreadSummaryPage(
+            changes: result.map { ThreadSummaryPage.Change(threadID: $0.threadID, summary: $0) },
+            cursor: result.last.map {
+                ThreadSummaryCursor(coupleID: $0.coupleID, updatedAt: $0.updatedAt, threadID: $0.threadID)
+            }
+        )
     }
 
     func setPageHasMore(_ hasMore: Bool) {

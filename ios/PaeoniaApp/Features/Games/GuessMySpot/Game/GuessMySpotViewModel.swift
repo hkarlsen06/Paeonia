@@ -231,7 +231,7 @@ final class GuessMySpotViewModel {
         showsCheck && draft?.spot != nil && !photoDescriptionTooLong
     }
 
-    var photoDescriptionTooLong: Bool { (draft?.accessibilityText.unicodeScalars.count ?? 0) > 10_000 }
+    var photoDescriptionTooLong: Bool { PhotoDescription.isTooLong(draft?.accessibilityText) }
 
     func configure(participants newParticipants: GameParticipants) {
         let identityChanged = participants.currentUserID != newParticipants.currentUserID

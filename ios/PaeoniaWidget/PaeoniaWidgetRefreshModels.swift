@@ -56,6 +56,17 @@ extension PaeoniaWidgetRefreshService {
     struct DrawingBounds: Decodable {
         let canvasSide: Double?
         let accessibilityText: String?
+
+        enum CodingKeys: String, CodingKey {
+            case canvasSide, accessibilityText
+        }
+
+        /// The partner's phone chose `canvasSide`, and the previews size their bitmap from it.
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            canvasSide = try container.decodeIfPresent(Double.self, forKey: .canvasSide).map(WidgetCanvasSide.clamped)
+            accessibilityText = try container.decodeIfPresent(String.self, forKey: .accessibilityText)
+        }
     }
 
     /// The part of `firstDay:get_first_day_draft` the widget needs: the person's own

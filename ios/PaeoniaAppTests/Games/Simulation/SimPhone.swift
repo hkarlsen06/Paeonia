@@ -174,7 +174,8 @@ final class SimPhone {
             fetchTicket: { try await gateway?.fetchLiveTicket() }
         )
         self.socket = socket
-        return WidgetLiveDrawing(connection: socket, role: .watching)
+        // The simulation has no clock, so a canvas another phone asks for goes out at once.
+        return WidgetLiveDrawing(connection: socket, role: .watching, snapshotInterval: 0)
     }
 
     /// The system kills the app. Nothing runs after this, and nothing is saved

@@ -18,6 +18,8 @@ enum PaeoniaWidgetRefreshService {
     // refresh that started earlier can tell that it must not publish.
     private static let privacyEpochKey = "paeonia.widget.privacyEpoch"
     private static let downloadTimeout: TimeInterval = 15
+    // A revision whose drawing did not decode. It is not downloaded again.
+    private static let undecodableRevisionKey = "paeonia.widget.undecodableRevisionID"
     // Same fallback as the app. Strokes live in a canvas of about 300 to 420 points.
     private static let fallbackCanvasSide = 320.0
 
@@ -94,7 +96,9 @@ enum PaeoniaWidgetRefreshService {
             return nil
         }
 
-        guard let downloaded = try await downloadDrawing(client: client, mediaAssetID: mediaAssetID) else {
+        guard let downloaded = try await downloadDrawing(
+            client: client, revisionID: revisionID, mediaAssetID: mediaAssetID
+        ) else {
             return nil
         }
 
@@ -107,26 +111,6 @@ enum PaeoniaWidgetRefreshService {
             createdAt: state.revisionCreatedAt ?? .now,
             accessibilityText: state.bounds?.accessibilityText, descriptionVersion: state.descriptionVersion
         )
-    }
-
-    @MainActor
-    private static func downloadDrawing(
-        client: PaeoniaConvexClient,
-        mediaAssetID: UUID
-    ) async throws -> (drawing: PKDrawing, contentHash: String)? {
-        guard let signedURL = try await signedPayloadURL(client: client, mediaAssetID: mediaAssetID) else {
-            return nil
-        }
-        var request = URLRequest(url: signedURL)
-        request.timeoutInterval = downloadTimeout
-        let (drawingData, response) = try await URLSession.paeonia.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              let drawing = try? PKDrawing(data: drawingData)
-        else {
-            return nil
-        }
-        return (drawing, contentHash(for: drawingData))
     }
 
     private static func signedPayloadURL(
@@ -188,9 +172,9 @@ enum PaeoniaWidgetRefreshService {
     private static func renderPreviews(
         _ remoteDrawing: RemoteDrawing
     ) throws -> [(spec: PreviewSpec, pngData: Data)] {
-        let canvasSide = CGFloat(remoteDrawing.canvasSide)
+        let canvasSide = CGFloat(WidgetCanvasSide.clamped(remoteDrawing.canvasSide))
         return try PreviewSpec.all.map { spec in
-            let scale = max(1, CGFloat(spec.pixelWidth) / canvasSide)
+            let scale = WidgetCanvasSide.renderScale(canvasSide: canvasSide, pixelWidth: CGFloat(spec.pixelWidth))
             var image: UIImage?
             UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
                 image = remoteDrawing.drawing.image(
@@ -321,7 +305,9 @@ extension PaeoniaWidgetRefreshService {
             return
         }
         guard !isPublished(revisionID: drawing.revisionID),
-              let downloaded = try await downloadDrawing(client: client, mediaAssetID: drawing.mediaAssetID)
+              let downloaded = try await downloadDrawing(
+                client: client, revisionID: drawing.revisionID, mediaAssetID: drawing.mediaAssetID
+              )
         else {
             return
         }
@@ -415,5 +401,32 @@ extension PaeoniaWidgetRefreshService {
 private extension String {
     var nilIfEmpty: String? {
         isEmpty ? nil : self
+    }
+}
+
+// Downloading a drawing.
+extension PaeoniaWidgetRefreshService {
+    @MainActor
+    private static func downloadDrawing(
+        client: PaeoniaConvexClient,
+        revisionID: UUID,
+        mediaAssetID: UUID
+    ) async throws -> (drawing: PKDrawing, contentHash: String)? {
+        guard revisionID.uuidString != UserDefaults.standard.string(forKey: undecodableRevisionKey),
+              let signedURL = try await signedPayloadURL(client: client, mediaAssetID: mediaAssetID) else {
+            return nil
+        }
+        var request = URLRequest(url: signedURL)
+        request.timeoutInterval = downloadTimeout
+        let (drawingData, response) = try await URLSession.paeonia.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
+            return nil
+        }
+        guard let drawing = try? PKDrawing(data: drawingData) else {
+            // Downloading it again would not make it decode.
+            UserDefaults.standard.set(revisionID.uuidString, forKey: undecodableRevisionKey)
+            return nil
+        }
+        return (drawing, contentHash(for: drawingData))
     }
 }

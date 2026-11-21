@@ -48,17 +48,16 @@ final class PairingProfilePhoto {
         isLoading = false
     }
 
-    /// `byPreparingForDisplay` decodes off the main actor, so the first frame that
-    /// shows the photo does not stall on image decoding.
+    /// Decodes off the main actor, so the first frame that shows the photo does not
+    /// stall on image decoding.
     private static func decodedImage(
         for assetID: UUID,
         provider: any ProfilePhotoImageProviding
     ) async -> UIImage? {
-        guard let data = await provider.profilePhotoData(for: assetID),
-              let image = UIImage(data: data) else {
+        guard let data = await provider.profilePhotoData(for: assetID) else {
             return nil
         }
 
-        return await image.byPreparingForDisplay() ?? image
+        return await MemoryImageDecoding.downsample(data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize)
     }
 }

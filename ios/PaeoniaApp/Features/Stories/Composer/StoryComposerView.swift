@@ -208,7 +208,7 @@ struct StoryComposerView: View {
             Text(.storiesComposerShare(partnerName))
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isPosting))
-        .disabled(accessibilityText.unicodeScalars.count > 10_000)
+        .disabled(PhotoDescription.isTooLong(accessibilityText))
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .padding(.bottom, PaeoniaSpacing.space8)
         .paeoniaReadableWidth()

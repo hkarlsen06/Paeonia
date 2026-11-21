@@ -50,6 +50,19 @@ nonisolated struct WidgetDrawingBounds: Codable, Equatable, Sendable {
     var accessibilityText: String?
 }
 
+nonisolated extension WidgetDrawingBounds {
+    /// The partner's phone chose `canvasSide`, and previews size their bitmap from it.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        x = try container.decode(Double.self, forKey: .x)
+        y = try container.decode(Double.self, forKey: .y)
+        width = try container.decode(Double.self, forKey: .width)
+        height = try container.decode(Double.self, forKey: .height)
+        canvasSide = WidgetCanvasSide.clamped(try container.decode(Double.self, forKey: .canvasSide))
+        accessibilityText = try container.decodeIfPresent(String.self, forKey: .accessibilityText)
+    }
+}
+
 nonisolated struct WidgetDrawingRevisionResult: Decodable, Sendable {
     let revisionID: UUID
     let activeRevisionID: UUID?
@@ -170,7 +183,7 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
     }
 
     func uploadPayload(reservation: MediaUploadReservation, data: Data) async throws -> String {
-        try await client.upload(data, contentType: Self.payloadMimeType, to: reservation.uploadURL)
+        try await client.upload(data, contentType: Self.payloadMimeType, to: reservation.requireUploadURL())
     }
 
     func finalizeDrawingUpload(

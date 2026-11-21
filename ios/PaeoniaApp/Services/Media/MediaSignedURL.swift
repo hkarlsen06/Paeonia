@@ -60,15 +60,78 @@ nonisolated struct MediaMissLog: Sendable {
         missedAt.removeAll()
     }
 
-    /// Whether a failed signed URL request is worth remembering. Only a lost
-    /// connection or a timeout is likely to work on the next try.
+    /// Whether a failed signed URL request is worth remembering. A lost connection, a timeout,
+    /// a cancelled request and a refusal for too many requests are likely to work on a later try.
     static func isLasting(_ error: any Error) -> Bool {
-        !(error is URLError)
+        !(error is URLError) && !error.isCancellation && !MediaLinkPacing.isTooManyRequests(error)
     }
 
     /// Whether an HTTP status means the file is not there or not allowed.
     static func isLasting(statusCode: Int) -> Bool {
         (400..<500).contains(statusCode) && statusCode != 408 && statusCode != 429
+    }
+}
+
+/// Holds back the photo services' signed link requests after the server refuses one with `53300`,
+/// because this account asked for too many. The limit is the account's, so one refusal makes every
+/// photo wait. The server's `mediaLink` bucket gives 30 links a minute back, so the wait starts at
+/// `baseDelay` and doubles while refusals continue, up to `maximumDelay`, times a random 1 to 1.5 so
+/// phones refused together do not ask again together. A grid asks for many links at once and the
+/// server refuses them together, so the refusals of requests that started before a wait began do
+/// not make it longer. A link that works ends the wait, also for the requests that sleep in it. A
+/// refused request is asked once more after the wait.
+actor MediaLinkPacing {
+    static let shared = MediaLinkPacing()
+
+    private let baseDelay: TimeInterval
+    private let maximumDelay: TimeInterval
+    private var refusalsInARow = 0
+    /// How many waits have begun. A request notes it when it starts.
+    private var waitsBegun = 0
+    private var resumeAt: Date?
+
+    init(baseDelay: TimeInterval = 10, maximumDelay: TimeInterval = 120) {
+        self.baseDelay = baseDelay
+        self.maximumDelay = maximumDelay
+    }
+
+    nonisolated static func isTooManyRequests(_ error: any Error) -> Bool {
+        guard case let .server(code, _)? = error as? PaeoniaConvexError else { return false }
+        return code == PaeoniaConvexError.tooManyRequestsCode
+    }
+
+    /// Runs `request` once any wait is over. Throws the second refusal, so a photo on screen
+    /// asks at most twice and shows again blank instead of asking in a loop.
+    func run<Result: Sendable>(_ request: @Sendable () async throws -> Result) async throws -> Result {
+        var refused = false
+        while true {
+            try await waitWhilePaused()
+            let wave = waitsBegun
+            do {
+                let result = try await request()
+                refusalsInARow = 0
+                resumeAt = nil
+                return result
+            } catch where Self.isTooManyRequests(error) {
+                if wave == waitsBegun { beginWait() }
+                if refused { throw error }
+                refused = true
+            }
+        }
+    }
+
+    /// Sleeps until the wait is over, looking again each second, because a link that works ends it.
+    private func waitWhilePaused() async throws {
+        while let resumeAt, resumeAt > Date() {
+            try await Task.sleep(for: .seconds(min(1, resumeAt.timeIntervalSinceNow)))
+        }
+    }
+
+    private func beginWait() {
+        refusalsInARow += 1
+        waitsBegun += 1
+        let delay = min(baseDelay * pow(2, Double(min(refusalsInARow - 1, 10))), maximumDelay)
+        resumeAt = Date().addingTimeInterval(delay * .random(in: 1...1.5))
     }
 }
 

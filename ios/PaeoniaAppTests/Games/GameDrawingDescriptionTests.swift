@@ -100,7 +100,8 @@ struct GameDrawingDescriptionTests {
         store.saveDraft(drawing.dataRepresentation(), ownerUserID: GameFixture.me, roundID: GameFixture.roundID)
         let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: GameFixture.me)
         let coupleID = try #require(GameFixture.participants.coupleID)
-        let originalText = unreadable ? "A curved top above a straight handle." : String(repeating: "x", count: 10_001)
+        let tooLong = String(repeating: "x", count: PhotoDescription.maximumLength + 1)
+        let originalText = unreadable ? "A curved top above a straight handle." : tooLong
         try store.saveDraftDescription(originalText, ownerUserID: GameFixture.me, coupleID: coupleID,
                                         roundID: GameFixture.roundID, privacyToken: token)
         if unreadable {

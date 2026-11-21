@@ -261,6 +261,13 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
                 operation: progress.reserveOperation
             )
             progress.reservation = WidgetUploadProgress.Reservation(reservation)
+            // An earlier try finalized it before this phone saved that, and the server gives a
+            // finalized reservation no upload URL.
+            if reservation.isFinalized {
+                progress.isFinalized = true
+                persist(progress)
+                return
+            }
             persist(progress)
             progress.storageID = try await gateway.uploadPayload(
                 reservation: reservation,

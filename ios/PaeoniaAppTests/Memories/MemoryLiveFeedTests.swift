@@ -50,59 +50,59 @@ extension MemoryRemoteRow {
     }
 }
 
-struct MemoryLiveFeedTests {
-    /// Keeps every subscription open so the test decides what each one yields. Each
-    /// subscription is recorded in one step with its continuation, and the accessors
-    /// wait for a subscription to open (or throw), so a slow machine fails a test
-    /// instead of crashing the test host on an out-of-range index.
-    private final class PushTransport: LiveQueryTransport, @unchecked Sendable {
-        struct Subscription {
-            let path: String
-            let args: [String: String]
-            let continuation: AsyncThrowingStream<Data, any Error>.Continuation
-        }
+/// Keeps every subscription open so the test decides what each one yields. Each
+/// subscription is recorded in one step with its continuation, and the accessors
+/// wait for a subscription to open (or throw), so a slow machine fails a test
+/// instead of crashing the test host on an out-of-range index.
+private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable {
+    struct Subscription {
+        let path: String
+        let args: [String: String]
+        let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    }
 
-        struct SubscriptionNeverOpened: Error {
-            let index: Int
-        }
+    struct SubscriptionNeverOpened: Error {
+        let index: Int
+    }
 
-        private let subscriptions = LockedBox<[Subscription]>([])
+    private let subscriptions = LockedBox<[Subscription]>([])
 
-        var openCount: Int {
-            subscriptions.value.count
-        }
+    var openCount: Int {
+        subscriptions.value.count
+    }
 
-        func subscription(_ index: Int) async throws -> Subscription {
-            _ = await waitUntil(timeout: .seconds(10)) { self.subscriptions.value.count > index }
-            let opened = subscriptions.value
-            guard opened.indices.contains(index) else { throw SubscriptionNeverOpened(index: index) }
-            return opened[index]
-        }
+    func subscription(_ index: Int) async throws -> Subscription {
+        _ = await waitUntil(timeout: .seconds(10)) { self.subscriptions.value.count > index }
+        let opened = subscriptions.value
+        guard opened.indices.contains(index) else { throw SubscriptionNeverOpened(index: index) }
+        return opened[index]
+    }
 
-        func args(ofSubscription index: Int) async throws -> [String: String] {
-            try await subscription(index).args
-        }
+    func args(ofSubscription index: Int) async throws -> [String: String] {
+        try await subscription(index).args
+    }
 
-        func path(ofSubscription index: Int) async throws -> String {
-            try await subscription(index).path
-        }
+    func path(ofSubscription index: Int) async throws -> String {
+        try await subscription(index).path
+    }
 
-        func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
-            AsyncThrowingStream { continuation in
-                subscriptions.mutate { $0.append(Subscription(path: path, args: args, continuation: continuation)) }
-            }
-        }
-
-        func send(_ rows: [MemoryRemoteRow], toSubscription index: Int) async throws {
-            let data = try PaeoniaConvexClient.encoder.encode(rows)
-            try await subscription(index).continuation.yield(data)
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream { continuation in
+            subscriptions.mutate { $0.append(Subscription(path: path, args: args, continuation: continuation)) }
         }
     }
 
+    func send(_ rows: [MemoryRemoteRow], toSubscription index: Int) async throws {
+        let data = try PaeoniaConvexClient.encoder.encode(rows)
+        try await subscription(index).continuation.yield(data)
+    }
+}
+
+struct MemoryLiveFeedTests {
     private struct Environment {
         let feed: MemoryLiveFeed
         let live: LiveQueryService
-        let transport: PushTransport
+        let transport: MemoryPushTransport
         let memoryStore: InMemoryMemoryRecordRepository
         let stateStore: InMemorySyncStateRepository
         let session: SyncSession
@@ -114,12 +114,20 @@ struct MemoryLiveFeedTests {
     private static let secondID = UUID(uuidString: "44444444-4444-4444-4444-444444444444") ?? UUID()
     private static let thirdID = UUID(uuidString: "55555555-5555-5555-5555-555555555555") ?? UUID()
 
-    private static func makeEnvironment(coupleID: UUID? = coupleID) -> Environment {
+    private static func makeEnvironment(
+        coupleID: UUID? = coupleID,
+        readAgainAfter: Duration = .seconds(LiveFeedOverlap.window)
+    ) -> Environment {
         let memoryStore = InMemoryMemoryRecordRepository()
         let stateStore = InMemorySyncStateRepository()
-        let transport = PushTransport()
+        let transport = MemoryPushTransport()
         return Environment(
-            feed: MemoryLiveFeed(memoryStore: memoryStore, stateStore: stateStore, retryDelay: .milliseconds(5)),
+            feed: MemoryLiveFeed(
+                memoryStore: memoryStore,
+                stateStore: stateStore,
+                retryDelay: .milliseconds(5),
+                readAgainAfter: readAgainAfter
+            ),
             live: LiveQueryService(transport: transport),
             transport: transport,
             memoryStore: memoryStore,
@@ -177,6 +185,8 @@ struct MemoryLiveFeedTests {
         await Self.stop(task)
     }
 
+    private static let windowTieID = "\"00000000-0000-0000-0000-000000000000\""
+
     @Test func pagesThroughHistoryByResubscribingFromTheLastRow() async throws {
         let env = Self.makeEnvironment()
         let task = Task { await env.feed.run(session: env.session, live: env.live) }
@@ -210,8 +220,70 @@ struct MemoryLiveFeedTests {
 
         #expect(await waitUntil { env.transport.openCount == 1 })
         let args = try await env.transport.args(ofSubscription: 0)
-        #expect(args["p_updated_after"] == "\"1970-01-01T00:16:40.123Z\"")
-        #expect(args["p_cursor_memory_id"] == "\"\(Self.firstID.uuidString)\"")
+        #expect(args["p_updated_after"] == "\"1970-01-01T00:16:20.123Z\"")
+        #expect(args["p_cursor_memory_id"] == Self.windowTieID)
+        await Self.stop(task)
+    }
+
+    /// A partner's write that started before the newest row but committed after the feed read past
+    /// it arrives when the feed reads the window again, and the cursor stays where it was.
+    @Test func aWriteThatCommitsLateInsideTheWindowIsSavedWithoutMovingTheCursorBack() async throws {
+        let env = Self.makeEnvironment(readAgainAfter: .milliseconds(50))
+        let task = Task { await env.feed.run(session: env.session, live: env.live) }
+        #expect(await waitUntil { env.transport.openCount == 1 })
+        try await env.transport.send(
+            [Self.row(Self.firstID, title: "First", at: 100), Self.row(Self.secondID, title: "Second", at: 200)],
+            toSubscription: 0
+        )
+        #expect(await waitUntil { env.transport.openCount == 2 })
+        try await env.transport.send([], toSubscription: 1)
+
+        #expect(await waitUntil { env.transport.openCount == 3 })
+        let window = try await env.transport.args(ofSubscription: 2)
+        #expect(window["p_updated_after"] == "\"1970-01-01T00:03:10.000Z\"")
+        #expect(window["p_cursor_memory_id"] == Self.windowTieID)
+        try await env.transport.send(
+            [Self.row(Self.thirdID, title: "Late", at: 195), Self.row(Self.secondID, title: "Second", at: 200)],
+            toSubscription: 2
+        )
+        #expect(await waitUntil {
+            let late = try? await env.memoryStore.load(ownerUserID: Self.userID, memoryID: Self.thirdID)
+            return late?.snapshot.title == "Late"
+        })
+        let kept = SyncCursor(updatedAt: Date(timeIntervalSince1970: 200), tieID: Self.secondID)
+        #expect(await Self.storedCursor(env) == kept)
+        await Self.stop(task)
+    }
+
+    /// The window read after a relaunch returns a page that ends at the stored cursor. More rows
+    /// may follow it, so the feed reads on from the cursor until a page comes back empty.
+    @Test func aPageThatEndsAtTheStoredCursorIsReadPast() async throws {
+        let env = Self.makeEnvironment()
+        try await env.stateStore.markSucceeded(
+            ownerUserID: Self.userID,
+            scope: SyncStreamScope(kind: .couple, id: Self.coupleID),
+            streamKey: .memories,
+            cursor: SyncCursor(updatedAt: Date(timeIntervalSince1970: 200), tieID: Self.secondID),
+            at: Date()
+        )
+        let task = Task { await env.feed.run(session: env.session, live: env.live) }
+        #expect(await waitUntil { env.transport.openCount == 1 })
+        try await env.transport.send(
+            [Self.row(Self.firstID, title: "First", at: 195), Self.row(Self.secondID, title: "Second", at: 200)],
+            toSubscription: 0
+        )
+        #expect(await waitUntil { env.transport.openCount == 2 })
+        let exact = try await env.transport.args(ofSubscription: 1)
+        #expect(exact["p_updated_after"] == "\"1970-01-01T00:03:20.000Z\"")
+        #expect(exact["p_cursor_memory_id"] == "\"\(Self.secondID.uuidString)\"")
+
+        try await env.transport.send([Self.row(Self.thirdID, title: "Third", at: 300)], toSubscription: 1)
+        #expect(await waitUntil { env.transport.openCount == 3 })
+        try await env.transport.send([], toSubscription: 2)
+        #expect(await waitUntil {
+            await Self.storedCursor(env) == SyncCursor(updatedAt: Date(timeIntervalSince1970: 300), tieID: Self.thirdID)
+        })
+        #expect(env.transport.openCount == 3)
         await Self.stop(task)
     }
 

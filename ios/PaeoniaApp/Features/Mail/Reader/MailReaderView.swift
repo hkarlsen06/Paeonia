@@ -336,7 +336,9 @@ struct MailLetterPhoto: View {
         let item = if let provider = MemoryMediaImageProviderFactory.shared {
             PaeoniaImageViewerItem(id: mediaAssetID, accessibilityText: description) {
                 guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
-                return UIImage(data: data)
+                return await MemoryImageDecoding.downsample(
+                    data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+                )
             }
         } else {
             PaeoniaImageViewerItem(id: mediaAssetID, image: image, accessibilityText: description)

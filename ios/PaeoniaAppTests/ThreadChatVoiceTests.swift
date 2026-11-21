@@ -31,9 +31,8 @@ struct ThreadChatVoiceTests {
         let bytes = Data([1, 2, 3])
         try bytes.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        let queued = await viewModel.sendVoice(
-            fileURL: url, durationMs: 1_000, transcript: String(repeating: "x", count: 10_001)
-        )
+        let tooLong = String(repeating: "x", count: PhotoDescription.maximumLength + 1)
+        let queued = await viewModel.sendVoice(fileURL: url, durationMs: 1_000, transcript: tooLong)
         #expect(!queued)
         #expect(try Data(contentsOf: url) == bytes)
     }

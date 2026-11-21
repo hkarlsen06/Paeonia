@@ -4,7 +4,7 @@ import Foundation
 /// Home and the Stories archive show them offline and right after launch.
 protocol StoriesCaching: Actor {
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot
-    /// The live feed's write.
+    /// Replaces the whole snapshot. The live feed applies its pages through `update` instead.
     func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async
     /// Counts the privacy purges. A change this phone started reads it first.
     var purgeGeneration: Int { get }
@@ -90,9 +90,9 @@ actor FileStoriesCache: StoriesCaching {
         return true
     }
 
-    /// The server sends every story that is not deleted, so a story missing from the new
-    /// snapshot was deleted by one of the partners. Its photo leaves the cache before the
-    /// snapshot is written, so if the app ends in between, the next save sees it again.
+    /// A story missing from the new snapshot was deleted by one of the partners. Its photo
+    /// leaves the cache before the snapshot is written, so if the app ends in between, the
+    /// next change sees it again.
     private func evictPhotos(shownIn previous: StoriesSnapshot, notIn current: StoriesSnapshot) async {
         let unshown = Set(previous.stories.map(\.mediaAssetID)).subtracting(current.stories.map(\.mediaAssetID))
         if let mediaCache, !unshown.isEmpty {

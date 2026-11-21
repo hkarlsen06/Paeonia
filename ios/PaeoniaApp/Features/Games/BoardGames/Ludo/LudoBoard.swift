@@ -15,6 +15,10 @@ nonisolated struct LudoBoard: BoardGameRules {
     static let dieFaces = 6
     /// Rolls a player gets to throw a 6 while no pawn of theirs is out.
     static let triesInBase = 3
+    /// A game ends as a draw at this many moves, as on the server (`LUDO_MAX_MOVES`).
+    /// A phone picks its own rolls, so without it a player who keeps sending the
+    /// partner's pawns back could make a game that never ends.
+    static let maxMoves = 1_000
     static let moveLimit = dieFaces * 3
     /// The four start squares and the square 8 past each. A pawn on one can't be sent home.
     static let safeSquares: Set<Int> = [0, 8, 13, 21, 26, 34, 39, 47]
@@ -26,11 +30,13 @@ nonisolated struct LudoBoard: BoardGameRules {
 
     /// Progress 0...57 per pawn. Player one's pawns are 0 and 1, player two's are 2 and 3.
     let progress: [Int]
-    /// Who rolls next. After a 6, a capture, a pawn reaching home or a missed 6
-    /// with tries left it is the mover again.
+    /// Who rolls next. After a 6 that moved a pawn, a capture, a pawn reaching
+    /// home or a missed 6 with tries left it is the mover again.
     let next: BoardPlayer
     /// The rolls in a row `next` has passed with no pawn out.
     var missedSixes = 0
+    /// The moves so far, for `maxMoves`.
+    var moveCount = 0
     let outcome: BoardOutcome?
 
     static func startSquare(of player: BoardPlayer) -> Int {

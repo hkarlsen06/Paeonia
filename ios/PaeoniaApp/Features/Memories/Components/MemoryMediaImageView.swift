@@ -226,7 +226,9 @@ struct MemoryMediaImageView: View {
                         accessibilityText: PhotoDescription.label(accessibilityText),
                         imageLoader: {
                             guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
-                            return UIImage(data: data)
+                            return await MemoryImageDecoding.downsample(
+                                data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+                            )
                         }
                     )
                 ],

@@ -58,7 +58,7 @@ extension ThreadChatComposer {
 
     var reviewBar: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if showsMediaAlternatives || DailyAnswerDraft.measuredLength(of: voiceTranscript) > 10_000 {
+            if showsMediaAlternatives || PhotoDescription.isTooLong(voiceTranscript) {
                 Text(.mediaAccessibilityTranscript).font(PaeoniaTypography.caption)
                 PaeoniaMultilineTextField(
                     text: $voiceTranscript,
@@ -67,7 +67,7 @@ extension ThreadChatComposer {
                 )
                     .lineLimit(2...4)
                     .textFieldStyle(.roundedBorder)
-                if DailyAnswerDraft.measuredLength(of: voiceTranscript) > 10_000 {
+                if PhotoDescription.isTooLong(voiceTranscript) {
                     Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText)
                 }
             }
@@ -137,7 +137,7 @@ extension ThreadChatComposer {
         guard !isSubmitting, let url = recorder.recordedURL, let durationMs = recorder.recordedDurationMs else {
             return
         }
-        guard DailyAnswerDraft.measuredLength(of: voiceTranscript) <= 10_000 else { return }
+        guard !PhotoDescription.isTooLong(voiceTranscript) else { return }
         let sentTranscript = voiceTranscript
         isSubmitting = true
         guard await onSendVoice(url, durationMs, voiceTranscript) else {

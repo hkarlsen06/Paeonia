@@ -22,6 +22,9 @@ extension BoardGameViewModel {
     /// the actions held on top of it, so a move the server refused, or one stuck
     /// on the partner's phone, never freezes it.
     static var partnerMoveLifetime: Duration { .seconds(15) }
+    /// The partner's moves the server has not caught up with yet. A few at most in
+    /// honest play, and every recompute replays them all.
+    static var maxPartnerMoves: Int { 8 }
 
     /// Opens the room for the couple while the screen runs, and closes it when
     /// the screen stops or the couple changes.
@@ -51,7 +54,12 @@ extension BoardGameViewModel {
     /// as when the server's game brings it.
     private func receivePartnerMove(_ move: BoardGameMovePayload) {
         guard move.kind == kind else { return }
+        // Only the newest game counts, with one move for each version of it.
+        partnerMoves.removeAll {
+            $0.gameID != move.gameID || $0.gameNumber != move.gameNumber || $0.expectedVersion == move.expectedVersion
+        }
         partnerMoves.append(move)
+        partnerMoves = Array(partnerMoves.suffix(Self.maxPartnerMoves))
         partnerMovesExpiry?.cancel()
         let sleep = sleep
         partnerMovesExpiry = Task { [weak self] in

@@ -2,6 +2,18 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
+/// Phones that failed together do not all try again at the same moment.
+struct PendingSyncOperationRetryPolicyTests {
+    @Test func anOrdinaryRetryWaitsBetweenHalfAndAllOfItsDelay() {
+        let policy = PendingSyncOperationRetryPolicy()
+        let now = Date()
+        for _ in 0..<100 {
+            #expect((30...60).contains(policy.nextRetryDate(attemptNumber: 1, now: now).timeIntervalSince(now)))
+            #expect((150...300).contains(policy.nextRetryDate(attemptNumber: 9, now: now).timeIntervalSince(now)))
+        }
+    }
+}
+
 /// What the drain does with a write that keeps failing, and with a connection that is down.
 struct PendingSyncOperationDrainGiveUpTests {
     private let owner = UUID()
@@ -77,6 +89,43 @@ struct PendingSyncOperationDrainGiveUpTests {
         #expect(inFlight.first?.status == .failedRetryable)
         #expect(await handler.gaveUpIDs.isEmpty)
     }
+
+    @Test func anOldWriteTheServerSaysCameTooFastNeverGivesUp() async throws {
+        let store = InMemoryPendingSyncOperationRepository()
+        _ = try await enqueue(1, createdAt: Date().addingTimeInterval(-3 * 24 * 3_600), in: store)
+        let handler = ScriptedHandler(failure: Self.tooManyRequests)
+        let stream = PendingSyncOperationDrainStream(
+            handlers: [handler],
+            retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0)
+        )
+
+        for _ in 0..<6 {
+            try await stream.push(context: context(store))
+        }
+
+        let inFlight = try await store.inFlightOperations(ownerUserID: owner, kind: .submitDailyAnswer)
+        #expect(inFlight.first?.status == .failedRetryable)
+        #expect(await handler.sentIDs.count == 6)
+        #expect(await handler.gaveUpIDs.isEmpty)
+    }
+
+    @Test func aWriteTheServerSaysCameTooFastWaitsAtLeastItsWholeDelay() async throws {
+        let store = InMemoryPendingSyncOperationRepository()
+        _ = try await enqueue(1, createdAt: Date(), in: store)
+        let handler = ScriptedHandler(failure: Self.tooManyRequests)
+        let stream = PendingSyncOperationDrainStream(handlers: [handler])
+        let start = Date()
+
+        try await stream.push(context: context(store))
+
+        let inFlight = try await store.inFlightOperations(ownerUserID: owner, kind: .submitDailyAnswer)
+        let wait = try #require(inFlight.first?.nextRetryAt).timeIntervalSince(start)
+        #expect((60...91).contains(wait))
+    }
+
+    private static let tooManyRequests = PaeoniaConvexError.server(
+        code: PaeoniaConvexError.tooManyRequestsCode, message: "too many requests: anyMutation"
+    )
 
     @Test func aPayloadThatCannotBeReadFailsForGoodInsteadOfRetrying() async throws {
         let store = InMemoryPendingSyncOperationRepository()

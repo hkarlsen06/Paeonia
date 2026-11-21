@@ -251,7 +251,7 @@ actor LiveAuthGateway: AuthGateway {
         let storageID = try await client.upload(
             compressedImage.data,
             contentType: compressedImage.mediaType,
-            to: reservation.uploadURL
+            to: reservation.requireUploadURL()
         )
         let finalizeOperation = await makeClientOperation()
         return try await uploader.finalize(

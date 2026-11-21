@@ -2,8 +2,8 @@ import ImageIO
 import SwiftUI
 
 /// Plays an animated GIF one frame at a time. Decoding every frame up front costs tens
-/// of MB per GIF. It stops when it leaves the screen, and with Reduce Motion on it
-/// shows the first frame only.
+/// of MB per GIF. It stops when it leaves the screen, and with Reduce Motion on, or for
+/// a GIF too big to play, it shows the first frame only.
 struct AnimatedImageView: View {
     /// Names the GIF. Each frame redraws the view, and comparing this is cheaper than
     /// comparing `data`.
@@ -47,9 +47,14 @@ struct AnimatedImageView: View {
 
     private func play(animates: Bool) async {
         isUnreadable = false
-        guard animates else {
-            frame = CGImageSourceCreateWithData(data as CFData, nil)
-                .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        // Playback builds every frame at the GIF's full size, so a big one shows a
+        // smaller copy of its first frame instead.
+        guard animates, MemoryImageDecoding.playsAnimated(data) else {
+            let still = await MemoryImageDecoding.downsample(
+                data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+            )
+            guard !Task.isCancelled else { return }
+            frame = still?.cgImage
             isUnreadable = frame == nil
             return
         }

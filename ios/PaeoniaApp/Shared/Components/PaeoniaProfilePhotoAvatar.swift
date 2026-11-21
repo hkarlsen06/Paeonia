@@ -14,9 +14,6 @@ struct PaeoniaProfilePhotoAvatar: View {
     /// so it never shows under someone else's name; reloading the same id keeps it.
     @State private var loadedAssetID: UUID?
 
-    /// Photos bigger than this decode off the main actor so lists keep scrolling.
-    private static let backgroundDecodeThreshold = 200_000
-
     init(
         mediaAssetID: UUID?,
         name: String,
@@ -87,7 +84,10 @@ struct PaeoniaProfilePhotoAvatar: View {
             guard let data = await provider.profilePhotoData(for: mediaAssetID) else {
                 return nil
             }
-            return await Self.decode(data)
+            // One decoded copy serves every avatar size, from this asset's cache entry.
+            return await MemoryImageDecoding.downsample(
+                data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
+            )
         }
         // Initials show while a failed download is tried again. Without an asset id
         // only a custom provider has a photo, such as an invite preview's link, and
@@ -106,18 +106,6 @@ struct PaeoniaProfilePhotoAvatar: View {
         if let mediaAssetID {
             PaeoniaImageMemoryCache.store(image, for: mediaAssetID, generation: generation)
         }
-    }
-
-    private static func decode(_ data: Data) async -> UIImage? {
-        guard let image = UIImage(data: data) else {
-            return nil
-        }
-
-        guard data.count > backgroundDecodeThreshold else {
-            return image
-        }
-
-        return await image.byPreparingForDisplay() ?? image
     }
 
     static func initials(for name: String) -> String {

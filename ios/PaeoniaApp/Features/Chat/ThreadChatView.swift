@@ -464,7 +464,8 @@ extension ThreadChatView {
     /// The whole photo for the viewer, from this phone's copy or the downloaded file.
     @concurrent
     private nonisolated static func fullImage(of attachment: ThreadChatAttachment) async -> UIImage? {
-        await ThreadChatAttachmentLayout.imageData(of: attachment).flatMap(UIImage.init(data:))
+        guard let data = await ThreadChatAttachmentLayout.imageData(of: attachment) else { return nil }
+        return await MemoryImageDecoding.downsample(data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize)
     }
 
     /// Tapping a quote scrolls to the message or answer it replies to and lights it up for a moment.

@@ -25,7 +25,9 @@ enum StoryShare {
         }
         return PaeoniaShareable(title: title, text: text, allowsSharing: people.isOwn(story)) {
             guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID),
-                  let photo = UIImage(data: data)
+                  let photo = await MemoryImageDecoding.downsample(
+                      data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+                  )
             else { return nil }
             return image(of: photo, caption: caption)
         }

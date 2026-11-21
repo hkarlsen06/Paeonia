@@ -19,7 +19,7 @@ final class GameDrawingDescriptionDraftModel {
         let round: UUID
     }
 
-    var isTooLong: Bool { text.unicodeScalars.count > 10_000 }
+    var isTooLong: Bool { PhotoDescription.isTooLong(text) }
     var canSend: Bool {
         hasLoaded && !loadFailed && !isTooLong && privacyToken.map(LocalPrivacyWriteGuard.shared.isCurrent) == true
     }

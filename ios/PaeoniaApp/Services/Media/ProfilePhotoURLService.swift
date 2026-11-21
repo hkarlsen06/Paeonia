@@ -22,6 +22,8 @@ final class ProfilePhotoURLService: @unchecked Sendable, ProfilePhotoURLProvidin
             return nil
         }
 
-        return try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        return try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
+            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        }
     }
 }

@@ -115,6 +115,34 @@ struct DrawAndGuessSimulationRegressionTests {
         #expect(live.hasSentCanvasToPartner)
     }
 
+    /// A partner who rejoins a few times quickly gets the canvas each time. One who keeps
+    /// asking for this small canvas gets one more after the interval. A canvas of a few MiB
+    /// waits longer, for its bytes (`WidgetLiveSnapshotPacingTests`).
+    @Test func aPartnerWhoKeepsAskingGetsAFewCanvasesAtOnceThenOneAtATime() async {
+        let connection = RecordingLiveConnection()
+        let live = WidgetLiveDrawing(connection: connection, role: .drawing, snapshotInterval: 0.2)
+        live.currentDrawing = { GameFixture.umbrella() }
+        // The live drawing holds its canvas weakly, as the screen owns it.
+        let canvas = PKCanvasView(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
+        live.attach(to: canvas)
+        connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
+        let ask = WidgetLiveMessage(type: .hello, needsCanvas: true, from: "partner", role: "watching")
+        func snapshots() -> Int { connection.sent.filter { $0.snapshot == true }.count }
+
+        for _ in 0..<6 { connection.onMessage?(ask) }
+        #expect(snapshots() == WidgetLiveSnapshotPacing.burst)
+
+        // The requests that waited share one answer.
+        let deadline = ContinuousClock.now + .seconds(2)
+        while snapshots() < 4, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(snapshots() == 4)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(snapshots() == 4)
+        withExtendedLifetime(canvas) {}
+    }
+
     /// A live feed update sent before the drawer's drawing landed arrived after
     /// the phone had read the round back with the drawing. It replaced the newer
     /// state, so the solved round looked drawingless and the drawer's phone sent

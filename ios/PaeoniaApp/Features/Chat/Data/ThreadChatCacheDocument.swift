@@ -12,8 +12,23 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     static let seenAnswerLimit = 1_000
 
     var summaries: [ThreadChatSummary] = []
+    /// The last chat `threads:get_conversation_threads` sent. Nil before its first page.
+    var summaryCursor: ThreadSummaryCursor?
     var readThroughByThreadID: [String: ThreadChatMessageCursor] = [:]
     var seenPartnerAnswerInstanceIDs: [String] = []
+
+    /// Applies one page of changed chats. A page of another couple than the kept cursor's starts over.
+    /// The cursor only moves forward, since the live feed reads a little before it again.
+    mutating func apply(_ page: ThreadSummaryPage) {
+        if let kept = summaryCursor, let next = page.cursor, kept.coupleID != next.coupleID {
+            summaries = []
+            summaryCursor = nil
+        }
+        summaries = page.applied(to: summaries)
+        if let next = page.cursor, summaryCursor.map({ $0.position < next.position }) ?? true {
+            summaryCursor = next
+        }
+    }
 
     /// Forgets the oldest ids past the limit. An answer that old no longer shows as new.
     mutating func trimSeenPartnerAnswers() {

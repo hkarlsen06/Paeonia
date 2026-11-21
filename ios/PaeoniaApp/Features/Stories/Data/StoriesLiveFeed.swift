@@ -1,7 +1,12 @@
+@preconcurrency import ConvexMobile
 import Foundation
 
-/// Keeps the couple's stories and notes current while the app is open. Each result of
-/// `stories:get_stories` goes into the cache, then Home and the archive re-read.
+/// Keeps the couple's stories and notes current while the app is open.
+/// `stories:get_stories` sends the stories that changed after a cursor, a page at a time, and
+/// both notes. The feed walks the pages from a little before the stored cursor (`LiveFeedOverlap`)
+/// and applies each result to the cache, then Home and the archive re-read. A result with stories
+/// moves the feed on to its last story. A result without, such as a new note, is applied and the
+/// feed keeps listening.
 nonisolated struct StoriesLiveFeed: LiveFeed {
     /// The Us tab badge counts unseen stories on every tab.
     var activation: LiveFeedActivation {
@@ -15,25 +20,40 @@ nonisolated struct StoriesLiveFeed: LiveFeed {
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
-        guard session.activeCoupleID != nil else {
+        guard let coupleID = session.activeCoupleID else {
             return
         }
 
-        let results = live.subscribe("stories:get_stories", as: RemoteStories.self)
-        for await result in results {
-            guard !Task.isCancelled else {
-                return
+        let kept = await cache.snapshot(ownerUserID: session.userID).cursor
+        await Self.pager.follow(
+            from: kept?.coupleID == coupleID ? kept : nil,
+            subscribe: { cursor in
+                live.subscribe("stories:get_stories", args: Self.arguments(for: cursor), as: RemoteStories.self)
+            },
+            apply: { page in
+                let generation = await cache.purgeGeneration
+                guard await cache.update(ownerUserID: session.userID, ifGeneration: generation, { $0.apply(page) }),
+                      !Task.isCancelled
+                else {
+                    return .stop
+                }
+                LocalStoreChanges.post(.stories, ownerUserID: session.userID)
+                return .saved(last: page.stories.last.map {
+                    StoriesFeedCursor(coupleID: page.coupleID, updatedAt: $0.updatedAt, storyID: $0.story.id)
+                })
             }
-            guard case let .value(remote) = result else {
-                continue
-            }
-            await cache.save(remote.snapshot, ownerUserID: session.userID)
-            // The write may have finished after a cancel. The coordinator waits for
-            // this task before a privacy purge, so nothing is written after it.
-            guard !Task.isCancelled else {
-                return
-            }
-            LocalStoreChanges.post(.stories, ownerUserID: session.userID)
+        )
+    }
+
+    private static let pager = LiveFeedOverlap.Pager<StoriesFeedCursor>(
+        position: { $0.position },
+        rereadingWindow: { $0.rereadingWindow }
+    )
+
+    private static func arguments(for cursor: StoriesFeedCursor?) -> [String: ConvexEncodable?] {
+        guard let cursor else {
+            return [:]
         }
+        return ["p_updated_after": cursor.updatedAt, "p_cursor_story_id": cursor.storyID.uuidString.lowercased()]
     }
 }

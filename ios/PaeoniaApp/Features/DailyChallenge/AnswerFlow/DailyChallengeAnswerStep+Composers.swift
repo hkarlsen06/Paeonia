@@ -98,7 +98,7 @@ extension DailyChallengeAnswerStep {
     }
 
     private func mediaAccessibilityField(isVoice: Bool) -> some View {
-        let isTooLong = DailyAnswerDraft.measuredLength(of: viewModel.mediaAccessibilityText(for: question.id)) > 10_000
+        let isTooLong = PhotoDescription.isTooLong(viewModel.mediaAccessibilityText(for: question.id))
         return Group {
             if showsMediaAlternatives || isTooLong {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
@@ -193,7 +193,7 @@ private struct DailyMediaDescriptionField: View {
             isFocused: $isFocused,
             label: isVoice ? .mediaAccessibilityTranscript : .mediaAccessibilityPhotoDescription,
             placeholder: isVoice ? .mediaAccessibilityTranscriptHint : .mediaAccessibilityPhotoHint,
-            limit: 10_000,
+            limit: PhotoDescription.maximumLength,
             lines: 1...5,
             accessibilityIdentifier: "daily.answer.mediaAccessibilityText"
         )

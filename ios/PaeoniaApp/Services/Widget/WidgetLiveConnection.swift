@@ -7,9 +7,9 @@ nonisolated struct WidgetLiveTicket: Decodable, Sendable {
 }
 
 /// Keeps one socket open to the live drawing relay while the canvas is on
-/// screen. After a drop it waits (1 s doubling to 30 s) and connects again with
-/// a fresh ticket, so Convex checks access on every connect. Not final, so the
-/// two-phone simulation tests can stand in a fake relay for the socket.
+/// screen. After a drop it waits (1 s doubling to 30 s, scaled by a random 0.5 to 1)
+/// and connects again with a fresh ticket, so Convex checks access on every connect.
+/// Not final, so the two-phone simulation tests can stand in a fake relay for the socket.
 class WidgetLiveConnection {
     typealias TicketProvider = @Sendable (UUID) async throws -> WidgetLiveTicket?
 
@@ -22,6 +22,10 @@ class WidgetLiveConnection {
     }
 
     private static let pingInterval: Duration = .seconds(25)
+    /// A socket that stayed open this long was a working connection, so the next
+    /// drop waits only the shortest time again. A socket that keeps closing right
+    /// after it opens keeps backing off, because each connect costs a Convex call.
+    private static let stableConnection: Duration = .seconds(10)
 
     var onMessage: ((WidgetLiveMessage) -> Void)?
     /// A call setup message, as the JSON of a `CallLiveEnvelope`. `CallRelay` decodes it.
@@ -33,7 +37,7 @@ class WidgetLiveConnection {
     private let ticketProvider: TicketProvider
     private let session: URLSession
     /// The longest wait between reconnects. A call keeps it short.
-    private let maxBackoff: Duration
+    private let backoff: LiveBackoff
     private var runTask: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private let encoder = JSONEncoder()
@@ -52,7 +56,7 @@ class WidgetLiveConnection {
         self.coupleID = coupleID
         self.ticketProvider = ticketProvider
         self.session = session
-        self.maxBackoff = maxBackoff
+        backoff = LiveBackoff(base: .seconds(1), cap: maxBackoff)
     }
 
     func start() {
@@ -127,14 +131,18 @@ class WidgetLiveConnection {
     }
 
     private func run() async {
-        var backoff: Duration = .seconds(1)
+        var attempt = 0
+        func waitBeforeRetry() async {
+            // Phones that dropped together do not all connect again at once.
+            try? await Task.sleep(for: backoff.delay(forAttempt: attempt) * Double.random(in: 0.5...1))
+            attempt += 1
+        }
         while !Task.isCancelled {
             let ticket: WidgetLiveTicket?
             do {
                 ticket = try await ticketProvider(coupleID)
             } catch {
-                try? await Task.sleep(for: backoff)
-                backoff = min(backoff * 2, maxBackoff)
+                await waitBeforeRetry()
                 continue
             }
             // No relay is set up on the server. Drawing works as before.
@@ -142,14 +150,7 @@ class WidgetLiveConnection {
                 return
             }
 
-            var request = URLRequest(url: ticket.url)
-            request.setValue("Bearer \(ticket.ticket)", forHTTPHeaderField: "Authorization")
-            let socket = session.webSocketTask(with: request)
-            // A full drawing sent to someone who joins can be larger than the
-            // 1 MB default. The relay accepts up to 4 MB.
-            socket.maximumMessageSize = 4 * 1_048_576
-            self.socket = socket
-            socket.resume()
+            let socket = openSocket(with: ticket)
             // Proxies close a socket that has been quiet for about 100 seconds.
             let pinger = Task {
                 while !Task.isCancelled {
@@ -162,8 +163,10 @@ class WidgetLiveConnection {
                 }
             }
 
-            if await receiveUntilClosed(socket) {
-                backoff = .seconds(1)
+            let openedAt = ContinuousClock.now
+            await receiveUntilClosed(socket)
+            if ContinuousClock.now - openedAt >= Self.stableConnection {
+                attempt = 0
             }
             pinger.cancel()
             socket.cancel(with: .goingAway, reason: nil)
@@ -172,20 +175,29 @@ class WidgetLiveConnection {
             }
             self.socket = nil
             onDisconnect?()
-            try? await Task.sleep(for: backoff)
-            backoff = min(backoff * 2, maxBackoff)
+            await waitBeforeRetry()
         }
     }
 
+    private func openSocket(with ticket: WidgetLiveTicket) -> URLSessionWebSocketTask {
+        var request = URLRequest(url: ticket.url)
+        request.setValue("Bearer \(ticket.ticket)", forHTTPHeaderField: "Authorization")
+        let socket = session.webSocketTask(with: request)
+        // A full drawing sent to someone who joins can be larger than the
+        // 1 MB default. The relay forwards up to 3 MB (`MAX_MESSAGE_BYTES`).
+        socket.maximumMessageSize = 3 * 1_048_576
+        self.socket = socket
+        socket.resume()
+        return socket
+    }
+
     /// Hands each message to `onMessage` until the socket closes, by either
-    /// side or by the network. Returns whether any message arrived.
-    private func receiveUntilClosed(_ socket: URLSessionWebSocketTask) async -> Bool {
-        var didReceive = false
+    /// side or by the network.
+    private func receiveUntilClosed(_ socket: URLSessionWebSocketTask) async {
         while !Task.isCancelled {
             guard let message = try? await socket.receive() else {
                 break
             }
-            didReceive = true
             guard case let .string(text) = message else {
                 continue
             }
@@ -205,7 +217,6 @@ class WidgetLiveConnection {
                 break
             }
         }
-        return didReceive
     }
 
     /// What one relay message holds, parsed off the main actor.
@@ -228,7 +239,7 @@ class WidgetLiveConnection {
             return .call(data)
         case var .live(message):
             message.preparedUpserts = message.decodeUpserts()
-            return .live(message)
+            return message.isWithinLimits ? .live(message) : nil
         case nil:
             return nil
         }

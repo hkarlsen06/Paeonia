@@ -333,7 +333,7 @@ struct ThreadChatStagedAttachmentsRow: View {
 
     var body: some View {
         if showsMedia || staging.staged.contains(where: {
-            DailyAnswerDraft.measuredLength(of: $0.attachment.accessibilityText ?? "") > 10_000
+            PhotoDescription.isTooLong($0.attachment.accessibilityText)
         }) {
             describedAttachments
         } else {
@@ -367,7 +367,7 @@ struct ThreadChatStagedAttachmentsRow: View {
                         )
                         .lineLimit(1...3)
                         .textFieldStyle(.roundedBorder)
-                        if DailyAnswerDraft.measuredLength(of: item.attachment.accessibilityText ?? "") > 10_000 {
+                        if PhotoDescription.isTooLong(item.attachment.accessibilityText) {
                             Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText)
                         }
                     }

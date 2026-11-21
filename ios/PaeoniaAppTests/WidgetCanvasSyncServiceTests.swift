@@ -46,6 +46,31 @@ struct WidgetCanvasSyncServiceTests {
         #expect(!tile.load().isAwaitingSync)
     }
 
+    /// Downloading it again would not make it decode, so it costs one download.
+    @Test func aRevisionWhoseDrawingDoesNotDecodeIsDownloadedOnce() async {
+        let downloader = SyncDownloaderSpy(data: Data("not a drawing".utf8))
+        let env = SyncEnvironment(downloader: downloader)
+        env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
+        env.gateway.signedURL = URL(string: "https://example.com/payload")
+
+        await env.service.sync(identity: Self.identity())
+        await env.service.sync(identity: Self.identity())
+
+        #expect(downloader.downloadCount == 1)
+        #expect(env.localStore.savedCalls.isEmpty)
+    }
+
+    /// The partner's phone chose the side, and the previews size their bitmap from it.
+    @Test func aCanvasSideOutOfRangeDecodesInsideIt() throws {
+        func side(_ json: String) throws -> Double {
+            let bounds = #"{"x":0,"y":0,"width":10,"height":10,"canvasSide":\#(json)}"#
+            return try JSONDecoder().decode(WidgetDrawingBounds.self, from: Data(bounds.utf8)).canvasSide
+        }
+        #expect(try side("1e12") == 4_096)
+        #expect(try side("-3") == 1)
+        #expect(try side("390") == 390)
+    }
+
     @Test func syncSkipsRevisionItAlreadyPublished() async {
         let env = SyncEnvironment()
         env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
@@ -346,8 +371,12 @@ private final class SyncEnvironment {
 
 private nonisolated final class SyncDownloaderSpy: WidgetPayloadDownloading, @unchecked Sendable {
     let data: Data
+    private(set) var downloadCount = 0
     init(data: Data) { self.data = data }
-    func download(from url: URL) -> Data { data }
+    func download(from url: URL) -> Data {
+        downloadCount += 1
+        return data
+    }
 }
 
 private actor SyncSuspendingDownloaderSpy: WidgetPayloadDownloading {

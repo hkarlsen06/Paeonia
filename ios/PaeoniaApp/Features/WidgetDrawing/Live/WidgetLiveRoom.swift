@@ -17,17 +17,22 @@ nonisolated struct WidgetLiveRoom {
         let strokes: [PKStroke]
     }
 
-    /// `upserts` must already be scaled to `Self.side`.
+    /// `upserts` must already be scaled to `Self.side`. A change that would take the
+    /// canvas past what one drawing may hold is left out.
     mutating func apply(_ message: WidgetLiveMessage, upserts: [PKStroke]) {
-        if message.snapshot == true {
-            drawing = PKDrawing(strokes: upserts)
+        let changed = if message.snapshot == true {
+            PKDrawing(strokes: upserts)
         } else {
-            drawing = WidgetLiveStrokeSync.apply(
+            WidgetLiveStrokeSync.apply(
                 upserts: upserts,
                 removals: message.removals ?? [],
                 to: drawing ?? PKDrawing()
             )
         }
+        guard WidgetDrawingLimits.allows(changed) else {
+            return
+        }
+        drawing = changed
         version += 1
     }
 

@@ -43,8 +43,9 @@ nonisolated struct WidgetDrawingRasterizer: WidgetDrawingRasterizing {
             return nil
         }
 
-        let rect = CGRect(x: 0, y: 0, width: canvasSide, height: canvasSide)
-        let scale = max(1, pixelWidth / canvasSide)
+        let side = CGFloat(WidgetCanvasSide.clamped(Double(canvasSide)))
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+        let scale = WidgetCanvasSide.renderScale(canvasSide: side, pixelWidth: pixelWidth)
 
         var image: UIImage?
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {

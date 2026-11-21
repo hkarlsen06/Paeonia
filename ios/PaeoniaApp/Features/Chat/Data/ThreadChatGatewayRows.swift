@@ -26,6 +26,8 @@ nonisolated struct ConversationThreadRow: Decodable {
     let privateTopic: Bool?
     let lastMessageCall: ThreadChatCall?
     let hasUnread: Bool
+    /// False for a question's chat while no day of the question has both answers shown.
+    let available: Bool
 
     private var subject: ThreadChatSubject? {
         ThreadChatSubject(
@@ -34,9 +36,9 @@ nonisolated struct ConversationThreadRow: Decodable {
     }
 
     /// The summary of a chat that is shown. Nil for a deleted or hidden thread, such as the
-    /// replies to a story that was deleted.
+    /// replies to a story that was deleted, and for a chat that can't be opened.
     var summary: ThreadChatSummary? {
-        guard deletedAt == nil, moderationStatus == "visible", let subject else { return nil }
+        guard deletedAt == nil, moderationStatus == "visible", available, let subject else { return nil }
         let previewIsVisible = lastMessageDeletedAt == nil
             && lastMessageModerationStatus == "visible"
         return ThreadChatSummary(
@@ -84,6 +86,91 @@ nonisolated struct ConversationThreadRow: Decodable {
         case privateTopic = "private_topic"
         case lastMessageCall = "last_message_call"
         case hasUnread = "has_unread"
+        case available
+    }
+}
+
+/// Where `threads:get_conversation_threads` goes on from: the last chat the phone got.
+nonisolated struct ThreadSummaryCursor: Codable, Equatable, Sendable {
+    let coupleID: UUID
+    let updatedAt: Date
+    let threadID: UUID
+
+    /// Where the chat sits in the feed's order.
+    var position: LiveFeedPosition {
+        LiveFeedPosition(updatedAt: updatedAt, id: threadID)
+    }
+
+    /// A cursor `LiveFeedOverlap.window` earlier, so a read from it gets the chats that changed
+    /// just before this one again.
+    var rereadingWindow: ThreadSummaryCursor {
+        ThreadSummaryCursor(
+            coupleID: coupleID,
+            updatedAt: updatedAt.addingTimeInterval(-LiveFeedOverlap.window),
+            threadID: LiveFeedOverlap.lowestID
+        )
+    }
+
+    /// The query's arguments. Without a cursor, the first page.
+    static func arguments(after cursor: ThreadSummaryCursor?) -> ThreadSummaryPageRequest {
+        ThreadSummaryPageRequest(updatedAfter: cursor?.updatedAt, cursorThreadID: cursor?.threadID)
+    }
+}
+
+nonisolated struct ThreadSummaryPageRequest: Encodable, Sendable {
+    let updatedAfter: Date?
+    let cursorThreadID: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case updatedAfter = "p_updated_after"
+        case cursorThreadID = "p_cursor_thread_id"
+    }
+}
+
+/// One page of `threads:get_conversation_threads`: the chats that changed after the cursor,
+/// oldest change first. A chat with no summary is no longer shown and leaves the list.
+nonisolated struct ThreadSummaryPage: Equatable, Sendable {
+    struct Change: Equatable, Sendable {
+        let threadID: UUID
+        let summary: ThreadChatSummary?
+    }
+
+    let changes: [Change]
+    /// The last chat of the page. Nil for an empty page, after which the phone is up to date.
+    let cursor: ThreadSummaryCursor?
+
+    init(changes: [Change], cursor: ThreadSummaryCursor?) {
+        self.changes = changes
+        self.cursor = cursor
+    }
+
+    init(rows: [ConversationThreadRow]) {
+        changes = rows.map { Change(threadID: $0.threadID, summary: $0.summary) }
+        cursor = rows.last.map {
+            ThreadSummaryCursor(coupleID: $0.coupleID, updatedAt: $0.updatedAt, threadID: $0.threadID)
+        }
+    }
+
+    /// `summaries` with each change in place: newest message first, chats without one before the others.
+    func applied(to summaries: [ThreadChatSummary]) -> [ThreadChatSummary] {
+        var result = summaries
+        for change in changes {
+            result.removeAll { $0.threadID == change.threadID }
+            if let summary = change.summary {
+                result.append(summary)
+            }
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.lastMessageAt != rhs.lastMessageAt {
+                guard let left = lhs.lastMessageAt else { return true }
+                guard let right = rhs.lastMessageAt else { return false }
+                return left > right
+            }
+            if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt > rhs.createdAt
+            }
+            return lhs.threadID.uuidString.lowercased() < rhs.threadID.uuidString.lowercased()
+        }
     }
 }
 

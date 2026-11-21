@@ -9,7 +9,7 @@ nonisolated enum MediaAlternativeTarget: Codable, Hashable, Sendable {
     case exquisiteCorpse(partID: UUID)
     case widgetDrawing(revisionID: UUID)
 
-    var maximumLength: Int { if case .widgetDrawing = self { 500 } else { 10_000 } }
+    var maximumLength: Int { if case .widgetDrawing = self { 500 } else { PhotoDescription.maximumLength } }
 
     var scope: String {
         switch self {

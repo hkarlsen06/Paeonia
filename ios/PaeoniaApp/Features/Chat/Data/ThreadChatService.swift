@@ -243,13 +243,18 @@ actor ThreadChatService: ThreadChatServicing {
         // Read before the request, so a purge that runs while it is in flight
         // makes the save a no-op.
         let generation = await cache.purgeGeneration()
-        let summaries = try await gateway.loadThreadSummaries()
-        guard await cache.saveSummaries(
-            summaries,
-            ownerUserID: ownerUserID,
-            unlessPurgedSince: generation
-        ) else { return [] }
-        return summaries
+        // Pages of the chats that changed after a little before the kept cursor (`LiveFeedOverlap`),
+        // until one comes back empty.
+        var cursor = await cache.summaryCursor(ownerUserID: ownerUserID)?.rereadingWindow
+        while true {
+            let page = try await gateway.loadThreadSummaryPage(after: cursor)
+            await cache.saveSummaryPage(page, ownerUserID: ownerUserID, unlessPurgedSince: generation)
+            guard await cache.purgeGeneration() == generation else { return [] }
+            // A page that ends where it started would come back the same.
+            guard let next = page.cursor, next != cursor else { break }
+            cursor = next
+        }
+        return await cache.summaries(ownerUserID: ownerUserID)
     }
 
     func cachedMessages(ownerUserID: UUID, subjectID: UUID) async -> [ThreadChatMessage] {

@@ -15,6 +15,11 @@ nonisolated struct WidgetLivePlayback {
     /// millions of points.
     static let maxSide: CGFloat = 4_096
     static let maxSamplesPerStroke = 20_000
+    /// One finger draws one stroke at a time, and a finished one fades within
+    /// `endedLifetime`. Past these the oldest strokes go first, because every frame
+    /// rebuilds all of them.
+    static let maxStrokes = 32
+    static let maxSamples = 2 * maxSamplesPerStroke
 
     struct Stroke {
         var ink: InkStroke
@@ -50,6 +55,7 @@ nonisolated struct WidgetLivePlayback {
             strokes[id] = Stroke(ink: ink, side: side, origin: now + Self.delay - first.timeOffset)
             order.append(id)
         }
+        dropOldestOverLimits()
         // `SnappedShape` refuses an undrawable shape when the message decodes.
         if let snap = message.snap, snap.time.isFinite {
             strokes[id]?.ink.snap(to: snap.shape, at: snap.time)
@@ -79,6 +85,14 @@ nonisolated struct WidgetLivePlayback {
             return nil
         }
         return InkStyle(kind: kind, color: color, width: width, lineStyle: lineStyle)
+    }
+
+    private mutating func dropOldestOverLimits() {
+        var sampleCount = strokes.values.reduce(0) { $0 + $1.ink.samples.count }
+        while order.count > 1, order.count > Self.maxStrokes || sampleCount > Self.maxSamples {
+            let oldest = order.removeFirst()
+            sampleCount -= strokes.removeValue(forKey: oldest)?.ink.samples.count ?? 0
+        }
     }
 
     mutating func end(_ id: String, now: TimeInterval) {

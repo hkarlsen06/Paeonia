@@ -88,7 +88,7 @@ struct ThreadChatAttachmentDraftTests {
         let viewModel = makeViewModel(fixture, store: FileThreadChatAttachmentDraftStore(directory: directory))
         let editing = try #require(viewModel.beginAttachmentDraftEditing())
         var selected = attachments()
-        selected[0].accessibilityText = String(repeating: "x", count: 10_001)
+        selected[0].accessibilityText = String(repeating: "x", count: PhotoDescription.maximumLength + 1)
         let draft = ThreadChatAttachmentDraft(attachments: selected, caption: "I still need to edit the description")
         #expect(editing.save(draft))
         #expect(!(await viewModel.send(draft.caption, attachments: draft.attachments)))

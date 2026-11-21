@@ -221,11 +221,30 @@ actor LiveDailyChallengeGateway: DailyChallengeGateway {
     }
 
     func loadHistoryQuestions() async throws -> [DailyQuestionRow] {
-        try await client.query("daily:get_daily_questions_history", args: PaeoniaConvexNoArgs())
+        let rows: [DailyQuestionRow] = try await allHistoryPages("daily:get_daily_questions_history")
+        // Pages go by this person's own answers, and a row's day is when the exchange finished,
+        // so a later page can hold a later day. Newest day first, keeping the server's order within a day.
+        return rows.enumerated()
+            .sorted { ($0.element.effectiveLocalDate ?? $0.element.localDate, $1.offset)
+                > ($1.element.effectiveLocalDate ?? $1.element.localDate, $0.offset) }
+            .map(\.element)
     }
 
     func loadHistoryAnswerDetails() async throws -> [DailyAnswerDetailRow] {
-        try await client.query("daily:get_daily_answer_history_details", args: PaeoniaConvexNoArgs())
+        try await allHistoryPages("daily:get_daily_answer_history_details")
+    }
+
+    /// Every page of a history read. The server reads a bounded page and names where the next starts.
+    private func allHistoryPages<Row: Decodable & Sendable>(_ path: String) async throws -> [Row] {
+        var rows: [Row] = []
+        var before: String?
+        repeat {
+            let request = DailyHistoryPageRequest(before: before)
+            let page: DailyHistoryPage<Row> = try await client.query(path, args: request)
+            rows.append(contentsOf: page.rows)
+            before = page.nextBefore
+        } while before != nil
+        return rows
     }
 
     func loadCoupleStreak() async throws -> CoupleStreak {

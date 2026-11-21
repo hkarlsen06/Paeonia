@@ -107,12 +107,20 @@ enum MemoryPendingOperationRefresh {
                 )
             }
 
-            guard let last = rows.last, rows.count == pageSize else {
+            // A page can end early after many photos, so only an empty page is the end.
+            guard let next = nextCursor(after: rows, from: cursor) else {
                 return
             }
-
-            cursor = SyncCursor(updatedAt: last.syncUpdatedAt, tieID: last.memoryID)
+            cursor = next
         }
+    }
+
+    /// The cursor after the last row of a page, or nil when the page was empty or did not move
+    /// the cursor, so a reader that pages until an empty page always stops.
+    private nonisolated static func nextCursor(after rows: [MemoryRemoteRow], from cursor: SyncCursor) -> SyncCursor? {
+        guard let last = rows.last else { return nil }
+        let next = SyncCursor(updatedAt: last.syncUpdatedAt, tieID: last.memoryID)
+        return next == cursor ? nil : next
     }
 
     /// Every kind of queued memory write. Each payload names its memory as `memoryID`.
@@ -194,10 +202,10 @@ enum MemoryPendingOperationRefresh {
             if let match = rows.last(where: { $0.memoryID == memoryID }) {
                 return match
             }
-            guard let last = rows.last, rows.count == pageSize else {
+            guard let next = nextCursor(after: rows, from: cursor) else {
                 return nil
             }
-            cursor = SyncCursor(updatedAt: last.syncUpdatedAt, tieID: last.memoryID)
+            cursor = next
         }
     }
 
