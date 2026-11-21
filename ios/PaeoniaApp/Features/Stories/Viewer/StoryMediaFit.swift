@@ -1,0 +1,17 @@
+import CoreGraphics
+
+/// Whether a story's photo or video fills the screen or fits whole inside it. One close to
+/// the screen's shape, such as a phone camera's 9:16, fills it and loses a little at its
+/// edges, so no blurred strip shows above and below it. One of another shape, such as a
+/// landscape photo, fits whole.
+nonisolated enum StoryMediaFit {
+    /// Filling may cut off at most this share of the media's width or height.
+    static let maxCrop: CGFloat = 0.25
+
+    static func fills(_ media: CGSize, in frame: CGSize) -> Bool {
+        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return false }
+        let mediaAspect = media.width / media.height
+        let frameAspect = frame.width / frame.height
+        return min(mediaAspect, frameAspect) / max(mediaAspect, frameAspect) >= 1 - maxCrop
+    }
+}

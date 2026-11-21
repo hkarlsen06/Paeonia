@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// A story photo at full size, fitted to the screen over a blurred copy of itself. Uses the memory photo download and
+/// A story photo at full size. One close to the screen's shape fills it, and any other fits
+/// over a blurred copy of itself (`StoryMediaFit`). Uses the memory photo download and
 /// cache, since a story photo is stored the same way. A failed photo retries on tap.
 struct StoryPhotoView: View {
     let mediaAssetID: UUID
@@ -9,6 +10,7 @@ struct StoryPhotoView: View {
     var onLoaded: () -> Void = {}
 
     @State private var load = ImageLoad<UUID>.loading
+    @State private var frameSize = CGSize.zero
 
     /// The longest side a story photo is decoded at for the screen.
     static let maxPixelSize = 2_048
@@ -24,9 +26,14 @@ struct StoryPhotoView: View {
     var body: some View {
         ZStack {
             if let image = load.image(for: mediaAssetID) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+                // In an overlay, so a photo that fills and overflows its frame never widens the story.
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: StoryMediaFit.fills(image.size, in: frameSize) ? .fill : .fit)
+                    }
+                    .clipped()
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .onAppear(perform: onLoaded)
@@ -51,6 +58,7 @@ struct StoryPhotoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
         // The same photo, blurred, fills the space the photo leaves around it.
         .background {
             if let image = load.image(for: mediaAssetID) {

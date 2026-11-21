@@ -246,10 +246,10 @@ struct StoryViewer: View {
 
     // MARK: - Layout
 
-    /// The story on a card from the status bar down to the reply field under it. The card
-    /// sits where the safe area without a keyboard puts it, so neither the reply's keyboard nor
-    /// the chat's moves it. The reply field rides up with the keyboard over the card, and leaves
-    /// while the chat is open.
+    /// The story fills the screen, under the status bar and the reply field. Its size comes
+    /// from the whole screen and the safe area without a keyboard, so neither the reply's
+    /// keyboard nor the chat's moves it. The reply field rides up with the keyboard over the
+    /// story, and leaves while the chat is open.
     private func page(for story: Story) -> some View {
         ZStack {
             card(for: story)
@@ -274,11 +274,18 @@ struct StoryViewer: View {
         isReplyFocused || panelChat != nil
     }
 
-    /// Where the card is on screen: under the status bar and above the reply field.
+    /// Where the story is on screen: all of it. The chat shrinks it into a card.
     var cardFrame: CGRect {
-        CGRect(
-            x: safeFrame.minX, y: safeFrame.minY + PaeoniaSpacing.space4, width: safeFrame.width,
-            height: max(0, safeFrame.height - PaeoniaSpacing.space4 - bottomBarHeight - 2 * PaeoniaSpacing.space8)
+        CGRect(origin: .zero, size: screen)
+    }
+
+    /// The story's bars stay clear of the status bar at the top and of the reply field and
+    /// the home indicator at the bottom.
+    private var chromeInsets: EdgeInsets {
+        EdgeInsets(
+            top: safeFrame.minY + PaeoniaSpacing.space4, leading: 0,
+            bottom: max(0, screen.height - safeFrame.maxY) + bottomBarHeight + 2 * PaeoniaSpacing.space8,
+            trailing: 0
         )
     }
 
@@ -378,11 +385,12 @@ struct StoryViewer: View {
             StoryReactionBar(story: story, people: people)
         }
         .padding(PaeoniaSpacing.space12)
+        .padding(chromeInsets)
         .background {
             VStack(spacing: 0) {
-                StoryScrim(edge: .top).frame(height: 140)
+                StoryScrim(edge: .top).frame(height: 140 + chromeInsets.top)
                 Spacer(minLength: 0)
-                StoryScrim(edge: .bottom).frame(height: 220)
+                StoryScrim(edge: .bottom).frame(height: 220 + chromeInsets.bottom)
             }
         }
     }

@@ -21,6 +21,8 @@ final class StoryVideoPlayback {
     private(set) var phase = Phase.idle
     /// The current video played to its end.
     private(set) var hasEnded = false
+    /// The ready video's picture size, for `StoryMediaFit`.
+    private(set) var videoSize = CGSize.zero
 
     @ObservationIgnored private var wantsPlaying = false
     @ObservationIgnored private var itemObservers: [any NSObjectProtocol] = []
@@ -77,6 +79,7 @@ final class StoryVideoPlayback {
         guard !Task.isCancelled, phase == .loading(mediaAssetID), player.currentItem === item else { return }
         switch status {
         case .readyToPlay:
+            videoSize = item.presentationSize
             phase = .ready(mediaAssetID)
             applyPlaying()
         case .failed:
@@ -166,18 +169,24 @@ final class StoryVideoPlayback {
     }
 }
 
-/// A video story fitted to the screen, or the loading state until its first frame can
-/// show. A failed video retries on tap.
+/// A video story filling or fitted to the screen (`StoryMediaFit`), or the loading state
+/// until its first frame can show. A failed video retries on tap.
 struct StoryVideoView: View {
     let playback: StoryVideoPlayback
     let mediaAssetID: UUID
     /// Called once the first frame can show, so the viewer only starts then.
     var onLoaded: () -> Void = {}
 
+    @State private var frameSize = CGSize.zero
+
+    private var gravity: AVLayerVideoGravity {
+        StoryMediaFit.fills(playback.videoSize, in: frameSize) ? .resizeAspectFill : .resizeAspect
+    }
+
     var body: some View {
         ZStack {
             if playback.isReady(mediaAssetID) {
-                StoryPlayerLayerView(player: playback.player, videoGravity: .resizeAspect)
+                StoryPlayerLayerView(player: playback.player, videoGravity: gravity)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .onAppear(perform: onLoaded)
@@ -202,6 +211,7 @@ struct StoryVideoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
     }
 }
 
