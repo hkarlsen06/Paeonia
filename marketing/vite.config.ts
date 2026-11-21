@@ -16,6 +16,20 @@ export default defineConfig({
       adapter: adapter({ pages: 'out', assets: 'out' }),
       paths: { origin: 'https://paeonia.no' },
       prerender: { entries: ['*', '/en/', '/no/'] },
+      // Each page gets this policy as a meta tag with the hashes of the inline scripts that build emits,
+      // which a static _headers file cannot know. frame-ancestors is in static/_headers, because a meta tag cannot set it.
+      // Pages have inline style attributes, so styles need 'unsafe-inline'.
+      csp: {
+        mode: 'hash',
+        directives: {
+          'default-src': ['self'],
+          'script-src': ['self'],
+          'style-src': ['self', 'unsafe-inline'],
+          'object-src': ['none'],
+          'base-uri': ['self'],
+          'form-action': ['self'],
+        },
+      },
     }),
   ],
 });
