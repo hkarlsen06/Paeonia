@@ -35,7 +35,7 @@ struct CallTorchButton: View {
 
     var body: some View {
         Button {
-            PaeoniaHaptics.selection()
+            PaeoniaHaptics.flashlightSwitched(on: !isOn)
             toggle()
         } label: {
             Image(systemName: isOn ? "flashlight.on.fill" : "flashlight.off.fill")

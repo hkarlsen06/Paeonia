@@ -115,7 +115,7 @@ struct StoryViewfinder: View {
     /// Stays while a video records, so the light can go on or off mid-video.
     private var torchButton: some View {
         Button {
-            PaeoniaHaptics.selection()
+            PaeoniaHaptics.flashlightSwitched(on: !model.isTorchOn)
             Task { await model.toggleTorch() }
         } label: {
             Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")

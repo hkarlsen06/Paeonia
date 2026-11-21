@@ -281,6 +281,16 @@ enum PaeoniaHaptics {
         impact(.rigid, intensity: 0.6)
     }
 
+    /// The flashlight button in the story camera and in video calls: a firm click when the
+    /// light goes on and a softer one when it goes off, like a wall switch.
+    static func flashlightSwitched(on isOn: Bool) {
+        if isOn {
+            impact(.rigid, intensity: 0.9)
+        } else {
+            impact(.medium, intensity: 0.6)
+        }
+    }
+
     static func selection() {
         selectionGenerator.selectionChanged()
         selectionGenerator.prepare()
