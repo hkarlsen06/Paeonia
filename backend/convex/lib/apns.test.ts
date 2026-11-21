@@ -249,6 +249,7 @@ describe("request builders", () => {
       apns_environment: "production" as const,
       call_id: "c1",
       caller_user_id: "u1",
+      caller_name: "Bunny",
       ring_expires_at: "2026-10-10T12:00:45.000Z",
     };
     const request = buildVoipRequest(ring, "no.paeonia.app");
@@ -261,11 +262,12 @@ describe("request builders", () => {
       expiration: String(Date.parse("2026-10-10T12:00:45Z") / 1000),
       collapseId: null,
     });
-    // Ids and the deadline, nothing anyone wrote.
+    // Ids, the deadline and the callee's own name for the caller.
     expect(JSON.parse(request.body)).toEqual({
       type: "call",
       call_id: "c1",
       caller_user_id: "u1",
+      caller_name: "Bunny",
       ring_expires_at: "2026-10-10T12:00:45.000Z",
     });
     expect(apnsHeaders("jwt", request)).toMatchObject({

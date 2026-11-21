@@ -21,6 +21,7 @@ import { uuidArg } from "./lib/ids";
 import { endCoupleGameActivities } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
 import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
+import { nameForViewer } from "./lib/partnerNames";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { callQualityReport } from "./lib/validators";
 import { addMs, nowIso } from "./lib/time";
@@ -252,6 +253,26 @@ export const get_live_call = query({
 });
 
 /**
+ * How the ring of call `p_call_id` ended, for a phone of the viewer's that rang until the call's
+ * row went away. Read from the row the call left in the couple chat. `declined_elsewhere` goes only
+ * to the person called, when they declined on another of their devices. Everything else is
+ * `missed`, so the caller cannot tell a decline from a ring that ran out. Fails with 42501 for
+ * anyone outside the call's couple, and for a call that left no row.
+ */
+export const get_ring_outcome = query({
+  args: { p_call_id: v.string() },
+  handler: async (ctx, args): Promise<{ outcome: "declined_elsewhere" | "missed" }> => {
+    const userId = await requireUserId(ctx);
+    const row = await getByUuid(ctx, "thread_messages", uuidArg(args.p_call_id));
+    const couple = await findCurrentCouple(ctx, userId);
+    if (!row?.call || couple?.id !== row.couple_id) return fail("42501", "call access is required");
+    // The row's sender is the caller.
+    const declinedByViewer = row.sender_user_id !== userId && row.call.end === "declined";
+    return { outcome: declinedByViewer ? "declined_elsewhere" : "missed" };
+  },
+});
+
+/**
  * What the call screen shows about the partner: their time zone, or null when it is not really
  * known. Also null while the partner does not share their location, since a time zone says roughly
  * where they are.
@@ -422,12 +443,17 @@ export const sweep_calls = internalMutation({
   },
 });
 
-/** What one ring needs per phone of the callee that has a PushKit token. Empty once the call no longer rings. */
+/**
+ * What one ring needs per phone of the callee that has a PushKit token. Empty once the call no
+ * longer rings. `caller_name` is what the callee calls the caller, their nickname included, so a
+ * locked phone rings with the name they chose even when it has not heard of a new nickname yet.
+ */
 export const prepare_call_ring = internalQuery({
   args: { call_id: v.string() },
   handler: async (ctx, args) => {
     const call = await getByUuid(ctx, "calls", args.call_id);
     if (call?.state !== "ringing") return [];
+    const callerName = await nameForViewer(ctx, call.callee_user_id, call.caller_user_id);
     const devices = await ctx.db
       .query("user_devices")
       .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", call.callee_user_id).eq("disabled_at", undefined))
@@ -442,6 +468,7 @@ export const prepare_call_ring = internalQuery({
               apns_environment: device.apns_environment,
               call_id: call.id,
               caller_user_id: call.caller_user_id,
+              caller_name: callerName,
               ring_expires_at: call.ring_expires_at,
             },
           ],

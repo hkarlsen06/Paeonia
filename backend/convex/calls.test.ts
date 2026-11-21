@@ -468,6 +468,42 @@ describe("call states", () => {
     expect(await missedCallPushes(t)).toEqual([]);
   });
 
+  test("only the person called learns that they declined a call, and it never waits for them", async () => {
+    const { t, couple } = await setup();
+    const stranger = await createSignedInUser(t, {});
+    const strangerCouple = await createCouple(t);
+    const outcome = (user: TestCouple["first"], callId: string) => user.as.query(api.calls.get_ring_outcome, { p_call_id: callId });
+
+    const declined = await call(couple);
+    // A call that still rings has left no row to read.
+    expect((await failure(outcome(couple.second, declined))).code).toBe("42501");
+    await couple.second.as.mutation(api.calls.decline_call, { p_call_id: declined });
+    expect(await callRows(t)).toMatchObject([{ id: declined, call: { outcome: "missed", end: "declined" } }]);
+    expect(await outcome(couple.second, declined)).toEqual({ outcome: "declined_elsewhere" });
+    // To the caller a decline is a ring nobody answered, everywhere they can read it.
+    expect(await outcome(couple.first, declined)).toEqual({ outcome: "missed" });
+    for (const outsider of [stranger, strangerCouple.first]) {
+      expect((await failure(outcome(outsider, declined))).code).toBe("42501");
+    }
+    const [forCaller] = await couple.first.as.query(api.threads.get_conversation_threads, {});
+    const [forCallee] = await couple.second.as.query(api.threads.get_conversation_threads, {});
+    expect(forCaller.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: null });
+    expect(forCallee.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: "declined" });
+    const page = (user: TestCouple["first"]) => user.as.query(api.threads.get_thread_messages, { p_thread_id: forCaller.thread_id, p_limit: 10 });
+    expect((await page(couple.first)).messages[0].call).toEqual(forCaller.last_message_call);
+    expect((await page(couple.second)).messages[0].call).toEqual(forCallee.last_message_call);
+    // They declined it themselves, so it is not unread and stays off their badge.
+    expect(forCallee.has_unread).toBe(false);
+    expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ icon: 0 });
+
+    // A ring that ran out is missed for the person called too.
+    tick(1);
+    const timedOut = await call(couple);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await outcome(couple.second, timedOut)).toEqual({ outcome: "missed" });
+    expect((await couple.second.as.query(api.threads.get_conversation_threads, {}))[0].has_unread).toBe(true);
+  });
+
   test("the callee ending a ringing call declines it", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
@@ -536,7 +572,7 @@ describe("call states", () => {
 
     const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
     expect(thread).toMatchObject({ kind: "couple", last_message_id: callId, last_message_body: null });
-    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds });
+    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds, end: null });
     const page = await couple.first.as.query(api.threads.get_thread_messages, { p_thread_id: thread.thread_id, p_limit: 10 });
     expect(page.messages).toMatchObject([{ message_id: callId, sender_user_id: couple.first.userId, body: null, call: thread.last_message_call }]);
   });
@@ -703,6 +739,7 @@ describe("ringing", () => {
     const { t, couple } = await setup();
     const phone = await addDevice(t, couple.second.userId);
     await t.run((ctx) => ctx.db.patch(phone._id, { voip_push_token: "voip-token" }));
+    await couple.second.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Bunny" });
     const callId = await call(couple);
     const rings = await t.query(internal.calls.prepare_call_ring, { call_id: callId });
     expect(rings).toEqual([
@@ -712,6 +749,8 @@ describe("ringing", () => {
         apns_environment: "sandbox",
         call_id: callId,
         caller_user_id: couple.first.userId,
+        // The callee's own name for the caller.
+        caller_name: "Bunny",
         ring_expires_at: (await liveCalls(t))[0].ring_expires_at,
       },
     ]);

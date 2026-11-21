@@ -42,6 +42,13 @@ export const QUICK_CANCEL_MS = 5_000;
  */
 export type CallEnd = "declined" | "canceled" | "timed_out" | "hung_up" | "lost" | "too_long" | "left";
 
+/**
+ * How a ring ended without an answer, kept on the missed call's row in the chat. The caller never
+ * reads it, so a decline looks to them like a ring that ran out (`callOfMessage`,
+ * `calls:get_ring_outcome`).
+ */
+export type RingEnd = Exclude<CallEnd, "hung_up" | "lost">;
+
 /** The couple's live call, or null. */
 export async function liveCallOfCouple(ctx: ReaderCtx, coupleId: string): Promise<Doc<"calls"> | null> {
   return await ctx.db
@@ -92,7 +99,9 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
   const record: Doc<"thread_messages">["call"] =
     call.state === "active" && call.answered_at !== undefined
       ? { outcome: "completed", duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at)) / 1000)) }
-      : { outcome: "missed" };
+      : reason === "hung_up" || reason === "lost"
+        ? { outcome: "missed" }
+        : { outcome: "missed", end: reason satisfies RingEnd };
   const threadId = await coupleChatThreadId(ctx, call);
   // The row's id is the call's id, so a call writes one row at most, and `start_call` can tell an ended call by it.
   if (await getByUuid(ctx, "thread_messages", call.id)) return;

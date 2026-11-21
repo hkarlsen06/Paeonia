@@ -120,6 +120,12 @@ describe("what a shared row shows", () => {
     });
   });
 
+  test("my call's row does not say whether my partner declined it", () => {
+    const row = { id: "c", sender_user_id: me, call: { outcome: "missed", end: "declined" } };
+    expect(shapeRow(spec("thread_messages"), row, me)).toEqual({ id: "c", sender_user_id: me, call: { outcome: "missed" } });
+    expect(shapeRow(spec("thread_messages"), { id: "m", sender_user_id: me, body: "hi" }, me)).toEqual({ id: "m", sender_user_id: me, body: "hi" });
+  });
+
   test("a partner's block on me is not shown, mine is", () => {
     const block = spec("relationship_blocks");
     expect(shapeRow(block, { blocked_by_user_id: partner }, me)).toBeNull();

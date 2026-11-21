@@ -4,13 +4,27 @@ import { getByUuid } from "./db";
 import { reactionsOf } from "./reactions";
 import { isUsableMediaAsset } from "./mediaAssetState";
 
-/** What a call left in the chat (`lib/calls.ts`), or null for a message. */
-export function callOfMessage(message: Doc<"thread_messages">) {
-  return message.call ? { outcome: message.call.outcome, duration_seconds: message.call.duration_seconds ?? null } : null;
+/**
+ * What a call left in the chat (`lib/calls.ts`) as `viewerUserId` reads it, or null for a message.
+ * `end` says why a missed call's ring stopped. The row's sender is the caller, who gets null, so a
+ * decline looks to them like a ring that ran out.
+ */
+export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: string) {
+  if (!message.call) return null;
+  return {
+    outcome: message.call.outcome,
+    duration_seconds: message.call.duration_seconds ?? null,
+    end: message.sender_user_id === viewerUserId ? null : message.call.end ?? null,
+  };
 }
 
-/** The shared safe wire projection for a message page or a merged game timeline. */
-export async function projectThreadMessages(ctx: ReaderCtx, thread: Doc<"conversation_threads">, messages: Doc<"thread_messages">[]) {
+/** The shared safe wire projection for a message page or a merged game timeline, as `viewerUserId` reads it. */
+export async function projectThreadMessages(
+  ctx: ReaderCtx,
+  thread: Doc<"conversation_threads">,
+  messages: Doc<"thread_messages">[],
+  viewerUserId: string,
+) {
   const threadVisible = thread.deleted_at === undefined && thread.moderation_status === "visible";
   const rows = [];
   for (const message of messages) {
@@ -94,7 +108,7 @@ export async function projectThreadMessages(ctx: ReaderCtx, thread: Doc<"convers
       media,
       media_states: mediaStates,
       reactions,
-      call: messageVisible ? callOfMessage(message) : null,
+      call: messageVisible ? callOfMessage(message, viewerUserId) : null,
     });
   }
   return rows;

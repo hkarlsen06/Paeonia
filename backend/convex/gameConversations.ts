@@ -124,7 +124,7 @@ export const get_game_chat_timeline = query({
     const pageMessages = page.flatMap(item => "message" in item ? [item.message] : []);
     return {
       thread_id: availableThread?.id ?? null,
-      messages: availableThread ? await projectThreadMessages(ctx, availableThread, pageMessages) : [],
+      messages: availableThread ? await projectThreadMessages(ctx, availableThread, pageMessages, userId) : [],
       results: page.flatMap(item => "result" in item ? [item.result] : []),
       has_more: items.length > limit,
       next_before: items.length > limit ? page[0].cursor : null,

@@ -520,6 +520,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "The messages you sent. Your partner's messages are not included.",
       nb: "Meldingene du har sendt. Partnerens meldinger er ikke med.",
     },
+    // A call's row belongs to the caller, who never learns whether the partner declined or the ring ran out.
+    select: (row) => (isRecord(row.call) ? { ...row, call: without(row.call, ["end"]) } : row),
   }),
   thread_message_media: child("thread_messages", "id", "message_id", "by_message_id_sort_order", {
     group: "chat",

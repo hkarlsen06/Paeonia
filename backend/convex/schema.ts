@@ -51,10 +51,14 @@ const optUuid = v.optional(uuid);
 const optTs = v.optional(ts);
 const optString = v.optional(v.string());
 
-/** What a call left in the couple chat: missed, or completed with its length in whole seconds. */
+/**
+ * What a call left in the couple chat: missed, or completed with its length in whole seconds. `end`
+ * is why a missed call's ring stopped (`RingEnd` in lib/calls.ts). Only the person called reads it.
+ */
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
+  end: v.optional(literals("declined", "canceled", "timed_out", "left")),
 });
 
 const moderation = {

@@ -6,7 +6,7 @@ import { getByUuid, withUpdatedAt } from "./db";
 
 // What a chat's row keeps so the chat list (`threads:get_conversation_threads`) and the app icon
 // (`lib/badges.ts`) read a bounded number of rows: `counted_message_id`, the newest message that is
-// not a completed call, and `unread_for_user_id`, the member that message waits for. Both come
+// not a completed or declined call, and `unread_for_user_id`, the member that message waits for. Both come
 // from `refreshThreadSummary`, which also moves `updated_at`, the order the chat list pages in.
 // Every write that changes what a chat's row shows calls it:
 // - a new message or call row (`insertThreadMessage`, `endCall`)
@@ -28,8 +28,9 @@ export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Pr
     .order("desc")
     .first();
   // Every new message comes through here, so the stored id is the newest counted one whenever
-  // the newest message is a completed call, which never marks a chat unread.
-  const counted = newest && newest.call?.outcome !== "completed"
+  // the newest message is a completed call or a declined one, which never mark a chat unread: the
+  // person called chose to decline, and the caller sent the row.
+  const counted = newest && newest.call?.outcome !== "completed" && newest.call?.end !== "declined"
     ? newest
     : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
   await ctx.db.patch(thread._id, withUpdatedAt({

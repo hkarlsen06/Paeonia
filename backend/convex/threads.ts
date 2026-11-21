@@ -873,7 +873,7 @@ export const get_conversation_threads = query({
         last_message_moderation_status: last?.moderation_status ?? null,
         last_message_body: visible ? last.body ?? null : null,
         last_message_media_type: lastMediaAsset?.media_type ?? null,
-        last_message_call: visible ? callOfMessage(last) : null,
+        last_message_call: visible ? callOfMessage(last, userId) : null,
         viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
         viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
         // Decided like the app icon's badge, which passes over completed calls.
@@ -927,7 +927,7 @@ export const get_thread_messages = query({
       messages.push(message);
     }
     messages.reverse();
-    const rows = await projectThreadMessages(ctx, thread, messages);
+    const rows = await projectThreadMessages(ctx, thread, messages, userId);
     return { messages: rows, has_more: hasMore };
   },
 });
