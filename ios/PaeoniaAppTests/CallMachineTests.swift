@@ -151,6 +151,31 @@ struct CallMachineTests {
         #expect(effects == [.finish(.answeredElsewhere, server: nil)])
     }
 
+    @Test func anIncomingRingWhoseRowGoesAwayAsksHowItEnded() {
+        // The row goes away the same for a decline on the person's other device, a cancel and a
+        // ring that ran out, so the phone rings on until the server says which.
+        var declined = incoming()
+        let asked = declined.reduce(.liveCall(nil), now: start + 10)
+        #expect(asked == [.startTimer(.ringOutcome, fireAt: start + 11), .askRingOutcome])
+        #expect(declined.phase == .ringing)
+        // The ring watch reads the missing row again while the answer is on its way.
+        #expect(declined.reduce(.liveCall(nil), now: start + 10.5).isEmpty)
+        let ended = declined.reduce(.ended(.declinedElsewhere), now: start + 10.6)
+        #expect(ended == [.finish(.declinedElsewhere, server: nil)])
+        #expect(declined.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
+        #expect(declined.phase == .ended(.declinedElsewhere))
+
+        var missed = incoming()
+        _ = missed.reduce(.liveCall(nil), now: start + 10)
+        #expect(missed.reduce(.ended(.missed), now: start + 10.2) == [.finish(.missed, server: nil)])
+
+        // A server that does not answer in time leaves a missed call.
+        var unanswered = incoming()
+        _ = unanswered.reduce(.liveCall(nil), now: start + 10)
+        #expect(unanswered.reduce(.timerFired(.ringOutcome), now: start + 11) == [.finish(.missed, server: nil)])
+        #expect(unanswered.phase == .ended(.missed))
+    }
+
     @Test func hangingUpDeclinesARingAndEndsAnAnsweredCall() {
         var ringing = incoming()
         #expect(ringing.reduce(.hangUp, now: start) == [.finish(.hungUp, server: .decline)])

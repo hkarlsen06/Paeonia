@@ -251,6 +251,18 @@ struct ThreadChatReadMarkTests {
         #expect(!call.isUnread(by: me, readThrough: cursor(sentAt)))
     }
 
+    @Test func aCallThePersonDeclinedNeverMarksTheChatUnread() {
+        var call = summary(sender: partner)
+        call.lastMessageCall = ThreadChatCall(outcome: .missed, durationSeconds: nil)
+        #expect(call.isUnread(by: me, readThrough: nil))
+
+        call.lastMessageCall = ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)
+        #expect(!call.isUnread(by: me, readThrough: nil))
+        // An earlier unread message under it still counts.
+        call.hasUnread = true
+        #expect(call.isUnread(by: me, readThrough: nil))
+    }
+
     @Test func theFileCacheKeepsSeenPartnerAnswersUntilAPurge() async {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ChatReadMarks-\(UUID().uuidString)", isDirectory: true)

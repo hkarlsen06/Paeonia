@@ -175,6 +175,7 @@ final class CallEngine {
         updatePictureInPicture()
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func perform(_ effect: CallEffect, for run: CallRun) {
         switch effect {
         case let .startTimer(timer, fireAt):
@@ -197,6 +198,8 @@ final class CallEngine {
             sounds.setRingback(isOn)
         case let .playConnected(haptic):
             playConnected(haptic: haptic)
+        case .askRingOutcome:
+            askRingOutcome(of: run)
         }
     }
 

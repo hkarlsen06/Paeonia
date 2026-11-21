@@ -230,8 +230,8 @@
     ) { _ in DeveloperCallLocalFlow() }
 
     static let callJustUsRows = DeveloperScenario(
-      "call-just-us-rows", "Call · rows in Just us", "A finished call, your unanswered call and a missed one",
-      .calls
+      "call-just-us-rows", "Call · rows in Just us",
+      "A finished call, your unanswered call, one you declined and a missed one", .calls
     ) { _ in DeveloperCallLocalFlow(coupleCalls: true) }
 
     static func screen(
@@ -302,8 +302,8 @@
       return session
     }
 
-    /// "Just us" with a text, a finished call yesterday, your call Robin did not answer, and
-    /// Robin's call you missed, which is the newest.
+    /// "Just us" with a text, a finished call yesterday, your call Robin did not answer, Robin's
+    /// call you declined, and Robin's call you missed, which is the newest.
     static func coupleChat() -> (summary: ThreadChatSummary, messages: [ThreadChatMessage]) {
       let threadID = UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000c0") ?? UUID()
       let now = Date.now
@@ -322,7 +322,9 @@
         message(2, from: alex, minutesAgo: 25 * 60, call: ThreadChatCall(outcome: .completed, durationSeconds: 745)),
         message(3, from: alex, minutesAgo: 25 * 60 - 2, body: "That was nice ❤️"),
         message(4, from: alex, minutesAgo: 95, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
-        message(5, from: robin, minutesAgo: 12, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
+        message(
+          5, from: robin, minutesAgo: 40, call: ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)),
+        message(6, from: robin, minutesAgo: 12, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
       ]
       let newest = messages[messages.count - 1]
       let summary = ThreadChatSummary(

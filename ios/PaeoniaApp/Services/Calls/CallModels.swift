@@ -139,8 +139,10 @@ nonisolated enum CallEndReason: Equatable, Sendable {
     case noAnswer
     /// You did not answer an incoming call before it stopped ringing.
     case missed
-    /// Another of your devices answered or declined.
+    /// Another of your devices answered.
     case answeredElsewhere
+    /// You declined on another of your devices, so nothing was missed.
+    case declinedElsewhere
     /// You started the call again on another of your devices, so it goes on there.
     case movedElsewhere
     case failed(CallFailure)

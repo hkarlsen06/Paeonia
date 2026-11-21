@@ -22,18 +22,27 @@ nonisolated struct CallPartner: Equatable, Sendable {
     }
 
     /// Whether a call back from Recents or Siri, which hands back the name a call showed, calls
-    /// this partner. Only their current name does.
-    func answersCallBack(to handleValue: String) -> Bool {
-        handleValue == name
+    /// this partner. Their current name does. So does the name `cached` held for the same
+    /// person before the store was read, because a ring shows the name its push brought, which
+    /// can be a nickname the store has not heard of yet. No other name does.
+    func answersCallBack(to handleValue: String, cached: CallPartner?) -> Bool {
+        handleValue == name || (cached?.userID == userID && cached?.name == handleValue)
     }
 
-    /// The handle for a call from `callerUserID`, named from the cache because the store cannot be
-    /// read on a locked phone and the report cannot wait for it.
-    static func handle(forCaller callerUserID: UUID) -> Handle {
-        guard let partner = cached, partner.userID == callerUserID else {
+    /// The handle for a ring. The caller is named only when they are the cached partner, because
+    /// the store cannot be read on a locked phone and the report cannot wait for it, and a phone
+    /// that signed out has no cache and shows no name from a late push. The name the push
+    /// brought comes first, since it is what this person calls the caller right now, and the
+    /// cache takes it.
+    static func handle(for ring: IncomingRing) -> Handle {
+        guard let partner = cached, partner.userID == ring.callerUserID else {
             return handle(name: neutralName)
         }
-        return partner.handle
+        guard let name = ring.callerName, name != partner.name else {
+            return partner.handle
+        }
+        cache(CallPartner(userID: partner.userID, name: name))
+        return handle(name: name)
     }
 
     /// The partner from the local store, or nil when signed out or unpaired. A locked phone
@@ -54,17 +63,24 @@ nonisolated struct CallPartner: Equatable, Sendable {
             return nil
         }
         let store = SwiftDataAccessSyncSnapshotRepository(container: PaeoniaLocalStore.shared.container)
-        guard let relationship = try? await store.load(ownerUserID: ownerUserID)?.relationshipState,
-              let partnerUserID = relationship.partnerUserID
-        else {
-            return nil
-        }
-        return CallPartner(userID: partnerUserID, name: relationship.partnerName.displayOrFallback)
+        return CallPartner(relationship: try? await store.load(ownerUserID: ownerUserID)?.relationshipState)
     }
 }
 
-/// The partner from the last read of the store, so a call can ring with their name on a locked
-/// phone. UserDefaults stays readable after the first unlock. The privacy purge clears it.
+nonisolated extension CallPartner {
+    /// The partner in a relationship as the server last described it, or nil without a partner.
+    /// In an extension, so the struct keeps its memberwise initializer.
+    init?(relationship: RemoteRelationshipState?) {
+        guard let relationship, let partnerUserID = relationship.partnerUserID else { return nil }
+        self.init(userID: partnerUserID, name: relationship.partnerName.displayOrFallback)
+    }
+}
+
+/// The partner as this phone last knew them, so a call can ring with their name on a locked
+/// phone. Every unlocked read of the store writes it (`current()`), and so does every save of
+/// the access snapshot (`SwiftDataAccessSyncSnapshotRepository.save`), so a nickname saved on
+/// this phone is here at once. A ring's push updates the name (`handle(for:)`). UserDefaults
+/// stays readable after the first unlock. The privacy purge clears it.
 nonisolated extension CallPartner {
     private static let cacheKey = "paeonia.calls.partner"
     private static let userIDKey = "user_id"

@@ -8,12 +8,15 @@ nonisolated struct IncomingRing: Equatable, Sendable {
 
     let callID: UUID
     let callerUserID: UUID
+    /// What this person calls the caller, their nickname included, as the server sent it with the
+    /// push. Nil for a ring from the live query, and when the server knows no name.
+    var callerName: String?
     let ringExpiresAt: Date
 }
 
 nonisolated extension IncomingRing {
-    /// Reads the push `{type: "call", call_id, caller_user_id, ring_expires_at}`. Nil when it is
-    /// not a call push.
+    /// Reads the push `{type: "call", call_id, caller_user_id, caller_name, ring_expires_at}`.
+    /// Nil when it is not a call push.
     init?(voipPayload payload: [AnyHashable: Any], now: Date = .now) {
         guard payload["type"] as? String == "call",
               let callID = (payload["call_id"] as? String).flatMap(UUID.init(uuidString:)),
@@ -23,6 +26,7 @@ nonisolated extension IncomingRing {
         }
         self.callID = callID
         self.callerUserID = callerUserID
+        callerName = (payload["caller_name"] as? String)?.trimmedNonEmpty
         ringExpiresAt = Self.date(payload["ring_expires_at"]) ?? now + Self.defaultRingDuration
     }
 

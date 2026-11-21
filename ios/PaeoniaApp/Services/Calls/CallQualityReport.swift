@@ -262,6 +262,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case noAnswer = "no_answer"
         case missed
         case answeredElsewhere = "answered_elsewhere"
+        case declinedElsewhere = "declined_elsewhere"
         case movedElsewhere = "moved_elsewhere"
         case offline
         case couldNotConnect = "could_not_connect"
@@ -275,6 +276,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
             case .noAnswer: .noAnswer
             case .missed: .missed
             case .answeredElsewhere: .answeredElsewhere
+            case .declinedElsewhere: .declinedElsewhere
             case .movedElsewhere: .movedElsewhere
             case let .failed(failure): Self(failure)
             }

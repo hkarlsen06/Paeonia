@@ -1,14 +1,17 @@
 import SwiftUI
 
 /// A call's quiet row in the middle of "Just us": "Missed call" with its time and Call back when
-/// the partner called and nobody answered, "No answer" for the person's own call, and
-/// "Call · 12 min" for one that was answered. It has no reply, edit, reaction or report actions.
+/// the partner called and nobody answered, "Declined call" with Call back when the person
+/// declined it, "No answer" for the person's own call, and "Call · 12 min" for one that was
+/// answered. It has no reply, edit, reaction or report actions.
 struct ThreadChatCallRow: View {
     let message: ThreadChatMessage
     let isOwn: Bool
 
     private var call: ThreadChatCall? { message.call }
-    private var isMissedFromPartner: Bool { call?.outcome == .missed && !isOwn }
+    private var isFromPartnerUnanswered: Bool { call?.outcome == .missed && !isOwn }
+    /// Only a call the person missed stands out. One they declined is not news to them.
+    private var isMissedFromPartner: Bool { isFromPartnerUnanswered && call?.marksUnread == true }
 
     var body: some View {
         if let call {
@@ -29,7 +32,7 @@ struct ThreadChatCallRow: View {
                 .multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
 
-                if isMissedFromPartner {
+                if isFromPartnerUnanswered {
                     CallBackButton()
                 }
             }

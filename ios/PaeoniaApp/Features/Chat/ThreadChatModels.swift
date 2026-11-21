@@ -23,7 +23,8 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// Set when the newest message is a call's row in "Just us".
     var lastMessageCall: ThreadChatCall?
     /// The server counts a message from the partner after the user's read mark on any device. A
-    /// finished call does not count, so an unread message can sit under a newer call.
+    /// finished call and a call the user declined do not count, so an unread message can sit
+    /// under a newer call.
     var hasUnread = false
 
     /// The question the chat is about, nil for a memory's or a story's chat.
@@ -48,7 +49,8 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// The partner wrote something the user has not read: `readThrough` on this phone, or
     /// `viewerReadThroughAt` on any of their devices. A newest message from the partner that
     /// arrived after the server's count decides it here. Anything older is the server's
-    /// `hasUnread`. A finished call never makes the chat unread. A missed one does.
+    /// `hasUnread`. A finished call and one the user declined never make the chat unread. A
+    /// missed one does.
     func isUnread(by userID: UUID, readThrough: ThreadChatMessageCursor?) -> Bool {
         guard let lastMessageAt, let lastMessageID else { return false }
         let newest = ThreadChatMessageCursor(createdAt: lastMessageAt, messageID: lastMessageID)
@@ -56,7 +58,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
             return false
         }
         let newestCounts = lastMessageSenderUserID.map { $0 != userID } == true
-            && lastMessageCall?.outcome != .completed
+            && lastMessageCall?.marksUnread != false
         return newestCounts || hasUnread
     }
 
@@ -414,26 +416,59 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case completed
     }
 
+    /// Why a missed call's ring stopped. The server tells only the person called, so the caller
+    /// cannot tell a decline from a ring that ran out.
+    nonisolated enum End: String, Codable, Sendable {
+        case declined
+        case canceled
+        case timedOut = "timed_out"
+        /// The caller signed out or left the relationship while it rang.
+        case left
+    }
+
     let outcome: Outcome
     /// How long a completed call lasted.
     let durationSeconds: Int?
+    /// Nil on a completed call and on the person's own call.
+    var end: End?
 
     enum CodingKeys: String, CodingKey {
         case outcome
         case durationSeconds = "duration_seconds"
+        case end
     }
 
-    /// The line outside the chat, such as on the Just us card: "Missed call" or "Call".
+    /// The person reading the row declined this call themselves.
+    var wasDeclinedHere: Bool {
+        outcome == .missed && end == .declined
+    }
+
+    /// A call from the partner that marks the chat unread: one the person missed. A finished call
+    /// and one they declined wait for nobody.
+    var marksUnread: Bool {
+        outcome == .missed && !wasDeclinedHere
+    }
+
+    /// The line outside the chat, such as on the Just us card: "Missed call", "Declined call" or
+    /// "Call".
     var preview: String {
-        String(localized: outcome == .missed ? .callsRowMissed : .callsRowCall)
+        switch outcome {
+        case .missed: String(localized: wasDeclinedHere ? .callsRowDeclined : .callsRowMissed)
+        case .completed: String(localized: .callsRowCall)
+        }
     }
 
-    /// The row's title for the person reading it: "Missed call" from the partner, "No answer"
-    /// for their own call, and "Call · 12 min" for one that was answered.
+    /// The row's title for the person reading it: "Missed call" from the partner, "Declined call"
+    /// when they declined it, "No answer" for their own call, and "Call · 12 min" for one that
+    /// was answered.
     func title(isFromCurrentUser: Bool) -> String {
         switch outcome {
         case .missed:
-            String(localized: isFromCurrentUser ? .callsRowNoAnswer : .callsRowMissed)
+            if isFromCurrentUser {
+                String(localized: .callsRowNoAnswer)
+            } else {
+                String(localized: wasDeclinedHere ? .callsRowDeclined : .callsRowMissed)
+            }
         case .completed:
             durationSeconds.map { String(localized: .callsRowCallLength(Self.length(seconds: $0))) }
                 ?? String(localized: .callsRowCall)

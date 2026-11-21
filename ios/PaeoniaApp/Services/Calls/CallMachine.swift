@@ -45,6 +45,8 @@ nonisolated enum CallTimer: Hashable, Sendable, CaseIterable {
     /// The system did not activate the audio after an incoming call was answered or an
     /// outgoing one connected, or the audio did not come back after it was lost.
     case audioActivation
+    /// The server did not say in time how an incoming ring ended.
+    case ringOutcome
 }
 
 /// What ending the call asks of the server.
@@ -83,6 +85,10 @@ nonisolated enum CallEffect: Equatable, Sendable {
     case ringback(isOn: Bool)
     /// The connected sound, and on the caller's phone the haptic, as an iPhone does.
     case playConnected(haptic: Bool)
+    /// An incoming ring's row went away. Ask the server how the ring ended and send
+    /// `.ended(.declinedElsewhere)` when this person declined on another device, or
+    /// `.ended(.missed)` for anything else, a failed request included.
+    case askRingOutcome
 }
 
 /// One call's phase and the facts its transitions depend on. Pure, so the rules in
@@ -92,6 +98,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
     /// Long enough for the partner to reopen the app after iOS closed it during the call and tap Rejoin.
     static let reconnectTimeout: TimeInterval = 60
     static let audioActivationTimeout: TimeInterval = 5
+    /// How long an incoming ring whose row went away waits to hear how it ended. After that it
+    /// ends as missed.
+    static let ringOutcomeTimeout: TimeInterval = 1
 
     let direction: CallDirection
     /// This install's id (`p_device_id`), to tell this device from the person's others.
@@ -111,6 +120,8 @@ nonisolated struct CallMachine: Equatable, Sendable {
     /// The server's row for the call has existed, so a missing row now means the call ended.
     private(set) var hasSeenLiveCall: Bool
     private(set) var hasAudio = false
+    /// An incoming ring's row went away, and the server has been asked how the ring ended.
+    private var isAskingRingOutcome = false
     /// The call connected for the first time and its sound has not played yet, because it plays
     /// only in the audio the system activated.
     private var isConnectedSoundDue = false
@@ -291,7 +302,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
 
     private mutating func observe(_ row: LiveCall?, now: Date) -> [CallEffect] {
         guard let row, row.callID == callID else {
-            return rowWentAway()
+            return rowWentAway(now: now)
         }
         hasSeenLiveCall = true
         if let holder = isCaller ? row.callerDeviceID : row.calleeDeviceID {
@@ -318,19 +329,27 @@ nonisolated struct CallMachine: Equatable, Sendable {
     }
 
     /// The server deletes the row whenever a call ends, however it ended.
-    private mutating func rowWentAway() -> [CallEffect] {
+    private mutating func rowWentAway(now: Date) -> [CallEffect] {
         guard hasSeenLiveCall else { return [] }
-        let reason: CallEndReason = switch (phase, direction) {
-        case (.ringing, .outgoing): .noAnswer
-        case (.ringing, .incoming): .missed
-        default: .hungUp
+        switch (phase, direction) {
+        case (.ringing, .outgoing):
+            return finish(.noAnswer, server: nil)
+        case (.ringing, .incoming):
+            // The row goes away the same for a decline on this person's other device, a cancel
+            // and a ring that ran out, and only the first is not a missed call. The phone rings
+            // on until the server says which, or `ringOutcomeTimeout` passes.
+            guard !isAskingRingOutcome else { return [] }
+            isAskingRingOutcome = true
+            return [.startTimer(.ringOutcome, fireAt: now + Self.ringOutcomeTimeout), .askRingOutcome]
+        default:
+            return finish(.hungUp, server: nil)
         }
-        return finish(reason, server: nil)
     }
 
     private mutating func fire(_ timer: CallTimer) -> [CallEffect] {
         switch (timer, phase) {
-        case (.ring, .ringing):
+        // Only an incoming ring waits to hear how it ended, and without an answer it was missed.
+        case (.ring, .ringing), (.ringOutcome, .ringing):
             return ringRanOut()
         case (.connect, .connecting), (.reconnect, .reconnecting):
             return finish(.failed(.couldNotConnect), server: serverEnd)

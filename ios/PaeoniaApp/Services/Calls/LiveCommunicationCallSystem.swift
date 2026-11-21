@@ -107,6 +107,8 @@ final class LiveCommunicationCallSystem: CallSystem {
         // `reportEnded` ends a moved call itself, so `.movedElsewhere` never reaches here.
         case .answeredElsewhere, .movedElsewhere:
             .joinedElsewhere
+        case .declinedElsewhere:
+            .declinedElsewhere
         case .failed:
             .failed
         }

@@ -176,6 +176,16 @@ nonisolated struct CallBackend: Sendable {
         try await client().query("calls:get_live_call")
     }
 
+    /// How a ring that stopped on this phone ended (`calls:get_ring_outcome`). The server refuses
+    /// when the call left no row in the chat.
+    func ringOutcome(callID: UUID) async throws -> RingOutcome {
+        let result: RingOutcomeResult = try await client().query(
+            "calls:get_ring_outcome",
+            args: ["p_call_id": callID.uuidString]
+        )
+        return result.outcome
+    }
+
     func partnerTimeZoneID() async throws -> String? {
         let context: CallContext = try await client().query("calls:get_call_context")
         return context.partnerTimeZoneID
@@ -217,6 +227,18 @@ nonisolated struct CallBackend: Sendable {
             case callID = "p_call_id"
             case report = "p_report"
         }
+    }
+
+    /// How an incoming ring ended, as the server tells the person called.
+    nonisolated enum RingOutcome: String, Decodable, Sendable {
+        /// They declined it on another of their devices.
+        case declinedElsewhere = "declined_elsewhere"
+        /// Nobody answered: the caller gave up, the ring ran out, or the call ended another way.
+        case missed
+    }
+
+    private nonisolated struct RingOutcomeResult: Decodable {
+        let outcome: RingOutcome
     }
 
     private nonisolated struct CallContext: Decodable {

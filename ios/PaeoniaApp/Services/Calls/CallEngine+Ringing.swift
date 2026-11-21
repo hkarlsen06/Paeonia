@@ -19,9 +19,15 @@ extension CallEngine {
     /// the system asked to call, which must still name the partner.
     func startOutgoing(requestedHandle: String?) async {
         guard isIdle else { return }
+        // Read before `current()` replaces it with the store's name, which can be older than the
+        // name the partner's last ring showed.
+        let rung = CallPartner.cached
         let partner = await CallPartner.current()
         guard isIdle else { return }
-        guard let partner, requestedHandle.map(partner.answersCallBack) ?? true else {
+        let answersCallBack = requestedHandle.map { handle in
+            partner?.answersCallBack(to: handle, cached: rung) == true
+        }
+        guard let partner, answersCallBack ?? true else {
             showEnded(.failed(.notPartner))
             return
         }
@@ -197,12 +203,12 @@ extension CallEngine {
               ring.ringExpiresAt > .now
         else {
             if mustReport {
-                await reportEndedCall(ring.callID, handle: CallPartner.handle(forCaller: ring.callerUserID))
+                await reportEndedCall(ring.callID, handle: CallPartner.handle(for: ring))
             }
             return
         }
         reportedCallIDs.insert(ring.callID)
-        let handle = CallPartner.handle(forCaller: ring.callerUserID)
+        let handle = CallPartner.handle(for: ring)
         let (machine, effects) = CallMachine.incoming(
             callID: ring.callID,
             deviceID: deviceID,
@@ -222,6 +228,18 @@ extension CallEngine {
         } catch {
             // The system did not ring, such as under a Focus that silences calls.
             send(.ended(.missed), to: run)
+        }
+    }
+
+    /// Asks the server how an incoming ring ended once its row is gone, so a ring this person
+    /// declined on their other device does not end as a missed call. A request that fails counts
+    /// as missed, and the machine stops waiting after `CallMachine.ringOutcomeTimeout`.
+    func askRingOutcome(of run: CallRun) {
+        let callID = run.callID
+        Task { [weak self, weak run, backend] in
+            let outcome = try? await backend.ringOutcome(callID: callID)
+            guard let self, let run else { return }
+            send(.ended(outcome == .declinedElsewhere ? .declinedElsewhere : .missed), to: run)
         }
     }
 

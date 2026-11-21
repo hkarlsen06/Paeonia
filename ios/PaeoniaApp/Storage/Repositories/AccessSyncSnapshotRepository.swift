@@ -98,6 +98,9 @@ actor SwiftDataAccessSyncSnapshotRepository: AccessSyncSnapshotPersisting {
         localSnapshot.refreshedAt = snapshot.refreshedAt
 
         try context.save()
+        // A call that rings a locked phone cannot read this store, so the partner's name, such
+        // as a nickname just saved, also goes where it can.
+        CallPartner.cache(CallPartner(relationship: snapshot.relationshipState))
         LocalStoreChanges.post(.access, ownerUserID: snapshot.ownerUserID)
     }
 

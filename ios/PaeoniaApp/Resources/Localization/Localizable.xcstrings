@@ -5348,7 +5348,7 @@
       }
     },
     "calls.ended.answeredElsewhere" : {
-      "comment" : "Call screen line when the person answered or declined the call on another of their devices.",
+      "comment" : "Call screen line when the person answered the call on another of their devices.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -5361,6 +5361,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Besvart på en annen enhet"
+          }
+        }
+      }
+    },
+    "calls.ended.declinedElsewhere" : {
+      "comment" : "Call screen line when the person declined the partner's call on another of their devices, so this device stopped ringing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined on another device"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvist på en annen enhet"
           }
         }
       }
@@ -6031,8 +6049,26 @@
         }
       }
     },
+    "calls.row.declined" : {
+      "comment" : "Row in the couple chat, and its preview, for the partner's call that the person declined themselves.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvist anrop"
+          }
+        }
+      }
+    },
     "calls.row.missed" : {
-      "comment" : "Row in the couple chat, and its preview, for a call nobody answered.",
+      "comment" : "Row in the couple chat, and its preview, for the partner's call that the person did not answer.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
