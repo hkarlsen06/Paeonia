@@ -26,9 +26,13 @@ async function findUserByClerkSubject(ctx: QueryCtx, subject: string): Promise<D
  * deleted auth user, so every session lookup must go through here. A ban works
  * the same way, so no function needs its own ban check.
  */
-export async function activeUserIdForSubject(ctx: QueryCtx, subject: string): Promise<string | null> {
+export async function activeUserIdForSubject(
+  ctx: QueryCtx,
+  subject: string,
+  options: { allowBanned?: boolean } = {},
+): Promise<string | null> {
   const user = await findUserByClerkSubject(ctx, subject);
-  if (!user || user.banned_at !== undefined) {
+  if (!user || (user.banned_at !== undefined && !options.allowBanned)) {
     return null;
   }
   const completedDeletion = await ctx.db
@@ -75,6 +79,16 @@ export async function requireUserId(ctx: QueryCtx): Promise<string> {
     return fail("42501", "authenticated user required");
   }
   return userId;
+}
+
+/**
+ * Like `requireUserId`, but a banned user passes. Only for "Download my data", which GDPR
+ * Art. 15 and 20 give a banned person too.
+ */
+export async function requireUserIdIncludingBanned(ctx: QueryCtx): Promise<string> {
+  const identity = await ctx.auth.getUserIdentity();
+  const userId = identity ? await activeUserIdForSubject(ctx, identity.subject, { allowBanned: true }) : null;
+  return userId ?? fail("42501", "authenticated user required");
 }
 
 /**
@@ -145,7 +159,6 @@ export async function ensureCurrentUser(ctx: MutationCtx): Promise<string> {
     id: userId,
     clerk_user_id: identity.subject,
     auth_provider: authProviderFromIdentity(identity),
-    email: identity.email || undefined,
     created_at: now,
     // The sign-in step says that continuing agrees to the terms, and this call follows it.
     accepted_terms_version: TERMS_VERSION,

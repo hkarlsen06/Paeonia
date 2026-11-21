@@ -544,6 +544,19 @@ describe("who can ask, download and delete", () => {
     }
   });
 
+  test("a banned person can still ask for, download and delete their data", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await t.mutation(internal.admin.operator_ban_user, { p_user_id: couple.first.userId, p_reason: "test", p_operator: "test" });
+    expect((await failure(couple.first.as.query(api.analytics.get_usage_sharing, {}))).code).toBe("42501");
+
+    const { status } = await requestExport(t, couple.first, false);
+    expect(status.status).toBe("ready");
+    const { zips } = await downloadZips(t, couple.first, status.id);
+    expect(zips.length).toBeGreaterThan(0);
+    expect(await couple.first.as.mutation(api.dataExport.delete_data_export, { p_export_id: status.id })).toBe(true);
+  });
+
   test("another person cannot see, download or delete someone else's download", async () => {
     const t = newTest();
     const couple = await createCouple(t);

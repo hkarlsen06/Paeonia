@@ -451,13 +451,15 @@ function waitingSummary(waiting: { count: number; first: string[]; last: string[
 
 /**
  * What waits for the operator and nothing in the app will finish by itself: reports nobody
- * resolved, correction requests nobody answered, and account deletions that ran out of tries.
+ * resolved, correction requests nobody answered, and account deletions and PostHog deletes that
+ * ran out of tries.
  * Each part holds a count, when its oldest and newest item arrived, and a few ids to act on.
  * The watchdog on the server asks every few minutes and emails when an answer changes. A count
  * stops at the limit, and `newest` still moves with every new item.
  *
  * To clear an item: `moderation:apply_report_moderation_action` (`dismiss` when a report needs no
- * action), `admin:operator_resolve_correction_request`, `accountDeletion:retry_account_deletion_job`.
+ * action), `admin:operator_resolve_correction_request`, `accountDeletion:retry_account_deletion_job`,
+ * `analytics:retry_analytics_deletions`.
  */
 export const operator_inbox = internalQuery({
   args: {},
@@ -494,10 +496,22 @@ export const operator_inbox = internalQuery({
     const stuckRows = await stuck().take(INBOX_LIMIT);
     add(deletions, stuckRows, stuckRows[0]?.updated_at, (await stuck().order("desc").first())?.updated_at);
 
+    const analytics = empty();
+    const failedAnalytics = () =>
+      ctx.db.query("analytics_deletions").withIndex("by_status_updated_at", (q) => q.eq("status", "attention_required"));
+    const analyticsRows = await failedAnalytics().take(INBOX_LIMIT);
+    add(
+      analytics,
+      analyticsRows.map((row) => ({ id: row._id })),
+      analyticsRows[0]?.updated_at,
+      (await failedAnalytics().order("desc").first())?.updated_at,
+    );
+
     return {
       reports: waitingSummary(reports),
       correction_requests: waitingSummary(corrections),
       account_deletions: waitingSummary(deletions),
+      analytics_deletions: waitingSummary(analytics),
     };
   },
 });

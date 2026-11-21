@@ -106,17 +106,18 @@ export async function deleteClerkUser(clerkUserId: string): Promise<void> {
 
 const CLERK_USER_PAGE_SIZE = 500;
 
-type ClerkUser = { primary_email_address_id?: unknown; email_addresses?: { id?: unknown; email_address?: unknown }[] };
+type ClerkUser = {
+  id?: unknown;
+  primary_email_address_id?: unknown;
+  email_addresses?: { id?: unknown; email_address?: unknown }[];
+};
 
 /**
- * The email address of every Clerk user, their primary one when they have several, and how many
- * users have none. Clerk holds the addresses: the `users` table only has one when the session
- * token carried it. Throws when Clerk cannot be asked, so a short list is never taken for the
- * whole one.
+ * Every Clerk user of the instance. Throws when Clerk cannot be asked, so a short list is never
+ * taken for the whole one.
  */
-export async function fetchClerkEmailAddresses(): Promise<{ emails: string[]; withoutEmail: number }> {
-  const emails = new Set<string>();
-  let withoutEmail = 0;
+async function fetchAllClerkUsers(): Promise<ClerkUser[]> {
+  const all: ClerkUser[] = [];
   for (let offset = 0; ; offset += CLERK_USER_PAGE_SIZE) {
     const response = await fetch(`${CLERK_API}/users?limit=${CLERK_USER_PAGE_SIZE}&offset=${offset}&order_by=%2Bcreated_at`, {
       headers: clerkHeaders(),
@@ -124,13 +125,28 @@ export async function fetchClerkEmailAddresses(): Promise<{ emails: string[]; wi
     });
     if (!response.ok) throw new ProviderError(`auth_http_${response.status}`);
     const users = (await response.json()) as ClerkUser[];
-    for (const user of users) {
-      const addresses = user.email_addresses ?? [];
-      const primary = addresses.find((address) => address.id === user.primary_email_address_id) ?? addresses[0];
-      if (typeof primary?.email_address === "string" && primary.email_address) emails.add(primary.email_address);
-      else withoutEmail += 1;
-    }
-    if (users.length < CLERK_USER_PAGE_SIZE) break;
+    all.push(...users);
+    if (users.length < CLERK_USER_PAGE_SIZE) return all;
+  }
+}
+
+/** The id of every Clerk user of the instance. */
+export async function fetchClerkUserIds(): Promise<Set<string>> {
+  return new Set((await fetchAllClerkUsers()).flatMap((user) => (typeof user.id === "string" ? [user.id] : [])));
+}
+
+/**
+ * The email address of every Clerk user, their primary one when they have several, and how many
+ * users have none. Clerk holds the addresses, and Paeonia's database keeps none.
+ */
+export async function fetchClerkEmailAddresses(): Promise<{ emails: string[]; withoutEmail: number }> {
+  const emails = new Set<string>();
+  let withoutEmail = 0;
+  for (const user of await fetchAllClerkUsers()) {
+    const addresses = user.email_addresses ?? [];
+    const primary = addresses.find((address) => address.id === user.primary_email_address_id) ?? addresses[0];
+    if (typeof primary?.email_address === "string" && primary.email_address) emails.add(primary.email_address);
+    else withoutEmail += 1;
   }
   return { emails: [...emails].sort(), withoutEmail };
 }

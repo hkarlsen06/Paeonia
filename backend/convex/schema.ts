@@ -69,7 +69,6 @@ export default defineSchema({
     id: uuid,
     clerk_user_id: v.string(),
     auth_provider: authProvider,
-    email: optString,
     created_at: ts,
     // The date of the terms the sign-in step linked to when the account was created
     // (`TERMS_VERSION`). `created_at` is when the person agreed to them.
@@ -110,6 +109,21 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_created_at", ["created_at"])
     .index("by_target_user_id_created_at", ["target_user_id", "created_at"]),
+
+  // A request to PostHog to delete one person's usage statistics, queued by account deletion or a
+  // withdrawn yes (`lib/analyticsDeletions.ts`). `distinct_id` is the Paeonia user id the app
+  // identified the person with, and nothing else about them is kept. The row goes once PostHog
+  // accepts the request. `attention_required` means every try failed: `admin:operator_inbox`
+  // lists it and `analytics:retry_analytics_deletions` tries again.
+  analytics_deletions: defineTable({
+    distinct_id: v.string(),
+    status: literals("queued", "attention_required"),
+    last_error_code: optString,
+    created_at: ts,
+    updated_at: ts,
+  })
+    .index("by_distinct_id", ["distinct_id"])
+    .index("by_status_updated_at", ["status", "updated_at"]),
 
   // FK: request_id -> privacy_requests restrict
   account_deletion_jobs: defineTable({
@@ -1838,7 +1852,8 @@ export default defineSchema({
       "disabled_at",
     ])
     .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
-    .index("by_user_id_updated_at_id", ["user_id", "updated_at", "id"]),
+    .index("by_user_id_updated_at_id", ["user_id", "updated_at", "id"])
+    .index("by_disabled_at", ["disabled_at"]),
 
   // FK: couple_id -> couples cascade; active_revision_id -> widget_drawing_revisions set null. couple_id is unique.
   widget_canvases: defineTable({
@@ -2468,5 +2483,6 @@ export default defineSchema({
       "widget_kind",
       "disabled_at",
     ])
-    .index("by_user_id_disabled_at", ["user_id", "disabled_at"]),
+    .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
+    .index("by_disabled_at", ["disabled_at"]),
 });

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import { appRoom, chatOpenRoom, chatTypingRoom } from "./lib/presence";
 import { addDaysToInstant, nowIso } from "./lib/time";
+import { pruneOfflinePresence } from "./retention";
 import { makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, type TestConvex, type TestCouple } from "./test.setup";
 
@@ -9,7 +11,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("prune_expired_rows deletes client operations and outbox rows older than 30 days", async () => {
+test("prune_expired_rows deletes client operations, outbox rows and turned-off devices after 30 days", async () => {
   const t = newTest();
   const now = nowIso();
   const old = addDaysToInstant(now, -31);
@@ -45,6 +47,27 @@ test("prune_expired_rows deletes client operations and outbox rows older than 30
         created_at,
       });
     }
+    // A device registered long ago stays while it is on. A turned-off one goes 30 days after it was turned off.
+    for (const disabled_at of [old, recent, undefined]) {
+      const device = {
+        id: newUuid(),
+        user_id: newUuid(),
+        apns_environment: "production" as const,
+        last_seen_at: old,
+        revision: 1,
+        created_at: old,
+        updated_at: old,
+        disabled_at,
+      };
+      await ctx.db.insert("user_devices", { ...device, platform: "ios", push_token: "ab", push_token_hash: "x" });
+      await ctx.db.insert("widget_push_devices", {
+        ...device,
+        id: newUuid(),
+        widget_kind: "drawing",
+        widget_push_token: "ab",
+        widget_push_token_hash: "x",
+      });
+    }
   });
 
   await t.mutation(internal.retention.prune_expired_rows, {});
@@ -52,8 +75,15 @@ test("prune_expired_rows deletes client operations and outbox rows older than 30
   const left = await t.run(async (ctx) => ({
     operations: (await ctx.db.query("client_operations").collect()).map((row) => row.created_at),
     widgetPushes: (await ctx.db.query("widget_push_outbox").collect()).map((row) => row.created_at),
+    devices: (await ctx.db.query("user_devices").collect()).map((row) => row.disabled_at ?? null),
+    widgetDevices: (await ctx.db.query("widget_push_devices").collect()).map((row) => row.disabled_at ?? null),
   }));
-  expect(left).toEqual({ operations: [recent], widgetPushes: [recent] });
+  expect(left).toEqual({
+    operations: [recent],
+    widgetPushes: [recent],
+    devices: [recent, null],
+    widgetDevices: [recent, null],
+  });
 });
 
 describe("prune_kept_records", () => {
@@ -423,7 +453,43 @@ describe("prune_kept_records", () => {
     await kept([ended, active]);
   });
 
-  test("deletes purchase records five years after the end of the Norwegian year of the purchase", async () => {
+  test("deletes a chat's presence a day after everyone in it went offline, and keeps the app room", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-10T12:00:00.000Z"));
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memory = { kind: "memory" as const, memory_id: newUuid() };
+    const visit = (roomId: string, userId: string, leave: boolean) =>
+      t.run(async (ctx) => {
+        const { sessionToken } = await ctx.runMutation(components.presence.public.heartbeat, {
+          roomId,
+          userId,
+          sessionId: `${roomId}:${userId}`,
+          interval: 10_000,
+        });
+        if (leave) await ctx.runMutation(components.presence.public.disconnect, { sessionToken });
+      });
+    await visit(appRoom(couple.coupleId), couple.first.userId, true);
+    await visit(chatTypingRoom(couple.coupleId, memory), couple.first.userId, true);
+    await visit(chatOpenRoom(couple.coupleId, memory), couple.first.userId, true);
+    // The partner still has the chat open, so its room stays.
+    await visit(chatOpenRoom(couple.coupleId, memory), couple.second.userId, false);
+    const rooms = () =>
+      t.run(async (ctx) =>
+        (await ctx.runQuery(components.presence.public.listUser, { userId: couple.first.userId })).map((row) => row.roomId).sort(),
+      );
+    const before = await rooms();
+    expect(before).toHaveLength(3);
+
+    // The presence worker would time the partner out when timers run, so this runs the one step.
+    const prunePresence = (now: string) => t.run((ctx) => pruneOfflinePresence(ctx, now, { numItems: 100, cursor: null }));
+    await prunePresence("2026-10-11T11:59:00.000Z");
+    expect(await rooms()).toEqual(before);
+    await prunePresence("2026-10-11T12:01:00.000Z");
+    expect(await rooms()).toEqual([appRoom(couple.coupleId), chatOpenRoom(couple.coupleId, memory)].sort());
+  });
+
+  test("deletes purchase records three years after the end of the Norwegian year of the purchase", async () => {
     vi.useFakeTimers();
     const t = newTest();
     // The last second of 2026 in Norway, and the first of 2027.
@@ -491,8 +557,8 @@ describe("prune_kept_records", () => {
         restores: (await ctx.db.query("streak_restorations").collect()).length,
       }));
 
-    // The last minute of 2031 in Norway: five years after the end of 2026 have not passed yet.
-    await prune(t, "2031-12-31T22:59:00.000Z");
+    // The last minute of 2029 in Norway: three years after the end of 2026 have not passed yet.
+    await prune(t, "2029-12-31T22:59:00.000Z");
     expect(await left()).toEqual({
       purchases: [old.id, newer.id],
       payloads: [oldPayload.id, earlyPayload.id, noticePayload.id, restorePayload.id],
@@ -500,8 +566,8 @@ describe("prune_kept_records", () => {
       restores: 1,
     });
 
-    // New Year 2032 in Norway. The 2027 purchase keeps its signed data for another year.
-    await prune(t, "2031-12-31T23:00:00.000Z");
+    // New Year 2030 in Norway. The 2027 purchase keeps its signed data for another year.
+    await prune(t, "2029-12-31T23:00:00.000Z");
     expect(await left()).toEqual({ purchases: [newer.id], payloads: [earlyPayload.id], notices: 0, restores: 0 });
   });
 });

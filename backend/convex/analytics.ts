@@ -1,10 +1,10 @@
+import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalAction, mutation, query } from "./_generated/server";
+import { internalAction, internalMutation, mutation, query } from "./_generated/server";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { deleteAnalyticsPerson, deleteInactiveAnalyticsPersons } from "./lib/accountDeletionProviders";
+import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import { requireUserId } from "./lib/auth";
-import { backgroundWorkpool } from "./lib/backgroundWorkpool";
 import { fail } from "./lib/errors";
 import { findProfile, updateProfile } from "./lib/profiles";
 import { nowIso } from "./lib/time";
@@ -46,19 +46,60 @@ export const set_usage_sharing = mutation({
       shares_usage_decided_at: nowIso(),
       shares_usage_notice: notice,
     });
-    if (withdrew) {
-      await backgroundWorkpool.enqueueAction(ctx, internal.analytics.delete_analytics_person, { p_user_id: userId });
-    }
+    if (withdrew) await queueAnalyticsDeletion(ctx, userId);
     return { shares_usage: args.p_shares };
   },
 });
 
-/** The `backgroundWorkpool` job queued when someone stops sharing. It retries on failure. */
+/** The `backgroundWorkpool` job of `queueAnalyticsDeletion`. It retries on failure. */
 export const delete_analytics_person = internalAction({
-  args: { p_user_id: v.string() },
+  args: { p_distinct_id: v.string() },
   handler: async (_ctx, args): Promise<null> => {
-    await deleteAnalyticsPerson(args.p_user_id);
+    await deleteAnalyticsPerson(args.p_distinct_id);
     return null;
+  },
+});
+
+/** The stable code in a failed try's message, which holds no secret and no person's data. */
+function analyticsErrorCode(message: string): string {
+  return /analytics_[a-z0-9_]+/.exec(message)?.[0] ?? "analytics_delete_unexpected";
+}
+
+/**
+ * The pool calls this when a PostHog delete ends. A request PostHog accepted goes. One that failed
+ * every try waits for the operator, who sees it in `admin:operator_inbox`, and is logged with the
+ * prefix `PAEONIA_OPERATOR_ALERT` so it shows in the backend log too.
+ */
+export const analytics_deletion_finished = internalMutation({
+  args: vOnCompleteArgs(v.object({ distinct_id: v.string() })),
+  handler: async (ctx, { context, result }) => {
+    const row = await ctx.db
+      .query("analytics_deletions")
+      .withIndex("by_distinct_id", (q) => q.eq("distinct_id", context.distinct_id))
+      .unique();
+    if (!row) return;
+    if (result.kind === "success") {
+      await ctx.db.delete(row._id);
+      return;
+    }
+    const code = result.kind === "canceled" ? "analytics_delete_canceled" : analyticsErrorCode(result.error);
+    await ctx.db.patch(row._id, { status: "attention_required", last_error_code: code, updated_at: nowIso() });
+    console.error(
+      `PAEONIA_OPERATOR_ALERT a PostHog person deletion failed every try (${code}). Run analytics:retry_analytics_deletions.`,
+    );
+  },
+});
+
+/** Operator retry for the PostHog deletes that ran out of tries. Returns how many it queued again. */
+export const retry_analytics_deletions = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const rows = await ctx.db
+      .query("analytics_deletions")
+      .withIndex("by_status_updated_at", (q) => q.eq("status", "attention_required"))
+      .take(200);
+    for (const row of rows) await queueAnalyticsDeletion(ctx, row.distinct_id);
+    return rows.length;
   },
 });
 

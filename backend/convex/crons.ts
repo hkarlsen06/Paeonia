@@ -103,12 +103,13 @@ crons.interval("sweep-orphan-media-storage", { hours: 6 }, internal.media.sweep_
 // grants, 500 rows per run.
 crons.interval("expire-stale-entitlements", { minutes: 5 }, internal.storekit.expire_stale_entitlements, {});
 
-// New in Convex: client_operations and both push outboxes had no cleanup. Keeps 30 days. See retention.ts.
+// New in Convex: client_operations, the push outboxes and turned-off devices had no cleanup. Keeps 30 days. See retention.ts.
 crons.interval("prune-expired-rows", { hours: 1 }, internal.retention.prune_expired_rows, {});
 
 // New in Convex: deletes reports, privacy requests and the admin log after three years, purchase
-// records five years after the year of the purchase, ended grants after one year, finished
-// invites, and the rows of purged couples. Daily, paged. See retention.ts.
+// records three years after the year of the purchase, ended grants after one year, finished
+// invites, the rows of purged couples, and chat presence a day after it went offline. Daily,
+// paged. See retention.ts.
 crons.cron("prune-kept-records", "40 3 * * *", internal.retention.prune_kept_records, {});
 
 // New in Convex: PostHog keeps usage statistics for years and cannot delete them by age, so this

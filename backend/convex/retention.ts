@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { getByUuid } from "./lib/db";
 import { optionalTimestampArg } from "./lib/ids";
+import { removeOfflineRooms } from "./lib/presence";
 import { deleteCoupleRecords, deletePairingInvite, pairIsHeld } from "./lib/relationshipRecords";
 import { addDaysToDate, addDaysToInstant, localDateOf, nowIso, startOfLocalDay } from "./lib/time";
 import { TOGETHER_DAYS_KEPT } from "./lib/together";
@@ -17,6 +18,9 @@ import { TOGETHER_DAYS_KEPT } from "./lib/together";
 // within hours, so an old row protects nothing. The Lock Screen push key repeats, and only its
 // newest row is ever checked.
 // call_reports: what a phone measured about a call's connection, read to find problems soon after.
+// user_devices, widget_push_devices: a phone or widget that signed out, or whose token APNs called
+// dead, 30 days after `disabled_at`. Nothing sends to it again, and signing in on that phone makes
+// a new row.
 // together_days: dates the partners were together, from location or a visit that changed after
 // them, kept TOGETHER_DAYS_KEPT days by date. A row that starts earlier keeps its later dates.
 const RETENTION_DAYS = 30;
@@ -49,6 +53,14 @@ export const prune_expired_rows = internalMutation({
       await ctx.db
         .query("call_reports")
         .withIndex("by_created_at", (q) => q.lt("created_at", cutoff))
+        .take(BATCH),
+      await ctx.db
+        .query("user_devices")
+        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", cutoff))
+        .take(BATCH),
+      await ctx.db
+        .query("widget_push_devices")
+        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", cutoff))
         .take(BATCH),
     ];
     for (const row of batches.flat()) await ctx.db.delete(row._id);
@@ -89,8 +101,9 @@ export const delete_user_client_operations = internalMutation({
 //   request stay three years after the case closed. A finished account deletion is such a
 //   request, and its job and the `users` row the account left go with it. The admin log stays
 //   three years too.
-// - A purchase record stays five years after the end of the year of the purchase, which is what
-//   bokføringsloven § 13 asks for.
+// - A purchase record stays three years after the end of the year of the purchase. Apple is the
+//   seller, so the rows are no bookkeeping record of ours. They are kept to answer a claim about a
+//   purchase (GDPR Art. 6(1)(f)), and foreldelsesloven § 2 gives such a claim three years.
 // - A block stays until the person who made it takes it back (`unblock_pair`) or either of its
 //   two people deletes their account (`accountDeletion.ts`).
 // - An entitlement grant stays a year after it expired or was revoked. A grant is access given
@@ -100,9 +113,10 @@ export const delete_user_client_operations = internalMutation({
 //   who used it.
 // - A purged couple's rows and its pair go once no block, safety warning or report stands on
 //   the pair (`lib/relationshipRecords.ts`).
+// - A presence room other than the app room goes a day after everyone in it went offline.
 
 const CASE_RETENTION_YEARS = 3;
-const PURCHASE_RETENTION_YEARS = 5;
+const PURCHASE_RETENTION_YEARS = 3;
 const GRANT_RETENTION_YEARS = 1;
 const RECORD_PAGE_SIZE = 100;
 /** A pair costs up to a few dozen database calls when its couples go, so its pages are smaller. */
@@ -122,8 +136,8 @@ export function closedCaseCutoff(now: string): string {
 }
 
 /**
- * Purchases made before this instant are past their five years: the start of the Norwegian
- * calendar year five years before the current one. A purchase from 2026 goes on 1 January 2032.
+ * Purchases made before this instant are past their three years: the start of the Norwegian
+ * calendar year three years before the current one. A purchase from 2026 goes on 1 January 2030.
  */
 export function purchaseRecordCutoff(now: string): string {
   const year = Number(localDateOf(now, "Europe/Oslo").slice(0, 4));
@@ -353,6 +367,17 @@ async function pruneFinishedRelationships(ctx: MutationCtx, _now: string, page: 
   return result;
 }
 
+const OFFLINE_PRESENCE_MS = 24 * 3_600_000;
+/** A user can hold many rooms, and each costs a read of who is in it, so these pages are small too. */
+const PRESENCE_PAGE_SIZE = 25;
+
+export async function pruneOfflinePresence(ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> {
+  const result = await ctx.db.query("users").paginate({ ...page, numItems: PRESENCE_PAGE_SIZE });
+  const before = Date.parse(now) - OFFLINE_PRESENCE_MS;
+  for (const user of result.page) await removeOfflineRooms(ctx, user.id, before);
+  return result;
+}
+
 /**
  * In order: a purchase and a notice go before the signed data they point to, and the reports go
  * before the pairs they hold.
@@ -374,6 +399,7 @@ const RECORD_STEPS = [
   pruneFinishedInvites("expired"),
   pruneEndedReviewCodes,
   pruneFinishedRelationships,
+  pruneOfflinePresence,
 ];
 
 /**

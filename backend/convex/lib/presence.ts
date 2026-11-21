@@ -167,3 +167,17 @@ export async function removePresenceRooms(ctx: WriterCtx, userIds: string[], pre
     }
   }
 }
+
+/**
+ * Removes the rooms other than the app room where the user went offline before `before` (ms) and
+ * nobody is online. Chat and typing rooms carry the id of the memory, story or question, so
+ * without this a row of every chat the user ever opened stays. Readers ask only who is online,
+ * and the next heartbeat makes the room again.
+ */
+export async function removeOfflineRooms(ctx: WriterCtx, userId: string, before: number): Promise<void> {
+  for (const row of await presence.listUser(ctx, userId, false, 1000)) {
+    if (row.online || row.lastDisconnected >= before || row.roomId.endsWith(":app")) continue;
+    if ((await presence.listRoom(ctx, row.roomId, true)).length > 0) continue;
+    await presence.removeRoom(ctx, row.roomId);
+  }
+}

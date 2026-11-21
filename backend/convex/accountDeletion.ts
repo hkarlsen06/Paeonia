@@ -1,4 +1,5 @@
 import { vOnCompleteArgs } from "@convex-dev/workpool";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -13,10 +14,11 @@ import { deleteUserDataExports } from "./lib/dataExportFiles";
 import { revokeEntitlementGrant } from "./lib/entitlements";
 import { deleteFirstDayDraft } from "./lib/firstDay";
 import { queueOldMediaAssetIfOrphaned } from "./lib/mediaOrphans";
+import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import {
-  deleteAnalyticsPerson,
   deleteClerkUser,
   fetchAppleSubjects,
+  fetchClerkUserIds,
   revokeAppleAuthorization,
   stableAuthDeleteErrorCode,
 } from "./lib/accountDeletionProviders";
@@ -462,7 +464,7 @@ export const auth_delete_finished = internalMutation({
 /**
  * What `ON DELETE CASCADE` from `auth.users` removed once the identity was
  * hard-deleted. The `users` row stays as a tombstone, so an unexpired token
- * cannot provision a fresh account for the same Clerk user. Its email is cleared.
+ * cannot provision a fresh account for the same Clerk user. Its last Clerk name is cleared.
  * `retention.ts` deletes the tombstone with the deletion request three years later.
  */
 async function removeDeletedUserRows(ctx: MutationCtx, userId: string): Promise<void> {
@@ -514,7 +516,7 @@ async function removeDeletedUserRows(ctx: MutationCtx, userId: string): Promise<
   await removePresenceRooms(ctx, [userId], "");
   const user = await getByUuid(ctx, "users", userId);
   if (user) {
-    await ctx.db.patch(user._id, { email: undefined, claim_display_name: undefined });
+    await ctx.db.patch(user._id, { claim_display_name: undefined });
   }
 }
 
@@ -550,6 +552,8 @@ export const mark_account_deletion_completed = internalMutation({
       provider_revocation_status: job.provider_revocation_status,
     });
     await removeDeletedUserRows(ctx, job.user_id);
+    // The app identifies people to PostHog by their Paeonia user id. The deletion never waits on PostHog.
+    await queueAnalyticsDeletion(ctx, job.user_id);
     return true;
   },
 });
@@ -608,10 +612,10 @@ export const retry_account_deletion_job = internalMutation({
 });
 
 /**
- * Deletes the Clerk user of a job that has not completed and asks PostHog to
- * delete the person's usage statistics, then marks the job completed. Records
- * a failure and throws it, so the pool can try again. Both calls are safe to
- * repeat: Clerk treats a missing user as deleted.
+ * Deletes the Clerk user of a job that has not completed, then marks the job
+ * completed, which queues the PostHog delete. Records a failure and throws it,
+ * so the pool can try again. Safe to repeat: Clerk treats a missing user as
+ * deleted.
  */
 async function deleteAuthUser(ctx: ActionCtx, jobId: string): Promise<void> {
   const target = await ctx.runQuery(internal.accountDeletion.get_auth_delete_target, { p_job_id: jobId });
@@ -621,8 +625,6 @@ async function deleteAuthUser(ctx: ActionCtx, jobId: string): Promise<void> {
     if (target.clerk_user_id) {
       await deleteClerkUser(target.clerk_user_id);
     }
-    // The app identifies people to PostHog by their Paeonia user id.
-    await deleteAnalyticsPerson(target.user_id);
   } catch (error) {
     const errorCode = stableAuthDeleteErrorCode(error);
     await ctx.runMutation(internal.accountDeletion.mark_account_deletion_auth_failed, {
@@ -640,6 +642,61 @@ export const delete_auth_user = internalAction({
   handler: async (ctx, args): Promise<null> => {
     await deleteAuthUser(ctx, args.p_job_id);
     return null;
+  },
+});
+
+// ---- After a database restore ----
+
+/** One page of the accounts `reconcile_deleted_clerk_users` checks: every account no deletion has started for. */
+export const list_reconcile_candidates = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const result = await ctx.db.query("users").paginate(paginationOpts);
+    const page: { user_id: string; clerk_user_id: string }[] = [];
+    for (const user of result.page) {
+      const job = await ctx.db
+        .query("account_deletion_jobs")
+        .withIndex("by_user_id", (q) => q.eq("user_id", user.id))
+        .first();
+      if (!job) page.push({ user_id: user.id, clerk_user_id: user.clerk_user_id });
+    }
+    return { ...result, page };
+  },
+});
+
+/**
+ * Run by the operator after a restore (`npx convex run accountDeletion:reconcile_deleted_clerk_users`).
+ * A backup brings back the accounts deleted after it was taken, while their Clerk users stay gone.
+ * This lists every account whose Clerk user no longer exists. With `apply: true` each goes through
+ * the normal account deletion, whose Clerk delete reads the missing user as done. Refuses when more
+ * than half of the accounts are missing, which means the deployment trusts another Clerk instance.
+ */
+export const reconcile_deleted_clerk_users = internalAction({
+  args: { apply: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const clerkUserIds = await fetchClerkUserIds();
+    const accounts: { user_id: string; clerk_user_id: string }[] = [];
+    let cursor: string | null = null;
+    do {
+      const result: { page: typeof accounts; isDone: boolean; continueCursor: string } = await ctx.runQuery(
+        internal.accountDeletion.list_reconcile_candidates,
+        { paginationOpts: { numItems: 500, cursor } },
+      );
+      accounts.push(...result.page);
+      cursor = result.isDone ? null : result.continueCursor;
+    } while (cursor !== null);
+    const missing = accounts.filter((account) => !clerkUserIds.has(account.clerk_user_id));
+    if (missing.length * 2 > accounts.length) {
+      throw new Error(
+        `${missing.length} of ${accounts.length} accounts have no Clerk user. Check that CLERK_SECRET_KEY belongs to this deployment's Clerk instance. Nothing was deleted.`,
+      );
+    }
+    if (args.apply === true) {
+      for (const account of missing) {
+        await ctx.runMutation(internal.accountDeletion.begin_account_deletion, { clerk_user_id: account.clerk_user_id });
+      }
+    }
+    return { applied: args.apply === true, accounts: accounts.length, missing };
   },
 });
 

@@ -1,6 +1,6 @@
 import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
-import { requireUserId } from "./lib/auth";
+import { requireUserIdIncludingBanned } from "./lib/auth";
 import type { ReaderCtx } from "./lib/db";
 
 // The live status of "Download my data". It has its own small module, because the app subscribes to
@@ -37,7 +37,7 @@ export async function latestExport(ctx: ReaderCtx, userId: string): Promise<Doc<
 export const get_data_export = query({
   args: {},
   handler: async (ctx) => {
-    const row = await latestExport(ctx, await requireUserId(ctx));
+    const row = await latestExport(ctx, await requireUserIdIncludingBanned(ctx));
     return row ? exportRow(row) : null;
   },
 });

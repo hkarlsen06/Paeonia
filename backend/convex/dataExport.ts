@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc, TableNames } from "./_generated/dataModel";
 import { httpAction, internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
-import { requireUserId } from "./lib/auth";
+import { requireUserIdIncludingBanned } from "./lib/auth";
 import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
 import { EXPORT_VALID_DAYS, TABLE_EXPORTS, isExportableMedia, mediaFilePath, shapeRow } from "./lib/dataExportRegistry";
 import { expireDataExport, removeExportChunks, removeExportParts } from "./lib/dataExportFiles";
@@ -42,7 +42,7 @@ const cursorArg = v.union(v.null(), v.string());
 export const request_data_export = mutation({
   args: { p_include_files: v.boolean(), p_language: v.string() },
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
+    const userId = await requireUserIdIncludingBanned(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const latest = await latestExport(ctx, userId);
     if (latest?.status === "preparing") return exportRow(latest);
@@ -76,7 +76,7 @@ export const request_data_export = mutation({
 export const delete_data_export = mutation({
   args: { p_export_id: v.string() },
   handler: async (ctx, args): Promise<boolean> => {
-    const userId = await requireUserId(ctx);
+    const userId = await requireUserIdIncludingBanned(ctx);
     const row = await getByUuid(ctx, "data_exports", uuidArg(args.p_export_id));
     if (!row || row.user_id !== userId) return false;
     if (row.status === "preparing" || row.status === "ready") await expireDataExport(ctx, row);
@@ -101,7 +101,7 @@ const signedMessage = (partId: string, expiresAtSeconds: number | string) => `da
 export const create_data_export_download_links = mutation({
   args: { p_export_id: v.string() },
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
+    const userId = await requireUserIdIncludingBanned(ctx);
     const row = await getByUuid(ctx, "data_exports", uuidArg(args.p_export_id));
     if (!row || row.user_id !== userId || row.status !== "ready" || (row.expires_at ?? "") <= nowIso()) {
       return fail("42501", "data export is not available");

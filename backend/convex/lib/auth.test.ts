@@ -32,7 +32,6 @@ describe("auth", () => {
       id: user.userId,
       clerk_user_id: "user_ada",
       auth_provider: "apple",
-      email: "ada@example.com",
     });
     expect(rows.profile).toMatchObject({ user_id: user.userId, display_name: "Ada Lovelace", revision: 1 });
     expect(rows.preferences).toMatchObject({ user_id: user.userId, lock_screen_detail_level: "private" });

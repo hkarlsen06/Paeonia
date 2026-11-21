@@ -54,7 +54,7 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
       .query("users")
       .withIndex("by_uuid", (q) => q.eq("id", first.userId))
       .unique();
-    await ctx.db.patch(user!._id, { auth_provider: "apple", email: "deleting@test.local" });
+    await ctx.db.patch(user!._id, { auth_provider: "apple", claim_display_name: "Deleting" });
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_user_id", (q) => q.eq("user_id", first.userId))
@@ -422,7 +422,7 @@ describe("job state machine", () => {
     expect(done.operations).toHaveLength(0);
     expect(done.tokens).toHaveLength(0);
     expect(done.user).toMatchObject({ clerk_user_id: first.subject });
-    expect(done.user!.email).toBeUndefined();
+    expect(done.user!.claim_display_name).toBeUndefined();
 
     // The completed tombstone is still returned and still blocks an unexpired token.
     const [repeat] = await first.as.mutation(api.identity.request_account_deletion, {});
@@ -563,7 +563,6 @@ describe("delete_account action", () => {
       "POST https://appleid.apple.com/auth/token",
       "POST https://appleid.apple.com/auth/revoke",
       `DELETE https://api.clerk.com/v1/users/${first.subject}`,
-      `POST ${POSTHOG_BULK_DELETE}`,
     ]);
     expect(calls[1].body).toContain("code=auth-code");
     expect(calls[2].body).toContain("token=apple-refresh-token");
@@ -896,65 +895,58 @@ describe("queued Clerk delete", () => {
 
 describe("PostHog delete", () => {
   const jobOf = (t: TestConvex) => t.run((ctx) => ctx.db.query("account_deletion_jobs").first());
+  const queuedDeletes = (t: TestConvex) => t.run((ctx) => ctx.db.query("analytics_deletions").collect());
 
-  test("deletes the person's events and recordings with the Clerk user", async () => {
+  test("deletes the person's events and recordings after the Clerk user, without holding up the deletion", async () => {
     const t = newTest();
-    const calls = stubNetwork({ noAppleAccount: true });
+    const calls = stubNetwork({ noAppleAccount: true, posthogStatus: 500 });
     const { first } = await createCouple(t);
 
     expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("completed");
-    const posthog = calls.filter((call) => call.url === POSTHOG_BULK_DELETE);
-    expect(posthog).toHaveLength(1);
-    expect(posthog[0].method).toBe("POST");
-    expect(JSON.parse(posthog[0].body)).toEqual({
-      distinct_ids: [first.userId],
-      delete_events: true,
-      delete_recordings: true,
-    });
     expect(await jobOf(t)).toMatchObject({ status: "completed" });
+    expect(calls.some((call) => call.url === POSTHOG_BULK_DELETE)).toBe(false);
+    expect(await queuedDeletes(t)).toMatchObject([{ distinct_id: first.userId, status: "queued" }]);
+
+    const later = stubNetwork({ noAppleAccount: true });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const posthog = later.filter((call) => call.url === POSTHOG_BULK_DELETE);
+    expect(posthog.map((call) => JSON.parse(call.body))).toEqual([
+      { distinct_ids: [first.userId], delete_events: true, delete_recordings: true },
+    ]);
+    expect(await queuedDeletes(t)).toEqual([]);
   });
 
-  test("a failed PostHog delete keeps the job open until a later try works", async () => {
-    const t = newTest();
-    stubNetwork({ noAppleAccount: true, posthogStatus: 500 });
-    const { first } = await createCouple(t);
-
-    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
-    expect(await jobOf(t)).toMatchObject({ status: "ready_for_auth_delete", last_auth_delete_error_code: "analytics_http_500" });
-
-    stubNetwork({ clerkDelete: 404, noAppleAccount: true });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await jobOf(t)).toMatchObject({ status: "completed" });
-  });
-
-  test("a deletion error inside an accepted response keeps the job open", async () => {
+  test("a PostHog delete that fails every try waits for the operator, who can retry it", async () => {
     const t = newTest();
     stubNetwork({ noAppleAccount: true, posthogDeletionErrors: true });
     const { first } = await createCouple(t);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
-    expect(await jobOf(t)).toMatchObject({
-      status: "ready_for_auth_delete",
-      last_auth_delete_error_code: "analytics_deletion_failed",
-    });
+    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("completed");
+    await t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
+    expect(await queuedDeletes(t)).toMatchObject([
+      { distinct_id: first.userId, status: "attention_required", last_error_code: "analytics_deletion_failed" },
+    ]);
+    expect(errors.mock.calls.flat().join("\n")).toContain("PAEONIA_OPERATOR_ALERT");
+    expect((await t.query(internal.admin.operator_inbox, {})).analytics_deletions.count).toBe(1);
 
-    stubNetwork({ clerkDelete: 404, noAppleAccount: true });
+    stubNetwork({ noAppleAccount: true });
+    expect(await t.mutation(internal.analytics.retry_analytics_deletions, {})).toBe(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await jobOf(t)).toMatchObject({ status: "completed" });
+    expect(await queuedDeletes(t)).toEqual([]);
+    expect((await t.query(internal.admin.operator_inbox, {})).analytics_deletions.count).toBe(0);
   });
 
-  test("a backend without a PostHog key keeps the job open", async () => {
+  test("a backend without a PostHog key still deletes the account", async () => {
     delete process.env.POSTHOG_PERSONAL_API_KEY;
     const t = newTest();
     const calls = stubNetwork({ noAppleAccount: true });
     const { first } = await createCouple(t);
 
-    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
+    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("completed");
+    await t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
     expect(calls.some((call) => call.url === POSTHOG_BULK_DELETE)).toBe(false);
-    expect(await jobOf(t)).toMatchObject({
-      status: "ready_for_auth_delete",
-      last_auth_delete_error_code: "analytics_configuration_missing",
-    });
+    expect(await queuedDeletes(t)).toMatchObject([{ status: "attention_required", last_error_code: "analytics_configuration_missing" }]);
   });
 });
+

@@ -79,6 +79,16 @@ async function runDueJobs(t: TestConvex) {
 }
 const deliveryOptions = (user: TestUser) =>
   user.as.query(api.letters.get_letter_delivery_options, { p_now: new Date().toISOString() });
+async function share(user: TestUser, couple: TestCouple, pausedUntil?: string) {
+  await user.as.mutation(api.location.update_location_sharing_preference, {
+    p_couple_id: couple.coupleId,
+    p_is_enabled: true,
+    p_consent_version: "test-v1",
+    p_source: "settings_toggle",
+    ...(pausedUntil ? { p_paused_until: pausedUntil } : {}),
+    ...op(),
+  });
+}
 const scheduledDeliveries = (t: TestConvex) =>
   t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("deliver_letter")),
@@ -319,6 +329,9 @@ describe("morning delivery", () => {
     const partnerZone = async () => ({ partner_time_zone_id: (await deliveryOptions(couple.first)).partner_time_zone_id });
     const sent = await send(t, couple, { delivery: "morning" });
     expect(sent.letter?.deliver_at).toBe("2026-11-10T23:00:00.000Z");
+    // The composer learns the partner's zone only while they share their location, as on a call.
+    expect(await partnerZone()).toEqual({ partner_time_zone_id: null });
+    await share(couple.second, couple);
     expect(await partnerZone()).toEqual({ partner_time_zone_id: "Asia/Tokyo" });
 
     await addDevice(t, couple.second.userId, { timeZone: "America/Los_Angeles" });
@@ -649,16 +662,6 @@ describe("letters for the next meeting", () => {
   const HOME = { latitude: 59.9, longitude: 10.75 };
   const AWAY = { latitude: 60.9, longitude: 10.75 };
 
-  async function share(user: TestUser, couple: TestCouple, pausedUntil?: string) {
-    await user.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId,
-      p_is_enabled: true,
-      p_consent_version: "test-v1",
-      p_source: "settings_toggle",
-      ...(pausedUntil ? { p_paused_until: pausedUntil } : {}),
-      ...op(),
-    });
-  }
   const moveTo = (user: TestUser, couple: TestCouple, at: typeof HOME) =>
     user.as.mutation(api.location.update_latest_partner_location, {
       p_couple_id: couple.coupleId,
@@ -1224,6 +1227,7 @@ describe("a birthday card", () => {
     await couple.first.as.mutation(api.countdowns.set_birthday, {
       p_user_id: couple.second.userId, p_birthday: "1999-02-28", ...op(),
     });
+    await share(couple.second, couple);
     expect(await deliveryOptions(couple.first)).toMatchObject({
       partner_time_zone_id: "Pacific/Kiritimati", partner_birthday: "1999-02-28",
     });

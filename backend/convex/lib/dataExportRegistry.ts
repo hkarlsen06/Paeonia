@@ -207,8 +207,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   users: own("id", "by_uuid", {
     group: "account",
     about: {
-      en: "Your account: how you sign in (Apple, Google, or `unknown` for a code sent to your email), your email address when we have it, when you joined, and the date of the terms you agreed to then.",
-      nb: "Kontoen din: hvordan du logger inn (Apple, Google eller `unknown` for en kode sendt til e-postadressen din), e-postadressen din når vi har den, når du ble med, og datoen på vilkårene du godtok da.",
+      en: "Your account: how you sign in (Apple, Google, or `unknown` for a code sent to your email), when you joined, and the date of the terms you agreed to then.",
+      nb: "Kontoen din: hvordan du logger inn (Apple, Google eller `unknown` for en kode sendt til e-postadressen din), når du ble med, og datoen på vilkårene du godtok da.",
     },
     hide: ["banned_by_user_id"],
   }),
@@ -229,8 +229,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   admin_audit_log: own("target_user_id", "by_target_user_id_created_at", {
     group: "account",
     about: {
-      en: "Times our team blocked or unblocked your account, or marked a report or request you sent as handled. Kept for three years.",
-      nb: "Ganger teamet vårt sperret eller åpnet kontoen din igjen, eller markerte en rapport eller forespørsel du sendte som behandlet. Beholdes i tre år.",
+      en: "Times we blocked or unblocked your account, or marked a report or request you sent as handled. Kept for three years.",
+      nb: "Ganger vi sperret eller åpnet kontoen din igjen, eller markerte en rapport eller forespørsel du sendte som behandlet. Beholdes i tre år.",
     },
     hide: ["admin_user_id", "operator_identifier"],
   }),
@@ -844,6 +844,9 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
 
   // ---- not exported ----
+  analytics_deletions: excluded(
+    "A request to PostHog to delete the person's usage statistics, which holds only the account id and goes once PostHog accepted it.",
+  ),
   account_deletion_jobs: excluded(
     "Exists only after account deletion has started, and then the person can no longer sign in to ask. Deleted with its request three years after the deletion finished.",
   ),
@@ -893,7 +896,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
 };
 
 const SYSTEM_FIELDS = ["_id", "_creationTime"] as const;
-/** Left out of every row: who on our team moderated it, and the partner's report that led to it. */
+/** Left out of every row: who moderated it, and the partner's report that led to it. */
 const MODERATION_SOURCE_FIELDS = ["moderated_by", "moderation_report_id"] as const;
 
 /** One stored document as it appears in the export, or null when the export leaves it out. */

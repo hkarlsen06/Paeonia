@@ -199,7 +199,9 @@ const offersMeetingLetter = (options: Awaited<ReturnType<typeof meetingOptions>>
 /**
  * What the composer's delivery step needs at `p_now`, the phone's time, read once when it opens.
  * `partner_time_zone_id` is the zone the partner's morning letters follow, null without a
- * partner. `send_letter` works the time out again when the letter goes. `partner_birthday`
+ * partner and while the partner does not share their location, since a time zone says roughly
+ * where they are. A pause keeps it, because the author must not learn of the pause
+ * (`sharesLocation`). `send_letter` works the time out again when the letter goes. `partner_birthday`
  * (`YYYY-MM-DD`) is the partner's birthday from Settings, which a birthday card is set to arrive
  * on, null when nobody saved it. `together_now`,
  * `next_visit_start_date`, `next_visit_too_soon` and `both_share_location` say whether a letter
@@ -213,8 +215,16 @@ export const get_letter_delivery_options = query({
     const now = timestampArg(args.p_now);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
+    const partnerSharing =
+      partner === undefined
+        ? null
+        : await ctx.db
+            .query("location_sharing_preferences")
+            .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", partner.user_id))
+            .unique();
     return {
-      partner_time_zone_id: partner === undefined ? null : await resolveMemberStreakTimeZone(ctx, partner.user_id),
+      partner_time_zone_id:
+        partner !== undefined && sharesLocation(partnerSharing) ? await resolveMemberStreakTimeZone(ctx, partner.user_id) : null,
       partner_birthday: partner?.birthday ?? null,
       ...(await meetingOptions(ctx, coupleId, partner?.user_id ?? null, now)),
     };
