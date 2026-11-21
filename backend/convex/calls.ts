@@ -309,9 +309,20 @@ export const create_call_live_ticket = mutation({
 
 /** The largest value each measured number may take. A phone that sends more is refused. */
 const REPORT_LIMITS = {
+  answer_to_audio_activated_ms: 3_600_000,
+  answer_to_recording_ms: 3_600_000,
+  answer_to_audio_sent_ms: 3_600_000,
+  answer_to_audio_received_ms: 3_600_000,
+  answer_to_audio_played_ms: 3_600_000,
   answer_to_connected_ms: 3_600_000,
   reconnects: 10_000,
   reconnecting_seconds: 86_400,
+  longest_reconnect_seconds: 86_400,
+  network_changes: 10_000,
+  path_switches: 10_000,
+  audio_interruptions: 1_000_000,
+  audio_interruption_ms: 86_400_000,
+  audio_concealed_percent: 100,
   median_rtt_ms: 60_000,
   audio_loss_percent: 100,
   video_loss_percent: 100,
@@ -335,8 +346,15 @@ const REPORT_LIMITS = {
   encoder_resets: 100_000_000,
   encoder_failed_frames: 100_000_000,
   encoder_dropped_frames: 100_000_000,
+  seconds_until_serious: 86_400,
+  battery_start_percent: 100,
+  battery_end_percent: 100,
+  unplugged_seconds: 86_400,
 } as const;
-const LIMIT_SHARE_FIELDS = ["video_limits", "screen_limits"] as const;
+/** Objects whose numbers each have one limit. */
+const REPORT_OBJECT_LIMITS = { video_limits: 100, screen_limits: 100, thermal_seconds: 86_400 } as const;
+/** WebRTC's network types, each at most once. */
+const MAX_NETWORK_TYPES = 5;
 const MAX_APP_BUILD_LENGTH = 32;
 /** A four-character code, or its eight hexadecimal digits when a byte is not printable. */
 const MAX_PIXEL_FORMAT_LENGTH = 8;
@@ -369,10 +387,14 @@ export const report_call_quality = mutation({
     for (const [field, max] of Object.entries(REPORT_LIMITS)) {
       if (!inRange(report[field as keyof typeof REPORT_LIMITS], max)) return fail("22023", `${field} is out of range`);
     }
-    for (const field of LIMIT_SHARE_FIELDS) {
-      if (!Object.values(report[field] ?? {}).every((share) => inRange(share, 100))) {
+    for (const [field, max] of Object.entries(REPORT_OBJECT_LIMITS)) {
+      if (!Object.values(report[field as keyof typeof REPORT_OBJECT_LIMITS] ?? {}).every((value) => inRange(value, max))) {
         return fail("22023", `${field} is out of range`);
       }
+    }
+    const networkTypes = report.network_types ?? [];
+    if (networkTypes.length > MAX_NETWORK_TYPES || new Set(networkTypes).size !== networkTypes.length) {
+      return fail("22023", "network_types must list each type once");
     }
     if (report.app_build.length > MAX_APP_BUILD_LENGTH) return fail("22023", "app_build is too long");
     if ((report.screen_pixel_format?.length ?? 0) > MAX_PIXEL_FORMAT_LENGTH) {
@@ -407,6 +429,37 @@ export const recent_call_reports = internalQuery({
     const limit = Math.min(Math.max(Math.floor(args.limit ?? 20), 1), 200);
     const rows = await ctx.db.query("call_reports").withIndex("by_created_at").order("desc").take(limit);
     return rows.map(({ _id, _creationTime, ...row }) => row);
+  },
+});
+
+/**
+ * The calls that ended since `since`, from the rows they left in couple chats, with how many quality
+ * reports each has, so `scripts/call-reports --summary` can say how many finished calls sent one. A
+ * call leaves a row only when it ends while its couple is active.
+ */
+export const finished_calls_since = internalQuery({
+  args: { since: v.string() },
+  handler: async (ctx, args) => {
+    const threads = await ctx.db
+      .query("conversation_threads")
+      .filter((q) => q.eq(q.field("kind"), "couple"))
+      .collect();
+    const calls = [];
+    for (const thread of threads) {
+      const rows = await ctx.db
+        .query("thread_messages")
+        .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).gte("created_at", args.since))
+        .collect();
+      for (const row of rows) {
+        if (!row.call) continue;
+        const reports = await ctx.db
+          .query("call_reports")
+          .withIndex("by_call_id_user_id", (q) => q.eq("call_id", row.id))
+          .collect();
+        calls.push({ call_id: row.id, outcome: row.call.outcome, reports: reports.length, ended_at: row.created_at });
+      }
+    }
+    return calls;
   },
 });
 

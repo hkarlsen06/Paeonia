@@ -786,17 +786,40 @@ describe("ringing", () => {
 describe("quality reports", () => {
   const report = (changes: Partial<Record<string, unknown>> = {}) => ({
     end_reason: "hung_up" as const,
+    answered: true,
+    answered_on_locked_phone: true,
+    answer_to_audio_activated_ms: 180,
+    answer_to_recording_ms: 450,
+    answer_to_audio_sent_ms: 460,
+    answer_to_audio_received_ms: 430,
+    answer_to_audio_played_ms: 520,
     media_connected: true,
     answer_to_connected_ms: 420,
     path: "direct" as const,
     reconnects: 1,
     reconnecting_seconds: 3,
+    longest_reconnect_seconds: 2.4,
+    network_changes: 1,
+    path_switches: 2,
+    network_types: ["cellular" as const, "wifi" as const],
+    audio_interruptions: 1,
+    audio_interruption_ms: 640,
+    audio_concealed_percent: 1.5,
     median_rtt_ms: 48,
     audio_loss_percent: 0.4,
     video_loss_percent: 1.2,
     video_sent_seconds: 30,
     video_received_seconds: 20,
     hottest_thermal_state: "fair" as const,
+    thermal_seconds: { nominal: 20, fair: 10, serious: 0, critical: 0 },
+    battery_start_percent: 85,
+    battery_end_percent: 80,
+    unplugged_seconds: 30,
+    low_power_mode: false,
+    microphone_mode_preferred: "voice_isolation" as const,
+    microphone_mode_active: "voice_isolation" as const,
+    camera_effects_supported: { portrait: true, center_stage: false, studio_light: true, reactions: true },
+    camera_effects_active: { portrait: false, center_stage: false, studio_light: false, reactions: true },
     app_build: "412",
     video_sent_fps: 24,
     video_limits: { cpu: 0, bandwidth: 10, other: 0, none: 90 },
@@ -856,12 +879,19 @@ describe("quality reports", () => {
     await reportCall(couple.second, callId, { app_build: "999" });
     expect(await reports(t)).toMatchObject([
       { call_id: callId, couple_id: couple.coupleId, user_id: couple.second.userId, role: "callee", path: "turn", app_build: "412" },
-      { call_id: callId, couple_id: couple.coupleId, user_id: couple.first.userId, role: "caller", path: "direct", screen_sent_fps: 3.5, screen_limits: { cpu: 80 }, screen_encoder: "VideoToolbox", encoder_dropped_frames: 15 },
+      { call_id: callId, couple_id: couple.coupleId, user_id: couple.first.userId, role: "caller", path: "direct", screen_sent_fps: 3.5, screen_limits: { cpu: 80 }, screen_encoder: "VideoToolbox", encoder_dropped_frames: 15, answer_to_audio_played_ms: 520, network_types: ["cellular", "wifi"], thermal_seconds: { fair: 10 }, camera_effects_supported: { portrait: true } },
     ]);
 
     const missed = await call(couple);
     await couple.second.as.mutation(api.calls.decline_call, { p_call_id: missed });
-    await reportCall(couple.first, missed, { end_reason: "no_answer", media_connected: false, path: undefined });
+    await reportCall(couple.first, missed, {
+      end_reason: "no_answer",
+      answered: false,
+      media_connected: false,
+      path: undefined,
+      answer_to_audio_played_ms: undefined,
+      network_types: undefined,
+    });
     for (const wrong of [
       { median_rtt_ms: -1 },
       { audio_loss_percent: 101 },
@@ -875,6 +905,13 @@ describe("quality reports", () => {
       { screen_qp: 256 },
       { encoder_dropped_frames: -1 },
       { screen_encoder: "x".repeat(65) },
+      { answer_to_audio_played_ms: -5 },
+      { answer_to_recording_ms: 3_600_001 },
+      { longest_reconnect_seconds: Number.NaN },
+      { audio_concealed_percent: 100.5 },
+      { battery_end_percent: 101 },
+      { thermal_seconds: { nominal: -1, fair: 0, serious: 0, critical: 0 } },
+      { network_types: ["wifi", "wifi"] },
     ]) {
       expect((await failure(reportCall(couple.second, missed, wrong))).code).toBe("22023");
     }

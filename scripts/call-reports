@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the newest call quality reports, newest first, one line each.
 #
-#   scripts/call-reports [--hosted] [count]
+#   scripts/call-reports [--hosted] [--summary] [count]
 #
 # Each phone sends one report when a call ends on it (calls:report_call_quality),
 # so a call that both phones saw has two lines with the same call id. A line
@@ -26,6 +26,26 @@
 # frames the camera's and the screen's encoders logged. Frame rates are medians
 # of each 2-second interval's frames, from WebRTC's frame counters.
 #
+# "first sound" is the milliseconds from the answer to each step: the system
+# turning the call's audio on, the microphone recording, the first audio packet
+# sent and received, and the partner's voice first played. The caller's phone
+# counts from when it learned of the answer. "locked" means the person answered
+# on a locked phone, which iOS reports only about 10 seconds after locking.
+# "network" is the moves to another network, the longest reconnect, the moves to
+# another path, the network types seen, and the gaps in the partner's voice that
+# WebRTC filled, with their total length and the share of made-up sound.
+# "phone" is the seconds in each thermal state (nominal/fair/serious/critical),
+# the seconds until serious, the battery at the start and end (in steps of 5%),
+# the seconds unplugged, Low Power Mode, the microphone mode picked and in use,
+# and the camera effects the format supports and those that ran.
+#
+# --summary prints, over the newest count reports, the median, 95th and 99th
+# percentile of the milliseconds from the answer to the partner's voice
+# playing, the longest reconnect and the reconnect seconds, the share of
+# answered calls in which both phones played the other's voice within 2
+# seconds, and how many calls that ended since the oldest of those reports have
+# two reports, one or none.
+#
 # Without --hosted it reads this worktree's local backend (scripts/local-backend),
 # which the CLI reaches through backend/.env.local. --hosted reads api.paeonia.no
 # with the admin key (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from one-s over ssh).
@@ -33,15 +53,17 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: scripts/call-reports [--hosted] [count]" >&2
+  echo "usage: scripts/call-reports [--hosted] [--summary] [count]" >&2
   exit 64
 }
 
 hosted=false
+summary=false
 count=20
 for arg in "$@"; do
   case $arg in
     --hosted) hosted=true ;;
+    --summary) summary=true ;;
     '' | *[!0-9]*) usage ;;
     *) count=$arg ;;
   esac
@@ -53,13 +75,91 @@ export PATH="/opt/homebrew/opt/node@$(<"$root/.node-version")/bin:$PATH"
 cd "$root/backend"
 [[ -d node_modules ]] || npm ci --silent
 
-query=(npx convex run calls:recent_call_reports "{\"limit\": $count}" --codegen disable --typecheck disable)
 if $hosted; then
   admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh one-s cat /srv/paeonia/convex/admin-key)}
-  reports=$(CONVEX_DEPLOYMENT= CONVEX_SELF_HOSTED_URL=https://api.paeonia.no \
-    CONVEX_SELF_HOSTED_ADMIN_KEY=$admin_key "${query[@]}")
-else
-  reports=$(env -u CONVEX_SELF_HOSTED_URL -u CONVEX_SELF_HOSTED_ADMIN_KEY "${query[@]}")
+fi
+# Runs one internal query on the chosen backend.
+run_query() {
+  local query=(npx convex run "$1" "$2" --codegen disable --typecheck disable)
+  if $hosted; then
+    CONVEX_DEPLOYMENT= CONVEX_SELF_HOSTED_URL=https://api.paeonia.no \
+      CONVEX_SELF_HOSTED_ADMIN_KEY=$admin_key "${query[@]}"
+  else
+    env -u CONVEX_SELF_HOSTED_URL -u CONVEX_SELF_HOSTED_ADMIN_KEY "${query[@]}"
+  fi
+}
+
+reports=$(run_query calls:recent_call_reports "{\"limit\": $count}")
+
+if $summary; then
+  since=$(REPORTS=$reports python3 -c 'import json, os; r = json.loads(os.environ["REPORTS"]); print(r[-1]["created_at"] if r else "")')
+  calls="[]"
+  if [[ -n $since ]]; then
+    calls=$(run_query calls:finished_calls_since "{\"since\": \"$since\"}")
+  fi
+  REPORTS=$reports CALLS=$calls python3 - <<'PY'
+import json, math, os
+from collections import defaultdict
+
+reports = json.loads(os.environ["REPORTS"])
+calls = json.loads(os.environ["CALLS"])
+if not reports:
+    print("No call reports.")
+    raise SystemExit
+
+
+def percentiles(values):
+    """The count, median, 95th and 99th percentile by nearest rank, or None without values."""
+    values = sorted(v for v in values if v is not None)
+    if not values:
+        return None
+    pick = lambda share: values[max(math.ceil(share * len(values)) - 1, 0)]
+    return len(values), pick(0.5), pick(0.95), pick(0.99)
+
+
+def line(label, values, unit):
+    result = percentiles(values)
+    if result is None:
+        print(f"{label}: no values")
+        return
+    n, median, p95, p99 = result
+    print(f"{label}: median {median:g}{unit}, p95 {p95:g}{unit}, p99 {p99:g}{unit} ({n} reports)")
+
+
+print(f"Newest {len(reports)} reports, since {reports[-1]['created_at']}")
+line("answer to partner's voice played", [r.get("answer_to_audio_played_ms") for r in reports], " ms")
+line("answer to connected", [r.get("answer_to_connected_ms") for r in reports], " ms")
+reconnected = [r for r in reports if r["reconnects"] > 0]
+print(f"reports with a reconnect: {len(reconnected)} of {len(reports)}")
+line("longest reconnect", [r.get("longest_reconnect_seconds") for r in reconnected], " s")
+line("seconds reconnecting", [r["reconnecting_seconds"] for r in reconnected], " s")
+
+by_call = defaultdict(list)
+for r in reports:
+    by_call[r["call_id"]].append(r)
+answered = [rows for rows in by_call.values() if any(r.get("answered") for r in rows)]
+both = [rows for rows in answered if len(rows) == 2]
+quick = [rows for rows in both if all(r.get("answer_to_audio_played_ms", math.inf) <= 2000 for r in rows)]
+if both:
+    print(
+        f"sound both ways within 2 s: {len(quick)} of {len(both)} answered calls with both reports"
+        f" ({len(quick) / len(both) * 100:.1f}%)"
+    )
+else:
+    print("sound both ways within 2 s: no answered call with both reports")
+if len(answered) > len(both):
+    print(f"answered calls with only one report among these: {len(answered) - len(both)}")
+
+counts = defaultdict(lambda: [0, 0, 0])
+for c in calls:
+    counts[c["outcome"]][min(c["reports"], 2)] += 1
+for outcome in sorted(counts):
+    none, one, two = counts[outcome]
+    print(f"{outcome} calls that ended since then: {none + one + two}, {two} with two reports, {one} with one, {none} with none")
+if not calls:
+    print("No calls ended since then.")
+PY
+  exit
 fi
 
 REPORTS=$reports python3 - <<'PY'
@@ -81,8 +181,41 @@ def limits(shares):
     return " ".join(f"{name} {shares[name]}%" for name in ("cpu", "bandwidth", "other", "none"))
 
 
+def flags(effects):
+    if not effects:
+        return "-"
+    on = [name.replace("_", " ") for name in ("portrait", "center_stage", "studio_light", "reactions") if effects[name]]
+    return ", ".join(on) or "none"
+
+
 def details(r):
     lines = []
+    steps = (
+        ("audio on", "answer_to_audio_activated_ms"),
+        ("recording", "answer_to_recording_ms"),
+        ("sent", "answer_to_audio_sent_ms"),
+        ("received", "answer_to_audio_received_ms"),
+        ("played", "answer_to_audio_played_ms"),
+    )
+    if any(key in r for _, key in steps):
+        locked = {True: ", locked", False: ", unlocked"}.get(r.get("answered_on_locked_phone"), "")
+        lines.append("first sound: " + ", ".join(f"{name} {number(r.get(key), ' ms')}" for name, key in steps) + locked)
+    if r["media_connected"]:
+        lines.append(
+            f'network: {r["network_changes"]} moves, longest reconnect {number(r["longest_reconnect_seconds"], " s")}'
+            f', {number(r.get("path_switches"))} path switches, {"/".join(r.get("network_types", [])) or "-"}'
+            f', voice gaps {number(r.get("audio_interruptions"))} ({number(r.get("audio_interruption_ms"), " ms")})'
+            f', made up {number(r.get("audio_concealed_percent"), "%")}'
+        )
+    heat = r["thermal_seconds"]
+    lines.append(
+        f'phone: heat {heat["nominal"]:g}/{heat["fair"]:g}/{heat["serious"]:g}/{heat["critical"]:g} s'
+        f', serious after {number(r.get("seconds_until_serious"), " s")}'
+        f', battery {number(r.get("battery_start_percent"), "%")} > {number(r.get("battery_end_percent"), "%")}'
+        f', unplugged {number(r.get("unplugged_seconds"), " s")}, low power {"yes" if r["low_power_mode"] else "no"}'
+        f', mic {r.get("microphone_mode_preferred", "-")}/{r.get("microphone_mode_active", "-")}'
+        f', camera effects supported {flags(r.get("camera_effects_supported"))}, on {flags(r.get("camera_effects_active"))}'
+    )
     if "video_sent_fps" in r or "video_limits" in r:
         lines.append(f'camera: {number(r.get("video_sent_fps"), " fps")}, limit {limits(r.get("video_limits"))}')
     if "screen_sent_seconds" in r:

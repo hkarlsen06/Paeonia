@@ -159,10 +159,21 @@ export const favoriteKind = literals(...FAVORITE_KINDS);
 
 /**
  * What one person's phone measured about a call's connection, sent once when the call ends on it
- * (`calls:report_call_quality`). Facts about the connection only: no content, no location, and no
+ * (`calls:report_call_quality`). Facts about the connection and the phone only: no content, no location, and no
  * device id. `path` is the last path the media took, and the loss is what this phone lost of what
  * the partner sent. Fields this phone could not measure, such as for a call that never connected,
- * are left out. The `screen_` fields come only from a phone that shared its screen (sent, captured,
+ * are left out. The `answer_to_*_ms` fields time the first sound from the answer, step by step: the
+ * system turning the call's audio on, the microphone recording, the first audio packet sent and
+ * received, and the partner's voice first played. A step before the answer counts 0, and the
+ * caller's phone counts from when it learned of the answer. `answered_on_locked_phone` comes only
+ * from the phone that answered. `audio_*` are the gaps in the partner's voice that WebRTC filled
+ * (`interruptionCount`, `totalInterruptionDuration`, `concealedSamples` over
+ * `totalSamplesReceived`), `path_switches` the moves to another path after each connection's first
+ * pick, and `network_types` WebRTC's `networkType` under this phone's end of the path.
+ * `thermal_seconds` and the battery fields cover the call from its start on this phone; iOS gives
+ * the battery in steps of 5%. The microphone modes are the person's pick and the one in use, and
+ * `camera_effects_*` the newest camera's format support and running state of Portrait, Center
+ * Stage, Studio Light and reactions. The `screen_` fields come only from a phone that shared its screen (sent, captured,
  * source, encode, qp, key frames, encoder, pixel format) or received the partner's (received,
  * dropped, freezes, decode). `*_fps` are medians of 2-second samples, `*_ms` the average time per
  * frame, `screen_qp` the average quantizer, and `*_limits` the percent of the sending time in which
@@ -170,6 +181,14 @@ export const favoriteKind = literals(...FAVORITE_KINDS);
  * encoders logged about resets, failed frames and dropped frames during the call.
  */
 const limitShares = v.object({ cpu: v.number(), bandwidth: v.number(), other: v.number(), none: v.number() });
+const thermalSeconds = v.object({ nominal: v.number(), fair: v.number(), serious: v.number(), critical: v.number() });
+const microphoneMode = literals("standard", "wide_spectrum", "voice_isolation", "other");
+const cameraEffects = v.object({
+  portrait: v.boolean(),
+  center_stage: v.boolean(),
+  studio_light: v.boolean(),
+  reactions: v.boolean(),
+});
 
 export const callQualityReport = v.object({
   end_reason: literals(
@@ -185,17 +204,41 @@ export const callQualityReport = v.object({
     "not_partner",
     "other",
   ),
+  answered: v.boolean(),
+  answered_on_locked_phone: v.optional(v.boolean()),
+  answer_to_audio_activated_ms: v.optional(v.number()),
+  answer_to_recording_ms: v.optional(v.number()),
+  answer_to_audio_sent_ms: v.optional(v.number()),
+  answer_to_audio_received_ms: v.optional(v.number()),
+  answer_to_audio_played_ms: v.optional(v.number()),
   media_connected: v.boolean(),
   answer_to_connected_ms: v.optional(v.number()),
   path: v.optional(literals("direct", "turn")),
   reconnects: v.number(),
   reconnecting_seconds: v.number(),
+  longest_reconnect_seconds: v.number(),
+  network_changes: v.number(),
+  path_switches: v.optional(v.number()),
+  network_types: v.optional(v.array(literals("wifi", "cellular", "ethernet", "vpn", "unknown"))),
+  audio_interruptions: v.optional(v.number()),
+  audio_interruption_ms: v.optional(v.number()),
+  audio_concealed_percent: v.optional(v.number()),
   median_rtt_ms: v.optional(v.number()),
   audio_loss_percent: v.optional(v.number()),
   video_loss_percent: v.optional(v.number()),
   video_sent_seconds: v.number(),
   video_received_seconds: v.number(),
   hottest_thermal_state: literals("nominal", "fair", "serious", "critical"),
+  thermal_seconds: thermalSeconds,
+  seconds_until_serious: v.optional(v.number()),
+  battery_start_percent: v.optional(v.number()),
+  battery_end_percent: v.optional(v.number()),
+  unplugged_seconds: v.optional(v.number()),
+  low_power_mode: v.boolean(),
+  microphone_mode_preferred: v.optional(microphoneMode),
+  microphone_mode_active: v.optional(microphoneMode),
+  camera_effects_supported: v.optional(cameraEffects),
+  camera_effects_active: v.optional(cameraEffects),
   app_build: v.string(),
   video_sent_fps: v.optional(v.number()),
   video_limits: v.optional(limitShares),
