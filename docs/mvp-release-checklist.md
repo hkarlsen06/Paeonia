@@ -127,6 +127,7 @@ The text metadata lives in `ios/Scripts/appstore-metadata-source.json`, and `ios
 
 - [ ] App Review notes are pasted into App Store Connect. `ios/Scripts/mint-review-codes.mjs` prints them from `ios/Scripts/app-review-notes.txt` with fresh review codes.
 - [ ] In-app purchases submitted with the build.
+- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off for the iPhone and iPad app. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling suite plan](calling-suite-plan.md#8-apple-watch-carplay-and-the-mac)). Needs the developer, under Pricing and Availability.
 
 ## App Store Screenshots
 
