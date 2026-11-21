@@ -243,6 +243,46 @@ extension LocationSharingFlowTests {
         #expect(try await stored()?.pendingOperationID != nil)
     }
 
+    /// The map used to show only the last sent place, so on a tram your own avatar
+    /// stood still and then jumped 250 m at a time.
+    @Test func liveFeedMovesYourPlaceOnTheMapBeforeItIsSent() async throws {
+        let visibilityStore = InMemoryLocationVisibilityRepository()
+        let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
+        try await visibilityStore.save(LocationVisibilitySnapshot(
+            ownerUserID: ownerUserID,
+            coupleID: coupleID,
+            viewerUserID: ownerUserID,
+            partnerUserID: flowUUID("33333333-3333-3333-3333-333333333333"),
+            visibilityState: .visible,
+            viewerSharingEnabled: true,
+            partnerSharingEnabled: true,
+            partnerLocation: LocationPoint(latitude: 59.92, longitude: 10.76, capturedAt: Date()),
+            partnerLocationIsStale: false,
+            updatedAt: Date(),
+            refreshedAt: Date()
+        ))
+        let viewModel = makeViewModel(
+            visibilityStore: visibilityStore,
+            ownLocationStore: ownLocationStore,
+            capture: ControlledLocationCapture(authorizationState: .authorized)
+        )
+        await viewModel.configure(identity: identity)
+        let start = Date()
+        await viewModel.submitObservedLocation(LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start))
+
+        // About 50 m on, a few seconds later: too close to send, but the map moves.
+        let moved = LocationPoint(latitude: 59.9105, longitude: 10.75, capturedAt: start.addingTimeInterval(5))
+        await viewModel.submitObservedLocation(moved)
+
+        let sent = try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
+        #expect(sent?.location.latitude == 59.91)
+        guard case let .ready(current, _, _) = viewModel.mapState else {
+            Issue.record("Expected the map, got \(viewModel.mapState)")
+            return
+        }
+        #expect(current == moved)
+    }
+
     @Test func liveFeedSendsNothingWhileNotSharing() async throws {
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
         let viewModel = makeViewModel(

@@ -170,7 +170,7 @@ struct BackgroundLocationUploaderTests {
 
     @Test func skipsARecentLocationNearby() async throws {
         let gateway = BackgroundTestLocationGateway()
-        let lastSent = location(latitude: 59.9005, capturedAt: now.addingTimeInterval(-60))
+        let lastSent = location(latitude: 59.9005, capturedAt: now.addingTimeInterval(-30))
         let (uploader, _) = try await makeUploader(gateway: gateway, sharing: true, lastSent: lastSent)
 
         let outcome = await uploader.upload(location(), ownerUserID: ownerUserID, coupleID: coupleID)

@@ -159,31 +159,33 @@ struct RoutineLocationThrottleTests {
     )
 
     @Test func sendsWhenNoPreviousFix() {
-        #expect(RoutineLocationThrottle.shouldSend(
-            lastSent: nil,
-            current: oslo,
-            now: Date(timeIntervalSince1970: 1_000)
-        ))
+        #expect(RoutineLocationThrottle.shouldSend(lastSent: nil, current: oslo))
     }
 
     @Test func skipsWhenRecentAndBarelyMoved() {
-        let now = oslo.capturedAt.addingTimeInterval(60)
+        let now = oslo.capturedAt.addingTimeInterval(30)
         // ~70 m away.
         let nearby = LocationPoint(latitude: 59.9145, longitude: 10.7525, capturedAt: now)
-        #expect(!RoutineLocationThrottle.shouldSend(lastSent: oslo, current: nearby, now: now))
+        #expect(!RoutineLocationThrottle.shouldSend(lastSent: oslo, current: nearby))
     }
 
     @Test func sendsWhenMovedFarEvenIfRecent() {
-        let now = oslo.capturedAt.addingTimeInterval(60)
+        let now = oslo.capturedAt.addingTimeInterval(10)
         // ~2 km away.
         let farAway = LocationPoint(latitude: 59.9319, longitude: 10.7522, capturedAt: now)
-        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: farAway, now: now))
+        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: farAway))
     }
 
     @Test func sendsWhenFixIsStaleEvenIfStationary() {
-        // Five minutes after the last fix.
-        let now = oslo.capturedAt.addingTimeInterval(5 * 60)
+        // A minute after the last fix, so the partner never sees an open phone's place grow old.
+        let now = oslo.capturedAt.addingTimeInterval(60)
         let sameSpot = LocationPoint(latitude: oslo.latitude, longitude: oslo.longitude, capturedAt: now)
-        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: sameSpot, now: now))
+        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: sameSpot))
+    }
+
+    /// iOS can hand back the same cached fix when the phone stands still. Judged by the
+    /// clock, it was sent again every 30 seconds with its old time.
+    @Test func skipsTheSameFixHandedBackAgain() {
+        #expect(!RoutineLocationThrottle.shouldSend(lastSent: oslo, current: oslo))
     }
 }
