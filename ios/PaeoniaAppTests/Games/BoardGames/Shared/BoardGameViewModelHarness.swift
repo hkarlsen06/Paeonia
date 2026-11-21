@@ -11,20 +11,54 @@ enum BoardGameSide {
 }
 
 /// Stands in for the view model's clock. A wait of a minute or more (the presence
-/// heartbeat and the clock tick) really sleeps, so those loops never spin. Every
-/// shorter wait returns at once and is recorded. With Reduce Motion on, the board
-/// waits once after each move it shows, so `waits.count` is the number of moves
-/// the board replayed or played.
+/// heartbeat and the clock tick) really sleeps, so those loops never spin. A wait
+/// of the length `hold` names lasts until `release()`. Every other wait returns at
+/// once and is recorded. With Reduce Motion on, the board waits once after each
+/// move it shows, so `waits.count` is the number of moves the board replayed or
+/// played.
 final class BoardGameSleepRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [Duration] = []
+    private var heldDuration: Duration?
+    private var heldWaits: [CheckedContinuation<Void, Never>] = []
 
     var waits: [Duration] { lock.withLock { recorded } }
+
+    /// Makes waits of `duration`, such as a partner's live move's lifetime, last
+    /// until `release()`.
+    func hold(_ duration: Duration) {
+        lock.withLock { heldDuration = duration }
+    }
+
+    /// Ends the waits `hold` kept, and lets later ones return at once.
+    func release() {
+        let held = lock.withLock {
+            defer {
+                heldWaits = []
+                heldDuration = nil
+            }
+            return heldWaits
+        }
+        for wait in held {
+            wait.resume()
+        }
+    }
 
     var sleep: @Sendable (Duration) async throws -> Void {
         { [self] duration in
             if duration >= .seconds(60) {
                 try await Task.sleep(for: duration)
+                return
+            }
+            if lock.withLock({ heldDuration == duration }) {
+                await withCheckedContinuation { continuation in
+                    let isHeld = lock.withLock {
+                        guard heldDuration == duration else { return false }
+                        heldWaits.append(continuation)
+                        return true
+                    }
+                    if !isHeld { continuation.resume() }
+                }
                 return
             }
             lock.withLock { recorded.append(duration) }
@@ -181,6 +215,17 @@ struct BoardGameHarness {
         }
     }
 
+    /// The queued moves, once the view model's task that saves them has run.
+    func queuedMovesOnceSaved() async -> [BoardGameMovePayload] {
+        let deadline = ContinuousClock.now + .seconds(2)
+        var moves = await queuedMoves()
+        while moves.isEmpty, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+            moves = await queuedMoves()
+        }
+        return moves
+    }
+
     /// The server refused the queued moves for good, so the queue lets go of them.
     func refuseQueuedMoves() async throws {
         let operations = try await env.pending.inFlightOperations(ownerUserID: me, kind: .boardGameMove)
@@ -196,11 +241,13 @@ struct BoardGameHarness {
     // MARK: View model
 
     /// `partnerTiming` of a minute or more holds the board inside a partner's
-    /// move animation (see `BoardGameSleepRecorder`).
-    func makeViewModel(partnerTiming: Duration = .zero) -> ConnectFourViewModel {
+    /// move animation (see `BoardGameSleepRecorder`). `liveRoom` is the game's
+    /// relay room, which `receiveLive` feeds.
+    func makeViewModel(partnerTiming: Duration = .zero, liveRoom: WidgetLiveDrawing? = nil) -> ConnectFourViewModel {
         var dependencies = env.dependencies()
         dependencies.boardGamesGateway = gateway
         dependencies.boardGamesCache = cache
+        dependencies.makeBoardGameLive = { _, _ in liveRoom }
         let viewModel = ConnectFourViewModel(
             kind: .connectFour,
             timing: BoardGameMoveTiming(mine: .zero, partner: partnerTiming),
@@ -226,21 +273,29 @@ struct BoardGameHarness {
     func openBoard(
         _ game: RemoteBoardGame,
         shown: BoardGameShownPosition? = nil,
-        reducedMotion: Bool = true
+        reducedMotion: Bool = true,
+        liveRoom: WidgetLiveDrawing? = nil
     ) async -> ConnectFourViewModel {
         await save(game)
         if let shown {
             await cache.markShown(shown, kind: .connectFour, ownerUserID: me)
         }
-        return await reopenBoard(reducedMotion: reducedMotion)
+        return await reopenBoard(reducedMotion: reducedMotion, liveRoom: liveRoom)
     }
 
     /// Opens a new screen on whatever the cache holds now.
-    func reopenBoard(reducedMotion: Bool = true) async -> ConnectFourViewModel {
-        let viewModel = makeViewModel()
+    func reopenBoard(reducedMotion: Bool = true, liveRoom: WidgetLiveDrawing? = nil) async -> ConnectFourViewModel {
+        let viewModel = makeViewModel(liveRoom: liveRoom)
         await viewModel.start(prefersReducedMotion: reducedMotion)
         let caughtUp = await waitUntil { !viewModel.isReplaying }
         #expect(caughtUp)
         return viewModel
+    }
+
+    /// The partner's phone sent `move` through the game's relay room.
+    func receiveLive(_ move: BoardGameMovePayload, on connection: WidgetLiveConnection) {
+        let envelope = GameLiveEnvelope(game: BoardGameLiveMove.game, message: BoardGameLiveMove(move: move))
+        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        connection.receive(gameData: data)
     }
 }

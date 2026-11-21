@@ -170,6 +170,63 @@ struct BoardGameViewModelTests {
         await harness.expectShown(game: 1, moves: 2)
     }
 
+    // MARK: The partner's live moves
+
+    @Test func myAnswerToThePartnersLiveMoveShowsAtOnceAndQueuesOnceTheServerHasTheirs() async {
+        let (room, connection) = makeOfflineLiveRoom()
+        harness.sleeps.hold(ConnectFourViewModel.partnerMoveLifetime)
+        defer { harness.sleeps.release() }
+        let game = harness.game(moves: [3])
+        let viewModel = await harness.openBoard(game, shown: harness.position(1), liveRoom: room)
+        defer { viewModel.stop() }
+        #expect(!viewModel.canPlay)
+
+        harness.receiveLive(Fixture.move(4, on: game), on: connection)
+        let landed = await waitUntil { viewModel.displayedMoves == [3, 4] && !viewModel.isReplaying }
+        #expect(landed)
+        #expect(viewModel.canPlay)
+
+        await viewModel.play(2)
+
+        #expect(viewModel.displayedMoves == [3, 4, 2])
+        #expect(viewModel.turnLabel == .partnerTurn)
+        #expect(await harness.queuedMoves().isEmpty)
+
+        // The server takes the partner's move. My answer names the version after it.
+        let answered = harness.game(moves: [3, 4])
+        await harness.save(answered)
+        await viewModel.reload()
+
+        #expect(await harness.queuedMovesOnceSaved() == [Fixture.move(2, on: answered)])
+        #expect(viewModel.displayedMoves == [3, 4, 2])
+        #expect(viewModel.snapshot?.moves == [3, 4, 2])
+        #expect(viewModel.notice == nil)
+    }
+
+    @Test func myAnswerIsDroppedWhenThePartnersLiveMoveNeverReachesTheServer() async {
+        let (room, connection) = makeOfflineLiveRoom()
+        harness.sleeps.hold(ConnectFourViewModel.partnerMoveLifetime)
+        defer { harness.sleeps.release() }
+        let game = harness.game(moves: [3])
+        let viewModel = await harness.openBoard(game, shown: harness.position(1), liveRoom: room)
+        defer { viewModel.stop() }
+        harness.receiveLive(Fixture.move(4, on: game), on: connection)
+        let landed = await waitUntil { viewModel.displayedMoves == [3, 4] && viewModel.canPlay }
+        #expect(landed)
+        await viewModel.play(2)
+        #expect(viewModel.displayedMoves == [3, 4, 2])
+
+        // The partner's live move outlives its lifetime without the server taking it.
+        harness.sleeps.release()
+
+        let wentBack = await waitUntil { viewModel.displayedMoves == [3] }
+        #expect(wentBack)
+        #expect(viewModel.snapshot?.moves == [3])
+        #expect(viewModel.notice == .moveRejected)
+        #expect(!viewModel.canPlay)
+        #expect(await harness.queuedMoves().isEmpty)
+    }
+
     // MARK: While the screen is closed
 
     @Test func theHubSummaryFollowsTheGameButTheBoardStaysUntouchedUntilTheScreenOpens() async {

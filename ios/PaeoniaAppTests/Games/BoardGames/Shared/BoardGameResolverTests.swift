@@ -13,12 +13,14 @@ struct BoardGameResolverTests {
         _ game: RemoteBoardGame,
         _ pending: [BoardGamePendingAction],
         partnerMoves: [BoardGameMovePayload] = [],
+        held: [BoardGameHeldAction] = [],
         as type: Board.Type
     ) throws -> BoardGameSnapshot<Board> {
         try #require(BoardGameResolver.resolve(
             game,
             pending: pending,
             partnerMoves: partnerMoves,
+            held: held,
             userID: me,
             partnerID: partner,
             as: type
@@ -359,6 +361,68 @@ extension BoardGameResolverTests {
         #expect(snapshot.myWins == 1)
         #expect(snapshot.partnerWins == 2)
         #expect(snapshot.gamesFinished == 3)
+    }
+}
+
+// MARK: - My actions held behind the partner's live move
+
+extension BoardGameResolverTests {
+    @Test func aHeldMoveShowsOnTopOfThePartnersLiveMove() throws {
+        let game = Fixture.game(first: partner)
+        let theirs = Fixture.move(3, on: game)
+        let mine = Fixture.move(4, on: game, expectedVersion: game.version + 1)
+
+        let snapshot = try resolve(
+            game, [], partnerMoves: [theirs], held: [held(.move(mine), after: [3])], as: ConnectFourBoard.self
+        )
+
+        #expect(snapshot.moves == [3, 4])
+        #expect(snapshot.version == game.version + 2)
+        #expect(snapshot.heldCount == 1)
+        #expect(snapshot.unsentCount == 0)
+        #expect(snapshot.hasUnconfirmedPartnerMove)
+    }
+
+    @Test func aHeldMoveStillShowsOnceTheServerHasThePartnersMove() throws {
+        let before = Fixture.game(first: partner)
+        let after = Fixture.game(first: partner, moves: [3])
+        let mine = Fixture.move(4, on: after)
+
+        let snapshot = try resolve(
+            after,
+            [],
+            partnerMoves: [Fixture.move(3, on: before)],
+            held: [held(.move(mine), after: [3])],
+            as: ConnectFourBoard.self
+        )
+
+        #expect(snapshot.moves == [3, 4])
+        #expect(snapshot.heldCount == 1)
+        #expect(!snapshot.hasUnconfirmedPartnerMove)
+    }
+
+    @Test func aHeldMoveIsSkippedWhenTheServersGameReachedItsVersionAnotherWay() throws {
+        // The server refused the partner's live move in column 3, and the partner
+        // played column 5 instead. My move names the version the game is at now.
+        let before = Fixture.game(first: partner)
+        let elsewhere = Fixture.game(first: partner, moves: [5])
+        let mine = Fixture.move(4, on: elsewhere)
+
+        let snapshot = try resolve(
+            elsewhere,
+            [],
+            partnerMoves: [Fixture.move(3, on: before)],
+            held: [held(.move(mine), after: [3])],
+            as: ConnectFourBoard.self
+        )
+
+        #expect(snapshot.moves == [5])
+        #expect(snapshot.heldCount == 0)
+        #expect(!snapshot.hasUnconfirmedPartnerMove)
+    }
+
+    private func held(_ action: BoardGamePendingAction, after moves: [Int]) -> BoardGameHeldAction {
+        BoardGameHeldAction(action: action, after: moves)
     }
 }
 
