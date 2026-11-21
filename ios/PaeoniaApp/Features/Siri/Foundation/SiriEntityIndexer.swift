@@ -14,9 +14,9 @@ nonisolated protocol SiriEntityIndexClearing: Sendable {
 /// Keeps Spotlight's index of the couple's dates, memories and memory photos equal to what
 /// the person sees in the app. After a write to memories, dates, queued writes or access, it
 /// rebuilds the entities from the caches, indexes the new and changed ones and deletes the
-/// removed ones. It indexes nothing without access, and nothing while App Lock is on. The privacy
-/// purge clears the index through `removeAllEntities` on sign-out, account deletion, leaving and
-/// lost access.
+/// removed ones. Without access and while App Lock is on, it empties the index and forgets the
+/// messages donated to Siri. The privacy purge clears both too, through `removeAllEntities` on
+/// sign-out, account deletion, leaving and lost access.
 @MainActor
 final class SiriEntityIndexer: SiriEntityIndexClearing {
     nonisolated static let shared = SiriEntityIndexer()
@@ -42,8 +42,9 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     private var isRefreshing = false
     /// A pass asked for while one ran, and whether it must rewrite everything.
     private var pendingForce: Bool?
-    /// The index was emptied because App Lock is on, so later passes leave it alone.
-    private var isEmptiedForAppLock = false
+    /// The index and Siri's messages were emptied because App Lock is on or the couple has no
+    /// access, so later passes leave them alone.
+    private var isEmptied = false
 
     private nonisolated init() {}
 
@@ -85,15 +86,14 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     private func pass(force: Bool) async {
         // Spotlight shows indexed text to whoever holds the unlocked phone, without opening the
         // app. App Lock is there to stop that person, so the index stays empty while it is on.
-        if AppLockModel.shared.isEnabled {
-            if !isEmptiedForAppLock, (try? await removeAll()) != nil {
-                isEmptiedForAppLock = true
-            }
-            return
-        }
-        isEmptiedForAppLock = false
+        // Without access to the couple, as after a subscription ends or the relationship ends,
+        // the app shows none of it, so Spotlight shows none of it either. Signed out is left
+        // to the sign-out purge, because a launch can read it before Clerk has loaded the session.
         let started = generation
-        guard let couple = await SiriAppContext.shared.access().couple else { return }
+        let access = AppLockModel.shared.isEnabled ? nil : await SiriAppContext.shared.access()
+        if access == .signedOut { return }
+        guard let couple = access?.couple else { return await emptyOnce() }
+        isEmptied = false
         let dates = await SiriContent.dates(for: couple)
         let records = await SiriContent.memories(for: couple)
         let memories = records.map(MemoryAlbumEntity.init)
@@ -125,6 +125,12 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             }
         } catch {
             // The next write or launch tries again with a full rewrite.
+        }
+    }
+
+    private func emptyOnce() async {
+        if !isEmptied, (try? await removeAllEntities()) != nil {
+            isEmptied = true
         }
     }
 

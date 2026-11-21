@@ -21,8 +21,9 @@ import Synchronization
 enum PaeoniaAnalytics {
     /// Server functions that are not counted. Some are called so often, or so
     /// mechanically, that counting them says nothing about what people use.
-    /// The rest would tell PostHog about reports, a relationship ending, privacy
-    /// requests, account deletion or a person's yes to private topics.
+    /// The rest would tell PostHog about reports, a relationship ending or its
+    /// restore, privacy requests, data exports, account deletion, location
+    /// sharing choices or a person's yes to private topics.
     nonisolated private static let uncountedFunctions: Set<String> = [
         "access:get_or_create_app_account_token",
         "access:verify_purchase",
@@ -34,6 +35,9 @@ enum PaeoniaAnalytics {
         "calls:call_heartbeat",
         "calls:create_call_live_ticket",
         "calls:get_call_ice_servers",
+        "dataExport:create_data_export_download_links",
+        "dataExport:delete_data_export",
+        "dataExport:request_data_export",
         "games:create_game_live_ticket",
         "games:set_game_presence",
         "identity:create_privacy_request",
@@ -43,9 +47,11 @@ enum PaeoniaAnalytics {
         "identity:register_user_device",
         "identity:request_account_deletion",
         "location:update_latest_partner_location",
+        "location:update_location_sharing_preference",
         "media:get_media_signed_url",
         "notifications:register_push_device",
         "notifications:register_widget_push_token",
+        "pairing:answer_relationship_restore",
         "relationship:leave_relationship",
         "relationship:mark_relationship_ended_notice_seen",
         "reports:submit_leave_and_report",
@@ -180,6 +186,10 @@ enum PaeoniaAnalytics {
         config.sessionReplay = false
         // Rage clicks send where on the screen someone tapped.
         config.rageClickConfig.enabled = false
+        // Sends `$geoip_disable` with every event, so PostHog does not work out
+        // where the person is from their IP address. Unlike a registered super
+        // property, `reset()` cannot clear it.
+        config.disableGeoIp = true
         config.errorTrackingConfig.autoCapture = true
 
         let session = URLSessionConfiguration.default

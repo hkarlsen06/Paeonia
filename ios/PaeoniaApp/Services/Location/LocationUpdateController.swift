@@ -204,15 +204,12 @@ final class LocationUpdateController: NSObject {
     }
 
     /// Called right after someone turns sharing on from the map card or the
-    /// primer. While Paeonia has While Using access, iOS asks straight away
-    /// whether to change it to Always, so the person decides on the spot.
-    /// When iOS already allows Always, as after an earlier relationship on
-    /// this phone, iOS asks nothing, so the app asks instead.
+    /// primer. The app asks whether to share while closed, and only a yes
+    /// turns it on (`setUpdatesWhileClosed`), which then asks iOS for Always
+    /// if Paeonia only has While Using.
     func offerUpdatesWhileClosed() {
         switch manager.authorizationStatus {
-        case .authorizedWhenInUse:
-            setUpdatesWhileClosed(true)
-        case .authorizedAlways:
+        case .authorizedWhenInUse, .authorizedAlways:
             asksAboutUpdatesWhileClosed = !prefersUpdatesWhileClosed
         default:
             break

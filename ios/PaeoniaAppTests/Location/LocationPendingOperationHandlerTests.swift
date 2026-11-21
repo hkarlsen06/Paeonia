@@ -191,7 +191,7 @@ struct LocationPendingOperationHandlerTests {
         LocationSharingOperationPayload(
             coupleID: coupleID,
             isEnabled: true,
-            consentVersion: "location-sharing-v1",
+            consentVersion: "location-sharing-v2",
             source: .settingsToggle
         )
     }

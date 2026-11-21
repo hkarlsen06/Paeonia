@@ -11,6 +11,8 @@ final class NotificationService: UNNotificationServiceExtension {
     // `PaeoniaAppGroup.identifier` / `.communicationPartnerAvatarPath`.
     private static let appGroupIdentifier = "group.no.paeonia.app"
     private static let partnerAvatarPath = "Notifications/partner-avatar"
+    /// Mirrors `UserDefaultsAppLockStore.enabledKey`, which the app keeps in the App Group.
+    private static let appLockEnabledKey = "paeonia.appLock.enabled"
 
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttemptContent: UNMutableNotificationContent?
@@ -66,9 +68,13 @@ final class NotificationService: UNNotificationServiceExtension {
             conversationID: conversationID
         )
 
-        let interaction = INInteraction(intent: intent, response: nil)
-        interaction.direction = .incoming
-        interaction.donate(completion: nil)
+        // A donation lets Siri suggest the partner and their message outside the app. App Lock
+        // is there to keep that from whoever holds the phone, so nothing is donated while it is on.
+        if !isAppLockEnabled {
+            let interaction = INInteraction(intent: intent, response: nil)
+            interaction.direction = .incoming
+            interaction.donate(completion: nil)
+        }
 
         do {
             let updated = try content.updating(from: intent)
@@ -87,6 +93,10 @@ final class NotificationService: UNNotificationServiceExtension {
     /// back so the alert stacks with its kind, keeps its hidden-preview line,
     /// stays quiet at night, sets the app icon number, and a tap still opens
     /// the drawing or the chat.
+    private static var isAppLockEnabled: Bool {
+        UserDefaults(suiteName: appGroupIdentifier)?.bool(forKey: appLockEnabledKey) ?? false
+    }
+
     private static func restore(
         from original: UNNotificationContent,
         into mutable: UNMutableNotificationContent,

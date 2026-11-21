@@ -32,6 +32,8 @@ struct PaywallView: View {
     @State private var locationSharing: PaywallLocationSharingModel
     /// The private topics switch in the privacy settings. It asks the server when the sheet opens.
     @State private var privateTopics: PaywallPrivateTopicsModel
+    /// The correction request in the privacy settings. It asks the server when the sheet opens.
+    @State private var privacyRequests: PrivacySafetyViewModel
     @State private var isEnteringInviteCode = false
     @State private var isManagingSubscription = false
     /// A purchase or restore went through and the next screen is on its
@@ -59,13 +61,15 @@ struct PaywallView: View {
         locationSharingGateway: (any PaywallLocationSharingGateway)? =
             PaywallLocationSharingGatewayFactory.makeDefault(),
         privateTopicsGateway: (any PaywallPrivateTopicsGateway)? =
-            PaywallPrivateTopicsGatewayFactory.makeDefault()
+            PaywallPrivateTopicsGatewayFactory.makeDefault(),
+        privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault()
     ) {
         _viewModel = State(
             initialValue: viewModel ?? PaywallViewModel(userID: session?.id)
         )
         _locationSharing = State(initialValue: PaywallLocationSharingModel(gateway: locationSharingGateway))
         _privateTopics = State(initialValue: PaywallPrivateTopicsModel(gateway: privateTopicsGateway))
+        _privacyRequests = State(initialValue: PrivacySafetyViewModel(service: privacySafetyService))
         self.presentationOverride = presentationOverride
         self.isCheckingAccess = isCheckingAccess
         self.audience = audience
@@ -127,7 +131,8 @@ struct PaywallView: View {
             PaywallPrivacySheet(
                 location: audience.isPaired ? locationSharing : nil,
                 privateTopics: privateTopics,
-                usageToggle: usageToggle
+                usageToggle: usageToggle,
+                privacyRequests: privacyRequests
             )
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)

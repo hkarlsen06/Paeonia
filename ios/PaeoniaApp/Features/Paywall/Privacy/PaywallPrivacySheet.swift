@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The privacy switches someone without a subscription can still reach: stop
-/// sharing their location, turn off private topics such as Flirt, and share usage
-/// statistics or not. Taking back a yes
-/// must not cost a subscription, and the paid app's own switches are behind the
-/// paywall. The sheet covers the app's root banner, so it mounts the shared
-/// banner itself.
+/// The privacy choices someone without a subscription can still reach: stop
+/// sharing their location, turn off private topics such as Flirt, share usage
+/// statistics or not, and ask us to correct their data. Taking back a yes or
+/// fixing wrong data must not cost a subscription, and the paid app's own
+/// settings are behind the paywall. The sheet covers the app's root banner, so
+/// it mounts the shared banner itself.
 struct PaywallPrivacySheet: View {
     /// Nil for someone without a partner, who shares no location.
     let location: PaywallLocationSharingModel?
@@ -13,30 +13,19 @@ struct PaywallPrivacySheet: View {
     let privateTopics: PaywallPrivateTopicsModel?
     /// Nil in a build without usage statistics.
     let usageToggle: UsageSharingToggle?
+    /// The correction request, as in Privacy and safety.
+    let privacyRequests: PrivacySafetyViewModel
 
     @State private var isConfirmingPrivateTopicsOff = false
+    @State private var isShowingCorrectionRequest = false
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
         NavigationStack {
             Form {
-                Group {
-                    if let location {
-                        locationSection(location)
-                    }
-                    if let privateTopics {
-                        privateTopicsSection(privateTopics)
-                    }
-                    if let usageToggle {
-                        Section {
-                            usageToggle
-                        } header: {
-                            Text(.privacySafetyUsageSectionTitle)
-                        }
-                    }
-                }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                sections
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
             }
             .paeoniaGroupedList()
             .navigationTitle(Text(.paywallPrivacyTitle))
@@ -59,6 +48,22 @@ struct PaywallPrivacySheet: View {
         }
         .task {
             await privateTopics?.load()
+        }
+        .task {
+            await privacyRequests.load()
+        }
+        .task {
+            await privacyRequests.observe()
+        }
+        .onChange(of: privacyRequests.notice) { _, notice in
+            guard let notice else {
+                return
+            }
+            bannerCenter.show(notice.banner)
+            privacyRequests.dismissNotice()
+        }
+        .sheet(isPresented: $isShowingCorrectionRequest) {
+            PrivacyCorrectionRequestView(viewModel: privacyRequests)
         }
         .onChange(of: location?.failure) { _, failure in
             guard let failure else {
@@ -131,6 +136,41 @@ struct PaywallPrivacySheet: View {
             } header: {
                 Text(title)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var sections: some View {
+        if let location {
+            locationSection(location)
+        }
+        if let privateTopics {
+            privateTopicsSection(privateTopics)
+        }
+        if let usageToggle {
+            Section {
+                usageToggle
+            } header: {
+                Text(.privacySafetyUsageSectionTitle)
+            }
+        }
+        correctionSection
+    }
+
+    private var correctionSection: some View {
+        Section {
+            PrivacyRequestRow(
+                kind: .correction,
+                latestRequest: privacyRequests.latestRequest(for: .correction),
+                isLoading: !privacyRequests.hasLoaded,
+                isSubmitting: privacyRequests.isSubmitting(.correction)
+            ) {
+                isShowingCorrectionRequest = true
+            }
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier("paywall.privacy.correction.open")
+        } header: {
+            Text(.privacySafetyRequestsSectionTitle)
         }
     }
 

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Explains Paeonia's deliberately narrow location behavior before iOS asks
-/// for access. Choosing "Not now" is final for automatic prompts in this
-/// relationship; sharing remains available from Settings.
+/// Explains what sharing the location means before iOS asks for access.
+/// Choosing "Not now" is final for automatic prompts in this relationship;
+/// sharing remains available from Settings. Both answers look the same and
+/// are equally easy to pick, because the law asks for a free choice.
 struct LocationSharingPrimerView: View {
     let partnerName: String
     let onShare: () -> Void
@@ -50,6 +51,14 @@ struct LocationSharingPrimerView: View {
                 Text(.locationPermissionPrimerMessage(partnerName))
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
+
+                Text(.locationPermissionPrimerTogether)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+
+                Text(.locationPermissionPrimerFootnote)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextTertiary)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -61,13 +70,12 @@ struct LocationSharingPrimerView: View {
             Button(action: onShare) {
                 Text(.locationPermissionPrimerShare)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
 
             Button(action: onNotNow) {
                 Text(.locationPermissionPrimerNotNow)
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .frame(maxWidth: .infinity)
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
         }
     }
 }

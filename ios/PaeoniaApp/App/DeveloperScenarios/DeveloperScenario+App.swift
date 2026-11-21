@@ -36,8 +36,8 @@
       widgetDrawing, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,
-      notificationPrimer, settings, settingsPartnerPays, settingsNotificationsDenied, privacySafety, reportAndLeave,
-      licences,
+      notificationPrimer, locationPrimer, settings, settingsPartnerPays, settingsNotificationsDenied, privacySafety,
+      reportAndLeave, licences,
       deepLinkDailyToday, deepLinkDailyReveal, deepLinkWidget, deepLinkStreak, deepLinkSubscription,
     ]
 
@@ -399,6 +399,9 @@
 
     static let notificationPrimer = settingsScreen(
       "notification-primer", "Notifications · primer", "Pre-permission notification explanation"
+    )
+    static let locationPrimer = settingsScreen(
+      "location-primer", "Location · primer", "What sharing your location means, before iOS asks"
     )
     static let settings = settingsScreen(
       "settings", "Settings", "Paired settings; Alex pays and is in the free trial"

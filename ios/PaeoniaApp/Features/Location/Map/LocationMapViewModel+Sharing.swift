@@ -1,7 +1,7 @@
 import Foundation
 
 private extension LocationMapViewModel {
-    static let consentVersion = "location-sharing-v1"
+    static let consentVersion = "location-sharing-v2"
 }
 
 extension LocationMapViewModel {

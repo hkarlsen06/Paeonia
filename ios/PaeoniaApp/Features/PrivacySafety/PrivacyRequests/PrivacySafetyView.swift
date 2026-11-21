@@ -80,7 +80,7 @@ struct PrivacySafetyView: View {
             guard let notice else {
                 return
             }
-            showBanner(for: notice)
+            bannerCenter.show(notice.banner)
             viewModel.dismissNotice()
         }
         .sheet(isPresented: $isShowingCorrectionRequest) {
@@ -154,47 +154,41 @@ struct PrivacySafetyView: View {
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextSecondary)
     }
+}
 
-    private func showBanner(for notice: PrivacySafetyViewModel.Notice) {
-        switch notice {
+extension PrivacySafetyViewModel.Notice {
+    /// The banner for a notice. Privacy and safety and the paywall's privacy
+    /// settings both send correction requests, and both show these.
+    var banner: PaeoniaBannerContent {
+        switch self {
         case .loadFailed:
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .privacySafetyLoadFailedTitle),
-                    message: String(localized: .privacySafetyLoadFailedMessage)
-                )
+            .error(
+                title: String(localized: .privacySafetyLoadFailedTitle),
+                message: String(localized: .privacySafetyLoadFailedMessage)
             )
         case .requestSubmitted:
-            bannerCenter.show(
-                .info(
-                    title: String(localized: .privacySafetyRequestSubmittedTitle),
-                    message: String(localized: .privacySafetyRequestSubmittedMessage),
-                    systemImage: "checkmark.shield.fill"
-                )
+            .info(
+                title: String(localized: .privacySafetyRequestSubmittedTitle),
+                message: String(localized: .privacySafetyRequestSubmittedMessage),
+                systemImage: "checkmark.shield.fill"
             )
         case .requestAlreadyActive:
-            bannerCenter.show(
-                .info(
-                    message: String(localized: .privacySafetyRequestActiveMessage),
-                    systemImage: "clock.fill"
-                )
+            .info(
+                message: String(localized: .privacySafetyRequestActiveMessage),
+                systemImage: "clock.fill"
             )
         case let .requestFailed(failure):
             // Only a phone without a connection is told to check it.
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .privacySafetyRequestFailedTitle),
-                    message: String(localized: failure == .offline
-                        ? .privacySafetyRequestFailedMessage : .commonActionFailedMessage),
-                    timing: .untilDismissed
-                )
+            .error(
+                title: String(localized: .privacySafetyRequestFailedTitle),
+                message: String(localized: failure == .offline
+                    ? .privacySafetyRequestFailedMessage : .commonActionFailedMessage),
+                timing: .untilDismissed
             )
         case .correctionDetailsRequired:
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .privacySafetyCorrectionDetailsRequiredTitle),
-                    message: String(localized: .privacySafetyCorrectionDetailsRequiredMessage)
-                )
+            .error(
+                title: String(localized: .privacySafetyCorrectionDetailsRequiredTitle),
+                message: String(localized: .privacySafetyCorrectionDetailsRequiredMessage)
             )
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import MapLibre
 
 nonisolated enum LocalPrivacyPurgeScope: Codable, Equatable, Sendable {
     case departingUser
@@ -447,6 +448,11 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         } catch {
             failure = error
         }
+        do {
+            try await Self.clearMapTiles()
+        } catch {
+            failure = failure ?? error
+        }
         for url in urls where FileManager.default.fileExists(atPath: url.path) {
             do {
                 try FileManager.default.removeItem(at: url)
@@ -455,6 +461,12 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
             }
         }
         if let failure { throw failure }
+    }
+
+    /// The map tiles MapLibre kept on disk show the areas around both partners' places.
+    @MainActor
+    private static func clearMapTiles() async throws {
+        try await MLNOfflineStorage.shared.clearAmbientCache()
     }
 
     nonisolated static func removeTemporaryVoiceFiles(in temporaryDirectory: URL) {

@@ -25497,20 +25497,38 @@
         }
       }
     },
-    "location.permissionPrimer.message" : {
-      "comment" : "Shown before iOS asks for location access. %@ is the partner's name.",
+    "location.permissionPrimer.footnote" : {
+      "comment" : "Small text at the bottom of the location-sharing explanation. More is the name of the last tab, and Location is a screen there.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share your location with %@. iOS will also ask about background updates."
+            "value" : "Pause or stop sharing anytime in More → Location."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Del posisjonen din med %@. iOS spør også om oppdatering i bakgrunnen."
+            "value" : "Sett delingen på pause eller slå den av når som helst under Mer → Posisjon."
+          }
+        }
+      }
+    },
+    "location.permissionPrimer.message" : {
+      "comment" : "Shown before iOS asks for location access. Says what sharing shows the partner. %1$@ is the partner's name and appears twice.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia shares your exact location with %1$@. %1$@ sees the last place your phone shared and how long ago that was."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia deler den nøyaktige posisjonen din med %1$@. %1$@ ser det siste stedet telefonen din delte, og hvor lenge siden det var."
           }
         }
       }
@@ -25569,8 +25587,26 @@
         }
       }
     },
+    "location.permissionPrimer.together" : {
+      "comment" : "Shown before iOS asks for location access, under the main message. Says that days the partners spend close together are saved without the place.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you're less than 1 km apart, Paeonia saves the day, but not where you were."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når dere er mindre enn 1 km fra hverandre, lagrer Paeonia dagen, men ikke hvor dere var."
+          }
+        }
+      }
+    },
     "location.whileClosedQuestion.title" : {
-      "comment" : "Alert title after turning on location sharing when iOS already allows Always access. Asks whether to also share while the app is closed",
+      "comment" : "Alert title right after turning on location sharing. Asks whether to also share while the app is closed. Only a yes turns that on.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -39594,19 +39630,19 @@
       }
     },
     "privacySafety.usage.toggleDescription" : {
-      "comment" : "Explains the usage statistics switch in Privacy and safety",
+      "comment" : "Explains the usage statistics switch in Privacy and safety and in the paywall's privacy settings",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shares screens opened, features used, and crash reports. Never your messages, answers, photos, or drawings. Stored by PostHog in Germany and never sold. Turning off deletes stored data."
+            "value" : "Shares screens opened, features used, and crash reports. Never your messages, answers, photos, or drawings. Stored by PostHog in Germany and never sold. PostHog is a US company, and its staff can see the data. Turning off deletes stored data."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deler åpnede skjermer, brukte funksjoner og krasjrapporter. Aldri meldinger, svar, bilder eller tegninger. Lagres hos PostHog i Tyskland og selges aldri. Slår du av, slettes lagrede data."
+            "value" : "Deler åpnede skjermer, brukte funksjoner og krasjrapporter. Aldri meldinger, svar, bilder eller tegninger. Lagres hos PostHog i Tyskland og selges aldri. PostHog er et amerikansk selskap, og de ansatte der kan se dataene. Slår du av, slettes lagrede data."
           }
         }
       }
@@ -50769,19 +50805,19 @@
       }
     },
     "usageSharing.question.footnote" : {
-      "comment" : "Who stores usage statistics and how to change the answer, small text on the one-time question",
+      "comment" : "Who stores usage statistics, who can see them, and how to change the answer, small text on the one-time question. More is the name of the last tab, and Privacy and safety is a screen there.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stored by PostHog in Germany and never sold. Change this anytime in More → Privacy and safety."
+            "value" : "Stored by PostHog in Germany and never sold. PostHog is a US company, and its staff can see the data. Change this anytime in More → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lagres hos PostHog i Tyskland og selges aldri. Endre dette når som helst under Mer → Personvern og trygghet."
+            "value" : "Lagres hos PostHog i Tyskland og selges aldri. PostHog er et amerikansk selskap, og de ansatte der kan se dataene. Endre dette når som helst under Mer → Personvern og trygghet."
           }
         }
       }

@@ -208,6 +208,23 @@
     }
   }
 
+  /// No correction request sent yet, and none goes out.
+  struct DeveloperScenarioPrivacySafetyService: PrivacySafetyServicing {
+    func loadPrivacyRequests() -> [PrivacyRequest] { [] }
+
+    func submitPrivacyRequest(kind _: PrivacyRequestKind, requesterNote _: String?) throws
+      -> PrivacyRequestSubmissionOutcome {
+      throw URLError(.notConnectedToInternet)
+    }
+
+    func submitReportAndLeave(
+      target _: PrivacyReportTarget, reason _: PrivacyReportReason, note _: String?, blockPartner _: Bool,
+      operation _: SyncClientOperation
+    ) throws -> UUID {
+      throw URLError(.notConnectedToInternet)
+    }
+  }
+
   struct DeveloperPaywallScenarioView: View {
     let scenario: DeveloperScenario
 
@@ -230,13 +247,15 @@
     )
     @State private var privateTopics = PaywallPrivateTopicsModel(gateway: DeveloperScenarioPrivateTopicsGateway())
     @State private var sharesUsage = true
+    @State private var privacyRequests = PrivacySafetyViewModel(service: DeveloperScenarioPrivacySafetyService())
 
     var body: some View {
       if scenario == .paywallPrivacy {
         PaywallPrivacySheet(
           location: locationSharing,
           privateTopics: privateTopics,
-          usageToggle: UsageSharingToggle(shares: $sharesUsage)
+          usageToggle: UsageSharingToggle(shares: $sharesUsage),
+          privacyRequests: privacyRequests
         )
       } else {
         PaeoniaScreenFrame {
@@ -251,7 +270,8 @@
             viewModel: viewModel,
             presentationOverride: presentationOverride,
             locationSharingGateway: DeveloperScenarioLocationSharingGateway(),
-            privateTopicsGateway: DeveloperScenarioPrivateTopicsGateway()
+            privateTopicsGateway: DeveloperScenarioPrivateTopicsGateway(),
+            privacySafetyService: DeveloperScenarioPrivacySafetyService()
           )
         }
       }

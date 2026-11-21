@@ -16,6 +16,8 @@
           onEnable: {},
           onNotNow: {}
         )
+      case .locationPrimer:
+        LocationSharingPrimerView(partnerName: "Robin", onShare: {}, onNotNow: {})
       case .privacySafety:
         NavigationStack {
           PrivacySafetyView(

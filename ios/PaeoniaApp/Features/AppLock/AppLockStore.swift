@@ -7,13 +7,15 @@ nonisolated protocol AppLockPersisting {
     func clear()
 }
 
+/// Kept in the App Group, because the notification service extension reads `enabledKey`
+/// (`NotificationService.appLockEnabledKey`) to keep alerts out of Siri while the lock is on.
 nonisolated struct UserDefaultsAppLockStore: AppLockPersisting {
     private static let enabledKey = "paeonia.appLock.enabled"
     private static let timeoutKey = "paeonia.appLock.timeout"
 
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = UserDefaults(suiteName: PaeoniaAppGroup.identifier) ?? .standard) {
         self.defaults = defaults
     }
 
