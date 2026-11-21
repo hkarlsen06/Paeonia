@@ -40,6 +40,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   widget_updated: [
     "type", "couple_id", "actor_user_id", "sender_user_id", "route", "deeplink", "canvas_id", "revision_id",
   ],
+  // The partner put a photo on the recipient's widget (lib/widgetPhotos.ts). Never the photo itself.
+  widget_photo_updated: ["type", "couple_id", "actor_user_id", "route", "deeplink"],
   location_updated: ["type", "couple_id", "actor_user_id", "route", "captured_at"],
   location_pause_ended: ["type", "couple_id"],
   subscription_trial_reminder: ["type", "route", "deeplink", "subscription_id", "trial_ends_at", "days_left"],
@@ -276,6 +278,7 @@ export function preferenceAllows(
     case "topics_waiting":
       return preference.partner_answered_enabled;
     case "widget_updated":
+    case "widget_photo_updated":
       return pushType !== "alert" || preference.widget_updates_enabled;
     case "location_updated":
       return preference.location_updates_enabled;

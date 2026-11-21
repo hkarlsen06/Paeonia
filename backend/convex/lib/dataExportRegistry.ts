@@ -610,6 +610,13 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "Tegningene du lagret på det delte tegnebrettet. Tegningsfilene ligger i mappen files.",
     },
   }),
+  widget_photos: own("sender_user_id", "by_sender_user_id", {
+    group: "drawings",
+    about: {
+      en: "The photo you put on your partner's widget, if one is there now. A new photo replaces the one before, and the old one is deleted. The photo is in the files folder. A photo your partner put on your widget is not included.",
+      nb: "Bildet du la på widgeten til partneren din, hvis det ligger der nå. Et nytt bilde erstatter det forrige, og det gamle slettes. Bildet ligger i mappen files. Et bilde partneren din la på widgeten din er ikke med.",
+    },
+  }),
 
   // ---- location ----
   location_sharing_preferences: own("user_id", "by_user_id", {
@@ -925,6 +932,7 @@ const MEDIA_FOLDERS: Record<string, string> = {
   exquisite_corpse_strip: "odd-creatures",
   story_photo: "story-media",
   letter_image: "letter-images",
+  widget_photo: "widget-photos",
   guess_my_spot_photo: "guess-my-spot-photos",
 };
 

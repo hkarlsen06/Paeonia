@@ -84,6 +84,7 @@ export const notificationKind = literals(
   "daily_challenge_completed",
   "partner_answered",
   "widget_updated",
+  "widget_photo_updated",
   "location_updated",
   "location_pause_ended",
   "subscription_trial_reminder",

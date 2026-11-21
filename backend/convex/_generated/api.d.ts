@@ -162,6 +162,7 @@ import type * as lib_ultimateTicTacToe from "../lib/ultimateTicTacToe.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_visits from "../lib/visits.js";
 import type * as lib_widgetDrawings from "../lib/widgetDrawings.js";
+import type * as lib_widgetPhotos from "../lib/widgetPhotos.js";
 import type * as lib_zip from "../lib/zip.js";
 import type * as liveActivities from "../liveActivities.js";
 import type * as location from "../location.js";
@@ -195,6 +196,7 @@ import type * as threads from "../threads.js";
 import type * as topics from "../topics.js";
 import type * as visits from "../visits.js";
 import type * as widget from "../widget.js";
+import type * as widgetPhotos from "../widgetPhotos.js";
 
 import type {
   ApiFromModules,
@@ -357,6 +359,7 @@ declare const fullApi: ApiFromModules<{
   "lib/validators": typeof lib_validators;
   "lib/visits": typeof lib_visits;
   "lib/widgetDrawings": typeof lib_widgetDrawings;
+  "lib/widgetPhotos": typeof lib_widgetPhotos;
   "lib/zip": typeof lib_zip;
   liveActivities: typeof liveActivities;
   location: typeof location;
@@ -390,6 +393,7 @@ declare const fullApi: ApiFromModules<{
   topics: typeof topics;
   visits: typeof visits;
   widget: typeof widget;
+  widgetPhotos: typeof widgetPhotos;
 }>;
 
 /**

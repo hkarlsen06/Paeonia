@@ -58,6 +58,12 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .collect();
   if (stories.some((story) => story.deleted_at === undefined)) return true;
 
+  const widgetPhoto = await ctx.db
+    .query("widget_photos")
+    .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
+    .first();
+  if (widgetPhoto !== null) return true;
+
   const letters = await ctx.db
     .query("letters")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))

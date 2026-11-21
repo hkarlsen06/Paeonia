@@ -1177,6 +1177,7 @@ export default defineSchema({
       "story",
       "guess_my_spot_round", // Guess my spot
       "letter",
+      "widget_photo",
       "report_snapshot",
     ),
     reserved_parent_id: uuid,
@@ -1197,6 +1198,7 @@ export default defineSchema({
       "story_photo",
       "guess_my_spot_photo", // Guess my spot
       "letter_image",
+      "widget_photo",
       "report_snapshot",
     ),
     expected_media_type: mediaType,
@@ -1966,6 +1968,23 @@ export default defineSchema({
     .index("by_parent_revision_id", ["parent_revision_id"])
     .index("by_payload_media_asset_id", ["payload_media_asset_id"])
     .index("by_canvas_id_moderation_status_deleted_at", ["canvas_id", "moderation_status", "deleted_at"]),
+
+  // The photo each person put on their partner's Home Screen widget, one per sender. A new send
+  // replaces it (lib/widgetPhotos.ts). FK: couple_id -> couples cascade; sender_user_id -> users
+  // cascade; media_asset_id -> media_assets restrict.
+  widget_photos: defineTable({
+    id: uuid,
+    couple_id: uuid,
+    sender_user_id: uuid,
+    media_asset_id: uuid,
+    width: v.number(),
+    height: v.number(),
+    sent_at: ts,
+    updated_at: ts,
+  })
+    .index("by_couple_id_sender_user_id", ["couple_id", "sender_user_id"])
+    .index("by_sender_user_id", ["sender_user_id"])
+    .index("by_media_asset_id", ["media_asset_id"]),
 
   // FK: user_id -> users cascade; drawing.media_asset_id -> media_assets restrict. One row per user.
   // What the inviter makes before their partner joins (firstDay.ts). accept_pairing_invite turns it

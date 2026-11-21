@@ -91,6 +91,7 @@ function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notificat
     case "topics_waiting":
       return preference?.partner_answered_enabled ?? false;
     case "widget_updated":
+    case "widget_photo_updated":
       return row.apns_push_type !== "alert" || (preference?.widget_updates_enabled ?? false);
     case "location_updated":
       return preference?.location_updates_enabled ?? false;

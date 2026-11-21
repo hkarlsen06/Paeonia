@@ -153,6 +153,7 @@ const NOTIFICATION_CATEGORY: Record<
   // A missed call lands in the couple chat, so it shares the chat's category.
   missed_call: "message",
   widget_updated: "drawing",
+  widget_photo_updated: "partner",
   partner_answered: "answer",
   daily_challenge_completed: "answer",
   topics_waiting: "answer",
@@ -197,6 +198,8 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
       return typeof payload.game_kind === "string" ? `game:${payload.game_kind}` : "game";
     case "widget_updated":
       return "widget";
+    case "widget_photo_updated":
+      return "widget-photo";
     case "partner_answered":
     case "daily_challenge_completed":
     case "question_time_reminder":

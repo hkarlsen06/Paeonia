@@ -48,6 +48,9 @@ const LIMITS = {
   // still arrives with its badge, but without sound, so a partner who sends hundreds of messages,
   // drawings or reactions an hour cannot keep the phone ringing. A lively chat stays well under it.
   loudAlert: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
+  // Putting a photo on the partner's widget, or taking it off. Each send pushes the partner's widget,
+  // and WidgetKit gives a phone a small daily push budget.
+  widgetPhoto: { kind: "token bucket", rate: 30, period: HOUR, capacity: 30 },
   // One upload URL from `create_pending_media_upload`, replays included, because a URL takes files
   // of any size until it runs out, and an unused upload stays in storage for hours. A chat message
   // holds 4 files and a memory 5 per partner, so 300 covers a long offline backlog.

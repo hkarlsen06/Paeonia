@@ -33,6 +33,7 @@ import { deleteUserRelationshipRecords } from "./lib/relationshipRecords";
 import { listUserFavoriteRows } from "./lib/favoriteRows";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
+import { deleteUserWidgetPhotos } from "./lib/widgetPhotos";
 import { authProvider as authProviderValidator, literals } from "./lib/validators";
 
 type AuthProvider = "apple" | "google" | "unknown";
@@ -266,6 +267,7 @@ export async function requestAccountDeletion(
     .collect()) {
     await ctx.db.delete(row._id);
   }
+  await deleteUserWidgetPhotos(ctx, userId);
 
   // Review and test access must not outlive the account. Purchase ledgers stay as audit records.
   for (const grant of await ctx.db

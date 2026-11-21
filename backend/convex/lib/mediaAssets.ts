@@ -257,6 +257,15 @@ async function canReadLetterImage(ctx: ReaderCtx, userId: string, asset: Doc<"me
   return mayRead && (await canAccessCoupleContent(ctx, userId, letter.couple_id));
 }
 
+/** Both people of the couple read a photo while it is on a widget. */
+async function canReadWidgetPhoto(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
+  const photo = await ctx.db
+    .query("widget_photos")
+    .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", asset.id))
+    .first();
+  return photo !== null && photo.couple_id === asset.couple_id && (await canAccessCoupleContent(ctx, userId, photo.couple_id));
+}
+
 /** Before pairing, only the inviter reads the drawing their first day draft holds. */
 async function canReadFirstDayDrawing(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
   if (asset.owner_user_id !== userId || asset.reserved_parent_kind !== "widget_drawing_revision" || asset.bucket !== "widget-drawings") {
@@ -296,6 +305,8 @@ export async function canReadMediaAsset(ctx: ReaderCtx, userId: string, asset: D
       return await canReadStoryPhoto(ctx, userId, asset);
     case "letter":
       return asset.bucket === "couple-media" && (await canReadLetterImage(ctx, userId, asset));
+    case "widget_photo":
+      return asset.bucket === "couple-media" && (await canReadWidgetPhoto(ctx, userId, asset));
     case "widget_drawing_revision":
       return asset.bucket === "widget-drawings" && (await canReadWidgetPayload(ctx, userId, asset));
     case "game_move":

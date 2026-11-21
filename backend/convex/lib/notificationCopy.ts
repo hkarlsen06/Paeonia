@@ -316,6 +316,8 @@ export function notificationAlertBody(
   switch (kind) {
     case "widget_updated":
       return nb ? "Tegnet noe til deg" : "Drew something for you";
+    case "widget_photo_updated":
+      return nb ? "Trykk for å se det." : "Tap to see it.";
     case "partner_answered":
       // `question_count` is how many answers the recipient can now see (lib/dailyPartnerPush.ts).
       if (typeof payload.question_count === "number" && payload.question_count > 1) {
@@ -519,6 +521,8 @@ export async function notificationAlertTitle(
       return nb ? `${name} sendte deg et brev` : `${name} sent you a letter`;
     case "letter_opened":
       return nb ? `${name} åpnet brevet ditt` : `${name} opened your letter`;
+    case "widget_photo_updated":
+      return nb ? `${name} la et bilde på widgeten din` : `${name} put a photo on your widget`;
     case "widget_updated":
     case "thread_message_sent":
       // The notification service extension shows these as messages from the sender.
