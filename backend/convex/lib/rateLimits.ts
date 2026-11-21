@@ -32,9 +32,10 @@ const LIMITS = {
   dataExportRequest: { kind: "token bucket", rate: 3, period: 24 * HOUR, capacity: 3 },
   // Live Activity tokens and the ends a phone reports. A phone sends a few per launch and per game session.
   liveActivity: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
-  // A new position for the partner's map. The app sends one every five minutes at most, plus one
-  // when the person asks, and each sends the partner's phone a push.
-  locationUpdate: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
+  // A new position for the partner's map. An open app sends one for each 25 m move and one a minute
+  // while standing still. GPS gives at most one fix a second, so a drive with the app open uses
+  // about one a second.
+  locationUpdate: { kind: "token bucket", rate: 3600, period: HOUR, capacity: 120 },
   // A push token the account has not registered before, for the app or its widget. A phone gets a
   // new one after a reinstall or a restore, so a person uses a few a year. Without it an account
   // could add device rows without end, and every push to it would go to all of them.

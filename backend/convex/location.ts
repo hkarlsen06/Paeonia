@@ -15,7 +15,6 @@ import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
   enqueueNotificationForUser,
-  enqueuePartnerNotification,
   LOCK_SCREEN_LOCATION_DELAY_SECONDS,
   LOCK_SCREEN_REFRESH_DELAY_SECONDS,
 } from "./lib/notifications";
@@ -221,29 +220,14 @@ export const update_latest_partner_location = mutation({
       await deliverMeetingLetters(ctx, coupleId, partner.user_id);
     }
     if (partnerShares) {
-      // The distance on the partner's Lock Screen changes with every fix. Updates come often, so this lane sends at most one push per half hour.
+      // The distance on the partner's Lock Screen changes with every fix. An open app sends a fix for
+      // each 25 m move, so this lane sends at most one push per half hour. The partner's open app sees
+      // each fix through its live query, so no other push goes out.
       await enqueueLockScreenRefreshForPartner(ctx, {
         couple_id: coupleId,
         actor_user_id: userId,
         delay_seconds: LOCK_SCREEN_LOCATION_DELAY_SECONDS,
         lane: "location",
-      });
-      await enqueuePartnerNotification(ctx, {
-        couple_id: coupleId,
-        actor_user_id: userId,
-        kind: "location_updated",
-        payload: {
-          type: "location_updated",
-          couple_id: coupleId,
-          actor_user_id: userId,
-          captured_at: row.captured_at,
-          route: "location",
-        },
-        dedupe_key: `location_updated:${coupleId}:${userId}:${row.captured_at}`,
-        redaction_level: "private",
-        apns_push_type: "background",
-        apns_collapse_id: `location:${coupleId}`,
-        scheduled_for: now,
       });
     }
     return [locationRow(row)];

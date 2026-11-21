@@ -105,16 +105,9 @@ describe("update_latest_partner_location", () => {
     expect(outbox.filter((row) => row.kind === "location_updated")).toHaveLength(0);
   });
 
-  test("stores a newer location, rounds it, and queues a silent partner notification", async () => {
+  test("stores a newer location, rounds it, and sends the partner no push", async () => {
     const { t, couple } = await setup();
-    await t.run((ctx) =>
-      ctx.db
-        .query("notification_preferences")
-        .withIndex("by_user_id", (q) => q.eq("user_id", couple.second.userId))
-        .unique()
-        .then((preference) => ctx.db.patch(preference!._id, { location_updates_enabled: true })),
-    );
-    const device = await addDevice(t, couple.second.userId);
+    await addDevice(t, couple.second.userId);
 
     const rows = await couple.first.as.mutation(api.location.update_latest_partner_location, {
       p_couple_id: couple.coupleId,
@@ -132,23 +125,9 @@ describe("update_latest_partner_location", () => {
       received_at: timestamp("2026-06-28T12:30:00.000Z"),
     });
 
-    const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0]).toMatchObject({
-      kind: "location_updated",
-      recipient_user_id: couple.second.userId,
-      target_device_id: device.id,
-      apns_push_type: "background",
-      apns_collapse_id: `location:${couple.coupleId}`,
-      payload: {
-        type: "location_updated",
-        couple_id: couple.coupleId,
-        actor_user_id: couple.first.userId,
-        captured_at: "2026-06-28T12:29:00.000Z",
-        route: "location",
-      },
-    });
-    expect(JSON.stringify(outbox[0].payload)).not.toMatch(/latitude|longitude/);
+    // The partner's open app sees the fix through its live query, and an open app sends one for
+    // every 25 m move, so a push for each would only wake the partner's phone.
+    expect(await t.run((ctx) => ctx.db.query("notification_outbox").collect())).toHaveLength(0);
 
     // A second, newer update overwrites the row instead of inserting another.
     await couple.first.as.mutation(api.location.update_latest_partner_location, {
@@ -160,23 +139,6 @@ describe("update_latest_partner_location", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].latitude).toBe(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("does not notify a partner who is not sharing", async () => {
-    const { t, couple } = await setup();
-    await addDevice(t, couple.second.userId);
-    await couple.second.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId,
-      p_is_enabled: false,
-      p_source: "settings_toggle",
-      ...operation(2),
-    });
-    await couple.first.as.mutation(api.location.update_latest_partner_location, {
-      p_couple_id: couple.coupleId,
-      ...update(),
-      ...operation(2),
-    });
-    expect(await t.run((ctx) => ctx.db.query("notification_outbox").collect())).toHaveLength(0);
   });
 
   test("a retry of the stored update answers the same and writes nothing", async () => {
@@ -736,16 +698,6 @@ describe("pausing location sharing", () => {
     const [stored] = await sendLocation(couple.first, couple.coupleId, 3, "2026-06-28T13:30:00.000Z");
     expect(stored.user_id).toBe(couple.first.userId);
     expect((await storedPreference(t, couple))?.paused_until).toBeUndefined();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("a paused partner does not count as sharing, so no location push goes to them", async () => {
-    const { t, couple } = await setup();
-    await addDevice(t, couple.second.userId);
-    await setPause(couple.second, couple.coupleId, PAUSE_END, 2);
-    await sendLocation(couple.first, couple.coupleId, 2, "2026-06-28T12:29:00.000Z");
-    const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
-    expect(outbox.filter((row) => row.kind === "location_updated")).toHaveLength(0);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
