@@ -317,6 +317,28 @@ describe("report snapshot assets", () => {
     expect(await t.run((ctx) => ctx.db.query("report_snapshots").collect())).toHaveLength(0);
   });
 
+  test("an expired copy whose tries ran out gets a new round six hours later", async () => {
+    const { t, reportId } = await memorySetup();
+    const copied = await snapshotAssetRow(t);
+    await act(t, reportId, "hide");
+    vi.setSystemTime(new Date("2027-04-09T12:00:00.000Z"));
+    await t.run((ctx) =>
+      ctx.db.patch(copied._id, {
+        storage_delete_status: "failed",
+        storage_delete_attempts: 5,
+        updated_at: new Date().toISOString(),
+      }),
+    );
+
+    expect(await t.mutation(internal.moderation.cleanup_report_snapshots, {})).toMatchObject({ storage: { claimed: 0 } });
+    vi.setSystemTime(new Date("2027-04-09T18:00:01.000Z"));
+    expect(await t.mutation(internal.moderation.cleanup_report_snapshots, {})).toMatchObject({
+      storage: { claimed: 1, deleted: 1 },
+      purged: { snapshot_asset_rows_deleted: 1, snapshot_rows_deleted: 1 },
+    });
+    expect(await t.run(async (ctx) => (await ctx.storage.get(copied.storage_id!)) === null)).toBe(true);
+  });
+
   test("purge also drops uncopied rows whose retention ended", async () => {
     const { t, reportId } = await memorySetup();
     await resetCopy(t);

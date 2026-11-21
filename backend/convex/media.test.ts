@@ -989,6 +989,19 @@ describe("storage cleanup", () => {
     expect(await blobExists(t, spent.storageId)).toBe(true);
   });
 
+  test("a failed asset gets a new round of tries once the sweep queues it again", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    await queueForDelete(t, up.assetId, { storage_delete_status: "failed", storage_delete_attempts: 5 });
+
+    vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
+    expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ queued: 1 });
+    expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ claimed: 1, deleted: 1 });
+    expect(await asset(t, up.assetId)).toMatchObject({ storage_delete_status: "deleted", storage_delete_attempts: 1 });
+    expect(await blobExists(t, up.storageId)).toBe(false);
+  });
+
   test("expires reservations that were never uploaded", async () => {
     const t = newTest();
     const couple = await createCouple(t);

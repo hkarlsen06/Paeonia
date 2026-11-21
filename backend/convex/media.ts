@@ -674,8 +674,10 @@ export async function expirePendingUploads(ctx: MutationCtx, now: string, limit:
 
 /**
  * Port of `claim_media_storage_deletes` plus the Edge Function loop. Deletes the
- * blob of every queued asset that nothing live references. Failed deletes retry
- * after `retryAfterMs` until `maxAttempts`, then stay 'failed'.
+ * blob of every queued asset that nothing live references. A `pending` asset starts
+ * a round of `maxAttempts` tries, `retryAfterMs` apart, and `storage_delete_attempts`
+ * counts the tries of that round. A round that runs out leaves the asset `failed`, and
+ * `sweep_orphan_storage` queues it for a new round 6 hours later.
  */
 export async function deleteQueuedMediaStorage(
   ctx: MutationCtx,
@@ -702,7 +704,7 @@ export async function deleteQueuedMediaStorage(
       if (picked.length >= limit) break;
       // A row that can never be deleted leaves the queue, so the next run reads fresh rows.
       // `failed` rows go back in the queue when their last reference goes (`queueOrphanedMediaAssetForDelete`).
-      const spent = asset.storage_delete_attempts >= maxAttempts;
+      const spent = status === "retrying" && asset.storage_delete_attempts >= maxAttempts;
       if (spent || (await mediaAssetHasLiveReference(ctx, asset.id))) {
         await ctx.db.patch(
           asset._id,
@@ -720,7 +722,7 @@ export async function deleteQueuedMediaStorage(
   let deleted = 0;
   let failed = 0;
   for (const asset of picked) {
-    const attempts = asset.storage_delete_attempts + 1;
+    const attempts = asset.storage_delete_status === "pending" ? 1 : asset.storage_delete_attempts + 1;
     try {
       if (asset.storage_id && (await ctx.db.system.get(asset.storage_id))) {
         await ctx.storage.delete(asset.storage_id);
