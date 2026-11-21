@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { proxyMap } from "./map.ts";
+import { limiterKey, proxyMap } from "./map.ts";
 
 const proxy = "https://relay.paeonia.no/map";
 const upstream = "https://tiles.openfreemap.org";
@@ -90,6 +90,9 @@ test("tiles, glyphs and sprites come back as OpenFreeMap sent them", async () =>
   const bytes = new Uint8Array([0x1f, 0x8b, 0, 255, 7]);
   const paths: Record<string, string> = {
     "/planet/20261115_080022_pt/14/8712/4747.pbf": `${upstream}/planet/20261115_080022_pt/14/8712/4747.pbf`,
+    "/planet/20261115_080022_pt/0/0/0.pbf": `${upstream}/planet/20261115_080022_pt/0/0/0.pbf`,
+    "/planet/20261122_080511_pt/14/16383/16383.pbf": `${upstream}/planet/20261122_080511_pt/14/16383/16383.pbf`,
+    "/fonts/Noto%20Sans%20Regular/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/65280-65535.pbf`,
     "/fonts/Noto%20Sans%20Regular/0-255.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/0-255.pbf`,
     "/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf`,
     "/sprites/ofm_f384/ofm.json": `${upstream}/sprites/ofm_f384/ofm.json`,
@@ -171,6 +174,22 @@ test("refuses every path that is not on the allowlist, without asking OpenFreeMa
     "/fonts/%E0%A4%A/0-255.pbf",
     "/sprites/ofm_f384/ofm.js",
     "/sprites/ofm_f384/ofm@3x.png",
+    // Deeper than OpenFreeMap's tiles, or outside the world at that zoom.
+    "/planet/20261115_080022_pt/15/0/0.pbf",
+    "/planet/20261115_080022_pt/99/0/0.pbf",
+    "/planet/20261115_080022_pt/0/1/0.pbf",
+    "/planet/20261115_080022_pt/14/16384/0.pbf",
+    "/planet/20261115_080022_pt/2/0/4.pbf",
+    // Not a build name.
+    "/planet/latest/0/0/0.pbf",
+    "/planet/20261115/0/0/0.pbf",
+    "/planet/20261115_080022_pt_x/0/0/0.pbf",
+    // A font the styles do not use, the same font twice, or a range that is not one glyph file.
+    "/fonts/Comic%20Sans/0-255.pbf",
+    "/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Regular/0-255.pbf",
+    "/fonts/Noto%20Sans%20Regular/1-256.pbf",
+    "/fonts/Noto%20Sans%20Regular/0-511.pbf",
+    "/fonts/Noto%20Sans%20Regular/65536-65791.pbf",
     "/https://example.com/styles/dark",
     "//example.com/styles/dark",
     "/%2F%2Fexample.com/styles/dark",
@@ -201,8 +220,31 @@ test("refuses every method but GET", async () => {
   assert.deepEqual(map.upstreamRequests, []);
 });
 
-test("an OpenFreeMap error comes back as it is and is not cached", async () => {
-  for (const status of [403, 404, 429, 500, 503]) {
+test("a 404 from OpenFreeMap comes back as it is and is kept for five minutes", async () => {
+  const map = setUp(() => new Response("not here", { status: 404, headers: { "Content-Type": "text/plain" } }));
+  const response = await map.get("/planet/20261108_080022_pt/0/0/0.pbf");
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "not here");
+  assert.equal(response.headers.get("Cache-Control"), "public, max-age=300");
+  const again = await map.get("/planet/20261108_080022_pt/0/0/0.pbf");
+  assert.equal(again.status, 404);
+  assert.equal(map.upstreamRequests.length, 1);
+});
+
+test("the rate limit counts an IPv6 caller by its /64 network", () => {
+  assert.equal(limiterKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(limiterKey("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+  assert.equal(limiterKey("2001:0DB8:0001:0002:ffff::"), "2001:db8:1:2::/64");
+  assert.equal(limiterKey("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(limiterKey("::1"), "0:0:0:0::/64");
+  assert.notEqual(limiterKey("2001:db8:1:2::1"), limiterKey("2001:db8:1:3::1"));
+  assert.equal(limiterKey("203.0.113.7"), "203.0.113.7");
+  assert.equal(limiterKey("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
+  assert.equal(limiterKey(null), "unknown");
+});
+
+test("any other OpenFreeMap error comes back as it is and is not cached", async () => {
+  for (const status of [403, 429, 500, 503]) {
     const map = setUp(() => new Response(`upstream said ${status}`, { status, headers: { "Content-Type": "text/html" } }));
     const response = await map.get("/planet/20261115_080022_pt/0/0/0.pbf");
     assert.equal(response.status, status);

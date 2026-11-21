@@ -1,32 +1,137 @@
-/** What a room stores on each socket. `hasLeft` is set once the others were told it left. */
-export type Attachment = { userId: string; socketId: string; openedAt: number; closesAt: number; hasLeft?: boolean };
+/**
+ * What a room stores on each socket. `hasLeft` is set once the others were told it left. `budget` is
+ * what the socket's user could still send as of the socket's last message (`userBudget`).
+ */
+export type Attachment = {
+  userId: string;
+  socketId: string;
+  openedAt: number;
+  closesAt: number;
+  budget: Budget;
+  hasLeft?: boolean;
+};
 
 /** A socket must reconnect with a fresh ticket after this, so Convex checks access again. */
 export const SESSION_MS = 10 * 60_000;
 
 export const MAX_SOCKETS_PER_ROOM = 4;
-export const MAX_MESSAGE_BYTES = 4 * 1_048_576;
+/**
+ * The sockets of one person that a full room keeps when the partner connects. The Us tab and the
+ * canvas each hold one, so a person can still have both open on one phone while the partner has
+ * theirs, and one person can never hold the whole room.
+ */
+export const MAX_SOCKETS_PER_USER = MAX_SOCKETS_PER_ROOM / 2;
+
+/**
+ * The largest message the room forwards. The largest the app sends is a whole canvas for a partner
+ * who joins: a drawing of up to 2 MiB (`MAX_WIDGET_PAYLOAD_BYTES` in the backend), base64 in JSON,
+ * which is about 2.7 MiB, with the keys of strokes erased on the sender's phone.
+ */
+export const MAX_MESSAGE_BYTES = 3 * 1_048_576;
+
+/**
+ * What a person may send in a room, as two token buckets that refill every second. All of the
+ * person's sockets share it, and a new socket starts where the last one stopped, so reconnecting
+ * with the same ticket gives nothing back. The app's busiest sender is a live stroke, at most 30
+ * messages a second plus a few at its start and end, and a game's live draft at 20 a second, a few
+ * KiB a second in all. A partner who joins gets the whole canvas once per socket, so the burst
+ * allows four of the largest at once. The partner's phone downloads all of it, so the bytes refill
+ * slowly: 256 KiB a second, which brings back room for a whole canvas in about 12 seconds.
+ */
+export const MESSAGES_PER_SECOND = 100;
+export const MESSAGE_BURST = 300;
+export const BYTES_PER_SECOND = 256 * 1024;
+export const BYTE_BURST = 4 * MAX_MESSAGE_BYTES;
+
+/** What a person may still send, as of `at`. */
+export type Budget = { messages: number; bytes: number; at: number };
+
+export function fullBudget(now: number): Budget {
+  return { messages: MESSAGE_BURST, bytes: BYTE_BURST, at: now };
+}
+
+/**
+ * The budget after a message of `bytes` sent at `now`, or null when the socket has sent more than
+ * the budget allows and the room closes it.
+ */
+export function spend(budget: Budget, bytes: number, now: number): Budget | null {
+  const seconds = Math.max(0, now - budget.at) / 1000;
+  const messages = Math.min(MESSAGE_BURST, budget.messages + seconds * MESSAGES_PER_SECOND) - 1;
+  const left = Math.min(BYTE_BURST, budget.bytes + seconds * BYTES_PER_SECOND) - bytes;
+  return messages < 0 || left < 0 ? null : { messages, bytes: left, at: now };
+}
+
+/** When a budget left alone has refilled both buckets, so the room no longer needs to keep it. */
+export function refillsAt(budget: Budget): number {
+  const seconds = Math.max((MESSAGE_BURST - budget.messages) / MESSAGES_PER_SECOND, (BYTE_BURST - budget.bytes) / BYTES_PER_SECOND);
+  return budget.at + Math.ceil(seconds * 1000);
+}
+
+/**
+ * The budget of `userId` in the room: the newest that any of their sockets holds, or the one the room
+ * kept when their last socket closed (`kept`), or a full one.
+ */
+export function userBudget(attachments: Attachment[], userId: string, kept: Budget | undefined, now: number): Budget {
+  const candidates = attachments.filter((attachment) => attachment.userId === userId).map((attachment) => attachment.budget);
+  if (kept !== undefined) candidates.push(kept);
+  const newest = candidates.reduce<Budget | null>((best, budget) => (best === null || isNewer(budget, best) ? budget : best), null);
+  return newest ?? fullBudget(now);
+}
+
+/** Whether `a` came after `b`. Two messages in one millisecond have the same time, and the later one left fewer messages. */
+function isNewer(a: Budget, b: Budget): boolean {
+  return a.at > b.at || (a.at === b.at && a.messages < b.messages);
+}
+
+/**
+ * Where the budget of a socket that leaves must go so the room still knows it: onto another open
+ * socket of the same user (`socketId`), into the room's storage when it was the user's last socket
+ * and the budget has not refilled yet (`keep`), or nowhere when another socket already holds a newer
+ * one or the budget is full again.
+ */
+export function budgetAfterLeaving(
+  attachments: Attachment[],
+  leaving: Attachment,
+  now: number,
+): { socketId: string } | { keep: Budget } | null {
+  const others = attachments.filter(
+    (attachment) => attachment.userId === leaving.userId && attachment.socketId !== leaving.socketId && !attachment.hasLeft,
+  );
+  if (others.some((attachment) => !isNewer(leaving.budget, attachment.budget))) return null;
+  if (others.length > 0) return { socketId: others[0].socketId };
+  return refillsAt(leaving.budget) > now ? { keep: leaving.budget } : null;
+}
+
+/** A message's size in UTF-8 bytes. */
+export function messageBytes(message: string | ArrayBuffer): number {
+  return typeof message === "string" ? new TextEncoder().encode(message).length : message.byteLength;
+}
 
 /** A socket younger than this is never replaced, so two surfaces of one user cannot push each other out in a loop. */
 export const MIN_REPLACE_AGE_MS = 10_000;
 
-/** True when a message is over `MAX_MESSAGE_BYTES`. A string counts in UTF-8 bytes, not in UTF-16 units. */
-export function isTooLarge(message: string | ArrayBuffer): boolean {
-  if (typeof message !== "string") return message.byteLength > MAX_MESSAGE_BYTES;
-  // A UTF-16 unit is at most 3 UTF-8 bytes, so only a long string needs counting.
-  return message.length * 3 > MAX_MESSAGE_BYTES && new TextEncoder().encode(message).length > MAX_MESSAGE_BYTES;
-}
-
 /**
- * The socket a full room closes to make space for a new connection of `userId`: that user's oldest
- * open socket, as long as it is at least `MIN_REPLACE_AGE_MS` old. A phone that lost its connection
- * leaves a half-open socket behind that nothing closes for up to 10 minutes, and without this its
- * reconnects would be refused until then. Null when the user has no socket old enough.
+ * The socket a full room closes to make space for a new connection of `userId`, or null when the
+ * room refuses it.
+ *
+ * A user with fewer than `MAX_SOCKETS_PER_USER` sockets takes the place of the oldest socket of the
+ * user who holds the most, so one person can never lock the partner out. Otherwise it is the user's
+ * own oldest socket, as long as that is at least `MIN_REPLACE_AGE_MS` old. A phone that lost its
+ * connection leaves a half-open socket behind that nothing closes for up to 10 minutes, and without
+ * this its reconnects would be refused until then.
  */
 export function socketToReplace(attachments: Attachment[], userId: string, now: number): string | null {
-  const oldest = attachments
-    .filter((attachment) => attachment.userId === userId && !attachment.hasLeft)
-    .reduce<Attachment | null>((best, attachment) => (best === null || attachment.openedAt < best.openedAt ? attachment : best), null);
+  const open = attachments.filter((attachment) => !attachment.hasLeft);
+  const oldestOf = (id: string) =>
+    open
+      .filter((attachment) => attachment.userId === id)
+      .reduce<Attachment | null>((best, attachment) => (best === null || attachment.openedAt < best.openedAt ? attachment : best), null);
+  const count = (id: string) => open.filter((attachment) => attachment.userId === id).length;
+  if (count(userId) < MAX_SOCKETS_PER_USER) {
+    const hog = open.map((attachment) => attachment.userId).find((id) => count(id) > MAX_SOCKETS_PER_USER);
+    if (hog !== undefined) return oldestOf(hog)!.socketId;
+  }
+  const oldest = oldestOf(userId);
   return oldest !== null && now - oldest.openedAt >= MIN_REPLACE_AGE_MS ? oldest.socketId : null;
 }
 
@@ -45,8 +150,14 @@ export function deliveryFor(peer: Attachment, senderUserId: string, now: number)
   return isExpired(peer, now) ? "expire" : "send";
 }
 
-/** When the room's alarm should next close an expired socket, or null when no socket is open. */
-export function nextExpiryAlarm(attachments: Attachment[]): number | null {
-  const open = attachments.filter((attachment) => !attachment.hasLeft).map((attachment) => attachment.closesAt + 1);
-  return open.length === 0 ? null : Math.min(...open);
+/**
+ * When the room's alarm should next close an expired socket or drop a kept budget that has refilled,
+ * or null when it has neither.
+ */
+export function nextAlarm(attachments: Attachment[], kept: Budget[]): number | null {
+  const times = [
+    ...attachments.filter((attachment) => !attachment.hasLeft).map((attachment) => attachment.closesAt + 1),
+    ...kept.map(refillsAt),
+  ];
+  return times.length === 0 ? null : Math.min(...times);
 }

@@ -1,15 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  budgetAfterLeaving,
   deliveryFor,
   isExpired,
-  isTooLarge,
+  MAX_MESSAGE_BYTES,
   MAX_SOCKETS_PER_ROOM,
-  nextExpiryAlarm,
+  messageBytes,
+  nextAlarm,
+  refillsAt,
   SESSION_MS,
   socketToReplace,
+  spend,
+  userBudget,
   type Attachment,
+  type Budget,
 } from "./room.ts";
-import { MAP_PREFIX, proxyMap } from "./map.ts";
+import { limiterKey, MAP_PREFIX, proxyMap } from "./map.ts";
 import { roomName, verifyTicket } from "./ticket.ts";
 
 /**
@@ -19,7 +25,14 @@ import { roomName, verifyTicket } from "./ticket.ts";
  * and never stores or reads the drawing. The app owns the message format.
  * Sockets of the same user (the Us tab and the canvas on one phone) never
  * hear from each other. A socket past its 10-minute session hears nothing more: the room
- * closes it before forwarding to it, and an alarm closes it when the room is quiet.
+ * closes it before forwarding to it, and an alarm closes it when the room is quiet. A socket whose
+ * user sends more than their budget (`spend` in room.ts) is closed with 4003.
+ *
+ * A person's budget lives where hibernation keeps it, because the room's memory does not survive
+ * that. Each of their sockets carries it in its attachment, and the newest copy counts
+ * (`userBudget`). When their last socket closes before the budget has refilled, the room keeps it in
+ * storage under `budget:<user id>`, hands it to their next socket, and the alarm deletes it once it
+ * would have refilled.
  *
  * The Worker also answers `/map/...`, the proxy for the Us tab's map (`map.ts`).
  */
@@ -37,9 +50,8 @@ export default {
         fetch: (upstream, init) => fetch(upstream, init),
         cache: caches.default,
         waitUntil: (promise) => ctx.waitUntil(promise),
-        // Counted per address at Cloudflare's edge. The address is used for the count only.
-        allow: async () =>
-          (await env.MAP_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" })).success,
+        // Counted per address, or per /64 for IPv6, at Cloudflare's edge. The address is used for the count only.
+        allow: async () => (await env.MAP_LIMITER.limit({ key: limiterKey(request.headers.get("CF-Connecting-IP")) })).success,
       });
     }
     if (url.pathname !== "/canvas") return new Response("Not found", { status: 404 });
@@ -70,27 +82,53 @@ export class CanvasRoom extends DurableObject<Env> {
       sockets = sockets.filter((socket) => socket !== stale);
     }
     const peers = sockets.filter((socket) => attachmentOf(socket).userId !== userId);
+    // A socket that just closed may have handed its budget to storage, so this reads after the closes.
+    const kept = await this.ctx.storage.get<Budget>(budgetKey(userId));
+    const budget = userBudget(this.ctx.getWebSockets().map(attachmentOf), userId, kept, now);
+    if (kept !== undefined) await this.ctx.storage.delete(budgetKey(userId));
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const socketId = crypto.randomUUID();
-    server.serializeAttachment({ userId, socketId, openedAt: now, closesAt: now + SESSION_MS } satisfies Attachment);
+    server.serializeAttachment({
+      userId,
+      socketId,
+      openedAt: now,
+      closesAt: now + SESSION_MS,
+      budget,
+    } satisfies Attachment);
     server.send(JSON.stringify({ type: "welcome", id: socketId, peers: peers.length }));
     this.broadcast(server, JSON.stringify({ type: "joined", id: socketId }));
-    await this.scheduleExpiryAlarm();
+    await this.scheduleAlarm(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), []));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Closes the sockets whose session ended while nobody sent anything. */
+  /** Closes the sockets whose session ended while nobody sent anything, and drops kept budgets that refilled. */
   async alarm(): Promise<void> {
-    this.expireSockets(Date.now());
-    await this.scheduleExpiryAlarm();
+    const now = Date.now();
+    this.expireSockets(now);
+    const waiting: Budget[] = [];
+    for (const [key, budget] of await this.ctx.storage.list<Budget>({ prefix: BUDGET_PREFIX })) {
+      if (refillsAt(budget) <= now) await this.ctx.storage.delete(key);
+      else waiting.push(budget);
+    }
+    await this.scheduleAlarm(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), waiting));
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (!isTooLarge(message)) this.broadcast(ws, message);
+    const now = Date.now();
+    const attachment = attachmentOf(ws);
+    const bytes = messageBytes(message);
+    const current = userBudget(this.ctx.getWebSockets().map(attachmentOf), attachment.userId, undefined, now);
+    const budget = spend(current, bytes, now);
+    if (budget === null) {
+      this.close(ws, 4003, "too many messages");
+      return;
+    }
+    ws.serializeAttachment({ ...attachment, budget } satisfies Attachment);
+    if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message);
     // Forward first: the message may be an erase or a clear, and dropping it
     // would bring the strokes back when the app reconnects.
-    if (isExpired(attachmentOf(ws), Date.now())) this.expire(ws);
+    if (isExpired(attachment, now)) this.expire(ws);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -121,18 +159,41 @@ export class CanvasRoom extends DurableObject<Env> {
     }
   }
 
-  private async scheduleExpiryAlarm(): Promise<void> {
-    const next = nextExpiryAlarm(this.ctx.getWebSockets().map(attachmentOf));
+  /** Moves the alarm earlier to `next`, and never later. */
+  private async scheduleAlarm(next: number | null): Promise<void> {
     if (next === null) return;
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > next) await this.ctx.storage.setAlarm(next);
   }
 
-  /** Tells the others once, even when both the error and the close handler run. */
+  /** The put starts before the first await, so a connection that reads storage next finds the budget. */
+  private async keepBudget(userId: string, budget: Budget): Promise<void> {
+    try {
+      await this.ctx.storage.put(budgetKey(userId), budget);
+      await this.scheduleAlarm(refillsAt(budget));
+    } catch (error) {
+      console.error("relay budget was not kept", error);
+    }
+  }
+
+  /**
+   * Tells the others once, even when both the error and the close handler run, and passes the
+   * user's budget on, so a new socket does not start with a full one.
+   */
   private leave(ws: WebSocket): void {
     const attachment = attachmentOf(ws);
     if (attachment.hasLeft) return;
     ws.serializeAttachment({ ...attachment, hasLeft: true } satisfies Attachment);
+    const sockets = this.ctx.getWebSockets();
+    const next = budgetAfterLeaving(sockets.map(attachmentOf), attachment, Date.now());
+    if (next !== null && "socketId" in next) {
+      const heir = sockets.find((socket) => attachmentOf(socket).socketId === next.socketId)!;
+      heir.serializeAttachment({ ...attachmentOf(heir), budget: attachment.budget } satisfies Attachment);
+    } else if (next !== null) {
+      // The handler that closed the socket may return before the alarm is set, and without
+      // waitUntil the room could be evicted first and keep the budget until it next wakes.
+      this.ctx.waitUntil(this.keepBudget(attachment.userId, next.keep));
+    }
     this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId }));
   }
 
@@ -153,6 +214,9 @@ export class CanvasRoom extends DurableObject<Env> {
     }
   }
 }
+
+const BUDGET_PREFIX = "budget:";
+const budgetKey = (userId: string) => `${BUDGET_PREFIX}${userId}`;
 
 function attachmentOf(socket: WebSocket): Attachment {
   return socket.deserializeAttachment() as Attachment;

@@ -11,8 +11,8 @@ class_name = "CanvasRoom"
 tag = "v1"
 new_sqlite_classes = ["CanvasRoom"]
 
-# The map proxy (/map/...) takes no ticket, so each address may ask at most 600 times a
-# minute. A screen of map tiles is about 30 requests, so panning stays well inside it.
+# The map proxy (/map/...) takes no ticket, so each IPv4 address or IPv6 /64 may ask at most
+# 600 times a minute. A screen of map tiles is about 30 requests, so panning stays well inside it.
 [[ratelimits]]
 name = "MAP_LIMITER"
 namespace_id = "1001"
