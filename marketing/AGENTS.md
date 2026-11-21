@@ -6,7 +6,7 @@ Paths are relative to the repository root. Read `docs/marketing-app-contract.md`
 
 The `marketing/` app is a static SvelteKit 3 site on Cloudflare Pages. It moved off Next.js on 2026-10-16, so this is a deliberate difference from Tidex.
 
-- Use `@sveltejs/adapter-static`. Every page is prerendered, and only `/join/` ships client code (`csr = true` in `src/routes/join/+page.ts`).
+- Use `@sveltejs/adapter-static`. Every page is prerendered, and only `/join/` ships SvelteKit client code (`csr = true` in `src/routes/join/+page.ts`). The home page loads one small static script, `static/film.js`, which gives the film its sound.
 - Configure SvelteKit through the `sveltekit()` plugin in `vite.config.ts`. SvelteKit 3 has no `svelte.config.js`.
 - Import shared code through `#lib/...` with the file extension, for example `#lib/paths.ts`.
 - Keep route URLs stable, because the App Store and the app link to them. [The contract](../docs/marketing-app-contract.md) lists them.

@@ -71,6 +71,10 @@
 
 <PageHead title={meta.title} description={meta.description} url={`https://paeonia.no/${data.locale}/`} />
 
+<svelte:head>
+  <script src="/film.js" type="module"></script>
+</svelte:head>
+
 <SiteShell locale={data.locale}>
   <main class="text-text-primary">
     <section class="relative isolate overflow-hidden px-5 sm:px-8">
@@ -134,7 +138,7 @@
 
     <section id="film" aria-label={film.label} class="relative isolate scroll-mt-4 overflow-x-clip px-5 pb-10 pt-6 sm:px-8 lg:pb-16 lg:pt-12">
       {@render glow('left-1/2 top-1/2 h-[40rem] w-[40rem] -translate-x-1/2 -translate-y-1/2 lg:h-[56rem] lg:w-[56rem]')}
-      <div class="reveal relative mx-auto w-[min(80vw,22rem)] lg:w-[calc((100dvh-6rem)*886/1920)]">
+      <div class="reveal relative mx-auto w-[min(80vw,22rem,calc(75dvh*886/1920))] lg:w-[calc(75dvh*886/1920)]">
         <video
           src={`/film/paeonia-${data.locale}.mp4`}
           poster={`/film/paeonia-${data.locale}.webp`}
