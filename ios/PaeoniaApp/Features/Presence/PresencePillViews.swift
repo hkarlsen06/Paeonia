@@ -222,15 +222,18 @@ struct PresenceCalloutContent: View {
 
 /// Where the partner is, then Call, Message, and Join while the partner is in a game or the drawing
 /// that this person does not have open, as round buttons inside the avatar's capsule. The place
-/// sits next to the face and puts its badge into words. The buttons are smaller than the face, so
-/// they read as the avatar's own controls rather than things beside it.
+/// sits next to the face and puts its badge into words, and a tap on it opens what the badge opens.
+/// The buttons are smaller than the face, so they read as the avatar's own controls rather than
+/// things beside it.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
-    /// Leaves room for the face and three buttons on a 375 point wide phone.
-    static let placeWidthCap: CGFloat = 120
+    /// Fits "Spiller Prikker og streker" on one line. A narrower phone wraps it onto a second.
+    static let placeWidthCap: CGFloat = 180
 
     let partnerName: String
     let place: PresencePlace?
+    /// What a tap on the place opens (`PartnerPresenceModel.placeTarget`).
+    let placeTarget: PresenceDestination?
     /// The end of the capsule the face is at, which the place sits next to.
     let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
@@ -266,7 +269,7 @@ struct PresenceActions: View {
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
-    /// The avatar's own VoiceOver label already says where the partner is.
+    /// The avatar's own VoiceOver label already says where the partner is, and its actions go there.
     @ViewBuilder
     private var placeCaption: some View {
         if let place, place != .here {
@@ -274,9 +277,17 @@ struct PresenceActions: View {
                 Text(place.title)
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, PaeoniaSpacing.space8)
+            // The touch target stays the size of the capsule's height, like the buttons'.
+            .frame(minHeight: PresenceAvatar.outerSize.height)
+            .contentShape(.rect)
+            .onTapGesture {
+                if let placeTarget { open(placeTarget) }
+            }
+            .allowsHitTesting(placeTarget != nil)
             .accessibilityHidden(true)
         }
     }

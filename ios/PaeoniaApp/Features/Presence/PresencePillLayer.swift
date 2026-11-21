@@ -148,7 +148,8 @@ struct PresencePillLayer: View {
             }
         case let .actions(join):
             PresenceActions(
-                partnerName: partnerName, place: model.status?.place, faceEdge: overlay.spot.edge,
+                partnerName: partnerName, place: model.status?.place, placeTarget: model.placeTarget,
+                faceEdge: overlay.spot.edge,
                 messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
                 join: join, call: call, message: { open(.chat($0)) },
                 open: { open($0, clearingNotice: true) }
