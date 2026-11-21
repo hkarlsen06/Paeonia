@@ -149,7 +149,7 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
             pinch = 1
         }
         let landing = placement.landing(
-            from: float.spot, translation: translation, velocity: velocity, bubble: size, alongTopAndBottom: true)
+            from: float.spot, translation: translation, velocity: velocity, bubble: size)
         withAnimation(motion) {
             float.spot = landing.spot
             if case .tucked = landing { float.isTucked = true }

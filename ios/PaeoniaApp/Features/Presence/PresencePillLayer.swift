@@ -3,9 +3,9 @@ import UIKit
 
 /// Places the partner's avatar at the call bubble's spot (`CallBubblePlacement`), or as a tab at its
 /// edge while it is tucked away. A notice or the Call, Message and Join buttons widen the avatar's
-/// capsule toward the middle of the screen (`PresenceIsland`). A drag moves it anywhere along the
-/// left or right edge. While a sheet or cover is over the app the avatar waits as the tab at its
-/// side (`PresencePill`).
+/// capsule toward the middle of the screen (`PresenceIsland`). A drag moves it along any edge of the
+/// screen, as it moves the call's windows. While a sheet or cover is over the app the avatar waits as
+/// the tab at its side (`PresencePill`).
 struct PresencePillLayer: View {
     let overlay: CallOverlayModel
 
@@ -102,7 +102,7 @@ struct PresencePillLayer: View {
         }
         // The window passes every touch outside this frame to the app underneath.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
-        .placed(on: spot.edge, rowY: rowY, rowHeight: rowHeight, in: placement)
+        .placed(at: spot, rowHeight: rowHeight, in: placement)
         .offset(dragOffset)
     }
 
@@ -230,8 +230,8 @@ struct PresencePillLayer: View {
             }
     }
 
-    /// The avatar follows the finger and settles against the edge it was thrown toward, at the height
-    /// it was dropped. Only a push over the edge, or a hard fling at it, tucks it away.
+    /// The avatar follows the finger and settles against the edge it was thrown toward, where it was
+    /// dropped along that edge. Only a push over the edge, or a hard fling at it, tucks it away.
     private func drag(in placement: CallBubblePlacement) -> some Gesture {
         // In global space, because the avatar moves under the finger.
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
@@ -242,7 +242,7 @@ struct PresencePillLayer: View {
             .onEnded { value in
                 let landing = placement.landing(
                     from: overlay.spot, translation: value.translation, velocity: value.velocity,
-                    bubble: PresenceAvatar.outerSize, alongTopAndBottom: false)
+                    bubble: PresenceAvatar.outerSize)
                 withAnimation(motion) {
                     overlay.spot = landing.spot
                     if case let .tucked(spot) = landing { model.tuck(spot.edge) }

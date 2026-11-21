@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Where the call bubble and the partner's avatar sit: against the left or the right edge, at the
-/// height the person dropped it, or for the call's windows also along the top or the bottom, where
-/// it was dropped across the screen. They share one spot, so the bubble shows where the avatar was.
+/// height the person dropped it, or along the top or the bottom, where it was dropped across the
+/// screen. They share one spot, so the bubble shows where the avatar was.
 nonisolated struct CallBubbleSpot: Equatable, Sendable {
     enum Height: Equatable, Sendable {
         /// Just above the screen's bottom controls, such as the tab bar or a chat's composer. Where it
@@ -19,8 +19,8 @@ nonisolated struct CallBubbleSpot: Equatable, Sendable {
     /// The side it sits against, or is nearest along the top or the bottom, and where it tucks away.
     var edge: HorizontalEdge
     var height: Height
-    /// Where across the screen a window sits along the top (`.top`) or the bottom (`.aboveControls`
-    /// or `.bottom`). Nil keeps it against `edge`.
+    /// Where across the screen it sits along the top (`.top`) or the bottom (`.aboveControls` or
+    /// `.bottom`). Nil keeps it against `edge`.
     var x: CGFloat?
 
     /// Bottom right, above the tab bar.
@@ -101,16 +101,12 @@ nonisolated struct CallBubblePlacement {
     }
 
     /// Where a bubble that started at `spot` settles once the finger lets go: against the left or the
-    /// right edge the throw heads for, at the height it was let go. One that goes `alongTopAndBottom`
-    /// goes instead to the top, under the toolbar, or to the bottom, where it was let go across the
-    /// screen, when the throw heads nearer to that edge than to a side. The throw
-    /// picks only the edge and whether a fling tucks it, so the bubble never slides on along the edge.
-    func landing(
-        from spot: CallBubbleSpot, translation: CGSize, velocity: CGSize, bubble: CGSize, alongTopAndBottom: Bool
-    ) -> Landing {
-        // The partner's avatar sits against the side even where the call's bubble sat along an end.
-        let from = alongTopAndBottom ? spot : CallBubbleSpot(edge: spot.edge, height: spot.height)
-        let start = center(of: from, bubble: bubble)
+    /// right edge the throw heads for, at the height it was let go, or at the top, under the toolbar,
+    /// or the bottom, where it was let go across the screen, when the throw heads nearer to that edge
+    /// than to a side. The throw picks only the edge and whether a fling tucks it, so the bubble never
+    /// slides on along the edge.
+    func landing(from spot: CallBubbleSpot, translation: CGSize, velocity: CGSize, bubble: CGSize) -> Landing {
+        let start = center(of: spot, bubble: bubble)
         let released = CGPoint(x: start.x + translation.width, y: start.y + translation.height)
         let carried = CGPoint(
             x: released.x + velocity.width * Self.throwCarry, y: released.y + velocity.height * Self.throwCarry)
@@ -126,7 +122,7 @@ nonisolated struct CallBubblePlacement {
         let flungPastEdge = edge == .leading ? -carried.x : carried.x - size.width
         let tucks = overEdge > min(bubble.width / 4, 24) || (startsNearEdge && flungPastEdge > bubble.width)
         if tucks { return .tucked(landed) }
-        if alongTopAndBottom, let end = nearerEnd(than: edge, to: carried, bubble: bubble) {
+        if let end = nearerEnd(than: edge, to: carried, bubble: bubble) {
             landed.height = end
             landed.x = released.x
         }
@@ -179,20 +175,38 @@ nonisolated struct CallBubblePlacement {
 }
 
 extension View {
-    /// Puts this view against `edge`, with its row of `rowHeight` centered at `rowY`. A view taller than
-    /// its row grows away from that row toward the middle of the screen, and sideways toward the
-    /// middle too, so the row's end at the edge stays put.
-    func placed(
-        on edge: HorizontalEdge, rowY: CGFloat, rowHeight: CGFloat, in placement: CallBubblePlacement
-    ) -> some View {
-        let downward = placement.growsDownward(fromY: rowY, rowHeight: rowHeight)
-        let height = placement.size.height
-        let rowEnd = downward ? rowY - rowHeight / 2 : rowY + rowHeight / 2
-        return frame(
-            width: placement.area.width, height: height,
-            alignment: Alignment(
-                horizontal: edge == .leading ? .leading : .trailing, vertical: downward ? .top : .bottom)
-        )
-        .position(x: placement.area.midX, y: downward ? rowEnd + height / 2 : rowEnd - height / 2)
+    /// Puts this view at `spot` with its row, a square of `rowHeight` such as the partner's face,
+    /// at the spot and the row's end at `spot.edge`. A view wider than its row grows away from that
+    /// end toward the middle of the screen, and moves in from the end only as far as it must to stay
+    /// on screen. A view taller than its row grows away from the row toward the middle of the screen.
+    func placed(at spot: CallBubbleSpot, rowHeight: CGFloat, in placement: CallBubblePlacement) -> some View {
+        let row = placement.center(of: spot, bubble: CGSize(width: rowHeight, height: rowHeight))
+        let downward = placement.growsDownward(fromY: row.y, rowHeight: rowHeight)
+        let rowEnd = CGPoint(
+            x: spot.isLeading ? row.x - rowHeight / 2 : row.x + rowHeight / 2,
+            y: downward ? row.y - rowHeight / 2 : row.y + rowHeight / 2)
+        return RowEndLayout(edge: spot.edge, rowEnd: rowEnd, downward: downward, area: placement.area) { self }
+    }
+}
+
+/// Lays its one view out with its `edge` side at `rowEnd.x`, kept inside `area` across the screen,
+/// and its top at `rowEnd.y` when it grows `downward`, else its bottom.
+private struct RowEndLayout: Layout {
+    let edge: HorizontalEdge
+    let rowEnd: CGPoint
+    let downward: Bool
+    let area: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let view = subviews.first else { return }
+        let size = view.sizeThatFits(ProposedViewSize(width: area.width, height: bounds.height))
+        let x = edge == .leading ? rowEnd.x : rowEnd.x - size.width
+        let minX = min(max(x, area.minX), area.maxX - size.width)
+        let minY = downward ? rowEnd.y : rowEnd.y - size.height
+        view.place(at: CGPoint(x: bounds.minX + minX, y: bounds.minY + minY), proposal: ProposedViewSize(size))
     }
 }

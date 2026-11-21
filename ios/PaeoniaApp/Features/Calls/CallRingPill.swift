@@ -24,7 +24,7 @@ struct CallRingLayer: View {
                 let opensDownward = placement.growsDownward(fromY: rowY, rowHeight: CallRingPill.height)
                 pill(photoEdge: spot.edge, opensDownward: opensDownward)
                     .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding - CallBubblePlacement.margin)
-                    .placed(on: spot.edge, rowY: rowY, rowHeight: PresenceAvatar.outerSize.height, in: placement)
+                    .placed(at: spot, rowHeight: PresenceAvatar.outerSize.height, in: placement)
             }
         }
     }
