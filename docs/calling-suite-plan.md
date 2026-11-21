@@ -42,7 +42,7 @@ Left for the parts below:
 
 - A link is not the person's tap (see "Deep link"), so it never starts, answers, rejoins or turns a camera on. It leaves no request.
 - On a cold launch UIKit hands activities and shortcut items only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)). The waiting request covers that, and the quick action's scene delegate leaves its request the same way.
-- `CallStartRequest.Source` has `paeonia` for the control, the widget buttons, the quick action and the App Shortcut. Nothing leaves one with it yet.
+- `CallStartRequest.Source` has `paeonia` for the control, the widget buttons, the quick action and the App Shortcut. The control leaves one with it.
 
 ### Video from the start
 
@@ -62,7 +62,9 @@ Still to check on the phones before any control or widget starts video calls: th
 
 ### Call control
 
-`StartPartnerCallIntent` in `PaeoniaShared`, a member of the app and the widget extension, which Apple requires for a control that opens the app ([creating controls](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)). `@Parameter video: Bool` and `supportedModes = .foreground(.immediate)` (`openAppWhenRun` and `ForegroundContinuableIntent` are deprecated since iOS 26). Its `perform()` only leaves a start request in the shared holder. The extension never links the call engine, and the foreground mode runs `perform()` in the app. Two `ControlWidgetButton`s, "Call" and "Video call", whose label reads the partner's short name from the App Group. The name already shows on a locked phone for an incoming call, so it may show on a control. `ControlCenter.shared.reloadAllControls()` runs where the Lock Screen widgets reload for a name change, and in the privacy purge.
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md), under the two controls. It differs from this plan in one place: `StartPartnerCallIntent` also sets `allowedExecutionTargets` to `.main`, so `perform()` runs in the app's process and the in-memory request reaches the app. The checks in "Phone checks" below have not run yet.
+
+The plan was: `StartPartnerCallIntent` in `PaeoniaShared`, a member of the app and the widget extension, which Apple requires for a control that opens the app ([creating controls](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)). `@Parameter video: Bool` and `supportedModes = .foreground(.immediate)` (`openAppWhenRun` and `ForegroundContinuableIntent` are deprecated since iOS 26). Its `perform()` only leaves a start request in the shared holder. The extension never links the call engine, and the foreground mode runs `perform()` in the app. Two `ControlWidgetButton`s, "Call" and "Video call", whose label reads the partner's short name from the App Group. The name already shows on a locked phone for an incoming call, so it may show on a control. `ControlCenter.shared.reloadAllControls()` runs where the Lock Screen widgets reload for a name change, and in the privacy purge.
 
 ### Widgets
 
@@ -70,6 +72,7 @@ Still to check on the phones before any control or widget starts video calls: th
 - Home Screen: a new small and medium "Robin" widget with the partner's face, their local time and a moon at night, and Call (small) or Call and Video (medium). Without a shown time zone it shows no time and no moon.
 - Bug 2 is fixed first, with a `widget.test.ts` case.
 - On a locked phone widget buttons do nothing until the person unlocks ([interactivity](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)). That is fine, because the call opens the app anyway.
+- The one-button test widget is built: "Call button test" (`CallButtonTestWidget`), a small Home Screen widget in debug builds only, with one `Button(intent: StartPartnerCallIntent(video: false))`. Its phone test has not run.
 - Developers report a widget `Button(intent:)` that did nothing while the same intent opened the app from Siri ([forum 777065](https://developer.apple.com/forums/thread/777065), [forum 762479](https://developer.apple.com/forums/thread/762479)), and a second tap target in a rectangular Lock Screen widget is unproven. So a one-button test widget runs on the phone before either widget is built. If the button fails, no widget calls with one tap from a tap target that covers the whole widget, because `Link` does not work in the small and accessory families and `widgetURL` covers the whole widget. The Lock Screen widget then keeps opening Us and gets no call button, the small widget opens "Call Robin?" through the deep link, and only the medium widget uses `Link` buttons with a random token that the app keeps in the App Group, so they skip "Call Robin?".
 - The photo reuses the partner avatar that `PartnerAvatarSharingService` already writes to the App Group and the purge already deletes, downscaled if a widget needs a smaller copy.
 
