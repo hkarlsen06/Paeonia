@@ -17,6 +17,8 @@ final class CallCamera {
     /// The back camera's flashlight went on or off. iOS turns it off when the phone gets too hot,
     /// and while the camera is stopped for now.
     var onTorchChange: ((Bool) -> Void)?
+    /// The effects iOS draws on the camera, read once it starts and again before it stops.
+    var onEffects: ((CallCameraEffects) -> Void)?
     /// Captures about 640x480 instead of 1080p, in the same shape, so the viewfinder and the
     /// partner's picture keep theirs. A running camera takes a change at its next start.
     var isBesideScreen = false
@@ -88,6 +90,9 @@ final class CallCamera {
                     MainActor.assumeIsolated {
                         // After the capturer's start, which sets a zoom of its own.
                         onStarted(self?.startedBackCamera())
+                        if let self, let device = self.device {
+                            self.noteEffects(of: device, isStarting: true)
+                        }
                     }
                 }
             }
@@ -101,6 +106,9 @@ final class CallCamera {
     }
 
     func stop() {
+        if isCapturing, let device {
+            noteEffects(of: device, isStarting: false)
+        }
         torchObservation = nil
         setTorch(false)
         backCamera = nil
@@ -169,6 +177,23 @@ final class CallCamera {
             backCamera.torchMode = .off
         }
         backCamera.unlockForConfiguration()
+    }
+
+    /// Logs the effects at the start, under `CallStats`, with whether LiveKit's capturer runs a
+    /// multi-camera session, which allows only formats that support several cameras at once.
+    private func noteEffects(of device: AVCaptureDevice, isStarting: Bool) {
+        let effects = CallCameraEffects(device: device)
+        if isStarting {
+            let format = device.activeFormat
+            let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+            CallStatsLog.note(
+                "camera \(device.position == .front ? "front" : "back") \(size.width)x\(size.height)"
+                    + " effects supported \(effects.supported.line), active \(effects.active.line)"
+                    + ", multi-camera format \(format.isMultiCamSupported)"
+                    + ", multi-camera session \(capturer.captureSession is AVCaptureMultiCamSession)"
+            )
+        }
+        onEffects?(effects)
     }
 
     private func startedBackCamera() -> CallBackCamera? {
@@ -249,5 +274,48 @@ final class CallCamera {
     private static func pixels(_ format: AVCaptureDevice.Format) -> Int {
         let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
         return Int(dimensions.width) * Int(dimensions.height)
+    }
+}
+
+/// Whether the camera's format supports the effects iOS draws itself, and which of them run.
+/// The person turns them on in Control Center, and Paeonia's `voip` background mode makes
+/// Portrait, Center Stage and reactions available without an Info.plist key.
+nonisolated struct CallCameraEffects: Equatable, Sendable {
+    struct Flags: Encodable, Equatable, Sendable {
+        let portrait: Bool
+        let centerStage: Bool
+        let studioLight: Bool
+        let reactions: Bool
+
+        var line: String {
+            "portrait \(portrait) center stage \(centerStage) studio light \(studioLight) reactions \(reactions)"
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case portrait
+            case centerStage = "center_stage"
+            case studioLight = "studio_light"
+            case reactions
+        }
+    }
+
+    let supported: Flags
+    let active: Flags
+
+    init(device: AVCaptureDevice) {
+        let format = device.activeFormat
+        supported = Flags(
+            portrait: format.isPortraitEffectSupported,
+            centerStage: format.isCenterStageSupported,
+            studioLight: format.isStudioLightSupported,
+            reactions: format.reactionEffectsSupported
+        )
+        active = Flags(
+            portrait: device.isPortraitEffectActive,
+            centerStage: device.isCenterStageActive,
+            studioLight: device.isStudioLightActive,
+            // True when reactions are on and the format supports them.
+            reactions: device.canPerformReactionEffects
+        )
     }
 }

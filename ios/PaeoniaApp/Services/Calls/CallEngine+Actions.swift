@@ -12,7 +12,8 @@ extension CallEngine: CallEngineActions {
     func answer(withVideo: Bool) {
         guard let run, !run.isFinished else { return }
         run.answersWithVideo = withVideo
-        run.quality.noteAnswer(at: .now)
+        // The answer button is in the app, so the phone is unlocked.
+        run.quality.noteAnswer(at: .now, onLockedPhone: false)
         requestSystem { try await $0.requestJoin(run.conversationID) } ifRefused: { [weak self] in
             self?.send(.failed(.other), to: run)
         }

@@ -272,7 +272,9 @@ extension CallEngine {
             request.fail()
             return
         }
-        run.quality.noteAnswer(at: .now)
+        // Protected data goes away about 10 seconds after a phone with a passcode locks, so a phone
+        // locked just before the ring counts as unlocked.
+        run.quality.noteAnswer(at: .now, onLockedPhone: !UIApplication.shared.isProtectedDataAvailable)
         // Answering from a closed app before the first unlock after a restart: the sign-in
         // cannot be read, so the server cannot be told.
         guard ClerkKeychainState.current() != .locked else {

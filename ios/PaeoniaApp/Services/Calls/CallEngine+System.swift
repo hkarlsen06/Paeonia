@@ -29,6 +29,7 @@ extension CallEngine: CallSystemDelegate {
         CallAudio.didActivate(audioSession)
         CallAudio.logState("activated")
         if let run, !run.isFinished {
+            run.quality.noteAudioActivated(at: .now)
             send(.audioActivated, to: run)
         }
         refreshAudioRoute()

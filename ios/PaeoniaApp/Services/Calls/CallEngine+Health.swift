@@ -24,11 +24,14 @@ extension CallEngine {
     }
 
     func watchPower(of run: CallRun) {
-        run.power = CallDevicePower { [weak self, weak run] state in
+        let power = CallDevicePower { [weak self, weak run] state in
             guard let self, let run, run === self.run else { return }
+            run.quality.notePower(state, at: .now)
             run.media?.setHeat(state.heat)
             updateCameraOffSuggestion(in: run)
         }
+        run.power = power
+        run.quality.notePower(power.state, at: .now)
     }
 
     func updateCameraOffSuggestion(in run: CallRun) {

@@ -43,6 +43,10 @@ final class CallMediaSession {
     var onBackCamera: ((CallBackCamera?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
+    /// Each moment of the call's first sound, once, with when the stats showed it.
+    var onFirstSound: ((CallSoundMoment, ContinuousClock.Instant) -> Void)?
+    /// The phone moved to another network, so this phone starts a new connection.
+    var onNetworkChange: (() -> Void)?
 
     private let role: Role
     private let relay: CallRelay
@@ -558,7 +562,11 @@ extension CallMediaSession {
             if isCameraOn {
                 startVideoEstimate(limits: CallVideoLimits(heat: heat))
             }
-            statsLog.start(peerConnection, screenCaptured: { CallScreenCapture.captured }) { [weak self] sample in
+            statsLog.start(
+                peerConnection,
+                screenCaptured: { CallScreenCapture.captured },
+                onFirstSound: { [weak self] in self?.onFirstSound?($0, $1) }
+            ) { [weak self] sample in
                 self?.availableBitsPerSecond = sample.availableOutgoingBitsPerSecond
                 self?.onStatsSample?(sample)
                 self?.checkSendingHealth(sample)
@@ -612,6 +620,7 @@ extension CallMediaSession {
             pathMonitorHasReported = true
             return
         }
+        onNetworkChange?()
         restart()
     }
 
@@ -702,6 +711,12 @@ extension CallMediaSession {
 
     func setBackCameraTorch(_ isOn: Bool) {
         camera.setTorch(isOn)
+    }
+
+    /// The effects iOS draws on the camera (`CallCamera.onEffects`).
+    var onCameraEffects: ((CallCameraEffects) -> Void)? {
+        get { camera.onEffects }
+        set { camera.onEffects = newValue }
     }
 }
 

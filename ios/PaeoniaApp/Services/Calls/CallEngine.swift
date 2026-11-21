@@ -256,9 +256,7 @@ final class CallEngine {
             guard let self, let run, run === self.run, center?.backCamera?.isTorchOn != nil else { return }
             center?.backCamera?.isTorchOn = isOn
         }
-        media.onStatsSample = { [weak run] sample in
-            run?.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
-        }
+        measureQuality(of: media, in: run)
         return media
     }
 

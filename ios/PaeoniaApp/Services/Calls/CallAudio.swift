@@ -340,6 +340,21 @@ enum CallAudio {
     }
 
     nonisolated static let log = Logger(subsystem: "no.paeonia.app", category: "CallAudio")
+
+    nonisolated struct EngineState: Sendable {
+        var isPlaying: Bool
+        var isRecording: Bool
+    }
+
+    /// Whether the engine plays and records now, read on `queue` like every other change to it.
+    nonisolated static func engineState() async -> EngineState {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let state = EngineState(isPlaying: module.isPlaying, isRecording: module.isRecording)
+                continuation.resume(returning: state)
+            }
+        }
+    }
 }
 
 // MARK: Diagnostics, routes and permissions
@@ -356,6 +371,7 @@ extension CallAudio {
             let inputs = session.currentRoute.inputs
                 .map { "\($0.portType.rawValue)/\($0.channels?.count ?? 0)ch" }
                 .joined(separator: ",")
+            let microphone = CallMicrophoneModes.current
             log.notice("""
                 \(moment, privacy: .public): outputs=\(outputs, privacy: .public) \
                 inputs=\(inputs, privacy: .public) mic=\(microphonePermissionLabel, privacy: .public) \
@@ -363,7 +379,8 @@ extension CallAudio {
                 mode=\(session.mode.rawValue, privacy: .public) \
                 options=\(session.categoryOptions.rawValue) volume=\(session.outputVolume) \
                 engineRunning=\(module.isEngineRunning) playing=\(module.isPlaying) recording=\(module.isRecording) \
-                alwaysPrepared=\(module.isRecordingAlwaysPreparedMode) otherAudio=\(session.isOtherAudioPlaying)
+                alwaysPrepared=\(module.isRecordingAlwaysPreparedMode) otherAudio=\(session.isOtherAudioPlaying) \
+                micMode=\(microphone.preferred.name, privacy: .public)/\(microphone.active.name, privacy: .public)
                 """)
         }
     }

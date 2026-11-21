@@ -14,6 +14,27 @@ extension CallEngine {
         CallStatsLog.note("connected \(milliseconds) ms after the answer (\(side))")
     }
 
+    /// Feeds the run's tally what the media measures.
+    func measureQuality(of media: CallMediaSession, in run: CallRun) {
+        media.onStatsSample = { [weak run] sample in
+            run?.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
+        }
+        media.onFirstSound = { [weak self, weak run] moment, instant in
+            guard let self, let run else { return }
+            noteSound(moment, at: instant, in: run)
+        }
+        media.onNetworkChange = { [weak run] in run?.quality.noteNetworkChange() }
+        media.onCameraEffects = { [weak run] in run?.quality.noteCameraEffects($0) }
+    }
+
+    /// Logs the steps to the first sound once the partner's voice plays here.
+    private func noteSound(_ moment: CallSoundMoment, at instant: ContinuousClock.Instant, in run: CallRun) {
+        run.quality.noteSound(moment, at: instant)
+        if moment == .played, let line = run.quality.firstSoundLine {
+            CallStatsLog.note(line)
+        }
+    }
+
     /// Sends the report once, without holding up the end of the call. A failed send is dropped.
     /// The server never had a call that was not registered. A call answered on or moved to
     /// another device goes on there, which reports for this person, and a ring declined on
@@ -24,7 +45,7 @@ extension CallEngine {
         guard run.machine.isRegistered, !endedOnAnotherDevice else { return }
         run.quality.noteHeat(ProcessInfo.processInfo.thermalState)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        let report = run.quality.report(endReason: reason, appBuild: build)
+        let report = run.quality.report(endReason: reason, appBuild: build, at: .now)
         let callID = run.callID
         Task { [backend] in
             try? await backend.reportQuality(callID: callID, report: report)

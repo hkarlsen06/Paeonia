@@ -1,260 +1,7 @@
+import AVFoundation
 import Foundation
 
-/// What this phone measured about one call's connection. The engine feeds it the call's phases
-/// and the samples `CallStatsLog` reads, and turns it into the report the phone sends when the
-/// call ends (`calls:report_call_quality`).
-nonisolated struct CallQualityTally: Sendable {
-    /// When this phone knew the call was answered: the person's tap on the answering phone, or
-    /// the server's answer on the caller's. A caller that connects before the server says so
-    /// counts no time.
-    private var answeredAt: ContinuousClock.Instant?
-    private var answerToConnected: Duration?
-    /// The phones reached each other at least once.
-    private var hasConnected = false
-    private var reconnects = 0
-    private var reconnectingSince: ContinuousClock.Instant?
-    private var reconnecting = Duration.zero
-    private var roundTripSeconds: [Double] = []
-    private var path: CallMediaPath?
-    /// Reset when the connection drops, so the gap is not counted as video.
-    private var previous: CallStatsSample?
-    private var latest: CallStatsSample?
-    private var camera = SentVideoTally()
-    private var screen = SentVideoTally()
-    /// ScreenCaptureKit's pictures per second in each interval the screen sent.
-    private var screenCapturedPerSecond: [Double] = []
-    private var screenPixelFormat: String?
-    private var partnerScreen = ReceivedScreenTally()
-    private var videoReceivedSeconds = 0.0
-    private var hottest = ProcessInfo.ThermalState.nominal
-
-    /// The milliseconds from the answer to the first connection, once the call has connected.
-    var answerToConnectedMilliseconds: Int? {
-        answerToConnected.map { Int(($0 / .milliseconds(1)).rounded()) }
-    }
-
-    /// Keeps the first answer only.
-    mutating func noteAnswer(at instant: ContinuousClock.Instant) {
-        if answeredAt == nil {
-            answeredAt = instant
-        }
-    }
-
-    mutating func noteChange(from previousPhase: CallPhase, to phase: CallPhase, at instant: ContinuousClock.Instant) {
-        if previousPhase == .ringing, phase == .connecting {
-            noteAnswer(at: instant)
-        }
-        if case .active = phase {
-            // A call that rejoined a running one first connects from reconnecting, with no answer here.
-            if !hasConnected, !previousPhase.isReconnecting {
-                answerToConnected = instant - (answeredAt ?? instant)
-            }
-            hasConnected = true
-        }
-        if let reconnectingSince, !phase.isReconnecting {
-            reconnecting += instant - reconnectingSince
-            self.reconnectingSince = nil
-        }
-        if phase.isReconnecting, !previousPhase.isReconnecting {
-            reconnects += 1
-            reconnectingSince = instant
-            previous = nil
-        }
-    }
-
-    mutating func add(_ sample: CallStatsSample, thermalState: ProcessInfo.ThermalState) {
-        noteHeat(thermalState)
-        if let seconds = sample.roundTripSeconds {
-            roundTripSeconds.append(seconds)
-        }
-        path = sample.mediaPath ?? path
-        if let previous {
-            let elapsed = max(sample.seconds - previous.seconds, 0)
-            camera.add(sample.camera, since: previous.camera, elapsed: elapsed)
-            if screen.add(sample.screen, since: previous.screen, elapsed: elapsed), elapsed > 0 {
-                screenCapturedPerSecond.append(
-                    Double(sample.screenCaptured.frames - previous.screenCaptured.frames) / elapsed
-                )
-                screenPixelFormat = sample.screenCaptured.pixelFormat ?? screenPixelFormat
-            }
-            partnerScreen.add(sample.screenReceived, since: previous.screenReceived, elapsed: elapsed)
-            if sample.videoReceived.bytesReceived > previous.videoReceived.bytesReceived {
-                videoReceivedSeconds += elapsed
-            }
-        }
-        previous = sample
-        latest = sample
-    }
-
-    mutating func noteHeat(_ thermalState: ProcessInfo.ThermalState) {
-        if thermalState.rawValue > hottest.rawValue {
-            hottest = thermalState
-        }
-    }
-
-    func report(endReason: CallEndReason, appBuild: String) -> CallQualityReport {
-        CallQualityReport(
-            endReason: CallQualityReport.EndReason(endReason),
-            mediaConnected: hasConnected,
-            answerToConnectedMilliseconds: answerToConnectedMilliseconds,
-            path: path.map { $0 == .direct ? .direct : .turn },
-            reconnects: reconnects,
-            reconnectingSeconds: (reconnecting / .milliseconds(100)).rounded() / 10,
-            medianRoundTripMilliseconds: Self.median(roundTripSeconds).map { ($0 * 1_000).rounded() },
-            audioLossPercent: latest?.audioReceived.lossPercent.map(Self.oneDecimal),
-            videoLossPercent: latest?.videoReceived.lossPercent.map(Self.oneDecimal),
-            videoSentSeconds: camera.seconds.rounded(),
-            videoReceivedSeconds: videoReceivedSeconds.rounded(),
-            hottestThermalState: CallQualityReport.Heat(hottest),
-            appBuild: appBuild,
-            videoSentFramesPerSecond: Self.median(camera.framesPerSecond).map(Self.oneDecimal),
-            videoLimits: camera.limits,
-            screenSentSeconds: screen.seconds > 0 ? screen.seconds.rounded() : nil,
-            screenCapturedFramesPerSecond: Self.median(screenCapturedPerSecond).map(Self.oneDecimal),
-            screenSentFramesPerSecond: Self.median(screen.framesPerSecond).map(Self.oneDecimal),
-            screenSourceFramesPerSecond: Self.median(screen.sourceFramesPerSecond).map(Self.oneDecimal),
-            screenSentWidth: Self.median(screen.widths).map { Int($0.rounded()) },
-            screenSentHeight: Self.median(screen.heights).map { Int($0.rounded()) },
-            screenLimits: screen.limits,
-            screenEncodeMilliseconds: screen.encodeMilliseconds.map(Self.oneDecimal),
-            screenQuantizer: screen.averageQuantizer.map(Self.oneDecimal),
-            screenKeyFramesPerMinute: screen.keyFramesPerMinute.map(Self.oneDecimal),
-            screenEncoder: screen.encoderImplementation,
-            screenPowerEfficientEncoder: screen.isPowerEfficientEncoder,
-            screenPixelFormat: screenPixelFormat,
-            screenReceivedSeconds: partnerScreen.seconds > 0 ? partnerScreen.seconds.rounded() : nil,
-            screenReceivedFramesPerSecond: Self.median(partnerScreen.framesPerSecond).map(Self.oneDecimal),
-            screenFramesDropped: partnerScreen.seconds > 0 ? partnerScreen.framesDropped : nil,
-            screenFreezes: partnerScreen.seconds > 0 ? partnerScreen.freezes : nil,
-            screenDecodeMilliseconds: partnerScreen.decodeMilliseconds.map(Self.oneDecimal),
-            encoderResets: latest?.encoderTrouble.resets,
-            encoderFailedFrames: latest?.encoderTrouble.failedFrames,
-            encoderDroppedFrames: latest?.encoderTrouble.droppedFrames
-        )
-    }
-
-    private static func median(_ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let sorted = values.sorted()
-        let middle = sorted.count / 2
-        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
-    }
-
-    private static func oneDecimal(_ value: Double) -> Double {
-        (value * 10).rounded() / 10
-    }
-}
-
-/// What one video stream this phone sends did in the intervals between samples in which it sent.
-private nonisolated struct SentVideoTally: Sendable {
-    var seconds = 0.0
-    /// Each interval's frames over its seconds, from WebRTC's counters: those it encoded, and
-    /// those that went into it for the encoder.
-    var framesPerSecond: [Double] = []
-    var widths: [Double] = []
-    var heights: [Double] = []
-    var sourceFramesPerSecond: [Double] = []
-    /// Seconds per limit from WebRTC's `qualityLimitationDurations`, and samples per limit for
-    /// when WebRTC leaves those out.
-    var secondsPerLimit: [CallQualityReport.Limit: Double] = [:]
-    var samplesPerLimit: [CallQualityReport.Limit: Double] = [:]
-    var framesEncoded = 0
-    var encodeSeconds = 0.0
-    var keyFramesEncoded = 0
-    var qpSum = 0
-    var encoderImplementation: String?
-    var isPowerEfficientEncoder: Bool?
-
-    var limits: CallQualityReport.Limits? {
-        CallQualityReport.Limits(secondsPerLimit) ?? CallQualityReport.Limits(samplesPerLimit)
-    }
-
-    var encodeMilliseconds: Double? {
-        CallStatsSample.millisecondsPerFrame(seconds: encodeSeconds, frames: framesEncoded)
-    }
-
-    var averageQuantizer: Double? {
-        framesEncoded > 0 ? Double(qpSum) / Double(framesEncoded) : nil
-    }
-
-    var keyFramesPerMinute: Double? {
-        seconds > 0 ? Double(keyFramesEncoded) / seconds * 60 : nil
-    }
-
-    /// Returns whether the stream sent since `before`.
-    @discardableResult
-    mutating func add(
-        _ now: CallStatsSample.SentVideo,
-        since before: CallStatsSample.SentVideo,
-        elapsed: Double
-    ) -> Bool {
-        guard now.sent.bytesSent > before.sent.bytesSent else { return false }
-        seconds += elapsed
-        if elapsed > 0, let frames = now.framesEncoded(since: before) {
-            framesPerSecond.append(Double(frames) / elapsed)
-        }
-        if elapsed > 0, let frames = now.sourceFrames(since: before) {
-            sourceFramesPerSecond.append(Double(frames) / elapsed)
-        }
-        if let width = now.frameWidth, let height = now.frameHeight {
-            widths.append(Double(width))
-            heights.append(Double(height))
-        }
-        if let reason = now.qualityLimitation {
-            samplesPerLimit[CallQualityReport.Limit(reason), default: 0] += 1
-        }
-        for (reason, total) in now.limitationSeconds {
-            secondsPerLimit[CallQualityReport.Limit(reason), default: 0] +=
-                max(total - (before.limitationSeconds[reason] ?? 0), 0)
-        }
-        let frames = now.framesEncoded - before.framesEncoded
-        if frames > 0 {
-            framesEncoded += frames
-            encodeSeconds += max(now.encodeSeconds - before.encodeSeconds, 0)
-            qpSum += max(now.qpSum - before.qpSum, 0)
-        }
-        keyFramesEncoded += max(now.keyFramesEncoded - before.keyFramesEncoded, 0)
-        encoderImplementation = now.encoderImplementation ?? encoderImplementation
-        isPowerEfficientEncoder = now.isPowerEfficientEncoder ?? isPowerEfficientEncoder
-        return true
-    }
-}
-
-/// What this phone received of the partner's shared screen in the intervals in which it arrived.
-private nonisolated struct ReceivedScreenTally: Sendable {
-    var seconds = 0.0
-    /// Each interval's decoded frames over its seconds.
-    var framesPerSecond: [Double] = []
-    var framesDropped = 0
-    var freezes = 0
-    var framesDecoded = 0
-    var decodeSeconds = 0.0
-
-    var decodeMilliseconds: Double? {
-        CallStatsSample.millisecondsPerFrame(seconds: decodeSeconds, frames: framesDecoded)
-    }
-
-    mutating func add(
-        _ now: CallStatsSample.ReceivedScreen,
-        since before: CallStatsSample.ReceivedScreen,
-        elapsed: Double
-    ) {
-        guard now.bytesReceived > before.bytesReceived else { return }
-        seconds += elapsed
-        if elapsed > 0, now.framesDecoded >= before.framesDecoded {
-            framesPerSecond.append(Double(now.framesDecoded - before.framesDecoded) / elapsed)
-        }
-        framesDropped += max(now.framesDropped - before.framesDropped, 0)
-        freezes += max(now.freezes - before.freezes, 0)
-        let frames = now.framesDecoded - before.framesDecoded
-        if frames > 0 {
-            framesDecoded += frames
-            decodeSeconds += max(now.decodeSeconds - before.decodeSeconds, 0)
-        }
-    }
-}
-
-/// The report `calls:report_call_quality` stores. Facts about the connection only. A field this
+/// The report `calls:report_call_quality` stores. Facts about the connection and the phone only. A field this
 /// phone could not measure is left out.
 nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
     enum EndReason: String, Encodable, Sendable {
@@ -296,6 +43,50 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
     enum Path: String, Encodable, Sendable {
         case direct
         case turn
+    }
+
+    /// WebRTC's `networkType` of this phone's candidates. A name WebRTC adds later counts as unknown.
+    enum NetworkType: String, Encodable, Sendable {
+        case wifi
+        case cellular
+        case ethernet
+        case vpn
+        case unknown
+
+        init(_ name: String) {
+            self = Self(rawValue: name) ?? .unknown
+        }
+    }
+
+    enum MicrophoneMode: String, Encodable, Sendable {
+        case standard
+        case wideSpectrum = "wide_spectrum"
+        case voiceIsolation = "voice_isolation"
+        case other
+
+        init(_ mode: AVCaptureDevice.MicrophoneMode) {
+            self = switch mode {
+            case .standard: .standard
+            case .wideSpectrum: .wideSpectrum
+            case .voiceIsolation: .voiceIsolation
+            @unknown default: .other
+            }
+        }
+    }
+
+    /// The seconds the phone spent in each thermal state during the call.
+    struct ThermalSeconds: Encodable, Equatable, Sendable {
+        let nominal: Double
+        let fair: Double
+        let serious: Double
+        let critical: Double
+
+        init(_ secondsPerHeat: [Heat: Double]) {
+            nominal = secondsPerHeat[.nominal, default: 0].rounded()
+            fair = secondsPerHeat[.fair, default: 0].rounded()
+            serious = secondsPerHeat[.serious, default: 0].rounded()
+            critical = secondsPerHeat[.critical, default: 0].rounded()
+        }
     }
 
     enum Heat: String, Encodable, Sendable {
@@ -350,17 +141,44 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
     }
 
     let endReason: EndReason
+    /// The call was answered, here or, on the caller's phone, by the partner.
+    let answered: Bool
+    let answeredOnLockedPhone: Bool?
+    /// The first sound, in milliseconds from the answer. A packet is not sound, because mute and
+    /// silence send packets too, so each step has its own field.
+    let answerToAudioActivatedMilliseconds: Int?
+    let answerToRecordingMilliseconds: Int?
+    let answerToAudioSentMilliseconds: Int?
+    let answerToAudioReceivedMilliseconds: Int?
+    let answerToAudioPlayedMilliseconds: Int?
     let mediaConnected: Bool
     let answerToConnectedMilliseconds: Int?
     let path: Path?
     let reconnects: Int
     let reconnectingSeconds: Double
+    let longestReconnectSeconds: Double
+    let networkChanges: Int
+    let pathSwitches: Int?
+    let networkTypes: [NetworkType]?
+    let audioInterruptions: Int?
+    let audioInterruptionMilliseconds: Int?
+    let audioConcealedPercent: Double?
     let medianRoundTripMilliseconds: Double?
     let audioLossPercent: Double?
     let videoLossPercent: Double?
     let videoSentSeconds: Double
     let videoReceivedSeconds: Double
     let hottestThermalState: Heat
+    let thermalSeconds: ThermalSeconds
+    let secondsUntilSerious: Double?
+    let batteryStartPercent: Int?
+    let batteryEndPercent: Int?
+    let unpluggedSeconds: Double?
+    let lowPowerMode: Bool
+    let microphoneModePreferred: MicrophoneMode?
+    let microphoneModeActive: MicrophoneMode?
+    let cameraEffectsSupported: CallCameraEffects.Flags?
+    let cameraEffectsActive: CallCameraEffects.Flags?
     let appBuild: String
     /// The camera's and the shared screens' numbers are left out when that video did not run.
     let videoSentFramesPerSecond: Double?
@@ -390,17 +208,41 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case endReason = "end_reason"
+        case answered
+        case answeredOnLockedPhone = "answered_on_locked_phone"
+        case answerToAudioActivatedMilliseconds = "answer_to_audio_activated_ms"
+        case answerToRecordingMilliseconds = "answer_to_recording_ms"
+        case answerToAudioSentMilliseconds = "answer_to_audio_sent_ms"
+        case answerToAudioReceivedMilliseconds = "answer_to_audio_received_ms"
+        case answerToAudioPlayedMilliseconds = "answer_to_audio_played_ms"
         case mediaConnected = "media_connected"
         case answerToConnectedMilliseconds = "answer_to_connected_ms"
         case path
         case reconnects
         case reconnectingSeconds = "reconnecting_seconds"
+        case longestReconnectSeconds = "longest_reconnect_seconds"
+        case networkChanges = "network_changes"
+        case pathSwitches = "path_switches"
+        case networkTypes = "network_types"
+        case audioInterruptions = "audio_interruptions"
+        case audioInterruptionMilliseconds = "audio_interruption_ms"
+        case audioConcealedPercent = "audio_concealed_percent"
         case medianRoundTripMilliseconds = "median_rtt_ms"
         case audioLossPercent = "audio_loss_percent"
         case videoLossPercent = "video_loss_percent"
         case videoSentSeconds = "video_sent_seconds"
         case videoReceivedSeconds = "video_received_seconds"
         case hottestThermalState = "hottest_thermal_state"
+        case thermalSeconds = "thermal_seconds"
+        case secondsUntilSerious = "seconds_until_serious"
+        case batteryStartPercent = "battery_start_percent"
+        case batteryEndPercent = "battery_end_percent"
+        case unpluggedSeconds = "unplugged_seconds"
+        case lowPowerMode = "low_power_mode"
+        case microphoneModePreferred = "microphone_mode_preferred"
+        case microphoneModeActive = "microphone_mode_active"
+        case cameraEffectsSupported = "camera_effects_supported"
+        case cameraEffectsActive = "camera_effects_active"
         case appBuild = "app_build"
         case videoSentFramesPerSecond = "video_sent_fps"
         case videoLimits = "video_limits"
@@ -425,14 +267,5 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case encoderResets = "encoder_resets"
         case encoderFailedFrames = "encoder_failed_frames"
         case encoderDroppedFrames = "encoder_dropped_frames"
-    }
-}
-
-private nonisolated extension CallPhase {
-    var isReconnecting: Bool {
-        if case .reconnecting = self {
-            return true
-        }
-        return false
     }
 }

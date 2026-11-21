@@ -1,6 +1,5 @@
 import Foundation
 import OSLog
-import Synchronization
 @preconcurrency import LiveKitWebRTC
 
 /// Reads the call's media stats every 2 seconds while the phones are connected, and logs one line
@@ -9,6 +8,10 @@ import Synchronization
 /// Console with the `CallStats` category. Each sample also goes to `onSample`, the first one as
 /// soon as the phones connect, so the call can notice a weak connection within seconds
 /// (`CallConnectionHealth`).
+///
+/// Until the partner's voice first plays, it reads the stats every 100 ms instead, because a
+/// 2-second sample cannot measure a 2-second target. Those extra reads only look for the first
+/// sound (`onFirstSound`), so `onSample` still gets one sample about every 2 seconds.
 final class CallStatsLog {
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "CallStats")
 
@@ -17,12 +20,19 @@ final class CallStatsLog {
         logger.notice("\(line, privacy: .public)")
     }
 
+    private static let firstSoundInterval: Duration = .milliseconds(100)
+    /// A call whose partner stays silent this long after the phones connect goes back to the
+    /// usual interval, so a one-way call does not read the stats ten times a second throughout.
+    private static let firstSoundWait: Duration = .seconds(15)
+
     private let sampleInterval: Duration
     private let lineInterval: Duration
     private let write: (String) -> Void
     private var task: Task<Void, Never>?
     private let encoderTrouble = CallEncoderTrouble()
     private let webRTCLog = LKRTCCallbackLogger()
+    /// Kept across reconnects, so each moment is reported once for the call.
+    private var firstSound = CallFirstSound()
 
     init(
         sampleInterval: Duration = .seconds(2),
@@ -35,32 +45,43 @@ final class CallStatsLog {
     }
 
     /// `screenCaptured` reads what ScreenCaptureKit has handed this phone's share so far.
+    /// `onFirstSound` gets each moment of the call's first sound once, with when the stats showed it.
     func start(
         _ peerConnection: LKRTCPeerConnection,
         screenCaptured: @escaping () -> CallStatsSample.Captured = { CallStatsSample.Captured() },
+        onFirstSound: @escaping (CallSoundMoment, ContinuousClock.Instant) -> Void = { _, _ in },
         onSample: @escaping (CallStatsSample) -> Void = { _ in }
     ) {
         guard task == nil else { return }
-        let lineSeconds = Double(lineInterval.components.seconds)
+        let lineSeconds = lineInterval / .seconds(1)
+        let sampleSeconds = sampleInterval / .seconds(1)
+        let listensFastUntil = ContinuousClock.now + Self.firstSoundWait
         // The H.265 encoder logs its resets and dropped frames as info.
         webRTCLog.severity = .info
         webRTCLog.start(encoderTrouble.countHandler)
-        task = Task { [sampleInterval, write, encoderTrouble] in
+        task = Task { [weak self, sampleInterval, write, encoderTrouble] in
             func read() async -> CallStatsSample {
                 var sample = await CallStatsSample.read(peerConnection)
                 sample.screenCaptured = screenCaptured()
                 sample.encoderTrouble = encoderTrouble.counts
+                sample.microphone = CallMicrophoneModes.current
                 return sample
             }
             var lastLine = await read()
+            var lastSample = lastLine
+            await self?.listen(to: lastLine, at: .now, report: onFirstSound)
             onSample(lastLine)
             while true {
-                try? await Task.sleep(for: sampleInterval)
+                let listensFast = self?.firstSound.hasPlayed == false && ContinuousClock.now < listensFastUntil
+                try? await Task.sleep(for: listensFast ? Self.firstSoundInterval : sampleInterval)
                 guard !Task.isCancelled else { return }
                 let current = await read()
+                await self?.listen(to: current, at: .now, report: onFirstSound)
+                // Stats timestamps drift a little from the sleep, so a sample and a line go out
+                // once most of their interval has passed.
+                guard current.seconds - lastSample.seconds >= sampleSeconds - 0.05 else { continue }
+                lastSample = current
                 onSample(current)
-                // Stats timestamps drift a little from the sleep, so a line goes out once most of
-                // the interval has passed.
                 if current.seconds - lastLine.seconds >= lineSeconds - 0.5 {
                     write(current.line(since: lastLine))
                     lastLine = current
@@ -69,46 +90,24 @@ final class CallStatsLog {
         }
     }
 
+    /// Reports the moments of the first sound that `sample` shows for the first time. Reads the
+    /// audio engine only while a moment is still missing.
+    private func listen(
+        to sample: CallStatsSample,
+        at instant: ContinuousClock.Instant,
+        report: (CallSoundMoment, ContinuousClock.Instant) -> Void
+    ) async {
+        guard !firstSound.isComplete else { return }
+        let engine = await CallAudio.engineState()
+        for moment in firstSound.note(sample, engine: engine) {
+            report(moment, instant)
+        }
+    }
+
     func stop() {
         task?.cancel()
         task = nil
         webRTCLog.stop()
-    }
-}
-
-/// Counts the video encoders' trouble in WebRTC's own log, for the whole call. The lines come
-/// from VideoToolbox's encoders in webrtc-sdk m150 (`RTCVideoEncoderH265.mm` and
-/// `RTCVideoEncoderH264.mm`). WebRTC calls the handler on the thread that logs, which can be the
-/// encoder's, so it only compares and adds.
-private nonisolated final class CallEncoderTrouble: Sendable {
-    private let resets = Atomic(0)
-    private let failedFrames = Atomic(0)
-    private let droppedFrames = Atomic(0)
-
-    var counts: CallStatsSample.EncoderTrouble {
-        CallStatsSample.EncoderTrouble(
-            resets: resets.load(ordering: .relaxed),
-            failedFrames: failedFrames.load(ordering: .relaxed),
-            droppedFrames: droppedFrames.load(ordering: .relaxed)
-        )
-    }
-
-    /// Made here, outside the main actor, so WebRTC's threads may call it.
-    var countHandler: @Sendable (String) -> Void {
-        { [self] message in count(message) }
-    }
-
-    private func count(_ message: String) {
-        // WebRTC's own encoder wrapper logs "Failed to encode frame. Error code:" for the same
-        // failure, so only VideoToolbox's wording counts.
-        if message.contains("Resetting compression session") || message.contains("Invalid compression session") {
-            resets.add(1, ordering: .relaxed)
-        } else if message.contains("Failed to encode frame with code") || message.contains("h265 encode failed")
-            || message.contains("H264 encode failed") {
-            failedFrames.add(1, ordering: .relaxed)
-        } else if message.contains("dropped a frame") || message.contains("H264 encode dropped frame") {
-            droppedFrames.add(1, ordering: .relaxed)
-        }
     }
 }
 
@@ -200,6 +199,20 @@ nonisolated struct CallStatsSample: Sendable {
         var decodeSeconds = 0.0
     }
 
+    /// The partner's voice as this phone received and played it, since the connection started.
+    nonisolated struct ReceivedAudio: Sendable {
+        /// The samples that left the jitter buffer for the speaker (`jitterBufferEmittedCount`).
+        var samplesPlayed = 0
+        /// Every sample the stream produced, the made-up ones included (`totalSamplesReceived`).
+        var samples = 0
+        /// Samples WebRTC made up to hide lost or late packets (`concealedSamples`).
+        var samplesConcealed = 0
+        /// Gaps of more than 150 ms in which the partner's voice was made up
+        /// (`interruptionCount` and `totalInterruptionDuration`).
+        var interruptions = 0
+        var interruptionSeconds = 0.0
+    }
+
     /// The pictures ScreenCaptureKit handed this phone's shares since the app started.
     nonisolated struct Captured: Sendable {
         var frames = 0
@@ -208,6 +221,8 @@ nonisolated struct CallStatsSample: Sendable {
     }
 
     var seconds: Double
+    /// The peer connection the counters belong to. A new connection counts from zero.
+    var connection: ObjectIdentifier?
     var audio = Outbound()
     var camera = SentVideo()
     /// This phone's shared screen, which has its own video stream.
@@ -221,6 +236,7 @@ nonisolated struct CallStatsSample: Sendable {
     /// delay grows, even when nothing is lost.
     var partnerJitterSeconds: Double?
     var audioReceived = Inbound()
+    var partnerAudio = ReceivedAudio()
     /// The partner's camera, and their shared screen while they share it.
     var videoReceived = Inbound()
     /// The partner's shared screen alone. It counts in `videoReceived` too.
@@ -236,6 +252,13 @@ nonisolated struct CallStatsSample: Sendable {
     /// A partner's candidate that answers before its description arrives starts as `prflx`.
     /// WebRTC corrects it once the description comes, so a later sample shows `relay`.
     var remoteCandidateType: String?
+    /// How often the connection picked a path, its first pick included (`selectedCandidatePairChanges`).
+    var pathPicks = 0
+    /// `wifi`, `cellular`, `ethernet`, `vpn` or `unknown`: the network under this phone's end of
+    /// the path in use.
+    var networkType: String?
+    /// The microphone modes when the sample was read.
+    var microphone: CallMicrophoneModes?
 
     var bytesReceived: Int {
         audioReceived.bytesReceived + videoReceived.bytesReceived
@@ -257,9 +280,11 @@ nonisolated struct CallStatsSample: Sendable {
     static func read(_ peerConnection: LKRTCPeerConnection) async -> CallStatsSample {
         // The screen's transceiver is the second video one (`CallMediaSession.addTransceivers`).
         let screenMid = peerConnection.transceivers.filter { $0.mediaType == .video }.dropFirst().first?.mid
-        return await withCheckedContinuation { continuation in
+        var sample = await withCheckedContinuation { continuation in
             peerConnection.statistics { continuation.resume(returning: CallStatsSample($0, screenMid: screenMid)) }
         }
+        sample.connection = ObjectIdentifier(peerConnection)
+        return sample
     }
 
     init(_ report: LKRTCStatisticsReport, screenMid: String?) {
@@ -278,9 +303,12 @@ nonisolated struct CallStatsSample: Sendable {
                 readReceived(stat, screenMid: screenMid)
             case "transport":
                 guard let pair = stats[stat.string("selectedCandidatePairId") ?? ""] else { continue }
+                pathPicks = Int(stat.number("selectedCandidatePairChanges") ?? 0)
                 roundTripSeconds = pair.number("currentRoundTripTime")
                 availableOutgoingBitsPerSecond = pair.number("availableOutgoingBitrate")
-                localCandidateType = stats[pair.string("localCandidateId") ?? ""]?.string("candidateType")
+                let localCandidate = stats[pair.string("localCandidateId") ?? ""]
+                localCandidateType = localCandidate?.string("candidateType")
+                networkType = localCandidate?.string("networkType")
                 remoteCandidateType = stats[pair.string("remoteCandidateId") ?? ""]?.string("candidateType")
             default:
                 break
@@ -330,6 +358,7 @@ nonisolated struct CallStatsSample: Sendable {
     private mutating func readReceived(_ stat: LKRTCStatistics, screenMid: String?) {
         guard stat.string("kind") == "video" else {
             audioReceived.add(Inbound(stat))
+            partnerAudio.add(ReceivedAudio(stat))
             return
         }
         videoReceived.add(Inbound(stat))
@@ -424,6 +453,24 @@ private nonisolated extension CallStatsSample.Inbound {
         bytesReceived = Int(stat.number("bytesReceived") ?? 0)
         packetsReceived = Int(stat.number("packetsReceived") ?? 0)
         packetsLost = Int(stat.number("packetsLost") ?? 0)
+    }
+}
+
+private nonisolated extension CallStatsSample.ReceivedAudio {
+    init(_ stat: LKRTCStatistics) {
+        samplesPlayed = Int(stat.number("jitterBufferEmittedCount") ?? 0)
+        samples = Int(stat.number("totalSamplesReceived") ?? 0)
+        samplesConcealed = Int(stat.number("concealedSamples") ?? 0)
+        interruptions = Int(stat.number("interruptionCount") ?? 0)
+        interruptionSeconds = stat.number("totalInterruptionDuration") ?? 0
+    }
+
+    mutating func add(_ other: Self) {
+        samplesPlayed += other.samplesPlayed
+        samples += other.samples
+        samplesConcealed += other.samplesConcealed
+        interruptions += other.interruptions
+        interruptionSeconds += other.interruptionSeconds
     }
 }
 
