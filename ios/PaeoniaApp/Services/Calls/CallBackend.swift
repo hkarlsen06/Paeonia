@@ -12,6 +12,8 @@ nonisolated struct LiveCall: Decodable, Equatable, Sendable {
     let callerUserID: UUID
     let calleeUserID: UUID
     let state: State
+    /// The caller started it as a video call.
+    let isVideo: Bool
     /// The device (`p_device_id`) the caller is in the call on. It moves when they start the call
     /// again on another device, or after the app closed.
     let callerDeviceID: UUID
@@ -26,6 +28,7 @@ nonisolated struct LiveCall: Decodable, Equatable, Sendable {
         case callerUserID = "caller_user_id"
         case calleeUserID = "callee_user_id"
         case state
+        case isVideo = "is_video"
         case callerDeviceID = "caller_device_id"
         case calleeDeviceID = "callee_device_id"
         case devicesVersion = "devices_version"
@@ -139,10 +142,10 @@ nonisolated struct CallBackend: Sendable {
         try PaeoniaConvexClientProvider.shared.client()
     }
 
-    func startCall(callID: UUID, deviceID: UUID) async throws -> StartedCall {
+    func startCall(callID: UUID, deviceID: UUID, video: Bool) async throws -> StartedCall {
         try await client().mutation(
             "calls:start_call",
-            args: ["p_call_id": callID.uuidString, "p_device_id": deviceID.uuidString]
+            args: StartCallArgs(callID: callID.uuidString, deviceID: deviceID.uuidString, video: video)
         )
     }
 
@@ -217,6 +220,18 @@ nonisolated struct CallBackend: Sendable {
     func liveCalls() -> AsyncStream<LiveResult<LiveCall?>> {
         LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
             .subscribe("calls:get_live_call", as: LiveCall?.self)
+    }
+
+    private nonisolated struct StartCallArgs: Encodable {
+        let callID: String
+        let deviceID: String
+        let video: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case callID = "p_call_id"
+            case deviceID = "p_device_id"
+            case video = "p_video"
+        }
     }
 
     private nonisolated struct QualityArgs: Encodable {

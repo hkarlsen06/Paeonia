@@ -41,10 +41,12 @@
       self.recordCall = recordCall
     }
 
-    func startCall() {
+    func startCall(video: Bool, requestedHandle _: String?, isStillWanted _: @escaping @MainActor () -> Bool) {
       guard let center, !center.isInCall else { return }
-      // Every call starts on the speaker, as `CallEngine` starts it without AirPods.
-      center.session = CallSession(id: UUID(), direction: .outgoing, phase: .ringing, audioRoute: .speaker)
+      // Every call starts on the speaker, as `CallEngine` starts it without AirPods. A video call
+      // starts with your own camera on.
+      center.session = CallSession(
+        id: UUID(), direction: .outgoing, phase: .ringing, isVideo: video, audioRoute: .speaker, isCameraOn: video)
       sounds.setRingback(true)
       script?.cancel()
       script = Task { [weak self] in
@@ -55,11 +57,12 @@
       }
     }
 
-    func answer() {
+    func answer(withVideo: Bool) {
       guard let center, let session = center.session, session.direction == .incoming, session.phase == .ringing
       else { return }
       ring?.cancel()
       center.session?.ringsInApp = false
+      center.session?.isCameraOn = withVideo
       connect(haptic: false)
     }
 
@@ -93,13 +96,14 @@
     }
 
     func end() {
-      guard let center, let phase = center.session?.phase else { return }
+      guard let center, let session = center.session else { return }
       let call: ThreadChatCall
-      switch phase {
+      switch session.phase {
       case .active(let since), .reconnecting(let since):
-        call = ThreadChatCall(outcome: .completed, durationSeconds: Int(Date.now.timeIntervalSince(since)))
+        call = ThreadChatCall(
+          outcome: .completed, durationSeconds: Int(Date.now.timeIntervalSince(since)), isVideo: session.isVideo)
       case .ringing, .connecting:
-        call = ThreadChatCall(outcome: .missed, durationSeconds: nil)
+        call = ThreadChatCall(outcome: .missed, durationSeconds: nil, isVideo: session.isVideo)
       case .ended:
         return
       }

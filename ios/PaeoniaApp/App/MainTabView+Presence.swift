@@ -20,7 +20,8 @@ extension MainTabView {
                 isPresented: $isCoupleChatSlidOver, isEnabled: allowsCoupleChatSwipe, peeks: coupleChatPeekIsWelcome,
                 partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome
             )
-            .callOverlay(participants: dailyChallengeParticipants, presence: presenceModel)
+            .callOverlay(
+                participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
     }
 

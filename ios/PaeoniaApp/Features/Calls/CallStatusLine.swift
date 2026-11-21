@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// What the call is doing, in a few words: "Calling…", "Calling you", the running call time, or
-/// why it ended.
+/// What the call is doing, in a few words: "Calling…", "Calling you", "Video calling you" for
+/// the partner's video call, the running call time, or why it ended.
 struct CallStatusLine: View {
     let phase: CallPhase
     let direction: CallDirection
+    var isVideo = false
     var font: Font = PaeoniaTypography.body
 
     var body: some View {
@@ -17,7 +18,7 @@ struct CallStatusLine: View {
                         .monospacedDigit()
                 }
             default:
-                if let text = Self.text(for: phase, direction: direction) { Text(text) }
+                if let text = Self.text(for: phase, direction: direction, isVideo: isVideo) { Text(text) }
             }
         }
         .font(font)
@@ -28,9 +29,15 @@ struct CallStatusLine: View {
     }
 
     /// The line for every phase but a running call, which shows its time instead.
-    static func text(for phase: CallPhase, direction: CallDirection) -> LocalizedStringResource? {
+    static func text(
+        for phase: CallPhase, direction: CallDirection, isVideo: Bool = false
+    ) -> LocalizedStringResource? {
         switch phase {
-        case .ringing: direction == .incoming ? .callsStatusCallingYou : .callsStatusCalling
+        case .ringing:
+            switch direction {
+            case .incoming: isVideo ? .callsStatusVideoCallingYou : .callsStatusCallingYou
+            case .outgoing: .callsStatusCalling
+            }
         case .connecting: .callsStatusConnecting
         case .active: nil
         case .reconnecting: .callsStatusReconnecting

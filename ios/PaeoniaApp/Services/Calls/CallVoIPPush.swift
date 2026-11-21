@@ -12,10 +12,12 @@ nonisolated struct IncomingRing: Equatable, Sendable {
     /// push. Nil for a ring from the live query, and when the server knows no name.
     var callerName: String?
     let ringExpiresAt: Date
+    /// The partner started a video call. Answering still keeps this person's camera off.
+    let isVideo: Bool
 }
 
 nonisolated extension IncomingRing {
-    /// Reads the push `{type: "call", call_id, caller_user_id, caller_name, ring_expires_at}`.
+    /// Reads the push `{type: "call", call_id, caller_user_id, caller_name, ring_expires_at, video}`.
     /// Nil when it is not a call push.
     init?(voipPayload payload: [AnyHashable: Any], now: Date = .now) {
         guard payload["type"] as? String == "call",
@@ -28,6 +30,7 @@ nonisolated extension IncomingRing {
         self.callerUserID = callerUserID
         callerName = (payload["caller_name"] as? String)?.trimmedNonEmpty
         ringExpiresAt = Self.date(payload["ring_expires_at"]) ?? now + Self.defaultRingDuration
+        isVideo = payload["video"] as? Bool ?? false
     }
 
     private static func date(_ value: Any?) -> Date? {

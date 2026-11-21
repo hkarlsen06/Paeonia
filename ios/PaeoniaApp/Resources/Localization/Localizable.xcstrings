@@ -5221,6 +5221,24 @@
         }
       }
     },
+    "calls.control.answerWithVideo" : {
+      "comment" : "Call button on the full call screen while the partner's video call rings. Answers the call and turns the person's own camera on. The plain Answer button keeps the camera off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer with video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar med video"
+          }
+        }
+      }
+    },
     "calls.control.audioRoute" : {
       "comment" : "VoiceOver label of the button that picks where call sound plays. %@ is the device, such as AirPods.",
       "extractionState" : "manual",
@@ -5559,6 +5577,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lommelykt"
+          }
+        }
+      }
+    },
+    "calls.menu.videoCall" : {
+      "comment" : "Menu item under the phone button, after a long press. Starts a call with the person's camera on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
+          }
+        }
+      }
+    },
+    "calls.menu.voiceCall" : {
+      "comment" : "Menu item under the phone button, after a long press. Starts a call with sound only.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lydsamtale"
           }
         }
       }
@@ -6085,6 +6139,24 @@
         }
       }
     },
+    "calls.row.missedVideo" : {
+      "comment" : "Row in the couple chat, and its preview, for a video call nobody answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapt videoanrop"
+          }
+        }
+      }
+    },
     "calls.row.noAnswer" : {
       "comment" : "Row in the couple chat for the person's own call that the partner did not answer.",
       "extractionState" : "manual",
@@ -6099,6 +6171,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen svar"
+          }
+        }
+      }
+    },
+    "calls.row.videoCall" : {
+      "comment" : "Row in the couple chat, and its preview, for a video call that was answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
+          }
+        }
+      }
+    },
+    "calls.row.videoCallLength" : {
+      "comment" : "Row in the couple chat for a video call that was answered. %@ is how long it lasted, such as 12 min.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call · %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale · %@"
           }
         }
       }
@@ -6315,6 +6423,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kobler til igjen…"
+          }
+        }
+      }
+    },
+    "calls.status.videoCallingYou" : {
+      "comment" : "Call screen and ring pill line while the partner's video call rings on this phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video calling you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringer deg med video"
           }
         }
       }

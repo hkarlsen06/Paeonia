@@ -431,11 +431,31 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
     let durationSeconds: Int?
     /// Nil on a completed call and on the person's own call.
     var end: End?
+    /// The call started as a video call.
+    let isVideo: Bool
+
+    init(outcome: Outcome, durationSeconds: Int?, end: End? = nil, isVideo: Bool = false) {
+        self.outcome = outcome
+        self.durationSeconds = durationSeconds
+        self.end = end
+        self.isVideo = isVideo
+    }
 
     enum CodingKeys: String, CodingKey {
         case outcome
         case durationSeconds = "duration_seconds"
         case end
+        case isVideo = "is_video"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        outcome = try container.decode(Outcome.self, forKey: .outcome)
+        durationSeconds = try container.decodeIfPresent(Int.self, forKey: .durationSeconds)
+        end = try container.decodeIfPresent(End.self, forKey: .end)
+        // The chat cache on the phone holds calls saved without the key, next to messages that
+        // still wait to send, and a failed decode would lose them.
+        isVideo = try container.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
     }
 
     /// The person reading the row declined this call themselves.
@@ -450,28 +470,30 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
     }
 
     /// The line outside the chat, such as on the Just us card: "Missed call", "Declined call" or
-    /// "Call".
+    /// "Call", and "Missed video call" or "Video call" for a video call.
     var preview: String {
         switch outcome {
-        case .missed: String(localized: wasDeclinedHere ? .callsRowDeclined : .callsRowMissed)
-        case .completed: String(localized: .callsRowCall)
+        case .missed:
+            if wasDeclinedHere {
+                String(localized: .callsRowDeclined)
+            } else {
+                String(localized: isVideo ? .callsRowMissedVideo : .callsRowMissed)
+            }
+        case .completed: String(localized: isVideo ? .callsRowVideoCall : .callsRowCall)
         }
     }
 
     /// The row's title for the person reading it: "Missed call" from the partner, "Declined call"
     /// when they declined it, "No answer" for their own call, and "Call · 12 min" for one that
-    /// was answered.
+    /// was answered. A video call says "Missed video call" and "Video call · 12 min".
     func title(isFromCurrentUser: Bool) -> String {
         switch outcome {
         case .missed:
-            if isFromCurrentUser {
-                String(localized: .callsRowNoAnswer)
-            } else {
-                String(localized: wasDeclinedHere ? .callsRowDeclined : .callsRowMissed)
-            }
+            return isFromCurrentUser ? String(localized: .callsRowNoAnswer) : preview
         case .completed:
-            durationSeconds.map { String(localized: .callsRowCallLength(Self.length(seconds: $0))) }
-                ?? String(localized: .callsRowCall)
+            guard let durationSeconds else { return preview }
+            let length = Self.length(seconds: durationSeconds)
+            return String(localized: isVideo ? .callsRowVideoCallLength(length) : .callsRowCallLength(length))
         }
     }
 

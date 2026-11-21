@@ -25,6 +25,7 @@ struct CallMachineTests {
             callerUserID: UUID(),
             calleeUserID: UUID(),
             state: state,
+            isVideo: false,
             callerDeviceID: caller ?? deviceID,
             calleeDeviceID: device,
             devicesVersion: version,

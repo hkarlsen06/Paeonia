@@ -41,7 +41,8 @@ struct CallRingLayer: View {
 }
 
 /// The partner's call ringing inside the app: their face and name, "Calling you", and Decline and
-/// Answer. A tap anywhere else on it opens the full call screen. A ring that ends unanswered says
+/// Answer, which keeps this person's camera off. A tap anywhere else on it opens the full call
+/// screen, where a video call also offers "Answer with video". A ring that ends unanswered says
 /// why until the call clears. The photo sits at `photoEdge`, the side of the partner's avatar it
 /// grew out of.
 struct CallRingPill: View {
@@ -84,7 +85,7 @@ struct CallRingPill: View {
                     morphPart: .answer
                 ) {
                     open()
-                    center.engine.answer()
+                    center.engine.answer(withVideo: false)
                 }
             }
             if photoEdge == .trailing { caller }
@@ -131,7 +132,9 @@ struct CallRingPill: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(1)
                     .callMorph(.name)
-                CallStatusLine(phase: session.phase, direction: session.direction, font: PaeoniaTypography.caption)
+                CallStatusLine(
+                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                    font: PaeoniaTypography.caption)
                     .lineLimit(1)
             }
             if photoEdge == .trailing {

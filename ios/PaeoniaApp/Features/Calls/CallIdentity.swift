@@ -39,7 +39,7 @@ struct CallIdentity: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
                     .callMorph(.name)
-                CallStatusLine(phase: session.phase, direction: session.direction)
+                CallStatusLine(phase: session.phase, direction: session.direction, isVideo: session.isVideo)
                 partnerTime
             }
             .accessibilityElement(children: .combine)

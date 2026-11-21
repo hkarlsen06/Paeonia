@@ -144,9 +144,11 @@ extension CallEngine: CallSystemDelegate {
         }
     }
 
+    /// A call that started as video stays video for the system, so a moment with both cameras
+    /// off does not turn it into an audio call there.
     func reportCapabilities(of run: CallRun) {
         guard let session = center?.session else { return }
-        let hasVideo = session.isCameraOn || session.isPartnerCameraOn
+        let hasVideo = session.isVideo || session.isCameraOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
         system.reportUpdated(run.conversationID, hasVideo: hasVideo)
     }

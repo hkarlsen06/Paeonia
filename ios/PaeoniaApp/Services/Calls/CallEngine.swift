@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Intents
 import UIKit
 
 extension CallCenter {
@@ -19,9 +20,16 @@ extension CallCenter {
         return center
     }()
 
-    /// A call started from the Phone app's Recents or from Siri.
+    /// A call back from the Phone app's Recents, or a call asked of Siri. It leaves a start
+    /// request, so it goes through `CallStarter` like the phone buttons, night question included.
+    /// The handle is the name the call showed.
     func continueCall(from activity: NSUserActivity) {
-        (engine as? CallEngine)?.startCall(from: activity)
+        let intent = activity.interaction?.intent as? INStartCallIntent
+        CallStartRequests.shared.leave(CallStartRequest(
+            video: intent?.callCapability == .videoCall,
+            source: .recents,
+            requestedHandle: intent?.contacts?.first?.personHandle?.value ?? ""
+        ))
     }
 
     /// Ends the call on this phone and on the server before sign-out, account deletion or the end
@@ -126,7 +134,9 @@ final class CallEngine {
 
     /// Starts a call: the session the screens show, the call's audio category, and its first timers.
     @discardableResult
-    func begin(_ run: CallRun, effects: [CallEffect], ringsInApp: Bool = false) -> CallRun {
+    func begin(
+        _ run: CallRun, effects: [CallEffect], isVideo: Bool, isCameraOn: Bool = false, ringsInApp: Bool = false
+    ) -> CallRun {
         removeRun()
         self.run = run
         center?.callToRejoin = nil
@@ -137,7 +147,9 @@ final class CallEngine {
             id: run.callID,
             direction: run.machine.direction,
             phase: run.machine.phase,
+            isVideo: isVideo,
             audioRoute: CallAudio.currentRoute(),
+            isCameraOn: isCameraOn,
             ringsInApp: ringsInApp
         )
         for effect in effects {

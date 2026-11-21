@@ -43,16 +43,16 @@ final class LiveCommunicationCallSystem: CallSystem {
         manager.delegate = managerDelegate
     }
 
-    func startOutgoing(_ conversationID: UUID, to handle: Handle) async throws {
+    func startOutgoing(_ conversationID: UUID, to handle: Handle, isVideo: Bool) async throws {
         try await manager.perform([
-            StartConversationAction(conversationUUID: conversationID, handles: [handle], isVideo: false),
+            StartConversationAction(conversationUUID: conversationID, handles: [handle], isVideo: isVideo),
         ])
     }
 
-    func reportIncoming(_ conversationID: UUID, from handle: Handle) async throws {
+    func reportIncoming(_ conversationID: UUID, from handle: Handle, isVideo: Bool) async throws {
         try await manager.reportNewIncomingConversation(
             uuid: conversationID,
-            update: Conversation.Update(members: [handle], capabilities: [])
+            update: Conversation.Update(members: [handle], capabilities: isVideo ? [.video] : [])
         )
     }
 

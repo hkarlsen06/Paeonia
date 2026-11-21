@@ -73,8 +73,11 @@ struct CallControls: View {
 }
 
 /// Answer and decline on the call screen, for the partner's call while it rings inside the app.
+/// Answer keeps this person's camera off. A video call adds "Answer with video" between the two,
+/// which turns it on.
 struct CallAnswerControls: View {
     let engine: any CallEngineActions
+    let isVideo: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -83,10 +86,17 @@ struct CallAnswerControls: View {
                 identifier: "calls.decline", morphPart: .decline
             ) { engine.decline() }
 
+            if isVideo {
+                CallControlButton(
+                    systemImage: "video.fill", title: .callsControlAnswerWithVideo,
+                    identifier: "calls.answerWithVideo"
+                ) { engine.answer(withVideo: true) }
+            }
+
             CallControlButton(
                 systemImage: "phone.fill", title: .callsControlAnswer, fill: .paeoniaSuccess,
                 identifier: "calls.answer", morphPart: .answer
-            ) { engine.answer() }
+            ) { engine.answer(withVideo: false) }
         }
     }
 }

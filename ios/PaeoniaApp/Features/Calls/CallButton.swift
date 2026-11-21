@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". It
-/// starts a voice call, after the night check. While a call is live it opens the call screen
-/// instead, and the phone fills in green. It fills in too while the person is in a call the app
-/// runs no call for, which it then rejoins.
+/// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
+/// tap starts a voice call, after the night check, and a long press offers "Voice call" and
+/// "Video call". While a call is live it opens the call screen instead, and the phone fills in
+/// green. It fills in too while the person is in a call the app runs no call for, which it then
+/// rejoins.
 struct CallButton: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.threadChatContext) private var context
@@ -14,22 +15,58 @@ struct CallButton: View {
 
     var body: some View {
         if let starter, context.isAvailable {
-            Button {
-                starter.start(partnerName: partnerName)
-            } label: {
-                Image(systemName: isInCall || canRejoin ? "phone.fill" : "phone")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(isInCall || canRejoin ? .paeoniaPresence : .paeoniaTextPrimary)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .contentShape(Rectangle())
-                    .accessibilityHidden(true)
+            Group {
+                if isInCall {
+                    Button {
+                        starter.start(partnerName: partnerName)
+                    } label: {
+                        phone
+                    }
+                } else {
+                    // A menu with a primary action, because a context menu's long press does not
+                    // reach a button in a navigation bar.
+                    Menu {
+                        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
+                            starter.start(partnerName: partnerName)
+                        }
+                        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
+                            starter.start(partnerName: partnerName, video: true)
+                        }
+                    } label: {
+                        phone
+                    } primaryAction: {
+                        starter.start(partnerName: partnerName)
+                    }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(
                 isInCall ? .callsOpenCall : canRejoin ? .callsRejoinCall : .callsCallPartner(partnerName)))
             .accessibilityIdentifier("calls.start")
         }
+    }
+
+    private func menuItem(
+        _ title: LocalizedStringResource, systemImage: String, identifier: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: systemImage)
+            }
+        }
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var phone: some View {
+        Image(systemName: isInCall || canRejoin ? "phone.fill" : "phone")
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(isInCall || canRejoin ? .paeoniaPresence : .paeoniaTextPrimary)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+            .contentShape(Rectangle())
+            .accessibilityHidden(true)
     }
 }
 

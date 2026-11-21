@@ -19,13 +19,19 @@ nonisolated struct CallStage: Equatable {
 nonisolated struct CallStageOrder: Equatable {
     private(set) var order: [CallVideoSource] = [.partnerScreen, .partner, .local]
 
-    /// Your own camera fills the screen only while there is another video to swap back to.
+    /// Your own camera fills the screen while there is another video to swap back to, and while
+    /// your video call rings out, when it is the only picture there is. Once the partner answers,
+    /// it goes back to a preview until their camera or screen can swap with it.
     func stage(for session: CallSession) -> CallStage {
         let shown = order.filter { Self.isShown($0, in: session) }
-        guard let first = shown.first, first != .local || shown.count > 1 else {
+        guard let first = shown.first, first != .local || shown.count > 1 || Self.ringsOutAsVideo(session) else {
             return CallStage(main: nil, previews: shown)
         }
         return CallStage(main: first, previews: Array(shown.dropFirst()))
+    }
+
+    private static func ringsOutAsVideo(_ session: CallSession) -> Bool {
+        session.isVideo && session.direction == .outgoing && session.phase == .ringing
     }
 
     /// Swaps `source` with the video that fills the screen now.

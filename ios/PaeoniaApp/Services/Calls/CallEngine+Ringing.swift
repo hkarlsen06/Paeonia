@@ -1,6 +1,5 @@
 import AVFAudio
 import Foundation
-import Intents
 @preconcurrency import LiveCommunicationKit
 import UIKit
 
@@ -8,16 +7,14 @@ import UIKit
 extension CallEngine {
     // MARK: Outgoing
 
-    /// A call back from Recents or Siri. The handle is the name the call showed.
-    func startCall(from activity: NSUserActivity) {
-        let intent = activity.interaction?.intent as? INStartCallIntent
-        let handle = intent?.contacts?.first?.personHandle?.value ?? ""
-        Task { await startOutgoing(requestedHandle: handle) }
-    }
-
-    /// The one start path for the call buttons, Recents and Siri. `requestedHandle` is the name
-    /// the system asked to call, which must still name the partner.
-    func startOutgoing(requestedHandle: String?) async {
+    /// The one way a call starts on this phone, for the call buttons and for start requests.
+    /// `requestedHandle` is the name the system asked to call, which must still name the partner.
+    /// A video call asks for the camera next to the microphone and starts with this person's camera
+    /// on. Without the camera it goes out as a voice call. The questions come before the call
+    /// shows, so a start that `isStillWanted` refuses once they are answered leaves nothing behind.
+    func startOutgoing(
+        requestedHandle: String?, video: Bool, isStillWanted: @escaping @MainActor () -> Bool = { true }
+    ) async {
         guard isIdle else { return }
         // Read before `current()` replaces it with the store's name, which can be older than the
         // name the partner's last ring showed.
@@ -31,18 +28,23 @@ extension CallEngine {
             showEnded(.failed(.notPartner))
             return
         }
+        guard await CallAudio.microphoneAllowed() else {
+            showEnded(.failed(.microphoneDenied))
+            return
+        }
+        let isVideo = if video { await CallAudio.cameraAllowed() } else { false }
+        // The partner may have changed while the questions were up, by a new nickname or a new couple.
+        guard isIdle, isStillWanted(), await CallPartner.current() == partner, isIdle else { return }
         let callID = UUID()
         let ringDeadline = Date.now + IncomingRing.defaultRingDuration + Self.ringGrace
         let (machine, effects) = CallMachine.outgoing(callID: callID, deviceID: deviceID, ringDeadline: ringDeadline)
-        let run = begin(CallRun(machine: machine, conversationID: callID), effects: effects)
-        guard await CallAudio.microphoneAllowed() else {
-            send(.failed(.microphoneDenied), to: run)
-            return
-        }
-        guard run === self.run, !run.isFinished else { return }
+        // The camera is on before the media starts, so the caller sees themselves while it rings.
+        let run = begin(
+            CallRun(machine: machine, conversationID: callID), effects: effects, isVideo: isVideo, isCameraOn: isVideo)
+        updateCameraOffSuggestion(in: run)
         do {
             // The system hands the request back to `handleStart`, which calls the server.
-            try await system.startOutgoing(callID, to: partner.handle)
+            try await system.startOutgoing(callID, to: partner.handle, isVideo: isVideo)
         } catch {
             send(.failed(.other), to: run)
         }
@@ -78,7 +80,7 @@ extension CallEngine {
                 guard !Task.isCancelled, let self, let run, run === self.run else { return }
                 // The rejoin offer after the run ends reads it.
                 latestLiveCall = row
-                send(.liveCall(row), to: run)
+                follow(row, in: run)
             }
         }
     }
@@ -90,7 +92,8 @@ extension CallEngine {
         }
         Task {
             do {
-                let started = try await backend.startCall(callID: run.callID, deviceID: deviceID)
+                let started = try await backend.startCall(
+                    callID: run.callID, deviceID: deviceID, video: center?.session?.isVideo == true)
                 guard run === self.run, !run.isFinished else {
                     request.fail()
                     // The person hung up while the server started the call, so stop a ring this
@@ -107,7 +110,7 @@ extension CallEngine {
                 // The live query can have named another device before `start_call` returned, while
                 // the run still had its own id and passed the row over.
                 if let latest = latestLiveCall, latest.callID == started.callID {
-                    send(.liveCall(latest), to: run)
+                    follow(latest, in: run)
                 }
                 reportCapabilities(of: run)
             } catch {
@@ -159,7 +162,7 @@ extension CallEngine {
     private func receiveLiveCall(_ call: LiveCall?) async {
         latestLiveCall = call
         if let run, !run.isFinished {
-            send(.liveCall(call), to: run)
+            follow(call, in: run)
             return
         }
         offerRejoin(call)
@@ -171,9 +174,20 @@ extension CallEngine {
         let ring = IncomingRing(
             callID: call.callID,
             callerUserID: call.callerUserID,
-            ringExpiresAt: call.ringExpiresAt
+            ringExpiresAt: call.ringExpiresAt,
+            isVideo: call.isVideo
         )
         await reportIncoming(ring, mustReport: false)
+    }
+
+    /// Hands the server's row to the run. A start that joined the couple's live call learns here
+    /// that the partner started it as a video call.
+    private func follow(_ call: LiveCall?, in run: CallRun) {
+        if let call, call.isVideo, call.callID == run.callID, run === self.run, center?.session?.isVideo == false {
+            center?.session?.isVideo = true
+            reportCapabilities(of: run)
+        }
+        send(.liveCall(call), to: run)
     }
 
     /// Offers the couple's running call when the app runs no call. A call that just ended here can
@@ -203,7 +217,7 @@ extension CallEngine {
               ring.ringExpiresAt > .now
         else {
             if mustReport {
-                await reportEndedCall(ring.callID, handle: CallPartner.handle(for: ring))
+                await reportEndedCall(ring.callID, handle: CallPartner.handle(for: ring), isVideo: ring.isVideo)
             }
             return
         }
@@ -217,14 +231,15 @@ extension CallEngine {
         let run = begin(
             CallRun(machine: machine, conversationID: ring.callID),
             effects: effects,
+            isVideo: ring.isVideo,
             ringsInApp: UIApplication.shared.applicationState == .active
         )
-        await reportToSystem(run, from: handle)
+        await reportToSystem(run, from: handle, isVideo: ring.isVideo)
     }
 
-    private func reportToSystem(_ run: CallRun, from handle: Handle) async {
+    private func reportToSystem(_ run: CallRun, from handle: Handle, isVideo: Bool) async {
         do {
-            try await system.reportIncoming(run.conversationID, from: handle)
+            try await system.reportIncoming(run.conversationID, from: handle, isVideo: isVideo)
         } catch {
             // The system did not ring, such as under a Focus that silences calls.
             send(.ended(.missed), to: run)
@@ -244,9 +259,9 @@ extension CallEngine {
     }
 
     /// Reports a call and ends it at once, for a push iOS requires a report for.
-    private func reportEndedCall(_ callID: UUID, handle: Handle) async {
+    private func reportEndedCall(_ callID: UUID, handle: Handle, isVideo: Bool = false) async {
         reportedCallIDs.insert(callID)
-        try? await system.reportIncoming(callID, from: handle)
+        try? await system.reportIncoming(callID, from: handle, isVideo: isVideo)
         system.reportEnded(callID, reason: .missed)
     }
 
@@ -289,6 +304,7 @@ extension CallEngine {
                 if microphone != .granted {
                     askForMicrophone(during: run)
                 }
+                if run.answersWithVideo { setCameraOn(true) }
             } catch {
                 // A failed answer never joins the call.
                 request.fail()

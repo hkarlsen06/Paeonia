@@ -25,6 +25,9 @@ final class CallRun {
     var ringWatch: Task<Void, Never>?
     /// Tells the server the call ended here.
     var serverEnd: Task<Void, Never>?
+    /// The person answered with "Answer with video", so their camera turns on once the server took
+    /// the answer. Every other answer keeps it off.
+    var answersWithVideo = false
     /// The end came from the system call UI, which already shows it.
     var isEndingFromSystem = false
     /// Waits while the ended sound plays, before the system hears the call ended.

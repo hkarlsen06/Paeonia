@@ -281,7 +281,7 @@ struct CallScreen: View {
     private var controls: some View {
         ZStack {
             if session.direction == .incoming, session.phase == .ringing {
-                CallAnswerControls(engine: center.engine)
+                CallAnswerControls(engine: center.engine, isVideo: session.isVideo)
                     .transition(Self.controlsSwap)
             } else {
                 CallControls(session: session, engine: center.engine)
@@ -331,7 +331,9 @@ extension CallScreen {
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
-            CallStatusLine(phase: session.phase, direction: session.direction, font: PaeoniaTypography.caption)
+            CallStatusLine(
+                phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                font: PaeoniaTypography.caption)
         }
         .accessibilityElement(children: .combine)
         .transition(.opacity)

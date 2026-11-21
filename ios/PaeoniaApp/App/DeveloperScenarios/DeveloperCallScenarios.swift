@@ -7,7 +7,8 @@
   /// that does nothing, so no call rings and no microphone or camera turns on.
   nonisolated extension DeveloperScenario {
     static let calls: [DeveloperScenario] = [
-      callOutgoing, callIncoming, callIncomingPill, callConnecting, callActiveVoice, callActiveVoiceMutedSpeaker,
+      callOutgoing, callOutgoingVideo, callIncoming, callIncomingVideo, callIncomingPill, callConnecting,
+      callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
       callReconnecting,
       callEnded, callEndedNoAnswer, callFailedOffline, callRejoin, callBubbleVoiceGame, callBubbleVideoGame,
@@ -29,6 +30,21 @@
       "call-incoming", "Call · incoming", "Robin calls while the app is open, with Answer and Decline",
       phase: .ringing, direction: .incoming
     ) { $0.ringsInApp = true }
+    static let callOutgoingVideo = screen(
+      "call-outgoing-video", "Call · calling with video",
+      "Robin's phone rings for a video call, and your own camera fills the screen", phase: .ringing
+    ) {
+      $0.isVideo = true
+      $0.isCameraOn = true
+    }
+    static let callIncomingVideo = screen(
+      "call-incoming-video", "Call · incoming video call",
+      "Robin's video call rings while the app is open, with Decline, Answer with video and Answer",
+      phase: .ringing, direction: .incoming
+    ) {
+      $0.ringsInApp = true
+      $0.isVideo = true
+    }
     static let callConnecting = screen(
       "call-connecting", "Call · connecting", "Robin answered and the phones connect", phase: .connecting)
     static let callActiveVoice = screen(
@@ -302,8 +318,9 @@
       return session
     }
 
-    /// "Just us" with a text, a finished call yesterday, your call Robin did not answer, Robin's
-    /// call you declined, and Robin's call you missed, which is the newest.
+    /// "Just us" with a text, a finished video call yesterday, your call Robin did not answer,
+    /// Robin's call you declined, Robin's video call you missed, and Robin's call you missed, which
+    /// is the newest.
     static func coupleChat() -> (summary: ThreadChatSummary, messages: [ThreadChatMessage]) {
       let threadID = UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000c0") ?? UUID()
       let now = Date.now
@@ -319,12 +336,16 @@
       let robin = DeveloperScenarioFixture.partnerUserID
       let messages = [
         message(1, from: robin, minutesAgo: 26 * 60, body: "Call me when you're home?"),
-        message(2, from: alex, minutesAgo: 25 * 60, call: ThreadChatCall(outcome: .completed, durationSeconds: 745)),
+        message(
+          2, from: alex, minutesAgo: 25 * 60,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 745, isVideo: true)),
         message(3, from: alex, minutesAgo: 25 * 60 - 2, body: "That was nice ❤️"),
         message(4, from: alex, minutesAgo: 95, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
         message(
           5, from: robin, minutesAgo: 40, call: ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)),
-        message(6, from: robin, minutesAgo: 12, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
+        message(
+          6, from: robin, minutesAgo: 30, call: ThreadChatCall(outcome: .missed, durationSeconds: nil, isVideo: true)),
+        message(7, from: robin, minutesAgo: 12, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
       ]
       let newest = messages[messages.count - 1]
       let summary = ThreadChatSummary(
@@ -342,8 +363,8 @@
   final class DeveloperCallEngine: CallEngineActions {
     weak var center: CallCenter?
 
-    func startCall() {}
-    func answer() {}
+    func startCall(video _: Bool, requestedHandle _: String?, isStillWanted _: @escaping @MainActor () -> Bool) {}
+    func answer(withVideo _: Bool) {}
     func decline() {}
     func end() {}
     func setMuted(_: Bool) {}
@@ -414,7 +435,7 @@
     var body: some View {
       Color.paeoniaBackgroundPrimary
         .ignoresSafeArea()
-        .callOverlay(participants: DeveloperCallFixture.participants, presence: presence)
+        .callOverlay(participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil)
         .environment(center)
         .environment(\.callTurnOverride, turn)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())

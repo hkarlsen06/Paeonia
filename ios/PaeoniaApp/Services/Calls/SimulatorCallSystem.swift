@@ -20,7 +20,7 @@ final class SimulatorCallSystem: CallSystem {
 
     /// The system activates an outgoing call's audio once the app fulfills the start, as CallKit
     /// does, so the caller hears the ringback.
-    func startOutgoing(_ conversationID: UUID, to handle: Handle) {
+    func startOutgoing(_ conversationID: UUID, to handle: Handle, isVideo: Bool) {
         conversations.insert(conversationID)
         deliver(.start, for: conversationID, onFulfill: { [weak self] in
             self?.activateAudio(for: conversationID)
@@ -29,7 +29,7 @@ final class SimulatorCallSystem: CallSystem {
         })
     }
 
-    func reportIncoming(_ conversationID: UUID, from handle: Handle) {
+    func reportIncoming(_ conversationID: UUID, from handle: Handle, isVideo: Bool) {
         conversations.insert(conversationID)
     }
 

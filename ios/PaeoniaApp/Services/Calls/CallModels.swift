@@ -8,6 +8,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var id: UUID
     let direction: CallDirection
     var phase: CallPhase
+    /// The call started as a video call. It stays one whatever the cameras do later, so the
+    /// system call UI and the call's row in "Just us" keep calling it video.
+    var isVideo = false
     var isMuted = false
     var audioRoute: CallAudioRoute = .receiver
     var isCameraOn = false

@@ -1,0 +1,86 @@
+import Foundation
+import Observation
+
+/// A request to call the partner that was made outside the app's screens, such as a call back from
+/// the Phone app's Recents. It can be left before any screen exists, and `CallOverlayHost` takes it
+/// once the app is open, unlocked and paired, then starts the call through `CallStarter`. The call
+/// engine stays in the app, so an intent that the widget extension compiles can leave a request too.
+nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
+    nonisolated enum Source: Equatable, Sendable {
+        /// The person's tap on one of Paeonia's own entry points outside the app.
+        case paeonia
+        /// A call back from the Phone app's Recents, or a call asked of Siri.
+        case recents
+
+        /// Whether the request may answer the partner's ringing call, rejoin a call or move one to
+        /// this device, as the phone buttons in the app do. Only the person's own tap may.
+        var mayJoinLiveCall: Bool {
+            switch self {
+            case .paeonia, .recents: true
+            }
+        }
+    }
+
+    /// How long a taken request may still start its call.
+    static let lifetime: TimeInterval = 30
+    /// How long a request lasts from when it was made, taken or not, so none waits forever.
+    static let hardLifetime: TimeInterval = 60
+
+    let id: UUID
+    let createdAt: Date
+    let video: Bool
+    let source: Source
+    /// The name the system asked to call. The call starts only while it is the partner's current name.
+    let requestedHandle: String?
+    /// After this the request starts nothing. Nil while it waits for the app to be open, unlocked
+    /// and paired, so a cold launch or the app lock does not use the 30 seconds up.
+    private(set) var deadline: Date?
+
+    init(
+        id: UUID = UUID(), video: Bool, source: Source, requestedHandle: String? = nil, createdAt: Date = .now
+    ) {
+        self.id = id
+        self.createdAt = createdAt
+        self.video = video
+        self.source = source
+        self.requestedHandle = requestedHandle
+    }
+
+    /// The request with its deadline set, or nil when it waited past its hard lifetime.
+    fileprivate func taken(at date: Date) -> CallStartRequest? {
+        let expiry = createdAt + Self.hardLifetime
+        guard date < expiry else { return nil }
+        var request = self
+        request.deadline = min(date + Self.lifetime, expiry)
+        return request
+    }
+}
+
+/// Holds the one start request that waits for the app. It lives in memory only, so a request never
+/// outlives the run of the app it was made in.
+@MainActor
+@Observable
+final class CallStartRequests {
+    static let shared = CallStartRequests()
+
+    /// A newer request replaces the one that waits.
+    private(set) var waiting: CallStartRequest?
+
+    func leave(_ request: CallStartRequest) {
+        waiting = request
+    }
+
+    /// Hands over the waiting request with its deadline set. Nil when none waits, or when it
+    /// waited too long, which drops it.
+    func take(now: Date = .now) -> CallStartRequest? {
+        guard let request = waiting else { return nil }
+        waiting = nil
+        return request.taken(at: now)
+    }
+
+    /// Forgets the waiting request, such as when the app shows sign-in, pairing or the paywall, or
+    /// goes to the background, so a call never rings later by surprise.
+    func drop() {
+        waiting = nil
+    }
+}

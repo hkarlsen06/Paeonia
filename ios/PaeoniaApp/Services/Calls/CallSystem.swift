@@ -10,9 +10,10 @@ protocol CallSystem: AnyObject {
     func start(delegate: any CallSystemDelegate)
 
     /// Asks the system to place a call. It hands the call back as a `.start` request.
-    func startOutgoing(_ conversationID: UUID, to handle: Handle) async throws
-    /// Rings for the partner's call. Throws when the system will not ring, such as under a Focus.
-    func reportIncoming(_ conversationID: UUID, from handle: Handle) async throws
+    func startOutgoing(_ conversationID: UUID, to handle: Handle, isVideo: Bool) async throws
+    /// Rings for the partner's call, as a video call when `isVideo` is true. Throws when the system
+    /// will not ring, such as under a Focus.
+    func reportIncoming(_ conversationID: UUID, from handle: Handle, isVideo: Bool) async throws
     func reportConnecting(_ conversationID: UUID)
     /// `date` is when the call connected, so the system's call time matches the app's.
     func reportConnected(_ conversationID: UUID, at date: Date)

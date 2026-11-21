@@ -6,9 +6,13 @@ extension View {
     /// Mounts the call screen, the bubble and the ring pill once for the signed-in app, in a window
     /// of their own above every screen, sheet and cover, and puts the `CallStarter` for the phone
     /// buttons in the environment. While no call is up the window shows the partner's avatar, while
-    /// `presence` says the partner is here. Does nothing without a `CallCenter` in the environment.
-    func callOverlay(participants: DailyChallengeParticipants, presence: PartnerPresenceModel) -> some View {
-        modifier(CallOverlayMount(participants: participants, presence: presence))
+    /// `presence` says the partner is here. It also takes the call start request that waits
+    /// (`CallStartRequests`), and cancels one under way when `coupleID` changes. Does nothing
+    /// without a `CallCenter` in the environment.
+    func callOverlay(
+        participants: DailyChallengeParticipants, presence: PartnerPresenceModel, coupleID: UUID?
+    ) -> some View {
+        modifier(CallOverlayMount(participants: participants, presence: presence, coupleID: coupleID))
     }
 
     /// Where the bubble must stay above, in global coordinates, such as the top of the game chat
@@ -31,6 +35,7 @@ struct CallBubbleBottomEdgeKey: PreferenceKey {
 private struct CallOverlayMount: ViewModifier {
     let participants: DailyChallengeParticipants
     let presence: PartnerPresenceModel
+    let coupleID: UUID?
 
     @Environment(CallCenter.self) private var center: CallCenter?
     /// A developer scenario brings its own, with the night question already up.
@@ -39,7 +44,8 @@ private struct CallOverlayMount: ViewModifier {
     func body(content: Content) -> some View {
         if let center {
             content.modifier(CallOverlayHost(
-                center: center, starter: injectedStarter, participants: participants, presence: presence))
+                center: center, starter: injectedStarter, participants: participants, presence: presence,
+                coupleID: coupleID))
         } else {
             content
         }
@@ -49,6 +55,7 @@ private struct CallOverlayMount: ViewModifier {
 private struct CallOverlayHost: ViewModifier {
     let center: CallCenter
     let participants: DailyChallengeParticipants
+    let coupleID: UUID?
 
     @State private var starter: CallStarter
     @State private var model: CallOverlayModel
@@ -59,20 +66,23 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.callTurnOverride) private var turnOverride
     @Environment(\.callInitialPresentation) private var initialPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.launchIntroComplete) private var launchIntroComplete
 
     init(
         center: CallCenter, starter: CallStarter?, participants: DailyChallengeParticipants,
-        presence: PartnerPresenceModel
+        presence: PartnerPresenceModel, coupleID: UUID?
     ) {
         self.center = center
         self.participants = participants
+        self.coupleID = coupleID
         _starter = State(initialValue: starter ?? CallStarter(center: center))
         _model = State(initialValue: CallOverlayModel(
             center: center, participants: participants, presence: presence))
     }
 
     func body(content: Content) -> some View {
-        followingTheCall(content)
+        takingStartRequests(followingTheCall(content))
             .environment(starter)
             .callNightCheck(starter)
             .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
@@ -96,8 +106,49 @@ private struct CallOverlayHost: ViewModifier {
                 window.install(root, model: model)
                 window.show(model.layer)
             }
-            .onDisappear { window.remove() }
+            .onDisappear {
+                window.remove()
+                starter.cancelRequest()
+            }
             .task { center.engine.refreshCallContext() }
+    }
+
+    /// Whether a start request waits, and whether the app can take it: in front, unlocked and past
+    /// the launch intro.
+    private struct StartRequestGate: Equatable {
+        let waitingID: UUID?
+        let isOpen: Bool
+    }
+
+    /// Takes the start request that waits once the app is in front, unlocked and past its launch
+    /// intro, which starts the request's 30 seconds. The app lock's cover and the intro sit over
+    /// this view, so a request taken sooner would ask its questions behind them. This view shows
+    /// only for a signed-in couple with access, so the request is also paired by then. The sheets
+    /// and covers over the app close first, as for Call on the partner's avatar, because the night
+    /// question is an alert under them. A sheet that must stay open, such as one with unsaved work,
+    /// keeps them all open, and the request is then dropped instead of calling behind it. Going to
+    /// the background and a change of couple cancel a request under way, with any night question
+    /// it shows.
+    private func takingStartRequests(_ content: some View) -> some View {
+        content
+            .onChange(
+                of: StartRequestGate(
+                    waitingID: CallStartRequests.shared.waiting?.id,
+                    isOpen: scenePhase == .active && launchIntroComplete && !AppLockModel.shared.isCovering),
+                initial: true
+            ) { _, gate in
+                guard gate.isOpen, let request = CallStartRequests.shared.take() else { return }
+                AppCovers.close { [starter, partnerName = participants.partnerName] in
+                    starter.start(request, partnerName: partnerName)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { starter.cancelRequest() }
+            }
+            // The couple's id arriving after launch is no change of couple.
+            .onChange(of: coupleID) { old, _ in
+                if old != nil { starter.cancelRequest() }
+            }
     }
 
     /// Gives the partner's shared screen the big spot, and says whether "Just us" can open.

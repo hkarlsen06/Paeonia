@@ -3,7 +3,8 @@ import SwiftUI
 /// A call's quiet row in the middle of "Just us": "Missed call" with its time and Call back when
 /// the partner called and nobody answered, "Declined call" with Call back when the person
 /// declined it, "No answer" for the person's own call, and "Call · 12 min" for one that was
-/// answered. It has no reply, edit, reaction or report actions.
+/// answered. A video call says "Missed video call" and "Video call · 12 min". It has no reply,
+/// edit, reaction or report actions.
 struct ThreadChatCallRow: View {
     let message: ThreadChatMessage
     let isOwn: Bool
@@ -46,7 +47,7 @@ struct ThreadChatCallRow: View {
     private func icon(for call: ThreadChatCall) -> String {
         switch call.outcome {
         case .missed: isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        case .completed: "phone.fill"
+        case .completed: call.isVideo ? "video.fill" : "phone.fill"
         }
     }
 }

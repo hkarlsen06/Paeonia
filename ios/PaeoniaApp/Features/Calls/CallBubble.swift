@@ -110,7 +110,9 @@ struct CallBubble: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             HStack(spacing: PaeoniaSpacing.space8) {
                 partnerPhoto
-                CallStatusLine(phase: session.phase, direction: session.direction, font: PaeoniaTypography.bodyEmphasis)
+                CallStatusLine(
+                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                    font: PaeoniaTypography.bodyEmphasis)
                     .lineLimit(2)
                     .frame(maxWidth: 132, alignment: .leading)
             }

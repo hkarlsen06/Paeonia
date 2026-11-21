@@ -1,9 +1,11 @@
 import Observation
 import SwiftUI
+import UIKit
 
-/// The one way the app starts a call: the phone buttons, Call back in "Just us", and the night
-/// check before either rings. `View.callOverlay` makes one for the signed-in app and puts it in
-/// the environment, and shows its night question.
+/// The one way the app starts a call: the phone buttons, Call back in "Just us", a start request
+/// from outside the app's screens, and the night check before any of them rings.
+/// `View.callOverlay` makes one for the signed-in app and puts it in the environment, and shows
+/// its night question.
 @MainActor
 @Observable
 final class CallStarter {
@@ -13,6 +15,14 @@ final class CallStarter {
         let localTime: String
     }
 
+    /// What one start carries from the tap to the ring.
+    private struct Start {
+        var video = false
+        /// Set when the start came from outside the app's screens. It must still stand when the
+        /// call rings.
+        var request: CallStartRequest?
+    }
+
     let center: CallCenter
     /// Shows the call full. `View.callOverlay` sets it.
     @ObservationIgnored weak var overlay: CallOverlayModel?
@@ -20,6 +30,10 @@ final class CallStarter {
     var nightPrompt: NightPrompt?
     /// The partner's time zone is being read, so a second tap does nothing.
     private(set) var isChecking = false
+    /// The start the night question asks about.
+    @ObservationIgnored private var asked = Start()
+    /// The start request under way. Nil once it is canceled, which stops it before it rings.
+    @ObservationIgnored private var request: CallStartRequest?
 
     init(center: CallCenter, nightPrompt: NightPrompt? = nil) {
         self.center = center
@@ -28,11 +42,43 @@ final class CallStarter {
 
     /// Answers the partner's ringing call, and opens the call screen while any other call is live.
     /// Rejoins a call the person is still in at once. Otherwise asks first when it is night for the
-    /// partner, then calls.
-    func start(partnerName: String, now: @escaping () -> Date = Date.init) {
+    /// partner, then calls. With `video` the call is a video call, and this person's camera turns
+    /// on when the start answers or rejoins a call instead, because they tapped Video.
+    func start(partnerName: String, video: Bool = false, now: @escaping () -> Date = Date.init) {
+        begin(Start(video: video), partnerName: partnerName, now: now)
+    }
+
+    /// Starts the call a request from outside the app's screens asked for. `CallOverlayHost` took
+    /// the request, which set its deadline. The request stops without a sound when it is canceled
+    /// or no longer stands by the time the call would ring (`stands`).
+    func start(_ request: CallStartRequest, partnerName: String) {
+        self.request = request
+        begin(Start(video: request.video, request: request), partnerName: partnerName, now: Date.init)
+    }
+
+    /// Stops the start request under way and takes its night question down. Going to the
+    /// background, signing out and a change of couple call it.
+    func cancelRequest() {
+        guard request != nil else { return }
+        request = nil
+        if asked.request != nil {
+            nightPrompt = nil
+        }
+    }
+
+    /// Call anyway, from the night question.
+    func callAtNight() {
+        nightPrompt = nil
+        call(asked)
+    }
+
+    private func begin(_ start: Start, partnerName: String, now: @escaping () -> Date) {
+        let mayJoin = start.request?.source.mayJoinLiveCall ?? true
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
-            center.engine.answer()
+            if mayJoin {
+                center.engine.answer(withVideo: start.video)
+            }
             return
         }
         guard !center.isInCall else {
@@ -40,33 +86,70 @@ final class CallStarter {
             return
         }
         if center.callToRejoin != nil {
-            call()
+            if mayJoin {
+                call(start)
+            }
             return
         }
         guard !isChecking else { return }
         isChecking = true
         Task {
             defer { isChecking = false }
-            let timeZone = await center.engine.partnerTimeZone()
-            let date = now()
-            if let timeZone, CallNightCheck.isNight(at: date, in: timeZone) {
-                nightPrompt = NightPrompt(
-                    partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone))
-            } else {
-                call()
+            await askAtNight(start, partnerName: partnerName, now: now)
+        }
+    }
+
+    /// Calls, after the night question when it is night for the partner.
+    private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
+        // The engine refuses a call back to a name that is no longer the partner's, so the night
+        // question would ask about a call that cannot start.
+        if let handle = start.request?.requestedHandle,
+           await CallPartner.current()?.answersCallBack(to: handle) != true {
+            call(start)
+            return
+        }
+        let timeZone = await center.engine.partnerTimeZone()
+        guard stands(start) else { return }
+        let date = now()
+        if let timeZone, CallNightCheck.isNight(at: date, in: timeZone) {
+            asked = start
+            nightPrompt = NightPrompt(
+                partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone))
+            closeQuestionAtDeadline(of: start.request)
+        } else {
+            call(start)
+        }
+    }
+
+    /// Takes a request's night question down when its deadline passes, so "Call anyway" is never
+    /// a button that does nothing.
+    private func closeQuestionAtDeadline(of request: CallStartRequest?) {
+        guard let request, let deadline = request.deadline else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+            if self.request?.id == request.id, asked.request?.id == request.id {
+                cancelRequest()
             }
         }
     }
 
-    /// Call anyway, from the night question.
-    func callAtNight() {
-        nightPrompt = nil
-        call()
+    private func call(_ start: Start) {
+        guard !center.isInCall, stands(start) else { return }
+        center.engine.startCall(video: start.video, requestedHandle: start.request?.requestedHandle) { [weak self] in
+            self?.stands(start) ?? false
+        }
     }
 
-    private func call() {
-        guard !center.isInCall else { return }
-        center.engine.startCall()
+    /// A start from a button in the app always stands. A start request stands until it is
+    /// canceled or its deadline passes, and only while the app is open and unlocked. A system
+    /// question, such as the one for the microphone, leaves the app inactive for a moment after it
+    /// closes, so only the background counts as not open.
+    private func stands(_ start: Start) -> Bool {
+        guard let asked = start.request else { return true }
+        guard let request, request.id == asked.id, let deadline = request.deadline, Date.now < deadline else {
+            return false
+        }
+        return UIApplication.shared.applicationState != .background && !AppLockModel.shared.isLocked
     }
 }
 

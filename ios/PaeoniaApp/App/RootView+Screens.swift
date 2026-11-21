@@ -44,6 +44,20 @@ extension RootView {
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
         }
+        .onChange(of: CallStartRequests.shared.waiting != nil && meetsScreenWithoutCalls, initial: true) { _, drops in
+            if drops { CallStartRequests.shared.drop() }
+        }
+        // A call start request that still waits must not ring when the app comes back.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { CallStartRequests.shared.drop() }
+        }
+    }
+
+    /// The launch has finished on a screen other than the paired app, such as sign-in, pairing or
+    /// the paywall. A call start request that waits is dropped there, so it never rings once the
+    /// person gets through.
+    private var meetsScreenWithoutCalls: Bool {
+        viewModel.state != .launching && !(viewModel.state == .paired && framedScreen == nil)
     }
 
     private var routeTransition: AnyTransition {

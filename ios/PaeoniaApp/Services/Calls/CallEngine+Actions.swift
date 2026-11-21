@@ -3,13 +3,15 @@ import UIKit
 
 /// What the call screens ask for, and the call state they show.
 extension CallEngine: CallEngineActions {
-    func startCall() {
-        Task { await startOutgoing(requestedHandle: nil) }
+    func startCall(video: Bool, requestedHandle: String?, isStillWanted: @escaping @MainActor () -> Bool) {
+        Task { await startOutgoing(requestedHandle: requestedHandle, video: video, isStillWanted: isStillWanted) }
     }
 
-    /// Joins the call through the system, as its own Answer button does.
-    func answer() {
+    /// Joins the call through the system, as its own Answer button does. The system's join has no
+    /// video flag, so the camera turns on after the answer, and only for `withVideo`.
+    func answer(withVideo: Bool) {
         guard let run, !run.isFinished else { return }
+        run.answersWithVideo = withVideo
         run.quality.noteAnswer(at: .now)
         requestSystem { try await $0.requestJoin(run.conversationID) } ifRefused: { [weak self] in
             self?.send(.failed(.other), to: run)
