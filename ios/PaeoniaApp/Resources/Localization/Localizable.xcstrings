@@ -25510,7 +25510,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sett delingen på pause eller slå den av når som helst under Mer → Posisjon."
+            "value" : "Du kan sette delingen på pause eller slå den av når som helst under Mer → Posisjon."
           }
         }
       }
@@ -25522,13 +25522,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia shares your exact location with %1$@. %1$@ sees the last place your phone shared and how long ago that was."
+            "value" : "If you share, %1$@ sees your exact location. Paeonia shows the latest location your phone sent and how long ago that was."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia deler den nøyaktige posisjonen din med %1$@. %1$@ ser det siste stedet telefonen din delte, og hvor lenge siden det var."
+            "value" : "Hvis du deler, ser %1$@ den nøyaktige posisjonen din. Paeonia viser den siste posisjonen telefonen din sendte, og hvor lenge siden det var."
           }
         }
       }
@@ -25594,13 +25594,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you're less than 1 km apart, Paeonia saves the day, but not where you were."
+            "value" : "When you're less than 1 km apart, Paeonia saves the date, but not where you were."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når dere er mindre enn 1 km fra hverandre, lagrer Paeonia dagen, men ikke hvor dere var."
+            "value" : "Når dere er mindre enn 1 km fra hverandre, lagrer Paeonia datoen, men ikke hvor dere var."
           }
         }
       }
@@ -30399,24 +30399,6 @@
         }
       }
     },
-    "memories.notice.photoSavedStill.message" : {
-      "comment" : "Banner after a memory's Live Photo was saved to the photo library without its movement, because the movement could not load or the photo library would not take it",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved to Photos as a still photo."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagret i Bilder som et vanlig bilde."
-          }
-        }
-      }
-    },
     "memories.notice.photoSaveDenied.message" : {
       "comment" : "Banner message telling the user how to allow saving photos",
       "extractionState" : "manual",
@@ -30449,6 +30431,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paeonia kan ikke lagre i Bilder"
+          }
+        }
+      }
+    },
+    "memories.notice.photoSavedStill.message" : {
+      "comment" : "Banner after a memory's Live Photo was saved to the photo library without its movement, because the movement could not load or the photo library would not take it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to Photos as a still photo."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret i Bilder som et vanlig bilde."
           }
         }
       }
@@ -39636,13 +39636,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shares screens opened, features used, and crash reports. Never your messages, answers, photos, or drawings. Stored by PostHog in Germany and never sold. PostHog is a US company, and its staff can see the data. Turning off deletes stored data."
+            "value" : "When this is on, the app shares which screens you open, which features you use, and crash reports. It never sends your messages, answers, photos, or drawings. PostHog is a US company that stores this data in Germany. It's never sold, but people who work there can see it. Turning this off deletes what's stored."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deler åpnede skjermer, brukte funksjoner og krasjrapporter. Aldri meldinger, svar, bilder eller tegninger. Lagres hos PostHog i Tyskland og selges aldri. PostHog er et amerikansk selskap, og de ansatte der kan se dataene. Slår du av, slettes lagrede data."
+            "value" : "Når dette er på, deler appen hvilke skjermer du åpner, hvilke funksjoner du bruker og krasjrapporter. Den sender aldri meldinger, svar, bilder eller tegninger. PostHog er et amerikansk selskap som lagrer dataene i Tyskland. De selges aldri, men ansatte der kan se dem. Slår du dette av, slettes det som er lagret."
           }
         }
       }
@@ -50811,13 +50811,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stored by PostHog in Germany and never sold. PostHog is a US company, and its staff can see the data. Change this anytime in More → Privacy and safety."
+            "value" : "PostHog is a US company that stores this data in Germany. It's never sold, but people who work there can see it. Change this anytime in More → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lagres hos PostHog i Tyskland og selges aldri. PostHog er et amerikansk selskap, og de ansatte der kan se dataene. Endre dette når som helst under Mer → Personvern og trygghet."
+            "value" : "PostHog er et amerikansk selskap som lagrer dataene i Tyskland. De selges aldri, men ansatte der kan se dem. Du kan endre valget når som helst under Mer → Personvern og trygghet."
           }
         }
       }

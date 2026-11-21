@@ -43,6 +43,8 @@
 	<string>Paeonia uses your camera so you can take photos for your answers, messages, memories, and stories, record story videos, and so your partner can see you on video calls.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Paeonia uses Face ID to unlock the app when you turn on the app lock.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Paeonia uses the local network to connect directly to your partner's phone during a call when you're on the same Wi-Fi. That can make the call clearer and faster. If you don't allow this, calls still work over the internet.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>If you allow this, Paeonia sends your location to your partner each time you move a good distance, even when you're not using the app. On a day your phones are less than 1 km apart, your streak can rest. You can turn it off anytime in Settings.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

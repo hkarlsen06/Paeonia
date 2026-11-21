@@ -61,6 +61,24 @@
         }
       }
     },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Privacy - Local Network Usage Description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia uses the local network to connect directly to your partner's phone during a call when you're on the same Wi-Fi. That can make the call clearer and faster. If you don't allow this, calls still work over the internet."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia bruker det lokale nettverket for å koble telefonene deres direkte sammen under en samtale når dere er på samme Wi-Fi. Det kan gjøre samtalen klarere og raskere. Hvis du ikke tillater dette, fungerer samtaler fortsatt over internett."
+          }
+        }
+      }
+    },
     "NSLocationAlwaysAndWhenInUseUsageDescription" : {
       "comment" : "iOS prompt asking to change location access to Always. Shown right after the user turns on sharing, and when they turn on sharing while the app is closed.",
       "extractionState" : "manual",
