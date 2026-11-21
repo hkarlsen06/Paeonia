@@ -28,6 +28,7 @@ Paeonia is ready for MVP when:
 These block TestFlight/App Review until resolved.
 
 - [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. On 2026-11-17 three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) were registered on production, and a minted code paired a fresh email account on the developer's iPad with Alex and showed the paywall, as the review notes describe. Before submission, mint fresh codes (`bun run review-codes:mint`) and paste the notes into App Store Connect.
+- [ ] Settle the rights to the Wilhelm scream in Piccante (`GameSoundPiccanteBurn1.caf`). It is marked CC0 on Freesound by the person who digitized a 1951 Warner Bros. effects tape, which does not prove the rights are free. License it, or replace it with a scream someone recorded themselves, such as https://freesound.org/people/bananplyte/sounds/540454/ (CC0). `docs/games/piccante.md` has the source.
 
 ## Repository And Build Hygiene
 

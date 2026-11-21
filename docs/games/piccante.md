@@ -22,7 +22,7 @@ The chosen second hub candidate imports at 900 by 622 pixels, aspect 1.447. Its 
 
 ## Sounds
 
-The developer picked the bite, burn, lift, sniff and hide sounds from CC0 recordings by ear. Every file is cut from its author's original WAV at the source interval listed below. All prepared WAVs are mono 44.1 kHz signed 16-bit PCM, normalized under [the game audio standard](../game-audio.md). The source intervals below describe the selected recordings before that final loudness pass. `ios/Scripts/app-sounds.json` marks them `recorded`, so `ios/Scripts/app-sounds.py` leaves them alone. The Same one chime is made by that script like the other games' chimes: a rising arpeggio on felt piano and harp.
+The developer picked the bite, lift, sniff and hide sounds from CC0 recordings by ear, and the burn is the Wilhelm scream. Every file is cut from its author's original WAV at the source interval listed below. All prepared WAVs are mono 44.1 kHz signed 16-bit PCM, normalized under [the game audio standard](../game-audio.md). The source intervals below describe the selected recordings before that final loudness pass. `ios/Scripts/app-sounds.json` marks them `recorded`, so `ios/Scripts/app-sounds.py` leaves them alone. The Same one chime is made by that script like the other games' chimes: a rising arpeggio on felt piano and harp.
 
 Each confirmed bite carries a server playback time 0.9 seconds after acceptance. Both phones estimate their clock offset with a timed server request and play the crunch at that deadline. The game number and bite ordinal select the same one of five recordings at the shared event level. Bite taps give an immediate haptic but wait for confirmation before playing audio. Burn uses the event level, 0.32 seconds after the crunch, followed by the chili reveal at 0.72 seconds and the note at 0.96 seconds. These stages use absolute deadlines so local delays do not accumulate. A late update catches up immediately.
 
@@ -94,15 +94,14 @@ Imported from `bites/bite-e.wav`.
 
 ### GameSoundPiccanteBurn1.caf
 
-Imported from `burn.wav`.
+The Wilhelm scream, played when someone bites the chili. The developer asked for it on 2026-11-22.
 
-- Source page: https://freesound.org/people/bottles/sounds/382313/
-- Author: bottles
-- License: CC0 1.0 Universal.
-- License URL: https://creativecommons.org/publicdomain/zero/1.0/
-- Original title: Sizzle / Acid Burn
-- Download: original WAV, https://freesound.org/people/bottles/sounds/382313/download/
-- Edits: Extracted source interval 0.120 to 1.320 s; downmixed to mono; removed DC; 70 Hz high-pass and 5500 Hz low-pass, both second-order; 3 ms fade-in and short fade-out, longer 120 ms release for sizzles; peak-normalized to -3 dBFS; converted to 44.1 kHz signed 16-bit PCM WAV. No synthesis or reverb.
+- Source page: https://freesound.org/people/qubodup/sounds/813308/ (Wilhelm Scream, by qubodup)
+- Cut from: https://freesound.org/people/craigsmith/sounds/675810/ (S38-01 Man eaten by alligator; screams [Wilhelm screams], by craigsmith)
+- License: CC0 1.0 Universal on both pages.
+- Origin: craigsmith digitized the Sunset Editorial effects library from tapes in the USC Cinema archive (https://blog.freesound.org/?p=1515). The scream was recorded for Warner Bros. in 1951. Nothing shows that craigsmith held the rights he dedicated, so the release checklist has an item to settle them before launch.
+- Download: the 128 kbps MP3 preview, https://cdn.freesound.org/previews/813/813308_71257-hq.mp3
+- Edits: resampled to 44.1 kHz; mono; second-order 70 Hz high-pass; 3 ms fade-in and 120 ms fade-out; normalized under the game audio standard. 1.75 seconds.
 
 ### GameSoundPiccanteLift1.caf
 
