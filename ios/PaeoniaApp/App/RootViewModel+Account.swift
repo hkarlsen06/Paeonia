@@ -116,7 +116,7 @@ extension RootViewModel {
         notice = .sessionEnded
         await endSession(purgingLocalData: false)
         let epoch = sessionEpoch
-        guard await authService.accountWasDeleted(), sessionEpoch == epoch, currentSession == nil else {
+        guard await authService.accountWasDeleted(), sessionEpoch == epoch, currentSession == nil, !isWorking else {
             return
         }
         await removeDeletedAccount()
@@ -125,8 +125,11 @@ extension RootViewModel {
     /// The server says this person's account was deleted somewhere else, such as on
     /// their other phone. Their data leaves this phone the way it does after deleting
     /// the account here, and the next person starts at welcome. Nobody is signed in
-    /// when this runs.
+    /// when this runs, and sign-in waits until it is done, so the sign-out at the end
+    /// can't end someone else's new session.
     func removeDeletedAccount() async {
+        isWorking = true
+        defer { isWorking = false }
         welcomeFlow.accountDeleted()
         welcomeFlow.sessionEnded()
         if let owner = deviceOwnerStore.ownerUserID, let ownerUserID = UUID(uuidString: owner) {

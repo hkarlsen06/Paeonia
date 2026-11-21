@@ -56,7 +56,8 @@ final class PaeoniaConvexAuthProvider: ConvexMobile.AuthProvider {
         refreshTask?.cancel()
         refreshTask = nil
         onIdToken = nil
-        ConvexTokenStore.clear()
+        // The app may still ask the server whether this session's account was deleted.
+        ConvexTokenStore.clear(keepingEndedSession: true)
         try await Clerk.shared.auth.signOut()
     }
 

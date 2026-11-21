@@ -39,6 +39,10 @@ extension RootViewModel {
         do {
             let restored = try await restore.value.get()
             await apply(AuthRoute(session: restored?.session), launchAccess: restored?.access)
+            // Clerk may have dropped the session of an account deleted elsewhere before this launch.
+            if restored == nil, !isWorking, await authService.accountWasDeleted(), currentSession == nil, !isWorking {
+                await removeDeletedAccount()
+            }
         } catch where AccountDeletedSignal.matches(error) {
             // The account was deleted elsewhere while this phone was away.
             if currentSession != nil {

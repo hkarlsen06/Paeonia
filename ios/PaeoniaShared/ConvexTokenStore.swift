@@ -20,6 +20,9 @@ nonisolated enum ConvexTokenStore {
     private static let account = "convex"
     /// The keychain is read once per process. Later reads and every save go through this copy.
     private static let memory = Mutex<Entry??>(nil)
+    /// The entry Clerk's logout cleared last, in memory only, until the next save. The logout
+    /// can run before the app asks whether the account behind the ended session was deleted.
+    private static let ended = Mutex<Entry?>(nil)
 
     /// The saved token for `sessionID` while more than `minimumLifetime` seconds of it are left.
     static func token(sessionID: String, minimumLifetime: TimeInterval, now: Date = .now) -> String? {
@@ -29,10 +32,20 @@ nonisolated enum ConvexTokenStore {
         return lastToken(minimumLifetime: minimumLifetime, now: now)
     }
 
-    /// The saved token while more than `minimumLifetime` seconds of it are left, even
-    /// after Clerk has ended its session. Only for asking the server whether the account
-    /// behind an ended session was deleted (`ClerkAuthService.accountWasDeleted`).
-    static func lastToken(minimumLifetime: TimeInterval, now: Date = .now) -> String? {
+    /// The token of the session that ended last while more than `minimumLifetime` seconds of it
+    /// are left, even after Clerk's logout cleared it. Only for asking the server whether the
+    /// account behind that session was deleted (`ClerkAuthService.accountWasDeleted`).
+    static func endedSessionToken(minimumLifetime: TimeInterval, now: Date = .now) -> String? {
+        guard let entry = ended.withLock({ $0 }) ?? currentEntry(),
+              let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
+              expiresAt.timeIntervalSince(now) > minimumLifetime
+        else {
+            return nil
+        }
+        return entry.token
+    }
+
+    private static func lastToken(minimumLifetime: TimeInterval, now: Date) -> String? {
         guard let entry = currentEntry(),
               let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
               expiresAt.timeIntervalSince(now) > minimumLifetime
@@ -44,6 +57,7 @@ nonisolated enum ConvexTokenStore {
 
     static func save(_ token: String, sessionID: String) {
         let entry = Entry(sessionID: sessionID, token: token)
+        ended.withLock { $0 = nil }
         let changed = memory.withLock { cached in
             defer { cached = .some(entry) }
             return cached != .some(entry)
@@ -61,7 +75,10 @@ nonisolated enum ConvexTokenStore {
     }
 
     /// Called when the account leaves this phone, so the next person never sends with it.
-    static func clear() {
+    /// Clerk's logout keeps the token for `endedSessionToken`, and the privacy purge does not.
+    static func clear(keepingEndedSession: Bool = false) {
+        let removed = keepingEndedSession ? currentEntry() : nil
+        ended.withLock { $0 = keepingEndedSession ? (removed ?? $0) : nil }
         memory.withLock { $0 = .some(nil) }
         SecItemDelete(baseQuery as CFDictionary)
     }

@@ -204,7 +204,7 @@ actor ClerkAuthService: AuthServicing {
     /// expired one. The Convex token saved before the end is still good for up to 15 minutes,
     /// and with it the server answers whether this account was deleted.
     func accountWasDeleted() async -> Bool {
-        guard let token = ConvexTokenStore.lastToken(minimumLifetime: 10),
+        guard let token = ConvexTokenStore.endedSessionToken(minimumLifetime: 10),
               let deploymentURL = try? PaeoniaConvexClientProvider.deploymentURL(in: .main)
         else {
             return false
