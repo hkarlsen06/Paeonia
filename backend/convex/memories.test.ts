@@ -1046,6 +1046,66 @@ describe("memories of a call", () => {
     expect(await outbox(t)).toEqual([]);
   });
 
+  test("a call back within an hour keeps the earlier call's memory, and a call hours later makes its own", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const call = async (minutes: number) => {
+      const callId = await startCall(couple);
+      await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+      const memoryId = await callPhoto(t, couple.first, couple.coupleId, newUuid(), callId);
+      tick(minutes * 60);
+      await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+      return memoryId;
+    };
+    const missedCall = async () => {
+      const callId = await startCall(couple);
+      await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+    };
+
+    const first = await call(20);
+    tick(40 * 60);
+    await missedCall();
+    tick(10 * 60);
+    expect(await call(30), "a call back 50 minutes later").toBe(first);
+    tick(45 * 60);
+    // The first call ended more than an hour ago, and the call back in between keeps the chain.
+    expect(await call(5), "a third call 45 minutes after the second").toBe(first);
+    tick(3 * 60 * 60);
+    const later = await call(10);
+    expect(later, "a call three hours later").not.toBe(first);
+
+    const rows = await getMemories(couple.second);
+    expect(rows.map((row) => [row.memory_id, row.media_asset_ids.length])).toEqual(
+      expect.arrayContaining([
+        [first, 3],
+        [later, 1],
+      ]),
+    );
+  });
+
+  test("a photo that reaches the server after its call back's joins the call back's memory", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const answered = async () => {
+      const callId = await startCall(couple);
+      await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+      return callId;
+    };
+    const first = await answered();
+    tick(10 * 60);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: first });
+    tick(20 * 60);
+    const callBack = await answered();
+    const callBackMemory = await callPhoto(t, couple.second, couple.coupleId, newUuid(), callBack);
+
+    // The first call's photo waited on the other phone and arrives while the call back runs, and after it.
+    expect(await callPhoto(t, couple.first, couple.coupleId, newUuid(), first)).toBe(callBackMemory);
+    tick(5 * 60);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callBack });
+    expect(await callPhoto(t, couple.first, couple.coupleId, newUuid(), first)).toBe(callBackMemory);
+    expect(await getMemories(couple.first)).toHaveLength(1);
+  });
+
   test("a call whose memory was deleted gets a new memory under a new id", async () => {
     const t = newTest();
     const couple = await createCouple(t);

@@ -20,6 +20,8 @@ import { btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { normalizePlace, placeArg, type Place } from "./lib/places";
+import { coupleChatThread } from "./lib/threadSubjects";
+import { liveCallOfCouple } from "./lib/calls";
 
 const nullableUuidArray = v.optional(v.union(v.null(), v.array(v.string())));
 
@@ -349,6 +351,78 @@ async function callMemory(ctx: ReaderCtx, coupleId: string, callId: string): Pro
   return memories.find((memory) => memory.deleted_at === undefined && memory.moderation_status === "visible") ?? null;
 }
 
+/**
+ * A call that starts within this long of the couple's last call ending keeps that call's memory, so
+ * a dropped call and its call back make one memory, and a call hours later makes its own.
+ */
+const CALL_MEMORY_GAP_MS = 60 * 60_000;
+/** How many couple chat messages the search for an earlier call reads at most. */
+const CALL_MEMORY_SEARCH_LIMIT = 500;
+
+/** When `callId` was answered, from its live row or, once it ended, from its row in the couple chat. */
+async function callStartMs(ctx: ReaderCtx, coupleId: string, callId: string): Promise<number | null> {
+  const live = await getByUuid(ctx, "calls", callId);
+  if (live) return live.couple_id === coupleId ? Date.parse(live.answered_at ?? live.created_at) : null;
+  const ended = await getByUuid(ctx, "thread_messages", callId);
+  if (ended?.couple_id !== coupleId || ended.call?.outcome !== "completed") return null;
+  return Date.parse(ended.created_at) - (ended.call.duration_seconds ?? 0) * 1000;
+}
+
+/**
+ * The memory of the couple's call that ended less than `CALL_MEMORY_GAP_MS` before `callId` started.
+ * Calls chain, so a call back after a call back still finds the first call's memory. Missed calls
+ * have no photos and are passed over.
+ */
+async function earlierCallMemory(ctx: ReaderCtx, coupleId: string, callId: string): Promise<Doc<"memories"> | null> {
+  let start = await callStartMs(ctx, coupleId, callId);
+  const thread = await coupleChatThread(ctx, coupleId);
+  if (start === null || !thread) return null;
+  const before = new Date(start).toISOString();
+  const messages = ctx.db
+    .query("thread_messages")
+    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).lt("created_at", before))
+    .order("desc");
+  let read = 0;
+  for await (const message of messages) {
+    const endedAt = Date.parse(message.created_at);
+    if (start - endedAt > CALL_MEMORY_GAP_MS || ++read > CALL_MEMORY_SEARCH_LIMIT) return null;
+    if (message.call?.outcome !== "completed" || message.id === callId) continue;
+    const memory = await callMemory(ctx, coupleId, message.id);
+    if (memory) return memory;
+    start = endedAt - (message.call.duration_seconds ?? 0) * 1000;
+  }
+  return null;
+}
+
+/**
+ * The memory of the couple's call that started less than `CALL_MEMORY_GAP_MS` after `callId` ended,
+ * chained the same way, or of the call that runs now. A photo that waited on a phone while the
+ * partner's photo of the call back reached the server first then joins the call back's memory.
+ */
+async function laterCallMemory(ctx: ReaderCtx, coupleId: string, callId: string): Promise<Doc<"memories"> | null> {
+  const ended = await getByUuid(ctx, "thread_messages", callId);
+  if (ended?.couple_id !== coupleId || ended.call?.outcome !== "completed") return null;
+  let end = Date.parse(ended.created_at);
+  const messages = ctx.db
+    .query("thread_messages")
+    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", ended.thread_id).gt("created_at", ended.created_at))
+    .order("asc");
+  let read = 0;
+  for await (const message of messages) {
+    if (++read > CALL_MEMORY_SEARCH_LIMIT) return null;
+    if (message.call?.outcome !== "completed") continue;
+    // Calls of a couple never overlap, so the next call row is the next call.
+    const endedAt = Date.parse(message.created_at);
+    if (endedAt - (message.call.duration_seconds ?? 0) * 1000 - end > CALL_MEMORY_GAP_MS) return null;
+    const memory = await callMemory(ctx, coupleId, message.id);
+    if (memory) return memory;
+    end = endedAt;
+  }
+  const live = await liveCallOfCouple(ctx, coupleId);
+  if (!live || Date.parse(live.answered_at ?? live.created_at) - end > CALL_MEMORY_GAP_MS) return null;
+  return await callMemory(ctx, coupleId, live.id);
+}
+
 /** The visible memory the couple made for `visitId`, if there is one. */
 async function visitMemory(ctx: ReaderCtx, coupleId: string, visitId: string): Promise<Doc<"memories"> | null> {
   const memories = await ctx.db
@@ -397,8 +471,9 @@ async function joinVisitMemory(
  *
  * With `p_call_id` the memory holds photos from that call, and a call of another couple fails with
  * `42501`. Both phones ask for the same memory id for a call. When the call already has a memory,
- * the photos join it and this returns its id. When the id is taken by a memory that was deleted,
- * the photos get a new memory with a new id.
+ * or is within an hour of an earlier or later call that has one (`earlierCallMemory`,
+ * `laterCallMemory`), the photos join it and this returns its id. When the id is taken by a memory that was deleted, the photos get a
+ * new memory with a new id.
  */
 export const create_memory = mutation({
   args: {
@@ -469,7 +544,10 @@ export const create_memory = mutation({
         if (callId !== undefined) {
           const call = await getByUuid(ctx, "calls", callId);
           if (call && call.couple_id !== coupleId) fail("42501", "call belongs to another couple");
-          const joined = await callMemory(ctx, coupleId, callId);
+          const joined =
+            (await callMemory(ctx, coupleId, callId)) ??
+            (await earlierCallMemory(ctx, coupleId, callId)) ??
+            (await laterCallMemory(ctx, coupleId, callId));
           if (joined) {
             await attachMemoryMediaAssets(ctx, userId, joined.id, mediaIds, motionIds);
             await recordMemoryEdit(ctx, userId, joined);
