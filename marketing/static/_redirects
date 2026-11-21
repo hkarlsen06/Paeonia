@@ -1,6 +1,6 @@
 # Cloudflare Pages static routing.
 
-# /, /privacy, /terms and /support go to the visitor's language through functions/.
+# /, /privacy, /terms, /support and /accessibility go to the visitor's language through functions/.
 
 # Browsers that do not hand an invite to the installed app use the static join fallback.
 /join/* /join/ 200
