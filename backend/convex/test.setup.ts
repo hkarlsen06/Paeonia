@@ -111,6 +111,28 @@ export async function addDevice(
   });
 }
 
+/** Sets how `userId` shares their location in the couple: off, on, or on and paused for an hour. */
+export async function setLocationSharing(t: TestConvex, coupleId: string, userId: string, state: "off" | "on" | "paused") {
+  await t.run(async (ctx) => {
+    const existing = await ctx.db
+      .query("location_sharing_preferences")
+      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
+      .unique();
+    if (existing) await ctx.db.delete(existing._id);
+    const now = nowIso();
+    await ctx.db.insert("location_sharing_preferences", {
+      couple_id: coupleId,
+      user_id: userId,
+      is_enabled: state !== "off",
+      source: "settings_toggle",
+      updates_while_closed: false,
+      paused_until: state === "paused" ? new Date(Date.now() + 3_600_000).toISOString() : undefined,
+      created_at: now,
+      updated_at: now,
+    });
+  });
+}
+
 export type TestCouple = {
   coupleId: string;
   pairId: string;

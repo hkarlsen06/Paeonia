@@ -20,10 +20,9 @@ import { fail } from "./lib/errors";
 import { uuidArg } from "./lib/ids";
 import { endCoupleGameActivities } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
-import { isPaused, isSharingNow } from "./lib/locationPause";
+import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { callQualityReport } from "./lib/validators";
-import { knownMemberTimeZone } from "./lib/streakDeadlines";
 import { addMs, nowIso } from "./lib/time";
 
 // Voice and video calls between partners. Convex owns each live call in `calls`, the relay carries
@@ -252,14 +251,6 @@ export const get_live_call = query({
   },
 });
 
-/** The location sharing choice of `userId` in the couple, or null when they never set one up. */
-async function locationPreference(ctx: ReaderCtx, coupleId: string, userId: string) {
-  return await ctx.db
-    .query("location_sharing_preferences")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-    .unique();
-}
-
 /**
  * What the call screen shows about the partner: their time zone, or null when it is not really
  * known. Also null while the partner does not share their location, since a time zone says roughly
@@ -272,8 +263,7 @@ export const get_call_context = query({
     const couple = await findCurrentCouple(ctx, userId);
     if (!couple) return fail("42501", "active couple membership is required");
     const partner = (await listActiveMembers(ctx, couple.id)).find((member) => member.user_id !== userId);
-    const shown = partner !== undefined && isSharingNow(await locationPreference(ctx, couple.id, partner.user_id));
-    return { partner_time_zone_id: shown ? await knownMemberTimeZone(ctx, partner.user_id) : null };
+    return { partner_time_zone_id: partner === undefined ? null : await shownPartnerTimeZone(ctx, couple.id, partner.user_id) };
   },
 });
 

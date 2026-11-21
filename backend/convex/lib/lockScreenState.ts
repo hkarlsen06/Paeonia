@@ -6,7 +6,7 @@ import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { newestGame as newestMindMeldGame } from "./mindMeld";
 import { nameAndSourceForViewer } from "./partnerNames";
-import { isSharingNow } from "./locationPause";
+import { isSharingNow, locationPreference, shownPartnerTimeZone } from "./locationPause";
 import { partnerStatusFor } from "./memberStatus";
 import { findProfile } from "./profiles";
 import { getCoupleStreakParticipationForDay, readCoupleStreak } from "./streaks";
@@ -64,10 +64,7 @@ async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now
 async function distanceBetween(ctx: ReaderCtx, coupleId: string, userId: string, partnerId: string) {
   const locations: Doc<"latest_partner_locations">[] = [];
   for (const id of [userId, partnerId]) {
-    const preference = await ctx.db
-      .query("location_sharing_preferences")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", id))
-      .unique();
+    const preference = await locationPreference(ctx, coupleId, id);
     const shares = id === userId ? isSharingNow(preference) : preference?.is_enabled === true;
     if (!shares) return null;
     const location = await ctx.db
@@ -176,7 +173,7 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
           // profile name to its first word.
           name: partnerName?.name ?? null,
           uses_nickname: partnerName?.usesNickname ?? false,
-          time_zone_id: partnerProfile.time_zone_id ?? null,
+          time_zone_id: partnerId === null ? null : await shownPartnerTimeZone(ctx, coupleId, partnerId),
         }
       : null,
     started_on: couple?.started_on ?? null,

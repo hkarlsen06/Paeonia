@@ -7,7 +7,7 @@ import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipClea
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { failure } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestCouple } from "./test.setup";
 
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 
@@ -33,28 +33,6 @@ const op = () => ({
   p_client_sequence: 1,
   p_local_created_at: new Date().toISOString(),
 });
-
-/** Sets how `userId` shares their location in the couple: off, on, or on and paused for an hour. */
-async function setLocationSharing(t: TestConvex, coupleId: string, userId: string, state: "off" | "on" | "paused") {
-  await t.run(async (ctx) => {
-    const existing = await ctx.db
-      .query("location_sharing_preferences")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-      .unique();
-    if (existing) await ctx.db.delete(existing._id);
-    const now = new Date().toISOString();
-    await ctx.db.insert("location_sharing_preferences", {
-      couple_id: coupleId,
-      user_id: userId,
-      is_enabled: state !== "off",
-      source: "settings_toggle",
-      updates_while_closed: false,
-      paused_until: state === "paused" ? new Date(Date.now() + 3_600_000).toISOString() : undefined,
-      created_at: now,
-      updated_at: now,
-    });
-  });
-}
 
 /** The first partner calls the second from `device`. Returns the call id. */
 async function call(couple: TestCouple, device = newUuid()): Promise<string> {

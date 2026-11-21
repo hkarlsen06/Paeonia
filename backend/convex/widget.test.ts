@@ -5,7 +5,7 @@ import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import type { CountdownRepeat } from "./lib/validators";
 import { endCouple, failure, op, setMediaEnv, uploadAsset } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, transactionIso, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionClock, transactionIso, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -714,7 +714,7 @@ describe("get_lock_screen_state", () => {
     const couple = await createCouple(t, { timeZones: ["America/New_York", "Europe/Oslo"] });
     expect(await stateOf(couple.first)).toEqual({
       generated_at: "2026-10-10T12:00:00.000Z",
-      partner: { name: "Second Partner", uses_nickname: false, time_zone_id: "Europe/Oslo" },
+      partner: { name: "Second Partner", uses_nickname: false, time_zone_id: null },
       started_on: null,
       dates: { countdowns: [], birthdays: [], visits: [] },
       distance: null,
@@ -732,7 +732,25 @@ describe("get_lock_screen_state", () => {
       daily_question: null,
       games: { my_turn_count: 0, first_my_turn_kind: null },
     });
-    expect((await stateOf(couple.second))!.partner).toEqual({ name: "First Partner", uses_nickname: false, time_zone_id: "America/New_York" });
+    expect((await stateOf(couple.second))!.partner).toEqual({ name: "First Partner", uses_nickname: false, time_zone_id: null });
+  });
+
+  test("gives the partner's zone only while they share their location, as the call screen does", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
+    const zone = async () => (await stateOf(couple.first))!.partner!.time_zone_id;
+    expect(await zone()).toBeNull();
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "on");
+    expect(await zone()).toBe("America/New_York");
+    await addDevice(t, couple.second.userId, { timeZone: "Asia/Tokyo" });
+    expect(await zone()).toBe("Asia/Tokyo");
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
+    expect(await zone()).toBeNull();
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "off");
+    expect(await zone()).toBeNull();
+    // The viewer's own sharing does not show the partner's zone.
+    await setLocationSharing(t, couple.coupleId, couple.first.userId, "on");
+    expect(await zone()).toBeNull();
   });
 
   test("returns the start date and the live countdowns, soonest first, with the day they were made", async () => {
