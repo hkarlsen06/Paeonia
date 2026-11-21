@@ -121,16 +121,18 @@ struct StoryViewfinder: View {
             Task { await model.toggleTorch() }
         } label: {
             Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                .accessibilityLabel(Text(.storiesComposerFlashlight))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(model.isTorchOn ? .black : .white)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                 .background(model.isTorchOn ? Color.white : Self.controlBackdrop, in: Circle())
+                // The margin to the corner is part of the button, so a tap near the circle counts.
+                .padding(PaeoniaSpacing.space12)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(.storiesComposerFlashlight))
         .accessibilityAddTraits(model.isTorchOn ? [.isToggle, .isSelected] : .isToggle)
-        .padding(PaeoniaSpacing.space12)
         .disabled(model.isPreparing)
     }
 
