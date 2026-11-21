@@ -4,15 +4,17 @@ import Foundation
 enum DeveloperMemoryGalleryFixture {
     nonisolated static let firstPhotoID = UUID(uuidString: "e1000001-0000-4000-8000-000000000001") ?? UUID()
     nonisolated static let secondPhotoID = UUID(uuidString: "e1000002-0000-4000-8000-000000000002") ?? UUID()
+    nonisolated static let firstPhotoMotionID = UUID(uuidString: "e1000003-0000-4000-8000-000000000003") ?? UUID()
 
-    static func records() -> [MemoryRecord] {
+    /// `livePhotoMotionID` makes the first photo a Live Photo with that clip.
+    static func records(livePhotoMotionID: UUID? = nil) -> [MemoryRecord] {
         var records = DeveloperScenarioFixture.memoryRecords()
         guard let first = records.first else { return records }
         let original = first.snapshot
         let media = [
             MemoryMediaSnapshot(
                 memoryMediaID: firstPhotoID, mediaAssetID: firstPhotoID,
-                ownerUserID: DeveloperScenarioFixture.currentUserID, sortOrder: 1,
+                ownerUserID: DeveloperScenarioFixture.currentUserID, motionAssetID: livePhotoMotionID, sortOrder: 1,
                 updatedAt: original.updatedAt,
                 accessibilityText: "Oslo Opera House beside the water in evening sunlight."
             ),

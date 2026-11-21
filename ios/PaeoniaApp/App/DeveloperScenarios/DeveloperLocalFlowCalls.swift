@@ -174,7 +174,7 @@
 
     /// Saves Robin's photo as the photo of their video, with Alex's in the corner while Alex's
     /// camera is on, through the app's own `keepPhoto`, so the flow's memories get it as a real
-    /// call's would.
+    /// call's would. Its moving part slowly zooms in on Robin's photo, written by `CallMotion`.
     func takePhoto() {
       guard let center, let session = center.session, let keep = center.keepPhoto,
             let partner = Self.image(DeveloperAvatarFixture.partnerPhoto)
@@ -185,8 +185,9 @@
       let own = session.isCameraOn ? Self.image(DeveloperAvatarFixture.ownPhoto) : nil
       center.session?.photoFlashes += 1
       Task {
+        async let motion = DeveloperLivePhotoFixture.motion(partner: partner, own: own)
         guard let photo = await CallPhoto.make(partner: partner, own: own),
-              let memoryID = await keep(photo.jpeg, session.id) else {
+              let memoryID = await keep(photo.jpeg, await motion, session.id) else {
           center.session?.photoNotice = .failed
           return
         }

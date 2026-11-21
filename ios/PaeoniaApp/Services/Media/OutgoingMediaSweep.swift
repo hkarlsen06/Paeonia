@@ -42,7 +42,7 @@ enum OutgoingMediaSweep {
                 kind: kind
             ) else { return }
             memoryNames.formUnion(
-                operations.flatMap(MemoryQueuedUploads.uploads(in:)).compactMap { $0.videoFileURL?.lastPathComponent }
+                operations.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.fileURLs).map(\.lastPathComponent)
             )
         }
         await deleteFiles(in: MemoryDraftMedia.videoDirectoryURL(), except: memoryNames, changedBefore: processStart)

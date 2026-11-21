@@ -131,20 +131,21 @@ struct MemoryDetailView: View {
         )
         return TabView(selection: selection) {
             ForEach(mediaItems, id: \.memoryMediaID) { media in
-                MemoryMediaImageView(
-                    media: media.media,
-                    accessibilityText: media.accessibilityText,
-                    provider: mediaImageProvider,
-                    height: photoCarouselHeight,
-                    cornerRadius: PaeoniaRadius.radius16,
-                    onTapImage: { mediaAssetID, _ in
-                        presentImageViewer(initialMediaAssetID: mediaAssetID, mediaItems: mediaItems)
-                    }
-                )
-                .accessibilityIdentifier("memory.photo.\(media.mediaAssetID.uuidString)")
-                .contextMenu {
-                    savePhotoButton(for: media)
+                photoMenu(for: media) {
+                    MemoryMediaImageView(
+                        media: media.media,
+                        motionAssetID: media.motionAssetID,
+                        isShown: selection.wrappedValue == media.mediaAssetID,
+                        accessibilityText: media.accessibilityText,
+                        provider: mediaImageProvider,
+                        height: photoCarouselHeight,
+                        cornerRadius: PaeoniaRadius.radius16,
+                        onTapImage: { mediaAssetID, _ in
+                            presentImageViewer(initialMediaAssetID: mediaAssetID, mediaItems: mediaItems)
+                        }
+                    )
                 }
+                .accessibilityIdentifier("memory.photo.\(media.mediaAssetID.uuidString)")
                 .accessibilityAction(named: Text(.memoriesPhotoSave)) {
                     Task { await viewModel.saveToLibrary(media) }
                 }
@@ -158,6 +159,25 @@ struct MemoryDetailView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: mediaItems.count > 1 ? .automatic : .never))
         .frame(height: mediaItems.count > 1 ? photoCarouselHeight + photoCarouselPageControlInset : photoCarouselHeight)
+    }
+
+    /// Pressing and holding a Live Photo plays it in the menu's preview, as in the Photos app.
+    @ViewBuilder
+    private func photoMenu(for media: MemoryMediaSnapshot, @ViewBuilder photo: () -> some View) -> some View {
+        if let motionAssetID = media.motionAssetID {
+            photo().contextMenu {
+                savePhotoButton(for: media)
+            } preview: {
+                MemoryLivePhotoPreview(
+                    media: media, motionAssetID: motionAssetID, provider: mediaImageProvider,
+                    carouselHeight: photoCarouselHeight
+                )
+            }
+        } else {
+            photo().contextMenu {
+                savePhotoButton(for: media)
+            }
+        }
     }
 
     private func savePhotoButton(for media: MemoryMediaSnapshot) -> some View {
@@ -307,5 +327,46 @@ extension MemoryDetailView {
 
     private func dayStartUTC(for record: MemoryRecord) -> Date {
         MemoryTimeline.parseLocalDate(record.snapshot.memoryDate) ?? record.snapshot.createdAt
+    }
+}
+
+/// A Live Photo playing over and over while the person presses and holds it, as in the Photos app.
+/// The whole photo shows, in the shape the carousel loaded it in, so the preview crops neither a
+/// sideways photo nor the corner with the person who took it. Its size is read when the preview
+/// opens, after the carousel has loaded the photo.
+private struct MemoryLivePhotoPreview: View {
+    static let bounds = CGSize(width: 320, height: 480)
+
+    let media: MemoryMediaSnapshot
+    let motionAssetID: UUID
+    let provider: (any MemoryMediaImageProviding)?
+    let carouselHeight: CGFloat
+
+    var body: some View {
+        let loaded = MemoryImageDecoding.cachedImage(
+            for: media.mediaAssetID, maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: carouselHeight)
+        )
+        let size = size(of: loaded)
+        Group {
+            // The carousel's copy, so the preview opens on the photo instead of a placeholder.
+            if let loaded {
+                Image(uiImage: loaded).resizable().scaledToFill()
+            } else {
+                MemoryMediaImageView(
+                    media: media.media, provider: provider, height: size.height, cornerRadius: 0, allowsViewing: false
+                )
+            }
+        }
+        .overlay { MemoryLivePhotoMotion(motionAssetID: motionAssetID, loops: true) }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private func size(of photo: UIImage?) -> CGSize {
+        let aspect = photo.map { $0.size.width / max($0.size.height, 1) } ?? 3.0 / 4
+        return aspect >= Self.bounds.width / Self.bounds.height
+            ? CGSize(width: Self.bounds.width, height: Self.bounds.width / aspect)
+            : CGSize(width: Self.bounds.height * aspect, height: Self.bounds.height)
     }
 }

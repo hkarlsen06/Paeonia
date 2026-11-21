@@ -338,6 +338,7 @@ extension MemoriesViewModel {
     func saveToLibrary(_ media: MemoryMediaSnapshot) async {
         let failed: MemoriesNotice = media.isVideo ? .videoSaveFailed : .photoSaveFailed
         let result: PhotoLibrarySaveResult
+        var savedStill = false
         if media.isVideo {
             guard let file = try? await VideoFileCache.shared?.fileURL(for: media.mediaAssetID) else {
                 notice = failed
@@ -349,16 +350,27 @@ extension MemoriesViewModel {
                 notice = failed
                 return
             }
-            result = await photoSaver.saveImage(data)
+            (result, savedStill) = await savePhoto(data, motionAssetID: media.motionAssetID)
         }
         switch result {
         case .saved:
-            notice = .photoSaved
+            notice = savedStill ? .photoSavedStill : .photoSaved
         case .permissionDenied:
             notice = .photoSaveDenied
         case .failed:
             notice = failed
         }
+    }
+
+    /// A Live Photo saves as one. When its clip cannot load, or Photos takes no pair, it saves the
+    /// photo still and says so, so the person has the photo and knows it does not move.
+    private func savePhoto(_ data: Data, motionAssetID: UUID?) async -> (PhotoLibrarySaveResult, savedStill: Bool) {
+        guard let motionAssetID else { return (await photoSaver.saveImage(data), false) }
+        if let clip = try? await VideoFileCache.shared?.fileURL(for: motionAssetID, priority: .playback) {
+            let live = await photoSaver.saveLivePhoto(data, clipURL: clip)
+            guard live == .failed else { return (live, false) }
+        }
+        return (await photoSaver.saveImage(data), true)
     }
 }
 

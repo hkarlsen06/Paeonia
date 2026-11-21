@@ -34,7 +34,7 @@ struct MemoryStagedMediaThumbnail: View {
             .task(id: item.id) {
                 let maxPixelSize = Int((size * displayScale).rounded(.up))
                 let loaded = switch item.content {
-                case .photo(let data):
+                case let .photo(data), let .livePhoto(data, _):
                     await MemoryImageDecoding.downsample(data, maxPixelSize: maxPixelSize)
                 case .video(let video):
                     await VideoPoster.image(for: video.fileURL, maxPixelSize: CGFloat(maxPixelSize))

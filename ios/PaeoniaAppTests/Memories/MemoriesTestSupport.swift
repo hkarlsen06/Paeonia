@@ -137,6 +137,10 @@ nonisolated final class MemoryTestPhotoSaver: PhotoLibrarySaving, @unchecked Sen
     func saveVideo(fileURL: URL) -> PhotoLibrarySaveResult {
         result
     }
+
+    func saveLivePhoto(_ data: Data, clipURL: URL) -> PhotoLibrarySaveResult {
+        result
+    }
 }
 
 /// A draft store backed by a throwaway defaults suite and temp directory, so tests never

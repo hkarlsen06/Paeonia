@@ -62,6 +62,7 @@ final class MemoryMediaPreparation {
                 ownerUserID: ownerUserID,
                 kind: item.video == nil ? .image : .video,
                 durationMs: item.video?.durationMs,
+                motionAssetID: upload.motion?.mediaAssetID,
                 sortOrder: startingSortOrder + index,
                 updatedAt: Date(),
                 accessibilityText: item.accessibilityText
@@ -76,12 +77,16 @@ final class MemoryMediaPreparation {
         let mediaAssetID = UUID()
         let local: MemoryQueuedUpload.Local
         let size: (width: Int, height: Int)
+        var motion: MemoryQueuedUpload.Motion?
         switch item.content {
-        case .photo(let photo):
+        case let .photo(photo), let .livePhoto(photo, _):
             guard let compressed = await Self.compress(photo) else { return nil }
             local = .photo(compressed.data, mimeType: compressed.mediaType, fileExtension: compressed.fileExtension)
             size = (compressed.width, compressed.height)
             await imageCache?.cacheImageData(compressed.data, for: mediaAssetID)
+            if let clip = item.motion {
+                motion = await prepareMotion(clip, videoGeneration: videoGeneration)
+            }
         case .video(let video):
             local = .video(fileName: video.fileURL.lastPathComponent)
             size = (video.width, video.height)
@@ -97,6 +102,22 @@ final class MemoryMediaPreparation {
             height: size.height,
             durationMs: item.video?.durationMs,
             accessibilityText: item.accessibilityText,
+            reserveOperation: operationProvider.makeOperation(),
+            finalizeOperation: operationProvider.makeOperation(),
+            motion: motion
+        )
+    }
+
+    private func prepareMotion(_ clip: PreparedVideo, videoGeneration: UInt64) async -> MemoryQueuedUpload.Motion {
+        let mediaAssetID = UUID()
+        // The person plays their own copy, before and after it uploads.
+        await VideoFileCache.shared?.store(clip.fileURL, for: mediaAssetID, privacyGeneration: videoGeneration)
+        return MemoryQueuedUpload.Motion(
+            mediaAssetID: mediaAssetID,
+            fileName: clip.fileURL.lastPathComponent,
+            width: clip.width,
+            height: clip.height,
+            durationMs: clip.durationMs,
             reserveOperation: operationProvider.makeOperation(),
             finalizeOperation: operationProvider.makeOperation()
         )

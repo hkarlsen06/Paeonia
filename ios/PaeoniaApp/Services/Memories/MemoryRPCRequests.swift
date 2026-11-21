@@ -21,6 +21,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
     let place: MemoryPlace?
     let visitID: UUID?
     let callID: UUID?
+    let motionAssetIDs: [UUID]
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
@@ -35,6 +36,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         place = payload.place
         visitID = payload.visitID
         callID = payload.callID
+        motionAssetIDs = payload.uploads.compactMap(\.motionAssetID)
         clientOperationID = operation.id
         clientID = operation.clientID
         clientSequence = operation.clientSequence
@@ -50,6 +52,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         case place = "p_place"
         case visitID = "p_visit_id"
         case callID = "p_call_id"
+        case motionAssetIDs = "p_motion_asset_ids"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
@@ -66,6 +69,9 @@ nonisolated struct CreateMemoryRequest: Encodable {
         try container.encode(place, forKey: .place)
         try container.encodeIfPresent(visitID, forKey: .visitID)
         try container.encodeIfPresent(callID, forKey: .callID)
+        if !motionAssetIDs.isEmpty {
+            try container.encode(motionAssetIDs, forKey: .motionAssetIDs)
+        }
         try container.encode(clientOperationID, forKey: .clientOperationID)
         try container.encode(clientID, forKey: .clientID)
         try container.encode(clientSequence, forKey: .clientSequence)
@@ -235,6 +241,7 @@ nonisolated struct UpsertMemoryNoteRequest: Encodable {
 nonisolated struct AttachMemoryMediaRequest: Encodable {
     let memoryID: UUID
     let mediaAssetIDs: [UUID]
+    let motionAssetIDs: [UUID]
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
@@ -243,6 +250,7 @@ nonisolated struct AttachMemoryMediaRequest: Encodable {
     init(payload: AttachMemoryMediaOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         mediaAssetIDs = payload.mediaAssetIDs
+        motionAssetIDs = payload.uploads.compactMap(\.motionAssetID)
         clientOperationID = operation.id
         clientID = operation.clientID
         clientSequence = operation.clientSequence
@@ -252,10 +260,24 @@ nonisolated struct AttachMemoryMediaRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case memoryID = "p_memory_id"
         case mediaAssetIDs = "p_media_asset_ids"
+        case motionAssetIDs = "p_motion_asset_ids"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
         case localCreatedAt = "p_local_created_at"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(memoryID, forKey: .memoryID)
+        try container.encode(mediaAssetIDs, forKey: .mediaAssetIDs)
+        if !motionAssetIDs.isEmpty {
+            try container.encode(motionAssetIDs, forKey: .motionAssetIDs)
+        }
+        try container.encode(clientOperationID, forKey: .clientOperationID)
+        try container.encode(clientID, forKey: .clientID)
+        try container.encode(clientSequence, forKey: .clientSequence)
+        try container.encode(localCreatedAt, forKey: .localCreatedAt)
     }
 }
 

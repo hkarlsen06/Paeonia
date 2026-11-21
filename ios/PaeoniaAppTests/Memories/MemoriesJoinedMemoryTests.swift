@@ -99,7 +99,8 @@ struct MemoriesJoinedMemoryTests {
             MemoryMediaStateRow(
                 memoryMediaID: photo.id, mediaAssetID: photo.id, ownerUserID: photo.owner, sortOrder: index + 1,
                 deletedAt: nil, moderationStatus: .visible, assetDeletedAt: nil, assetModerationStatus: .visible,
-                assetStorageDeleteStatus: "none", mediaType: .image, durationMs: nil, accessibilityText: nil,
+                assetStorageDeleteStatus: "none", mediaType: .image, durationMs: nil, motionAssetID: nil,
+                accessibilityText: nil,
                 updatedAt: at
             )
         }

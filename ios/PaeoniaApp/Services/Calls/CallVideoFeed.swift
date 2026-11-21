@@ -8,6 +8,9 @@ import UIKit
 /// view made from it. The views draw with `AVSampleBufferDisplayLayer`, which keeps drawing in the
 /// background, so the same frames can feed system Picture in Picture.
 nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked Sendable {
+    /// The last few seconds, for a photo that moves. Nil for a feed no one photographs.
+    let history: CallFrameHistory?
+
     /// Only touched on WebRTC's render thread.
     private var pool: CVPixelBufferPool?
     private var poolSize: (width: Int, height: Int) = (0, 0)
@@ -36,6 +39,13 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private var isStalled = false
     @MainActor private var stallWatch: Task<Void, Never>?
 
+    init(historySide: Int? = nil) {
+        history = historySide.map(CallFrameHistory.init(longerSide:))
+    }
+
+    /// True while the views show the frames mirrored, as for a front camera.
+    @MainActor var showsMirrored: Bool { isMirrored }
+
     @MainActor
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
@@ -52,12 +62,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func snapshot() -> CGImage? {
         guard let latest, case let .pixelBuffer(buffer) = latest.sample.content else { return nil }
-        let orientation: CGImagePropertyOrientation = switch latest.rotation {
-        case ._90: .right
-        case ._180: .down
-        case ._270: .left
-        default: .up
-        }
+        let orientation = Self.orientation(of: latest.rotation)
         let isMirrored = isMirrored
         return buffer.withUnsafeBuffer { pixelBuffer in
             var image = CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation)
@@ -69,6 +74,15 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     }
 
     @MainActor private static let photoContext = CIContext()
+
+    static func orientation(of rotation: LKRTCVideoRotation) -> CGImagePropertyOrientation {
+        switch rotation {
+        case ._90: .right
+        case ._180: .down
+        case ._270: .left
+        default: .up
+        }
+    }
 
     /// Empties every view, such as when a call ends.
     @MainActor
@@ -84,6 +98,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         for view in liveViews { view.flush() }
         frameSize = .zero
         latest = nil
+        history?.clear()
     }
 
     /// Watches for frames that stop coming, such as while the partner's camera is on. Each start
@@ -121,6 +136,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     func renderFrame(_ frame: LKRTCVideoFrame?) {
         guard let frame, let sample = sampleBuffer(for: frame) else { return }
         let rotation = frame.rotation
+        if let history, case let .pixelBuffer(buffer) = sample.content {
+            buffer.withUnsafeBuffer { history.add($0, rotation: rotation, at: ProcessInfo.processInfo.systemUptime) }
+        }
         let isQuarterTurn = rotation == ._90 || rotation == ._270
         let size = isQuarterTurn
             ? CGSize(width: Int(frame.height), height: Int(frame.width))

@@ -130,8 +130,8 @@ struct CallPhotoKeeping: ViewModifier {
                 callCenter?.keepPhoto = nil
                 return
             }
-            callCenter?.keepPhoto = { [memories] photo, callID in
-                await memories.keepCallPhoto(photo, callID: callID)
+            callCenter?.keepPhoto = { [memories] photo, motion, callID in
+                await memories.keepCallPhoto(photo, motion: motion, callID: callID)
             }
         }
     }

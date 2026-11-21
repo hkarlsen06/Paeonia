@@ -14,9 +14,13 @@ nonisolated enum MemoryMediaImageProviderFactory {
 /// while loading or if it can't be fetched, and a tap on the failed state tries again. The
 /// surface rectangle owns the size so a `scaledToFill` photo crops within these bounds
 /// rather than widening its container (same approach as `DailyAnswerImageView`).
-/// A video shows its first frame with `VideoBadge`, and a tap plays it full screen.
+/// A video shows its first frame with `VideoBadge`, and a tap plays it full screen. A Live
+/// Photo's clip plays once when the photo shows, and again from its badge.
 struct MemoryMediaImageView: View {
     let media: MediaReference?
+    let motionAssetID: UUID?
+    /// False for a carousel page that is not showing, so its Live Photo waits to play.
+    let isShown: Bool
     let accessibilityText: String?
     let provider: (any MemoryMediaImageProviding)?
     let height: CGFloat
@@ -27,9 +31,12 @@ struct MemoryMediaImageView: View {
     @State private var load = ImageLoad<UUID?>.loading
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
     @State private var videoViewerItem: PaeoniaVideoViewerItem?
+    @State private var motionPlays = 0
 
     init(
         media: MediaReference?,
+        motionAssetID: UUID? = nil,
+        isShown: Bool = true,
         accessibilityText: String? = nil,
         provider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared,
         height: CGFloat = 240,
@@ -38,6 +45,8 @@ struct MemoryMediaImageView: View {
         onTapImage: ((UUID?, UIImage) -> Void)? = nil
     ) {
         self.media = media
+        self.motionAssetID = motionAssetID
+        self.isShown = isShown
         self.accessibilityText = accessibilityText
         self.provider = provider
         self.height = height
@@ -58,6 +67,18 @@ struct MemoryMediaImageView: View {
     var body: some View {
         imageSurface
             .accessibilityLabel(accessibilityLabel)
+            .overlay(alignment: .topLeading) {
+                if motionAssetID != nil, image != nil {
+                    MemoryLivePhotoBadge { motionPlays += 1 }
+                        .padding(PaeoniaSpacing.space8)
+                }
+            }
+            // VoiceOver reads the photo as one element, so the badge's play is one of its actions.
+            .accessibilityActions {
+                if motionAssetID != nil, image != nil {
+                    Button { motionPlays += 1 } label: { Text(.memoriesLivePhotoPlay) }
+                }
+            }
             .paeoniaImageViewer(selection: $imageViewerSelection)
             .paeoniaVideoViewer(item: $videoViewerItem)
     }
@@ -102,6 +123,11 @@ struct MemoryMediaImageView: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .overlay { content }
+            .overlay {
+                if let motionAssetID, image != nil {
+                    MemoryLivePhotoMotion(motionAssetID: motionAssetID, playCount: motionPlays, isShown: isShown)
+                }
+            }
             // On the frame, not the photo: a filled photo reaches past the visible corner.
             .overlay(alignment: .bottomLeading) {
                 if isVideo, image != nil {
@@ -110,6 +136,7 @@ struct MemoryMediaImageView: View {
                         .accessibilityHidden(true)
                 }
             }
+
             .clipShape(imageShape)
             // The loaded photo (or the failure glyph) fades in over the quiet
             // placeholder instead of snapping into the frame when the download lands.

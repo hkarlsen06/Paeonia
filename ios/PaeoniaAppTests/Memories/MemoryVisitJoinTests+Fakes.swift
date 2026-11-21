@@ -181,7 +181,7 @@ actor VisitJoinServer: MemoryGateway {
                 sortOrder: index + 1, deletedAt: photo.isRemoved ? updatedAt : nil, moderationStatus: .visible,
                 assetDeletedAt: photo.isRemoved ? updatedAt : nil, assetModerationStatus: .visible,
                 assetStorageDeleteStatus: photo.isRemoved ? "pending" : "none", mediaType: .image, durationMs: nil,
-                accessibilityText: photo.text,
+                motionAssetID: nil, accessibilityText: photo.text,
                 updatedAt: updatedAt
             )
         }

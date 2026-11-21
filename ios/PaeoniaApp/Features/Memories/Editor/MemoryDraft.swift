@@ -8,6 +8,9 @@ struct MemoryDraftMedia: Identifiable, Equatable, Sendable {
         /// A video ready to send. Its file stays in `videoDirectoryURL()` until the memory
         /// is saved or the draft is thrown away, and never goes into the draft's JSON.
         case video(PreparedVideo)
+        /// A photo with its moving part, from a call. The clip's file waits in
+        /// `videoDirectoryURL()` like a video's.
+        case livePhoto(Data, motion: PreparedVideo)
     }
 
     let id: UUID
@@ -25,11 +28,18 @@ struct MemoryDraftMedia: Identifiable, Equatable, Sendable {
     }
 
     var photoData: Data? {
-        if case .photo(let data) = content { data } else { nil }
+        switch content {
+        case let .photo(data), let .livePhoto(data, _): data
+        case .video: nil
+        }
     }
 
     var video: PreparedVideo? {
         if case .video(let video) = content { video } else { nil }
+    }
+
+    var motion: PreparedVideo? {
+        if case let .livePhoto(_, motion) = content { motion } else { nil }
     }
 
     /// Description edits must also trigger draft persistence.
@@ -44,7 +54,7 @@ struct MemoryDraftMedia: Identifiable, Equatable, Sendable {
 
     /// Deletes the files of the videos in `media`, once they are sent or thrown away.
     static func deleteVideoFiles(of media: [Self]) {
-        for video in media.compactMap(\.video) {
+        for video in media.compactMap({ $0.video ?? $0.motion }) {
             try? FileManager.default.removeItem(at: video.fileURL)
         }
     }

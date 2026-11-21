@@ -21,6 +21,8 @@ enum MemoriesNotice: Equatable {
     /// memory keeps its own place.
     case placeNotAddedAfterJoin
     case photoSaved
+    /// A Live Photo saved without its movement, because its clip could not load or Photos took no pair.
+    case photoSavedStill
     case photoSaveDenied
     case photoSaveFailed
     case videoSaveFailed
@@ -29,6 +31,10 @@ enum MemoriesNotice: Equatable {
         switch self {
         case .photoSaved:
             .info(message: String(localized: .memoriesNoticePhotoSavedMessage), systemImage: "square.and.arrow.down")
+        case .photoSavedStill:
+            .info(
+                message: String(localized: .memoriesNoticePhotoSavedStillMessage), systemImage: "square.and.arrow.down"
+            )
         case .ownPartRemovedAfterJoin, .placeNotAddedAfterJoin:
             .info(message: String(localized: message), systemImage: "info.circle")
         default:
@@ -61,7 +67,7 @@ enum MemoriesNotice: Equatable {
             .memoriesNoticeTooLongTitle
         case .photoSaveDenied:
             .memoriesNoticePhotoSaveDeniedTitle
-        case .photoSaveFailed, .photoSaved, .ownPartRemovedAfterJoin, .placeNotAddedAfterJoin:
+        case .photoSaveFailed, .photoSaved, .photoSavedStill, .ownPartRemovedAfterJoin, .placeNotAddedAfterJoin:
             .memoriesNoticePhotoSaveFailedTitle
         case .videoSaveFailed:
             .memoriesNoticeVideoSaveFailedTitle
@@ -85,7 +91,7 @@ enum MemoriesNotice: Equatable {
         case .placeNotAddedAfterJoin:
             .memoriesNoticePlaceNotAddedMessage
         case .createFailed, .editFailed, .loadFailed, .deleteFailed, .noteFailed, .photoSaveFailed, .videoSaveFailed,
-             .photoSaved:
+             .photoSaved, .photoSavedStill:
             .memoriesNoticeRetryMessage
         }
     }

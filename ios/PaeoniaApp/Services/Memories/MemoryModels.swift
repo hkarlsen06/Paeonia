@@ -104,6 +104,8 @@ nonisolated struct MemoryMediaSnapshot: Codable, Equatable, Sendable {
     let kind: MemoryMediaKind
     /// A video's length. Nil for a photo.
     let durationMs: Int?
+    /// The clip of a Live Photo, which plays over the photo. Nil for a still photo or a video.
+    let motionAssetID: UUID?
     let sortOrder: Int
     let deletedAt: Date?
     let moderationStatus: MemoryModerationStatus
@@ -119,6 +121,7 @@ nonisolated struct MemoryMediaSnapshot: Codable, Equatable, Sendable {
         ownerUserID: UUID,
         kind: MemoryMediaKind = .image,
         durationMs: Int? = nil,
+        motionAssetID: UUID? = nil,
         sortOrder: Int,
         deletedAt: Date? = nil,
         moderationStatus: MemoryModerationStatus = .visible,
@@ -133,6 +136,7 @@ nonisolated struct MemoryMediaSnapshot: Codable, Equatable, Sendable {
         self.ownerUserID = ownerUserID
         self.kind = kind
         self.durationMs = durationMs
+        self.motionAssetID = motionAssetID
         self.sortOrder = sortOrder
         self.deletedAt = deletedAt
         self.moderationStatus = moderationStatus
@@ -255,10 +259,12 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
         deletedAt == nil && moderationStatus == .visible
     }
 
-    /// The photos this memory shows. A deleted or hidden memory shows none.
+    /// The files this memory shows, a Live Photo's clip with its photo. A deleted or hidden memory
+    /// shows none, and the files that stop showing leave this phone's caches.
     var shownMediaAssetIDs: Set<UUID> {
         guard isVisible else { return [] }
-        return Set(visibleMediaAssetIDs).union(media.filter(\.isVisible).map(\.mediaAssetID))
+        let shown = media.filter(\.isVisible)
+        return Set(visibleMediaAssetIDs).union(shown.map(\.mediaAssetID)).union(shown.compactMap(\.motionAssetID))
     }
 
     /// The photos and videos the server lists as shown, in its order.
@@ -309,6 +315,7 @@ extension MemoryMediaSnapshot {
             ownerUserID: ownerUserID,
             kind: kind,
             durationMs: durationMs,
+            motionAssetID: motionAssetID,
             sortOrder: sortOrder,
             deletedAt: date,
             moderationStatus: moderationStatus,

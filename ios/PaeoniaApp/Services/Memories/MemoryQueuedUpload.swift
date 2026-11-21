@@ -25,20 +25,47 @@ nonisolated struct MemoryQueuedUpload: Codable, Equatable, Sendable {
     let accessibilityText: String
     let reserveOperation: SyncClientOperation
     let finalizeOperation: SyncClientOperation
+    /// The moving part of a Live Photo, which uploads after the photo.
+    var motion: Motion?
+
+    /// A Live Photo's clip. It uploads as a video of its own, for the same memory item as its photo.
+    nonisolated struct Motion: Codable, Equatable, Sendable {
+        let mediaAssetID: UUID
+        /// In `MemoryDraftMedia.videoDirectoryURL()`.
+        let fileName: String
+        let width: Int
+        let height: Int
+        let durationMs: Int
+        let reserveOperation: SyncClientOperation
+        let finalizeOperation: SyncClientOperation
+
+        var fileURL: URL {
+            MemoryDraftMedia.videoDirectoryURL().appendingPathComponent(fileName)
+        }
+    }
 
     var videoFileURL: URL? {
         guard case let .video(fileName) = local else { return nil }
         return MemoryDraftMedia.videoDirectoryURL().appendingPathComponent(fileName)
     }
 
+    /// The clip the memory names. A clip whose file is gone from this phone never uploads, so the
+    /// photo then saves still instead of the server refusing the whole memory.
+    var motionAssetID: UUID? {
+        guard let motion, FileManager.default.fileExists(atPath: motion.fileURL.path) else { return nil }
+        return motion.mediaAssetID
+    }
+
+    /// Every file of this upload waiting on the phone, the video's or the Live Photo clip's.
+    var fileURLs: [URL] {
+        [videoFileURL, motion?.fileURL].compactMap(\.self)
+    }
+
     var byteCount: Int64 {
-        switch local {
-        case let .photo(data, _, _):
-            Int64(data.count)
-        case .video:
-            videoFileURL.flatMap {
-                (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber
-            }?.int64Value ?? 0
+        let photoBytes: Int64 = if case let .photo(data, _, _) = local { Int64(data.count) } else { 0 }
+        return fileURLs.reduce(photoBytes) { total, url in
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+            return total + (size?.int64Value ?? 0)
         }
     }
 }
@@ -72,6 +99,26 @@ nonisolated enum MemoryQueuedUploads {
                 reserveOperation: upload.reserveOperation,
                 finalizeOperation: upload.finalizeOperation
             )
+            if let motion = upload.motion, upload.motionAssetID != nil {
+                let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
+                _ = try await uploader.uploadMedia(
+                    MemoryUploadMedia(
+                        data: data,
+                        purpose: .photo,
+                        mimeType: MediaUpload.videoMimeType,
+                        fileExtension: MediaUpload.videoFileExtension,
+                        width: motion.width,
+                        height: motion.height,
+                        durationMs: motion.durationMs,
+                        accessibilityText: "",
+                        mediaAssetID: motion.mediaAssetID
+                    ),
+                    memoryMediaID: upload.memoryMediaID,
+                    coupleID: upload.coupleID,
+                    reserveOperation: motion.reserveOperation,
+                    finalizeOperation: motion.finalizeOperation
+                )
+            }
         }
     }
 
@@ -84,7 +131,7 @@ nonisolated enum MemoryQueuedUploads {
 
     /// Deletes the sent videos' files. The video cache already holds their copies.
     static func deleteFiles(of uploads: [MemoryQueuedUpload]) {
-        for url in uploads.compactMap(\.videoFileURL) {
+        for url in uploads.flatMap(\.fileURLs) {
             try? FileManager.default.removeItem(at: url)
         }
     }

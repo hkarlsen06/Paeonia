@@ -6,18 +6,46 @@ extension MemoriesViewModel {
     /// one memory, titled "Video call" and dated today. Both phones use the same memory id for a
     /// call (`callMemoryID`), and the server adds a photo to the call's memory when the partner's
     /// phone made it first. Photos save one at a time, so two quick photos never make two memories.
-    /// Returns the memory's id, or nil when the photo did not save.
-    func keepCallPhoto(_ photo: Data, callID: UUID) async -> UUID? {
+    /// A photo with `motion` saves as a Live Photo, and the clip's file moves into the memory's
+    /// outbox. Returns the memory's id, or nil when the photo did not save.
+    func keepCallPhoto(_ photo: Data, motion: PreparedVideo?, callID: UUID) async -> UUID? {
         let previous = callPhotoSave
-        let save = Task {
+        let save = Task { () -> UUID? in
             _ = await previous?.value
-            return await saveCallPhoto(photo, callID: callID)
+            let item = Self.callPhotoItem(photo, motion: motion)
+            guard let memoryID = await saveCallPhoto(item, callID: callID) else {
+                MemoryDraftMedia.deleteVideoFiles(of: [item])
+                return nil
+            }
+            return memoryID
         }
         callPhotoSave = save
         return await save.value
     }
 
-    private func saveCallPhoto(_ photo: Data, callID: UUID) async -> UUID? {
+    /// A clip that cannot move into the outbox is dropped, and the photo saves still.
+    private static func callPhotoItem(_ photo: Data, motion: PreparedVideo?) -> MemoryDraftMedia {
+        guard let motion else { return MemoryDraftMedia(content: .photo(photo)) }
+        let folder = MemoryDraftMedia.videoDirectoryURL()
+        let destination = folder.appendingPathComponent(motion.fileURL.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: motion.fileURL, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: motion.fileURL)
+            return MemoryDraftMedia(content: .photo(photo))
+        }
+        let moved = PreparedVideo(
+            fileURL: destination,
+            width: motion.width,
+            height: motion.height,
+            durationMs: motion.durationMs,
+            byteSize: motion.byteSize
+        )
+        return MemoryDraftMedia(content: .livePhoto(photo, motion: moved))
+    }
+
+    private func saveCallPhoto(_ item: MemoryDraftMedia, callID: UUID) async -> UUID? {
         guard let currentUserID, let coupleID else { return nil }
         do {
             let target = try await callPhotoTarget(callID, userID: currentUserID)
@@ -25,7 +53,7 @@ extension MemoriesViewModel {
             // Its own preparation, so a photo never touches the picks of a memory form that is open.
             let preparation = MemoryMediaPreparation(imageCache: mediaImageCache, operationProvider: operationProvider)
             guard let prepared = await preparation.prepare(
-                MemoryDraftMedia.photos([photo]),
+                [item],
                 coupleID: memory?.snapshot.coupleID ?? coupleID,
                 ownerUserID: currentUserID,
                 startingSortOrder: memory.map { ($0.snapshot.media.map(\.sortOrder).max() ?? 0) + 1 } ?? 0

@@ -627,6 +627,8 @@ extension CallMediaSession {
         } else {
             camera.stop()
             onBackCamera?(nil)
+            // A photo shows this camera only while it is on, so its last seconds can go.
+            localFeed.history?.clear()
         }
         videoTransceiver?.sender.track = isOn ? videoTrack : nil
         send(.camera(cameraState))

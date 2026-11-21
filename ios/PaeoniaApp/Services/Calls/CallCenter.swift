@@ -69,10 +69,11 @@ final class CallCenter {
     /// Nil unless the back camera is on and sending. Kept out of `session`, because the call
     /// screen animates every change to it, and the zoom slider would then lag behind the finger.
     var backCamera: CallBackCamera?
-    /// Saves a photo from the call in a memory of the signed-in person's on the phone, the same
-    /// memory for every photo of the call, and returns the memory's id, or nil when it did not save.
-    /// The app sets it while someone is signed in. Without it a photo fails.
-    @ObservationIgnored var keepPhoto: (@MainActor (Data, _ callID: UUID) async -> UUID?)?
+    /// Saves a photo from the call, and its moving part when there is one, in a memory of the
+    /// signed-in person's on the phone, the same memory for every photo of the call, and returns
+    /// the memory's id, or nil when it did not save. The app sets it while someone is signed in.
+    /// Without it a photo fails.
+    @ObservationIgnored var keepPhoto: (@MainActor (Data, _ motion: PreparedVideo?, _ callID: UUID) async -> UUID?)?
     @ObservationIgnored let engine: any CallEngineActions
 
     init(engine: any CallEngineActions, session: CallSession? = nil) {

@@ -73,7 +73,58 @@ struct MemoryOfflineMediaSaveTests {
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
     }
 
+    @Test func aLivePhotoFromACallUploadsItsClipAfterThePhotoAndNamesItInTheMemory() async throws {
+        let env = makeEnvironment()
+        await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        let clip = try makeClip()
+
+        let memoryID = try #require(await env.viewModel.keepCallPhoto(
+            makeMemoryTestImageData(color: .systemTeal), motion: clip, callID: UUID()
+        ))
+
+        let record = try #require(env.viewModel.timeline.flatMap(\.memories).first)
+        #expect(record.snapshot.memoryID == memoryID)
+        let item = try #require(record.snapshot.visibleMedia.first)
+        let motionAssetID = try #require(item.motionAssetID)
+        #expect(!FileManager.default.fileExists(atPath: clip.fileURL.path), "the clip moved into the outbox")
+
+        let uploader = MemoryTestMediaUploader()
+        let gateway = ScriptedMemoryGateway(rows: [])
+        let operation = try await queuedCreate(in: env)
+        #expect(try await send(operation, in: env, uploader: uploader, gateway: gateway) == .succeeded)
+        let calls = await uploader.calls
+        #expect(calls.map(\.mediaAssetID) == [item.mediaAssetID, motionAssetID])
+        #expect(calls.last?.mimeType == MediaUpload.videoMimeType)
+        let created = try #require(await gateway.creates.first)
+        #expect(CreateMemoryRequest(payload: created, operation: operation.operation).motionAssetIDs == [motionAssetID])
+    }
+
+    @Test func aLivePhotoWhoseClipIsGoneSavesItsPhotoStill() async throws {
+        let env = makeEnvironment()
+        await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        _ = try #require(await env.viewModel.keepCallPhoto(
+            makeMemoryTestImageData(color: .systemTeal), motion: try makeClip(), callID: UUID()
+        ))
+        let operation = try await queuedCreate(in: env)
+        for url in MemoryQueuedUploads.uploads(in: operation).flatMap(\.fileURLs) {
+            try FileManager.default.removeItem(at: url)
+        }
+
+        let uploader = MemoryTestMediaUploader()
+        let gateway = ScriptedMemoryGateway(rows: [])
+        #expect(try await send(operation, in: env, uploader: uploader, gateway: gateway) == .succeeded)
+        #expect(await uploader.calls.count == 1)
+        let created = try #require(await gateway.creates.first)
+        #expect(CreateMemoryRequest(payload: created, operation: operation.operation).motionAssetIDs.isEmpty)
+    }
+
     // MARK: - Environment
+
+    private func makeClip() throws -> PreparedVideo {
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        try Data([7, 7]).write(to: fileURL)
+        return PreparedVideo(fileURL: fileURL, width: 720, height: 410, durationMs: 3_000, byteSize: 2)
+    }
 
     private func makeEnvironment() -> MemoriesTestEnvironment {
         makeMemoriesTestEnvironment(

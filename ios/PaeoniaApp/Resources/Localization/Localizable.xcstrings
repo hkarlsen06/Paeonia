@@ -29769,6 +29769,42 @@
         }
       }
     },
+    "memories.livePhoto.badge" : {
+      "comment" : "Badge on a memory photo that moves, like a Live Photo in the Photos app",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live"
+          }
+        }
+      }
+    },
+    "memories.livePhoto.play" : {
+      "comment" : "VoiceOver action on a memory's Live Photo that plays its movement again",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Live Photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill av Live Photo"
+          }
+        }
+      }
+    },
     "memories.map.addPlace" : {
       "comment" : "Button next to a memory with no place. Opens the place picker",
       "extractionState" : "manual",
@@ -30323,6 +30359,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagret i Bilder."
+          }
+        }
+      }
+    },
+    "memories.notice.photoSavedStill.message" : {
+      "comment" : "Banner after a memory's Live Photo was saved to the photo library without its movement, because the movement could not load or the photo library would not take it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to Photos as a still photo."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret i Bilder som et vanlig bilde."
           }
         }
       }

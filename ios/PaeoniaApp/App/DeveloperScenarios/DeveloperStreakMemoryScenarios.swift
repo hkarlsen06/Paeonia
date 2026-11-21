@@ -131,8 +131,8 @@
     @State private var mediaImageProvider: DeveloperMemoryGalleryImageProvider
 
     /// `celebrates` opens the memory the way a save from the Us tab's visit photo card does.
-    init(celebrates: Bool = false) {
-      let records = DeveloperMemoryGalleryFixture.records()
+    init(celebrates: Bool = false, livePhotoMotionID: UUID? = nil) {
+      let records = DeveloperMemoryGalleryFixture.records(livePhotoMotionID: livePhotoMotionID)
       _mediaImageProvider = State(initialValue: DeveloperMemoryGalleryImageProvider(
         failsFirstFullImageLoad: UserDefaults.standard.bool(forKey: "paeonia-scenario-gallery-retry")
       ))

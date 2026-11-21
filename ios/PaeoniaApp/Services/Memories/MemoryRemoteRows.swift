@@ -142,6 +142,7 @@ nonisolated struct MemoryMediaStateRow: Codable, Equatable, Sendable {
     let assetStorageDeleteStatus: String
     let mediaType: MemoryMediaKind
     let durationMs: Int?
+    let motionAssetID: UUID?
     let accessibilityText: String?
     let updatedAt: Date
 
@@ -157,6 +158,7 @@ nonisolated struct MemoryMediaStateRow: Codable, Equatable, Sendable {
         case assetStorageDeleteStatus = "asset_storage_delete_status"
         case mediaType = "media_type"
         case durationMs = "duration_ms"
+        case motionAssetID = "motion_media_asset_id"
         case accessibilityText = "accessibility_text"
         case updatedAt = "updated_at"
     }
@@ -168,6 +170,7 @@ nonisolated struct MemoryMediaStateRow: Codable, Equatable, Sendable {
             ownerUserID: ownerUserID,
             kind: mediaType,
             durationMs: durationMs,
+            motionAssetID: motionAssetID,
             sortOrder: sortOrder,
             deletedAt: deletedAt,
             moderationStatus: moderationStatus,

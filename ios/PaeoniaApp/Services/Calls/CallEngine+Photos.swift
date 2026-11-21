@@ -1,6 +1,7 @@
 import UIKit
 
-/// Photos of the call, of the partner's video with this person's camera in a corner.
+/// Photos of the call, of the partner's video with this person's camera in a corner. Each moves
+/// like a Live Photo, from just before the shutter to just after it (`CallMotion`).
 /// `docs/calling-plan.md` has the decisions.
 extension CallEngine {
     /// How long the call says a photo was taken, or did not save.
@@ -21,10 +22,17 @@ extension CallEngine {
         run.media?.sendPhoto()
         center?.session?.photoFlashes += 1
         let callID = run.callID
+        let moment = CallMomentRecording(partner: partnerVideo, own: session.isCameraOn ? localVideo : nil)
+        // The photo lives only in memory until `keep` saves it, a couple of seconds after the
+        // shutter, so the app keeps running for it when the person leaves the app meanwhile.
+        let background = BackgroundTaskToken(name: "Call photo")
         Task { [weak self] in
+            defer { background.end() }
+            async let still = CallPhoto.make(partner: frame, own: own)
+            let motion = await moment.finish()
             // The memory takes the photo even when the call ended meanwhile.
-            guard let photo = await CallPhoto.make(partner: frame, own: own),
-                  let memoryID = await keep(photo.jpeg, callID) else {
+            guard let photo = await still, let memoryID = await keep(photo.jpeg, motion, callID) else {
+                motion.map { try? FileManager.default.removeItem(at: $0.fileURL) }
                 self?.photoNoticeChanged(.failed, in: run)
                 return
             }
@@ -104,5 +112,58 @@ nonisolated struct CallPhoto: Sendable {
         let scale = min(1, thumbnailSide / longerSide)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         return image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8)
+    }
+}
+
+/// The frames of the moment around a shutter press. The ones before the shutter are held at once,
+/// so a call that ends or a camera that turns off meanwhile still leaves a clip, only shorter.
+@MainActor
+struct CallMomentRecording {
+    private let shutter: TimeInterval
+    private let partner: CallVideoFeed
+    private let own: CallVideoFeed?
+    private let partnerBefore: CallMotion.Side?
+    private let ownBefore: CallMotion.Side?
+
+    init(partner: CallVideoFeed, own: CallVideoFeed?) {
+        let shutter = ProcessInfo.processInfo.systemUptime
+        self.shutter = shutter
+        self.partner = partner
+        self.own = own
+        partnerBefore = Self.side(of: partner, from: shutter - CallMotion.before, through: shutter)
+        ownBefore = own.flatMap { Self.side(of: $0, from: shutter - CallMotion.before, through: shutter) }
+    }
+
+    /// Waits out the moment after the shutter and writes the clip. Photos shows a Live Photo's
+    /// photo at the middle of its clip, so a moment cut short on one side, such as by the call
+    /// ending, is cut as short on the other.
+    func finish() async -> PreparedVideo? {
+        try? await Task.sleep(for: .seconds(CallMotion.after))
+        let (start, end) = (shutter.nextUp, shutter + CallMotion.after)
+        guard let partnerSide = Self.joined(partnerBefore, Self.side(of: partner, from: start, through: end)),
+              let first = partnerSide.frames.first, let last = partnerSide.frames.last
+        else { return nil }
+        let ownSide = Self.joined(ownBefore, own.flatMap { Self.side(of: $0, from: start, through: end) })
+        let half = min(shutter - first.time, last.time - shutter)
+        guard half > 0 else { return nil }
+        let moment = (shutter - half)...(shutter + half)
+        return await CallMotion.make(
+            partner: partnerSide.keeping(moment),
+            own: ownSide?.keeping(moment),
+            within: CallMotion.writingLimit
+        )
+    }
+
+    private static func side(
+        of feed: CallVideoFeed, from start: TimeInterval, through end: TimeInterval
+    ) -> CallMotion.Side? {
+        guard let frames = feed.history?.frames(from: start, through: end), !frames.isEmpty else { return nil }
+        return CallMotion.Side(frames: frames, isMirrored: feed.showsMirrored)
+    }
+
+    private static func joined(_ before: CallMotion.Side?, _ after: CallMotion.Side?) -> CallMotion.Side? {
+        guard let before else { return after }
+        guard let after else { return before }
+        return CallMotion.Side(frames: before.frames + after.frames, isMirrored: before.isMirrored)
     }
 }
