@@ -2,11 +2,18 @@ import SwiftUI
 
 /// Dots and Boxes on the Games tab: its hub model and its screen.
 enum DotsAndBoxesGame {
-    /// A line snaps in. A closed box pops in after it.
+    /// A line snaps in. A closed box pops in after it, so only a line that
+    /// closes a box takes `mine` or `partner`.
     static let timing = BoardGameMoveTiming(
         mine: .milliseconds(350),
         partner: .milliseconds(600),
-        openLeadIn: .milliseconds(600)
+        openLeadIn: .milliseconds(600),
+        exact: { event, board in
+            guard let board = board as? DotsAndBoxesBoard else { return nil }
+            // The line was the last side of any box it touches that has an owner now.
+            let closesBox = DotsAndBoxesBoard.boxes(touching: event.move).contains { board.boxes[$0] != nil }
+            return closesBox ? nil : .seconds(DotsAndBoxesMotion.lineLanding)
+        }
     )
 
     static func hubModel(dependencies: GamesDependencies) -> BoardGameHubModel<DotsAndBoxesBoard> {
