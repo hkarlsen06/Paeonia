@@ -26,7 +26,7 @@ Research ran on 2026-11-21: seven read-only agents searched Apple's documentatio
 
 These are fixed first, because later parts build on them.
 
-1. A call back from Recents or Siri skips the night question and ignores video. `PaeoniaApp.onContinueUserActivity` sends `INStartCallIntent` to `CallEngine.startCall(from:)`, which calls `startOutgoing` directly and never reaches `CallStarter`. The calling plan says a call back "goes through the same start path as the in-app buttons", which held only at the engine.
+1. A call back from Recents or Siri skips the night question and ignores video. `PaeoniaApp.onContinueUserActivity` sends `INStartCallIntent` to `CallEngine.startCall(from:)`, which calls `startOutgoing` directly and never reaches `CallStarter`. The calling plan says a call back "goes through the same start path as the in-app buttons", which held only at the engine. Fixed on 2026-11-21 with the shared base in section 1.
 2. The "Their time" Lock Screen widget shows the partner's time zone while they do not share their location. `readLockScreenState` sends `time_zone_id` always (`backend/convex/lib/lockScreenState.ts:175`), while `calls:get_call_context` hides it unless `isSharingNow` (`calls.ts:261`). The calling plan's rule is that the zone tells roughly where they are.
 3. Replying to a missed call from the notification fails with "reply not sent". The missed-call push uses the `message` category, which offers Reply and Heart, and `NotificationQuickActionHandler.reply` refuses every type but `thread_message_sent`.
 
@@ -36,24 +36,25 @@ Bugs 2 and 3 are fixed (e96ad6f4b and 0809bf2c0).
 
 ### Shared base
 
-A start request (`CallStartRequest`: an id, `video`, the source, an optional requested handle and a deadline) waits in a small holder in `PaeoniaShared`, so the widget extension can compile the intents that leave one. `CallCenter` and the call engine stay in the app. An intent, a quick action or a Recents call back can leave a request before any screen exists. `CallOverlayHost`, which owns `CallStarter`, takes the request with `.onChange(initial: true)`, closes covers the way `PresencePillLayer` does, and runs `CallStarter.start(partnerName:video:)`.
+Built on 2026-11-21. The decision is in [the calling plan](calling-plan.md), under the call that starts from outside the app's screens: `CallStartRequest` and its holder in `PaeoniaShared`, taken by `CallOverlayHost` and run by `CallStarter`, with the 30 second deadline, the hard 60 seconds, the checks right before the call rings, and what cancels or drops a request. `continueCall` leaves a request, which fixed bug 1.
 
-The request carries its id and deadline through the microphone and camera questions, the time zone lookup and the night question. Right before the call starts, the app checks again that it is in front, unlocked, in the same couple, that a requested handle is the partner's current name, and that the deadline has not passed. Going to the background, signing out and a change of couple cancel a request and any question it shows. The deadline is 30 seconds from when the app is open, unlocked and paired, so a cold launch or App Lock's cover does not use it up. A request that meets sign-in, pairing or the paywall is dropped. A call never rings later by surprise.
+Left for the parts below:
 
-The source decides what a request may do. Paeonia's own control, widget button, quick action, App Shortcut and Recents are the person's tap in Paeonia, so their request may answer the partner's ringing call, rejoin a call, or move a call, as the in-app phone buttons do. A video request turns the person's own camera on in each of those cases, because they tapped Video. A link is not the person's tap (below), so it never starts, answers, rejoins or turns a camera on.
-
-`continueCall` turns `INStartCallIntent` into a request, video when `callCapability == .videoCall`, which fixes bug 1.
-
-On a cold launch UIKit hands activities and shortcut items only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)). The waiting request covers that.
+- A link is not the person's tap (see "Deep link"), so it never starts, answers, rejoins or turns a camera on. It leaves no request.
+- On a cold launch UIKit hands activities and shortcut items only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)). The waiting request covers that, and the quick action's scene delegate leaves its request the same way.
+- `CallStartRequest.Source` has `paeonia` for the control, the widget buttons, the quick action and the App Shortcut. Nothing leaves one with it yet.
 
 ### Video from the start
 
-Today `StartConversationAction(..., isVideo: false)` is fixed and the partner reports `capabilities: []`, so the partner sees "Paeonia Audio".
+Built on 2026-11-21. The decisions are in [the calling plan](calling-plan.md): the phone button's long press, the caller's camera filling the screen while a video call rings out, the partner answering with the camera off, and the video rows in "Just us".
 
-- Backend: `start_call` takes `p_video`, stored as `calls.is_video`, returned by `get_live_call` and `prepare_call_ring`, and carried in the VoIP payload as `video`. Missed and finished call rows say "Video call" or "Missed video call".
-- Caller: `startOutgoing(requestedHandle:video:)` asks for the camera next to the microphone, sets `session.isCameraOn` before the media starts, and passes `isVideo`. Media starts while it rings, and a ringing partner sends nothing before their answer (calling plan, line 49), so the caller's camera shows only in their own preview. While a video call rings out, the caller's own camera fills the screen, as FaceTime does. That changes the rule that the own camera fills the screen only while another video can swap back.
-- Partner: `reportIncoming` passes `[.video]`, so the system says "Paeonia Video". `reportCapabilities` keeps `.video` for the whole of a call that started as video, so a moment with both cameras off does not turn it into "Paeonia Audio". `JoinConversationAction` has no video flag, so the system's Answer and the pill's Answer keep the camera off. The ring pill and the full ringing screen add "Answer with video".
-- A long press on `CallButton` shows "Voice call" and "Video call". A tap stays voice, so game toolbars keep one button.
+It differs from the first plan in three places:
+
+- The ring pill keeps Decline and Answer. Only the full ringing screen has "Answer with video", because a third button crowds the pill on a 375 point phone.
+- The long press on `CallButton` is a menu with a primary action, not a context menu, because the button sits in navigation bars.
+- A caller who refuses the camera gets a voice call, not a failed call.
+
+Still to check on the phones before any control or widget starts video calls: the partner's Lock Screen says "Paeonia Video", Recents marks video on both phones, a call back from a video entry starts video, and the partner's camera stays off after an answer from the Lock Screen.
 
 ### Deep link
 
