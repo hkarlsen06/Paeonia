@@ -23,6 +23,7 @@ nonisolated protocol MemoryDataServicing: Actor {
         uploads: [MemoryQueuedUpload],
         place: MemoryPlace?,
         visitID: UUID?,
+        callID: UUID?,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord
     func updateMemory(

@@ -57,8 +57,6 @@ struct CallScreen: View {
     @State private var turn = CallTurn.none
     /// Under Reduce Motion the videos fade out and back in instead of moving (`changeStage`).
     @State private var stageOpacity: Double = 1
-    /// Counts the photos taken while this screen shows, so each one flashes once.
-    @State private var photoFlashes = 0
 
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
@@ -111,7 +109,7 @@ struct CallScreen: View {
             if hasMainVideo, !isPartnerScreenMain {
                 scrims.callHUD(isShown: showsHUD)
             }
-            photoFlash
+            CallPhotoFlash(count: session.photoFlashes)
             hud
                 .environment(\.callTurn, turn)
         }
@@ -141,10 +139,6 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
-        .onChange(of: takenPhotoID) { _, id in
-            if id != nil { photoFlashes += 1 }
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: photoFlashes)
         .accessibilityAction(.escape) { shrink() }
     }
 
@@ -401,19 +395,16 @@ extension CallScreen {
 
 // MARK: - Photos
 
-extension CallScreen {
-    private var takenPhotoID: UUID? {
-        if case let .taken(id, _, _) = session.photoNotice { return id }
-        return nil
-    }
+/// A camera's flash, once each time `count` goes up, that is for each photo either person takes.
+struct CallPhotoFlash: View {
+    let count: Int
 
-    /// A camera's flash, once for each photo of the partner's video.
-    private var photoFlash: some View {
+    var body: some View {
         Color.white
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .keyframeAnimator(initialValue: 0.0, trigger: photoFlashes) { flash, opacity in
+            .keyframeAnimator(initialValue: 0.0, trigger: count) { flash, opacity in
                 flash.opacity(opacity)
             } keyframes: { _ in
                 MoveKeyframe(0.7)

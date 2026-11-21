@@ -12,6 +12,9 @@ nonisolated struct CreateMemoryOperationPayload: Codable, Equatable, Sendable {
     /// The visit the memory is for. The server may add it to the memory the partner already
     /// made for that visit, and then answers with that memory's id.
     var visitID: UUID?
+    /// The call whose photos the memory holds. Both partners' phones ask for the same memory
+    /// id for a call, and the server adds the photos to the call's memory when it has one.
+    var callID: UUID?
     /// The photos and videos saved on this phone, sent before the memory.
     var uploads: [MemoryQueuedUpload] = []
 }

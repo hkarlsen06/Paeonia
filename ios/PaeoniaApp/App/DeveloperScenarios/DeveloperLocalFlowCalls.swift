@@ -172,20 +172,30 @@
       center?.session?.cameraOffSuggestion = nil
     }
 
-    /// Saves Robin's photo as the photo of their video, through the app's own `keepPhoto`, so the
-    /// flow's memories get it as a real call's would.
+    /// Saves Robin's photo as the photo of their video, with Alex's in the corner while Alex's
+    /// camera is on, through the app's own `keepPhoto`, so the flow's memories get it as a real
+    /// call's would.
     func takePhoto() {
-      guard let center, let callID = center.session?.id, let keep = center.keepPhoto,
-            let photo = DeveloperAvatarFixture.photoData(for: DeveloperAvatarFixture.partnerPhoto),
-            let thumbnail = UIImage(data: photo).flatMap(CallPhoto.thumbnail(of:))
+      guard let center, let session = center.session, let keep = center.keepPhoto,
+            let partner = Self.image(DeveloperAvatarFixture.partnerPhoto)
       else {
         center?.session?.photoNotice = .failed
         return
       }
+      let own = session.isCameraOn ? Self.image(DeveloperAvatarFixture.ownPhoto) : nil
+      center.session?.photoFlashes += 1
       Task {
-        let memoryID = await keep(photo, callID)
-        center.session?.photoNotice = memoryID.map { .taken(id: UUID(), thumbnail: thumbnail, memoryID: $0) } ?? .failed
+        guard let photo = await CallPhoto.make(partner: partner, own: own),
+              let memoryID = await keep(photo.jpeg, session.id) else {
+          center.session?.photoNotice = .failed
+          return
+        }
+        center.session?.photoNotice = .taken(id: UUID(), thumbnail: photo.thumbnail, memoryID: memoryID)
       }
+    }
+
+    private static func image(_ mediaAssetID: UUID) -> CGImage? {
+      DeveloperAvatarFixture.photoData(for: mediaAssetID).flatMap(UIImage.init(data:))?.cgImage
     }
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {

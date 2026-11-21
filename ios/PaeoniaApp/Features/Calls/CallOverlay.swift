@@ -176,6 +176,8 @@ private struct CallOverlayRoot: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A photo taps on both phones, whether the call fills the screen or is small.
+        .sensoryFeedback(.impact(weight: .light), trigger: model.center.session?.photoFlashes ?? 0)
     }
 
     @ViewBuilder

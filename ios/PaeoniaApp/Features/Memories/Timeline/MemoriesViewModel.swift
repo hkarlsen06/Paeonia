@@ -66,8 +66,6 @@ final class MemoriesViewModel {
     var draft = MemoryDraft()
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
-    /// The memory each call's photos go into, by call id (`keepCallPhoto`).
-    @ObservationIgnored var callPhotoMemoryIDs: [UUID: UUID] = [:]
     /// The last photo from a call that is saving. The next one waits for it.
     @ObservationIgnored var callPhotoSave: Task<UUID?, Never>?
 
@@ -124,7 +122,6 @@ final class MemoriesViewModel {
         if currentUserID == nil { pendingImportedPhotos.removeAll() }
         timeline = []
         joinedMemoryIDs = [:]
-        callPhotoMemoryIDs = [:]
         hasLoadedOnce = false
         loadFailure = nil
         mediaPreparation.reset()
@@ -259,6 +256,7 @@ final class MemoriesViewModel {
                 uploads: prepared.uploads,
                 place: place,
                 visitID: visitID,
+                callID: nil,
                 operation: self.operationProvider.makeOperation()
             )
         }

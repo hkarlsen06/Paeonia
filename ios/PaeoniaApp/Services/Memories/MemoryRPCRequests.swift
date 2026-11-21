@@ -20,6 +20,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
     let mediaAssetIDs: [UUID]
     let place: MemoryPlace?
     let visitID: UUID?
+    let callID: UUID?
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
@@ -33,6 +34,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         mediaAssetIDs = payload.mediaAssetIDs
         place = payload.place
         visitID = payload.visitID
+        callID = payload.callID
         clientOperationID = operation.id
         clientID = operation.clientID
         clientSequence = operation.clientSequence
@@ -47,6 +49,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         case mediaAssetIDs = "p_media_asset_ids"
         case place = "p_place"
         case visitID = "p_visit_id"
+        case callID = "p_call_id"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
@@ -62,6 +65,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         try container.encode(mediaAssetIDs, forKey: .mediaAssetIDs)
         try container.encode(place, forKey: .place)
         try container.encodeIfPresent(visitID, forKey: .visitID)
+        try container.encodeIfPresent(callID, forKey: .callID)
         try container.encode(clientOperationID, forKey: .clientOperationID)
         try container.encode(clientID, forKey: .clientID)
         try container.encode(clientSequence, forKey: .clientSequence)

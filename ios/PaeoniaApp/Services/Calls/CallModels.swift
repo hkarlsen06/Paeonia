@@ -38,6 +38,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var cameraOffSuggestion: CallCameraOffSuggestion?
     /// What the call says about a photo of the partner's video for a few seconds.
     var photoNotice: CallPhotoNotice?
+    /// Goes up by one each time either person takes a photo, so both call screens flash and tap
+    /// once for each, the moment the shutter is pressed.
+    var photoFlashes = 0
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false
@@ -83,7 +86,7 @@ nonisolated enum CallScreenShare: Equatable, Sendable {
 
 nonisolated enum CallPhotoNotice: Equatable, Sendable {
     /// This person took a photo, which was saved in the memory `memoryID`. `thumbnail` is a small
-    /// JPEG for the notice. `id` is new for each photo, so the call screen flashes once for each.
+    /// JPEG for the notice. `id` is new for each photo, so each one shows as a new notice.
     case taken(id: UUID, thumbnail: Data, memoryID: UUID)
     /// The partner took a photo of this person's video.
     case partnerTook

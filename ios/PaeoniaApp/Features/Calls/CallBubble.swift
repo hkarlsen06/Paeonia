@@ -141,6 +141,7 @@ struct CallBubble: View {
         let size = Self.videoSize(for: session)
         return CallVideoView(engine: center.engine, source: .partner)
             .overlay { CallPartnerVideoCover(session: session, partnerName: participants.partnerName) }
+            .overlay { CallPhotoFlash(count: session.photoFlashes) }
             .frame(width: size.width * videoScale, height: size.height * videoScale)
             .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .overlay {

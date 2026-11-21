@@ -203,9 +203,14 @@
 
   nonisolated extension DeveloperCallFixture {
     /// The notice right after a photo of Robin's video, with Robin's photo as the picture.
+    /// Robin's photo with Alex's in the corner, as a photo of a call with both cameras on.
     static func takenPhoto() -> CallPhotoNotice {
-      let photo = DeveloperAvatarFixture.photoData(for: DeveloperAvatarFixture.partnerPhoto)
-      let thumbnail = photo.flatMap(UIImage.init(data:)).flatMap(CallPhoto.thumbnail(of:))
+      let image = { (id: UUID) in DeveloperAvatarFixture.photoData(for: id).flatMap(UIImage.init(data:))?.cgImage }
+      let photo = image(DeveloperAvatarFixture.partnerPhoto).map { partner in
+        image(DeveloperAvatarFixture.ownPhoto).map { CallPhoto.compose(partner: partner, own: $0) }
+          ?? UIImage(cgImage: partner)
+      }
+      let thumbnail = photo.flatMap(CallPhoto.thumbnail(of:))
       return .taken(id: UUID(), thumbnail: thumbnail ?? Data(), memoryID: UUID())
     }
   }

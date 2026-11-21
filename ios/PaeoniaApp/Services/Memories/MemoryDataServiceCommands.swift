@@ -15,6 +15,7 @@ extension MemoryDataService {
         uploads: [MemoryQueuedUpload] = [],
         place: MemoryPlace? = nil,
         visitID: UUID? = nil,
+        callID: UUID? = nil,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord {
         let normalizedNote = Self.normalizedOptional(noteBody)
@@ -37,6 +38,7 @@ extension MemoryDataService {
             optimisticMedia: optimisticMedia,
             place: normalizedPlace,
             visitID: visitID,
+            callID: callID,
             uploads: uploads
         )
 

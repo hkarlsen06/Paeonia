@@ -83,6 +83,7 @@ actor GatedMemoryDataService {
         uploads: [MemoryQueuedUpload],
         place: MemoryPlace?,
         visitID: UUID?,
+        callID: UUID?,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord {
         try await base.createMemory(
@@ -96,6 +97,7 @@ actor GatedMemoryDataService {
             uploads: uploads,
             place: place,
             visitID: visitID,
+            callID: callID,
             operation: operation
         )
     }
