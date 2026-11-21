@@ -75,6 +75,7 @@ def normalize(library, source, destination):
     frames = probe(library, source)
     loudness, peak = measure(source)
     gain = target - loudness
+    previous = None
     for _ in range(12):
         filters = f"volume={gain}dB"
         if peak + gain > ceiling:
@@ -87,7 +88,13 @@ def normalize(library, source, destination):
         actual, actual_peak = measure(destination)
         if conforms(library, actual, actual_peak):
             return actual, actual_peak
-        gain += target - actual
+        # Once the limiter holds a click's peak, a decibel of gain adds far less than a decibel of
+        # loudness. Scale the step by the measured slope so a short click still reaches the target.
+        step = target - actual
+        if previous and actual != previous[1]:
+            step *= min(max((gain - previous[0]) / (actual - previous[1]), 1), 10)
+        previous = gain, actual
+        gain += step
         if abs(gain) > 40:
             break
     raise ValueError(f"{source.name}: could not meet loudness and peak limits")
