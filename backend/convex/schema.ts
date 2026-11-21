@@ -1201,6 +1201,9 @@ export default defineSchema({
     // The visit the partners made this memory for, from `create_memory`'s `p_visit_id`. Not a
     // foreign key: the visit may be deleted later, or its save may still be on its way.
     visit_id: optUuid,
+    // The call whose photos this memory holds, from `create_memory`'s `p_call_id`. Not a foreign
+    // key: a call's row is gone once it ends.
+    call_id: optUuid,
     created_by_user_id: uuid,
     last_edited_by_user_id: uuid,
     revision: v.number(),
@@ -1213,6 +1216,7 @@ export default defineSchema({
     .index("by_couple_id_memory_date_id", ["couple_id", "memory_date", "id"])
     .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])
     .index("by_couple_id_visit_id", ["couple_id", "visit_id"])
+    .index("by_couple_id_call_id", ["couple_id", "call_id"])
     .index("by_created_by_user_id", ["created_by_user_id"])
     .index("by_last_edited_by_user_id", ["last_edited_by_user_id"])
     .index("by_moderated_by", ["moderated_by"])

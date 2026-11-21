@@ -95,7 +95,8 @@ export async function assertMemoryMediaAllowed(
 
 /**
  * Inserts a memories row. Runs `assert_memory_member_allowed` first and the
- * `enqueue_memory_created_notification` trigger after.
+ * `enqueue_memory_created_notification` trigger after. A memory of a call sends no push, because
+ * the partner was in the call and saw the photo being taken.
  */
 async function insertMemory(
   ctx: WriterCtx,
@@ -106,6 +107,7 @@ async function insertMemory(
     memory_date: string;
     place?: Place;
     visit_id?: string;
+    call_id?: string;
     created_by_user_id: string;
     last_edited_by_user_id: string;
   },
@@ -121,7 +123,7 @@ async function insertMemory(
     updated_at: now,
   });
   const memory = (await ctx.db.get(docId))!;
-  await enqueueMemoryCreatedNotification(ctx, memory);
+  if (memory.call_id === undefined) await enqueueMemoryCreatedNotification(ctx, memory);
   return memory;
 }
 
@@ -176,7 +178,7 @@ async function insertMemoryMedia(
   row: { id: string; memory_id: string; media_asset_id: string; owner_user_id: string; sort_order: number },
 ): Promise<void> {
   await assertMemoryMediaAllowed(ctx, row);
-  if (row.sort_order < 1 || row.sort_order > 20) {
+  if (row.sort_order < 1) {
     checkViolation("memory_media", "memory_media_sort_order_check");
   }
   if (await getByUuid(ctx, "memory_media", row.id)) uniqueViolation("memory_media_pkey");
@@ -287,6 +289,15 @@ async function attachMemoryMediaAssets(
   return inserted;
 }
 
+/** The visible memory the couple made for `callId`, if there is one. */
+async function callMemory(ctx: ReaderCtx, coupleId: string, callId: string): Promise<Doc<"memories"> | null> {
+  const memories = await ctx.db
+    .query("memories")
+    .withIndex("by_couple_id_call_id", (q) => q.eq("couple_id", coupleId).eq("call_id", callId))
+    .collect();
+  return memories.find((memory) => memory.deleted_at === undefined && memory.moderation_status === "visible") ?? null;
+}
+
 /** The visible memory the couple made for `visitId`, if there is one. */
 async function visitMemory(ctx: ReaderCtx, coupleId: string, visitId: string): Promise<Doc<"memories"> | null> {
   const memories = await ctx.db
@@ -332,6 +343,11 @@ async function joinVisitMemory(
  * whose save hasn't arrived yet, still gets the memory, so a save that waited offline keeps its
  * photos. When the visit already has a memory, the new one joins it (`joinVisitMemory`) and this
  * returns that memory's id, so partners who both save one at the same time end with one memory.
+ *
+ * With `p_call_id` the memory holds photos from that call, and a call of another couple fails with
+ * `42501`. Both phones ask for the same memory id for a call. When the call already has a memory,
+ * the photos join it and this returns its id. When the id is taken by a memory that was deleted,
+ * the photos get a new memory with a new id.
  */
 export const create_memory = mutation({
   args: {
@@ -342,6 +358,7 @@ export const create_memory = mutation({
     p_media_asset_ids: nullableUuidArray,
     p_place: placeArg,
     p_visit_id: v.optional(v.union(v.null(), v.string())),
+    p_call_id: v.optional(v.union(v.null(), v.string())),
     ...clientOperationArgs,
   },
   handler: async (ctx, args): Promise<string> => {
@@ -355,6 +372,10 @@ export const create_memory = mutation({
     const mediaIds = (args.p_media_asset_ids ?? []).map(uuidArg);
     if (noteBody === null && mediaIds.length === 0) fail("23514", "memory must include a note or media");
     const visitId = optionalUuidArg(args.p_visit_id);
+    const callId = optionalUuidArg(args.p_call_id);
+    if (callId !== undefined && (noteBody !== null || visitId !== undefined)) {
+      fail("22023", "a memory of a call holds only photos");
+    }
 
     const stored = await runClientOperation(
       ctx,
@@ -362,7 +383,9 @@ export const create_memory = mutation({
       toClientOperation(args, {
         kind: "create_memory",
         scope: "memories",
-        request: ["create_memory", memoryId, title, memoryDate, noteBody ?? "", mediaIds, place, visitId ?? ""],
+        request: [
+          "create_memory", memoryId, title, memoryDate, noteBody ?? "", mediaIds, place, visitId ?? "", callId ?? "",
+        ],
       }),
       async () => {
         await consumeRateLimit(ctx, "memoryCreate", userId);
@@ -388,21 +411,34 @@ export const create_memory = mutation({
             return await recordActivity(joined.id);
           }
         }
+        let insertedId = memoryId;
+        if (callId !== undefined) {
+          const call = await getByUuid(ctx, "calls", callId);
+          if (call && call.couple_id !== coupleId) fail("42501", "call belongs to another couple");
+          const joined = await callMemory(ctx, coupleId, callId);
+          if (joined) {
+            await attachMemoryMediaAssets(ctx, userId, joined.id, mediaIds);
+            await recordMemoryEdit(ctx, userId, joined);
+            return { memory_id: joined.id };
+          }
+          if (await getByUuid(ctx, "memories", memoryId)) insertedId = newUuid();
+        }
         await insertMemory(ctx, {
-          id: memoryId,
+          id: insertedId,
           couple_id: coupleId,
           title,
           memory_date: memoryDate,
           ...(place === null ? {} : { place }),
           ...(visitId === undefined ? {} : { visit_id: visitId }),
+          ...(callId === undefined ? {} : { call_id: callId }),
           created_by_user_id: userId,
           last_edited_by_user_id: userId,
         });
         if (noteBody !== null) {
-          await insertMemoryNote(ctx, { memory_id: memoryId, user_id: userId, body: noteBody });
+          await insertMemoryNote(ctx, { memory_id: insertedId, user_id: userId, body: noteBody });
         }
-        await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds);
-        return await recordActivity(memoryId);
+        await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds);
+        return await recordActivity(insertedId);
       },
     );
     return stored.memory_id;

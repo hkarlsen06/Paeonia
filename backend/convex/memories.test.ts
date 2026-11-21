@@ -249,7 +249,7 @@ describe("memory media", () => {
     const attach = (ids: string[]) =>
       couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: ids });
     const photos = [];
-    for (let i = 0; i < 12; i += 1) photos.push((await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId);
+    for (let i = 0; i < 25; i += 1) photos.push((await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId);
 
     expect(await failure(attach([]))).toEqual({ code: "23514", message: "memory media asset ids are required" });
     expect(await failure(attach([photos[0], photos[0]]))).toEqual({ code: "23514", message: "memory media asset ids must be unique" });
@@ -286,7 +286,9 @@ describe("memory media", () => {
     const partnerClip = await uploadAsset(t, couple.second, video(couple.coupleId));
     await couple.second.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [partnerClip.assetId] });
     const [after] = await getMemories(couple.second);
-    expect(after.media_asset_ids).toEqual([clip.assetId, ...photos, sixth.assetId, partnerClip.assetId]);
+    // Media group by owner, and owners order by their random ids.
+    expect(after.media_asset_ids.filter((id: string) => id !== partnerClip.assetId)).toEqual([clip.assetId, ...photos, sixth.assetId]);
+    expect(after.media_asset_ids).toContain(partnerClip.assetId);
   });
 
   test("rejects assets that are not the caller's finalized memory media", async () => {
@@ -856,6 +858,73 @@ test("photo descriptions persist, are separately readable, and only their author
   await couple.first.as.mutation(api.memories.update_memory, { ...change, p_expected_revision: 2,
     p_photo_descriptions: [{ media_asset_id: uploaded.assetId, text: "" }], ...op() });
   expect((await getMemories(couple.second))[0]?.memory_media_states[0]?.accessibility_text).toBeNull();
+});
+
+describe("memories of a call", () => {
+  const startCall = async (couple: TestCouple) => {
+    const callId = newUuid();
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() });
+    return callId;
+  };
+  const callPhoto = async (t: TestConvex, user: TestUser, coupleId: string, memoryId: string, callId: string) =>
+    await user.as.mutation(api.memories.create_memory, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_title: "Video call",
+      p_memory_date: "2026-10-10",
+      p_note_body: null,
+      p_media_asset_ids: [(await uploadAsset(t, user, photo(coupleId))).assetId],
+      p_call_id: callId,
+    });
+
+  test("both partners' photos of a call make one memory, with no memory push", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await addDevice(t, couple.second.userId);
+    const callId = await startCall(couple);
+    const memoryId = newUuid();
+
+    expect(await callPhoto(t, couple.first, couple.coupleId, memoryId, callId)).toBe(memoryId);
+    expect(await callPhoto(t, couple.second, couple.coupleId, memoryId, callId)).toBe(memoryId);
+    expect(await callPhoto(t, couple.second, couple.coupleId, newUuid(), callId)).toBe(memoryId);
+
+    const [row] = await getMemories(couple.first);
+    expect(row.memory_id).toBe(memoryId);
+    expect(row.media_asset_ids).toHaveLength(3);
+    expect(await outbox(t)).toEqual([]);
+  });
+
+  test("a call whose memory was deleted gets a new memory under a new id", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const callId = await startCall(couple);
+    const memoryId = newUuid();
+    await callPhoto(t, couple.first, couple.coupleId, memoryId, callId);
+    await couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+
+    const next = await callPhoto(t, couple.second, couple.coupleId, memoryId, callId);
+    expect(next).not.toBe(memoryId);
+    expect((await getMemories(couple.first)).find((memory) => memory.memory_id === next)?.media_asset_ids).toHaveLength(1);
+  });
+
+  test("refuses a call of another couple, a note, and someone outside the couple or without access", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const callId = await startCall(couple);
+    const stranger = await createCouple(t);
+    const loner = await createSignedInUser(t, { name: "Loner" });
+    const unentitled = await createCouple(t, { entitled: false });
+
+    expect(await failure(newMemory(stranger.first, { p_call_id: callId }).call())).toMatchObject({ code: "22023" });
+    expect(await failure(callPhoto(t, stranger.first, stranger.coupleId, newUuid(), callId))).toEqual({
+      code: "42501",
+      message: "call belongs to another couple",
+    });
+    const photoOnly = { p_call_id: callId, p_note_body: null, p_media_asset_ids: [newUuid()] };
+    expect(await failure(newMemory(loner, photoOnly).call())).toMatchObject({ code: "42501" });
+    expect(await failure(newMemory(unentitled.first, photoOnly).call())).toMatchObject({ code: "42501" });
+    expect(await t.run((ctx) => ctx.db.query("memories").collect())).toEqual([]);
+  });
 });
 
 describe("memories for a visit", () => {
