@@ -33,7 +33,7 @@ struct StoryReplyBar: View {
             .font(PaeoniaTypography.bodyEmphasis)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(.white.opacity(0.15), in: Capsule())
+            .glassEffect(.regular, in: Capsule())
             .transition(.opacity)
         } else {
             HStack(spacing: PaeoniaSpacing.space8) {
@@ -64,8 +64,7 @@ struct StoryReplyBar: View {
             .padding(.leading, PaeoniaSpacing.space16)
             .padding(.trailing, replies.canSend ? 0 : PaeoniaSpacing.space16)
             .frame(minHeight: 44)
-            .background(.black.opacity(0.4), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+            .glassEffect(.regular, in: Capsule())
         }
     }
 }
