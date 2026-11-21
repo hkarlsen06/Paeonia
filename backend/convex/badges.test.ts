@@ -167,7 +167,7 @@ describe("get_badges", () => {
     const couple = await createCouple(t);
     const device = newUuid();
     const missed = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: missed, p_device_id: device });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: missed, p_device_id: device, p_video: false });
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: missed });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1, icon: 1 });
     // The caller sent it, so it waits for nobody else.
@@ -180,7 +180,7 @@ describe("get_badges", () => {
     const later = () => vi.setSystemTime(new Date(Date.now() + 1000));
     later();
     const completed = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: completed, p_device_id: device });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: completed, p_device_id: device, p_video: false });
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: completed, p_device_id: newUuid() });
     await couple.second.as.mutation(api.calls.end_call, { p_call_id: completed });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
@@ -188,11 +188,11 @@ describe("get_badges", () => {
     // A completed call after an unread missed one leaves the missed one counting.
     later();
     const missedAgain = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: missedAgain, p_device_id: device });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: missedAgain, p_device_id: device, p_video: false });
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: missedAgain });
     later();
     const another = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: another, p_device_id: device });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: another, p_device_id: device, p_video: false });
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: another, p_device_id: newUuid() });
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: another });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1, icon: 1 });

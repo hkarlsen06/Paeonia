@@ -54,11 +54,13 @@ const optString = v.optional(v.string());
 /**
  * What a call left in the couple chat: missed, or completed with its length in whole seconds. `end`
  * is why a missed call's ring stopped (`RingEnd` in lib/calls.ts). Only the person called reads it.
+ * `is_video` is set on a call that started as a video call.
  */
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
   end: v.optional(literals("declined", "canceled", "timed_out", "left")),
+  is_video: v.optional(v.literal(true)),
 });
 
 const moderation = {
@@ -1859,6 +1861,9 @@ export default defineSchema({
     caller_user_id: uuid,
     callee_user_id: uuid,
     state: literals("ringing", "active"),
+    // True for a call the caller started as a video call (`start_call`'s `p_video`). It stays for
+    // the whole call, whatever the cameras do later.
+    is_video: v.boolean(),
     // The phone each member is in the call on. The caller's is the phone that started the call,
     // and the callee's the phone that answered, so their other phones stop ringing. Either moves
     // when the member starts the call again from another phone or after the app closed

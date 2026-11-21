@@ -1097,7 +1097,7 @@ test("photo descriptions must name each photo once and no more than a memory hol
 describe("memories of a call", () => {
   const startCall = async (couple: TestCouple) => {
     const callId = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false });
     return callId;
   };
   /** A Live Photo from the call, as the app sends one: the still and its clip for the same row. */

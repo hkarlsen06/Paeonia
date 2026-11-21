@@ -52,7 +52,9 @@ async function memberCallOrNull(ctx: ReaderCtx, userId: string, callId: string):
 }
 
 /**
- * Starts a call to the partner from `p_device_id` with the id the app proposes. When the couple
+ * Starts a call to the partner from `p_device_id` with the id the app proposes, as a video call
+ * when `p_video` is true. A video call rings as one on the partner's phones and stays one in the
+ * chat row it leaves. `p_video` changes nothing about a call that is already live. When the couple
  * already has a live call, which always includes the viewer, the viewer joins it on this phone
  * instead:
  *
@@ -66,7 +68,7 @@ async function memberCallOrNull(ctx: ReaderCtx, userId: string, callId: string):
  * call is live, so a late retry never takes over a newer call.
  */
 export const start_call = mutation({
-  args: { p_call_id: v.string(), p_device_id: v.string() },
+  args: { p_call_id: v.string(), p_device_id: v.string(), p_video: v.boolean() },
   handler: async (ctx, args): Promise<StartedCall> => {
     const userId = await requireUserId(ctx);
     const callId = uuidArg(args.p_call_id);
@@ -104,6 +106,7 @@ export const start_call = mutation({
       caller_device_id: deviceId,
       devices_version: 1,
       state: "ringing",
+      is_video: args.p_video,
       ring_expires_at: ringExpiresAt,
       turn_usernames: [],
       turn_mint_user_ids: [],
@@ -470,6 +473,7 @@ export const prepare_call_ring = internalQuery({
               caller_user_id: call.caller_user_id,
               caller_name: callerName,
               ring_expires_at: call.ring_expires_at,
+              is_video: call.is_video,
             },
           ],
     );

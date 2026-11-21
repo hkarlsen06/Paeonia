@@ -519,7 +519,7 @@ describe("call rings", () => {
 
     // The ring finds the token dead, then the ring times out into a missed-call alert.
     const callId = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false });
     await t.action(internal.push.send_call_ring, { call_id: callId });
     await drain(t);
 

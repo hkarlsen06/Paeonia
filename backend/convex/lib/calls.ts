@@ -73,6 +73,7 @@ export function callView(call: Doc<"calls">) {
     caller_user_id: call.caller_user_id,
     callee_user_id: call.callee_user_id,
     state: call.state,
+    is_video: call.is_video,
     caller_device_id: call.caller_device_id,
     callee_device_id: call.callee_device_id ?? null,
     devices_version: call.devices_version,
@@ -96,12 +97,14 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
   const couple = await getByUuid(ctx, "couples", call.couple_id);
   if (!couple || couple.status !== "active") return;
 
-  const record: Doc<"thread_messages">["call"] =
-    call.state === "active" && call.answered_at !== undefined
+  const record: NonNullable<Doc<"thread_messages">["call"]> = {
+    ...(call.state === "active" && call.answered_at !== undefined
       ? { outcome: "completed", duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at)) / 1000)) }
       : reason === "hung_up" || reason === "lost"
         ? { outcome: "missed" }
-        : { outcome: "missed", end: reason satisfies RingEnd };
+        : { outcome: "missed", end: reason satisfies RingEnd }),
+    ...(call.is_video ? { is_video: true } : {}),
+  };
   const threadId = await coupleChatThreadId(ctx, call);
   // The row's id is the call's id, so a call writes one row at most, and `start_call` can tell an ended call by it.
   if (await getByUuid(ctx, "thread_messages", call.id)) return;

@@ -37,7 +37,7 @@ const op = () => ({
 /** The first partner calls the second from `device`. Returns the call id. */
 async function call(couple: TestCouple, device = newUuid()): Promise<string> {
   const callId = newUuid();
-  const started = await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: device });
+  const started = await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: device, p_video: false });
   expect(started).toEqual({ call_id: callId, outcome: "ringing", devices_version: 1 });
   return callId;
 }
@@ -67,7 +67,7 @@ describe("access", () => {
     expect(await stranger.as.query(api.calls.get_live_call, {})).toBeNull();
     expect(await strangerCouple.first.as.query(api.calls.get_live_call, {})).toBeNull();
     expect((await failure(stranger.as.query(api.calls.get_call_context, {}))).code).toBe("42501");
-    expect((await failure(stranger.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() }))).code).toBe("42501");
+    expect((await failure(stranger.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false }))).code).toBe("42501");
     // Nothing they tried changed the call.
     expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "ringing" }]);
   });
@@ -75,14 +75,14 @@ describe("access", () => {
   test("a couple without access cannot start a call", async () => {
     const t = newTest();
     const couple = await createCouple(t, { entitled: false });
-    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() }));
+    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false }));
     expect(refused.code).toBe("42501");
     expect(await liveCalls(t)).toEqual([]);
   });
 
   test("a signed-out caller is refused", async () => {
     const t = newTest();
-    await expect(t.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() })).rejects.toThrow();
+    await expect(t.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false })).rejects.toThrow();
     await expect(t.query(api.calls.get_live_call, {})).rejects.toThrow();
   });
 
@@ -272,6 +272,7 @@ describe("call states", () => {
       caller_user_id: couple.first.userId,
       callee_user_id: couple.second.userId,
       state: "ringing",
+      is_video: false,
       caller_device_id: device,
       callee_device_id: null,
       devices_version: 1,
@@ -286,7 +287,7 @@ describe("call states", () => {
   test("sending the same start again returns the same call", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
-    const again = await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId.toUpperCase(), p_device_id: newUuid() });
+    const again = await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId.toUpperCase(), p_device_id: newUuid(), p_video: false });
     expect(again).toEqual({ call_id: callId, outcome: "ringing", devices_version: 2 });
     expect(await liveCalls(t)).toHaveLength(1);
   });
@@ -295,7 +296,7 @@ describe("call states", () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
     const device = newUuid();
-    const glare = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: device });
+    const glare = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: device, p_video: false });
     expect(glare).toEqual({ call_id: callId, outcome: "answered", devices_version: 2 });
     expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "active", callee_device_id: device }]);
   });
@@ -304,7 +305,7 @@ describe("call states", () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
     const ipad = newUuid();
-    const again = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: ipad });
+    const again = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: ipad, p_video: false });
     expect(again).toEqual({ call_id: callId, outcome: "ringing", devices_version: 2 });
     expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "ringing", caller_device_id: ipad }]);
   });
@@ -315,7 +316,7 @@ describe("call states", () => {
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
     const answeredAt = (await liveCalls(t))[0].answered_at;
     const callerPhone = newUuid();
-    const caller = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: callerPhone });
+    const caller = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: callerPhone, p_video: false });
     expect(caller).toEqual({
       call_id: callId,
       outcome: "rejoined",
@@ -324,7 +325,7 @@ describe("call states", () => {
       answered_at: answeredAt,
     });
     const calleePhone = newUuid();
-    const callee = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: calleePhone });
+    const callee = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: calleePhone, p_video: false });
     expect(callee).toEqual({
       call_id: callId,
       outcome: "rejoined",
@@ -348,7 +349,7 @@ describe("call states", () => {
     const callId = await call(couple, oldPhone);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
     const ipad = newUuid();
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: ipad });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: ipad, p_video: false });
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId, p_device_id: oldPhone });
     expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "active" }]);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId, p_device_id: ipad });
@@ -362,10 +363,10 @@ describe("call states", () => {
     await t.run(async (ctx) => {
       for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
     });
-    const rejoined = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+    const rejoined = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
     expect(rejoined).toMatchObject({ call_id: callId, outcome: "rejoined" });
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
-    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() }));
+    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false }));
     expect(refused.code).toBe("42501");
   });
 
@@ -378,7 +379,7 @@ describe("call states", () => {
       tick(15);
       await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     }
-    await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
     tick(15);
     await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     await t.mutation(internal.calls.sweep_calls, {});
@@ -392,7 +393,7 @@ describe("call states", () => {
     const phone = newUuid();
     const running = await call(couple, phone);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: running, p_device_id: newUuid() });
-    const retry = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: ended, p_device_id: newUuid() }));
+    const retry = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: ended, p_device_id: newUuid(), p_video: false }));
     expect(retry).toEqual({ code: "P0002", message: "call_not_ringing" });
     expect(await liveCalls(t)).toMatchObject([{ id: running, caller_device_id: phone }]);
   });
@@ -403,7 +404,7 @@ describe("call states", () => {
     const callId = await call(couple, callerPhone);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
     const strangerCouple = await createCouple(t);
-    const refused = await failure(strangerCouple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() }));
+    const refused = await failure(strangerCouple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false }));
     expect(refused).toEqual({ code: "P0002", message: "call_not_ringing" });
     expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "active", caller_device_id: callerPhone }]);
   });
@@ -449,7 +450,7 @@ describe("call states", () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
-    const retry = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() }));
+    const retry = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false }));
     expect(retry).toEqual({ code: "P0002", message: "call_not_ringing" });
     expect(await liveCalls(t)).toEqual([]);
   });
@@ -572,7 +573,7 @@ describe("call states", () => {
 
     const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
     expect(thread).toMatchObject({ kind: "couple", last_message_id: callId, last_message_body: null });
-    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds, end: null });
+    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds, end: null, is_video: false });
     const page = await couple.first.as.query(api.threads.get_thread_messages, { p_thread_id: thread.thread_id, p_limit: 10 });
     expect(page.messages).toMatchObject([{ message_id: callId, sender_user_id: couple.first.userId, body: null, call: thread.last_message_call }]);
   });
@@ -752,10 +753,33 @@ describe("ringing", () => {
         // The callee's own name for the caller.
         caller_name: "Bunny",
         ring_expires_at: (await liveCalls(t))[0].ring_expires_at,
+        is_video: false,
       },
     ]);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
     expect(await t.query(internal.calls.prepare_call_ring, { call_id: callId })).toEqual([]);
+  });
+
+  test("a call started as video rings as video, stays video while the partner joins, and leaves a video row", async () => {
+    const { t, couple } = await setup();
+    const phone = await addDevice(t, couple.second.userId);
+    await t.run((ctx) => ctx.db.patch(phone._id, { voip_push_token: "voip-token" }));
+    const missed = newUuid();
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: missed, p_device_id: newUuid(), p_video: true });
+    expect(await couple.second.as.query(api.calls.get_live_call, {})).toMatchObject({ call_id: missed, is_video: true });
+    expect(await t.query(internal.calls.prepare_call_ring, { call_id: missed })).toMatchObject([{ call_id: missed, is_video: true }]);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: missed });
+    expect(await callRows(t)).toMatchObject([{ id: missed, call: { outcome: "missed", is_video: true } }]);
+
+    // The partner's voice start answers the video call, which stays a video call.
+    const answered = newUuid();
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: answered, p_device_id: newUuid(), p_video: true });
+    await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
+    expect(await couple.first.as.query(api.calls.get_live_call, {})).toMatchObject({ state: "active", is_video: true });
+    await couple.second.as.mutation(api.calls.end_call, { p_call_id: answered });
+    const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
+    expect(thread.last_message_call).toMatchObject({ outcome: "completed", is_video: true });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
 

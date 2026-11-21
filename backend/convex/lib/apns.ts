@@ -406,12 +406,13 @@ export type PreparedCallRing = {
   /** What the callee calls the caller (`nameForViewer`), or null when no name is known. */
   caller_name: string | null;
   ring_expires_at: string;
+  is_video: boolean;
 };
 
 /**
- * A PushKit push that rings the callee's phone. It holds ids, the ring deadline and the callee's
- * name for the caller, which the phone shows and keeps for its next ring. APNs drops it at the ring
- * deadline, because a late ring is worse than none.
+ * A PushKit push that rings the callee's phone. It holds ids, the ring deadline, whether the call
+ * is a video call, and the callee's name for the caller, which the phone shows and keeps for its
+ * next ring. APNs drops it at the ring deadline, because a late ring is worse than none.
  */
 export function buildVoipRequest(ring: PreparedCallRing, bundleId: string): ApnsSendRequest {
   return {
@@ -428,6 +429,7 @@ export function buildVoipRequest(ring: PreparedCallRing, bundleId: string): Apns
       caller_user_id: ring.caller_user_id,
       caller_name: ring.caller_name,
       ring_expires_at: ring.ring_expires_at,
+      video: ring.is_video,
     }),
   };
 }

@@ -15,6 +15,7 @@ export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: str
     outcome: message.call.outcome,
     duration_seconds: message.call.duration_seconds ?? null,
     end: message.sender_user_id === viewerUserId ? null : message.call.end ?? null,
+    is_video: message.call.is_video === true,
   };
 }
 
