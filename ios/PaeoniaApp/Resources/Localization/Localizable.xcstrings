@@ -24421,6 +24421,204 @@
         }
       }
     },
+    "home.partnerStatus.batteryCharging" : {
+      "comment" : "The partner's battery level while their phone charges. %@ is a percentage, such as 64 %.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery %@, charging"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteri %@, lader"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.batteryLevel" : {
+      "comment" : "The partner's battery level. %@ is a percentage, such as 64 %.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteri %@"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.batteryNotShared" : {
+      "comment" : "Shown in the sheet about the partner when they turned off sharing their battery, or their phone has not sent it yet. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn't share their battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deler ikke batteriet sitt"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.batteryTooOld" : {
+      "comment" : "Shown in the sheet about the partner when their phone has not sent its battery level for 12 hours, so it is hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery not updated in the last 12 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteriet er ikke oppdatert de siste 12 timene"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.hint" : {
+      "comment" : "VoiceOver hint on the partner's weather and battery capsule on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows their time, weather and battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser klokka, været og batteriet der"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.localTime" : {
+      "comment" : "Row label in the sheet about the partner: the time of day where the partner is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klokka der"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.title" : {
+      "comment" : "Title of the sheet about the partner right now, opened from the small weather and battery capsule by their avatar on the Us tab. Also the VoiceOver name of that capsule. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ right now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ akkurat nå"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.updated" : {
+      "comment" : "Under the partner's weather or battery: how long ago it was read. %@ is a relative time, such as 10 minutes ago.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppdatert %@"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.weatherNotShared" : {
+      "comment" : "Shown in the sheet about the partner when there is no weather to show. Weather where the partner is shows only while both partners share their location.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather shows while you both share your location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Været vises når dere begge deler posisjonen"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.weatherSources" : {
+      "comment" : "Link under Apple's Weather mark to Apple's page about where the weather data comes from. Apple requires it wherever its weather shows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather data sources"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kilder for værdata"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.weatherTooOld" : {
+      "comment" : "Shown in the sheet about the partner when the weather where they are has not been updated for 3 hours, so it is hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather not updated in the last 3 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Været er ikke oppdatert de siste 3 timene"
+          }
+        }
+      }
+    },
     "home.streak.label" : {
       "comment" : "Words under the big streak number, e.g. the 12 in 12 day streak. The number itself shows above, so these words leave it out. The plural follows the number.",
       "extractionState" : "manual",
@@ -41605,6 +41803,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konto"
+          }
+        }
+      }
+    },
+    "settings.battery.footer" : {
+      "comment" : "Footer under the Share my battery switch. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sees how much battery your iPhone has and if it's charging. Turning this off hides it right away."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ser hvor mye batteri iPhonen din har og om den lader. Slår du dette av, skjules det med en gang."
+          }
+        }
+      }
+    },
+    "settings.battery.row" : {
+      "comment" : "Settings row under Show when I'm here, and the title of the screen it opens, where the person chooses whether the partner sees their phone's battery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteri"
+          }
+        }
+      }
+    },
+    "settings.battery.toggle" : {
+      "comment" : "Switch on the Battery settings screen. On, the partner sees this person's battery level and whether it charges.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share my battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Del batteriet mitt"
           }
         }
       }

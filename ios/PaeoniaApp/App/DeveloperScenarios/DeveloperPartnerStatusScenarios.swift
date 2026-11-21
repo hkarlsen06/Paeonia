@@ -1,0 +1,66 @@
+#if DEBUG
+  import Foundation
+
+  /// The partner's battery and weather on the Us tab, from a fixed reading.
+  nonisolated struct DeveloperMemberStatusGateway: MemberStatusGateway {
+    let reading: PartnerStatusReading
+
+    func reportBattery(_: OwnBatteryReport) {}
+
+    func reportWeather(_: OwnWeatherReport) {}
+
+    func setSharesBattery(_ shares: Bool) -> Bool { shares }
+
+    /// One reading, and a stream that stays open, as a live subscription does.
+    func readings() -> AsyncStream<PartnerStatusReading?> {
+      let reading = reading
+      return AsyncStream { $0.yield(reading) }
+    }
+  }
+
+  enum DeveloperPartnerStatusFixture {
+    /// Robin's phone at 64 % and snow where Robin is, both a few minutes old.
+    static var shared: PartnerStatusReading {
+      PartnerStatusReading(
+        sharesBattery: true,
+        battery: LockScreenSnapshot.Battery(level: 64, charging: false, reportedAt: .now.addingTimeInterval(-6 * 60)),
+        weather: LockScreenSnapshot.Weather(
+          temperatureC: -3.4, condition: "snow", symbol: "cloud.snow.fill", isDaylight: true,
+          reportedAt: .now.addingTimeInterval(-20 * 60)
+        ),
+        partnerTimeZoneID: "Europe/Oslo"
+      )
+    }
+
+    /// Robin keeps the battery private and one of the two does not share their location.
+    static var none: PartnerStatusReading {
+      PartnerStatusReading(sharesBattery: true, battery: nil, weather: nil, partnerTimeZoneID: "Europe/Oslo")
+    }
+
+    @MainActor
+    static var sharedModel: PartnerStatusModel { model(shared) }
+
+    @MainActor
+    static func model(for scenario: DeveloperScenario) -> PartnerStatusModel {
+      model(scenario == .homePartnerStatusNone ? none : shared)
+    }
+
+    @MainActor
+    static func model(_ reading: PartnerStatusReading) -> PartnerStatusModel {
+      PartnerStatusModel(gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in })
+    }
+  }
+
+  nonisolated extension DeveloperScenario {
+    /// Robin's weather and battery by their avatar. A tap on it opens the sheet.
+    static let homePartnerStatus = DeveloperScenario(
+      "home-partner-status", "Home · partner's weather and battery",
+      "−3° and snow, battery 64 %, by Robin's avatar. Tap it for the sheet", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+    /// The same Home with nothing to show, so no capsule by Robin's avatar.
+    static let homePartnerStatusNone = DeveloperScenario(
+      "home-partner-status-none", "Home · no partner weather or battery",
+      "Robin shares neither battery nor weather, so nothing shows by Robin's avatar", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+  }
+#endif

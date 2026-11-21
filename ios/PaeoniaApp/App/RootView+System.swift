@@ -55,7 +55,19 @@ extension RootView {
             await viewModel.refreshAfterForegroundActivation()
             await SignInMethodsServerSync.retryIfPending()
             _ = await (locationRefresh, widgetSync)
+            await reportMemberStatus()
         }
+    }
+
+    /// The battery, and the weather at the position the pass just refreshed, for the partner. Battery
+    /// changes while the app is open report themselves from now on.
+    private func reportMemberStatus() async {
+        let identity = locationViewModel.identity
+        guard allowsSystemIntegrations, let userID = identity.currentUserID, let coupleID = identity.coupleID else {
+            return
+        }
+        MemberStatusReporter.shared.watchBattery()
+        await MemberStatusReporter.shared.reportFromForeground(ownerUserID: userID, coupleID: coupleID)
     }
 
     /// A notification tap or link that arrives while the app is locked waits for

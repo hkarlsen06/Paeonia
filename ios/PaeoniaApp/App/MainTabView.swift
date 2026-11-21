@@ -113,6 +113,7 @@ final class MainTabModels {
     lazy var recap = dependencies.recapViewModel ?? RecapViewModel.live(thumbnailLoader: lookBack.thumbnailLoader)
     lazy var presence = dependencies.partnerPresenceModel
         ?? PartnerPresenceModel(gateway: LivePartnerPresenceGateway.make())
+    lazy var partnerStatus = dependencies.partnerStatusModel ?? .live()
     private var settingsModel: SettingsViewModel?
 
     /// Built for the first signed-in user it is asked for, like the

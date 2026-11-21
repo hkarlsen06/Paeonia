@@ -72,6 +72,10 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         _ application: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
+        // Any wake is a chance to tell the partner the battery level. The policy keeps it rare.
+        if identityStore.load().currentUserID != nil {
+            await MemberStatusReporter.shared.reportBattery()
+        }
         // A pause on location sharing just ended. Send where the phone is now.
         if (userInfo["type"] as? String) == "location_pause_ended" {
             await LocationUpdateController.shared.shareAfterPauseEnded()

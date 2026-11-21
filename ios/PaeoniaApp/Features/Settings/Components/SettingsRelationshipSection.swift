@@ -47,6 +47,7 @@ struct SettingsRelationshipSection: View {
             }
 
             PresenceSettingsRow(partnerName: partnerName)
+            BatterySettingsRow(partnerName: partnerName)
         } header: {
             Text(.settingsRelationshipSectionTitle)
         }

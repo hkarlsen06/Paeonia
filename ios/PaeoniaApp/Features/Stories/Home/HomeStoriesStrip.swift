@@ -117,7 +117,10 @@ struct HomeStoriesStrip: View {
             .analyticsScreen("story_note")
             .presentationBackground(.clear)
         }
-        .preference(key: HomeIsCoveredKey.self, value: viewer != nil || isComposing || openNote != nil || isStyling)
+        // Keeps what the partner's status badge says, whose sheet covers Home too.
+        .transformPreference(HomeIsCoveredKey.self) { covered in
+            covered = covered || viewer != nil || isComposing || openNote != nil || isStyling
+        }
         .preference(key: HomeNoteIsOpenKey.self, value: openNote != nil)
     }
 
@@ -335,6 +338,7 @@ extension HomeStoriesStrip {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partnerNoteHeight = $0 }
             partnerAvatarButton(stories, ring: ring, decoration: decoration)
+                .overlay(alignment: .top) { partnerStatusBadge }
                 .storyNoteBubble(clearance: decoration.noteClearance(photoSize: avatarSize)) {
                     if let note {
                         Button {
@@ -354,6 +358,19 @@ extension HomeStoriesStrip {
         .frame(width: markerWidth(decoration))
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { partnerSize = $0 }
+    }
+
+    /// The partner's weather and battery, centred on the bottom edge of their portrait so it stays on
+    /// screen when the portrait sits near the edge. It sits over the story button, not in it, so a tap
+    /// on it opens the partner's status and not their story.
+    private var partnerStatusBadge: some View {
+        let diameter = avatarSize + 2 * StoryRingAvatar.ringGap
+        return Color.clear
+            .frame(width: diameter, height: diameter)
+            .overlay(alignment: .bottom) {
+                PartnerStatusBadge(partnerName: people.partnerName)
+                    .alignmentGuide(VerticalAlignment.bottom) { $0[VerticalAlignment.center] }
+            }
     }
 
     /// The partner's portrait and action row form one story button.

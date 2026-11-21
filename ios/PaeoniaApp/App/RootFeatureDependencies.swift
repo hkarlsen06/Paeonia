@@ -29,6 +29,7 @@ struct RootFeatureDependencies {
     var widgetHistoryViewModel: WidgetDrawingHistoryViewModel?
     var widgetHistoryThumbnailLoader: (any WidgetRevisionThumbnailLoading)?
     var partnerPresenceModel: PartnerPresenceModel?
+    var partnerStatusModel: PartnerStatusModel?
 
     init(
         paywallViewModel: PaywallViewModel? = nil,
@@ -48,6 +49,7 @@ struct RootFeatureDependencies {
         mailViewModel: MailViewModel? = nil,
         recapViewModel: RecapViewModel? = nil,
         homeMapTiles: HomeMapTileStatus? = nil,
+        partnerStatusModel: PartnerStatusModel? = nil,
         settingsPrivacyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         settingsPrivacyOperationProvider: (any SyncClientOperationProviding)? = nil,
         widgetDrawingViewModel: WidgetDrawingViewModel? = nil,
@@ -78,5 +80,6 @@ struct RootFeatureDependencies {
         self.widgetHistoryViewModel = widgetHistoryViewModel
         self.widgetHistoryThumbnailLoader = widgetHistoryThumbnailLoader
         self.partnerPresenceModel = partnerPresenceModel
+        self.partnerStatusModel = partnerStatusModel
     }
 }

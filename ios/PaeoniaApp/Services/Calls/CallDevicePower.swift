@@ -68,7 +68,7 @@ final class CallDevicePower {
             NotificationCenter.default.removeObserver(observer)
         }
         observers = []
-        UIDevice.current.isBatteryMonitoringEnabled = false
+        // Battery monitoring stays on, because `MemberStatusReporter` watches the battery too.
     }
 
     private static func read() -> CallPowerState {

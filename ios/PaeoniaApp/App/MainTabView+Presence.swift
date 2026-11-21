@@ -29,6 +29,12 @@ extension MainTabView {
     func runningPresence(on content: some View) -> some View {
         content
             .environment(presenceModel)
+            // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
+            .environment(models.partnerStatus)
+            .task(id: presenceRunKey) {
+                guard presenceRunKey.isInForeground, let coupleID = presenceRunKey.coupleID else { return }
+                await models.partnerStatus.run(coupleID: coupleID)
+            }
             .task(id: presenceRunKey) { await runPresence(presenceRunKey) }
             .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }

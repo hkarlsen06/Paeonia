@@ -345,7 +345,7 @@
         storiesViewModel: avatar?.viewModel,
         mailViewModel: DeveloperMailFixture.viewModel(mail),
         recapViewModel: seed == .paired ? DeveloperRecapFixture.model(recaps: [DeveloperRecapFixture.localFlow]) : nil,
-        homeMapTiles: mapTiles.makeStatus(),
+        homeMapTiles: mapTiles.makeStatus(), partnerStatusModel: DeveloperPartnerStatusFixture.sharedModel,
         settingsPrivacyService: nil,
         settingsPrivacyOperationProvider: operationProvider,
         widgetDrawingViewModel: widgetDrawingViewModel,

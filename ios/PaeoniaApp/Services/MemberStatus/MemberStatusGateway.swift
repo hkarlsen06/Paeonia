@@ -1,0 +1,191 @@
+import Foundation
+
+/// What this phone reports about itself for the partner (`backend/convex/memberStatus.ts`).
+nonisolated struct OwnBatteryReport: Equatable, Sendable {
+    /// Whole percent, 0 to 100.
+    let level: Int
+    let isCharging: Bool
+    let readAt: Date
+}
+
+nonisolated struct OwnWeatherReport: Equatable, Sendable {
+    let temperatureC: Double
+    /// WeatherKit's `WeatherCondition` raw value.
+    let condition: String
+    let symbolName: String
+    let isDaylight: Bool
+    /// WeatherKit's `asOf`.
+    let asOf: Date
+}
+
+/// One reading of `memberStatus:get_partner_status`: this person's own "Share my battery", and the
+/// partner's battery and weather as the server lets this person see them.
+nonisolated struct PartnerStatusReading: Equatable, Sendable {
+    var sharesBattery: Bool
+    var battery: LockScreenSnapshot.Battery?
+    var weather: LockScreenSnapshot.Weather?
+    /// The partner's time zone, for their local time.
+    var partnerTimeZoneID: String?
+}
+
+/// The `memberStatus:*` functions.
+nonisolated protocol MemberStatusGateway: Sendable {
+    func reportBattery(_ report: OwnBatteryReport) async throws
+    func reportWeather(_ report: OwnWeatherReport) async throws
+    /// "Share my battery". Returns the setting the server saved.
+    func setSharesBattery(_ shares: Bool) async throws -> Bool
+    /// Every reading of the partner status query. Nil while the subscription is down.
+    func readings() -> AsyncStream<PartnerStatusReading?>
+}
+
+nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
+    let client: PaeoniaConvexClient
+    var isSignedIn: PaeoniaSignedInCheck = PaeoniaSignedIn.live
+
+    func reportBattery(_ report: OwnBatteryReport) async throws {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        let _: StoredRow = try await client.mutation("memberStatus:report_battery", args: BatteryRequest(report))
+    }
+
+    func reportWeather(_ report: OwnWeatherReport) async throws {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        let _: StoredRow = try await client.mutation("memberStatus:report_weather", args: WeatherRequest(report))
+    }
+
+    func setSharesBattery(_ shares: Bool) async throws -> Bool {
+        let row: PartnerStatusRow = try await client.mutation(
+            "memberStatus:set_shares_battery", args: SetSharesBatteryRequest(shares: shares))
+        return row.sharesBattery
+    }
+
+    func readings() -> AsyncStream<PartnerStatusReading?> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let task = Task { @MainActor in
+                let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
+                for await result in live.subscribe("memberStatus:get_partner_status", as: PartnerStatusRow.self) {
+                    switch result {
+                    case let .value(row): continuation.yield(row.reading)
+                    case .failure: continuation.yield(nil)
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// A build without a backend: nothing is ever sent or shown.
+nonisolated struct UnavailableMemberStatusGateway: MemberStatusGateway {
+    struct Unavailable: Error {}
+
+    func reportBattery(_: OwnBatteryReport) throws {
+        throw Unavailable()
+    }
+
+    func reportWeather(_: OwnWeatherReport) throws {
+        throw Unavailable()
+    }
+
+    func setSharesBattery(_: Bool) throws -> Bool {
+        throw Unavailable()
+    }
+
+    func readings() -> AsyncStream<PartnerStatusReading?> {
+        AsyncStream { _ in }
+    }
+}
+
+extension LiveMemberStatusGateway {
+    static func make() -> any MemberStatusGateway {
+        guard let client = try? PaeoniaConvexClientProvider.shared.client() else {
+            return UnavailableMemberStatusGateway()
+        }
+        return LiveMemberStatusGateway(client: client)
+    }
+}
+
+// MARK: - Wire format
+
+nonisolated private struct BatteryRequest: Encodable {
+    let level: Double
+    let charging: Bool
+    let reportedAt: Date
+
+    init(_ report: OwnBatteryReport) {
+        level = Double(report.level)
+        charging = report.isCharging
+        reportedAt = report.readAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case level = "p_level"
+        case charging = "p_charging"
+        case reportedAt = "p_reported_at"
+    }
+}
+
+nonisolated private struct WeatherRequest: Encodable {
+    let temperatureC: Double
+    let condition: String
+    let symbol: String
+    let isDaylight: Bool
+    let reportedAt: Date
+
+    init(_ report: OwnWeatherReport) {
+        temperatureC = report.temperatureC
+        condition = report.condition
+        symbol = report.symbolName
+        isDaylight = report.isDaylight
+        reportedAt = report.asOf
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case temperatureC = "p_temperature_c"
+        case condition = "p_condition"
+        case symbol = "p_symbol"
+        case isDaylight = "p_is_daylight"
+        case reportedAt = "p_reported_at"
+    }
+}
+
+nonisolated private struct SetSharesBatteryRequest: Encodable {
+    let shares: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case shares = "p_shares"
+    }
+}
+
+nonisolated private struct StoredRow: Decodable {
+    let stored: Bool
+}
+
+nonisolated private struct PartnerStatusRow: Decodable {
+    struct Partner: Decodable {
+        let battery: LockScreenSnapshot.Battery?
+        let weather: LockScreenSnapshot.Weather?
+        let timeZoneID: String?
+
+        enum CodingKeys: String, CodingKey {
+            case battery
+            case weather
+            case timeZoneID = "time_zone_id"
+        }
+    }
+
+    let sharesBattery: Bool
+    let partner: Partner?
+
+    enum CodingKeys: String, CodingKey {
+        case sharesBattery = "shares_battery"
+        case partner
+    }
+
+    var reading: PartnerStatusReading {
+        PartnerStatusReading(
+            sharesBattery: sharesBattery, battery: partner?.battery, weather: partner?.weather,
+            partnerTimeZoneID: partner?.timeZoneID
+        )
+    }
+}

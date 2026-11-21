@@ -360,6 +360,11 @@ final class LocationUpdateController: NSObject {
         let uploader = makeUploader()
 
         let outcome = await uploader.upload(location, ownerUserID: identity.userID, coupleID: identity.coupleID)
+        if outcome == .sent {
+            await MemberStatusReporter.shared.reportAfterSentFix(
+                location, ownerUserID: identity.userID, coupleID: identity.coupleID
+            )
+        }
         if outcome == .sharingOff {
             setPrefersUpdatesWhileClosed(false)
             defaults.set(false, forKey: Key.needsServerChoice)
