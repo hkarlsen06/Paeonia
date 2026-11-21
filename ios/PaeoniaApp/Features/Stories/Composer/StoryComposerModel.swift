@@ -33,7 +33,9 @@ final class StoryComposerModel {
         let ticket: VideoPreparation.Ticket
     }
 
-    let camera = StoryCamera()
+    let camera: StoryCamera
+    /// The viewfinder's live image, for the composer's whole life (see `PreviewView`).
+    @ObservationIgnored let cameraPreview: StoryCameraPreview.PreviewView
     /// The one player for the chosen video's muted, looping preview.
     let previewPlayer = StoryLoopingPlayer()
     private(set) var availability: StoryCamera.Availability = .unknown
@@ -55,6 +57,12 @@ final class StoryComposerModel {
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var hasExplainedSilentVideo = false
+
+    init() {
+        let camera = StoryCamera()
+        self.camera = camera
+        cameraPreview = StoryCameraPreview.PreviewView(camera: camera)
+    }
 
     /// A touch held this long is a video, not a photo.
     static let holdThreshold: Duration = .milliseconds(300)

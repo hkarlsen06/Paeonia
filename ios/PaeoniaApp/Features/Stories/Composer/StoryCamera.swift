@@ -386,27 +386,3 @@ extension StoryCamera: AVCapturePhotoCaptureDelegate {
         }
     }
 }
-
-/// The live camera image, filling its frame.
-struct StoryCameraPreview: UIViewRepresentable {
-    let camera: StoryCamera
-
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = camera.session
-        view.previewLayer.videoGravity = .resizeAspectFill
-        camera.attach(view.previewLayer)
-        return view
-    }
-
-    func updateUIView(_: PreviewView, context _: Context) {}
-
-    final class PreviewView: UIView {
-        override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-
-        var previewLayer: AVCaptureVideoPreviewLayer {
-            // swiftlint:disable:next force_cast
-            layer as! AVCaptureVideoPreviewLayer
-        }
-    }
-}

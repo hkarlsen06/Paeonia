@@ -18,7 +18,7 @@ struct StoryViewfinder: View {
             Color.black
             switch model.availability {
             case .ready:
-                StoryCameraPreview(camera: model.camera)
+                StoryCameraPreview(view: model.cameraPreview)
                     .accessibilityHidden(true)
             case .denied:
                 message(.storiesComposerCameraDenied, showsSettings: true)
