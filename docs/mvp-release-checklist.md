@@ -78,6 +78,11 @@ Run these before a release candidate and record any skipped one with the reason:
 
 - [ ] User can download all their data in the app (GDPR Art. 15 and 20): JSON files, original photos, voice messages and drawings, a README with the Art. 15 information, a push when it is ready, links that expire. Built on the backend and in the app, see `docs/privacy-and-data-export.md`. On 2026-11-17 a device download worked end to end with one 231 kB zip: the ready push, the share sheet, the README, and no partner content. Still needs a download with real photos and voice messages that splits into several zip files.
 
+- [ ] The privacy policy and terms on paeonia.no match the app. The versions dated 21 November 2026 are on `main` but not published, so the live site still shows the older text. Publishing needs the developer's approval: push `main`, or run `bun run pages:deploy:marketing`.
+- [ ] The controller has signed the impact assessment. The name, date and signature lines at the end of `docs/legal/dpia.md` are blank.
+- [ ] one.com has confirmed in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) applies with its terms but speaks of customers in the EU. Needs the developer to write to one.com support. Keep the answer with the signed PostHog agreement.
+- [ ] Advanced Data Protection is on for the developer's Apple Account. The key that decrypts the offsite backups sits on the Mac in a folder iCloud Drive syncs, and without it Apple can read that key. Needs the developer, under Settings, their name, iCloud.
+
 ## Offline-First And Sync
 
 - [ ] Slow network states are understandable. Needs a device.
@@ -136,6 +141,17 @@ There is no external beta. Internal TestFlight builds go straight to App Review 
 
 - [ ] Feedback collection path exists.
 - [ ] Crash reports are monitored.
+
+## After launch
+
+These do not block 1.0. Each is a known gap or a recurring duty from the GDPR review on 2026-11-21.
+
+- [ ] Move support@ and contact@paeonia.no off iCloud Mail, which has no processing agreement. The policy says the mail is in iCloud Mail, so update it in the same change. The free options are Cloudflare Email Routing with an Email Worker that stores mail in Paeonia's own backend (no new company, but replying to any address needs Workers Paid), or Zoho Mail's free plan on zoho.eu, whose processing agreement may not cover the free plan.
+- [ ] Delete support mail 12 months after a conversation ended, as the privacy policy promises. Mail that is a privacy request stays as long as the record of that request. Until the mail moves, this is a manual job in iCloud Mail.
+- [ ] Register Paeonia as an enkeltpersonforetak. Datatilsynet's breach form in Altinn needs an organisation number, so until then `docs/legal/breach-routine.md` reports by email or post. Update the routine once it exists.
+- [ ] A phone whose account was deleted on another phone clears itself at launch or within 15 minutes, but one that stays closed longer keeps the data until someone signs in on it. Closing that needs a durable signal from the server, such as a table of devices still to clear. `docs/legal/dpia.md` describes the gap.
+- [ ] Give Tidex the same fixes: database files readable by root only, the nightly sweep of deleted files and search pieces left in R2 (`/srv/backup/prune-r2-orphans.py`), and container logs in journald so they go after 30 days.
+- [ ] Review `docs/legal/dpia.md` once a year, and check again then that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.
 
 ## Skipped by the developer
 
