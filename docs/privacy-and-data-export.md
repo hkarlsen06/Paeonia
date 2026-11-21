@@ -1,6 +1,6 @@
 # Privacy and data export
 
-"Download my data" (More tab, Privacy and safety) answers the right of access (GDPR Art. 15) and the right to data portability (Art. 20) in the app. It is free, needs no email, and works without a subscription. The person gets their data as JSON files plus their original photos, videos, voice messages and drawings, in zip files, with a README that holds the supplementary information Art. 15 asks for.
+"Download my data" (More tab, Privacy and safety) answers the right of access (GDPR Art. 15) and the right to data portability (Art. 20) in the app. It is free, needs no email, and works without a subscription and for a banned account (`requireUserIdIncludingBanned` in `backend/convex/lib/auth.ts`). The person gets their data as JSON files plus their original photos, videos, voice messages and drawings, in zip files, with a README that holds the supplementary information Art. 15 asks for.
 
 The old manual `access` and `export` privacy requests are gone. Correction and deletion remain as requests.
 
@@ -22,7 +22,7 @@ The days the partners were together (`together_days`, `backend/convex/lib/togeth
 - **How long.** The retention job (`retention.ts`) deletes each date 45 days after it. The streak reads back at most 32 days. Turning sharing off leaves the stored dates, because a day that ended must not change what the streak already counted. They are deleted when the relationship ends or account deletion begins (`endRelationshipForPair`), with the latest locations.
 - **Trust.** The server cannot check that a fix is real. A partner who sends made-up coordinates near the other's last position can make a together day. It rests the couple's streak and some reminders that day and reveals nothing about the other partner. It does not open a letter written for the next meeting either. Only a fix from the author's own phone, near the recipient's latest fix, delivers that letter, so the recipient's fix alone cannot bring it on. A visit is the other way such a letter arrives, at 20:00 on the recipient's clock on the visit's first day, but only when that first day was set at least 20 hours before then. The server compares the two instants, with the recipient's zone as their phone last reported it, so the zones the partners were in when the visit was planned do not matter. Either partner can plan a visit. So the recipient can bring the letter on by planning a visit before their own first day starts, and the author sees that visit on the Us tab for at least 20 hours before the letter arrives, whatever zone the recipient's phone reports. A new zone moves the evening. Further east it comes earlier, as early as the evening before the first day on the clock the recipient had, and a visit planned the evening before can stop counting. Further west it comes later, and a visit planned early on its own first day can count. A visit brings on only letters written before its first day had begun in every zone, at noon UTC that day, so a letter written after a visit is never brought on by it. A visit planned, or moved to a new first day, less than 20 hours before that evening brings nothing on by time. A new last day or place changes nothing. A visit planned ahead still delivers the letter when the two do not meet after all, and the recipient can delete the visit once the letter has arrived.
 
-What the export cannot hold, and the README says so: usage statistics at PostHog (the person writes to contact@paeonia.no), and sign-in details at Apple, Google and Clerk.
+What the export cannot hold, and the README says so: usage statistics at PostHog (the person writes to contact@paeonia.no), and sign-in details at Apple, Google and Clerk. Paeonia's database stores no email address, so the address is among the Clerk details.
 
 ## Design
 
@@ -30,7 +30,7 @@ A "Download my data" request is a job, not a request-response call, because year
 
 - A zip file never holds more than 96 MiB (`PAEONIA_EXPORT_PART_LIMIT_BYTES`).
 - Download links are signed with `PAEONIA_MEDIA_URL_SECRET` and a `data-export.` prefix, like `GET /media`. The signature is the only credential, so a link works for its hour without an auth header, and an expired or deleted download answers 404.
-- An export is never made at request time, never stored longer than three days, and a failure leaves no files behind (the person can ask again).
+- An export is never made at request time, never stored longer than three days, and a failure leaves no files behind (the person can ask again). The `data_exports` row that records it goes 30 days after it expired or failed (`expire_data_exports`).
 
 ## One registry keeps it complete
 

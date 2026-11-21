@@ -1,6 +1,6 @@
 # Data protection impact assessment
 
-GDPR Art. 35. Version 1, written on 18 November 2026, before launch.
+GDPR Art. 35. Version 1 was written on 18 November 2026, before launch. Version 2, 21 November 2026, adds the measures from the privacy review that day.
 
 The controller is Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norway, contact@paeonia.no. He runs Paeonia as a private person. Paeonia has no data protection officer. Art. 37 asks for one only where sensitive data is processed on a large scale, and Paeonia has no users yet.
 
@@ -21,7 +21,7 @@ Paeonia is an iOS app for two people in a relationship. One invites the other wi
 
 It processes the account, what the couple shares (answers, messages, photos, videos, voice messages, memories, letters, drawings, game moves), the latest location of each partner who turned sharing on, call history with a short technical report, whether a partner has the app open, purchases, usage statistics after the person says yes, and reports and blocks. The purpose is to let the two people keep in touch, and the data is used for nothing else.
 
-The database and the application run on a rented server in Leipzig. Files are in Cloudflare R2 buckets in the EU jurisdiction (`backend/AGENTS.md`, "Hosted deployment"). Clerk handles sign-in and keeps identity data in the USA. PostHog stores usage statistics in Frankfurt. Live drawing and call setup pass through a Cloudflare Worker that stores nothing. Apple delivers pushes. The controller is the only operator.
+The database and the application run on a virtual server rented from one.com, in a data centre in Leipzig. Files are in Cloudflare R2 buckets in the EU jurisdiction (`backend/AGENTS.md`, "Hosted deployment"). Clerk handles sign-in and keeps identity data in the USA. PostHog stores usage statistics in Frankfurt. Live drawing and call setup pass through a Cloudflare Worker that stores nothing. Apple delivers pushes. The controller is the only operator.
 
 ## Necessity and proportionality
 
@@ -37,7 +37,8 @@ Location is the most intrusive part, so it is optional, off until each person tu
 
 - The server holds one position per person and no history. Each new position overwrites the last (`update_latest_partner_location`). Retry records hold no position either (`backend/AGENTS.md`, "Client operations").
 - Sharing is mutual. A person who has not turned it on, or who paused it, does not see the partner (`get_partner_location_visibility`).
-- Sharing while the app is closed is a separate switch that is off by default (`updates_while_closed`).
+- Sharing while the app is closed is a separate switch that is off until the person says yes to its own question (`updates_while_closed`, `offerUpdatesWhileClosed` in `ios/PaeoniaApp/Services/Location/LocationUpdateController.swift`). Turning sharing on does not turn it on.
+- The question before sharing starts says that the position is exact, that the partner sees the latest one and how old it is, that days within 1 km are saved without the place, and where to pause or stop (`ios/PaeoniaApp/Features/Location/LocationSharingPrimerView.swift`). Its two buttons look the same, so neither answer is pushed.
 - Turning sharing off deletes the stored position at once (`deleteLatestLocationForUser`). It works without a subscription, from the paywall's privacy sheet, because it takes a consent back (`update_location_sharing_preference`).
 - The server notes the dates the two were within 1 km of each other, never the place, and deletes each date after 45 days (`backend/convex/lib/together.ts`, `backend/convex/retention.ts`).
 
@@ -76,7 +77,7 @@ A controlling partner can use a couples app to watch where the other is, when th
 
 - Nobody can turn location sharing on for their partner. The server takes the person from the session, never from an argument (`backend/convex/location.ts`).
 - A person can pause sharing for 1 hour, 4 hours or until morning. The partner is not told. They keep seeing the last position and its age, the same as when a phone has no signal (`paused_until` in `backend/convex/schema.ts`, `get_partner_location_visibility`).
-- The partner's local time is hidden while the person does not share their location, because a time zone says roughly where someone is (`get_call_context` in `backend/convex/calls.ts`).
+- The partner's local time is hidden while the person does not share their location, because a time zone says roughly where someone is (`get_call_context` in `backend/convex/calls.ts`, `get_letter_delivery_options` in `backend/convex/letters.ts`). Calls also hide it during a pause. Letters show it during a pause, because a letter's author must not learn of the pause.
 - "Show when I'm here" turns presence off for both partners (`set_shows_presence` in `backend/convex/appPresence.ts`).
 - Either partner can leave, block, or report and leave at any time. The shared space closes for both at once, and a block stops the two from pairing again (`backend/convex/lib/relationshipBlock.ts`, `backend/convex/pairing.ts`).
 - An ended relationship comes back only if both say yes, and never after a block or a report (`backend/convex/lib/relationshipRestore.ts`).
@@ -94,14 +95,13 @@ Messages, photos and Flirt answers could reach other people through a break-in o
 - The operator's tools. The in-app admin area searches accounts, bans and lists open reports with the reporter's note. It never shows relationship content, and it logs each ban (`backend/convex/admin.ts`). The database dashboard is reachable only on the private network (`backend/AGENTS.md`, "Hosted deployment").
 - The relay stores nothing, accepts only a 60-second signed ticket from the server, and runs in the EU jurisdiction (`relay/src/index.ts`, `relay/src/room.ts`, `backend/convex/lib/liveTicket.ts`).
 - Guessing. Invite code tries are rate limited per person (`backend/convex/lib/rateLimits.ts`), and the server stores a code only as a hash made with a server secret (`hashPairingInviteCode` in `backend/convex/pairing.ts`).
-- The phone. Signing out, leaving and account deletion clear the local store, caches, widgets and the Spotlight index (`ios/PaeoniaApp/Storage/Privacy/LocalPrivacyPurgeService.swift`). The chats given to Spotlight and Siri leave private topics out (`ios/PaeoniaApp/Features/Siri/Messages/SiriChats.swift`). An optional app lock asks for Face ID (`ios/PaeoniaApp/Features/AppLock/`).
-- The server. A firewall lets only Cloudflare reach the web server and keeps every other port off the internet, and SSH listens on the private network only. The watchdog emails the controller on an SSH login from outside the private network, a change to SSH keys, sudo rules, login accounts or secret files, a new public port, and a database export nobody announced. The offsite backups are encrypted with a key of Paeonia's before upload, and the key is kept on the server and on the controller's Mac (`/srv/backup/README.md` on the server, `backend/AGENTS.md` under "Hosted deployment").
-- Retention. Content goes about 30 days after a relationship ends, and location, hearts, nicknames and call reports go at once (`endRelationshipForPair` in `backend/convex/lib/relationshipEnd.ts`). Account deletion removes the profile, devices and location in one step and the identity at Clerk after it (`backend/convex/accountDeletion.ts`).
+- The phone. Signing out, leaving and account deletion clear the local store, caches, the map's tile cache, widgets and the Spotlight index (`ios/PaeoniaApp/Storage/Privacy/LocalPrivacyPurgeService.swift`). A phone also clears itself when the server says the account was deleted on another phone, but never when a session merely expires (`AccountDeletedSignal` in `ios/PaeoniaApp/Services/Auth/AuthService.swift`). That signal reaches a phone at launch, or within the 15 minutes its last token is valid. A phone that stays closed longer keeps the data until someone signs in on it, which clears it. The Spotlight index also empties when the couple loses access (`ios/PaeoniaApp/Features/Siri/Foundation/SiriEntityIndexer.swift`). The chats given to Spotlight and Siri leave private topics out (`ios/PaeoniaApp/Features/Siri/Messages/SiriChats.swift`). An optional app lock asks for Face ID, and while it is on, notifications are not given to Siri as messages (`ios/PaeoniaApp/Features/AppLock/`, `ios/PaeoniaNotificationService/NotificationService.swift`). Files use iOS's default protection, readable after the first unlock, because the widgets, the notification extension and location updates read them while the phone is locked. iOS lists calls in the Phone app's Recents, as for any calling app.
+- The server. A firewall lets only Cloudflare reach the web server and keeps every other port off the internet, and SSH listens on the private network only. The watchdog emails the controller on an SSH login from outside the private network, a change to SSH keys, sudo rules, login accounts or secret files, a new public port, and a database export nobody announced. The database files, keys and credentials on the server are readable by root only. The offsite backups are encrypted with a key of Paeonia's before upload, and the key is kept on the server and on the controller's Mac, in a folder that iCloud Drive syncs (`/srv/backup/README.md` on the server, `backend/AGENTS.md` under "Hosted deployment"). A T3 Code server on the same machine is a second way in: the controller reaches it through a Cloudflare tunnel, and it runs commands as the server's administrator. T3 Code controls who reaches it, not the private network.
+- Retention. Content goes about 30 days after a relationship ends, and location, hearts, nicknames and call reports go at once (`endRelationshipForPair` in `backend/convex/lib/relationshipEnd.ts`). Account deletion removes the profile, devices and location in one step and the identity at Clerk after it (`backend/convex/accountDeletion.ts`). It no longer waits for PostHog, whose delete is retried on its own and emails the operator when it keeps failing (`backend/convex/lib/analyticsDeletions.ts`). Self-hosted Convex leaves a deleted file in R2, so the nightly backup removes files and search index pieces that no database row has named for about 2 days (`/srv/backup/prune-r2-orphans.py`). Copies of the database made for a runtime upgrade go after 14 days, and server logs after 30. After a restore from a backup, accounts deleted since the backup are deleted again (`reconcile_deleted_clerk_users` in `backend/convex/accountDeletion.ts`).
 
-**What remains.** The content is readable on the server, one person has full access, and the database is on one rented server. Two points are open:
+**What remains.** The content is readable on the server, one person has full access, and the database is on one rented server. The server's disk is not encrypted inside the virtual machine. Encrypting it there would not keep the host out, because the key would sit in the same machine's memory, so physical security rests on one.com's processing agreement and its security measures. One point is open:
 
 1. `scripts/local-backend` copies the hosted data to the developer's Mac. Remove that import at launch.
-2. Confirm with the host whether the server's disk is encrypted.
 
 ### A reported partner finds out
 
@@ -129,7 +129,7 @@ Calls connect directly between the two phones where the network allows it, so ea
 
 ## Conclusion
 
-With the measures above, no risk stays high. Two stay medium. Control between partners is one, which no app can rule out. A breach is the other, where the harm would be severe and the likelihood is low. Prior consultation with Datatilsynet under Art. 36 is not needed, provided the two open points under "A breach of intimate content" are closed before launch.
+With the measures above, no risk stays high. Two stay medium. Control between partners is one, which no app can rule out. A breach is the other, where the harm would be severe and the likelihood is low. Prior consultation with Datatilsynet under Art. 36 is not needed, provided the open point under "A breach of intimate content" is closed before launch.
 
 Review this assessment once a year, and before any change that stores location history, lets people outside the couple see content, lowers the age limit, or adds a processor.
 
@@ -143,9 +143,10 @@ Signature: ____________________
 
 ## To confirm or sign outside the repository
 
-- **Data processing agreements.** PostHog's was signed on 17 October 2026, and the controller keeps the signed copy. Clerk's and Cloudflare's apply automatically with their service terms. Confirm that the server host's terms include one. The mail for contact@paeonia.no and support@paeonia.no goes to iCloud Mail, and Apple offers no processing agreement for iCloud+. The controller accepts that for a one-person support inbox and moves the two addresses to a provider with an agreement if support grows.
+- **Data processing agreements.** PostHog's was signed on 17 October 2026, and the controller keeps the signed copy. Clerk's and Cloudflare's apply automatically with their service terms. one.com's agreement (dated 17 June 2025, one.com/en/legal/dpa) applies automatically with its terms and covers the VPS, with dogado GmbH and Envia TEL GmbH in Germany as sub-processors. It speaks of customers in the EU, so ask one.com to confirm in writing that it covers this Norwegian order. The mail for contact@paeonia.no and support@paeonia.no goes to iCloud Mail, and Apple offers no processing agreement for iCloud+. The controller accepts that for a one-person support inbox and moves the two addresses to a provider with an agreement if support grows.
 - **Transfers to the USA.** Clerk, Inc., PostHog Inc and Cloudflare, Inc. are active on the EU-US Data Privacy Framework list (checked 18 November 2026). Check again at each yearly review.
 - **App Store Connect privacy answers.** They must match the privacy manifests (`ios/PaeoniaApp/Resources/PrivacyInfo.xcprivacy`) and the record of processing.
 - **Age rating.** Answer the questionnaire so that the rating is 16+.
 - **EU trader status.** A private person who sells a paid app is most likely a trader under the Digital Services Act. Apple then publishes the trader's address and phone number on the App Store page, and asks for both to be verified.
-- **Accounting law.** Purchase records are kept five years because bokføringsloven § 13 requires it. Confirm with Skatteetaten or an accountant that it applies to Paeonia's income.
+- **Accounting law.** Apple is the seller of every purchase, so Paeonia's per-person purchase rows are not bookkeeping records. They are kept three years after the purchase year to answer a claim (foreldelsesloven § 2). The controller's own books rest on Apple's payout reports, which are kept outside the app for as long as bokføringsloven requires.
+- **The backup key on the Mac.** It sits in a folder that iCloud Drive syncs. Turn on Advanced Data Protection for the controller's Apple Account, so Apple cannot read it.

@@ -5,7 +5,7 @@ What `marketing/` must serve for the iOS app to work. Paeonia uses `paeonia.no` 
 ## Routes the app depends on
 
 - `/privacy`, `/terms`, `/support`: stable App Store and in-app URLs. `functions/[path].js` redirects each to `/no/<page>/` or `/en/<page>/` by browser language. Support email is `support@paeonia.no`. The policy and terms must match shipped behavior, and the release owner arranges any legal review before publication.
-- `/accessibility`: the static page describes current native app support and known barriers. Review it with `docs/accessibility-report.md` before publishing accessibility metadata.
+- `/accessibility`: redirected by browser language like the three above (`_routes.json` sends it to the function). The static page describes current native app support and known barriers. Review it with `docs/accessibility-report.md` before publishing accessibility metadata.
 - `/join/*`: invite links such as `https://paeonia.no/join/ABCD1234`. `_redirects` rewrites every `/join/*` to the static `/join/` page, which keeps the code and offers a `paeonia://join/<code>` button. The page never reveals invite details, because preview and acceptance belong in the app and backend. When the app is not installed, its App Store button copies `https://paeonia.no/join/<code>` to the clipboard, because iOS has no way to carry a link through an App Store install. On first launch the welcome screen sees the link on the clipboard and offers the system Paste button in place of "I was invited" (`WelcomeView`), which reads it without a permission prompt. The App Store listing is `https://apps.apple.com/us/app/paeonia/id6779833892`.
 
 ## Apple App Site Association
