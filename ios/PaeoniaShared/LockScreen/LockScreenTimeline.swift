@@ -13,9 +13,9 @@ nonisolated enum LockScreenTimeline {
     static let emptyReloadInterval: TimeInterval = 15 * 60
 
     /// Now, the next `daysAhead` local midnights, the end of the couple's day,
-    /// and when the streak starts and stops resting. Days together and
-    /// countdowns change at midnight. Streak and question flags reset when the
-    /// couple's day ends.
+    /// when the streak starts and stops resting, and when the partner's battery
+    /// and weather get too old to show. Days together and countdowns change at
+    /// midnight. Streak and question flags reset when the couple's day ends.
     static func entryDates(for snapshot: LockScreenSnapshot?, now: Date, calendar: Calendar) -> [Date] {
         var dates = [now]
         var day = calendar.startOfDay(for: now)
@@ -29,6 +29,10 @@ nonisolated enum LockScreenTimeline {
         }
         let rest = [snapshot?.streak?.restStartsAt, snapshot?.streak?.restEndsAt].compactMap(\.self)
         dates += rest.filter { now < $0 && $0 <= day }
+        let expiries = [
+            LockScreenBattery.expiry(of: snapshot?.battery), LockScreenWeather.expiry(of: snapshot?.weather),
+        ].compactMap(\.self)
+        dates += expiries.filter { now < $0 && $0 <= day }
         return Array(Set(dates)).sorted()
     }
 

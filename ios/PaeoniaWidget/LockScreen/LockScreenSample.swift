@@ -22,7 +22,11 @@ extension LockScreenSnapshot {
             ),
             streak: Streak(currentCount: 12, meActiveToday: true, partnerActiveToday: true),
             dailyQuestion: DailyQuestion(meAnswered: false, partnerAnswered: true),
-            games: Games(myTurnCount: 1, firstMyTurnKind: "ludo")
+            games: Games(myTurnCount: 1, firstMyTurnKind: "ludo"),
+            battery: Battery(level: 64, charging: false, reportedAt: now),
+            weather: Weather(
+                temperatureC: 21, condition: "mostlyClear", symbol: "sun.max.fill", isDaylight: true, reportedAt: now
+            )
         )
     }
 

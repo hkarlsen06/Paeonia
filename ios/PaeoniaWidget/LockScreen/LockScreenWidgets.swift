@@ -2,7 +2,7 @@
 import SwiftUI
 import WidgetKit
 
-// Seven widgets, one kind each, so the person picks only what they want on the
+// Nine widgets, one kind each, so the person picks only what they want on the
 // Lock Screen. They share one cached snapshot (`LockScreenStateService`) with the
 // Home Screen widgets in `HomeScreen/`. The drawing widget stays on the Home Screen.
 
@@ -124,6 +124,42 @@ struct YourMoveLockScreenWidget: Widget {
     }
 }
 
+/// The partner's battery. A push on the status lane brings a new level at most every half hour.
+struct TheirBatteryLockScreenWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(
+            kind: LockScreenWidgetKind.theirBattery,
+            provider: LockScreenTimelineProvider(schedule: .daily)
+        ) { entry in
+            TheirBatteryLockScreenView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+                .widgetURL(LockScreenURL.us)
+        }
+        .configurationDisplayName(String(localized: .widgetLockScreenTheirBatteryName))
+        .description(String(localized: .widgetLockScreenTheirBatteryDescription))
+        .supportedFamilies([.accessoryCircular, .accessoryInline])
+        .pushHandler(PaeoniaWidgetPushHandler.self)
+    }
+}
+
+/// The weather where the partner is, while both share their location.
+struct TheirWeatherLockScreenWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(
+            kind: LockScreenWidgetKind.theirWeather,
+            provider: LockScreenTimelineProvider(schedule: .daily)
+        ) { entry in
+            TheirWeatherLockScreenView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+                .widgetURL(LockScreenURL.us)
+        }
+        .configurationDisplayName(String(localized: .widgetLockScreenTheirWeatherName))
+        .description(String(localized: .widgetLockScreenTheirWeatherDescription))
+        .supportedFamilies([.accessoryCircular, .accessoryInline])
+        .pushHandler(PaeoniaWidgetPushHandler.self)
+    }
+}
+
 private extension LockScreenEntry {
     static var sample: LockScreenEntry { LockScreenEntry(date: .now, snapshot: .sample(now: .now)) }
     static var empty: LockScreenEntry { LockScreenEntry(date: .now, snapshot: nil) }
@@ -187,6 +223,31 @@ private extension LockScreenEntry {
 
 #Preview("Your move", as: .accessoryCircular) {
     YourMoveLockScreenWidget()
+} timeline: {
+    LockScreenEntry.sample
+}
+#Preview("Their battery", as: .accessoryCircular) {
+    TheirBatteryLockScreenWidget()
+} timeline: {
+    LockScreenEntry.sample
+    LockScreenEntry.empty
+}
+
+#Preview("Their battery inline", as: .accessoryInline) {
+    TheirBatteryLockScreenWidget()
+} timeline: {
+    LockScreenEntry.sample
+}
+
+#Preview("Their weather", as: .accessoryCircular) {
+    TheirWeatherLockScreenWidget()
+} timeline: {
+    LockScreenEntry.sample
+    LockScreenEntry.empty
+}
+
+#Preview("Their weather inline", as: .accessoryInline) {
+    TheirWeatherLockScreenWidget()
 } timeline: {
     LockScreenEntry.sample
 }

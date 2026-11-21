@@ -2,7 +2,7 @@
 import SwiftUI
 import WidgetKit
 
-// Four Home Screen widgets that read the snapshot the Lock Screen widgets use
+// Five Home Screen widgets that read the snapshot the Lock Screen widgets use
 // (`LockScreenStateService`), so they refresh with the same widget pushes, the
 // same reloads from the app, and the same midnight entries. The drawing widget
 // (`PaeoniaWidget`) has its own files.
@@ -67,6 +67,23 @@ struct DailyQuestionHomeWidget: Widget {
         }
         .configurationDisplayName(String(localized: .widgetLockScreenQuestionName))
         .description(String(localized: .widgetLockScreenQuestionDescription))
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .pushHandler(PaeoniaWidgetPushHandler.self)
+    }
+}
+
+/// The partner at a glance. It shows their clock, so its timeline has an entry per minute.
+struct RightNowHomeWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(
+            kind: HomeScreenWidgetKind.rightNow,
+            provider: LockScreenTimelineProvider(schedule: .everyMinute)
+        ) { entry in
+            RightNowHomeView(entry: entry)
+                .containerBackground(.paeoniaWidgetBackground, for: .widget)
+        }
+        .configurationDisplayName(String(localized: .widgetHomeRightNowName))
+        .description(String(localized: .widgetHomeRightNowDescription))
         .supportedFamilies([.systemSmall, .systemMedium])
         .pushHandler(PaeoniaWidgetPushHandler.self)
     }
@@ -151,5 +168,17 @@ private extension CountdownEntry {
 } timeline: {
     LockScreenEntry.sample
     LockScreenEntry.fresh
+}
+#Preview("Right now small", as: .systemSmall) {
+    RightNowHomeWidget()
+} timeline: {
+    LockScreenEntry.sample
+    LockScreenEntry.empty
+}
+
+#Preview("Right now medium", as: .systemMedium) {
+    RightNowHomeWidget()
+} timeline: {
+    LockScreenEntry.sample
 }
 #endif

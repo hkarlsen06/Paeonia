@@ -30,7 +30,12 @@ struct LockScreenSnapshotTests {
       },
       "streak": { "current_count": 12, "me_active_today": true, "partner_active_today": false },
       "daily_question": { "me_answered": false, "partner_answered": true },
-      "games": { "my_turn_count": 2, "first_my_turn_kind": "draw_and_guess" }
+      "games": { "my_turn_count": 2, "first_my_turn_kind": "draw_and_guess" },
+      "battery": { "level": 64, "charging": true, "reported_at": "2026-10-16T20:00:00.000Z" },
+      "weather": {
+        "temperature_c": -3.4, "condition": "snow", "symbol": "cloud.snow.fill", "is_daylight": false,
+        "reported_at": "2026-10-17T06:00:00Z"
+      }
     }
     """
 
@@ -53,6 +58,12 @@ struct LockScreenSnapshotTests {
         #expect(snapshot.streak == .init(currentCount: 12, meActiveToday: true, partnerActiveToday: false))
         #expect(snapshot.dailyQuestion == .init(meAnswered: false, partnerAnswered: true))
         #expect(snapshot.games == .init(myTurnCount: 2, firstMyTurnKind: "draw_and_guess"))
+        let batteryReadAt = Date(timeIntervalSince1970: 1_792_180_800)
+        #expect(snapshot.battery == .init(level: 64, charging: true, reportedAt: batteryReadAt))
+        #expect(snapshot.weather == .init(
+            temperatureC: -3.4, condition: "snow", symbol: "cloud.snow.fill", isDaylight: false,
+            reportedAt: Date(timeIntervalSince1970: 1_792_216_800)
+        ))
         #expect(abs(snapshot.generatedAt.timeIntervalSince1970 - 1_792_228_530.123) < 0.001)
     }
 
@@ -89,6 +100,44 @@ struct LockScreenSnapshotTests {
         #expect(snapshot.streak == nil)
         #expect(snapshot.dailyQuestion == nil)
         #expect(snapshot.games.firstMyTurnKind == nil)
+        // A snapshot without the partner's status, as the server sends while the partner shares none.
+        #expect(snapshot.battery == nil && snapshot.weather == nil)
+    }
+
+    @Test func batteryShowsForTwelveHoursAndWeatherForThree() {
+        let read = Date(timeIntervalSince1970: 1_792_200_000)
+        let battery = LockScreenSnapshot.Battery(level: 64, charging: true, reportedAt: read)
+        let weather = LockScreenSnapshot.Weather(
+            temperatureC: 12, condition: "clear", symbol: "sun.max.fill", isDaylight: true, reportedAt: read
+        )
+
+        let lastMoment = read.addingTimeInterval(12 * 3_600)
+        #expect(LockScreenBattery(battery, now: lastMoment) == .level(percent: 64, isCharging: true))
+        #expect(LockScreenBattery(battery, now: read.addingTimeInterval(12 * 3_600 + 1)) == .tooOld)
+        #expect(LockScreenBattery(nil, now: read) == .notShared)
+        #expect(LockScreenWeather(weather, now: read.addingTimeInterval(3 * 3_600)) == .current(
+            temperatureC: 12, symbolName: "sun.max.fill", condition: "clear"
+        ))
+        #expect(LockScreenWeather(weather, now: read.addingTimeInterval(3 * 3_600 + 1)) == .tooOld)
+        #expect(LockScreenWeather(nil, now: read) == .notShared)
+    }
+
+    @Test func entryDatesAddWhenTheBatteryAndWeatherGetTooOld() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let now = Date(timeIntervalSince1970: 1_792_200_000)
+        let snapshot = LockScreenTestSupport.snapshot(
+            battery: .init(level: 5, charging: false, reportedAt: now.addingTimeInterval(-3_600)),
+            weather: .init(
+                temperatureC: 1, condition: "rain", symbol: "cloud.rain.fill", isDaylight: true,
+                reportedAt: now.addingTimeInterval(-3_600)
+            )
+        )
+
+        let dates = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
+
+        #expect(dates.contains(now.addingTimeInterval(11 * 3_600)))
+        #expect(dates.contains(now.addingTimeInterval(2 * 3_600)))
     }
 
     @Test func rejectsABadCalendarDate() {

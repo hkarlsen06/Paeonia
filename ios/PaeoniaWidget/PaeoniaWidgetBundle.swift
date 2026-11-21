@@ -10,6 +10,7 @@ struct PaeoniaWidgetBundle: WidgetBundle {
         CountdownHomeWidget()
         StreakHomeWidget()
         DailyQuestionHomeWidget()
+        RightNowHomeWidget()
         DaysTogetherLockScreenWidget()
         NextCountdownLockScreenWidget()
         TheirTimeLockScreenWidget()
@@ -17,6 +18,8 @@ struct PaeoniaWidgetBundle: WidgetBundle {
         StreakLockScreenWidget()
         DailyQuestionLockScreenWidget()
         YourMoveLockScreenWidget()
+        TheirBatteryLockScreenWidget()
+        TheirWeatherLockScreenWidget()
         GameLiveActivityWidget()
     }
 }

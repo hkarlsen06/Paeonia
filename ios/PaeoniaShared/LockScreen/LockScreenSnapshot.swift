@@ -97,6 +97,10 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     var streak: Streak?
     var dailyQuestion: DailyQuestion?
     var games: Games
+    /// The partner's battery, while they share it (`LockScreenBattery`).
+    var battery: Battery?
+    /// The weather where the partner is, while both partners share their location (`LockScreenWeather`).
+    var weather: Weather?
 
     struct Partner: Codable, Equatable, Sendable {
         /// What this person calls their partner, decided by the server: their nickname for the
@@ -230,6 +234,39 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
         }
     }
 
+    struct Battery: Codable, Equatable, Sendable {
+        /// Whole percent, 0 to 100.
+        var level: Int
+        /// Charging, or full while plugged in.
+        var charging: Bool
+        var reportedAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case level
+            case charging
+            case reportedAt = "reported_at"
+        }
+    }
+
+    struct Weather: Codable, Equatable, Sendable {
+        var temperatureC: Double
+        /// A WeatherKit `WeatherCondition` raw value, such as `mostlyCloudy`.
+        var condition: String
+        /// An SF Symbol name from WeatherKit.
+        var symbol: String
+        var isDaylight: Bool
+        /// When WeatherKit says the weather was current.
+        var reportedAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case temperatureC = "temperature_c"
+            case condition
+            case symbol
+            case isDaylight = "is_daylight"
+            case reportedAt = "reported_at"
+        }
+    }
+
     struct Games: Codable, Equatable, Sendable {
         var myTurnCount: Int
         /// The game's `GameKind` raw value, such as `draw_and_guess`.
@@ -251,6 +288,8 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
         case streak
         case dailyQuestion = "daily_question"
         case games
+        case battery
+        case weather
     }
 
     /// Reads the server's JSON. Timestamps may or may not carry fractional seconds.
@@ -313,8 +352,12 @@ nonisolated enum LockScreenWidgetKind {
     static let streak = "PaeoniaStreakWidget"
     static let dailyQuestion = "PaeoniaDailyQuestionWidget"
     static let yourMove = "PaeoniaYourMoveWidget"
+    static let theirBattery = "PaeoniaTheirBatteryWidget"
+    static let theirWeather = "PaeoniaTheirWeatherWidget"
 
-    static let all = [daysTogether, nextCountdown, theirTime, distance, streak, dailyQuestion, yourMove]
+    static let all = [
+        daysTogether, nextCountdown, theirTime, distance, streak, dailyQuestion, yourMove, theirBattery, theirWeather,
+    ]
 }
 
 /// The Home Screen widget kinds that read the same snapshot. The drawing widget
@@ -324,8 +367,9 @@ nonisolated enum HomeScreenWidgetKind {
     static let countdown = "PaeoniaHomeCountdownWidget"
     static let streak = "PaeoniaHomeStreakWidget"
     static let dailyQuestion = "PaeoniaHomeDailyQuestionWidget"
+    static let rightNow = "PaeoniaHomeRightNowWidget"
 
-    static let all = [daysTogether, countdown, streak, dailyQuestion]
+    static let all = [daysTogether, countdown, streak, dailyQuestion, rightNow]
 }
 
 /// Every widget that reads the snapshot, on either screen. A reload, a push

@@ -24,7 +24,9 @@ enum LockScreenTestSupport {
     static func snapshot(
         coupleDayEndsAt: Date? = nil,
         streak: LockScreenSnapshot.Streak? = nil,
-        question: LockScreenSnapshot.DailyQuestion? = nil
+        question: LockScreenSnapshot.DailyQuestion? = nil,
+        battery: LockScreenSnapshot.Battery? = nil,
+        weather: LockScreenSnapshot.Weather? = nil
     ) -> LockScreenSnapshot {
         LockScreenSnapshot(
             generatedAt: .distantPast,
@@ -37,7 +39,9 @@ enum LockScreenTestSupport {
             },
             streak: streak,
             dailyQuestion: question,
-            games: .init(myTurnCount: 0, firstMyTurnKind: nil)
+            games: .init(myTurnCount: 0, firstMyTurnKind: nil),
+            battery: battery,
+            weather: weather
         )
     }
 }

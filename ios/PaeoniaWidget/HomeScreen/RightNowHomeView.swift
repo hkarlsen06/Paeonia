@@ -1,0 +1,130 @@
+#if WIDGET_EXTENSION
+import SwiftUI
+import WidgetKit
+
+/// "Right now" on the Home Screen: the partner's name and local time, and the weather where they are,
+/// their battery and how far apart the couple is. A value that is not shared or too old shows a dash.
+struct RightNowHomeView: View {
+    @Environment(\.widgetFamily) private var family
+
+    let entry: LockScreenEntry
+
+    var body: some View {
+        if let snapshot = entry.snapshot {
+            content(snapshot)
+                .widgetURL(LockScreenURL.us)
+        } else {
+            HomeWidgetUnavailableView(
+                symbol: "person.crop.circle", title: .widgetHomeRightNowName, message: .widgetPlaceholderAction
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ snapshot: LockScreenSnapshot) -> some View {
+        let clock = LockScreenPartnerClock(timeZoneID: snapshot.partner?.timeZoneID)
+        let time = Text(verbatim: clock?.timeText(at: entry.date) ?? "–")
+        if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 0) {
+                HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
+                Spacer(minLength: 0)
+                HomeWidgetHeroText(text: clock?.timeText(at: entry.date) ?? "–")
+                Spacer(minLength: 6)
+                HStack(spacing: 10) {
+                    weather(snapshot)
+                    battery(snapshot)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
+                    Spacer(minLength: 0)
+                    time
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .foregroundStyle(.paeoniaWidgetTextPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 8) {
+                    Spacer(minLength: 0)
+                    weather(snapshot)
+                    battery(snapshot)
+                    distance(snapshot)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func weather(_ snapshot: LockScreenSnapshot) -> some View {
+        switch LockScreenWeather(snapshot.weather, now: entry.date) {
+        case let .current(temperature, symbol, _):
+            value(LockScreenWeather.temperatureText(celsius: temperature, locale: .current), symbol: symbol)
+        case .tooOld:
+            missing(symbol: "cloud", reason: .widgetLockScreenTheirWeatherTooOld)
+        case .notShared:
+            missing(symbol: "cloud", reason: .widgetLockScreenTheirWeatherNotShared)
+        }
+    }
+
+    @ViewBuilder
+    private func battery(_ snapshot: LockScreenSnapshot) -> some View {
+        switch LockScreenBattery(snapshot.battery, now: entry.date) {
+        case let .level(percent, isCharging):
+            value(
+                LockScreenBattery.percentText(percent, locale: .current),
+                symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging)
+            )
+        case .tooOld:
+            missing(symbol: "battery.0percent", reason: .widgetLockScreenTheirBatteryTooOld)
+        case .notShared:
+            missing(symbol: "battery.0percent", reason: .widgetLockScreenTheirBatteryNotShared)
+        }
+    }
+
+    @ViewBuilder
+    private func distance(_ snapshot: LockScreenSnapshot) -> some View {
+        switch LockScreenDistance(snapshot.distance) {
+        case .together:
+            value(String(localized: .widgetLockScreenDistanceTogether), symbol: "heart.fill")
+        case let .apart(meters):
+            value(LockScreenDistance.text(meters: meters, locale: .current).combined, symbol: "mappin.and.ellipse")
+        case .unavailable:
+            missing(symbol: "mappin.and.ellipse", reason: .widgetLockScreenDistanceTurnOn)
+        }
+    }
+
+    private func value(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(.paeoniaWidgetAccentPrimary)
+                .widgetAccentable()
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.paeoniaWidgetTextPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func missing(symbol: String, reason: LocalizedStringResource) -> some View {
+        Label {
+            Text(verbatim: "–")
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(.paeoniaWidgetTextSecondary)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.paeoniaWidgetTextSecondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(reason))
+    }
+}
+#endif

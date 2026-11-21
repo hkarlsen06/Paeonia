@@ -652,6 +652,42 @@
         }
       }
     },
+    "widget.home.rightNow.description" : {
+      "comment" : "Gallery description of the Right now Home Screen widget.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner's time, weather, battery and distance."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klokka, været, batteriet og avstanden til partneren din."
+          }
+        }
+      }
+    },
+    "widget.home.rightNow.name" : {
+      "comment" : "Gallery name of the Home Screen widget that shows the partner's time, weather, battery and distance at a glance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akkurat nå"
+          }
+        }
+      }
+    },
     "widget.home.streak.both" : {
       "comment" : "Caption under the streak ring when both partners took part today.",
       "extractionState" : "manual",
@@ -1488,6 +1524,114 @@
         }
       }
     },
+    "widget.lockScreen.theirBattery.charging" : {
+      "comment" : "One line on the Lock Screen while the partner's phone charges. %1$@ is the partner's name, %2$@ a percentage such as 64 %.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is charging, %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ lader, %2$@"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirBattery.description" : {
+      "comment" : "Gallery description of the partner's battery Lock Screen widget.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See how much battery your partner has left."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se hvor mye batteri partneren din har igjen."
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirBattery.level" : {
+      "comment" : "One line on the Lock Screen. %1$@ is the partner's name, %2$@ a percentage such as 64 %.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ has %2$@ battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ har %2$@ batteri"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirBattery.name" : {
+      "comment" : "Gallery name of the Lock Screen widget that shows the partner's phone battery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partnerens batteri"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirBattery.notShared" : {
+      "comment" : "Short line in a battery widget when the partner does not share their battery, or their phone has not sent it yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery not shared"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteriet er ikke delt"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirBattery.tooOld" : {
+      "comment" : "Short line in a battery widget when the partner's phone has not sent its battery level for 12 hours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery not updated"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteriet er ikke oppdatert"
+          }
+        }
+      }
+    },
     "widget.lockScreen.theirTime.ahead" : {
       "comment" : "Small line in the partner's time widget when their clock is later by a gap that is not whole hours. %@ is the gap, such as 3 hours, 30 minutes.",
       "extractionState" : "manual",
@@ -1658,6 +1802,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Samme tid som deg"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.description" : {
+      "comment" : "Gallery description of the partner's weather Lock Screen widget. The weather only comes while both partners share their location.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See the weather where your partner is, while you both share your location."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se været der partneren din er, når dere begge deler posisjonen."
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.inline" : {
+      "comment" : "One line on the Lock Screen. %1$@ is a temperature such as 12°, %2$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ where %2$@ is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ der %2$@ er"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.name" : {
+      "comment" : "Gallery name of the Lock Screen widget that shows the weather where the partner is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their weather"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partnerens vær"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.notShared" : {
+      "comment" : "Short line in a weather widget when there is no weather to show, because one of the partners does not share their location.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather not shared"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Været er ikke delt"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.tooOld" : {
+      "comment" : "Short line in a weather widget when the weather where the partner is has not been updated for 3 hours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather not updated"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Været er ikke oppdatert"
           }
         }
       }
