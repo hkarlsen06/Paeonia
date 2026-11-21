@@ -45,8 +45,9 @@ extension LocationMapViewModel {
         }
     }
 
-    /// A position from the live feed while the app is open. It follows the
-    /// same rule as a refresh on app open, so standing still sends nothing.
+    /// A position from the live feed while the app is open. The map shows it at
+    /// once. Sending follows the same rule as a refresh on app open, so a small
+    /// move sends nothing.
     func submitObservedLocation(_ location: LocationPoint) async {
         refreshAuthorizationState()
         guard sharingEnabled,
@@ -95,6 +96,7 @@ extension LocationMapViewModel {
         coupleID: UUID,
         ensureCurrent: () throws -> Void
     ) async throws {
+        showLiveOwnLocation(location)
         guard try await shouldSendLocation(
             location,
             source: source,
@@ -132,11 +134,7 @@ extension LocationMapViewModel {
             coupleID: coupleID
         ))?.location
         try ensureCurrent()
-        return RoutineLocationThrottle.shouldSend(
-            lastSent: lastSent,
-            current: location,
-            now: Date()
-        )
+        return RoutineLocationThrottle.shouldSend(lastSent: lastSent, current: location)
     }
 
     func saveAndEnqueueOwnLocation(

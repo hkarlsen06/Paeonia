@@ -327,6 +327,12 @@ extension RootView {
         controller.onLocationWhileOpen = { [locationViewModel] location in
             await locationViewModel.submitObservedLocation(location)
         }
+        controller.onStillOpen = { [locationViewModel] in
+            await locationViewModel.refreshOwnLocationIfSharingEnabled(
+                source: .foregroundOpen,
+                mayPromptForAuthorization: false
+            )
+        }
         controller.update(
             identity: inputs.identity,
             sharingEnabled: inputs.sharingEnabled,

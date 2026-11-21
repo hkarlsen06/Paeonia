@@ -14,6 +14,10 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
     /// only works while the app holds a `CLServiceSession` for it.
     let sessionGoal: SessionGoal?
 
+    /// How far the phone moves between positions of the live feed. Small, so your own
+    /// place on the map follows you smoothly. Sending still follows `RoutineLocationThrottle`.
+    static let liveFeedDistanceMeters: CLLocationDistance = 25
+
     nonisolated enum SessionGoal: Equatable, Sendable {
         case whenInUse
         case always
@@ -53,10 +57,11 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
 }
 
 /// Owns the location feeds that run without a tap. While the app is open, a
-/// live feed reports moves of 250 m or more and hands them to the location view
-/// model, which sends them through the outbox. When the person turns on updates
-/// while closed and allows Always, iOS wakes the app after bigger moves and
-/// `BackgroundLocationUploader` sends the position directly.
+/// live feed reports moves of 25 m or more and hands them to the location view
+/// model, which shows each one on the map and sends them through the outbox.
+/// When the person turns on updates while closed and allows Always, iOS wakes
+/// the app after bigger moves and `BackgroundLocationUploader` sends the
+/// position directly.
 ///
 /// A `CLServiceSession` backs each feed. iOS 18 and later only honor Always
 /// access while the app holds one, and a session must be taken again at every
@@ -91,6 +96,12 @@ final class LocationUpdateController: NSObject {
     @ObservationIgnored private var deliveryTask: Task<Void, Never>?
     /// Set by the root view. Positions found while the app is open go here.
     @ObservationIgnored var onLocationWhileOpen: ((LocationPoint) async -> Void)?
+    /// Set by the root view. Called every 30 seconds while the live feed runs. The feed
+    /// reports only moves, so without this a phone standing still sent nothing and the
+    /// partner saw its place grow old during a call. The view model sends once the last
+    /// sent place is a minute old (`RoutineLocationThrottle`).
+    @ObservationIgnored var onStillOpen: (() async -> Void)?
+    @ObservationIgnored private var stillOpenTask: Task<Void, Never>?
 
     private(set) var authorization: CLAuthorizationStatus
     /// The person's choice on this phone. It only takes effect with Always access.
@@ -113,8 +124,10 @@ final class LocationUpdateController: NSObject {
         prefersUpdatesWhileClosed = defaults.bool(forKey: Key.prefersUpdatesWhileClosed)
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.distanceFilter = RoutineLocationThrottle.minimumDistanceMeters
+        // The live feed only runs while the app is on screen, and the significant-change
+        // service ignores both settings.
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        manager.distanceFilter = LocationUpdatePlan.liveFeedDistanceMeters
         // People share while walking, driving and riding transit, so no single
         // activity type fits better than the default.
         manager.activityType = .other
@@ -257,8 +270,14 @@ final class LocationUpdateController: NSObject {
             applySessionGoal(plan.sessionGoal)
         }
         if plan.watchesWhileOpen != appliedPlan?.watchesWhileOpen {
+            stillOpenTask?.cancel()
             if plan.watchesWhileOpen {
                 manager.startUpdatingLocation()
+                stillOpenTask = Task { [weak self] in
+                    while (try? await Task.sleep(for: .seconds(30))) != nil {
+                        await self?.onStillOpen?()
+                    }
+                }
             } else {
                 manager.stopUpdatingLocation()
             }

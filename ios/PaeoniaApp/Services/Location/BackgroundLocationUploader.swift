@@ -53,7 +53,7 @@ struct BackgroundLocationUploader {
         }
 
         let lastSent = try? await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
-        guard RoutineLocationThrottle.shouldSend(lastSent: lastSent?.location, current: location, now: now()) else {
+        guard RoutineLocationThrottle.shouldSend(lastSent: lastSent?.location, current: location) else {
             return .skipped
         }
         guard let gateway, !Task.isCancelled else {

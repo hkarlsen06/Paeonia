@@ -10,22 +10,25 @@ import Foundation
 /// refreshes are throttled: a manual pull-to-refresh or a settings toggle
 /// always writes, because the user explicitly asked for a fresh position.
 nonisolated enum RoutineLocationThrottle {
-    /// Send a routine update only once the last sent fix is at least this old…
-    static let minimumInterval: TimeInterval = 5 * 60
+    /// Send a routine update only once the new fix is at least this much newer than the
+    /// last sent one… While the app is open, `LocationUpdateController.onStillOpen` asks
+    /// for a fix more often than this, so the place your partner sees stays about a
+    /// minute old even when you stand still. Comparing fix times, not the clock, keeps a
+    /// cached fix that iOS hands back again from being sent again.
+    static let minimumInterval: TimeInterval = 60
     /// …unless the device has moved at least this far since that fix.
     static let minimumDistanceMeters: CLLocationDistance = 250
 
     static func shouldSend(
         lastSent: LocationPoint?,
         current: LocationPoint,
-        now: Date,
         minimumInterval: TimeInterval = minimumInterval,
         minimumDistanceMeters: CLLocationDistance = minimumDistanceMeters
     ) -> Bool {
         guard let lastSent else {
             return true
         }
-        if now.timeIntervalSince(lastSent.capturedAt) >= minimumInterval {
+        if current.capturedAt.timeIntervalSince(lastSent.capturedAt) >= minimumInterval {
             return true
         }
         return distanceMeters(from: lastSent, to: current) >= minimumDistanceMeters
