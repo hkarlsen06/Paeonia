@@ -5,7 +5,9 @@ extension MemoriesViewModel {
     /// it is never lost when the call ends or the app closes. Both partners' photos of a call go in
     /// one memory, titled "Video call" and dated today. Both phones use the same memory id for a
     /// call (`callMemoryID`), and the server adds a photo to the call's memory when the partner's
-    /// phone made it first. Photos save one at a time, so two quick photos never make two memories.
+    /// phone made it first, or to an earlier call's memory when this call started within an hour of
+    /// that one ending, such as a call back after a dropped call. Photos save one at a time, so two
+    /// quick photos never make two memories.
     /// A photo with `motion` saves as a Live Photo, and the clip's file moves into the memory's
     /// outbox. Returns the memory's id, or nil when the photo did not save.
     func keepCallPhoto(_ photo: Data, motion: PreparedVideo?, callID: UUID) async -> UUID? {
@@ -75,12 +77,15 @@ extension MemoriesViewModel {
         case new(UUID)
     }
 
-    /// The call's memory on this phone, or the id for a new one. A memory of the call that was
-    /// deleted keeps its id, so the photo then asks for a new id, and the server still adds it to
-    /// the call's memory when the partner made another.
+    /// The call's memory on this phone, or the id for a new one. The server may have joined it into
+    /// an earlier call's memory, which then takes the photo. A memory of the call that was deleted
+    /// keeps its id, so the photo then asks for a new id, and the server still adds it to the call's
+    /// memory when the partner made another.
     private func callPhotoTarget(_ callID: UUID, userID: UUID) async throws -> CallPhotoTarget {
         let sharedID = Self.callMemoryID(callID)
-        if let memory = try await storedVisibleRecord(sharedID) { return .existing(memory) }
+        if let memory = try await storedVisibleRecord(joinedMemoryIDs[sharedID] ?? sharedID) {
+            return .existing(memory)
+        }
         let isTaken = try await memoryService.loadCachedMemory(ownerUserID: userID, memoryID: sharedID) != nil
         return .new(isTaken ? UUID() : sharedID)
     }

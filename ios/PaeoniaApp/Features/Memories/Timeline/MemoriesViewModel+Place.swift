@@ -10,7 +10,7 @@ extension MemoriesViewModel {
         guard let currentUserID else { return false }
         let saved = await perform(
             "Saving a memory place failed", notice: .editFailed, memoryID: memoryID,
-            joinedNotice: .placeNotAddedAfterJoin
+            joinedNotice: MemoriesNotice.placeNotAddedAfterJoin
         ) {
             _ = try await self.memoryService.setMemoryPlace(
                 ownerUserID: currentUserID,

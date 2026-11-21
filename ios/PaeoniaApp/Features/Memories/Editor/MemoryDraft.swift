@@ -109,9 +109,25 @@ extension MemoryDraft {
         cardVisitID != nil && visitID == cardVisitID ? cardVisitID : nil
     }
 
-    /// Moves the form onto the memory this one joined. When the form's title differs from the
-    /// joined memory's, it goes on the first line of the note. Returns whether it did.
-    mutating func follow(_ joined: MemoryRecord) -> Bool {
+    /// Moves the form for `base` onto the memory it joined. A call's memory takes the joined
+    /// memory's title, date and place where the person changed none, and their note goes after
+    /// their note from before the join. Returns whether the form's title moved into the note.
+    mutating func follow(_ joined: MemoryRecord, from base: MemoryRecord) -> Bool {
+        guard MemoryJoinKind(visitID: base.snapshot.visitID) == .call else { return follow(joined) }
+        let typed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wroteNote = typed != (base.snapshot.ownNote?.visibleBody ?? "")
+        rebaseUntouchedFields(from: base, to: joined)
+        if wroteNote {
+            note = VisitMemoryJoin.note(
+                kind: .call, title: nil, body: typed, joined: joined.snapshot.ownNote?.visibleBody, joinedTitle: nil
+            ) ?? ""
+        }
+        return false
+    }
+
+    /// Moves the form onto the partner's memory of the visit this one joined. When the form's title
+    /// differs from the joined memory's, it goes on the first line of the note. Returns whether it did.
+    private mutating func follow(_ joined: MemoryRecord) -> Bool {
         let movesTitle = VisitMemoryJoin.note(title: title, body: nil, joinedTitle: joined.snapshot.title) != nil
         note = VisitMemoryJoin.note(title: title, body: note, joinedTitle: joined.snapshot.title) ?? ""
         title = joined.snapshot.title ?? ""

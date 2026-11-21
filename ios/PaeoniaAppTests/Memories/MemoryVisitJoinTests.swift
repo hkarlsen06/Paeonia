@@ -120,6 +120,63 @@ struct MemoryVisitJoinTests {
         #expect(try await phone.isSettled())
     }
 
+    @Test func aCallPhotoJoiningAnEarlierCallsMemoryLeavesTheirNoteThereAlone() async throws {
+        let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
+
+        try await phone.drain()
+
+        #expect(await phone.server.notes[me]?.body == "Morning walk")
+        #expect(await phone.server.visiblePhotos(of: me) == [myPhoto])
+        #expect(try await phone.isSettled())
+    }
+
+    @Test func aNoteWrittenOnAWaitingCallPhotoGoesAfterTheirNoteOnTheEarlierCallsMemory() async throws {
+        let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
+        _ = try await phone.service.upsertMemoryNote(
+            ownerUserID: me, memoryID: waitingID, expectedRevision: nil, body: "Laughed a lot",
+            operation: phone.nextOperation()
+        )
+
+        try await phone.drain()
+
+        #expect(await phone.server.notes[me]?.body == "Morning walk\n\nLaughed a lot")
+        #expect(try await phone.isSettled())
+    }
+
+    @Test func aCallPhotoNoteJoinsAfterTheirUnsentChangeToTheEarlierCallsNote() async throws {
+        let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
+        try await phone.store.saveRemote(
+            phone.server.loadMemories(updatedAfter: nil, cursorMemoryID: nil, limit: 1),
+            ownerUserID: me, mergePolicy: .preserveLocalChanges
+        )
+        _ = try await phone.service.upsertMemoryNote(
+            ownerUserID: me, memoryID: joinedID, expectedRevision: 1, body: "Evening walk",
+            operation: phone.nextOperation()
+        )
+        _ = try await phone.service.upsertMemoryNote(
+            ownerUserID: me, memoryID: waitingID, expectedRevision: nil, body: "Laughed a lot",
+            operation: phone.nextOperation()
+        )
+
+        try await phone.drain()
+
+        #expect(await phone.server.notes[me]?.body == "Evening walk\n\nLaughed a lot")
+        #expect(try await phone.isSettled())
+    }
+
+    @Test func aDeleteWhileACallPhotoWaitsTakesOnlyItsPhotoOffTheEarlierCallsMemory() async throws {
+        let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
+        _ = try await phone.service.hideMemory(
+            ownerUserID: me, memoryID: waitingID, expectedRevision: 1, operation: phone.nextOperation()
+        )
+
+        try await phone.drain()
+
+        #expect(await phone.server.notes[me]?.body == "Morning walk")
+        #expect(await phone.server.visiblePhotos(of: me).isEmpty)
+        #expect(try await phone.isSettled())
+    }
+
     @Test func theJoinedMemoryShowsTheirLatestNoteAndPhotosOnThisPhoneBeforeItIsSent() async throws {
         let phone = try await phoneWithWaitingMemory()
         _ = try await phone.service.upsertMemoryNote(
@@ -249,6 +306,21 @@ extension MemoryVisitJoinTests {
             ownerUserID: me, coupleID: coupleID, memoryID: waitingID, title: "Bergen", memoryDate: "2026-06-30",
             noteBody: "Rain", optimisticMedia: [Self.photo(id: myPhoto, owner: me, sortOrder: 1)],
             place: Self.place("Bryggen"), visitID: visitID, operation: phone.nextOperation()
+        )
+        return phone
+    }
+
+    /// A call photo saved on this phone, whose call the server finds came back within an hour of an
+    /// earlier call, so it joins that call's memory, where the person already wrote a note.
+    func phoneWithWaitingCallPhoto(ownNoteOnJoined note: String) async throws -> Phone {
+        let server = VisitJoinServer(me: me, partner: partner, coupleID: coupleID, joinedID: joinedID, visitID: visitID)
+        await server.seedPartner(photo: partnerPhoto)
+        await server.seedOwnNote(note)
+        let phone = Phone(me: me, server: server)
+        _ = try await phone.service.createMemory(
+            ownerUserID: me, coupleID: coupleID, memoryID: waitingID, title: "Video call", memoryDate: "2026-06-30",
+            noteBody: nil, optimisticMedia: [Self.photo(id: myPhoto, owner: me, sortOrder: 1)],
+            place: nil, visitID: nil, callID: UUID(), operation: phone.nextOperation()
         )
         return phone
     }

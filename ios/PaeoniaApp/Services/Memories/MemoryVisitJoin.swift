@@ -1,6 +1,21 @@
 import CryptoKit
 import Foundation
 
+/// Why the server put a memory saved on this phone into another one. Only a visit's memory and a
+/// call's memory join, and only a visit's has a visit, so the memory says which it was.
+nonisolated enum MemoryJoinKind: Equatable, Sendable {
+    /// The partner's memory of the same visit. Both named it, so the person's title moves into
+    /// their note.
+    case visit
+    /// The memory of an earlier call that this call came back to. The call memory's title is the
+    /// app's, so only the photos and anything the person wrote move, after their note from before.
+    case call
+
+    init(visitID: UUID?) {
+        self = visitID == nil ? .call : .visit
+    }
+}
+
 nonisolated struct VisitMemoryJoin: Sendable {
     enum Write: Sendable {
         case note(String, expectedRevision: Int)
@@ -14,26 +29,36 @@ nonisolated struct VisitMemoryJoin: Sendable {
     /// the middle of one queues a changed write anew and skips an unchanged one.
     let writes: [(key: String, write: Write)]
 
+    /// `localJoinedNote` is the person's note on the joined memory as this phone has it, which
+    /// holds a change of theirs that has not reached the server yet.
     init(
         waitingCopy waiting: MemorySnapshot,
         sentCreate sent: CreateMemoryOperationPayload,
         joinedRow joined: MemoryRemoteRow,
+        localJoinedNote: String? = nil,
         descriptionEdits descriptions: [MemoryPhotoDescription]
     ) {
         let owner = waiting.ownerUserID
+        let kind = MemoryJoinKind(visitID: sent.visitID)
         let sentIDs = Set(sent.optimisticMedia.map(\.memoryMediaID))
         let ownOnJoined = joined.memoryMediaStates.map(\.snapshot).filter { $0.ownerUserID == owner && $0.isVisible }
         let addedByJoin = ownOnJoined.filter { sentIDs.contains($0.memoryMediaID) }
         guard waiting.deletedAt == nil else {
             let theirs = sentIDs.union(waiting.media.filter { $0.ownerUserID == owner }.map(\.memoryMediaID))
             let theirPhotos = ownOnJoined.filter { theirs.contains($0.memoryMediaID) }
-            writes = Self.undoingJoin(joined: joined, theirPhotos: theirPhotos)
+            writes = Self.undoingJoin(joined: joined, theirPhotos: theirPhotos, removesNote: kind == .visit)
             return
         }
 
         var writes: [(key: String, write: Write)] = []
-        let note = Self.note(title: waiting.title, body: waiting.ownNote?.visibleBody, joinedTitle: joined.title)
-        if let note, note != joined.ownNoteBody {
+        // A call's note goes after the person's newest note there, so the join's write, which is
+        // queued after their own change, never sends an older note over it.
+        let joinedNote = kind == .call ? localJoinedNote ?? joined.ownNoteBody : joined.ownNoteBody
+        let note = Self.note(
+            kind: kind, title: waiting.title, body: waiting.ownNote?.visibleBody,
+            joined: joinedNote, joinedTitle: joined.title
+        )
+        if let note, note != joinedNote {
             writes.append(("note:\(Self.digest(note))", .note(note, expectedRevision: joined.ownNoteRevision ?? 0)))
         }
         let kept = waiting.media.filter { $0.ownerUserID == owner && $0.isVisible }
@@ -56,15 +81,16 @@ nonisolated struct VisitMemoryJoin: Sendable {
         self.writes = writes
     }
 
-    /// The person deleted their waiting memory. Their note on the joined memory came with the
-    /// join, because the server joins only when they have no note there, so it goes with their
-    /// photos from the waiting memory.
+    /// The person deleted their waiting memory. Their note on a visit's joined memory came with
+    /// the join, because the server joins a visit only when they have no note there, so it goes
+    /// with their photos from the waiting memory. A call's join brings no note.
     private static func undoingJoin(
         joined: MemoryRemoteRow,
-        theirPhotos: [MemoryMediaSnapshot]
+        theirPhotos: [MemoryMediaSnapshot],
+        removesNote: Bool
     ) -> [(key: String, write: Write)] {
         var writes: [(key: String, write: Write)] = []
-        if joined.ownNoteBody != nil, let revision = joined.ownNoteRevision {
+        if removesNote, joined.ownNoteBody != nil, let revision = joined.ownNoteRevision {
             writes.append(("delete-note:\(revision)", .deleteNote(expectedRevision: revision)))
         }
         return writes + theirPhotos.map { ("remove:\($0.memoryMediaID)", .remove($0.memoryMediaID)) }
@@ -76,6 +102,22 @@ nonisolated struct VisitMemoryJoin: Sendable {
 
     private static func digest(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The person's note on the joined memory. A visit's keeps their title on its first line. A
+    /// call's keeps their note from before the join first, and a note that is already in it once.
+    static func note(kind: MemoryJoinKind, title: String?, body: String?, joined: String?, joinedTitle: String?)
+        -> String? {
+        switch kind {
+        case .visit:
+            return note(title: title, body: body, joinedTitle: joinedTitle)
+        case .call:
+            guard let added = note(title: nil, body: body, joinedTitle: nil) else { return nil }
+            guard let joined = joined?.trimmingCharacters(in: .whitespacesAndNewlines), !joined.isEmpty else {
+                return added
+            }
+            return joined.contains(added) ? joined : "\(joined)\n\n\(added)"
+        }
     }
 
     static func note(title: String?, body: String?, joinedTitle: String?) -> String? {
@@ -137,8 +179,10 @@ extension MemoryPendingOperationRefresh {
                     (try? JSONDecoder().decode(UpdateMemoryOperationPayload.self, from: $0.requestData ?? Data()))?
                         .photoDescriptions ?? []
                 }
+                let local = try await memoryStore.load(ownerUserID: owner, memoryID: joined)
                 let plan = VisitMemoryJoin(
-                    waitingCopy: waiting.snapshot, sentCreate: sent, joinedRow: row, descriptionEdits: descriptions
+                    waitingCopy: waiting.snapshot, sentCreate: sent, joinedRow: row,
+                    localJoinedNote: local?.snapshot.ownNote?.visibleBody, descriptionEdits: descriptions
                 )
                 planned = plan.operationIDs(after: create.operation)
                 try await MemoryDataService(memoryStore: memoryStore, pendingOperationStore: pendingStore)

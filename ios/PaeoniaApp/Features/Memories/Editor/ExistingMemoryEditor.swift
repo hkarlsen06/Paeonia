@@ -72,23 +72,27 @@ struct ExistingMemoryEditor: View {
         }
         .onChange(of: latest?.snapshot.memoryID) {
             guard let latest, latest.snapshot.memoryID != base.snapshot.memoryID else { return }
-            let movedTitle = draft.follow(latest)
+            let kind = MemoryJoinKind(visitID: base.snapshot.visitID)
+            let movedTitle = draft.follow(latest, from: base)
             base = latest
             join = MemoryJoinNotice(
-                joinedOwnMemory: latest.snapshot.createdByUserID == currentUserID, movedTitle: movedTitle
+                kind: kind, joinedOwnMemory: latest.snapshot.createdByUserID == currentUserID, movedTitle: movedTitle
             )
         }
     }
 }
 
-/// What the edit form says after the memory it edits joined another memory for the same visit.
+/// What the edit form says after the memory it edits joined another memory, for the same visit or
+/// for an earlier call.
 struct MemoryJoinNotice: Equatable {
+    let kind: MemoryJoinKind
     /// The memory it joined is the person's own, saved on their other phone.
     let joinedOwnMemory: Bool
     /// The form put the person's title on the first line of their note.
     let movedTitle: Bool
 
     var message: String {
+        guard kind == .visit else { return String(localized: .memoriesEditorJoinedCallMessage) }
         let joined = String(localized: joinedOwnMemory ? .memoriesEditorJoinedOwnMessage : .memoriesEditorJoinedMessage)
         return movedTitle ? "\(joined) \(String(localized: .memoriesEditorJoinedTitleMessage))" : joined
     }

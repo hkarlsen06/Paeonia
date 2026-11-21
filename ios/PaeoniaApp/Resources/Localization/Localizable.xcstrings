@@ -29463,6 +29463,24 @@
         }
       }
     },
+    "memories.editor.joinedCallMessage" : {
+      "comment" : "Edit form notice after a video call's memory became part of the memory of the call just before it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This call came soon after your last one, so its photos are now part of that call's memory."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne samtalen kom like etter den forrige, så bildene er nå en del av minnet fra den samtalen."
+          }
+        }
+      }
+    },
     "memories.editor.joinedMessage" : {
       "comment" : "On the memory edit form, after the visit memory being edited was added to the memory the partner already saved for the same visit. The form now shows that shared memory.",
       "extractionState" : "manual",
@@ -30327,6 +30345,24 @@
         }
       }
     },
+    "memories.notice.ownPhotosRemovedAfterCall.message" : {
+      "comment" : "Banner after the person deleted a video call's memory that had become part of the memory of the call just before it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These photos were part of the memory from your earlier call, so only your photos were removed."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disse bildene var en del av minnet fra den forrige samtalen, så bare bildene dine ble fjernet."
+          }
+        }
+      }
+    },
     "memories.notice.ownPartRemoved.message" : {
       "comment" : "Banner after a person deleted their memory that had joined their partner's memory for a visit",
       "extractionState" : "manual",
@@ -30467,6 +30503,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunne ikke lagre bildet"
+          }
+        }
+      }
+    },
+    "memories.notice.placeNotAddedAfterCall.message" : {
+      "comment" : "Banner when a place was picked for a video call's memory that had become part of the memory of the call just before it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This memory is now part of the memory from your earlier call, so the place wasn't added."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette minnet er nå en del av minnet fra den forrige samtalen, så stedet ble ikke lagt til."
           }
         }
       }

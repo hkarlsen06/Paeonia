@@ -14,12 +14,11 @@ enum MemoriesNotice: Equatable {
     case memoryRemoved
     /// The title or note is longer than the server accepts.
     case textTooLong
-    /// The person deleted their memory after it joined the partner's memory for the visit, so
-    /// only their photos and note came off.
-    case ownPartRemovedAfterJoin
-    /// A place picked for a memory that joined the partner's memory meanwhile. The partner's
-    /// memory keeps its own place.
-    case placeNotAddedAfterJoin
+    /// The person deleted their memory after it joined another memory, so only their part came
+    /// off: their photos and note from a visit, their photos from a call.
+    case ownPartRemovedAfterJoin(MemoryJoinKind)
+    /// A place picked for a memory that joined another memory meanwhile, which keeps its own place.
+    case placeNotAddedAfterJoin(MemoryJoinKind)
     case photoSaved
     /// A Live Photo saved without its movement, because its clip could not load or Photos took no pair.
     case photoSavedStill
@@ -86,10 +85,14 @@ enum MemoriesNotice: Equatable {
             .memoriesNoticeTooLongMessage
         case .photoSaveDenied:
             .memoriesNoticePhotoSaveDeniedMessage
-        case .ownPartRemovedAfterJoin:
+        case .ownPartRemovedAfterJoin(.visit):
             .memoriesNoticeOwnPartRemovedMessage
-        case .placeNotAddedAfterJoin:
+        case .ownPartRemovedAfterJoin(.call):
+            .memoriesNoticeOwnPhotosRemovedAfterCallMessage
+        case .placeNotAddedAfterJoin(.visit):
             .memoriesNoticePlaceNotAddedMessage
+        case .placeNotAddedAfterJoin(.call):
+            .memoriesNoticePlaceNotAddedAfterCallMessage
         case .createFailed, .editFailed, .loadFailed, .deleteFailed, .noteFailed, .photoSaveFailed, .videoSaveFailed,
              .photoSaved, .photoSavedStill:
             .memoriesNoticeRetryMessage

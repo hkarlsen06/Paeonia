@@ -34,7 +34,7 @@ final class MemoriesViewModel {
     private var loadGeneration = 0
 
     private(set) var timeline: [MemoryTimelineDay] = []
-    private var joinedMemoryIDs: [UUID: UUID] = [:]
+    private(set) var joinedMemoryIDs: [UUID: UUID] = [:]
     /// Whether the first cached load has settled, so the empty state never flashes
     /// before we've read what's on the device.
     private(set) var hasLoadedOnce = false
@@ -158,7 +158,7 @@ final class MemoriesViewModel {
                 ownerUserID: currentUserID,
                 includeHidden: false
             )
-            let joins = await joinedVisitMemories(
+            let joins = await joinedMemories(
                 leaving: timeline.flatMap(\.memories), for: records, ownerUserID: currentUserID
             )
             guard generation == loadGeneration, currentUserID == self.currentUserID else { return }
@@ -384,7 +384,7 @@ extension MemoriesViewModel {
         _ context: String,
         notice failureNotice: MemoriesNotice,
         memoryID: UUID? = nil,
-        joinedNotice: MemoriesNotice? = nil,
+        joinedNotice: ((MemoryJoinKind) -> MemoriesNotice)? = nil,
         _ write: () async throws -> Void
     ) async -> Bool {
         do {

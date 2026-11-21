@@ -46,6 +46,11 @@ actor VisitJoinServer: MemoryGateway {
         photos.append(Photo(linkID: photo, assetID: photo, owner: partner))
     }
 
+    /// The person's own note on the joined memory from before the join.
+    func seedOwnNote(_ body: String) {
+        notes[me] = (body, 1)
+    }
+
     /// Runs `hook` inside the next read of the memories, before the read answers.
     func runDuringNextLoad(_ hook: @escaping @Sendable () async throws -> Void) {
         onNextLoad = hook
@@ -61,8 +66,9 @@ actor VisitJoinServer: MemoryGateway {
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) -> UUID {
         guard joinedCreates.insert(operation.id).inserted else { return joinedID }
+        // A call's photos join an earlier call's memory and bring nothing else.
         let note = [payload.title == title ? nil : payload.title, payload.noteBody].compactMap(\.self)
-        if !note.isEmpty { notes[me] = (note.joined(separator: "\n\n"), 1) }
+        if payload.callID == nil, !note.isEmpty { notes[me] = (note.joined(separator: "\n\n"), 1) }
         photos += payload.optimisticMedia.map {
             Photo(linkID: $0.memoryMediaID, assetID: $0.mediaAssetID, owner: me, text: $0.accessibilityText)
         }
