@@ -7,6 +7,7 @@ import { getByUuid } from "./db";
 import { newestGame as newestMindMeldGame } from "./mindMeld";
 import { nameAndSourceForViewer } from "./partnerNames";
 import { isSharingNow } from "./locationPause";
+import { partnerStatusFor } from "./memberStatus";
 import { findProfile } from "./profiles";
 import { getCoupleStreakParticipationForDay, readCoupleStreak } from "./streaks";
 import { addDaysToDate } from "./time";
@@ -14,7 +15,8 @@ import { distanceMeters } from "./together";
 import { openVisits } from "./visits";
 
 // Everything the Lock Screen widgets show, in one read. It carries no question text, answer text,
-// message text, or coordinates, because a widget can sit on a locked phone.
+// message text, or coordinates, because a widget can sit on a locked phone. The partner's weather
+// names no place.
 
 /**
  * Every countdown still worth showing, both birthdays, and the visits that are not over, as stored, for
@@ -160,6 +162,8 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
     : { current_user_contributed_today: false, partner_contributed_today: false };
   const streak = await readCoupleStreak(ctx, coupleId, now);
 
+  const status = partnerId === null ? null : await partnerStatusFor(ctx, coupleId, userId, partnerId);
+
   const turns = (await myTurnGames(ctx, coupleId, userId)).sort((a, b) =>
     a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0,
   );
@@ -178,6 +182,10 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
     started_on: couple?.started_on ?? null,
     dates: await coupleDates(ctx, coupleId, userId, now),
     distance: partnerId === null ? null : await distanceBetween(ctx, coupleId, userId, partnerId),
+    // The partner's battery and weather, as the Us tab shows them. Each carries its `reported_at`, and
+    // the widget hides one that is too old.
+    battery: status?.battery ?? null,
+    weather: status?.weather ?? null,
     couple_day: { local_date: window.local_date, starts_at: window.starts_at, ends_at: window.ends_at },
     streak: {
       current_count: streak.current_count,

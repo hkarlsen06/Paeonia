@@ -717,6 +717,8 @@ describe("get_lock_screen_state", () => {
       started_on: null,
       dates: { countdowns: [], birthdays: [], visits: [] },
       distance: null,
+      battery: null,
+      weather: null,
       // The westmost partner sets the couple day: New York is still on 2026-10-10 until 04:00 UTC the next day.
       couple_day: { local_date: "2026-10-10", starts_at: "2026-10-10T04:00:00.000Z", ends_at: "2026-10-11T04:00:00.000Z" },
       streak: {

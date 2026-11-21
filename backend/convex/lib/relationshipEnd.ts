@@ -4,6 +4,7 @@ import { withUpdatedAt } from "./db";
 import { fail } from "./errors";
 import { deleteCoupleCallReports, endLiveCallOfCouple } from "./calls";
 import { deleteHeartsForCouple } from "./hearts";
+import { deleteMemberStatusForCouple } from "./memberStatus";
 import { endCoupleGameActivities } from "./liveActivities";
 import { queueBadgeUpdate } from "./badges";
 import { deleteCoupleRecaps } from "./recap";
@@ -115,6 +116,8 @@ export async function endRelationshipForPair(
   await deleteCoupleTogetherDays(ctx, couple.id);
   await deleteCoupleRecaps(ctx, couple.id);
   await deleteHeartsForCouple(ctx, couple.id);
+  // Battery and weather are about right now, so they end with the relationship.
+  await deleteMemberStatusForCouple(ctx, couple.id);
   await deleteCoupleCallReports(ctx, couple.id);
   // A nickname is a private note about one person, so it ends with the relationship.
   await clearPartnerNicknames(ctx, couple.id);

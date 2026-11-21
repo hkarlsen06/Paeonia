@@ -14,6 +14,7 @@ import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { deleteUserDataExports } from "./lib/dataExportFiles";
 import { revokeEntitlementGrant } from "./lib/entitlements";
 import { deleteFirstDayDraft } from "./lib/firstDay";
+import { deleteMemberStatusForUser } from "./lib/memberStatus";
 import { queueOldMediaAssetIfOrphaned } from "./lib/mediaOrphans";
 import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import {
@@ -268,6 +269,7 @@ export async function requestAccountDeletion(
     await ctx.db.delete(row._id);
   }
   await deleteUserWidgetPhotos(ctx, userId);
+  await deleteMemberStatusForUser(ctx, userId);
 
   // Review and test access must not outlive the account. Purchase ledgers stay as audit records.
   for (const grant of await ctx.db

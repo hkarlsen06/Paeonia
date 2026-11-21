@@ -80,6 +80,9 @@ const LIMITS = {
   // while standing still. GPS gives at most one fix a second, so a drive with the app open uses
   // about one a second.
   locationUpdate: { kind: "token bucket", rate: 3600, period: HOUR, capacity: 120 },
+  // The battery and the weather for the partner. A phone sends a battery report for each 5 points or
+  // change of charging and at most one weather report per 3 km or half hour, a few an hour.
+  statusReport: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
   // A push token the account has not registered before, for the app or its widget. A phone gets a
   // new one after a reinstall or a restore, so a person uses a few a year. Without it an account
   // could add device rows without end, and every push to it would go to all of them.

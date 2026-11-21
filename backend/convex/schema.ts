@@ -880,6 +880,41 @@ export default defineSchema({
     .index("by_couple_id_user_id", ["couple_id", "user_id"])
     .index("by_user_id_updated_at", ["user_id", "updated_at"]),
 
+  // The battery and weather one person shares with their partner right now (`memberStatus.ts`). One row
+  // per person in a couple, written only by that person's phones, and every report overwrites the last.
+  // Weather is kept only while the person shares their location and has not paused it. FK: couple_id ->
+  // couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
+  member_status: defineTable({
+    couple_id: uuid,
+    user_id: uuid,
+    battery: v.optional(
+      v.object({
+        // Whole percent, 0 to 100.
+        level: v.number(),
+        // Charging, or full while plugged in.
+        charging: v.boolean(),
+        // When the phone read it.
+        reported_at: ts,
+      }),
+    ),
+    weather: v.optional(
+      v.object({
+        // One decimal.
+        temperature_c: v.number(),
+        // A WeatherKit `WeatherCondition` raw value, such as "mostlyCloudy".
+        condition: v.string(),
+        // WeatherKit's `CurrentWeather.symbolName`, an SF Symbol name.
+        symbol: v.string(),
+        is_daylight: v.boolean(),
+        // The weather's own `asOf` time.
+        reported_at: ts,
+      }),
+    ),
+    updated_at: ts,
+  })
+    .index("by_couple_id_user_id", ["couple_id", "user_id"])
+    .index("by_user_id", ["user_id"]),
+
   // One row per (couple_id, user_id). sent_total is what the user sent the partner, and seen_total is how
   // many of the partner's hearts the user was shown. They are on separate rows so a send and a mark
   // from the two partners never write the same row. The unseen count is the partner's sent_total minus
@@ -1476,6 +1511,8 @@ export default defineSchema({
     shares_usage_notice: optString,
     // False while the person hides when they are in the app (`appPresence.ts`). Missing means shown.
     shows_presence: v.optional(v.boolean()),
+    // False while the person keeps their battery from their partner (`memberStatus.ts`). Missing means shared.
+    shares_battery: v.optional(v.boolean()),
     // When the person said yes to answering private topics such as Flirt, and which version of the
     // question they saw (`topics:set_private_topics_consent`). Missing before a yes and after they
     // take it back, which also deletes their answers there.

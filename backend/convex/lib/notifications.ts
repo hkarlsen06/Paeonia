@@ -554,17 +554,25 @@ export const LOCK_SCREEN_LOCATION_DELAY_SECONDS = 30 * 60;
  * push per two minutes. WidgetKit gives each phone a small daily push budget.
  */
 export const LOCK_SCREEN_GAME_DELAY_SECONDS = 2 * 60;
+/**
+ * The partner's battery and weather change all day, so a phone's reports cost at most one push per
+ * half hour, which keeps the partner's WidgetKit budget for everything else.
+ */
+export const LOCK_SCREEN_STATUS_DELAY_SECONDS = 30 * 60;
+
+/** The slow lanes, each with its own dedupe key, so a waiting slow push never holds back another. */
+export type LockScreenLane = "location" | "games" | "status";
 
 /**
  * Queues a silent WidgetKit refresh of the partner's Lock Screen widgets, `delay_seconds` from now.
  * The actor is skipped, because their own app reloads its widgets. While a push for the same
  * partner and `lane` is still waiting, a new call queues nothing, so a burst of changes inside the
- * delay becomes one push. A slow lane (location, games) uses its own `lane` so it never holds back a fast one.
+ * delay becomes one push. A slow lane (`LockScreenLane`) uses its own `lane` so it never holds back a fast one.
  * Never throws: a failed push must not fail the write that caused it.
  */
 export async function enqueueLockScreenRefreshForPartner(
   ctx: WriterCtx,
-  args: { couple_id: string; actor_user_id: string; delay_seconds: number; lane?: "location" | "games" },
+  args: { couple_id: string; actor_user_id: string; delay_seconds: number; lane?: LockScreenLane },
 ): Promise<void> {
   try {
     for (const member of await listActiveMembers(ctx, args.couple_id)) {
@@ -582,7 +590,7 @@ export async function enqueueLockScreenRefreshForPartner(
  */
 export async function enqueueLockScreenRefreshForUser(
   ctx: WriterCtx,
-  args: { couple_id: string; user_id: string; delay_seconds: number; lane?: "location" | "games" },
+  args: { couple_id: string; user_id: string; delay_seconds: number; lane?: LockScreenLane },
 ): Promise<void> {
   try {
     await enqueueWidgetPushForUser(ctx, {

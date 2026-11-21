@@ -12,6 +12,7 @@ import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import { isSharingNow, MAX_LOCATION_PAUSE_MS, sharesLocation } from "./lib/locationPause";
+import { clearMemberStatusPart } from "./lib/memberStatus";
 import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
@@ -347,6 +348,16 @@ export const update_location_sharing_preference = mutation({
         // where the person last was and when, and nothing tells them about the pause.
         if (!isEnabled) {
           await deleteLatestLocationForUser(ctx, coupleId, userId);
+        }
+        // The weather tells where the person is, so it goes with a pause too. A refresh already
+        // waiting on the status lane takes it off the partner's widgets with the rest.
+        if (!isSharingNow(row) && (await clearMemberStatusPart(ctx, coupleId, userId, "weather"))) {
+          await enqueueLockScreenRefreshForPartner(ctx, {
+            couple_id: coupleId,
+            actor_user_id: userId,
+            delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
+            lane: "status",
+          });
         }
         // Turning sharing on or off shows or hides the distance on the partner's Lock Screen. A pause
         // only hides it on the person's own Lock Screen.
