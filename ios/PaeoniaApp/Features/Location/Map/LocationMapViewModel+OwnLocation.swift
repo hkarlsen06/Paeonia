@@ -45,9 +45,9 @@ extension LocationMapViewModel {
         }
     }
 
-    /// A position from the live feed while the app is open. The map shows it at
-    /// once. Sending follows the same rule as a refresh on app open, so a small
-    /// move sends nothing.
+    /// A position from the live feed while the app is open. The feed reports
+    /// moves the size `RoutineLocationThrottle` sends, so each one is sent and
+    /// moves your avatar.
     func submitObservedLocation(_ location: LocationPoint) async {
         refreshAuthorizationState()
         guard sharingEnabled,
@@ -96,7 +96,6 @@ extension LocationMapViewModel {
         coupleID: UUID,
         ensureCurrent: () throws -> Void
     ) async throws {
-        showLiveOwnLocation(location)
         guard try await shouldSendLocation(
             location,
             source: source,

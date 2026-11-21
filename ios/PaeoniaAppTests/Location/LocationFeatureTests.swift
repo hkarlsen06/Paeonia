@@ -164,16 +164,16 @@ struct RoutineLocationThrottleTests {
 
     @Test func skipsWhenRecentAndBarelyMoved() {
         let now = oslo.capturedAt.addingTimeInterval(30)
-        // ~70 m away.
-        let nearby = LocationPoint(latitude: 59.9145, longitude: 10.7525, capturedAt: now)
+        // ~11 m away, about what GPS drifts standing still.
+        let nearby = LocationPoint(latitude: 59.9140, longitude: 10.7522, capturedAt: now)
         #expect(!RoutineLocationThrottle.shouldSend(lastSent: oslo, current: nearby))
     }
 
-    @Test func sendsWhenMovedFarEvenIfRecent() {
-        let now = oslo.capturedAt.addingTimeInterval(10)
-        // ~2 km away.
-        let farAway = LocationPoint(latitude: 59.9319, longitude: 10.7522, capturedAt: now)
-        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: farAway))
+    @Test func sendsWhenMovedEvenIfRecent() {
+        let now = oslo.capturedAt.addingTimeInterval(5)
+        // ~70 m away, a few seconds on a tram.
+        let moved = LocationPoint(latitude: 59.9145, longitude: 10.7525, capturedAt: now)
+        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: moved))
     }
 
     @Test func sendsWhenFixIsStaleEvenIfStationary() {

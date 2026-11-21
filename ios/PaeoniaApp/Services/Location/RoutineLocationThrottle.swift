@@ -16,8 +16,10 @@ nonisolated enum RoutineLocationThrottle {
     /// minute old even when you stand still. Comparing fix times, not the clock, keeps a
     /// cached fix that iOS hands back again from being sent again.
     static let minimumInterval: TimeInterval = 60
-    /// …unless the device has moved at least this far since that fix.
-    static let minimumDistanceMeters: CLLocationDistance = 250
+    /// …unless the device has moved at least this far since that fix. The live feed reports
+    /// moves of this size too, so while the app is open every move it reports is sent, and
+    /// both avatars move in small steps.
+    static let minimumDistanceMeters: CLLocationDistance = 25
 
     static func shouldSend(
         lastSent: LocationPoint?,

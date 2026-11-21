@@ -14,10 +14,6 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
     /// only works while the app holds a `CLServiceSession` for it.
     let sessionGoal: SessionGoal?
 
-    /// How far the phone moves between positions of the live feed. Small, so your own
-    /// place on the map follows you smoothly. Sending still follows `RoutineLocationThrottle`.
-    static let liveFeedDistanceMeters: CLLocationDistance = 25
-
     nonisolated enum SessionGoal: Equatable, Sendable {
         case whenInUse
         case always
@@ -58,7 +54,7 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
 
 /// Owns the location feeds that run without a tap. While the app is open, a
 /// live feed reports moves of 25 m or more and hands them to the location view
-/// model, which shows each one on the map and sends them through the outbox.
+/// model, which sends each one through the outbox.
 /// When the person turns on updates while closed and allows Always, iOS wakes
 /// the app after bigger moves and `BackgroundLocationUploader` sends the
 /// position directly.
@@ -127,7 +123,7 @@ final class LocationUpdateController: NSObject {
         // The live feed only runs while the app is on screen, and the significant-change
         // service ignores both settings.
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        manager.distanceFilter = LocationUpdatePlan.liveFeedDistanceMeters
+        manager.distanceFilter = RoutineLocationThrottle.minimumDistanceMeters
         // People share while walking, driving and riding transit, so no single
         // activity type fits better than the default.
         manager.activityType = .other

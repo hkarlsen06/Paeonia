@@ -245,7 +245,7 @@ extension LocationSharingFlowTests {
 
     /// The map used to show only the last sent place, so on a tram your own avatar
     /// stood still and then jumped 250 m at a time.
-    @Test func liveFeedMovesYourPlaceOnTheMapBeforeItIsSent() async throws {
+    @Test func liveFeedSendsEachMoveAndMovesYourPlace() async throws {
         let visibilityStore = InMemoryLocationVisibilityRepository()
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
         try await visibilityStore.save(LocationVisibilitySnapshot(
@@ -270,12 +270,12 @@ extension LocationSharingFlowTests {
         let start = Date()
         await viewModel.submitObservedLocation(LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start))
 
-        // About 50 m on, a few seconds later: too close to send, but the map moves.
+        // About 50 m on, a few seconds later, as on a tram.
         let moved = LocationPoint(latitude: 59.9105, longitude: 10.75, capturedAt: start.addingTimeInterval(5))
         await viewModel.submitObservedLocation(moved)
 
         let sent = try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
-        #expect(sent?.location.latitude == 59.91)
+        #expect(sent?.location == moved)
         guard case let .ready(current, _, _) = viewModel.mapState else {
             Issue.record("Expected the map, got \(viewModel.mapState)")
             return

@@ -46,9 +46,6 @@ final class LocationMapViewModel {
     /// redraw the map card without another store read.
     private var loadedVisibility: LocationVisibilitySnapshot?
     private var loadedOwnLocation: OwnLocationSnapshot?
-    /// The newest fix this phone found while sharing. The map shows it even when it was
-    /// too close to the last sent place to send again, so your own avatar follows you.
-    private var liveOwnLocation: LocationPoint?
     /// How far the first read of the stored snapshots got.
     private enum Readiness {
         case loading
@@ -222,7 +219,6 @@ final class LocationMapViewModel {
         partnerLocationDueTask?.cancel()
         loadedVisibility = nil
         loadedOwnLocation = nil
-        liveOwnLocation = nil
         readiness = .loading
         lastLookupFailed = false
         mapState = .loading
@@ -244,10 +240,6 @@ final class LocationMapViewModel {
         }
         loadedVisibility = visibility
         loadedOwnLocation = ownLocation
-        // Pausing or turning sharing off deletes the stored place, and the live one goes with it.
-        if ownLocation == nil {
-            liveOwnLocation = nil
-        }
         readiness = .loaded
         publishMapState()
     }
@@ -279,32 +271,11 @@ final class LocationMapViewModel {
         guard hasLoadedSnapshots else { return }
         mapState = Self.resolveMapState(
             visibility: loadedVisibility,
-            ownLocation: displayedOwnLocation,
+            ownLocation: loadedOwnLocation,
             authorization: authorizationState,
             isLocating: locatingCount > 0,
             lastLookupFailed: lastLookupFailed,
             partnerLocationDue: partnerLocationDue
-        )
-    }
-
-    func showLiveOwnLocation(_ location: LocationPoint) {
-        liveOwnLocation = location
-        publishMapState()
-    }
-
-    private var displayedOwnLocation: OwnLocationSnapshot? {
-        guard let stored = loadedOwnLocation, let live = liveOwnLocation,
-              live.capturedAt > stored.location.capturedAt
-        else {
-            return loadedOwnLocation
-        }
-        return OwnLocationSnapshot(
-            ownerUserID: stored.ownerUserID,
-            coupleID: stored.coupleID,
-            location: live,
-            source: stored.source,
-            pendingOperationID: stored.pendingOperationID,
-            updatedAt: stored.updatedAt
         )
     }
 
