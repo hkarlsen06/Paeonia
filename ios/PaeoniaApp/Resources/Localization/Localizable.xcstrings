@@ -6355,6 +6355,42 @@
         }
       }
     },
+    "calls.startIntent.title" : {
+      "comment" : "Name of the action that opens Paeonia and calls the partner, from a control or a widget button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partneren din"
+          }
+        }
+      }
+    },
+    "calls.startIntent.video" : {
+      "comment" : "Setting of the call action. On, the call starts with the person's camera on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
     "calls.status.calling" : {
       "comment" : "Call screen line while the partner's phone rings.",
       "extractionState" : "manual",

@@ -21,5 +21,10 @@ struct PaeoniaWidgetBundle: WidgetBundle {
         TheirBatteryLockScreenWidget()
         TheirWeatherLockScreenWidget()
         GameLiveActivityWidget()
+        PartnerCallControl()
+        PartnerVideoCallControl()
+#if DEBUG
+        CallButtonTestWidget()
+#endif
     }
 }

@@ -4,6 +4,42 @@
     "%@" : {
 
     },
+    "calls.startIntent.title" : {
+      "comment" : "Name of the action that opens Paeonia and calls the partner, from a control or a widget button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partneren din"
+          }
+        }
+      }
+    },
+    "calls.startIntent.video" : {
+      "comment" : "Setting of the call action. On, the call starts with the person's camera on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
     "drawing.description.missing" : {
       "comment" : "VoiceOver fallback for a saved drawing without an authored description.",
       "extractionState" : "manual",
@@ -18,6 +54,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tegningen har ingen beskrivelse."
+          }
+        }
+      }
+    },
+    "widget.callControl.call.description" : {
+      "comment" : "Description in the controls gallery of the control that calls the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Paeonia and calls your partner."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpner Paeonia og ringer partneren din."
+          }
+        }
+      }
+    },
+    "widget.callControl.call.name" : {
+      "comment" : "Name in the controls gallery of the control that opens Paeonia and calls the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partneren din"
+          }
+        }
+      }
+    },
+    "widget.callControl.call.named" : {
+      "comment" : "Label of the control that calls the partner, in Control Center, on the Lock Screen and on the Action button. %@ is the partner's name or nickname.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring %@"
+          }
+        }
+      }
+    },
+    "widget.callControl.call.needsApp" : {
+      "comment" : "Label of the control that calls the partner while Paeonia does not know the partner yet, such as after signing out. Tapping it opens Paeonia.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia to call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia for å ringe"
+          }
+        }
+      }
+    },
+    "widget.callControl.video.description" : {
+      "comment" : "Description in the controls gallery of the control that starts a video call with the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Paeonia and starts a video call with your partner."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpner Paeonia og starter en videosamtale med partneren din."
+          }
+        }
+      }
+    },
+    "widget.callControl.video.name" : {
+      "comment" : "Name in the controls gallery of the control that opens Paeonia and starts a video call with the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale med partneren din"
+          }
+        }
+      }
+    },
+    "widget.callControl.video.named" : {
+      "comment" : "Label of the control that starts a video call with the partner, in Control Center, on the Lock Screen and on the Action button. %@ is the partner's name or nickname.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale med %@"
+          }
+        }
+      }
+    },
+    "widget.callControl.video.needsApp" : {
+      "comment" : "Label of the video call control while Paeonia does not know the partner yet, such as after signing out. Tapping it opens Paeonia.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia to video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia for videosamtale"
           }
         }
       }
