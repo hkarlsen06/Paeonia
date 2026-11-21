@@ -176,3 +176,29 @@ struct StoryScrim: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Black behind the story, with its photo blurred over it out to the screen's edges, so the
+/// status bar and the room around the small story above its chat take the photo's colours.
+struct StoryBackdrop: View {
+    /// A photo that is on screen, so it is in the decoded cache.
+    let photoID: UUID?
+
+    var body: some View {
+        Color.black
+            .overlay {
+                if let photoID,
+                   let photo = MemoryImageDecoding.cachedImage(for: photoID, maxPixelSize: StoryPhotoView.maxPixelSize)
+                {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 60)
+                        .opacity(0.45)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

@@ -124,6 +124,12 @@ struct StoryViewer: View {
     private static let chatDistance: CGFloat = 40
     private static let backdropFadeDistance: CGFloat = 360
 
+    /// The photo on screen, once it shows. Nil for a video.
+    private var shownPhoto: UUID? {
+        guard let story, !story.isVideo, shownPhotoID == story.id else { return nil }
+        return story.mediaAssetID
+    }
+
     private var backdropOpacity: Double {
         max(0, 1 - Double(dragOffset / Self.backdropFadeDistance))
     }
@@ -137,7 +143,7 @@ struct StoryViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            StoryBackdrop(photoID: shownPhoto)
                 .opacity(backdropOpacity)
                 .ignoresSafeArea()
             if let story {
