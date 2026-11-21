@@ -1,9 +1,8 @@
 import Foundation
 
 /// The games' sound effects. Each one is a file, or a few numbered variants, named
-/// `GameSound<rawValue><n>.caf` in Resources/GameSounds. `ios/Scripts/game-sounds.swift`
-/// makes the synthesized sounds. Piccante uses recorded CC0 audio, documented in
-/// `docs/games/piccante.md`.
+/// `GameSound<rawValue><n>.caf` in Resources/GameSounds. `ios/Scripts/app-sounds.py`
+/// makes them from `ios/Scripts/app-sounds.json`.
 nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// A wooden tap for picking something: a tile, a word, a board.
     case tap = "Tap"

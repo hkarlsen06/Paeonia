@@ -12,7 +12,7 @@ Paths and commands in the linked guides are relative to the repository root. Rea
 
 ## Game audio
 
-Before adding or changing game sounds, read [the audio standard](../docs/game-audio.md). Normalize bundled effects with `python3 ios/Scripts/normalize-game-sounds.py --write`, and use the shared `GameSound` levels for playback.
+Before adding or changing game, call or pairing sounds, read [the audio standard](../docs/game-audio.md). Every bundled sound comes from `ios/Scripts/app-sounds.json` through `python3 ios/Scripts/app-sounds.py`, which uses earshot and normalizes the files. Use the shared `GameSound` levels for playback.
 
 ## Libraries.dev effects
 

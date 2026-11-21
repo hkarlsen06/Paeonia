@@ -1,0 +1,57 @@
+{
+  "theme": "wood",
+  "libraries": {
+    "game": {
+      "folder": "GameSounds",
+      "prefix": "GameSound",
+      "numbered": true,
+      "mono": true,
+      "sounds": [
+        {"name": "Tap", "sound": "keyboard/mechanical", "n": 4},
+        {"name": "Tick", "sound": "tick/key", "n": 4},
+        {"name": "Send", "sound": "send/swoosh", "n": 2},
+        {"name": "Nudge", "sound": "notify/pair", "n": 2},
+        {"name": "Chime", "sound": "success/rise"},
+        {"name": "Win", "sound": "win/fanfare"},
+        {"name": "Bonus", "sound": "coin/bright"},
+        {"name": "Soft", "sound": "logo/duo", "axes": {"energy": -0.3}},
+        {"name": "Wrong", "sound": "error/fall"},
+        {"name": "Mark", "sound": "click/cursor", "n": 3},
+        {"name": "Stamp", "sound": "stamp/press", "n": 2},
+        {"name": "LudoDieKnock", "sound": "tock/wood", "n": 4},
+        {"name": "LudoDieSettle", "sound": "knock/soft", "n": 3},
+        {"name": "LudoStep", "sound": "tap/table", "n": 4},
+        {"name": "LudoCapture", "sound": "cork/pop"},
+        {"name": "LudoHome", "sound": "level_up/fanfare"},
+        {"name": "ConnectFourDrop", "sound": "knock/plastic", "n": 3},
+        {"name": "Fold", "sound": "slide/paper", "n": 3},
+        {"name": "Flip", "sound": "paper/card", "n": 3},
+        {"name": "Page", "sound": "next/page", "n": 2},
+        {"name": "PiccanteBite", "sound": "apple/bite", "n": 5},
+        {"name": "PiccanteBurn", "sound": "fire/whoosh", "length": 1.2},
+        {"name": "PiccanteLift", "sound": "swipe/paper"},
+        {"name": "PiccanteSniff", "sound": "suck/in"},
+        {"name": "PiccanteHide", "sound": "close/drawer"},
+        {"name": "PiccanteSameOne", "sound": "success/triad"}
+      ]
+    },
+    "call": {
+      "folder": "CallSounds",
+      "prefix": "CallSound",
+      "sounds": [
+        {"name": "Ring", "sound": "logo/motif", "pitch": "A5", "dur": 2.2, "length": 2.5},
+        {"name": "Ringback", "sound": "notify/pair", "pitch": "E6", "length": 3.0},
+        {"name": "Connected", "sound": "success/triad", "pitch": "A5"},
+        {"name": "Ended", "sound": "shutdown/fall", "pitch": "A5", "dur": 0.8, "length": 0.9}
+      ]
+    },
+    "pairing": {
+      "folder": "PairingSounds",
+      "prefix": "Pairing",
+      "sounds": [
+        {"name": "Gather", "sound": "rise/reverse", "dur": 2.4, "lufs": -18, "length": 2.4, "align": "end"},
+        {"name": "Release", "sound": "logo/bloom", "dur": 1.9, "lufs": -20, "length": 1.9}
+      ]
+    }
+  }
+}

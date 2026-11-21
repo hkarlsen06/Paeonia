@@ -3,7 +3,7 @@ import OSLog
 @preconcurrency import LiveKitWebRTC
 
 /// The call's own sounds, `CallSound<rawValue>.caf` in Resources/CallSounds.
-/// `ios/Scripts/game-sounds.swift` makes them.
+/// `ios/Scripts/app-sounds.py` makes them.
 nonisolated enum CallSound: String, CaseIterable, Sendable {
     /// Loops on the caller's phone while the partner's phone rings.
     case ringback = "Ringback"

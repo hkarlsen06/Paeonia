@@ -11,7 +11,7 @@ Every bundled `GameSound` uses the same file loudness reference. `CallSound` has
 
 `ios/Scripts/normalize-game-sounds.py` owns the numeric limits. It uses static gain when that meets the peak ceiling, otherwise an oversampled lookahead limiter. It measures the final quantized CAF again before accepting it. The script prepares every changed file before replacing originals and leaves files that already conform untouched.
 
-Call sounds (`CallSound` in `ios/PaeoniaApp/Services/Calls/CallSound.swift`) live in `Resources/CallSounds`, one `CallSound<Name>.caf` per case with no variants. The ringback loops, so its file is one whole period, the phrase followed by silence. The ring on the partner's phone is one whole period too, 2.5 seconds, because the system call UI loops it as the ringtone and `CallRinger` plays it again every 2.5 seconds inside the app. Their notes sit between 0.9 and 5 kHz, an octave above the game sounds, because a phone's speaker plays little below about 600 Hz. A mono ringback on A4 at -26 LUFS was barely audible on an iPhone held to the ear.
+Call sounds (`CallSound` in `ios/PaeoniaApp/Services/Calls/CallSound.swift`) live in `Resources/CallSounds`, one `CallSound<Name>.caf` per case with no variants. The ringback loops, so its file is one whole period, the phrase followed by silence. The ring on the partner's phone is one whole period too, 2.5 seconds, because the system call UI loops it as the ringtone and `CallRinger` plays it again every 2.5 seconds inside the app. Their figures are rooted on A5 or E6, an octave or more above the game sounds, because a phone's speaker plays little below about 600 Hz. A mono ringback on A4 at -26 LUFS was barely audible on an iPhone held to the ear.
 
 ## Playback
 
@@ -29,7 +29,7 @@ Outside a call, `GameSoundPlayer` plays in the app's ambient audio session, so t
 
 ## Authoring and checks
 
-After importing a recording, run from the repository root:
+After changing a sound file, run from the repository root:
 
 ```sh
 python3 ios/Scripts/normalize-game-sounds.py --write
@@ -40,4 +40,14 @@ The script needs FFmpeg and FFprobe. The repository's audio CI job installs them
 
 The pre-commit hook checks changed audio and audio tooling too. It exports the staged checker, inventory and audio into a temporary directory and measures those exact files. Stage the normalized replacement after running `--write`.
 
-`ios/Scripts/game-sounds.swift ios/PaeoniaApp/Resources` writes both libraries and normalizes its own generated outputs automatically. It leaves recorded Piccante effects untouched. Each imported effect keeps its source and editing provenance in its game's document. Listen to changed effects on the same output route, and compare repeated variants, attacks and overlapping cues as well as the measurements.
+## Making the sounds
+
+[earshot](https://github.com/Leonxlnx/earshot) makes every bundled sound: the game sounds, the call sounds and the two pairing cues in `Resources/PairingSounds`. `ios/Scripts/app-sounds.json` names the earshot design behind each one, and `python3 ios/Scripts/app-sounds.py` renders them all. Pass `--library game`, `call` or `pairing` to render one library. A run gives the same files every time.
+
+Interactions are recorded things rebuilt by earshot, such as a mechanical key, a wooden knock, a playing card, a page or a crunchy bite, because a real object sounds tactile where a synthesized blip does not. Rewards, results and call cues are short figures on a real marimba in one theme (`wood`), so they share a voice and a key. Install earshot at the commit the files were made with:
+
+```sh
+uv tool install --python 3.12 "earshot[listen] @ git+https://github.com/Leonxlnx/earshot@7a7f7c5c70d4a763a1eca4b3666af7c77e313f97"
+```
+
+The script renders each library with one `earshot make --spec` call and stops if earshot's audit flags a take. It converts the renders to the formats above and cuts or pads a sound to its entry's `length` where the app needs an exact one. `"align": "end"` pads before the sound, so `PairingGather` ends on the beat where `PairingRelease` starts. It writes `game-sounds-inventory.json` from the game entries' `n` and normalizes game and call sounds in a scratch folder before it replaces anything in Resources. The pairing cues take their level from the entry's `lufs`. To change a sound, edit its entry (`sound` is an earshot design id, and `earshot sounds --search WORDS` finds one), run the script, and listen. You can't hear it as an agent, so check it with `earshot match FILE "WHAT IT SHOULD SOUND LIKE"` instead. Listen to changed effects on the same output route, and compare repeated variants, attacks and overlapping cues as well as the measurements.
