@@ -23,8 +23,17 @@ nonisolated enum ConvexTokenStore {
 
     /// The saved token for `sessionID` while more than `minimumLifetime` seconds of it are left.
     static func token(sessionID: String, minimumLifetime: TimeInterval, now: Date = .now) -> String? {
+        guard currentEntry()?.sessionID == sessionID else {
+            return nil
+        }
+        return lastToken(minimumLifetime: minimumLifetime, now: now)
+    }
+
+    /// The saved token while more than `minimumLifetime` seconds of it are left, even
+    /// after Clerk has ended its session. Only for asking the server whether the account
+    /// behind an ended session was deleted (`ClerkAuthService.accountWasDeleted`).
+    static func lastToken(minimumLifetime: TimeInterval, now: Date = .now) -> String? {
         guard let entry = currentEntry(),
-              entry.sessionID == sessionID,
               let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
               expiresAt.timeIntervalSince(now) > minimumLifetime
         else {

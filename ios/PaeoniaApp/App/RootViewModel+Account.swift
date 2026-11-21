@@ -104,7 +104,8 @@ extension RootViewModel {
     /// device. Writes would now fail, so the person goes back to sign-in with a
     /// banner. Data saved on this phone stays, including writes waiting to be
     /// sent, so signing in again picks up where they left off. If someone else
-    /// signs in instead, `apply` clears it first.
+    /// signs in instead, `apply` clears it first. Only when the server says the
+    /// account was deleted, as from the person's other phone, does the data go.
     func authSessionEnded() async {
         guard !isWorking, currentSession != nil else {
             return
@@ -114,6 +115,26 @@ extension RootViewModel {
         // await, so the banner and the sign-in screen appear together.
         notice = .sessionEnded
         await endSession(purgingLocalData: false)
+        let epoch = sessionEpoch
+        guard await authService.accountWasDeleted(), sessionEpoch == epoch, currentSession == nil else {
+            return
+        }
+        await removeDeletedAccount()
+    }
+
+    /// The server says this person's account was deleted somewhere else, such as on
+    /// their other phone. Their data leaves this phone the way it does after deleting
+    /// the account here, and the next person starts at welcome. Nobody is signed in
+    /// when this runs.
+    func removeDeletedAccount() async {
+        welcomeFlow.accountDeleted()
+        welcomeFlow.sessionEnded()
+        if let owner = deviceOwnerStore.ownerUserID, let ownerUserID = UUID(uuidString: owner) {
+            await purgeLocalData(of: ownerUserID)
+            deviceOwnerStore.ownerUserID = nil
+        }
+        // Clerk may still hold the deleted account's session on this phone.
+        try? await authService.signOut()
     }
 
     /// Deletes the account after the user confirmed it. Accounts with Apple linked
@@ -232,15 +253,21 @@ extension RootViewModel {
             return
         }
 
+        await purgeLocalData(of: previousOwnerUserID)
+    }
+
+    /// Removes everything `ownerUserID` left on this phone while nobody of theirs is
+    /// signed in, exactly as signing out would have.
+    private func purgeLocalData(of ownerUserID: UUID) async {
         sessionEpoch &+= 1
-        // The previous owner's usage statistics and crash reports must not go
-        // out once PostHog starts for this account.
+        // Their usage statistics and crash reports must not go out once PostHog
+        // starts for the next account.
         PaeoniaAnalytics.stopSharingAndDeleteQueued()
         await liveSync?.stop()
         // The purge runs for the sync service's configured user, so point it at
-        // the previous owner first. Nothing starts syncing for them.
+        // the owner first. Nothing starts syncing for them.
         await syncService.configure(
-            session: SyncSession(userID: previousOwnerUserID, activeCoupleID: nil, relationshipCoupleID: nil)
+            session: SyncSession(userID: ownerUserID, activeCoupleID: nil, relationshipCoupleID: nil)
         )
         await syncService.resetForUserChange()
         systemSideEffects.resetPushRegistrationState()

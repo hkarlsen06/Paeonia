@@ -39,6 +39,14 @@ extension RootViewModel {
         do {
             let restored = try await restore.value.get()
             await apply(AuthRoute(session: restored?.session), launchAccess: restored?.access)
+        } catch where AccountDeletedSignal.matches(error) {
+            // The account was deleted elsewhere while this phone was away.
+            if currentSession != nil {
+                await endSession(purgingLocalData: false)
+            } else {
+                showSignedOut()
+            }
+            await removeDeletedAccount()
         } catch {
             // A saved preview of Home counts as no session here. The restore
             // that should have confirmed it failed, so it must not stay up.

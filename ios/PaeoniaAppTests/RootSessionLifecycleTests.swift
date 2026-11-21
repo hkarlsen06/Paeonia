@@ -349,7 +349,7 @@ private struct PhoneWithAnotherAccount {
 
 @MainActor
 @Observable
-private final class ProviderSessionFlag {
+final class ProviderSessionFlag {
     var isActive: Bool?
 
     init(isActive: Bool? = true) {

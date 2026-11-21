@@ -130,6 +130,8 @@ actor FlowAuthService: AuthServicing {
     /// The access state the launch call returns with the session.
     private let launchAccess: RemoteAccessSnapshot?
     private let restoreError: (any Error)?
+    /// What the server says about the account once its session has ended.
+    private let accountDeleted: Bool
     private let gatesRestore: Bool
     private var restoreStarted = false
     private var restoreWaiters: [CheckedContinuation<Void, Never>] = []
@@ -143,6 +145,7 @@ actor FlowAuthService: AuthServicing {
         storedSession: AuthSession? = nil,
         launchAccess: RemoteAccessSnapshot? = nil,
         restoreError: (any Error)? = nil,
+        accountDeleted: Bool = false,
         gatesRestore: Bool = false
     ) {
         self.session = restoredSession
@@ -152,7 +155,12 @@ actor FlowAuthService: AuthServicing {
         self.storedSession = storedSession
         self.launchAccess = launchAccess
         self.restoreError = restoreError
+        self.accountDeleted = accountDeleted
         self.gatesRestore = gatesRestore
+    }
+
+    func accountWasDeleted() async -> Bool {
+        accountDeleted
     }
 
     func restoreSession() async throws -> RestoredSession? {

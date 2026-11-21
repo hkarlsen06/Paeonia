@@ -57,11 +57,31 @@ protocol AuthServicing: Actor {
     ) async throws -> AuthSession
     func signOut() async throws
     func requestAccountDeletion(appleAuthorizationCode: String?) async throws -> AccountDeletionOutcome
+    /// Asks the server whether the account of a session that just ended was deleted,
+    /// such as from the person's other phone. False when it can't tell.
+    func accountWasDeleted() async -> Bool
 }
 
 extension AuthServicing {
     func savedSession() async -> AuthSession? {
         nil
+    }
+
+    func accountWasDeleted() async -> Bool {
+        false
+    }
+}
+
+/// How the server says the signed-in account has been deleted: `identity:launch` and
+/// `identity:ensure_current_user` refuse an account with a deletion under way or done.
+/// Every other refusal looks the same for a deleted account and a missing sign-in, so
+/// only this one may remove the person's data from the phone.
+nonisolated enum AccountDeletedSignal {
+    static func matches(_ error: any Error) -> Bool {
+        guard case let PaeoniaConvexError.server(code, message) = error else {
+            return false
+        }
+        return code == PaeoniaConvexError.accessDeniedCode && message == "account deletion is in progress"
     }
 }
 
