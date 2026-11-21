@@ -6,9 +6,10 @@ import UIKit
 /// of up to `Story.maxVideoDurationMs`. The capture session runs on its own queue,
 /// because starting and stopping it blocks for a noticeable moment.
 ///
-/// The microphone joins the session only while a video records, so the camera never
-/// holds it (or the orange dot) while the person only looks. The app sets the audio
-/// session itself through `DailyVoiceAudioSession`, which leaves a running call alone.
+/// The microphone joins the session only while a finger is on the shutter or a video
+/// records, so the camera never holds it (or the orange dot) while the person only looks.
+/// The app sets the audio session itself through `DailyVoiceAudioSession`, which leaves a
+/// running call alone.
 nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// What the viewfinder can show.
     enum Availability: Equatable, Sendable {
@@ -118,7 +119,9 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         // Claimed before the audio setup, so a stop that comes during it is kept.
         guard await claimRecorder() else { return nil }
         var hasSound = withSound && !PaeoniaAudioSession.isCallActive
-        if hasSound {
+        // After `prepareSound()` the sound is ready. Setting it up again with the
+        // microphone in the session takes over half a second.
+        if hasSound, await !hasMicrophone() {
             do {
                 try await DailyVoiceAudioSession.configureForRecording()
             } catch {
@@ -194,29 +197,6 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         movieOutput.connection(with: .audio)?.isEnabled = withSound && audioInput != nil
         matchViewfinder(connection)
         movieOutput.startRecording(to: fileURL, recordingDelegate: self)
-    }
-
-    /// Runs on `queue`. Adding an input pauses the preview for a moment, which is why it
-    /// happens only for a recording.
-    private func addMicrophone() {
-        guard audioInput == nil,
-              let device = AVCaptureDevice.default(for: .audio),
-              let newInput = try? AVCaptureDeviceInput(device: device)
-        else { return }
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        guard session.canAddInput(newInput) else { return }
-        session.addInput(newInput)
-        audioInput = newInput
-    }
-
-    /// Runs on `queue`.
-    private func removeMicrophone() {
-        guard let audioInput else { return }
-        session.beginConfiguration()
-        session.removeInput(audioInput)
-        session.commitConfiguration()
-        self.audioInput = nil
     }
 
     /// Runs on `queue`. Turns and mirrors the output like the viewfinder.
@@ -296,6 +276,59 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 layer.connection?.videoRotationAngle = angle
             }
         }
+    }
+}
+
+// MARK: - Sound
+
+nonisolated extension StoryCamera {
+    /// Gets the sound ready while the finger on the shutter may still lift for a photo,
+    /// so a hold starts recording about 0.2 s sooner. `releaseSound()` undoes it.
+    func prepareSound() async {
+        guard (try? await DailyVoiceAudioSession.configureForRecording()) != nil else { return }
+        await withCheckedContinuation { continuation in
+            queue.async {
+                if self.isConfigured { self.addMicrophone() }
+                continuation.resume()
+            }
+        }
+    }
+
+    /// After a press that became a photo. Leaves a recording that has started alone.
+    func releaseSound() {
+        DailyVoiceAudioSession.deactivate()
+        queue.async {
+            if case .idle = self.recording { self.removeMicrophone() }
+        }
+    }
+
+    private func hasMicrophone() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: self.audioInput != nil) }
+        }
+    }
+
+    /// Runs on `queue`. Adding an input pauses the preview for a moment, which is why it
+    /// waits for a finger on the shutter.
+    private func addMicrophone() {
+        guard audioInput == nil,
+              let device = AVCaptureDevice.default(for: .audio),
+              let newInput = try? AVCaptureDeviceInput(device: device)
+        else { return }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        guard session.canAddInput(newInput) else { return }
+        session.addInput(newInput)
+        audioInput = newInput
+    }
+
+    /// Runs on `queue`.
+    private func removeMicrophone() {
+        guard let audioInput else { return }
+        session.beginConfiguration()
+        session.removeInput(audioInput)
+        session.commitConfiguration()
+        self.audioInput = nil
     }
 }
 

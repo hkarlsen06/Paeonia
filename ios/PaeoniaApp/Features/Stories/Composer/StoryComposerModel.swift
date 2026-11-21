@@ -57,6 +57,8 @@ final class StoryComposerModel {
     @ObservationIgnored var onMessage: (PaeoniaBannerContent) -> Void = { _ in }
 
     @ObservationIgnored private var holdTask: Task<Void, Never>?
+    /// The sound a press on the shutter got ready before it knew photo or video.
+    @ObservationIgnored private var soundTask: Task<Void, Never>?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private var isClosed = false
@@ -116,6 +118,7 @@ final class StoryComposerModel {
         isClosed = true
         holdTask?.cancel()
         prepareTask?.cancel()
+        releaseSound()
         camera.stopRecording()
         stopCamera()
         previewPlayer.stop()
@@ -271,6 +274,9 @@ extension StoryComposerModel {
         }
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         shutter = .pressed
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+            soundTask = Task { await camera.prepareSound() }
+        }
         holdTask = Task {
             try? await Task.sleep(for: Self.holdThreshold)
             guard !Task.isCancelled, shutter == .pressed else { return }
@@ -285,6 +291,7 @@ extension StoryComposerModel {
             holdTask?.cancel()
             shutter = .idle
             Task { await takePhoto() }
+            releaseSound()
         case .startingVideo:
             // Still waiting for the microphone answer. Nothing records until the person holds again.
             shutter = .idle
@@ -292,6 +299,16 @@ extension StoryComposerModel {
             stopRecording()
         case .idle, .takingPhoto, .recording(_, isLocked: true):
             break
+        }
+    }
+
+    /// Waits for the sound the press got ready, so the release comes after it.
+    private func releaseSound() {
+        guard let soundTask else { return }
+        self.soundTask = nil
+        Task {
+            await soundTask.value
+            camera.releaseSound()
         }
     }
 
@@ -322,7 +339,11 @@ extension StoryComposerModel {
         // Without a finger on the shutter, such as VoiceOver's record action, nothing would end the hold.
         let isHeld = shutter == .pressed
         shutter = .startingVideo
+        // The recording uses the sound the press got ready and releases it when it ends.
+        let preparedSound = soundTask
+        soundTask = nil
         let withSound = await microphoneForRecording()
+        await preparedSound?.value
         guard shutter == .startingVideo, !isClosed else { return }
         shutter = .recording(since: .now, isLocked: !isHeld)
         PaeoniaHaptics.selection()
