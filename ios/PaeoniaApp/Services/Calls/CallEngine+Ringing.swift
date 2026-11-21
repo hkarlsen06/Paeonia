@@ -16,13 +16,10 @@ extension CallEngine {
         requestedHandle: String?, video: Bool, isStillWanted: @escaping @MainActor () -> Bool = { true }
     ) async {
         guard isIdle else { return }
-        // Read before `current()` replaces it with the store's name, which can be older than the
-        // name the partner's last ring showed.
-        let rung = CallPartner.cached
         let partner = await CallPartner.current()
         guard isIdle else { return }
         let answersCallBack = requestedHandle.map { handle in
-            partner?.answersCallBack(to: handle, cached: rung) == true
+            partner?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) == true
         }
         guard let partner, answersCallBack ?? true else {
             showEnded(.failed(.notPartner))
@@ -206,11 +203,15 @@ extension CallEngine {
     /// Rings for the partner's call, and reports it to the system before anything slow runs, even
     /// while Paeonia is open on screen, where the ring pill shows next to the system's banner. A
     /// call reported only at the answer let a starting iPadOS call UI find it answered and cover
-    /// the app (`docs/calling-plan.md`). A call that already rings is dropped, because the system
-    /// knows it. A call that already ended, or that arrives during another call, is reported and
-    /// ended at once when iOS requires a report.
+    /// the app (`docs/calling-plan.md`). A call that already rings is not reported again, because
+    /// the system knows it, but the push's name still renames it, since the live query can ring
+    /// before the push and has no name of its own. A call that already ended, or that arrives
+    /// during another call, is reported and ended at once when iOS requires a report.
     func reportIncoming(_ ring: IncomingRing, mustReport: Bool) async {
         if let run, !run.isFinished, run.callID == ring.callID || run.conversationID == ring.callID {
+            if ring.callerName != nil, run.machine.phase == .ringing {
+                system.reportRenamed(run.conversationID, to: CallPartner.handle(for: ring))
+            }
             return
         }
         guard isIdle, !reportedCallIDs.contains(ring.callID), !finishedCallIDs.contains(ring.callID),
@@ -254,7 +255,7 @@ extension CallEngine {
         Task { [weak self, weak run, backend] in
             let outcome = try? await backend.ringOutcome(callID: callID)
             guard let self, let run else { return }
-            send(.ended(outcome == .declinedElsewhere ? .declinedElsewhere : .missed), to: run)
+            send(.ringOutcome(declinedElsewhere: outcome == .declinedElsewhere), to: run)
         }
     }
 

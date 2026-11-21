@@ -104,7 +104,7 @@ final class CallStarter {
         // The engine refuses a call back to a name that is no longer the partner's, so the night
         // question would ask about a call that cannot start.
         if let handle = start.request?.requestedHandle,
-           await CallPartner.current()?.answersCallBack(to: handle) != true {
+           await CallPartner.current()?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) != true {
             call(start)
             return
         }

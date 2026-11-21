@@ -18,6 +18,8 @@ protocol CallSystem: AnyObject {
     /// `date` is when the call connected, so the system's call time matches the app's.
     func reportConnected(_ conversationID: UUID, at date: Date)
     func reportUpdated(_ conversationID: UUID, hasVideo: Bool)
+    /// Shows a ringing call under a newer name, such as the one a late push brought.
+    func reportRenamed(_ conversationID: UUID, to handle: Handle)
     func reportEnded(_ conversationID: UUID, reason: CallEndReason)
     /// The requests below come back as requests to the delegate. They throw when the system has
     /// no such call.

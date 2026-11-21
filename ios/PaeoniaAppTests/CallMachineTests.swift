@@ -161,20 +161,30 @@ struct CallMachineTests {
         #expect(declined.phase == .ringing)
         // The ring watch reads the missing row again while the answer is on its way.
         #expect(declined.reduce(.liveCall(nil), now: start + 10.5).isEmpty)
-        let ended = declined.reduce(.ended(.declinedElsewhere), now: start + 10.6)
+        let ended = declined.reduce(.ringOutcome(declinedElsewhere: true), now: start + 10.6)
         #expect(ended == [.finish(.declinedElsewhere, server: nil)])
         #expect(declined.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
         #expect(declined.phase == .ended(.declinedElsewhere))
 
         var missed = incoming()
         _ = missed.reduce(.liveCall(nil), now: start + 10)
-        #expect(missed.reduce(.ended(.missed), now: start + 10.2) == [.finish(.missed, server: nil)])
+        let missedEnd = missed.reduce(.ringOutcome(declinedElsewhere: false), now: start + 10.2)
+        #expect(missedEnd == [.finish(.missed, server: nil)])
 
         // A server that does not answer in time leaves a missed call.
         var unanswered = incoming()
         _ = unanswered.reduce(.liveCall(nil), now: start + 10)
         #expect(unanswered.reduce(.timerFired(.ringOutcome), now: start + 11) == [.finish(.missed, server: nil)])
         #expect(unanswered.phase == .ended(.missed))
+
+        // A missing row that comes back was a stale read: the call still rings, and a late answer
+        // or the timer cannot end it, even once it is answered.
+        var stale = incoming()
+        _ = stale.reduce(.liveCall(nil), now: start + 10)
+        #expect(stale.reduce(.liveCall(row(.ringing)), now: start + 10.2) == [.cancelTimer(.ringOutcome)])
+        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false), now: start + 10.4).isEmpty)
+        #expect(stale.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
+        #expect(stale.phase == .ringing)
     }
 
     @Test func hangingUpDeclinesARingAndEndsAnAnsweredCall() {

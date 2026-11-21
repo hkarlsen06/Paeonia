@@ -69,6 +69,10 @@ final class LiveCommunicationCallSystem: CallSystem {
         report(.conversationUpdated(Conversation.Update(capabilities: hasVideo ? [.video] : [])), for: conversationID)
     }
 
+    func reportRenamed(_ conversationID: UUID, to handle: Handle) {
+        report(.conversationUpdated(Conversation.Update(members: [handle])), for: conversationID)
+    }
+
     func reportEnded(_ conversationID: UUID, reason: CallEndReason) {
         guard reason != .noAnswer, reason != .movedElsewhere else {
             // iOS shows its own "unavailable" sheet over the app for an outgoing call that the

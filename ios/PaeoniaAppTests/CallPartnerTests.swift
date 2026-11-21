@@ -11,23 +11,23 @@ struct CallPartnerTests {
     }
 
     @Test func aCallBackFromRecentsCallsThePartnerByTheirCurrentName() {
-        #expect(robin.answersCallBack(to: robin.handle.value, cached: nil))
+        #expect(robin.answersCallBack(to: robin.handle.value, lastRing: nil))
     }
 
     @Test func aCallBackToAnotherNameIsRefused() {
-        #expect(!robin.answersCallBack(to: "Paeonia", cached: nil))
-        #expect(!robin.answersCallBack(to: "Sam", cached: nil))
-        #expect(!robin.answersCallBack(to: robin.userID.uuidString.lowercased(), cached: nil))
-        #expect(!robin.answersCallBack(to: "", cached: nil))
+        #expect(!robin.answersCallBack(to: "Paeonia", lastRing: nil))
+        #expect(!robin.answersCallBack(to: "Sam", lastRing: nil))
+        #expect(!robin.answersCallBack(to: robin.userID.uuidString.lowercased(), lastRing: nil))
+        #expect(!robin.answersCallBack(to: "", lastRing: nil))
     }
 
     @Test func aCallBackToTheNameARingShowedCallsThePartnerBeforeTheStoreHearsOfIt() {
         // A ring showed the new nickname the server sent, while the store still has the old name.
         let rung = CallPartner(userID: robin.userID, name: "Bunny")
-        #expect(robin.answersCallBack(to: "Bunny", cached: rung))
-        #expect(!robin.answersCallBack(to: "Sam", cached: rung))
-        // A name cached for someone else, such as an earlier partner, calls nobody.
-        #expect(!robin.answersCallBack(to: "Bunny", cached: CallPartner(userID: UUID(), name: "Bunny")))
+        #expect(robin.answersCallBack(to: "Bunny", lastRing: rung))
+        #expect(!robin.answersCallBack(to: "Sam", lastRing: rung))
+        // A ring that named someone else, such as an earlier partner, calls nobody.
+        #expect(!robin.answersCallBack(to: "Bunny", lastRing: CallPartner(userID: UUID(), name: "Bunny")))
     }
 
     @Test func aRingPushCarriesTheNameThisPersonCallsTheCaller() {

@@ -39,6 +39,8 @@ final class SimulatorCallSystem: CallSystem {
 
     func reportUpdated(_ conversationID: UUID, hasVideo: Bool) {}
 
+    func reportRenamed(_ conversationID: UUID, to handle: Handle) {}
+
     func reportEnded(_ conversationID: UUID, reason: CallEndReason) {
         endConversation(conversationID)
     }

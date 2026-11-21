@@ -27,6 +27,9 @@ nonisolated enum CallEvent: Equatable, Sendable {
     case hangUp
     /// The call ended somewhere the server already knows about, such as an answer that came too late.
     case ended(CallEndReason)
+    /// The server's answer to `askRingOutcome`: whether this person declined the ring on another
+    /// device. It counts only while the machine still waits for it.
+    case ringOutcome(declinedElsewhere: Bool)
     /// Something failed on this phone.
     case failed(CallFailure)
     /// `start_call` failed without an answer from the server, such as a timeout. The server may
@@ -227,6 +230,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
             return finish(.hungUp, server: serverEnd, isHere: true)
         case let .ended(reason):
             return finish(reason, server: nil)
+        case let .ringOutcome(declinedElsewhere):
+            guard isAskingRingOutcome, phase == .ringing else { return [] }
+            return finish(declinedElsewhere ? .declinedElsewhere : .missed, server: nil)
         case let .failed(failure):
             return finish(.failed(failure), server: serverEnd)
         case let .startUnconfirmed(failure):
@@ -304,6 +310,14 @@ nonisolated struct CallMachine: Equatable, Sendable {
         guard let row, row.callID == callID else {
             return rowWentAway(now: now)
         }
+        // A missing row was a stale read, so the call still rings and the answer about how it
+        // ended no longer counts.
+        let stopAsking: [CallEffect] = isAskingRingOutcome ? [.cancelTimer(.ringOutcome)] : []
+        isAskingRingOutcome = false
+        return stopAsking + follow(row, now: now)
+    }
+
+    private mutating func follow(_ row: LiveCall, now: Date) -> [CallEffect] {
         hasSeenLiveCall = true
         if let holder = isCaller ? row.callerDeviceID : row.calleeDeviceID {
             if holder == deviceID {
@@ -349,7 +363,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
     private mutating func fire(_ timer: CallTimer) -> [CallEffect] {
         switch (timer, phase) {
         // Only an incoming ring waits to hear how it ended, and without an answer it was missed.
-        case (.ring, .ringing), (.ringOutcome, .ringing):
+        case (.ring, .ringing):
+            return ringRanOut()
+        case (.ringOutcome, .ringing) where isAskingRingOutcome:
             return ringRanOut()
         case (.connect, .connecting), (.reconnect, .reconnecting):
             return finish(.failed(.couldNotConnect), server: serverEnd)
