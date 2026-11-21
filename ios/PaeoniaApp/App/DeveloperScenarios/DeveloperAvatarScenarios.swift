@@ -82,10 +82,12 @@ enum DeveloperAvatarFixture {
         }
         if let url = Bundle.main.url(forResource: "scenario-memory-oslo-opera", withExtension: "jpg"),
            let photo = UIImage(contentsOfFile: url.path) {
-            MemoryImageDecoding.store(
-                photo, for: storyPhoto, maxPixelSize: StoryPhotoView.maxPixelSize,
-                generation: MemoryImageDecoding.generation
-            )
+            // The viewer's size, and the thumbnail on the card at the top of the story's chat.
+            for size in [StoryPhotoView.maxPixelSize, MemoryImageDecoding.maxPixelSize(forHeight: 64)] {
+                MemoryImageDecoding.store(
+                    photo, for: storyPhoto, maxPixelSize: size, generation: MemoryImageDecoding.generation
+                )
+            }
         }
     }
 
