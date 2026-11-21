@@ -21,7 +21,13 @@ nonisolated enum DailyVoiceAudioSession {
         _ = nextRequest()
         try await gate.activate { session in
             // Ducking lowers the person's music while they record instead of pausing it.
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
+            // Without Bluetooth A2DP, iOS takes the sound off headphones such as AirPods,
+            // and their music moves to the speaker or pauses. The phone's microphone records.
+            try session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP]
+            )
             // Lets the start and stop haptics play while the microphone is on. A failure
             // here only costs the haptics, so it must not block the recording.
             try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
