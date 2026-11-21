@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The live camera in the story composer, with the round shutter button at the bottom
 /// center, the switch-camera button on its right and, on the back camera, the flashlight
-/// button on its left. Without camera access it says why and offers Settings. A recording
+/// button in the top right corner. The shutter's left side is kept clear for sliding to
+/// lock a video. Without camera access it says why and offers Settings. A recording
 /// that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
     let model: StoryComposerModel
@@ -45,6 +46,11 @@ struct StoryViewfinder: View {
                 shutterRow
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if model.availability == .ready, model.failedRecording == nil, model.hasTorch {
+                torchButton
+            }
+        }
         .onChange(of: model.failedRecording != nil) { _, failed in
             if failed {
                 AccessibilityNotification.Announcement(String(localized: .storiesComposerRecordingNotReady)).post()
@@ -83,16 +89,12 @@ struct StoryViewfinder: View {
             isDisabled: model.isPreparing,
             onPressBegan: model.pressBegan,
             onPressEnded: model.pressEnded,
+            onLock: model.lockRecording,
             onTakePhoto: { Task { await model.takePhoto() } },
             onRecord: { Task { await model.recordVideo() } },
             onStopRecording: model.stopRecording
         )
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) {
-            if model.hasTorch {
-                torchButton
-            }
-        }
         .overlay(alignment: .trailing) {
             Button {
                 Task { await model.flipCamera() }
@@ -128,7 +130,7 @@ struct StoryViewfinder: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.storiesComposerFlashlight))
         .accessibilityAddTraits(model.isTorchOn ? [.isToggle, .isSelected] : .isToggle)
-        .padding(.leading, PaeoniaSpacing.space24)
+        .padding(PaeoniaSpacing.space12)
         .disabled(model.isPreparing)
     }
 
