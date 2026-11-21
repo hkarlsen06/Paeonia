@@ -88,11 +88,11 @@ The control from Control Center, the Lock Screen and the Action button, cold, wa
 
 ### Declined on another device
 
-`endCall` deletes the call row for every reason, a ringing phone takes a row that went away as missed, and LiveCommunicationKit gets `.unanswered`, so the iPhone shows a missed call after the iPad declined. `callRecord` gains `end` (declined, canceled, timed out, left), written by `endCall`. A new query, `calls:get_ring_outcome`, reads the chat row by the call id and tells only the person called whether they declined it on another device. It refuses anyone outside the couple. The caller's side never reads `end`, so the caller still cannot tell a decline from a ring that ran out. The call row's sender is the caller, so `callOfMessage` takes the viewer and leaves `end` out for the caller, and "Download my data" leaves it out of the caller's export. On the phone, a ringing call whose row goes away asks for the outcome with a 1 second limit and ends as `.declinedElsewhere` (LiveCommunicationKit's `declinedElsewhere`) or `.missed`, and as missed when the server cannot answer. A call declined elsewhere shows no "Missed call", adds nothing to the unread count and sends no quality report. The row the decliner sees reads "Declined call" and stays off their badge.
+Built on 2026-11-21. A missed call's chat row keeps why its ring stopped, `calls:get_ring_outcome` tells only the person called that they declined, and a ringing phone whose row goes away asks it before it ends as declined elsewhere or missed. The decision is in [the calling plan](calling-plan.md), under "Decisions" and the Decline row of "Call states".
 
 ### The partner's name on a locked phone
 
-Only `CallPartner.current()` writes the ring name cache, and saving a nickname never touches it. `prepare_call_ring` adds `caller_name` from `nameForViewer`, the VoIP payload carries it, and the phone shows and caches it. The nickname is the recipient's own text, and alert pushes already carry it, so the design note that says the payload holds nothing a person wrote changes with it. The app also writes the cache where it saves the partner's name (`SwiftDataAccessSyncSnapshotRepository.save`).
+Built on 2026-11-21. The ring's push carries `caller_name`, and the app writes the name cache where it saves the access snapshot. The decision is in [the calling plan](calling-plan.md), under "Decisions" and the "Ringing" design note.
 
 ### Targets
 
@@ -269,7 +269,7 @@ Each step lands as small signed commits on `feat/partner-calling-suite`, proven 
 
 Every later step's phone test reads the new report fields, so they come first, and each step after that ends with its own check on the phones.
 
-1. The three bugs. The declined-elsewhere and stale name fixes. The quality report's new fields and the camera's effect flags (section 2).
+1. The three bugs. The declined-elsewhere and stale name fixes (built). The quality report's new fields and the camera's effect flags (section 2).
 2. A baseline on both phones: the real-phone runs in section 2, the alarm test from section 4, and Netflix in a shared screen.
 3. The shared start base and video from the start (section 1). It ends with a check on the phones of what answering a video call from the Lock Screen does, before any control or widget starts video calls.
 4. Deep link, quick action, control and App Shortcut. The widget button test, then the widgets.
