@@ -1758,6 +1758,114 @@
         }
       }
     },
+    "widget.photo.accessibility" : {
+      "comment" : "VoiceOver label for the photo in the widget. %@ is the name of who sent it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo from %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilde fra %@"
+          }
+        }
+      }
+    },
+    "widget.photo.accessibility.unnamed" : {
+      "comment" : "VoiceOver label for the photo in the widget when the sender's name is unknown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo from your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilde fra partneren din"
+          }
+        }
+      }
+    },
+    "widget.photo.description" : {
+      "comment" : "Gallery description of the photo widget.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the photo your partner puts on your Home Screen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser bildet partneren din legger på Hjem-skjermen din."
+          }
+        }
+      }
+    },
+    "widget.photo.empty.message" : {
+      "comment" : "Photo widget line under the empty title. Invites the person to ask for a photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask your partner to send you one in Paeonia."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Be partneren din sende deg et i Paeonia."
+          }
+        }
+      }
+    },
+    "widget.photo.empty.title" : {
+      "comment" : "Photo widget title when the partner has not sent a photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photo yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke noe bilde ennå"
+          }
+        }
+      }
+    },
+    "widget.photo.title" : {
+      "comment" : "Gallery name of the Home Screen widget that shows the photo the partner sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partner's photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partnerens bilde"
+          }
+        }
+      }
+    },
     "widget.placeholder.action" : {
       "comment" : "Small call to action shown inside the widget before a real drawing exists.",
       "extractionState" : "manual",

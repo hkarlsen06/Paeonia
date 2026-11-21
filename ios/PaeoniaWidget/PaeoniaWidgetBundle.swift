@@ -5,6 +5,7 @@ import SwiftUI
 struct PaeoniaWidgetBundle: WidgetBundle {
     var body: some Widget {
         PaeoniaWidget()
+        PaeoniaPhotoWidget()
         DaysTogetherHomeWidget()
         CountdownHomeWidget()
         StreakHomeWidget()
