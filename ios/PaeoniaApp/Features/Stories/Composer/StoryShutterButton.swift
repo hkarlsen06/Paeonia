@@ -19,7 +19,7 @@ struct StoryShutterButton: View {
     let onStopRecording: () -> Void
 
     /// How far the finger has moved sideways, while it touches.
-    @GestureState private var touchOffset: CGFloat?
+    @State private var touchOffset: CGFloat?
 
     /// The camera app's shutter size.
     private static let size: CGFloat = 78
@@ -73,11 +73,7 @@ struct StoryShutterButton: View {
         .contentShape(Circle())
         .shadow(color: .black.opacity(ThoughtBubbleMetrics.shadowOpacity), radius: PaeoniaSpacing.space8)
         .animation(PaeoniaMotion.buttonPress, value: shutter)
-        .gesture(
-            // Global, so the offset is the finger's own and not moved by the disc following it.
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .updating($touchOffset) { value, offset, _ in offset = value.translation.width }
-        )
+        .gesture(ShutterTouch { touchOffset = $0 })
         .onChange(of: touchOffset != nil) { _, touching in
             touching ? onPressBegan() : onPressEnded()
         }
@@ -143,5 +139,42 @@ struct StoryShutterButton: View {
                 .rotationEffect(.degrees(-90))
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Follows the finger on the shutter from the moment it lands until it lifts, as its
+/// sideways offset. A SwiftUI drag saw the finger about 0.76 s late in the composer, so
+/// the disc took that long to press and a video that long to start.
+private struct ShutterTouch: UIGestureRecognizerRepresentable {
+    let onChange: (CGFloat?) -> Void
+
+    final class Start {
+        var x: CGFloat = 0
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Start {
+        Start()
+    }
+
+    func makeUIGestureRecognizer(context _: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0
+        press.allowableMovement = .greatestFiniteMagnitude
+        return press
+    }
+
+    func handleUIGestureRecognizerAction(_ press: UILongPressGestureRecognizer, context: Context) {
+        // In the window, so the offset is the finger's own and not moved by the disc
+        // following it.
+        let x = press.location(in: nil).x
+        switch press.state {
+        case .began:
+            context.coordinator.x = x
+            onChange(0)
+        case .changed:
+            onChange(x - context.coordinator.x)
+        default:
+            onChange(nil)
+        }
     }
 }
