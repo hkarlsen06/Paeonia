@@ -86,6 +86,80 @@ test("prune_expired_rows deletes client operations, outbox rows and turned-off d
   });
 });
 
+test("prune_expired_rows deletes phones and widgets turned off more than 30 days ago and keeps active ones", async () => {
+  const t = newTest();
+  const now = nowIso();
+  const old = addDaysToInstant(now, -31);
+  const recent = addDaysToInstant(now, -29);
+  const userId = newUuid();
+  await t.run(async (ctx) => {
+    for (const disabled_at of [old, recent, undefined]) {
+      const times = { last_seen_at: old, revision: 1, created_at: old, updated_at: old, disabled_at };
+      await ctx.db.insert("user_devices", {
+        id: newUuid(),
+        user_id: userId,
+        platform: "ios",
+        push_token: "ab".repeat(32),
+        push_token_hash: "x",
+        apns_environment: "production",
+        ...times,
+      });
+      await ctx.db.insert("widget_push_devices", {
+        id: newUuid(),
+        user_id: userId,
+        widget_kind: "drawing",
+        widget_push_token: "ab".repeat(32),
+        widget_push_token_hash: "x",
+        apns_environment: "production",
+        ...times,
+      });
+    }
+  });
+
+  await t.mutation(internal.retention.prune_expired_rows, {});
+
+  const left = await t.run(async (ctx) => ({
+    phones: (await ctx.db.query("user_devices").collect()).map((row) => row.disabled_at ?? "active"),
+    widgets: (await ctx.db.query("widget_push_devices").collect()).map((row) => row.disabled_at ?? "active"),
+  }));
+  expect(left).toEqual({ phones: [recent, "active"], widgets: [recent, "active"] });
+});
+
+test("prune_expired_rows deletes a backlog 500 rows per mutation, a second apart", async () => {
+  vi.useFakeTimers();
+  const t = newTest();
+  const old = addDaysToInstant(nowIso(), -31);
+  await t.run(async (ctx) => {
+    for (let index = 0; index < 1200; index += 1) {
+      await ctx.db.insert("client_operations", {
+        id: newUuid(),
+        user_id: newUuid(),
+        client_operation_id: newUuid(),
+        client_id: newUuid(),
+        client_sequence: 1,
+        local_created_at: old,
+        operation_kind: "test",
+        idempotency_scope: "test",
+        request_hash: "x",
+        status: "succeeded",
+        attempt_count: 1,
+        last_attempt_at: old,
+        created_at: old,
+        updated_at: old,
+      });
+    }
+  });
+  const left = () => t.run(async (ctx) => (await ctx.db.query("client_operations").collect()).length);
+
+  await t.mutation(internal.retention.prune_expired_rows, {});
+  expect(await left()).toBe(700);
+  // The cron's next start leaves the backlog to the run that is still going.
+  await t.mutation(internal.retention.prune_expired_rows, {});
+  expect(await left()).toBe(700);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await left()).toBe(0);
+});
+
 describe("prune_kept_records", () => {
   // The job runs in pages a second apart, and a report queues work on a pool that waits on timers.
   async function prune(t: TestConvex, now: string) {

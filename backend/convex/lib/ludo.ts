@@ -16,6 +16,12 @@ export const LUDO_TRIES_IN_BASE = 3;
 /** Choices per die value: the first pawn, the second pawn and a pass. */
 const CHOICES = LUDO_PAWNS_PER_PLAYER + 1;
 export const LUDO_PASS = LUDO_PAWNS_PER_PLAYER;
+/**
+ * A game ends as a draw at this many moves. A real game takes one or two hundred. A phone picks its
+ * own rolls, so a player who keeps sending the partner's pawns back could otherwise make the move
+ * list, which every move replays, grow without end.
+ */
+export const LUDO_MAX_MOVES = 1000;
 /** The four start squares and the square 8 past each. A pawn on one of them can't be sent home. */
 export const LUDO_SAFE_SQUARES: ReadonlySet<number> = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
@@ -30,12 +36,13 @@ export const LUDO_SAFE_SQUARES: ReadonlySet<number> = new Set([0, 8, 13, 21, 26,
  * and 2 for a pass. The die roll is part of the move, so the rules use no randomness.
  *
  * `missedSixes` counts the rolls in a row `next` has passed with no pawn out. A player with no pawn
- * out gets three tries to roll a 6.
+ * out gets three tries to roll a 6. `moveCount` counts the moves so far, for `LUDO_MAX_MOVES`.
  */
 export interface LudoState {
   readonly progress: readonly number[];
   readonly next: BoardPlayer;
   readonly missedSixes: number;
+  readonly moveCount: number;
   readonly outcome: BoardOutcome | null;
 }
 
@@ -88,7 +95,7 @@ export const ludoRules: BoardRules<LudoState> = {
   moveLimit: DICE_FACES * CHOICES,
 
   initial() {
-    return { progress: new Array<number>(LUDO_PAWNS_PER_PLAYER * 2).fill(0), next: 1, missedSixes: 0, outcome: null };
+    return { progress: new Array<number>(LUDO_PAWNS_PER_PLAYER * 2).fill(0), next: 1, missedSixes: 0, moveCount: 0, outcome: null };
   },
 
   next(state) {
@@ -109,8 +116,9 @@ export const ludoRules: BoardRules<LudoState> = {
     if (!legal.includes(choice)) return null;
 
     const progress = state.progress.slice();
-    let again = die === DICE_FACES;
-    // With no pawn out a pass is a missed 6, and the third one starts the count over as the turn passes.
+    // A pass ends the turn, a 6 included, or a player whose pawns wait in the home column could pass
+    // a rolled 6 forever. With no pawn out a pass is a missed 6, and only the third one passes the turn.
+    let again = die === DICE_FACES && choice !== LUDO_PASS;
     const missedSixes = choice === LUDO_PASS && ludoHasNoPawnOut(state.progress, mover) ? (state.missedSixes + 1) % LUDO_TRIES_IN_BASE : 0;
     if (missedSixes > 0) again = true;
     if (choice !== LUDO_PASS) {
@@ -131,8 +139,12 @@ export const ludoRules: BoardRules<LudoState> = {
       if (arrived === LUDO_HOME_PROGRESS) again = true;
     }
 
+    const moveCount = state.moveCount + 1;
     const won = [0, 1].every((pawn) => progress[ludoPawnIndex(mover, pawn)] === LUDO_HOME_PROGRESS);
-    if (won) return { progress, next: mover, missedSixes: 0, outcome: { winner: mover, line: [] } };
-    return { progress, next: again ? mover : otherPlayer(mover), missedSixes, outcome: null };
+    if (won) return { progress, next: mover, missedSixes: 0, moveCount, outcome: { winner: mover, line: [] } };
+    if (moveCount >= LUDO_MAX_MOVES) {
+      return { progress, next: otherPlayer(mover), missedSixes, moveCount, outcome: { winner: null, line: [] } };
+    }
+    return { progress, next: again ? mover : otherPlayer(mover), missedSixes, moveCount, outcome: null };
   },
 };

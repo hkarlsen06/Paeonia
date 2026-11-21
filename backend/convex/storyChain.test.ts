@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { STORY_OPENINGS, STORY_WORDS } from "./lib/storyChain";
-import { deleteCoupleGameRows } from "./lib/gameRegistry";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
@@ -1478,14 +1477,6 @@ describe("relationship end", () => {
     await s.t.mutation(internal.relationshipJobs.cleanup_expired_relationship_content, { p_now: "2027-01-01T00:00:00.000Z" });
     expect(await count(s.t, s.coupleId)).toEqual({ story_chain_games: 0, story_chain_stories: 0, story_chain_used: 0 });
     expect(await count(s.t, other.coupleId)).toEqual(otherBefore);
-  });
-
-  test("the delete counts every row it removes", async () => {
-    const s = await startGame();
-    await fill(s);
-    // 1 settings row, 1 game, 2 stories, and 2 openings and 1 word marked used.
-    expect(await s.t.run((ctx) => deleteCoupleGameRows(ctx, s.coupleId))).toBe(1 + 1 + 2 + 3);
-    expect(await count(s.t, s.coupleId)).toEqual({ story_chain_games: 0, story_chain_stories: 0, story_chain_used: 0 });
   });
 
   test("a purge without an earlier cleanup still removes the rows", async () => {

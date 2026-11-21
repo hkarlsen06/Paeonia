@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { httpAction, internalMutation, internalQuery, mutation } from "./_generated/server";
+import { httpAction, internalMutation, internalQuery } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import type { MutationCtx } from "./_generated/server";
 import { canAccessCoupleContent } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
@@ -19,19 +20,26 @@ import {
   mediaExtensionMatchesType,
   mediaMimeMatchesType,
   normalizeMediaFileExtension,
+  storageSha256Hex,
 } from "./lib/mediaAssets";
-import { mediaAssetHasLiveReference, queueOrphanedMediaAssetsForDelete } from "./lib/mediaOrphans";
-import { consumeRateLimit } from "./lib/rateLimits";
+import { blobIsReferenced, mediaAssetHasLiveReference, queueOrphanedMediaAssetsForDelete } from "./lib/mediaOrphans";
+import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
+import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { isCorpseUploadPurpose, reserveCorpseUpload } from "./lib/exquisiteCorpse"; // Exquisite corpse
 import { assertFirstDayDraftAllowed, firstDayDrawingPath } from "./lib/firstDay";
 import { btrim } from "./lib/text";
 import { addMs, nowIso } from "./lib/time";
 import { updateMediaAlternative, updateMediaAlternativeArgs } from "./lib/mediaAlternatives";
-import { isUsableMediaAsset } from "./lib/mediaAssetState";
+import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./lib/mediaAssetState";
+import { addStoredMediaBytes, releaseStoredMediaBytes } from "./lib/mediaStorage";
 
 type MediaAsset = Doc<"media_assets">;
 
 const HOUR_MS = 3_600_000;
+// The app takes the server's hour and uploads at once. A Convex upload URL takes any number of
+// files until it runs out, and the orphan sweep can delete a file nobody finalized only once its
+// reservation can no longer be finalized, so this bounds how long such files stay.
+const MAX_UPLOAD_RESERVATION_MS = 2 * HOUR_MS;
 const MAX_VIDEO_DURATION_MS = 180_000;
 const nullableInt = v.optional(v.union(v.null(), v.number()));
 
@@ -77,11 +85,15 @@ export const create_pending_media_upload = mutation({
     const userId = await requireUserId(ctx);
     const requestedAssetId = optionalUuidArg(args.p_media_asset_id);
     const accessibilityText = args.p_accessibility_text?.trim();
-    if (accessibilityText && Array.from(accessibilityText).length > 10000) {
+    if (accessibilityText && Array.from(accessibilityText).length > MEDIA_DESCRIPTION_MAX_LENGTH) {
       fail("23514", "media accessibility text is too long");
     }
     if (args.p_upload_purpose === "exquisite_corpse_strip" && accessibilityText) {
       fail("23514", "a folded strip cannot carry a full drawing description");
+    }
+    // An account without a subscription can reserve profile photos, and the app never describes one.
+    if (args.p_upload_purpose === "profile_photo" && accessibilityText) {
+      fail("23514", "a profile photo cannot carry a description");
     }
     const parentId = uuidArg(args.p_reserved_parent_id);
     const pathContext = args.p_path_context ?? {};
@@ -94,7 +106,7 @@ export const create_pending_media_upload = mutation({
     const requestedExpiry = optionalTimestampArg(args.p_upload_expires_at);
     const nowMs = Date.now();
     const expiresAt = requestedExpiry ?? new Date(nowMs + HOUR_MS).toISOString();
-    if (Date.parse(expiresAt) <= nowMs + 5 * 60_000 || Date.parse(expiresAt) > nowMs + 24 * HOUR_MS) {
+    if (Date.parse(expiresAt) <= nowMs + 5 * 60_000 || Date.parse(expiresAt) > nowMs + MAX_UPLOAD_RESERVATION_MS) {
       fail("23514", "upload expiration is out of range");
     }
 
@@ -119,7 +131,7 @@ export const create_pending_media_upload = mutation({
         ],
       }),
       async () => {
-        await consumeRateLimit(ctx, "mediaUpload", userId);
+        await limitPendingUploads(ctx, userId, args.p_upload_purpose);
         if (requestedAssetId !== undefined && (await getByUuid(ctx, "media_assets", requestedAssetId))) {
           uniqueViolation("media_assets_id_unique_idx");
         }
@@ -316,32 +328,55 @@ export const create_pending_media_upload = mutation({
     } else if (!live) {
       return fail("42501", "media upload reservation is not available");
     }
-    return [
-      {
-        ...stored,
-        upload_expires_at: ranOut ? expiresAt : asset.upload_expires_at,
-        upload_status: ranOut ? ("pending" as const) : asset.upload_status,
-        upload_url: await ctx.storage.generateUploadUrl(),
-      },
-    ];
+    const reservation: typeof stored & { upload_status: MediaAsset["upload_status"]; upload_url?: string } = {
+      ...stored,
+      upload_expires_at: ranOut ? expiresAt : asset.upload_expires_at,
+      upload_status: ranOut ? ("pending" as const) : asset.upload_status,
+    };
+    // A finalized asset has its file, so it gets no URL to upload another one.
+    if (reservation.upload_status === "finalized") return [reservation];
+    // Every URL costs a token, replays included, because each one takes files until it runs out, and
+    // they stay in storage for hours even when nobody finalizes them.
+    await consumeRateLimit(ctx, asset.upload_purpose === "profile_photo" ? "profilePhotoUpload" : "mediaUpload", userId);
+    // Finalize takes the file's size from `mediaBytes`. A person past it waits before uploading, so
+    // no file goes up only to be refused. A reservation carries no size, so this asks for a byte.
+    if (!(await rateLimiter.check(ctx, "mediaBytes", { key: userId })).ok) fail("53300", "too many requests: mediaBytes");
+    reservation.upload_url = await ctx.storage.generateUploadUrl();
+    return [reservation];
   },
 });
+
+// Reservations last an hour, and the app uploads one file at a time, so an honest phone holds a few.
+const MAX_PENDING_UPLOADS = 100;
+
+/**
+ * Refuses a new reservation while the user holds `MAX_PENDING_UPLOADS` unfinished ones. A new profile
+ * photo reservation deletes the earlier unfinished ones, because only the newest one is ever set.
+ */
+async function limitPendingUploads(ctx: MutationCtx, userId: string, purpose: string): Promise<void> {
+  if (purpose === "profile_photo") {
+    const earlier = await ctx.db
+      .query("media_assets")
+      .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) =>
+        q.eq("owner_user_id", userId).eq("upload_status", "pending").eq("upload_purpose", "profile_photo"),
+      )
+      .collect();
+    for (const asset of earlier) await ctx.db.delete(asset._id);
+  }
+  const pending = await ctx.db
+    .query("media_assets")
+    .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) =>
+      q.eq("owner_user_id", userId).eq("upload_status", "pending"),
+    )
+    .take(MAX_PENDING_UPLOADS);
+  if (pending.length >= MAX_PENDING_UPLOADS) fail("53300", "too many requests: pendingMediaUploads");
+}
 
 // --- Finalize ---------------------------------------------------------------
 
 /** Lowercase content type without parameters such as `; charset=utf-8`. */
 function baseContentType(contentType: string | undefined): string {
   return (contentType ?? "").split(";")[0].trim().toLowerCase();
-}
-
-/** `_storage.sha256` as lowercase hex. The docs say hex, the backend has stored base64, so accept both. */
-function storageSha256Hex(value: string): string {
-  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
-  try {
-    return Array.from(atob(value), (char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
-  } catch {
-    return "";
-  }
 }
 
 export const finalize_media_upload = mutation({
@@ -424,7 +459,7 @@ export const finalize_media_upload = mutation({
         ) {
           fail("23514", "finalize request does not match the reserved upload");
         }
-        if (!(args.p_byte_size > 0) || args.p_byte_size > mediaByteLimit(args.p_media_type)) {
+        if (!(args.p_byte_size > 0) || args.p_byte_size > mediaByteLimit(args.p_media_type, args.p_upload_purpose)) {
           fail("23514", "byte size is out of range");
         }
         if (!mediaMimeMatchesType(args.p_media_type, mimeType, args.p_upload_purpose)) {
@@ -488,6 +523,8 @@ export const finalize_media_upload = mutation({
         if ([width, height, durationMs].some((value) => value !== undefined && !(value > 0))) {
           checkViolation("media_assets", "media_assets_dimensions_check");
         }
+        await consumeRateLimit(ctx, "mediaBytes", userId, blob.size);
+        await addStoredMediaBytes(ctx, userId, blob.size);
 
         const finalizedAt = nowIso();
         await ctx.db.patch(
@@ -513,6 +550,15 @@ export const finalize_media_upload = mutation({
 
 // --- Download ---------------------------------------------------------------
 
+/**
+ * A link costs a token per started MiB of its file, at most `MAX_MEDIA_LINK_COST`. A video poster
+ * downloads the whole video, so without the cap 25 videos of 80 MiB would empty the bucket.
+ */
+const MAX_MEDIA_LINK_COST = 10;
+function mediaLinkCost(byteSize: number | undefined): number {
+  return Math.min(MAX_MEDIA_LINK_COST, Math.max(1, Math.ceil((byteSize ?? 0) / 1024 ** 2)));
+}
+
 export const get_media_signed_url = mutation({
   args: {
     p_media_asset_id: v.string(),
@@ -528,6 +574,7 @@ export const get_media_signed_url = mutation({
     if (!asset || !(await canReadMediaAsset(ctx, userId, asset))) {
       return fail("42501", "media asset is not available");
     }
+    await consumeRateLimit(ctx, "mediaLink", userId, mediaLinkCost(asset.byte_size));
     const expiresAtSeconds = Math.floor(Date.now() / 1000) + expiresIn;
     return [
       {
@@ -588,10 +635,13 @@ export const serve_media = httpAction(async (ctx, request) => {
   const blob = target ? await ctx.storage.get(target.storage_id) : null;
   if (!target || !blob) return new Response("not found", { status: 404 });
   const maxAge = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
-  return new Response(blob, {
+  // `private`: a shared cache would keep serving the file after the relationship ends, which
+  // `get_media_serve_target` refuses.
+  return new Response(blob.stream(), {
     status: 200,
     headers: {
       "Content-Type": target.mime_type,
+      "Content-Length": String(blob.size),
       "Cache-Control": `private, max-age=${maxAge}`,
       "X-Content-Type-Options": "nosniff",
     },
@@ -640,8 +690,8 @@ export const mark_media_for_deletion = mutation({
 const STORAGE_DELETE_RETRY_MS = 15 * 60_000;
 const STORAGE_DELETE_MAX_ATTEMPTS = 5;
 const CLEANUP_LIMIT = 100;
-// Reservations last at most 24 hours, so an unreferenced blob older than that is garbage.
-const ORPHAN_BLOB_MIN_AGE_MS = 25 * HOUR_MS;
+// Reservations last at most `MAX_UPLOAD_RESERVATION_MS`, so an unreferenced blob older than that is garbage.
+const ORPHAN_BLOB_MIN_AGE_MS = MAX_UPLOAD_RESERVATION_MS + HOUR_MS;
 const ORPHAN_BLOB_WINDOW_MS = 24 * HOUR_MS;
 // A page deletes up to `limit` blobs, and back-to-back pages can reach the server's write rate limit.
 const BLOB_PAGE_GAP_MS = 1000;
@@ -653,23 +703,42 @@ export async function expirePendingUploads(ctx: MutationCtx, now: string, limit:
     .query("media_assets")
     .withIndex("by_upload_status_upload_expires_at", (q) => q.eq("upload_status", "pending").lte("upload_expires_at", now))
     .take(limit);
-  let count = 0;
   for (const asset of expired) {
-    if (asset.storage_delete_status === "deleted") continue;
+    // A reservation queued for deletion and deleted before it ran out leaves the pending range too,
+    // or rows like it would fill every page and stop expiry for everyone.
     await ctx.db.patch(
       asset._id,
-      withUpdatedAt({
-        upload_status: "expired" as const,
-        deleted_at: asset.deleted_at ?? now,
-        storage_delete_status: "deleted" as const,
-        storage_deleted_at: now,
-        storage_delete_attempts: asset.storage_delete_attempts + 1,
-        last_storage_delete_error: undefined,
-      }),
+      withUpdatedAt(
+        asset.storage_delete_status === "deleted"
+          ? { upload_status: "expired" as const }
+          : {
+              upload_status: "expired" as const,
+              deleted_at: asset.deleted_at ?? now,
+              storage_delete_status: "deleted" as const,
+              storage_deleted_at: now,
+              storage_delete_attempts: asset.storage_delete_attempts + 1,
+              last_storage_delete_error: undefined,
+            },
+      ),
     );
-    count += 1;
   }
-  return count;
+  return expired.length;
+}
+
+// A queued daily answer replays its reservation for as long as its client operation lives (30 days
+// in `retention.ts`), and the replay renews an expired one. After that the row is only weight.
+const EXPIRED_RESERVATION_KEEP_MS = 31 * 24 * HOUR_MS;
+
+/** Deletes reservations that expired before any upload, once no replay can renew them. */
+async function deleteOldExpiredReservations(ctx: MutationCtx, now: string, limit: number): Promise<number> {
+  const old = await ctx.db
+    .query("media_assets")
+    .withIndex("by_upload_status_upload_expires_at", (q) =>
+      q.eq("upload_status", "expired").lte("upload_expires_at", addMs(now, -EXPIRED_RESERVATION_KEEP_MS)),
+    )
+    .take(limit);
+  for (const asset of old) await ctx.db.delete(asset._id);
+  return old.length;
 }
 
 /**
@@ -727,9 +796,19 @@ export async function deleteQueuedMediaStorage(
       if (asset.storage_id && (await ctx.db.system.get(asset.storage_id))) {
         await ctx.storage.delete(asset.storage_id);
       }
+      await releaseStoredMediaBytes(ctx, asset);
+      // Profile photos and first day drawings belong to no couple, so nothing else ever deletes their
+      // rows, and an account without a subscription can make them. Nothing references the asset now.
+      if (asset.couple_id === undefined) {
+        await ctx.db.delete(asset._id);
+        deleted += 1;
+        continue;
+      }
       await ctx.db.patch(
         asset._id,
         withUpdatedAt({
+          // A reservation deleted before its upload must leave the pending range of the expiry index.
+          upload_status: asset.upload_status === "pending" ? ("expired" as const) : asset.upload_status,
           deleted_at: asset.deleted_at ?? now,
           storage_delete_status: "deleted" as const,
           storage_deleted_at: now,
@@ -758,8 +837,8 @@ export async function deleteQueuedMediaStorage(
 /**
  * Deletes blobs that no asset points at, one page of the blobs created in the 24 hours before
  * `windowEnd`. Uploads that never finish, and uploads that `finalize_media_upload` rejected,
- * leave such blobs, and nothing else would find them. A sweep fixes `windowEnd` 25 hours before
- * it starts and pages through the whole window. Run one at least every 24 hours, and every blob
+ * leave such blobs, and nothing else would find them. A sweep fixes `windowEnd`
+ * `ORPHAN_BLOB_MIN_AGE_MS` before it starts and pages through the whole window. Run one at least every 24 hours, and every blob
  * gets checked.
  */
 export async function sweepOrphanStorage(
@@ -776,29 +855,7 @@ export async function sweepOrphanStorage(
     .paginate({ cursor, numItems: limit });
   let removed = 0;
   for (const blob of page.page) {
-    const asset = await ctx.db
-      .query("media_assets")
-      .withIndex("by_storage_id", (q) => q.eq("storage_id", blob._id))
-      .first();
-    const snapshot = asset
-      ? null
-      : await ctx.db
-          .query("report_snapshot_assets")
-          .withIndex("by_storage_id", (q) => q.eq("storage_id", blob._id))
-          .first();
-    // A zip of "Download my data", or a data file that waits for one, lives in storage for a few days.
-    const exportFile =
-      asset || snapshot
-        ? null
-        : ((await ctx.db
-            .query("data_export_parts")
-            .withIndex("by_storage_id", (q) => q.eq("storage_id", blob._id))
-            .first()) ??
-          (await ctx.db
-            .query("data_export_chunks")
-            .withIndex("by_storage_id", (q) => q.eq("storage_id", blob._id))
-            .first()));
-    if (!asset && !snapshot && !exportFile) {
+    if (!(await blobIsReferenced(ctx, blob._id))) {
       await ctx.storage.delete(blob._id);
       removed += 1;
     }
@@ -817,13 +874,29 @@ export const cleanup_media_storage = internalMutation({
     const now = nowIso();
     const limit = args.limit ?? CLEANUP_LIMIT;
     const expired = await expirePendingUploads(ctx, now, limit);
+    if (expired === limit && !(await chainIsRunning(ctx, "pending_upload_expiry"))) {
+      await recordChainPage(ctx, "pending_upload_expiry", await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.expire_pending_uploads, { limit }));
+    }
     const storage = await deleteQueuedMediaStorage(ctx, {
       now,
       limit,
       retryAfterMs: args.retry_after_ms ?? STORAGE_DELETE_RETRY_MS,
       maxAttempts: args.max_attempts ?? STORAGE_DELETE_MAX_ATTEMPTS,
     });
-    return { expired, ...storage };
+    const removed = await deleteOldExpiredReservations(ctx, now, limit);
+    return { expired, ...storage, removed };
+  },
+});
+
+/** The next page of reservations that ran out, while a full page came back, so a backlog clears before the next cron run. */
+export const expire_pending_uploads = internalMutation({
+  args: { limit: v.number() },
+  handler: async (ctx, args) => {
+    const expired = await expirePendingUploads(ctx, nowIso(), args.limit);
+    if (expired === args.limit) {
+      await recordChainPage(ctx, "pending_upload_expiry", await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.expire_pending_uploads, args));
+    }
+    return expired;
   },
 });
 
@@ -835,20 +908,28 @@ export const cleanup_media_storage = internalMutation({
 export const sweep_orphan_storage = internalMutation({
   args: { limit: v.optional(v.number()), cursor: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    // The cron starts a chain only when the last one finished, so a slow chain never runs twice.
+    if (args.cursor === undefined && (await chainIsRunning(ctx, "orphan_asset_sweep"))) return { queued: 0, blobs: 0 };
     const { queued, continueCursor } = await queueOrphanedMediaAssetsForDelete(ctx, args.limit, args.cursor ?? null);
     if (continueCursor !== null) {
-      await ctx.scheduler.runAfter(0, internal.media.sweep_orphan_storage, { limit: args.limit, cursor: continueCursor });
+      const next = await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_storage, {
+        limit: args.limit,
+        cursor: continueCursor,
+      });
+      await recordChainPage(ctx, "orphan_asset_sweep", next);
     }
-    if (args.cursor !== undefined) return { queued, blobs: 0 };
+    // A blob sweep still going from an earlier start covers most of this window, which overlaps its own.
+    if (args.cursor !== undefined || (await chainIsRunning(ctx, "orphan_blob_sweep"))) return { queued, blobs: 0 };
     const windowEnd = Date.now() - ORPHAN_BLOB_MIN_AGE_MS;
     const limit = args.limit ?? 500;
     const blobs = await sweepOrphanStorage(ctx, windowEnd, limit, null);
     if (blobs.continueCursor !== null) {
-      await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, {
+      const next = await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, {
         window_end: windowEnd,
         limit,
         cursor: blobs.continueCursor,
       });
+      await recordChainPage(ctx, "orphan_blob_sweep", next);
     }
     return { queued, blobs: blobs.removed };
   },
@@ -860,7 +941,7 @@ export const sweep_orphan_blobs = internalMutation({
   handler: async (ctx, args) => {
     const { removed, continueCursor } = await sweepOrphanStorage(ctx, args.window_end, args.limit, args.cursor);
     if (continueCursor !== null) {
-      await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, { ...args, cursor: continueCursor });
+      await recordChainPage(ctx, "orphan_blob_sweep", await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, { ...args, cursor: continueCursor }));
     }
     return removed;
   },

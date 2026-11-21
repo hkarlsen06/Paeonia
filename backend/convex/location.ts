@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import type { Doc } from "./_generated/dataModel";
 import { deliverMeetingLetters } from "./letters";
 import { canAccessCoupleContent, findCurrentCouple, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./lib/access";

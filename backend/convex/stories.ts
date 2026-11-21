@@ -1,15 +1,16 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
-import { getByUuid, type ReaderCtx } from "./lib/db";
+import { getByUuid, withUpdatedAt, type ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
-import { uuidArg } from "./lib/ids";
+import { optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { enqueueStoryPostedNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -46,12 +47,13 @@ async function coupleNote(ctx: ReaderCtx, coupleId: string, userId: string) {
 }
 
 async function storyRow(ctx: ReaderCtx, row: Doc<"stories">) {
-  const asset = await getByUuid(ctx, "media_assets", row.media_asset_id);
+  const deleted = row.deleted_at !== undefined;
+  const asset = deleted ? null : await getByUuid(ctx, "media_assets", row.media_asset_id);
   return {
     id: row.id,
     author_user_id: row.author_user_id,
     media_asset_id: row.media_asset_id,
-    caption: row.caption ?? null,
+    caption: deleted ? null : row.caption ?? null,
     media_type: asset?.media_type ?? null,
     mime_type: asset?.mime_type ?? null,
     width: asset?.width ?? null,
@@ -60,7 +62,9 @@ async function storyRow(ctx: ReaderCtx, row: Doc<"stories">) {
     accessibility_text: asset && asset.deleted_at === undefined && asset.moderation_status === "visible" &&
       asset.storage_delete_status === "none" ? asset.accessibility_text ?? null : null,
     created_at: row.created_at,
+    updated_at: row.updated_at,
     seen_at: row.seen_at ?? null,
+    deleted_at: row.deleted_at ?? null,
   };
 }
 
@@ -70,29 +74,52 @@ async function currentStory(ctx: ReaderCtx, storyId: string, coupleId: string) {
   return row && row.couple_id === coupleId && row.deleted_at === undefined ? await storyRow(ctx, row) : null;
 }
 
+/** Stories one `get_stories` page holds. Each costs a read of its photo's row. */
+const STORY_PAGE_SIZE = 100;
+
 /**
- * The caller's couple's stories, newest first, and each partner's note. The app subscribes to
- * this and works out the 24 hours on Home from `created_at` on the phone. Fails with `42501`
- * without an entitled couple.
- * ponytail: returns every story. Page it once a couple has around a thousand stories.
+ * The caller's couple's stories that changed after the cursor (`p_updated_after` and
+ * `p_cursor_story_id`, the last story the app got), oldest change first, and each partner's note.
+ * A deleted story comes once more with `deleted_at` set, so the phone drops it. The app keeps what
+ * it got, subscribes again from the last story while a page has any, and works out the 24 hours on
+ * Home from `created_at`. Fails with `42501` without an entitled couple.
  */
 export const get_stories = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    p_updated_after: v.optional(v.union(v.null(), v.string())),
+    p_cursor_story_id: v.optional(v.union(v.null(), v.string())),
+  },
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const rows = await ctx.db
-      .query("stories")
-      .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", coupleId))
-      .order("desc")
-      .collect();
+    const updatedAfter = optionalTimestampArg(args.p_updated_after);
+    const cursorId = optionalUuidArg(args.p_cursor_story_id) ?? "";
+    let rows: Doc<"stories">[];
+    if (updatedAfter === undefined) {
+      rows = await ctx.db
+        .query("stories")
+        .withIndex("by_couple_id_updated_at_id", (q) => q.eq("couple_id", coupleId))
+        .take(STORY_PAGE_SIZE);
+    } else {
+      rows = await ctx.db
+        .query("stories")
+        .withIndex("by_couple_id_updated_at_id", (q) =>
+          q.eq("couple_id", coupleId).eq("updated_at", updatedAfter).gt("id", cursorId))
+        .take(STORY_PAGE_SIZE);
+      if (rows.length < STORY_PAGE_SIZE) {
+        rows.push(...(await ctx.db
+          .query("stories")
+          .withIndex("by_couple_id_updated_at_id", (q) => q.eq("couple_id", coupleId).gt("updated_at", updatedAfter))
+          .take(STORY_PAGE_SIZE - rows.length)));
+      }
+    }
     const notes = await ctx.db
       .query("couple_notes")
       .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId))
       .collect();
     return {
       couple_id: coupleId,
-      stories: await Promise.all(rows.filter((row) => row.deleted_at === undefined).map((row) => storyRow(ctx, row))),
+      stories: await Promise.all(rows.map((row) => storyRow(ctx, row))),
       notes: notes.map(noteRow),
     };
   },
@@ -156,13 +183,15 @@ export const post_story = mutation({
         return fail("23514", "story video is too long");
       }
 
+      const now = nowIso();
       const docId = await ctx.db.insert("stories", {
         id: storyId,
         couple_id: coupleId,
         author_user_id: userId,
         media_asset_id: assetId,
         caption,
-        created_at: nowIso(),
+        created_at: now,
+        updated_at: now,
       });
       await enqueueStoryPostedNotification(ctx, (await ctx.db.get(docId))!);
       return null;
@@ -195,7 +224,7 @@ export const delete_story = mutation({
       if (existing.couple_id !== coupleId || existing.author_user_id !== userId) {
         return fail("42501", "only the author can delete a story");
       }
-      await ctx.db.patch(existing._id, { deleted_at: nowIso() });
+      await ctx.db.patch(existing._id, withUpdatedAt({ deleted_at: nowIso() }));
       await deleteReactionsOf(ctx, "story", existing.id);
       await deleteThreadOfSubject(ctx, existing.couple_id, { kind: "story", id: existing.id });
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);
@@ -219,7 +248,7 @@ export const mark_story_seen = mutation({
     if (!story || story.deleted_at !== undefined) return null;
     if (story.couple_id !== coupleId) return fail("42501", "story belongs to another couple");
     if (story.author_user_id !== userId && story.seen_at === undefined) {
-      await ctx.db.patch(story._id, { seen_at: nowIso() });
+      await ctx.db.patch(story._id, withUpdatedAt({ seen_at: nowIso() }));
     }
     return null;
   },

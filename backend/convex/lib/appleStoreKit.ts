@@ -127,6 +127,23 @@ export function decodeAppleJWS(jws: string): Record<string, unknown> {
   }
 }
 
+/**
+ * True when `jws` has the shape of an Apple signed payload: three base64url parts and a header that
+ * carries three certificates. It checks no signature, so it only turns away junk before the Node
+ * action that does.
+ */
+export function hasAppleJwsShape(jws: string): boolean {
+  const parts = jws.split(".");
+  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return false;
+  try {
+    const header: unknown = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]!)));
+    const chain = (header as { x5c?: unknown } | null)?.x5c;
+    return Array.isArray(chain) && chain.length === 3 && chain.every((item) => typeof item === "string");
+  } catch {
+    return false;
+  }
+}
+
 function base64UrlDecode(value: string): Uint8Array {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");

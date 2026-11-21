@@ -78,7 +78,7 @@ test("deleted memories and deleted, seen or expired stories no longer send or re
     const story = newUuid();
     const document = await s.t.run(ctx => ctx.db.insert("stories", {
       id: story, couple_id: s.couple.coupleId, author_user_id: s.couple.first.userId,
-      media_asset_id: newUuid(), created_at: NOW,
+      media_asset_id: newUuid(), created_at: NOW, updated_at: NOW,
     }));
     const id = await s.queue("story_posted", { story_id: story });
     expect(await s.obsolete([id])).toEqual([]);

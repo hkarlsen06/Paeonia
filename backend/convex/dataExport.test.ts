@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { answeredRound, seedQuestion } from "./dailyChat.setup";
 import { jsonOf, readZip, textOf } from "./dataExport.testHelpers";
+import type { WorkId } from "@convex-dev/workpool";
+import { dataExportWorkpool } from "./lib/dataExportWorkpool";
 import { newUuid } from "./lib/ids";
 import { deliverDuePushes } from "./push.testing";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
@@ -19,18 +21,22 @@ afterEach(() => {
   delete process.env.PAEONIA_EXPORT_COLLECT_BUDGET_MS;
 });
 
-const run = (t: TestConvex) => t.finishAllScheduledFunctions(vi.runAllTimers);
+// Builds run on a workpool whose worker keeps a two minute watch timer. `vi.runAllTimers` fires it
+// on every step and moves the clock hours over one build, past the hour a download link lasts, so
+// the clock moves ten seconds a step instead.
+const run = (t: TestConvex, maxIterations?: number) =>
+  t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(10_000), maxIterations);
 const pathOf = (url: string) => {
   const parsed = new URL(url);
   return `${parsed.pathname}${parsed.search}`;
 };
 
-async function requestExport(t: TestConvex, user: TestUser, includeFiles = true) {
+async function requestExport(t: TestConvex, user: TestUser, includeFiles = true, maxIterations?: number) {
   const requested = await user.as.mutation(api.dataExport.request_data_export, {
     p_include_files: includeFiles,
     p_language: "en",
   });
-  await run(t);
+  await run(t, maxIterations);
   return { requested, status: (await user.as.query(api.dataExportStatus.get_data_export, {}))! };
 }
 
@@ -252,6 +258,7 @@ describe("Download my data", () => {
       game_kind: "mind_meld" as const,
       turn: "none" as const,
       pushed_at: new Date().toISOString(),
+      alerted_at: new Date().toISOString(),
     });
     const mine = row(couple.first, couple.second);
     // What shows on the partner's phone.
@@ -388,7 +395,8 @@ describe("Download my data", () => {
         p_body: `AAA bulk message ${n} ${"x".repeat(300)}`,
       });
     }
-    const { status } = await requestExport(t, couple.first);
+    // One action per table, each a job of the pool that takes a few scheduler steps.
+    const { status } = await requestExport(t, couple.first, true, 400);
     expect(status.status).toBe("ready");
     const { zips } = await downloadZips(t, couple.first, status.id);
     const names = zips.flatMap((zip) => [...zip.keys()]);
@@ -600,6 +608,32 @@ describe("who can ask, download and delete", () => {
     expect(await t.run((ctx) => ctx.db.query("data_export_parts").collect())).toHaveLength(1);
   });
 
+  test("builds one download at a time, however many people ask", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    for (const user of [couple.first, couple.second]) {
+      await user.as.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "en" });
+    }
+    const states = new Set<string>();
+    for (let step = 0; step < 400; step += 1) {
+      vi.advanceTimersByTime(1_000);
+      await t.finishInProgressScheduledFunctions();
+      const running = await t.run(async (ctx) => {
+        const rows = await ctx.db.query("data_exports").collect();
+        const live = rows.filter((row) => row.status === "preparing");
+        const statuses = await Promise.all(live.map((row) => dataExportWorkpool.status(ctx, row.build_work_id as WorkId)));
+        for (const status of statuses) states.add(status.state);
+        return statuses.filter((status) => status.state === "running").length;
+      });
+      expect(running).toBeLessThanOrEqual(1);
+      if ((await t.run((ctx) => ctx.db.query("data_exports").collect())).every((row) => row.status === "ready")) break;
+    }
+    // Both finished, and one waited while the other ran.
+    expect((await t.run((ctx) => ctx.db.query("data_exports").collect())).map((row) => row.status)).toEqual(["ready", "ready"]);
+    expect(states).toContain("running");
+    expect(states).toContain("pending");
+  });
+
   test("is limited to three a day", async () => {
     const t = newTest();
     const couple = await createCouple(t);
@@ -652,11 +686,20 @@ describe("how long a download lives", () => {
     expect(await couple.first.as.query(api.dataExportStatus.get_data_export, {})).toBeNull();
   });
 
-  test("a build that never finishes is given up on, and its late action does nothing", async () => {
+  test("a build that stopped is given up on, but not while its step waits in the queue", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const requested = await couple.first.as.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "en" });
     vi.setSystemTime(new Date(Date.now() + 3 * 3_600_000));
+    await t.mutation(internal.dataExport.expire_data_exports, {});
+    expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("preparing");
+
+    // The step ends without queueing the next one, as when its action dies.
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("data_exports").first();
+      await dataExportWorkpool.cancel(ctx, row!.build_work_id as WorkId);
+    });
+    await run(t);
     await t.mutation(internal.dataExport.expire_data_exports, {});
     expect(await couple.first.as.query(api.dataExportStatus.get_data_export, {})).toMatchObject({ id: requested.id, status: "failed", error_code: "export_timed_out" });
     await run(t);

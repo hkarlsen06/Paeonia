@@ -7,6 +7,7 @@ import { gamePushStillWanted } from "./gameRegistry";
 import type { GamePushKind } from "./games";
 import { pairingInviteStillWaiting } from "./pairingInviteReminder";
 import { standingRestoreRequest } from "./relationshipRestore";
+import { firstActivityOfDay } from "./streakDeadlines";
 import { waitsWhileTogether } from "./notifications";
 import { hasStartedToday } from "./questionTimeStatus";
 import {
@@ -89,7 +90,7 @@ export async function notificationStillWanted(
           .eq("user_id", payload.actor_user_id as string),
       )
       .unique();
-    if (!reaction) return { wanted: false, reason: "out_of_date" };
+    if (!reaction || reaction.emoji === undefined) return { wanted: false, reason: "out_of_date" };
   }
   // The topic push can wait up to 3 hours, so it goes out only if something still waits by then,
   // and never sooner than 3 hours after the previous topic push really went out.
@@ -146,9 +147,7 @@ export async function notificationStillWanted(
   }
   if (row.kind === "streak_reminder" && typeof payload.couple_id === "string") {
     const day = await findCoupleDayAt(ctx, payload.couple_id, now);
-    const activity = day ? await ctx.db.query("couple_activity_events")
-      .withIndex("by_couple_day_id", q => q.eq("couple_day_id", day.id)).collect() : [];
-    if (activity.some(event => event.user_id === recipientUserId)) return { wanted: false, reason: "out_of_date" };
+    if (day && (await firstActivityOfDay(ctx, day.id, recipientUserId))) return { wanted: false, reason: "out_of_date" };
   }
   if (row.kind === "data_export_ready" && typeof payload.export_id === "string") {
     const exported = await getByUuid(ctx, "data_exports", payload.export_id);

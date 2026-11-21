@@ -1,7 +1,9 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
+import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
+import { mutation } from "./lib/functions";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { isApnsToken } from "./lib/apns";
 import { requireUserId } from "./lib/auth";
@@ -172,16 +174,22 @@ const CHECK_PAGE = 50;
 /**
  * The cron that looks at every activity, every `GAME_ACTIVITY_CHECK_MS`. It reads the turn again,
  * ends an activity whose partner left every game, keeps one from going stale, and pages through
- * the rows with `cursor`.
+ * the rows with `cursor`. A start skips while the last run still pages, so a slow run never has a
+ * second one beside it.
  */
 export const check_game_activities = internalMutation({
   args: { cursor: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    if (args.cursor === undefined && (await chainIsRunning(ctx, "game_activities"))) return null;
     const at = nowIso();
     const page = await ctx.db.query("game_live_activities").paginate({ cursor: args.cursor ?? null, numItems: CHECK_PAGE });
     for (const row of page.page) await checkGameActivity(ctx, row, at);
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.liveActivities.check_game_activities, { cursor: page.continueCursor });
+      await recordChainPage(
+        ctx,
+        "game_activities",
+        await ctx.scheduler.runAfter(0, internal.liveActivities.check_game_activities, { cursor: page.continueCursor }),
+      );
     }
     return null;
   },

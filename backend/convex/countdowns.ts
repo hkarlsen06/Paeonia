@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { dateArg, uuidArg } from "./lib/ids";
@@ -109,6 +111,7 @@ export const save_countdown = mutation({
       },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "countdowns", countdownId);
       if (existing && existing.couple_id !== coupleId) {
         return fail("42501", "countdown belongs to another couple");
@@ -168,6 +171,7 @@ export const delete_countdown = mutation({
       request: { kind: "delete_countdown", couple_id: coupleId, id: countdownId },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "countdowns", countdownId);
       if (!existing || existing.deleted_at !== undefined) return null;
       if (existing.couple_id !== coupleId) {
@@ -208,6 +212,7 @@ export const set_birthday = mutation({
       request: { kind: "set_birthday", couple_id: coupleId, user_id: targetUserId, birthday },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       if (!(await isSupersededClientOperation(ctx, userId, input))) {
         await ctx.db.patch(member._id, withUpdatedAt({ birthday: birthday ?? undefined }));
       }

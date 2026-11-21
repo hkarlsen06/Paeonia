@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import { deleteAnswer } from "./lib/dailyAnswers";
+import { refreshThreadSummary } from "./lib/threadSummary";
 import { answeredRound, answerIdOf, seedQuestion } from "./dailyChat.setup";
 import type { SeededQuestion } from "./daily.setup";
 import { newUuid } from "./lib/ids";
@@ -879,7 +881,7 @@ describe("reads", () => {
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
   });
 
-  test("get_conversation_threads lists threads with their last message, empty threads first", async () => {
+  test("get_conversation_threads lists every chat with its last message", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const memoryId = await createMemory(couple.first);
@@ -903,12 +905,10 @@ describe("reads", () => {
       });
     });
 
-    const rows = await couple.second.as.query(api.threads.get_conversation_threads, {});
-    expect(rows.map((row: { thread_id: string }) => row.thread_id)).toEqual([
-      "00000000-0000-4000-8000-0000000000aa",
-      memoryThreadId,
-      daily.thread_id,
-    ]);
+    const listed = await couple.second.as.query(api.threads.get_conversation_threads, {});
+    const rows = ["00000000-0000-4000-8000-0000000000aa", memoryThreadId, daily.thread_id]
+      .map((id) => listed.find((row: { thread_id: string }) => row.thread_id === id)!);
+    expect(listed).toHaveLength(3);
     expect(rows[1]).toEqual({
       thread_id: memoryThreadId,
       couple_id: couple.coupleId,
@@ -917,6 +917,7 @@ describe("reads", () => {
       memory_id: memoryId,
       story_id: null,
       game_kind: null,
+      available: true,
       created_by_user_id: couple.first.userId,
       created_at: expect.any(String),
       updated_at: expect.any(String),
@@ -940,7 +941,7 @@ describe("reads", () => {
     expect(rows[0]).toMatchObject({ last_message_id: null, last_message_at: null, last_message_body: null, has_unread: false });
   });
 
-  test("get_conversation_threads leaves out a question chat once no round has both answers", async () => {
+  test("get_conversation_threads marks a question chat unavailable once no round has both answers", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const deleted = await dailyInstance(t, couple);
@@ -948,9 +949,9 @@ describe("reads", () => {
     const hidden = await dailyInstance(t, couple);
     await dailyThread(couple.second, couple.coupleId, hidden.questionId);
     const questionIds = async () =>
-      (await couple.first.as.query(api.threads.get_conversation_threads, {})).map(
-        (row: { daily_question_id: string | null }) => row.daily_question_id,
-      );
+      (await couple.first.as.query(api.threads.get_conversation_threads, {}))
+        .filter((row: { available: boolean }) => row.available)
+        .map((row: { daily_question_id: string | null }) => row.daily_question_id);
     expect(await questionIds()).toHaveLength(2);
 
     await t.run(async (ctx) => {
@@ -980,7 +981,8 @@ describe("reads", () => {
       for (const answer of answers) await ctx.db.patch(answer._id, { deleted_at: new Date().toISOString() });
     });
     const rows = await couple.first.as.query(api.threads.get_conversation_threads, {});
-    expect(rows.map((row: { daily_question_id: string | null }) => row.daily_question_id)).toEqual([question.id]);
+    expect(rows.map((row: { daily_question_id: string | null; available: boolean }) => [row.daily_question_id, row.available]))
+      .toEqual([[question.id, true]]);
   });
 
   test("get_thread_messages pages from the newest message back", async () => {
@@ -1077,4 +1079,175 @@ describe("reads", () => {
     expect(await messagesOf(couple.first, thread_id)).toEqual([]);
     expect(await failure(couple.first.as.query(api.threads.get_conversation_threads, {}))).toMatchObject({ code: "42501" });
   });
+});
+
+describe("the chat list's kept state", () => {
+  type Row = { thread_id: string; updated_at: string; has_unread: boolean; available: boolean; last_message_body: string | null; deleted_at: string | null };
+  const page = (user: TestUser, after?: Row) =>
+    user.as.query(api.threads.get_conversation_threads, after ? { p_updated_after: after.updated_at, p_cursor_thread_id: after.thread_id } : {}) as Promise<Row[]>;
+  /** Every page after `after`, as the app follows them. */
+  async function changesAfter(user: TestUser, after?: Row) {
+    const rows: Row[] = [];
+    for (;;) {
+      const next = await page(user, after);
+      if (next.length === 0) return rows;
+      rows.push(...next);
+      after = next.at(-1);
+    }
+  }
+  const badge = async (user: TestUser) => (await user.as.query(api.badges.get_badges, {})).questions;
+
+  test("send, edit, read, delete and a closed question chat each send the chat again with the right state", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memoryId = await createMemory(couple.first);
+    const [sent] = await memoryThread(couple.first, memoryId, "hello");
+    let [cursor] = await changesAfter(couple.second);
+    expect(cursor).toMatchObject({ thread_id: sent.thread_id, has_unread: true, last_message_body: "hello" });
+    expect(await badge(couple.second)).toBe(1);
+    expect(await page(couple.second, cursor)).toEqual([]);
+
+    tick(1);
+    await couple.first.as.mutation(api.threads.edit_thread_message, { p_message_id: sent.message_id, p_body: "hello again" });
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ last_message_body: "hello again", has_unread: true });
+
+    tick(1);
+    await couple.second.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: sent.thread_id, p_message_id: sent.message_id });
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ has_unread: false });
+    expect(await badge(couple.second)).toBe(0);
+
+    tick(1);
+    const [reply] = await send(couple.first, sent.thread_id, { p_body: "are you there" });
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ has_unread: true, last_message_body: "are you there" });
+    tick(1);
+    await couple.first.as.mutation(api.threads.delete_thread_message, { ...op(), p_message_id: reply.message_id });
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ has_unread: false, last_message_body: null });
+    expect(await badge(couple.second)).toBe(0);
+
+    // A day before, so the answer itself no longer waits on today's card.
+    const { questionId, instanceId } = await dailyInstance(t, couple, undefined, undefined, "2026-10-09T12:00:00.000Z");
+    tick(1);
+    const [daily] = await dailyThread(couple.first, couple.coupleId, questionId, "about the question");
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ thread_id: daily.thread_id, available: true, has_unread: true });
+    expect(await badge(couple.second)).toBe(1);
+    tick(1);
+    await t.run(async (ctx) => {
+      const answer = await ctx.db.query("daily_question_answers")
+        .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instanceId).eq("user_id", couple.second.userId)).unique();
+      await deleteAnswer(ctx, couple.coupleId, answer!);
+    });
+    [cursor] = await changesAfter(couple.second, cursor);
+    expect(cursor).toMatchObject({ thread_id: daily.thread_id, available: false, has_unread: false });
+    expect(await badge(couple.second)).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a call that ended after the last message leaves the chat unread, and hiding the message clears it", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const [sent] = await couple.first.as.mutation(api.threads.create_couple_thread_with_message, {
+      ...op(), p_couple_id: couple.coupleId, p_body: "call me",
+    });
+    tick(1);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("thread_messages", {
+        id: newUuid(), thread_id: sent.thread_id, couple_id: couple.coupleId, sender_user_id: couple.second.userId,
+        call: { outcome: "completed", duration_seconds: 60 }, moderation_status: "visible",
+        created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      });
+      await refreshThreadSummary(ctx, sent.thread_id);
+    });
+    expect(await badge(couple.second)).toBe(1);
+
+    const thread = () => t.run((ctx) => ctx.db.query("conversation_threads").withIndex("by_uuid", (q) => q.eq("id", sent.thread_id)).unique());
+    const before = (await thread())!.updated_at;
+    const reportId = await couple.second.as.mutation(api.reports.submit_leave_and_report, {
+      ...op(), p_reason: "privacy", p_note: null, p_target_kind: "thread_message", p_target_id: sent.message_id,
+      p_target_aux_id: null, p_block_reported_user: false,
+    });
+    tick(1);
+    await t.mutation(internal.moderation.apply_report_moderation_action, {
+      p_report_id: reportId, p_action_kind: "hide", p_operator_identifier: "ops@paeonia.no",
+    });
+    expect((await thread())!.updated_at > before).toBe(true);
+    expect((await thread())!.unread_for_user_id).toBeUndefined();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a memory hidden by moderation stops its chat waiting, and showing it again brings the wait back", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memoryId = await createMemory(couple.first);
+    const [sent] = await memoryThread(couple.first, memoryId, "hello");
+    const thread = () => t.run((ctx) => ctx.db.query("conversation_threads").withIndex("by_uuid", (q) => q.eq("id", sent.thread_id)).unique());
+    expect((await thread())!.unread_for_user_id).toBe(couple.second.userId);
+
+    // A partner who left can still report, and the couple can come back with the report open.
+    await couple.second.as.mutation(api.relationship.leave_relationship, op());
+    const reportId = await couple.second.as.mutation(api.reports.submit_leave_and_report, {
+      ...op(), p_reason: "privacy", p_note: null, p_target_kind: "memory", p_target_id: memoryId,
+      p_target_aux_id: null, p_block_reported_user: false,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const moderate = (action: string) => t.mutation(internal.moderation.apply_report_moderation_action, {
+      p_report_id: reportId, p_action_kind: action, p_operator_identifier: "ops@paeonia.no",
+    });
+    await moderate("hide");
+    expect((await thread())!.unread_for_user_id).toBeUndefined();
+
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", couple.coupleId)).unique())!;
+      await ctx.db.patch(row._id, { status: "active", ended_at: undefined, end_reason: undefined, delete_after: undefined });
+      for (const member of await ctx.db.query("couple_members").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.coupleId)).collect()) {
+        await ctx.db.patch(member._id, { status: "active", left_at: undefined });
+      }
+    });
+    // Any later refresh of the chat, such as a read mark, still finds nobody waiting.
+    await t.run((ctx) => refreshThreadSummary(ctx, sent.thread_id));
+    expect(await badge(couple.second)).toBe(0);
+    tick(1);
+    await moderate("restore");
+    expect((await thread())!.unread_for_user_id).toBe(couple.second.userId);
+    expect(await badge(couple.second)).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("over a thousand chats read in bounded pages, and the badge reads only the ones that wait", async () => {
+    const t = newTest({ enforceLimits: true });
+    const couple = await createCouple(t);
+    const count = 1_200;
+    // A few years of comments and replies. Reading them all at once, four or more index reads
+    // each, passes Convex's 4,096 per call.
+    for (let chunk = 0; chunk < count; chunk += 200) await t.run(async (ctx) => {
+      for (let i = chunk; i < chunk + 200; i += 1) {
+        const id = newUuid();
+        const at = new Date(Date.now() - (count - i) * 60_000).toISOString();
+        await ctx.db.insert("conversation_threads", {
+          id, couple_id: couple.coupleId, kind: "memory", created_by_user_id: couple.first.userId,
+          moderation_status: "visible", created_at: at, updated_at: at,
+        });
+        const memoryId = newUuid();
+        await ctx.db.insert("memories", {
+          id: memoryId, couple_id: couple.coupleId, title: "Trip", memory_date: "2026-10-01", created_by_user_id: couple.first.userId,
+          last_edited_by_user_id: couple.first.userId, revision: 1, moderation_status: "visible", created_at: at, updated_at: at,
+        });
+        await ctx.db.insert("memory_threads", { memory_id: memoryId, thread_id: id, created_at: at });
+        await ctx.db.insert("thread_messages", {
+          id: newUuid(), thread_id: id, couple_id: couple.coupleId, sender_user_id: couple.first.userId,
+          body: `message ${i}`, moderation_status: "visible", created_at: at, updated_at: at,
+        });
+        await refreshThreadSummary(ctx, id);
+      }
+    });
+    const rows = await changesAfter(couple.second);
+    expect(new Set(rows.map((row) => row.thread_id)).size).toBe(count);
+    expect(rows.every((row) => row.has_unread)).toBe(true);
+    expect(await badge(couple.second)).toBe(99);
+    expect(await badge(couple.first)).toBe(0);
+  }, 60_000);
 });

@@ -2,6 +2,7 @@ import { Presence } from "@convex-dev/presence";
 import { components } from "../_generated/api";
 import type { ReaderCtx, WriterCtx } from "./db";
 import type { GameKind } from "./games";
+import { consumeRateLimit } from "./rateLimits";
 import type { ChatPlace } from "./threadSubjects";
 import { GAME_KINDS } from "./validators";
 
@@ -85,7 +86,13 @@ function chatPlaceOfRoomKey(key: string): ChatPlace | null {
 /**
  * A heartbeat (`present` true) or leaving the room (`present` false). Each user has one
  * session per room, so leaving from one phone clears the user in that room. Without another
- * heartbeat the component marks the user offline `timeoutMs` after this one.
+ * heartbeat the component marks the user offline `timeoutMs` after this one. Returns whether the
+ * user was in the room before.
+ *
+ * Only a join or a leave changes what the partner's presence queries read. A join takes from
+ * `presenceJoin`, so a phone that flips in and out cannot rerun them without end. A heartbeat that
+ * keeps the user in the room and a leave are free, and a leave of a user who is not in the room
+ * writes nothing.
  */
 export async function setPresent(
   ctx: WriterCtx,
@@ -93,13 +100,16 @@ export async function setPresent(
   userId: string,
   present: boolean,
   timeoutMs: number,
-): Promise<void> {
+): Promise<boolean> {
+  const wasPresent = (await onlineUserIds(ctx, roomId)).includes(userId);
   if (present) {
+    if (!wasPresent) await consumeRateLimit(ctx, "presenceJoin", userId);
     // The component times a session out 2.5 heartbeat intervals after the last heartbeat.
     await presence.heartbeat(ctx, roomId, userId, `${roomId}:${userId}`, timeoutMs / 2.5);
-  } else if ((await presence.listRoom(ctx, roomId)).some((row) => row.userId === userId)) {
+  } else if (wasPresent) {
     await presence.removeRoomUser(ctx, roomId, userId);
   }
+  return wasPresent;
 }
 
 /** The users online in a room. Reads no clock, so queries may call it. */

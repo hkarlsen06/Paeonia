@@ -394,6 +394,55 @@ export async function resolveContentReportTarget(
   }
 }
 
+const TARGET_INDEX = {
+  daily_answer: ["by_daily_answer_id", "daily_answer_id"],
+  memory: ["by_memory_id", "memory_id"],
+  memory_note: ["by_memory_note_id", "memory_note_id"],
+  memory_media: ["by_memory_media_id", "memory_media_id"],
+  thread_message: ["by_message_id", "message_id"],
+  widget_drawing_revision: ["by_widget_drawing_revision_id", "widget_drawing_revision_id"],
+  media_asset: ["by_media_asset_id", "media_asset_id"],
+  profile: ["by_profile_user_id", "profile_user_id"],
+  conduct: ["by_conduct_user_id", "conduct_user_id"],
+  letter: ["by_letter_id", "letter_id"],
+} as const;
+
+/**
+ * The id of a report `reporterUserId` made on this target that nobody resolved yet, or null. A
+ * repeat of it would copy the same media again, so the caller returns this one instead.
+ */
+export async function openReportOnTarget(
+  ctx: ReaderCtx,
+  reporterUserId: string,
+  targetKind: string,
+  targetId: string,
+  targetAuxId: string | undefined,
+): Promise<string | null> {
+  let rows: Doc<"content_report_targets">[];
+  if (targetKind === "thread_message_media") {
+    rows = await ctx.db
+      .query("content_report_targets")
+      .withIndex("by_message_media_message_id_message_media_asset_id", (q) =>
+        q.eq("message_media_message_id", targetId).eq("message_media_asset_id", targetAuxId),
+      )
+      .collect();
+  } else {
+    const entry = TARGET_INDEX[targetKind as keyof typeof TARGET_INDEX];
+    if (!entry) return null;
+    const [index, field] = entry;
+    rows = await ctx.db
+      .query("content_report_targets")
+      .withIndex(index as "by_memory_id", (q) => q.eq(field as "memory_id", targetId))
+      .collect();
+  }
+  for (const row of rows) {
+    if (row.target_kind !== targetKind) continue;
+    const report = await getByUuid(ctx, "content_reports", row.report_id);
+    if (report && report.reporter_user_id === reporterUserId && report.resolved_at === undefined) return report.id;
+  }
+  return null;
+}
+
 function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
   const candidates: unknown[] = [
     ...(Array.isArray(snapshot.media_asset_ids) ? snapshot.media_asset_ids : []),
@@ -409,20 +458,28 @@ function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
   return [...ids].sort();
 }
 
+// What one report copies. A memory holds up to 10 files, so this keeps a few full videos and every
+// photo, and a report of a memory full of videos cannot make the server copy gigabytes.
+const SNAPSHOT_MAX_BYTES = 256 * 1024 * 1024;
+
 /**
- * Port of `internal.enqueue_report_snapshot_assets`. Queues a copy of every
- * finalized, visible media asset the snapshot references, one
- * `backgroundWorkpool` job per copy.
+ * Port of `internal.enqueue_report_snapshot_assets`. Queues a copy of every finalized, visible media
+ * asset of the reported person that the snapshot references, one `backgroundWorkpool` job per copy.
+ * The reporter's own files are no evidence, and they are left out. A file that an earlier report
+ * already copied shares that copy, and the copies stop at `SNAPSHOT_MAX_BYTES`.
  */
 export async function enqueueReportSnapshotAssets(
   ctx: WriterCtx,
   reportId: string,
+  reportedUserId: string,
   targetSnapshot: Record<string, unknown>,
 ): Promise<void> {
+  let bytes = 0;
   for (const assetId of snapshotMediaIds(targetSnapshot)) {
     const asset = await getByUuid(ctx, "media_assets", assetId);
     if (
       !isReportableAsset(asset) ||
+      asset.owner_user_id !== reportedUserId ||
       asset.bucket === "report-snapshots" ||
       asset.upload_finalized_at === undefined ||
       asset.byte_size === undefined ||
@@ -433,6 +490,35 @@ export async function enqueueReportSnapshotAssets(
     const id = newUuid();
     const extension = /\.[A-Za-z0-9]{1,16}$/.exec(asset.storage_path)?.[0].toLowerCase() ?? "";
     const now = nowIso();
+    const copies = await ctx.db
+      .query("report_snapshot_assets")
+      .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", asset.id))
+      .collect();
+    const copy = copies.find((row) => row.copy_status === "copied" && row.storage_id !== undefined && row.sha256 === asset.sha256);
+    if (copy) {
+      await ctx.db.insert("report_snapshot_assets", {
+        id,
+        report_id: reportId,
+        source_media_asset_id: asset.id,
+        source_bucket: copy.source_bucket,
+        source_storage_path: copy.source_storage_path,
+        bucket: "report-snapshots",
+        storage_path: `${reportId}/${id}${extension}`,
+        media_type: copy.media_type,
+        byte_size: copy.byte_size,
+        sha256: copy.sha256,
+        copy_status: "copied",
+        copy_completed_at: now,
+        storage_delete_status: "none",
+        storage_delete_attempts: 0,
+        storage_id: copy.storage_id,
+        created_at: now,
+        updated_at: now,
+      });
+      continue;
+    }
+    if (bytes + asset.byte_size > SNAPSHOT_MAX_BYTES) continue;
+    bytes += asset.byte_size;
     await ctx.db.insert("report_snapshot_assets", {
       id,
       report_id: reportId,

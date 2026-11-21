@@ -50,7 +50,7 @@ async function seedGames(t: TestConvex, couple: TestCouple): Promise<GameChatSou
       chat_result_available: true,
       ...common, id: draw, game_id: newUuid(), round_number: 1, drawer_user_id: a, guesser_user_id: b,
       state: "solved", difficulty: "easy", word: "umbrella", points: 2,
-      drawing_media_asset_id: newUuid(), started_at: now, ended_at: now, speed_bonus: 0,
+      drawing_media_asset_id: newUuid(), started_at: now, ended_at: now, speed_bonus: 0, attempt_count: 3,
     });
     for (const [index, text] of ["cat", "hat", "umbrella"].entries()) {
       await ctx.db.insert("game_guesses", {

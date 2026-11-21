@@ -1,12 +1,28 @@
+// @vitest-environment node
 import { generateKeyPairSync, verify } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
 import { newUuid } from "./lib/ids";
+import { rateLimiter } from "./lib/rateLimits";
 import { seedProducts } from "./storekit.testHelpers";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 const day = 86_400_000;
+// The test certificates are valid from when they are made, and the clock is set back to NOW, so an
+// upload is signed at the real time.
+// The test chain is made after this line runs, and a certificate is not valid before it was made.
+const SIGNED_AT = Date.now() + 60_000;
+
+let apple: Chain;
+let other: Chain;
+beforeAll(() => {
+  apple = makeChain("access");
+  other = makeChain("not-apple");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterAll(removeChains);
 
 const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 
@@ -20,6 +36,7 @@ function jws(payload: Record<string, unknown>): string {
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+/** Requests to the App Store Server API. Apple's root certificates are served outside it. */
 let fetchMock: ReturnType<typeof vi.fn<Fetch>>;
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -34,7 +51,9 @@ beforeEach(() => {
   vi.stubEnv("APPLE_IAP_PRIVATE_KEY", keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString().replace(/\n/g, "\\n"));
   vi.stubEnv("APPLE_BUNDLE_ID", "no.paeonia.app");
   fetchMock = vi.fn<Fetch>();
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.includes("/certificateauthority/") ? Promise.resolve(new Response(new Uint8Array(apple.rootDer))) : fetchMock(url, init),
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -81,9 +100,10 @@ type UploadBody = {
   priceDisplay?: string;
 };
 
-function uploadBody(info: Record<string, unknown>, overrides: Partial<UploadBody> = {}): UploadBody {
+/** What StoreKit hands the app: the transaction signed by Apple's chain, or by `chain`. */
+function uploadBody(info: Record<string, unknown>, overrides: Partial<UploadBody> = {}, chain = apple): UploadBody {
   return {
-    jws: jws(info),
+    jws: signJws(chain, { ...info, signedDate: SIGNED_AT }),
     transactionId: String(info.transactionId),
     originalTransactionId: String(info.originalTransactionId),
     productId: String(info.productId),
@@ -112,6 +132,11 @@ async function setup() {
 
 async function transactions(t: TestConvex) {
   return await t.run((ctx) => ctx.db.query("storekit_transactions").collect());
+}
+
+/** Gives the user their whole `purchaseVerify` budget back, for a test that calls more than it holds. */
+async function refillPurchaseVerify(t: TestConvex, user: TestUser) {
+  await t.run((ctx) => rateLimiter.reset(ctx, "purchaseVerify", { key: user.userId }));
 }
 
 describe("app account token", () => {
@@ -213,6 +238,7 @@ describe("verify_purchase", () => {
       renewalInfo: { autoRenewStatus: 1 },
       verifiedAt: NOW.toISOString(),
     });
+    expect(payload!.payload_json).not.toHaveProperty("uploadedTransactionInfo");
 
     // The first call asks the sandbox API, with a signed ES256 token for the app.
     const [url, init] = fetchMock.mock.calls[0];
@@ -231,20 +257,35 @@ describe("verify_purchase", () => {
     expect((await user.as.query(api.access.get_access_snapshot, {}))[0].user_entitlement).toMatchObject({ is_entitled: true, source: "storekit" });
   });
 
-  test("tries the other environment when Apple answers 404", async () => {
-    const { user, token } = await setup();
+  test("asks Apple only about an upload whose product, original transaction and environment match the call", async () => {
+    const { t, user, token } = await setup();
     const info = transactionInfo(token, { environment: "Production" });
-    fetchMock.mockImplementation(async (url) =>
-      url.startsWith("https://api.storekit-sandbox")
-        ? jsonResponse(404, { errorCode: 4040010 })
-        : url.includes("/transactions/")
-          ? jsonResponse(200, { signedTransactionInfo: jws(info) })
-          : jsonResponse(404, {}),
-    );
-    const result = await user.as.action(api.access.verify_purchase, uploadBody(info, { environment: "sandbox" }));
-    expect(result).toMatchObject({ subscription: { environment: "production" } });
-    expect(fetchMock.mock.calls[0][0]).toContain("storekit-sandbox");
-    expect(fetchMock.mock.calls[1][0]).toContain("api.storekit.itunes");
+    appleReturns(info);
+    const refused = async (body: UploadBody) => {
+      await refillPurchaseVerify(t, user);
+      return await user.as.action(api.access.verify_purchase, body).then(
+        () => null,
+        (error: { data?: unknown }) => error.data,
+      );
+    };
+    expect(await refused(uploadBody(info, { environment: "sandbox" }))).toEqual({
+      code: "transaction_mismatch",
+      message: "Environment does not match Apple verification",
+    });
+    expect(await refused(uploadBody(info, { environment: "production", productId: "no.paeonia.couple.year" }))).toEqual({
+      code: "transaction_mismatch",
+      message: "Product does not match Apple verification",
+    });
+    expect(await refused(uploadBody(info, { environment: "production", originalTransactionId: "2000000000000" }))).toEqual({
+      code: "transaction_mismatch",
+      message: "Original transaction does not match Apple verification",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect(await user.as.action(api.access.verify_purchase, uploadBody(info, { environment: "production" }))).toMatchObject({
+      subscription: { environment: "production" },
+    });
+    expect(fetchMock.mock.calls[0][0]).toContain("https://api.storekit.itunes.apple.com/");
   });
 
   test("a lapsed subscription is stored but does not entitle", async () => {
@@ -317,12 +358,45 @@ describe("verify_purchase", () => {
     expect((await transactions(t)).map((row) => row.user_id)).toEqual([next.userId, next.userId]);
   });
 
-  test("a subscription whose token no account holds goes to the account that sends it", async () => {
+  test("a subscription whose token no account holds and this server never saw is refused without asking Apple", async () => {
     const { t, user } = await setup();
     const info = transactionInfo(newUuid());
     appleReturns(info);
-    expect(await user.as.action(api.access.verify_purchase, uploadBody(info))).toMatchObject({ entitled: true });
-    expect((await transactions(t))[0].user_id).toBe(user.userId);
+    await expectFailure(
+      user.as.action(api.access.verify_purchase, uploadBody(info)),
+      "purchase_linked_to_another_account",
+      "Apple appAccountToken is not registered",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await transactions(t)).toHaveLength(0);
+  });
+
+  test("accounts that replay a deleted account's subscription share a small budget for it", async () => {
+    const { t, user: deleted, token: oldToken } = await setup();
+    const info = transactionInfo(oldToken);
+    appleReturns(info);
+    await deleted.as.action(api.access.verify_purchase, uploadBody(info));
+    await deleteAccount(t, deleted);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValue(jsonResponse(500, {}));
+    const appStoreBudget = () => t.run(async (ctx) => (await rateLimiter.getValue(ctx, "appStoreApi")).value);
+    const before = await appStoreBudget();
+
+    for (let account = 0; account < 5; account += 1) {
+      const replayer = await createSignedInUser(t);
+      await expectFailure(
+        replayer.as.action(api.access.verify_purchase, uploadBody(info)),
+        "apple_verification_failed",
+        "Apple could not verify this purchase",
+      );
+    }
+    const requests = fetchMock.mock.calls.length;
+    const sixth = await createSignedInUser(t);
+    await expect(sixth.as.action(api.access.verify_purchase, uploadBody(info))).rejects.toMatchObject({
+      data: { code: "53300", message: "too many requests: orphanedPurchaseVerify" },
+    });
+    expect(fetchMock.mock.calls.length).toBe(requests);
+    expect(await appStoreBudget()).toBe(before - 5);
   });
 
   test("a subscription a live account took over stays with it", async () => {
@@ -346,7 +420,7 @@ describe("verify_purchase", () => {
   });
 
   test("fails requests that are not valid purchases", async () => {
-    const { user, token } = await setup();
+    const { t, user, token } = await setup();
     const info = transactionInfo(token);
 
     appleReturns(info);
@@ -370,10 +444,11 @@ describe("verify_purchase", () => {
     );
     await expectFailure(
       user.as.action(api.access.verify_purchase, uploadBody({ ...info, bundleId: "someone.else" })),
-      "transaction_mismatch",
-      "Uploaded transaction does not match Apple verification",
+      "invalid_transaction",
+      "Apple did not sign this transaction",
     );
 
+    await refillPurchaseVerify(t, user);
     appleReturns(transactionInfo(token, { bundleId: "someone.else" }));
     await expectFailure(
       user.as.action(api.access.verify_purchase, uploadBody(info)),
@@ -423,16 +498,64 @@ describe("verify_purchase", () => {
     );
   });
 
-  test("refuses a burst past 20 verifications without asking Apple", async () => {
+  test("refuses a burst past 5 verifications without asking Apple", async () => {
     const { user, token } = await setup();
     const info = transactionInfo(token);
     appleReturns(info, { originalTransactionId: info.originalTransactionId, autoRenewStatus: 1 });
-    for (let call = 0; call < 20; call += 1) {
+    for (let call = 0; call < 5; call += 1) {
       expect(await user.as.action(api.access.verify_purchase, uploadBody(info))).toMatchObject({ entitled: true });
     }
     const requests = fetchMock.mock.calls.length;
     await expect(user.as.action(api.access.verify_purchase, uploadBody(info))).rejects.toMatchObject({ data: { code: "53300" } });
     expect(fetchMock.mock.calls.length).toBe(requests);
+  });
+
+  test("asks Apple only about a transaction Apple signed with the caller's account token", async () => {
+    const { t, user, token } = await setup();
+    const info = transactionInfo(token);
+    appleReturns(info);
+    const refused = async (body: UploadBody, as = user) => {
+      await refillPurchaseVerify(t, as);
+      return await as.as.action(api.access.verify_purchase, body).then(
+        () => null,
+        (error: { data?: unknown }) => error.data,
+      );
+    };
+
+    expect(await refused(uploadBody(info, {}, other))).toEqual({ code: "invalid_transaction", message: "Apple did not sign this transaction" });
+    expect(await refused(uploadBody(info, { transactionId: "2000000000009" }))).toEqual({
+      code: "invalid_transaction",
+      message: "Apple did not sign this transaction",
+    });
+    const padded = uploadBody(info);
+    expect(await refused({ ...padded, jws: padded.jws.replace(".", `.${"A".repeat(16_384)}`) })).toEqual({
+      code: "invalid_request",
+      message: "Invalid Apple JWS format",
+    });
+    const stranger = await createSignedInUser(t);
+    expect(await refused(uploadBody(info), stranger)).toEqual({
+      code: "purchase_linked_to_another_account",
+      message: "Apple transaction belongs to a different user",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await transactions(t)).toHaveLength(0);
+  });
+
+  test("keeps one payload row per transaction and refuses a long display price", async () => {
+    const { t, user, token } = await setup();
+    const info = transactionInfo(token);
+    appleReturns(info, { originalTransactionId: info.originalTransactionId, autoRenewStatus: 1 });
+    for (const price of ["kr 49,00", "kr 59,00", "kr 69,00"]) {
+      await user.as.action(api.access.verify_purchase, uploadBody(info, { priceDisplay: price }));
+    }
+    const payloads = await t.run((ctx) => ctx.db.query("storekit_payloads").collect());
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]!.payload_json).toMatchObject({ priceDisplay: "kr 69,00" });
+    await expectFailure(
+      user.as.action(api.access.verify_purchase, uploadBody(info, { priceDisplay: "x".repeat(65) })),
+      "invalid_request",
+      "priceDisplay is too long",
+    );
   });
 
   test("rejects a Clerk user that has no Paeonia account yet", async () => {
@@ -512,6 +635,7 @@ describe("redeem_streak_restore", () => {
     ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "Apple refunded this streak restore" } });
     expect(await t.run((ctx) => ctx.db.query("streak_restorations").collect())).toHaveLength(0);
     appleReturns(info);
+    await refillPurchaseVerify(t, couple.second);
 
     await t.run(async (ctx) => {
       const state = await ctx.db.query("streak_states").first();
@@ -523,9 +647,11 @@ describe("redeem_streak_restore", () => {
 
     const orphaned = consumable(newUuid());
     appleReturns(orphaned);
+    const requests = fetchMock.mock.calls.length;
     await expect(
       couple.second.as.action(api.access.redeem_streak_restore, restoreBody(orphaned)),
     ).rejects.toMatchObject({ data: { code: "purchase_linked_to_another_account", message: "Apple appAccountToken is not registered" } });
+    expect(fetchMock.mock.calls.length).toBe(requests);
 
     appleReturns(consumable(undefined));
     await expect(

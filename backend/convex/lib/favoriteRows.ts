@@ -28,13 +28,6 @@ export function favoritesByOrdinalDesc(ctx: ReaderCtx, userId: string, kind: Fav
     .order("desc");
 }
 
-/** Deletes every favorite in the couple, whoever saved it. For the couple cleanup and purge. Returns the row count. */
-export async function deleteCoupleFavorites(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const rows = await ctx.db.query("favorites").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect();
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
-}
-
 /** The rows of one person's favorites, for account deletion. */
 export async function listUserFavoriteRows(ctx: ReaderCtx, userId: string): Promise<Doc<"favorites">[]> {
   return await ctx.db.query("favorites").withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId)).collect();

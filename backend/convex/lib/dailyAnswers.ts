@@ -13,16 +13,19 @@ import { deleteReactionsOf } from "./reactions";
 import { tombstoneReportTargets } from "./reports";
 import { applyCoupleActivity } from "./streaks";
 import { addMs, nowIso } from "./time";
+import { touchQuestionThread } from "./threadSummary";
 import {
   ensureDailyQuestion,
   instanceDay,
   instancesOfDay,
   isTopicInstance,
   isVisibleAnswer,
+  ownAnswerPage,
   visibleAnswersOf,
+  type HistoryPage,
   type LoadedDailyQuestion,
 } from "./dailyQuestions";
-import { isUsableMediaAsset } from "./mediaAssetState";
+import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
 
 /**
  * Daily answers: reveal rules, read models, and the answer writes. The reveal rule
@@ -209,51 +212,41 @@ export async function getDailyAnswerDetailsForContext(
     .map((item) => item.row);
 }
 
-/** The instances the viewer has a visible answer on, in the given couple, with their couple day. */
-async function viewerInstances(
-  ctx: ReaderCtx,
-  userId: string,
-  coupleId: string,
-): Promise<{ day: Doc<"couple_days">; instance: Doc<"daily_question_instances"> }[]> {
-  const ownAnswers = await ctx.db
-    .query("daily_question_answers")
-    .withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId))
-    .collect();
-  const found: { day: Doc<"couple_days">; instance: Doc<"daily_question_instances"> }[] = [];
-  for (const answer of ownAnswers) {
-    if (!isVisibleAnswer(answer)) continue;
-    const instance = await getByUuid(ctx, "daily_question_instances", answer.instance_id);
-    // Topic answers live only in their topic, so the daily history leaves them out.
-    if (!instance || isTopicInstance(instance)) continue;
-    const day = await getByUuid(ctx, "couple_days", instance.couple_day_id);
-    if (day && day.couple_id === coupleId) {
-      found.push({ day, instance });
-    }
-  }
-  return found;
-}
-
-/** Port of `internal.get_daily_answer_history_details`: both partners' answers on every instance the viewer answered. */
+/**
+ * Port of `internal.get_daily_answer_history_details`: both partners' answers on the instances of one
+ * page of the viewer's answers (`ownAnswerPage`). The app asks for pages until `next_before` is null.
+ */
 export async function getDailyAnswerHistoryDetails(
   ctx: ReaderCtx,
   userId: string,
   coupleId: string,
-): Promise<DailyAnswerDetailRow[]> {
+  before: string | undefined,
+): Promise<HistoryPage<DailyAnswerDetailRow>> {
   const access = new CoupleAccessCache(ctx, userId);
-  if (!(await access.canAccess(coupleId))) return [];
+  if (!(await access.canAccess(coupleId))) return { rows: [], next_before: null };
+  const { answers: ownAnswers, nextBefore } = await ownAnswerPage(ctx, userId, before);
   const rows: { row: DailyAnswerDetailRow; startsAt: string }[] = [];
-  for (const { day, instance } of await viewerInstances(ctx, userId, coupleId)) {
+  for (const ownAnswer of ownAnswers) {
+    if (!isVisibleAnswer(ownAnswer)) continue;
+    const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
+    // Topic answers live only in their topic, so the daily history leaves them out.
+    if (!instance || isTopicInstance(instance)) continue;
+    const day = await getByUuid(ctx, "couple_days", instance.couple_day_id);
+    if (!day || day.couple_id !== coupleId) continue;
     for (const answer of await visibleAnswersOf(ctx, instance.id)) {
       rows.push({ row: await detailRow(ctx, userId, day, instance, answer, await canViewDailyAnswer(ctx, access, answer, day)), startsAt: day.starts_at });
     }
   }
-  return rows
-    .sort(
-      (a, b) =>
-        compareStrings(b.startsAt, a.startsAt) ||
-        compareStrings(a.row.answered_at, b.row.answered_at),
-    )
-    .map((item) => item.row);
+  return {
+    rows: rows
+      .sort(
+        (a, b) =>
+          compareStrings(b.startsAt, a.startsAt) ||
+          compareStrings(a.row.answered_at, b.row.answered_at),
+      )
+      .map((item) => item.row),
+    next_before: nextBefore,
+  };
 }
 
 // ---- writes ----
@@ -400,7 +393,7 @@ export function assertAnswerPayloadShape(payload: unknown): Record<string, unkno
   const answerPayload = payload as Record<string, unknown>;
   const answerContent = { ...answerPayload };
   delete answerContent.media_accessibility_text;
-  // Keep the existing answer limit, with room for 10000 UTF-8 description characters.
+  // Keep the existing answer limit, with room for the longest description on top.
   if (jsonbByteLength(answerContent) > 16_384 || jsonbByteLength(payload) > MAX_ANSWER_PAYLOAD_BYTES) {
     fail("23514", "answer payload is too large");
   }
@@ -494,8 +487,8 @@ export async function parseAnswerPayload(
     fail("23514", "media accessibility text must be text");
   }
   const mediaAccessibilityText = typeof accessibility === "string" ? accessibility.trim() : undefined;
-  if (mediaAccessibilityText && (charLength(mediaAccessibilityText) > 10000 || mediaAssetIds.length !== 1)) {
-    fail("23514", "media accessibility text requires one attachment and at most 10000 characters");
+  if (mediaAccessibilityText && (charLength(mediaAccessibilityText) > MEDIA_DESCRIPTION_MAX_LENGTH || mediaAssetIds.length !== 1)) {
+    fail("23514", `media accessibility text requires one attachment and at most ${MEDIA_DESCRIPTION_MAX_LENGTH} characters`);
   }
   const answerIdText = payloadText(body.answer_id);
   const answerId = answerIdText === "" ? newUuid() : uuidArg(answerIdText);
@@ -615,6 +608,7 @@ export async function insertDailyAnswer(
   for (const [index, mediaAssetId] of input.mediaAssetIds.entries()) {
     await insertAnswerMedia(ctx, answer, instance, mediaAssetId, index + 1);
   }
+  await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
 
   if (isTopicInstance(instance)) return;
   await applyCoupleActivity(ctx, {
@@ -719,6 +713,8 @@ export async function deleteAnswer(
   await deleteFavoritesOfTarget(ctx, coupleId, "daily_answer", answer.id);
   await tombstoneReportTargets(ctx, "daily_answer", answer.id);
   await ctx.db.delete(answer._id);
+  const instance = await getByUuid(ctx, "daily_question_instances", answer.instance_id);
+  if (instance) await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
   return media.map((link) => link.media_asset_id);
 }
 

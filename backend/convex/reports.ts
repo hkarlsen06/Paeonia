@@ -1,5 +1,5 @@
 import { v, type ObjectType } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import type { MutationCtx } from "./_generated/server";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { requireUserId } from "./lib/auth";
@@ -12,6 +12,7 @@ import { addPairSafetyWarningFlag, blockRelationship } from "./lib/relationshipB
 import {
   canReportRelationshipContent,
   enqueueReportSnapshotAssets,
+  openReportOnTarget,
   resolveContentReportTarget,
 } from "./lib/reportTargets";
 import { nowIso } from "./lib/time";
@@ -95,6 +96,18 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         fail("42501", "report target is not connected to a reportable relationship");
       }
 
+      // A report already waits for an answer, so a repeat adds nothing to read and no copy of the
+      // same files. A block or leave the repeat asks for still happens.
+      const open = await openReportOnTarget(ctx, userId, targetKind, targetId, targetAuxId);
+      if (open !== null) {
+        if (blockReportedUser) {
+          await blockRelationship(ctx, userId, target.reported_user_id, open);
+        } else if (leaveRelationship) {
+          await endRelationshipForPair(ctx, target.pair_id, userId, "reported");
+        }
+        return { report_id: open };
+      }
+
       const now = nowIso();
       const reportId = newUuid();
       await ctx.db.insert("content_reports", {
@@ -145,9 +158,9 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         },
         created_at: now,
       });
-      await enqueueReportSnapshotAssets(ctx, reportId, target.snapshot);
+      await enqueueReportSnapshotAssets(ctx, reportId, target.reported_user_id, target.snapshot);
       await addPairSafetyWarningFlag(ctx, target.pair_id, reportId);
-      await alertAdminsOfNewCase(ctx, "content_report", reportId);
+      await alertAdminsOfNewCase(ctx, "content_report");
 
       if (blockReportedUser) {
         await blockRelationship(ctx, userId, target.reported_user_id, reportId);

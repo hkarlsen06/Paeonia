@@ -174,4 +174,28 @@ describe("media orphan queueing", () => {
       /23514.*orphaned media queue limit is out of range/,
     );
   });
+
+  test("the sweep pages through every failed deletion and queues a deleted one without waiting out the grace", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const failed = { storage_delete_status: "failed", deleted_at: "2026-10-10T11:30:00.000Z" };
+    const ids = [
+      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
+      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
+      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
+    ];
+    // An upload nobody deleted still waits for the write that attaches it.
+    const fresh = await insertAsset(t, couple.first.userId, couple.coupleId);
+
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: { continueCursor: string | null } = await t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx, 1, cursor));
+      cursor = page.continueCursor;
+      pages += 1;
+    } while (cursor !== null && pages < 10);
+    expect(cursor).toBeNull();
+    for (const id of ids) expect((await asset(t, id))?.storage_delete_status).toBe("pending");
+    expect((await asset(t, fresh))?.storage_delete_status).toBe("none");
+  });
 });

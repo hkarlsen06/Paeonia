@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { findCurrentCouple, findRelationshipPairId, getOrCreateRelationshipPair, hasRelationshipBlock } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -108,6 +109,16 @@ async function insertInvite(
   if (taken) {
     uniqueViolation("pairing_invite_secrets_code_hash_unique");
   }
+  // One pending invite per inviter, so the new code replaces any earlier one.
+  const pending = await ctx.db
+    .query("pairing_invites")
+    .withIndex("by_created_by_user_id_status_expires_at", (q) =>
+      q.eq("created_by_user_id", userId).eq("status", "pending"),
+    )
+    .collect();
+  for (const invite of pending) {
+    await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: now }));
+  }
   await ctx.db.insert("pairing_invites", {
     id,
     created_by_user_id: userId,
@@ -191,11 +202,7 @@ export const rotate_pairing_invite = mutation({
       if (await hasActiveCouple(ctx, userId)) {
         fail("23505", "user already has an active couple");
       }
-      const newInviteId = await insertInvite(ctx, userId, codeHash, expiresAt);
-      if (current.status === "pending") {
-        await ctx.db.patch(current._id, withUpdatedAt({ status: "revoked" as const, revoked_at: current.revoked_at ?? nowIso() }));
-      }
-      return { invite_id: newInviteId };
+      return { invite_id: await insertInvite(ctx, userId, codeHash, expiresAt) };
     });
     return outcome.invite_id;
   },

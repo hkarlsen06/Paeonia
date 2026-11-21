@@ -5,7 +5,7 @@ import { getByUuid } from "./db";
 import { fail, uniqueViolation } from "./errors";
 import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage, type IdeaPart } from "./exquisiteCorpseIdeas";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import { uuidArg } from "./ids";
 import { gameDrawingDescription } from "./gameDrawingDescriptions";
 import { addMs, nowIso } from "./time";
@@ -374,35 +374,28 @@ export const exquisiteCorpseBackend: GameBackend = {
       : [];
   },
 
-  async deleteCoupleRows(ctx, coupleId) {
-    let deleted = 0;
-    const remove = async (row: { _id: Parameters<WriterCtx["db"]["delete"]>[0] }) => {
-      await ctx.db.delete(row._id);
-      deleted += 1;
-    };
-    for (const row of await ctx.db.query("exquisite_corpse_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    for (const row of await ctx.db.query("exquisite_corpse_figures").withIndex("by_couple_id_number", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    for (const row of await ctx.db.query("exquisite_corpse_parts").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    return deleted;
-  },
+  coupleRows: [
+    (ctx, coupleId) => ctx.db.query("exquisite_corpse_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("exquisite_corpse_figures").withIndex("by_couple_id_number", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("exquisite_corpse_parts").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  ],
 
   /**
    * The single reminder for a turn that waited 72 hours. `turn_reminder_sent_at` is set before anything
    * else and cleared only when a new turn begins, so a turn never gets two reminders.
    */
-  async sendDueTurnReminders(ctx, now) {
+  async sendDueTurnReminders(ctx, now, limit) {
     const due = await ctx.db
       .query("exquisite_corpse_games")
       .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
         q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
       )
-      .take(100);
-    let sent = 0;
-    for (const game of due) {
+      .take(limit);
+    const sent = await remindEachTurn("exquisite_corpse", due, async (game) => {
       await ctx.db.patch(game._id, { turn_reminder_sent_at: now });
-      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) continue;
+      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) return 0;
       const waiting = (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== game.turn_user_id);
-      sent += await enqueueGamePush(ctx, {
+      return await enqueueGamePush(ctx, {
         kind: "game_turn_reminder",
         game_kind: "exquisite_corpse",
         couple_id: game.couple_id,
@@ -412,7 +405,7 @@ export const exquisiteCorpseBackend: GameBackend = {
         dedupe_key: `exquisite_corpse:reminder:${game.id}:${game.turn_started_at}`,
         step: reminderStep(game),
       });
-    }
-    return sent;
+    });
+    return { sent, checked: due.length };
   },
 };

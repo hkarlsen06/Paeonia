@@ -1,7 +1,9 @@
-import { v } from "convex/values";
+import type { WorkId } from "@convex-dev/workpool";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, TableNames } from "./_generated/dataModel";
-import { httpAction, internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
+import { httpAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserIdIncludingBanned } from "./lib/auth";
 import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
@@ -12,6 +14,7 @@ import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser, notificationLocaleLanguage } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
+import { dataExportWorkpool } from "./lib/dataExportWorkpool";
 import { exportRow, latestExport } from "./dataExportStatus";
 import { addDaysToInstant, addMs, nowIso } from "./lib/time";
 
@@ -25,7 +28,7 @@ const PAGE_SIZE = 200;
 const CHILD_MAX = 50;
 const CHILD_BATCH_MAX = 100;
 const MEDIA_PAGE_SIZE = 200;
-/** A build that has not finished after this long is given up on. */
+/** A build whose step stopped without a next one, and that has not moved for this long, is given up on. */
 const STALE_BUILD_MS = 2 * 3_600_000;
 const LINK_VALID_SECONDS = 3600;
 const KEEP_ENDED_ROWS_DAYS = 30;
@@ -67,8 +70,37 @@ export const request_data_export = mutation({
       created_at: now,
       updated_at: now,
     });
-    await ctx.scheduler.runAfter(0, internal.dataExportBuild.collect_data, { export_id: id, table_index: 0 });
+    const row = (await getByUuid(ctx, "data_exports", id))!;
+    await queueBuildStep(ctx, row, { kind: "collect", table_index: 0 });
     return exportRow((await getByUuid(ctx, "data_exports", id))!);
+  },
+});
+
+const buildStep = v.union(
+  v.object({ kind: v.literal("collect"), table_index: v.number() }),
+  v.object({ kind: v.literal("build"), part_number: v.number() }),
+);
+
+/** Queues the next step of a build, one at a time across all downloads, and remembers its job. */
+async function queueBuildStep(ctx: MutationCtx, row: Doc<"data_exports">, step: Infer<typeof buildStep>): Promise<void> {
+  const workId =
+    step.kind === "collect"
+      ? await dataExportWorkpool.enqueueAction(ctx, internal.dataExportBuild.collect_data, {
+          export_id: row.id,
+          table_index: step.table_index,
+        })
+      : await dataExportWorkpool.enqueueAction(ctx, internal.dataExportBuild.build_part, {
+          export_id: row.id,
+          part_number: step.part_number,
+        });
+  await ctx.db.patch(row._id, withUpdatedAt({ build_work_id: workId }));
+}
+
+export const queue_build_step = internalMutation({
+  args: { export_id: v.string(), step: buildStep },
+  handler: async (ctx, args) => {
+    const row = await getByUuid(ctx, "data_exports", args.export_id);
+    if (row?.status === "preparing") await queueBuildStep(ctx, row, args.step);
   },
 });
 
@@ -581,7 +613,11 @@ export const expire_data_exports = internalMutation({
     const staleBefore = addMs(now, -STALE_BUILD_MS);
     let failed = 0;
     for (const row of stuck) {
-      if (row.created_at >= staleBefore) continue;
+      if (row.updated_at >= staleBefore) continue;
+      // A step that waits behind other people's downloads, or runs, is not stuck.
+      if (row.build_work_id && (await dataExportWorkpool.status(ctx, row.build_work_id as WorkId)).state !== "finished") {
+        continue;
+      }
       await failExport(ctx, row, "export_timed_out");
       failed += 1;
     }

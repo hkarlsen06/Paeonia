@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
-import { consumeRateLimit } from "./lib/rateLimits";
+import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { resolveCoupleDayAnchor } from "./lib/coupleDays";
 import type { WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
@@ -34,7 +35,10 @@ import { GAME_KINDS, gameKind, gameLanguage, gamePlayStyle } from "./lib/validat
 
 // --- Settings ---------------------------------------------------------------
 
-/** Sets the couple's play style and game language. Either partner may call it, and the last write wins. */
+/**
+ * Sets the couple's play style and game language. Either partner may call it, and the last write
+ * wins. A repeat of the caller's own last write writes nothing.
+ */
 export const set_game_settings = mutation({
   args: { p_play_style: gamePlayStyle, p_language: gameLanguage },
   handler: async (ctx, args) => {
@@ -43,6 +47,14 @@ export const set_game_settings = mutation({
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const now = nowIso();
     const existing = await getGameSettings(ctx, coupleId);
+    if (
+      existing?.play_style === args.p_play_style &&
+      existing.language === args.p_language &&
+      existing.updated_by_user_id === userId
+    ) {
+      return settingsJson(existing);
+    }
+    await consumeRateLimit(ctx, "gameSettings", userId);
     if (existing) {
       await ctx.db.patch(existing._id, {
         play_style: args.p_play_style,
@@ -80,7 +92,10 @@ export const mark_game_settings_seen = mutation({
     await assertNoPendingAccountDeletion(ctx, userId);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const settings = await requireGameSettings(ctx, coupleId);
-    await ctx.db.patch(settings._id, { seen_by_user_ids: withSeen(settings.seen_by_user_ids, userId) });
+    // A write that changes nothing still reruns the partner's subscriptions to the settings.
+    if (!settings.seen_by_user_ids.includes(userId)) {
+      await ctx.db.patch(settings._id, { seen_by_user_ids: [...settings.seen_by_user_ids, userId] });
+    }
     return settingsJson((await getGameSettings(ctx, coupleId))!);
   },
 });
@@ -200,7 +215,10 @@ export const mark_waiting_games_seen = mutation({
 
 // --- Play together ----------------------------------------------------------
 
-/** "Tell [Name] you want to play". One invite per sender per game every 15 minutes. */
+/**
+ * "Tell [Name] you want to play". One invite per sender per game every 15 minutes. Past
+ * `gameInvitePush` across all games the invite is saved without a push.
+ */
 export const send_game_invite = mutation({
   args: { p_kind: gameKind },
   handler: async (ctx, args) => {
@@ -223,14 +241,17 @@ export const send_game_invite = mutation({
     } else {
       await ctx.db.insert("game_invites", { couple_id: coupleId, kind: args.p_kind, sender_user_id: userId, sent_at: now });
     }
-    await enqueueGamePush(ctx, {
-      kind: "game_invite",
-      game_kind: args.p_kind,
-      couple_id: coupleId,
-      actor_user_id: userId,
-      recipient_user_id: partnerId,
-      dedupe_key: `game_invite:${coupleId}:${args.p_kind}:${userId}:${now}`,
-    });
+    const { ok: pushes } = await rateLimiter.limit(ctx, "gameInvitePush", { key: userId });
+    if (pushes) {
+      await enqueueGamePush(ctx, {
+        kind: "game_invite",
+        game_kind: args.p_kind,
+        couple_id: coupleId,
+        actor_user_id: userId,
+        recipient_user_id: partnerId,
+        dedupe_key: `game_invite:${coupleId}:${args.p_kind}:${userId}:${now}`,
+      });
+    }
     return { sent_at: now };
   },
 });
@@ -243,6 +264,8 @@ export const send_game_invite = mutation({
  * couple day (`recordPlayDay`), answers the partner's invite to the game, and starts or moves the
  * partner's game Live Activity (`recordGameHeartbeat`). A `false` starts the wait before that
  * activity ends (`recordGameLeave`) and reads the turn again for the caller's own activity in that game.
+ * A `false` from someone who does not have the game open does nothing, and the `check-game-activities`
+ * cron ends what their screen left behind.
  */
 export const set_game_presence = mutation({
   args: { p_kind: gameKind, p_present: v.boolean() },
@@ -250,7 +273,8 @@ export const set_game_presence = mutation({
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    await setPresent(ctx, gameRoom(coupleId, args.p_kind), userId, args.p_present, GAME_PRESENCE_TIMEOUT_MS);
+    const wasPresent = await setPresent(ctx, gameRoom(coupleId, args.p_kind), userId, args.p_present, GAME_PRESENCE_TIMEOUT_MS);
+    if (!args.p_present && !wasPresent) return null;
     await recordPlayed(ctx, coupleId, args.p_kind, args.p_present);
     if (args.p_present) {
       await consumeRateLimit(ctx, "gamePresence", userId);
@@ -310,6 +334,7 @@ export const create_game_live_ticket = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    await consumeRateLimit(ctx, "liveTicket", userId);
     return await signLiveTicket({ coupleId, userId, channel: args.p_kind });
   },
 });

@@ -40,7 +40,36 @@ async function post(
   return { storyId, up, run };
 }
 
-const getStories = (user: TestUser) => user.as.query(api.stories.get_stories, {});
+type StoryPage = Awaited<ReturnType<typeof readStoryPage>>;
+const readStoryPage = (user: TestUser, after?: { updated_at: string; id: string }) =>
+  user.as.query(api.stories.get_stories, after ? { p_updated_after: after.updated_at, p_cursor_story_id: after.id } : {});
+
+/** Every page from `after` on, as the app reads them: it asks again from the last story while a page has any. */
+async function storyPages(user: TestUser, after?: { updated_at: string; id: string }) {
+  const pages: StoryPage[] = [];
+  for (;;) {
+    const page = await readStoryPage(user, after);
+    pages.push(page);
+    const last = page.stories.at(-1);
+    if (!last) return pages;
+    after = last;
+  }
+}
+
+/** What a phone that followed `get_stories` from the start shows: the stories not deleted, newest first. */
+async function getStories(user: TestUser) {
+  const pages = await storyPages(user);
+  const held = new Map<string, StoryPage["stories"][number]>();
+  for (const story of pages.flatMap((page) => page.stories)) held.set(story.id, story);
+  const last = pages.at(-1)!;
+  return {
+    couple_id: last.couple_id,
+    notes: last.notes,
+    stories: [...held.values()]
+      .filter((story) => story.deleted_at === null)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+  };
+}
 const markSeen = (user: TestUser, id: string) => user.as.mutation(api.stories.mark_story_seen, { p_story_id: id });
 const remove = (user: TestUser, id: string) => user.as.mutation(api.stories.delete_story, { p_story_id: id, ...op() });
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
@@ -67,7 +96,9 @@ describe("post_story and get_stories", () => {
       duration_ms: null,
       accessibility_text: null,
       created_at: timestamp(NOW),
+      updated_at: timestamp(NOW),
       seen_at: null,
+      deleted_at: null,
     });
 
     tick();
@@ -119,7 +150,7 @@ describe("post_story and get_stories", () => {
     await markSeen(couple.second, story.storyId);
     tick();
     const again = await story.run(story.up.assetId, "Hello", operation);
-    expect(again).toEqual({ ...first, seen_at: timestamp(NOW) });
+    expect(again).toEqual({ ...first, seen_at: timestamp(NOW), updated_at: timestamp(NOW) });
     expect(await storyRows(t)).toHaveLength(1);
   });
 
@@ -315,6 +346,81 @@ describe("delete_story", () => {
     expect(await story.run()).toBeNull();
     expect((await getStories(couple.first)).stories).toEqual([]);
   });
+});
+
+describe("get_stories pages", () => {
+  test("after the phone's cursor it sends only stories that changed: seen, described or deleted", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const kept = await post(t, couple);
+    await kept.run();
+    const gone = await post(t, couple);
+    await gone.run();
+    const [first] = await storyPages(couple.second);
+    const cursor = first.stories.at(-1)!;
+    expect((await readStoryPage(couple.second, cursor)).stories).toEqual([]);
+
+    tick();
+    await markSeen(couple.second, kept.storyId);
+    expect((await readStoryPage(couple.second, cursor)).stories.map((story) => story.id)).toEqual([kept.storyId]);
+    tick();
+    await couple.first.as.mutation(api.media.update_accessibility_text, {
+      ...op(), p_target: { kind: "story", story_id: kept.storyId }, p_text: "A dog on a beach",
+    });
+    tick();
+    await remove(couple.first, gone.storyId);
+    const changes = (await storyPages(couple.second, cursor)).flatMap((page) => page.stories);
+    expect(changes.map((story) => [story.id, story.accessibility_text, story.deleted_at !== null])).toEqual([
+      [kept.storyId, "A dog on a beach", false],
+      [gone.storyId, null, true],
+    ]);
+    expect((await getStories(couple.second)).stories.map((story) => story.id)).toEqual([kept.storyId]);
+  });
+
+  // A report ends the relationship, so no phone reads this couple's stories afterwards. The test
+  // checks the cursor `get_stories` pages by, which must move whenever what it returns changes.
+  test("hiding and restoring a story's photo moves the story's cursor", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const story = await post(t, couple);
+    await story.run();
+    const updatedAt = async () => (await storyRows(t)).find((row) => row.id === story.storyId)!.updated_at;
+    const posted = await updatedAt();
+
+    const reportId = await couple.second.as.mutation(api.reports.submit_leave_and_report, {
+      p_reason: "privacy", p_note: null, p_target_kind: "media_asset", p_target_id: story.up.assetId,
+      p_target_aux_id: null, p_block_reported_user: false, ...op(),
+    });
+    const moderate = (action: string) => t.mutation(internal.moderation.apply_report_moderation_action, {
+      p_report_id: reportId, p_action_kind: action, p_operator_identifier: "ops@paeonia.no",
+    });
+    tick();
+    await moderate("hide");
+    const hidden = await updatedAt();
+    expect(hidden > posted).toBe(true);
+    tick();
+    await moderate("restore");
+    expect((await updatedAt()) > hidden).toBe(true);
+  });
+
+  test("a couple with thousands of stories reads them in bounded pages", async () => {
+    const t = newTest({ enforceLimits: true });
+    const couple = await createCouple(t);
+    const count = 4_200;
+    await t.run(async (ctx) => {
+      for (let i = 0; i < count; i += 1) {
+        // Groups of stories share a millisecond, so the cursor's tie break on the id is used.
+        const at = new Date(Date.parse(NOW) - Math.floor(i / 5)).toISOString();
+        await ctx.db.insert("stories", {
+          id: newUuid(), couple_id: couple.coupleId, author_user_id: couple.first.userId,
+          media_asset_id: newUuid(), created_at: at, updated_at: at,
+        });
+      }
+    });
+    const pages = await storyPages(couple.first);
+    expect(Math.max(...pages.map((page) => page.stories.length))).toBeLessThanOrEqual(100);
+    expect(new Set(pages.flatMap((page) => page.stories.map((story) => story.id))).size).toBe(count);
+  }, 60_000);
 });
 
 describe("mark_story_seen", () => {

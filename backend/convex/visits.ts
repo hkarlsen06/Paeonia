@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { daysBetweenDates } from "./lib/coupleDates";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
@@ -146,6 +148,7 @@ export const save_visit = mutation({
       request: { kind: "save_visit", couple_id: coupleId, id: visitId, start_date: startDate, end_date: endDate, place },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "visits", visitId);
       if (existing && existing.couple_id !== coupleId) {
         return fail("42501", "visit belongs to another couple");
@@ -223,6 +226,7 @@ export const dismiss_visit_memory_prompt = mutation({
       request: { kind: "dismiss_visit_memory_prompt", couple_id: coupleId, id: visitId },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "visits", visitId);
       if (existing && existing.couple_id !== coupleId) {
         return fail("42501", "visit belongs to another couple");
@@ -254,6 +258,7 @@ export const delete_visit = mutation({
       request: { kind: "delete_visit", couple_id: coupleId, id: visitId },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "visits", visitId);
       if (!existing || existing.deleted_at !== undefined) return null;
       if (existing.couple_id !== coupleId) {
@@ -310,6 +315,7 @@ export const save_together_item = mutation({
       request: { kind: "save_together_item", couple_id: coupleId, id: itemId, title },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "together_list_items", itemId);
       if (existing && existing.couple_id !== coupleId) {
         return fail("42501", "list item belongs to another couple");
@@ -342,6 +348,7 @@ export const set_together_item_done = mutation({
       request: { kind: "set_together_item_done", couple_id: coupleId, id: itemId, title, done: args.p_done },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "together_list_items", itemId);
       if (existing && existing.couple_id !== coupleId) {
         return fail("42501", "list item belongs to another couple");
@@ -385,6 +392,7 @@ export const delete_together_item = mutation({
       request: { kind: "delete_together_item", couple_id: coupleId, id: itemId },
     });
     await runClientOperation(ctx, userId, input, async () => {
+      await consumeRateLimit(ctx, "contentEdit", userId);
       const existing = await getByUuid(ctx, "together_list_items", itemId);
       if (!existing || existing.deleted_at !== undefined) return null;
       if (existing.couple_id !== coupleId) {

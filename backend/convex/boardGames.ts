@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -20,6 +21,7 @@ import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid, omitNulls, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { dataEpoch, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
@@ -469,10 +471,15 @@ export const set_board_game_mark = mutation({
     const existing = await getBoardGameMark(ctx, coupleId, userId);
 
     if (args.p_drawing === null) {
-      if (existing) await ctx.db.delete(existing._id);
+      if (existing) {
+        await consumeRateLimit(ctx, "boardGameMark", userId);
+        await ctx.db.delete(existing._id);
+      }
       return null;
     }
     if (base64ByteLength(args.p_drawing) === null) return fail("23514", "that mark is not allowed");
+    if (existing?.drawing === args.p_drawing) return { updated_at: existing.updated_at };
+    await consumeRateLimit(ctx, "boardGameMark", userId);
 
     if (existing) {
       const patch = withUpdatedAt({ drawing: args.p_drawing });

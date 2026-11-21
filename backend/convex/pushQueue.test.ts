@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";
 import { newUuid } from "./lib/ids";
 import { insertNotificationOutbox, insertWidgetPushOutbox } from "./lib/notifications";
+import { rateLimiter } from "./lib/rateLimits";
 import { finishPush } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex } from "./test.setup";
 
@@ -100,6 +101,26 @@ describe("prepare_notification", () => {
       returnValue: { device_id: device.id, invalid_token: false },
     });
     expect(await prepare(t, "a")).toBeNull();
+  });
+
+  test("an alert past the phone's loud alert budget still arrives, without sound", async () => {
+    const { t, user, device } = await setup();
+    await t.run(async (ctx) => {
+      const key = { key: device.id };
+      const count = Math.floor((await rateLimiter.getValue(ctx, "loudAlert", key)).value);
+      expect((await rateLimiter.limit(ctx, "loudAlert", { ...key, count })).ok).toBe(true);
+    });
+    await queue(t, user, device, { dedupe: "quiet" });
+    expect(await prepare(t, "quiet")).toMatchObject({
+      apns_push_type: "alert",
+      body: "Open Paeonia to see it.",
+      payload: { type: "memory_created", route: "memories" },
+      deliver_quietly: true,
+    });
+    // Another phone of the same person has its own budget.
+    const second = await addDevice(t, user.userId, { token: "device-two" });
+    await queue(t, user, second, { dedupe: "loud" });
+    expect(await prepare(t, "loud")).toMatchObject({ deliver_quietly: false });
   });
 
   test("hands the recipient's lock screen choice to the send", async () => {
@@ -383,6 +404,46 @@ describe("send_push through pushWorkpool", () => {
     expect(row.last_error).toBe("Unregistered");
     expect(row.failed_at).toBeDefined();
     expect((await deviceRow(t, device.id)).disabled_at).toBeDefined();
+  });
+
+  test("a token APNs refuses for itself is not retried, and the third refusal in a row retires the device", async () => {
+    const { t, user, device } = await setup();
+    configureApns();
+    send.mockResolvedValue({ ok: false, error: "DeviceTokenNotForTopic", deviceRejected: true, environment: "sandbox" });
+    for (const key of ["first", "second"]) {
+      await queue(t, user, device, { dedupe: key });
+      await drain(t);
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await deviceRow(t, device.id)).toMatchObject({ push_failures: 2 });
+    expect((await deviceRow(t, device.id)).disabled_at).toBeUndefined();
+
+    // A push that goes out starts the count again.
+    send.mockResolvedValueOnce({ ok: true, providerMessageId: "apns-1", environment: "sandbox" });
+    await queue(t, user, device, { dedupe: "sent" });
+    await drain(t);
+    expect((await deviceRow(t, device.id)).push_failures).toBeUndefined();
+
+    for (const key of ["third", "fourth", "fifth"]) {
+      await queue(t, user, device, { dedupe: key });
+      await drain(t);
+    }
+    expect((await deviceRow(t, device.id)).disabled_at).toBeDefined();
+    expect((await rowByDedupe(t, "fifth")).last_error).toBe("DeviceTokenNotForTopic");
+  });
+
+  test("an APNs outage fails rows but retires no device", async () => {
+    const { t, user, device } = await setup();
+    configureApns();
+    send.mockResolvedValue({ ok: false, error: "ServiceUnavailable", environment: "sandbox" });
+    for (const key of ["first", "second", "third", "fourth"]) {
+      await queue(t, user, device, { dedupe: key });
+      await drain(t);
+    }
+    expect((await outboxRows(t)).every((row) => row.failed_at !== undefined)).toBe(true);
+    const row = await deviceRow(t, device.id);
+    expect(row.disabled_at).toBeUndefined();
+    expect(row.push_failures).toBeUndefined();
   });
 
   test("other failures retry, then fail the row once the five attempts are used", async () => {

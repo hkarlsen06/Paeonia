@@ -1053,6 +1053,28 @@ describe("turn reminder", () => {
     expect(await other.t.mutation(internal.gameHooks.send_due_game_turn_reminders, {})).toBe(0);
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
+
+  test("a turn whose reminder throws is skipped, and the other couples still get theirs", async () => {
+    const s = await startGame();
+    const other = await createCouple(s.t);
+    await addDevice(s.t, other.first.userId);
+    await other.first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
+    await other.first.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {});
+    // A second row with the couple's id makes every access check of the first couple throw.
+    await s.t.run(async (ctx) => {
+      const { _id: _, _creationTime: __, ...copy } = (await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", s.couple.coupleId)).unique())!;
+      await ctx.db.insert("couples", copy);
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    tick(80 * 3600);
+
+    expect(await s.t.mutation(internal.gameHooks.send_due_game_turn_reminders, {})).toBe(1);
+    expect(errors).toHaveBeenCalledWith("game turn reminder failed", expect.objectContaining({ kind: "draw_and_guess", turn_id: s.gameId }));
+    expect(await s.t.mutation(internal.gameHooks.send_due_game_turn_reminders, {})).toBe(0);
+    expect(errors).toHaveBeenCalledTimes(1);
+    errors.mockRestore();
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
 });
 
 const guessWith = (user: TestUser, roundId: string, text: string, extra: Record<string, number | null> = {}) =>
@@ -1323,6 +1345,7 @@ describe("history", () => {
           started_at: now,
           ended_at: now,
           speed_bonus: 0,
+          attempt_count: 1,
           created_at: now,
           updated_at: now,
         });
@@ -1444,20 +1467,33 @@ describe("recent rounds", () => {
   });
 });
 
-test("a round with more than 200 attempts returns the newest ones and the exact count", async () => {
+test("a round takes at most 200 attempts and returns every one", async () => {
   const s = await startGame();
   const picked = await pick(s.a, s.gameId, "custom", "flying cat");
-  for (let index = 0; index < 205; index += 1) {
+  for (let index = 0; index < 199; index += 1) {
     await guess(s.b, picked.round_id, `wrong ${String.fromCharCode(97 + (index % 26))}`);
     tick(1);
   }
   await guess(s.b, picked.round_id, "flying cat");
   const round = (await view(s.a)).current_round!;
-  expect(round.attempt_count).toBe(206);
+  expect(round.attempt_count).toBe(200);
   expect(round.attempts).toHaveLength(200);
-  // Oldest first, and the latest tries, including the correct one, are there.
   expect(round.attempts.at(-1)).toMatchObject({ text: "flying cat", correct: true });
   expect(round.attempts[0].created_at < round.attempts.at(-1)!.created_at).toBe(true);
+  await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+});
+
+test("a guess past 200 attempts is refused and stores nothing", async () => {
+  const s = await startGame();
+  const picked = await pick(s.a, s.gameId, "custom", "flying cat");
+  for (let index = 0; index < 200; index += 1) {
+    await guess(s.b, picked.round_id, `wrong ${String.fromCharCode(97 + (index % 26))}`);
+    tick(1);
+  }
+  await expect(guess(s.b, picked.round_id, "flying cat")).rejects.toThrow("this round takes no more guesses");
+  const round = (await view(s.a)).current_round!;
+  expect(round).toMatchObject({ state: "drawing", attempt_count: 200 });
+  expect(round.attempts).toHaveLength(200);
   await s.t.finishAllScheduledFunctions(vi.runAllTimers);
 });
 

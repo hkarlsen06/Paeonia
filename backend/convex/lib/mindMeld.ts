@@ -2,10 +2,10 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
-import type { ReaderCtx, WriterCtx } from "./db";
+import type { CoupleRows, ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { charLength } from "./text";
 import { addMs } from "./time";
 import { literals } from "./validators";
@@ -290,34 +290,25 @@ export async function mindMeldWaitingFor(ctx: ReaderCtx, coupleId: string, userI
   return waits;
 }
 
-/**
- * Deletes the couple's rows in the three Mind Meld tables and returns how many.
- * ponytail: runs in one mutation like the other couple cleanup. A couple with a few hundred finished
- * games may exceed the write limit. Upgrade path: delete in chunks and reschedule.
- */
-export async function deleteCoupleMindMeldRows(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const rows = [
-    ...(await ctx.db.query("mind_meld_games").withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("mind_meld_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("mind_meld_words").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-  ];
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
-}
+/** The couple's rows in the three Mind Meld tables. */
+const mindMeldCoupleRows: CoupleRows[] = [
+  (ctx, coupleId) => ctx.db.query("mind_meld_games").withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("mind_meld_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("mind_meld_words").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+];
 
 /**
  * The single reminder for a round that waited 72 hours for the partner who has not locked in.
  * `reminder_sent_at` is set before anything else, so a round never gets two. Returns the pushes queued.
  */
-export async function sendDueMindMeldReminders(ctx: WriterCtx, now: string): Promise<number> {
+export async function sendDueMindMeldReminders(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }> {
   const due = await ctx.db
     .query("mind_meld_rounds")
     .withIndex("by_reminder_sent_at_waiting_since", (q) =>
       q.eq("reminder_sent_at", undefined).gt("waiting_since", "").lte("waiting_since", addMs(now, -TURN_REMINDER_AFTER_MS)),
     )
-    .take(100);
-  let sent = 0;
-  for (const round of due) {
+    .take(limit);
+  const sent = await remindEachTurn("mind_meld", due, async (round) => {
     const game = await getByUuid(ctx, "mind_meld_games", round.game_id);
     await ctx.db.patch(round._id, withUpdatedAt({ reminder_sent_at: now }));
     if (game) await patchGame(ctx, game);
@@ -325,12 +316,12 @@ export async function sendDueMindMeldReminders(ctx: WriterCtx, now: string): Pro
       .query("mind_meld_words")
       .withIndex("by_round_id_user_id", (q) => q.eq("round_id", round.id))
       .collect();
-    if (game?.state !== "playing" || words.length !== 1) continue;
+    if (game?.state !== "playing" || words.length !== 1) return 0;
     const waitingUserId = words[0].user_id;
-    if (!(await canAccessCoupleContent(ctx, waitingUserId, round.couple_id))) continue;
+    if (!(await canAccessCoupleContent(ctx, waitingUserId, round.couple_id))) return 0;
     const partner = (await listActiveMembers(ctx, round.couple_id)).find((member) => member.user_id !== waitingUserId);
-    if (!partner) continue;
-    sent += await enqueueGamePush(ctx, {
+    if (!partner) return 0;
+    return await enqueueGamePush(ctx, {
       kind: "game_turn_reminder",
       game_kind: "mind_meld",
       couple_id: round.couple_id,
@@ -340,14 +331,14 @@ export async function sendDueMindMeldReminders(ctx: WriterCtx, now: string): Pro
       recipient_user_id: partner.user_id,
       dedupe_key: `game_turn_reminder:${round.id}`,
     });
-  }
-  return sent;
+  });
+  return { sent, checked: due.length };
 }
 
 /** What the shared games code asks of Mind Meld. Registered in `GAME_BACKENDS` (gameRegistry.ts). */
 export const mindMeldBackend: GameBackend = {
   pushStillWanted: mindMeldPushStillWanted,
   waitingFor: mindMeldWaitingFor,
-  deleteCoupleRows: deleteCoupleMindMeldRows,
+  coupleRows: mindMeldCoupleRows,
   sendDueTurnReminders: sendDueMindMeldReminders,
 };

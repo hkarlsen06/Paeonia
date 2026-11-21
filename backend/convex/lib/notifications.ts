@@ -13,6 +13,7 @@ import { notificationAlertBody, notificationAlertTitle, notificationLocaleLangua
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
 import { pausedTogetherAt } from "./together";
+import { rateLimiter } from "./rateLimits";
 
 export * from "./notificationCopy";
 
@@ -230,6 +231,9 @@ export async function insertNotificationOutbox(
   const now = nowIso();
   const id = newUuid();
   const scheduledFor = row.scheduled_for ?? now;
+  const pushType = row.apns_push_type ?? "alert";
+  const quiet = pushType === "alert" && row.kind !== "badge_update" &&
+    !(await rateLimiter.limit(ctx, "loudAlert", { key: row.target_device_id })).ok;
   await ctx.db.insert("notification_outbox", {
     id,
     recipient_user_id: row.recipient_user_id,
@@ -241,12 +245,13 @@ export async function insertNotificationOutbox(
     redaction_level: row.redaction_level ?? "private",
     payload: row.payload,
     dedupe_key: row.dedupe_key ?? undefined,
-    apns_push_type: row.apns_push_type ?? "alert",
+    apns_push_type: pushType,
     apns_collapse_id: row.apns_collapse_id ?? undefined,
     scheduled_for: scheduledFor,
     created_at: now,
     title: row.title ?? undefined,
     body: row.body ?? undefined,
+    ...(quiet ? { quiet: true as const } : {}),
   });
   await enqueuePush(ctx, "app", id, scheduledFor);
   return true;

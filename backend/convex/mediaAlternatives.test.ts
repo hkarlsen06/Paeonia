@@ -129,7 +129,7 @@ describe("correcting authored media alternatives", () => {
     await couple.first.as.mutation(api.media.update_accessibility_text, correction);
     const hidden = [
       await read(),
-      await couple.second.as.query(api.daily.get_daily_answer_history_details, {}),
+      (await couple.second.as.query(api.daily.get_daily_answer_history_details, {})).rows,
       await couple.second.as.query(api.daily.get_today_daily_challenge_snapshot, {}),
       await couple.second.as.query(api.dailyQuestionChat.get_daily_question_chat, {
         p_couple_id: couple.coupleId, p_question_id: question.question_id,
@@ -148,7 +148,7 @@ describe("correcting authored media alternatives", () => {
   test("rejects overlong corrections and deleted media without changing the stored text", async () => {
     const { t, couple, target, assetId } = await setup("story");
     await expect(couple.first.as.mutation(api.media.update_accessibility_text, {
-      ...op(), p_target: target, p_text: "x".repeat(10001),
+      ...op(), p_target: target, p_text: "x".repeat(2001),
     })).rejects.toThrow(/23514/);
     await t.run(async ctx => {
       const asset = await ctx.db.query("media_assets").withIndex("by_uuid", q => q.eq("id", assetId)).unique();

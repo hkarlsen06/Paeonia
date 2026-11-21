@@ -72,8 +72,8 @@ describe("record_verified_storekit_transaction", () => {
     const rows = await transactions(t);
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe("expired");
-    // Every call archives its own payload, like the SQL insert.
-    expect(await t.run((ctx) => ctx.db.query("storekit_payloads").collect())).toHaveLength(2);
+    // The transaction keeps one archived payload, so verifying it again and again adds no rows.
+    expect(await t.run((ctx) => ctx.db.query("storekit_payloads").collect())).toHaveLength(1);
   });
 
   test("rejects a missing user, a missing token, and another user's token", async () => {
@@ -441,6 +441,33 @@ describe("expire_stale_entitlements", () => {
     expect(statuses).toEqual({ ended: "expired", retrying: "billing_retry", "given-up": "expired" });
   });
 
+  test("works through a backlog over several runs, 50 rows each, and a cron start waits for that run", async () => {
+    const t = newTest();
+    await t.run(async (ctx) => {
+      for (let index = 0; index < 120; index += 1) {
+        await ctx.db.insert("entitlement_grants", {
+          id: newUuid(),
+          user_id: newUuid(),
+          grant_kind: "test",
+          status: "active",
+          scope: "user",
+          reason: "test",
+          granted_by: "test",
+          granted_at: NOW.toISOString(),
+          expires_at: hoursFromNow(-1),
+          created_at: NOW.toISOString(),
+          updated_at: NOW.toISOString(),
+        });
+      }
+    });
+    const zero = { storekit_transactions_expired: 0, storekit_transactions_in_billing_retry: 0, entitlement_grants_expired: 0 };
+    expect(await t.mutation(internal.storekit.expire_stale_entitlements, {})).toEqual([{ ...zero, entitlement_grants_expired: 50 }]);
+    expect(await t.mutation(internal.storekit.expire_stale_entitlements, {})).toEqual([zero]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const grants = await t.run((ctx) => ctx.db.query("entitlement_grants").collect());
+    expect(grants.filter((grant) => grant.status === "expired")).toHaveLength(120);
+  });
+
   test("an old failed renewal that expires sends no entitlement_lost event", async () => {
     const t = newTest();
     await seedProducts(t);
@@ -541,7 +568,7 @@ describe("queue_subscription_trial_reminders", () => {
     expect(await deliverDuePushes(t)).toHaveLength(environment === "production" ? 1 : 0);
   });
 
-  test("queues verified free trials per device, in bounded batches, once", async () => {
+  test("queues verified free trials per device, in pages of a bounded size, once", async () => {
     const t = newTest();
     await seedProducts(t);
     const one = await trial(t, "trial-one", { expiresInHours: 48.5, devices: ["en", "nb-NO"] });
@@ -551,8 +578,10 @@ describe("queue_subscription_trial_reminders", () => {
     const future = await trial(t, "future-trial", { expiresInHours: 96 });
     const noDevice = await trial(t, "no-device-trial", { expiresInHours: 48.2, devices: [] });
 
-    expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, { p_batch_size: 1 })).toBe(2);
-    let rows = await reminders(t);
+    // Each page reads one trial and schedules the next.
+    await t.mutation(internal.storekit.queue_subscription_trial_reminders, { p_batch_size: 1 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    let rows = (await reminders(t)).filter((row) => row.recipient_user_id === one.userId);
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.title).sort()).toEqual(["Prøveperioden avsluttes snart", "Your free trial ends soon"]);
     expect(rows.map((row) => row.body).sort()).toEqual([
@@ -571,10 +600,8 @@ describe("queue_subscription_trial_reminders", () => {
       expect(rows.some((row) => row.recipient_user_id === skipped.userId)).toBe(false);
     }
 
-    // The next run moves past the fully queued trial instead of starving trial-two.
-    expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, { p_batch_size: 1 })).toBe(1);
     expect((await reminders(t)).some((row) => row.recipient_user_id === two.userId)).toBe(true);
-    expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, { p_batch_size: 1 })).toBe(0);
+    expect(await reminders(t)).toHaveLength(3);
     expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, {})).toBe(0);
 
     // An expiry change from Apple removes the stale reminder, through the write helper.

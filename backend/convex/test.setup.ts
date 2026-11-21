@@ -13,12 +13,19 @@ import schema from "./schema";
 
 export const modules = import.meta.glob(["./**/*.{ts,js}", "!./**/*.*.*"]);
 
-/** `enforceLimits` makes every function fail where Convex would refuse it, such as a mutation that writes too much. */
-export function newTest({ enforceLimits = false }: { enforceLimits?: boolean } = {}) {
+/**
+ * `enforceLimits` makes every function fail where Convex would refuse it, such as a mutation that
+ * writes too much. An object sets lower limits, so a test can show that a job's reads stay bounded.
+ */
+export function newTest({
+  enforceLimits = false,
+}: { enforceLimits?: boolean | { documentsRead?: number; databaseQueries?: number } } = {}) {
   const t = convexTest({ schema, modules, transactionLimits: enforceLimits });
   // Names match convex.config.ts.
   workpool.register(t, "pushWorkpool");
   workpool.register(t, "backgroundWorkpool");
+  workpool.register(t, "analyticsWorkpool");
+  workpool.register(t, "dataExportWorkpool");
   rateLimiter.register(t);
   presence.register(t);
   return t;

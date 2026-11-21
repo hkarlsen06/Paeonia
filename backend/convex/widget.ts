@@ -1,13 +1,15 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import {
   canAccessCoupleContent,
   getCurrentEntitledCoupleId,
   isActiveCoupleMember,
 } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
-import { isApnsToken } from "./lib/apns";
+import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
 import { requireUserId } from "./lib/auth";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -130,6 +132,7 @@ export const create_widget_live_ticket = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await resolveCoupleId(ctx, userId, args.p_couple_id);
+    await consumeRateLimit(ctx, "liveTicket", userId);
     return await signLiveTicket({ coupleId, userId });
   },
 });
@@ -217,12 +220,15 @@ export const get_lock_screen_state = query({
   },
 });
 
+/**
+ * One page of a canvas's drawing history, newest first. `p_created_before` and
+ * `p_created_before_revision_id` are the oldest revision the app has, and give the page just
+ * before it. Deleted, hidden and unfinished revisions come back with their payload fields null.
+ */
 export const get_widget_drawing_revisions = query({
   args: {
     p_canvas_id: v.string(),
-    p_updated_after: v.optional(v.union(v.null(), v.string())),
     p_limit: nullableInt,
-    p_updated_after_revision_id: v.optional(v.union(v.null(), v.string())),
     p_created_before: v.optional(v.union(v.null(), v.string())),
     p_created_before_revision_id: v.optional(v.union(v.null(), v.string())),
   },
@@ -233,16 +239,8 @@ export const get_widget_drawing_revisions = query({
     if (limit === null || !Number.isInteger(limit) || limit < 1 || limit > 200) {
       fail("23514", "widget drawing revision read limit is out of range");
     }
-    const updatedAfter = optionalTimestampArg(args.p_updated_after);
-    const updatedAfterId = optionalUuidArg(args.p_updated_after_revision_id);
     const createdBefore = optionalTimestampArg(args.p_created_before);
     const createdBeforeId = optionalUuidArg(args.p_created_before_revision_id);
-    if (updatedAfter !== undefined && createdBefore !== undefined) {
-      fail("23514", "widget drawing sync and history cursors cannot be combined");
-    }
-    if ((updatedAfter === undefined) !== (updatedAfterId === undefined)) {
-      fail("23514", "widget drawing sync cursor requires timestamp and revision id");
-    }
     if ((createdBefore === undefined) !== (createdBeforeId === undefined)) {
       fail("23514", "widget drawing history cursor requires timestamp and revision id");
     }
@@ -266,57 +264,25 @@ export const get_widget_drawing_revisions = query({
         created_at: revision.created_at,
         updated_at: revision.updated_at,
         revision_description_version: visible ? Date.parse(revision.updated_at) : null,
-        sync_updated_at: latest(revision.updated_at, asset.updated_at),
       };
     };
 
-    if (updatedAfter === undefined) {
-      // History, newest first: read only one page from the index.
-      const history = ctx.db
-        .query("widget_drawing_revisions")
-        .withIndex("by_canvas_id_created_at_id", (q) =>
-          createdBefore === undefined
-            ? q.eq("canvas_id", canvasId)
-            : q.eq("canvas_id", canvasId).lte("created_at", createdBefore),
-        )
-        .order("desc");
-      const rows = [];
-      for await (const revision of history) {
-        if (rows.length >= limit) break;
-        if (revision.created_at === createdBefore && revision.id >= createdBeforeId!) continue;
-        const next = await row(revision);
-        if (next) rows.push(next);
-      }
-      return rows;
-    }
-
-    // ponytail: the sync cursor also moves when the payload asset changes, which no index covers,
-    // so this reads every revision of the canvas. Store sync_updated_at on the revision if canvases grow large.
-    const revisions = await ctx.db
+    const history = ctx.db
       .query("widget_drawing_revisions")
-      .withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvasId))
-      .collect();
+      .withIndex("by_canvas_id_created_at_id", (q) =>
+        createdBefore === undefined
+          ? q.eq("canvas_id", canvasId)
+          : q.eq("canvas_id", canvasId).lte("created_at", createdBefore),
+      )
+      .order("desc");
     const rows = [];
-    for (const revision of revisions) {
+    for await (const revision of history) {
+      if (rows.length >= limit) break;
+      if (revision.created_at === createdBefore && revision.id >= createdBeforeId!) continue;
       const next = await row(revision);
       if (next) rows.push(next);
     }
-    return rows
-      .filter(
-        (row) =>
-          row.sync_updated_at > updatedAfter ||
-          (row.sync_updated_at === updatedAfter && row.revision_id > updatedAfterId!),
-      )
-      .sort((a, b) =>
-        a.sync_updated_at !== b.sync_updated_at
-          ? a.sync_updated_at < b.sync_updated_at
-            ? -1
-            : 1
-          : a.revision_id < b.revision_id
-            ? -1
-            : 1,
-      )
-      .slice(0, limit);
+    return rows;
   },
 });
 
@@ -461,6 +427,7 @@ export const register_widget_push_device = mutation({
           disabled_at: undefined,
         }),
       );
+      await disableWidgetDevicesOverLimit(ctx, userId);
       return mine.id;
     }
 
@@ -483,9 +450,25 @@ export const register_widget_push_device = mutation({
       created_at: now,
       updated_at: now,
     });
+    await disableWidgetDevicesOverLimit(ctx, userId);
     return id;
   },
 });
+
+/** Keeps the person's most recently seen `MAX_ACTIVE_DEVICES_PER_USER` widget devices on, like `register_user_device`. */
+async function disableWidgetDevicesOverLimit(ctx: MutationCtx, userId: string): Promise<void> {
+  const active = await ctx.db
+    .query("widget_push_devices")
+    .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", userId).eq("disabled_at", undefined))
+    .collect();
+  const oldestFirst = active.sort((a, b) =>
+    a.last_seen_at === b.last_seen_at ? a._creationTime - b._creationTime : a.last_seen_at < b.last_seen_at ? -1 : 1,
+  );
+  const now = nowIso();
+  for (const device of oldestFirst.slice(0, Math.max(0, active.length - MAX_ACTIVE_DEVICES_PER_USER))) {
+    await ctx.db.patch(device._id, withTouch(device, { disabled_at: now }));
+  }
+}
 
 /** The length checks from the `widget_push_devices` table. Values are already trimmed. */
 function checkWidgetDeviceColumns(locale?: string, timeZone?: string, appVersion?: string): void {

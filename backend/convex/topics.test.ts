@@ -244,8 +244,8 @@ describe("answering", () => {
     const events = await t.run((ctx) => ctx.db.query("couple_activity_events").collect());
     expect(events.map((event) => event.activity_kind)).toEqual(["topic_answer_submitted", "topic_answer_submitted"]);
     expect(await t.run((ctx) => ctx.db.query("streak_states").collect())).toMatchObject([{ current_count: 1 }]);
-    expect(await a.as.query(api.daily.get_daily_questions_history, {})).toEqual([]);
-    expect(await a.as.query(api.daily.get_daily_answer_history_details, {})).toEqual([]);
+    expect((await a.as.query(api.daily.get_daily_questions_history, {})).rows).toEqual([]);
+    expect((await a.as.query(api.daily.get_daily_answer_history_details, {})).rows).toEqual([]);
   });
 
   test("a topic question can't be answered through the daily answer function", async () => {

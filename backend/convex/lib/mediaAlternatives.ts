@@ -3,12 +3,13 @@ import type { Doc } from "../_generated/dataModel";
 import { getCurrentEntitledCoupleId } from "./access";
 import { clientOperationArgs, toClientOperation } from "./clientOperationArgs";
 import { isSupersededClientOperation, runClientOperation } from "./clientOperations";
+import { consumeRateLimit } from "./rateLimits";
 import { getByUuid, withUpdatedAt, type WriterCtx } from "./db";
 import { fail } from "./errors";
 import { uuidArg } from "./ids";
 import { isJsonObject } from "./json";
 import { isChatSubjectAvailable, subjectOfThread } from "./threadSubjects";
-import { isUsableMediaAsset } from "./mediaAssetState";
+import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
 
 export const mediaAlternativeTarget = v.union(
   v.object({ kind: v.literal("chat"), message_id: v.string(), media_asset_id: v.string() }),
@@ -173,7 +174,7 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
 export async function updateMediaAlternative(ctx: WriterCtx, userId: string, args: Input) {
   const target = normalizedTarget(args.p_target);
   const text = args.p_text.trim();
-  if (Array.from(text).length > (target.kind === "widget_drawing" ? 500 : 10000)) fail("23514", "media accessibility text is too long");
+  if (Array.from(text).length > (target.kind === "widget_drawing" ? 500 : MEDIA_DESCRIPTION_MAX_LENGTH)) fail("23514", "media accessibility text is too long");
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
   // Check access and the live reference before replay as well. An old successful write grants no access.
   const writable = await writableTarget(ctx, userId, coupleId, target);
@@ -181,9 +182,13 @@ export async function updateMediaAlternative(ctx: WriterCtx, userId: string, arg
     kind: "update_media_accessibility_text", scope: scope(target), request: { target, text },
   });
   await runClientOperation(ctx, userId, input, async () => {
+    await consumeRateLimit(ctx, "contentEdit", userId);
     if (await isSupersededClientOperation(ctx, userId, input)) return null;
     if (writable.kind === "asset") {
       await ctx.db.patch(writable.row._id, withUpdatedAt({ accessibility_text: text || undefined }));
+      // `get_stories` sends a story again only when the story row changed.
+      const story = target.kind === "story" ? await getByUuid(ctx, "stories", target.story_id) : null;
+      if (story) await ctx.db.patch(story._id, withUpdatedAt({}));
     } else if (writable.kind === "answer") {
       await ctx.db.patch(writable.row._id, withUpdatedAt({ media_accessibility_text: text || undefined }));
     } else {

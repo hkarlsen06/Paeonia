@@ -4,11 +4,11 @@ import enTopics from "../../games/consensio/en.json";
 import nbTopics from "../../games/consensio/nb.json";
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
-import type { ReaderCtx, WriterCtx } from "./db";
+import type { CoupleRows, ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import type { GameBackend } from "./gameRegistry";
 import type { GameLanguage } from "./gameWords";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { isGamePresent } from "./presence";
 import { charLength } from "./text";
 import { addMs, nowIso } from "./time";
@@ -272,44 +272,35 @@ export async function consensioWaitingFor(ctx: ReaderCtx, coupleId: string, user
   return unseen ? [{ kind: "consensio", key: `result:${unseen.id}` }] : [];
 }
 
-/**
- * Deletes the couple's rows in the three Consensio tables and returns how many.
- * ponytail: runs in one mutation like the other couple cleanup. A couple with thousands of rounds may
- * exceed the write limit. Upgrade path: delete in chunks and reschedule.
- */
-export async function deleteCoupleConsensioRows(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const rows = [
-    ...(await ctx.db.query("consensio_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("consensio_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("consensio_used_topics").withIndex("by_couple_id_language", (q) => q.eq("couple_id", coupleId)).collect()),
-  ];
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
-}
+/** The couple's rows in the three Consensio tables. */
+const consensioCoupleRows: CoupleRows[] = [
+  (ctx, coupleId) => ctx.db.query("consensio_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("consensio_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("consensio_used_topics").withIndex("by_couple_id_language", (q) => q.eq("couple_id", coupleId)),
+];
 
 /**
  * The single reminder for a turn that waited 72 hours, a guess or a placement. `turn_reminder_sent_at`
  * is set before anything else, so a turn never gets two. Returns the pushes queued.
  */
-export async function sendDueConsensioReminders(ctx: WriterCtx, now: string): Promise<number> {
+export async function sendDueConsensioReminders(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }> {
   const due = await ctx.db
     .query("consensio_games")
     .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
       q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
     )
-    .take(100);
-  let sent = 0;
-  for (const game of due) {
+    .take(limit);
+  const sent = await remindEachTurn("consensio", due, async (game) => {
     await patchGame(ctx, game, { turn_reminder_sent_at: now });
-    if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) continue;
+    if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) return 0;
     const [newest] = await newestRounds(ctx, game.id, 1);
     // The turn is always the newest round's guesser's (to guess it, then to place the next), so the
     // partner who acted last is its placer. Before the first round, it is the other member.
     const actor =
       newest?.placer_user_id ??
       (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== game.turn_user_id)?.user_id;
-    if (!actor) continue;
-    sent += await enqueueGamePush(ctx, {
+    if (!actor) return 0;
+    return await enqueueGamePush(ctx, {
       kind: "game_turn_reminder",
       game_kind: "consensio",
       couple_id: game.couple_id,
@@ -319,15 +310,15 @@ export async function sendDueConsensioReminders(ctx: WriterCtx, now: string): Pr
       recipient_user_id: game.turn_user_id,
       dedupe_key: `game_turn_reminder:${game.id}:${game.turn_started_at}`,
     });
-  }
-  return sent;
+  });
+  return { sent, checked: due.length };
 }
 
 /** What the shared games code asks of Consensio. Registered in `GAME_BACKENDS` (gameRegistry.ts). */
 export const consensioBackend: GameBackend = {
   pushStillWanted: consensioPushStillWanted,
   waitingFor: consensioWaitingFor,
-  deleteCoupleRows: deleteCoupleConsensioRows,
+  coupleRows: consensioCoupleRows,
   sendDueTurnReminders: sendDueConsensioReminders,
 
   /** The next placer's topics came from the old language. A placement queued with one still works. */

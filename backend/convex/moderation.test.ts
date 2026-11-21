@@ -132,7 +132,10 @@ describe("apply_report_moderation_action", () => {
 
   test("restore is refused for content moderated by a different report", async () => {
     const { t, couple, reportId, memory } = await memorySetup();
+    // A repeat of an open report returns it, so the second report comes after the first is closed.
+    await act(t, reportId, "dismiss");
     const other = await report(t, couple, "memory", memory.id);
+    expect(other).not.toBe(reportId);
     await act(t, other, "hide");
     await expect(act(t, reportId, "restore")).rejects.toThrow(
       /23514.*cannot restore content moderated by a different report/,

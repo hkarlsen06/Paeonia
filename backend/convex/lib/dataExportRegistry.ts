@@ -249,7 +249,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "The phones you use Paeonia on: model type, language, time zone, app version and when each was last used. The secret notification codes are left out.",
       nb: "Telefonene du bruker Paeonia på: type, språk, tidssone, appversjon og når hver sist ble brukt. De hemmelige varslingskodene er utelatt.",
     },
-    hide: ["push_token", "push_token_hash", "voip_push_token"],
+    hide: ["push_token", "push_token_hash", "voip_push_token", "push_failures"],
   }),
   widget_push_devices: own("user_id", "by_user_id_disabled_at", {
     group: "settings",
@@ -257,7 +257,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "The widgets on your Home Screen that Paeonia can refresh. The secret codes are left out.",
       nb: "Widgetene på Hjem-skjermen som Paeonia kan oppdatere. De hemmelige kodene er utelatt.",
     },
-    hide: ["widget_push_token", "widget_push_token_hash"],
+    hide: ["widget_push_token", "widget_push_token_hash", "push_failures"],
   }),
   live_activity_tokens: own("user_id", "by_user_id_kind", {
     group: "settings",
@@ -337,7 +337,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     },
     // Both partners export this row, and the reason can be the other partner's block or report.
     // Each person's own reason is in their relationship_sync_events.
-    hide: ["end_reason"],
+    hide: ["end_reason", "cleanup_step", "cleanup_after", "cleanup_failures"],
   }),
   relationship_pairs: child("couples", "pair_id", "id", "by_uuid", {
     group: "relationship",
@@ -592,6 +592,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "The letters you wrote: the words, the template, when each one arrived and when it was opened. The images are in the files folder. Letters your partner wrote to you are not included.",
       nb: "Brevene du skrev: teksten, malen, når hvert brev kom fram og når det ble åpnet. Bildene ligger i mappen files. Brev partneren din skrev til deg er ikke med.",
     },
+    hide: ["delivery_job_id"],
   }),
 
   // ---- drawings ----
@@ -849,6 +850,10 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   ),
   account_deletion_jobs: excluded(
     "Exists only after account deletion has started, and then the person can no longer sign in to ask. Deleted with its request three years after the deletion finished.",
+  ),
+  job_chains: excluded("Which page of a scheduled server job runs next. It holds nothing about a person."),
+  media_storage_usage: excluded(
+    "A running total of the bytes of the person's uploaded files, which the server keeps to refuse uploads past a ceiling. The files themselves are exported.",
   ),
   calls: excluded(
     "A call that rings or runs right now, deleted when it ends. The call's row in the couple chat is exported with the chat.",

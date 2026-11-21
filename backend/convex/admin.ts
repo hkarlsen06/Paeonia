@@ -1,15 +1,8 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import {
-  internalAction,
-  internalMutation,
-  internalQuery,
-  mutation,
-  query,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { findCurrentCouple, resolveUserEntitlement } from "./lib/access";
 import { fetchClerkEmailAddresses } from "./lib/accountDeletionProviders";
 import { isAdminUser } from "./lib/admins";

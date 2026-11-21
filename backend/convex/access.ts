@@ -1,6 +1,7 @@
 import { type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation, internalQuery, mutation, query, type ActionCtx } from "./_generated/server";
+import { action, internalMutation, internalQuery, query, type ActionCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
 import {
   type AppleRenewalInfo,
@@ -8,9 +9,9 @@ import {
   appleBundleId,
   assertAppleEnvironmentConfigured,
   autoRenewOff,
-  decodeAppleJWS,
   determineSubscription,
   failWithClientSafeError,
+  hasAppleJwsShape,
   millisToIsoOrNull,
   revocationReason,
   stringOrNull,
@@ -65,7 +66,7 @@ export const user_id_for_subject = internalQuery({
   handler: async (ctx, args) => await activeUserIdForSubject(ctx, args.subject),
 });
 
-/** Takes one of the user's purchase verifications, before the action asks Apple. */
+/** Takes one of the user's purchase verifications, before the action checks the upload. */
 export const take_purchase_verification = internalMutation({
   args: { user_id: v.string() },
   handler: async (ctx, args): Promise<null> => {
@@ -79,6 +80,12 @@ export const take_purchase_verification = internalMutation({
 const STREAK_RESTORE_PRODUCT_ID = "no.paeonia.streak.restore";
 const ALLOWED_SUBSCRIPTION_PRODUCTS = new Set(["no.paeonia.couple", "no.paeonia.couple.year"]);
 
+type PurchaseKind = "subscription" | "streak_restore";
+const ACCEPTED_PRODUCTS: Record<PurchaseKind, ReadonlySet<string>> = {
+  subscription: ALLOWED_SUBSCRIPTION_PRODUCTS,
+  streak_restore: new Set([STREAK_RESTORE_PRODUCT_ID]),
+};
+
 const purchaseArgs = {
   jws: v.string(),
   transactionId: v.string(),
@@ -88,6 +95,8 @@ const purchaseArgs = {
 };
 
 type PurchaseArgs = ObjectType<typeof purchaseArgs> & { priceDisplay?: string };
+
+const MAX_PRICE_DISPLAY_LENGTH = 64;
 
 type SubscriptionResult = {
   entitled: boolean;
@@ -131,14 +140,24 @@ async function signedInUserId(ctx: ActionCtx): Promise<string | null> {
   return await ctx.runQuery(internal.access.user_id_for_subject, { subject: identity.subject });
 }
 
-/** Everything the two purchase flows share up to the point where Apple has confirmed the transaction. */
-async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs) {
+// StoreKit's signed transaction is a few KB, most of it the three certificates.
+const MAX_UPLOADED_JWS_LENGTH = 16_384;
+
+/**
+ * Everything the two purchase flows share up to the point where Apple has confirmed the transaction.
+ * The upload must carry Apple's signature for this app, match the call's product, original
+ * transaction and environment, and carry this user's account token (or one they may adopt) before
+ * the action asks Apple, so a caller without a real purchase of their own never spends the app's key.
+ */
+async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs, purchase: PurchaseKind) {
   assertAppleEnvironmentConfigured();
   const userId = await signedInUserId(ctx);
   if (!userId) {
     return fail("not_signed_in", "Invalid session");
   }
-  const uploaded = decodeAppleJWS(args.jws) as Partial<AppleTransactionInfo>;
+  if (args.jws.length > MAX_UPLOADED_JWS_LENGTH || !hasAppleJwsShape(args.jws)) {
+    return fail("invalid_request", "Invalid Apple JWS format");
+  }
   if (!stringOrNull(args.transactionId)) {
     return fail("invalid_request", "Missing transactionId");
   }
@@ -146,10 +165,33 @@ async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs) {
     return fail("invalid_request", "Local StoreKit transactions cannot be verified by Apple");
   }
   await ctx.runMutation(internal.access.take_purchase_verification, { user_id: userId });
-  const verified = await verifyTransactionWithApple(
-    args.transactionId,
-    args.environment === "sandbox" ? "Sandbox" : "Production",
-  );
+  const uploaded: Partial<AppleTransactionInfo> | null = await ctx.runAction(internal.storekitNode.verify_transaction, {
+    jws: args.jws,
+  });
+  if (!uploaded || uploaded.transactionId !== args.transactionId) {
+    return fail("invalid_transaction", "Apple did not sign this transaction");
+  }
+  if (uploaded.originalTransactionId !== args.originalTransactionId) {
+    return fail("transaction_mismatch", "Original transaction does not match Apple verification");
+  }
+  if (uploaded.productId !== args.productId) {
+    return fail("transaction_mismatch", "Product does not match Apple verification");
+  }
+  const appleEnvironment = args.environment === "sandbox" ? "Sandbox" : "Production";
+  if (uploaded.environment !== appleEnvironment) {
+    return fail("transaction_mismatch", "Environment does not match Apple verification");
+  }
+  if (!ACCEPTED_PRODUCTS[purchase].has(args.productId)) {
+    return fail("invalid_transaction", "Apple product is not supported");
+  }
+  await ctx.runMutation(internal.storekit.take_app_store_request, {
+    user_id: userId,
+    app_account_token: stringOrNull(uploaded.appAccountToken),
+    environment: args.environment,
+    original_transaction_id: args.originalTransactionId,
+    purchase,
+  });
+  const verified = await verifyTransactionWithApple(args.transactionId, appleEnvironment);
   return { userId, uploaded, verified };
 }
 
@@ -206,7 +248,11 @@ function assertValidStreakRestore(transactionInfo: AppleTransactionInfo, args: P
 }
 
 async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<SubscriptionResult> {
-  const { userId, uploaded, verified } = await verifyUploadedTransaction(ctx, args);
+  // StoreKit's display price, such as "kr 59,00". It is kept with the purchase record for years.
+  if (args.priceDisplay !== undefined && args.priceDisplay.length > MAX_PRICE_DISPLAY_LENGTH) {
+    return fail("invalid_request", "priceDisplay is too long");
+  }
+  const { userId, uploaded, verified } = await verifyUploadedTransaction(ctx, args, "subscription");
   const { transactionInfo, renewalInfo } = verified;
   assertValidSubscription(transactionInfo, renewalInfo, uploaded, args);
 
@@ -232,7 +278,6 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
       p_payload_json: plain({
         transactionInfo,
         renewalInfo: renewalInfo ?? null,
-        uploadedTransactionInfo: uploaded,
         signedRenewalInfo: verified.signedRenewalInfo ?? null,
         priceDisplay: stringOrNull(args.priceDisplay),
         verifiedAt: nowIso(),
@@ -260,7 +305,7 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
 }
 
 async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promise<{ restoredCount: number }> {
-  const { userId, uploaded, verified } = await verifyUploadedTransaction(ctx, args);
+  const { userId, verified } = await verifyUploadedTransaction(ctx, args, "streak_restore");
   const { transactionInfo } = verified;
   assertValidStreakRestore(transactionInfo, args);
 
@@ -276,7 +321,7 @@ async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promi
       p_purchased_at: millisToIsoOrNull(transactionInfo.purchaseDate),
       p_revoked_at: millisToIsoOrNull(transactionInfo.revocationDate),
       p_signed_payload: verified.signedTransactionInfo,
-      p_payload_json: plain({ transactionInfo, uploadedTransactionInfo: uploaded, verifiedAt: nowIso() }),
+      p_payload_json: plain({ transactionInfo, verifiedAt: nowIso() }),
     });
   } catch (error) {
     console.error("[redeem_streak_restore] restore record failed", error);

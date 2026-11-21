@@ -11,6 +11,7 @@ import { enqueueNotificationForUser } from "./lib/notifications";
 import {
   EVENING_REMINDER_LEAD_HOURS,
   eveningReminderAt,
+  firstActivityOfDay,
   lastHourReminderAllowed,
   resolveMemberStreakTimeZone,
 } from "./lib/streakDeadlines";
@@ -23,6 +24,7 @@ import {
 } from "./lib/streaks";
 import { addHours, nowIso } from "./lib/time";
 import { pushStatus } from "./lib/pushStatus";
+import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 
 /**
  * The streak card: counts, the free save or paid restore of a broken streak, and who has contributed today.
@@ -68,8 +70,9 @@ const cronArgs = {
  */
 export const detect_streak_breaks = internalMutation({
   args: cronArgs,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "streak_breaks"))) return 0;
     // The index range holds only deadlines that passed in the lookback window.
     // Already-broken rows and ended couples keep their deadline, so skip them.
     const page = await ctx.db
@@ -81,15 +84,28 @@ export const detect_streak_breaks = internalMutation({
     let broken = 0;
     for (const state of page.page) {
       if (state.current_count <= 0 || isStoredBreak(state)) continue;
-      const couple = await getByUuid(ctx, "couples", state.couple_id);
-      if (couple?.status !== "active") continue;
-      broken += 1;
-      await detectStreakBreak(ctx, state.couple_id);
+      const coupleId = state.couple_id;
+      broken += (await runCronItem("streak_breaks", coupleId, () => ctx.runMutation(internal.streaks.detect_couple_streak_break, { couple_id: coupleId }))) ?? 0;
     }
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.streaks.detect_streak_breaks, { p_now: now, cursor: page.continueCursor });
+      await recordChainPage(
+        ctx,
+        "streak_breaks",
+        await ctx.scheduler.runAfter(0, internal.streaks.detect_streak_breaks, { p_now: now, cursor: page.continueCursor }),
+      );
     }
     return broken;
+  },
+});
+
+/** One streak of `detect_streak_breaks`, in its own transaction. Returns 1 when it inspected an active couple's streak. */
+export const detect_couple_streak_break = internalMutation({
+  args: { couple_id: v.string() },
+  handler: async (ctx, args): Promise<number> => {
+    const couple = await getByUuid(ctx, "couples", args.couple_id);
+    if (couple?.status !== "active") return 0;
+    await detectStreakBreak(ctx, args.couple_id);
+    return 1;
   },
 });
 
@@ -102,25 +118,25 @@ export const detect_streak_breaks = internalMutation({
  */
 export const enqueue_due_streak_reminders = internalMutation({
   args: cronArgs,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "streak_reminders"))) return 0;
     const page = await ctx.db
       .query("streak_states")
       .withIndex("by_next_activity_deadline_at", (q) =>
         q.gt("next_activity_deadline_at", now).lte("next_activity_deadline_at", addHours(now, 1)),
       )
       .paginate({ numItems: STREAK_PAGE_SIZE, cursor: args.cursor ?? null });
-    let queued = 0;
-    for (const state of page.page) {
-      queued += await remindPartners(ctx, state, now, "last_hour", async (userId) =>
-        lastHourReminderAllowed(now, await resolveMemberStreakTimeZone(ctx, userId)),
-      );
-    }
+    const queued = await remindPage(ctx, page.page, now, "last_hour");
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.streaks.enqueue_due_streak_reminders, {
-        p_now: now,
-        cursor: page.continueCursor,
-      });
+      await recordChainPage(
+        ctx,
+        "streak_reminders",
+        await ctx.scheduler.runAfter(0, internal.streaks.enqueue_due_streak_reminders, {
+          p_now: now,
+          cursor: page.continueCursor,
+        }),
+      );
     }
     return queued;
   },
@@ -134,8 +150,9 @@ export const enqueue_due_streak_reminders = internalMutation({
  */
 export const enqueue_evening_streak_reminders = internalMutation({
   args: cronArgs,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "evening_streak_reminders"))) return 0;
     // The evening reminder is at most a day before the latest time it can be, two hours before the
     // deadline. One more hour covers a day that is 25 hours long when the clocks go back.
     // ponytail: this walks about half of all live streaks each run, one page at a time. Store each partner's reminder time on the row to read only the due ones.
@@ -148,20 +165,72 @@ export const enqueue_evening_streak_reminders = internalMutation({
         ),
       )
       .paginate({ numItems: STREAK_PAGE_SIZE, cursor: args.cursor ?? null });
-    let queued = 0;
-    for (const state of page.page) {
-      queued += await remindPartners(ctx, state, now, "evening", async (userId, deadline) => {
-        const eveningAt = eveningReminderAt(deadline, await resolveMemberStreakTimeZone(ctx, userId));
-        return eveningAt <= now && now < addHours(eveningAt, 1);
-      });
-    }
+    const queued = await remindPage(ctx, page.page, now, "evening");
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.streaks.enqueue_evening_streak_reminders, {
-        p_now: now,
-        cursor: page.continueCursor,
-      });
+      await recordChainPage(
+        ctx,
+        "evening_streak_reminders",
+        await ctx.scheduler.runAfter(0, internal.streaks.enqueue_evening_streak_reminders, {
+          p_now: now,
+          cursor: page.continueCursor,
+        }),
+      );
     }
     return queued;
+  },
+});
+
+type StreakReminder = "last_hour" | "evening";
+
+/**
+ * Runs `remind_streak_partners` for each streak of a page with a partner whose reminder time it is.
+ * That check only reads, so most streaks of a page cost no transaction of their own. Returns how
+ * many notifications the page queued.
+ */
+async function remindPage(ctx: MutationCtx, states: Doc<"streak_states">[], now: string, reminder: StreakReminder) {
+  const job = reminder === "evening" ? "evening_streak_reminders" : "streak_reminders";
+  let queued = 0;
+  for (const state of states) {
+    const stateId = state._id;
+    if (!(await runCronItem(job, state.couple_id, () => partnerDue(ctx, state, now, reminder)))) continue;
+    queued +=
+      (await runCronItem(job, state.couple_id, () =>
+        ctx.runMutation(internal.streaks.remind_streak_partners, { state_id: stateId, p_now: now, reminder }),
+      )) ?? 0;
+  }
+  return queued;
+}
+
+/** Whether the reminder is due for the member at `now`, in the zone the streak reminders use. */
+async function reminderDue(ctx: MutationCtx, reminder: StreakReminder, userId: string, deadline: string, now: string) {
+  const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
+  if (reminder === "last_hour") return lastHourReminderAllowed(now, timeZone);
+  const eveningAt = eveningReminderAt(deadline, timeZone);
+  return eveningAt <= now && now < addHours(eveningAt, 1);
+}
+
+/** True when an active member of the streak's couple is due for the reminder. Reads only. */
+async function partnerDue(ctx: MutationCtx, state: Doc<"streak_states">, now: string, reminder: StreakReminder) {
+  const deadline = state.next_activity_deadline_at;
+  if (state.restorable_count !== 0 || deadline === undefined) return false;
+  for (const member of await ctx.db
+    .query("couple_members")
+    .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))
+    .collect()) {
+    if (await reminderDue(ctx, reminder, member.user_id, deadline, now)) return true;
+  }
+  return false;
+}
+
+/** One streak of a reminder page, in its own transaction. Returns how many notifications it queued. */
+export const remind_streak_partners = internalMutation({
+  args: { state_id: v.id("streak_states"), p_now: v.string(), reminder: v.union(v.literal("last_hour"), v.literal("evening")) },
+  handler: async (ctx, args): Promise<number> => {
+    const state = await ctx.db.get(args.state_id);
+    if (!state) return 0;
+    return await remindPartners(ctx, state, args.p_now, args.reminder, (userId, deadline) =>
+      reminderDue(ctx, args.reminder, userId, deadline, args.p_now),
+    );
   },
 });
 
@@ -177,7 +246,7 @@ async function remindPartners(
   ctx: MutationCtx,
   state: Doc<"streak_states">,
   now: string,
-  reminder: "last_hour" | "evening",
+  reminder: StreakReminder,
   isDue: (userId: string, deadline: string) => Promise<boolean>,
 ): Promise<number> {
   const deadline = state.next_activity_deadline_at;
@@ -195,7 +264,7 @@ async function remindPartners(
   let queued = 0;
   for (const member of members) {
     if (!(await isDue(member.user_id, deadline))) continue;
-    contributed ??= await contributorsToday(ctx, state.couple_id, now);
+    contributed ??= await contributorsToday(ctx, state.couple_id, members, now);
     if (contributed.has(member.user_id)) continue;
     if (
       reminder === "last_hour" &&
@@ -247,12 +316,17 @@ async function gotReminder(ctx: MutationCtx, key: string): Promise<boolean> {
   return rows.some((row) => pushStatus(row) !== "failed");
 }
 
-/** Who has contributed to the couple day running at `now`. */
-async function contributorsToday(ctx: MutationCtx, coupleId: string, now: string): Promise<Set<string>> {
+/** Which of `members` have contributed to the couple day running at `now`. */
+async function contributorsToday(
+  ctx: MutationCtx,
+  coupleId: string,
+  members: Doc<"couple_members">[],
+  now: string,
+): Promise<Set<string>> {
   const currentDayId = await getOrCreateCoupleDayAt(ctx, coupleId, now);
-  const events = await ctx.db
-    .query("couple_activity_events")
-    .withIndex("by_couple_day_id", (q) => q.eq("couple_day_id", currentDayId))
-    .collect();
-  return new Set(events.filter((event) => event.couple_id === coupleId).map((event) => event.user_id));
+  const contributed = new Set<string>();
+  for (const member of members) {
+    if (await firstActivityOfDay(ctx, currentDayId, member.user_id)) contributed.add(member.user_id);
+  }
+  return contributed;
 }

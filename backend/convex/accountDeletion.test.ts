@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WorkId } from "@convex-dev/workpool";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import { rateLimiter } from "./lib/rateLimits";
 import {
   addDevice,
   createCouple,
@@ -262,7 +263,7 @@ describe("request_account_deletion", () => {
     });
     // The partner keeps their own pushes, plus the notice that the relationship ended.
     expect(left).toEqual({ first: 0, second: 4, widget: 0 });
-  });
+  }, 60_000);
 
   test("revokes pending invites and active grants", async () => {
     const t = newTest();
@@ -731,15 +732,83 @@ describe("delete_account action", () => {
 
   test("rejects a signed out caller, and repeats the stored result for a second call", async () => {
     const t = newTest();
-    stubNetwork();
+    const calls = stubNetwork();
     await expectFail(t.action(api.identity.delete_account, {}), "not_signed_in", "Invalid session");
     const { first } = await createCouple(t);
     const firstResponse = await first.as.action(api.identity.delete_account, {});
     expect(firstResponse.authDeleteStatus).toBe("completed");
-    const again = await first.as.action(api.identity.delete_account, {});
-    expect(again.requestId).toBe(firstResponse.requestId);
+    const callsBefore = calls.length;
+    for (let i = 0; i < 10; i += 1) {
+      const again = await first.as.action(api.identity.delete_account, {});
+      expect(again.requestId).toBe(firstResponse.requestId);
+    }
+    // A completed deletion asks nobody outside again.
+    expect(calls).toHaveLength(callsBefore);
     expect(await t.run((ctx) => ctx.db.query("privacy_requests").collect())).toHaveLength(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("an unfinished deletion takes a limited number of tries before anyone is asked", async () => {
+    const t = newTest();
+    const calls = stubNetwork({ clerkDelete: 503, noAppleAccount: true });
+    const { first } = await createCouple(t);
+    for (let i = 0; i < 5; i += 1) {
+      expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
+    }
+    const callsBefore = calls.length;
+    await expectFail(first.as.action(api.identity.delete_account, {}), "53300");
+    expect(calls).toHaveLength(callsBefore);
+    await t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
+  });
+
+  test("sign-in syncs cannot use up the Clerk requests a deletion makes", async () => {
+    const t = newTest();
+    const calls = stubNetwork({ noAppleAccount: true });
+    const { first, second } = await createCouple(t);
+    await t.run(async (ctx) => {
+      const { value } = await rateLimiter.getValue(ctx, "clerkApi");
+      expect((await rateLimiter.limit(ctx, "clerkApi", { count: Math.floor(value) })).ok).toBe(true);
+    });
+    await expectFail(second.as.action(api.identity.sync_sign_in_methods, {}), "53300", "clerkApi");
+
+    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("completed");
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET https://api.clerk.com/v1/users/${first.subject}`,
+      `DELETE https://api.clerk.com/v1/users/${first.subject}`,
+    ]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a deletion goes on without asking Clerk when its Clerk budget is empty", async () => {
+    const t = newTest();
+    const calls = stubNetwork({ noAppleAccount: true });
+    const { first } = await createCouple(t);
+    await t.run(async (ctx) => {
+      // Each attempt takes two, the lookup and the delete, so one left is not enough.
+      const { value } = await rateLimiter.getValue(ctx, "clerkAccountDeletion");
+      expect((await rateLimiter.limit(ctx, "clerkAccountDeletion", { count: Math.floor(value) - 1 })).ok).toBe(true);
+    });
+    expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
+    expect(calls.filter((call) => call.url.startsWith("https://api.clerk.com/"))).toEqual([]);
+    const job = await t.run((ctx) => ctx.db.query("account_deletion_jobs").first());
+    expect(job).toMatchObject({ user_id: first.userId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
+  });
+
+  test("a Clerk user without a Paeonia account spends no Clerk request", async () => {
+    const t = newTest();
+    const calls = stubNetwork({ noAppleAccount: true });
+    const budgets = () =>
+      t.run(async (ctx) => [
+        (await rateLimiter.getValue(ctx, "clerkApi")).value,
+        (await rateLimiter.getValue(ctx, "clerkAccountDeletion")).value,
+      ]);
+    const before = await budgets();
+    const stranger = t.withIdentity({ subject: "user_unprovisioned", issuer: "https://clerk.test" });
+    await expectFail(stranger.action(api.identity.sync_sign_in_methods, {}), "42501");
+    await expectFail(stranger.action(api.identity.delete_account, {}), "account_deletion_failed");
+    expect(calls).toEqual([]);
+    expect(await budgets()).toEqual(before);
   });
 });
 

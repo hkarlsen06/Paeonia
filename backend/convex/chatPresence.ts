@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { canAccessCoupleContent } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import type { ReaderCtx } from "./lib/db";
@@ -10,6 +11,7 @@ import { uuidArg } from "./lib/ids";
 import { chatOpenRoom, chatTypingRoom, onlineUserIds, setPresent } from "./lib/presence";
 import { chatPlaceOf, isChatSubjectAvailable, threadIdOfSubject, threadSubjectArgs, threadSubjectOf } from "./lib/threadSubjects";
 import { nowIso } from "./lib/time";
+import { refreshThreadSummary } from "./lib/threadSummary";
 
 // Typing dots, the open chat and read receipts for chats, and the "seen" mark on a partner's answer. New in
 // Convex; there was no SQL version. A chat is named by its subject (`lib/threadSubjects.ts`): a
@@ -120,6 +122,7 @@ export const mark_thread_read = mutation({
     } else {
       await ctx.db.insert("thread_read_states", { thread_id: threadId, user_id: userId, ...row });
     }
+    await refreshThreadSummary(ctx, threadId);
     return null;
   },
 });

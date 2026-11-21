@@ -1,8 +1,9 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
-import { coupleReactions, setReaction } from "./lib/reactions";
+import { coupleReactionsChangedAfter, setReaction } from "./lib/reactions";
 import { reactionTargetKind } from "./lib/validators";
 
 /**
@@ -22,17 +23,17 @@ export const set_reaction = mutation({
 });
 
 /**
- * Every reaction of the caller's couple on stories, memories, widget drawings and game creations.
- * The app subscribes to this, keeps the result, and looks a thing up by `target_kind` and
- * `target_id`. Reactions in a question chat come with the chat's own rows instead. Fails with
- * `42501` without an entitled couple.
- * ponytail: returns every reaction. Page or window it once a couple has several thousand.
+ * The caller's couple's reactions on stories, memories, widget drawings and game creations that
+ * changed after `p_after`, oldest change first, a page at a time. A taken back reaction comes with
+ * a null `emoji`. The app keeps what it got, subscribes again from `next_cursor` while a page read
+ * something, and looks a thing up by `target_kind` and `target_id`. Reactions in a question chat
+ * come with the chat's own rows instead. Fails with `42501` without an entitled couple.
  */
 export const get_reactions = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { p_after: v.optional(v.union(v.null(), v.string())) },
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    return { couple_id: coupleId, reactions: await coupleReactions(ctx, coupleId) };
+    return { couple_id: coupleId, ...(await coupleReactionsChangedAfter(ctx, coupleId, args.p_after ?? null)) };
   },
 });

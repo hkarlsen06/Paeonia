@@ -1,4 +1,4 @@
-import type { DataModel, Doc, TableNames } from "../_generated/dataModel";
+import type { DataModel, Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { NamedTableInfo } from "convex/server";
 import { fail } from "./errors";
@@ -6,6 +6,12 @@ import { nowIso } from "./time";
 
 export type ReaderCtx = QueryCtx;
 export type WriterCtx = MutationCtx;
+
+/**
+ * A couple's rows in one table, read through an index that starts with the couple. The couple
+ * cleanup takes a few at a time and deletes them, so the next read starts where it stopped.
+ */
+export type CoupleRows = (ctx: ReaderCtx, coupleId: string) => { take(n: number): Promise<{ _id: Id<TableNames> }[]> };
 
 /** Tables that have a uuid `id` field and a `by_uuid` index. */
 export type UuidTableName = {

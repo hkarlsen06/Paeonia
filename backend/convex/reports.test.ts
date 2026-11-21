@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { readZip } from "./dataExport.testHelpers";
 import { newUuid } from "./lib/ids";
 import { setMediaEnv } from "./media.testing";
@@ -213,6 +213,54 @@ describe("submit_leave_and_report", () => {
       reportArgs({ p_target_kind: "conduct", p_target_id: couple.first.userId }),
     );
     expect(second).not.toBe(reportId);
+  });
+});
+
+describe("repeated reports", () => {
+  const snapshotCopies = (t: TestConvex) => t.run((ctx) => ctx.db.query("report_snapshot_assets").collect());
+  const storedFiles = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+
+  test("a repeat of an open report returns it and copies nothing again", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memory = await makeMemory(t, couple, [(await makeAsset(t, couple)).id]);
+    const first = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const files = await storedFiles(t);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const again = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
+      expect(again).toBe(first);
+    }
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("content_reports").collect())).toHaveLength(1);
+    expect(await snapshotCopies(t)).toHaveLength(1);
+    expect(await storedFiles(t)).toBe(files);
+  });
+
+  test("copies only the reported person's files, and a later report shares an earlier copy", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const theirs = await makeAsset(t, couple, { bytes: "their photo" });
+    const mine = await makeAsset(t, couple, { bytes: "my photo", ownerUserId: couple.second.userId });
+    const memory = await makeMemory(t, couple, [theirs.id, mine.id]);
+    const first = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [copy] = await snapshotCopies(t);
+    expect(await snapshotCopies(t)).toHaveLength(1);
+    expect(copy).toMatchObject({ source_media_asset_id: theirs.id, copy_status: "copied" });
+
+    await t.mutation(internal.moderation.apply_report_moderation_action, {
+      p_report_id: first,
+      p_action_kind: "dismiss",
+      p_operator_identifier: "ops@paeonia.no",
+    });
+    const files = await storedFiles(t);
+    const second = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
+    expect(second).not.toBe(first);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const shared = (await snapshotCopies(t)).find((row) => row.report_id === second);
+    expect(shared).toMatchObject({ source_media_asset_id: theirs.id, copy_status: "copied", storage_id: copy!.storage_id });
+    expect(await storedFiles(t)).toBe(files);
   });
 });
 

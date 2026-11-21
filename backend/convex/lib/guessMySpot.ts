@@ -2,11 +2,11 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
-import type { ReaderCtx, WriterCtx } from "./db";
+import type { CoupleRows, ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { roundWithPhoto } from "./gameMediaReferences";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { isGamePresent } from "./presence";
 import { charLength } from "./text";
 import { addMs } from "./time";
@@ -244,43 +244,34 @@ export async function guessMySpotWaitingFor(ctx: ReaderCtx, coupleId: string, us
   return unseen ? [{ kind: "guess_my_spot", key: `result:${unseen.id}` }] : [];
 }
 
-/**
- * Deletes the couple's rows in both tables and returns how many. The photos go with the couple
- * media sweep (lib/relationshipCleanup.ts).
- * ponytail: runs in one mutation like the other couple cleanup. Upgrade path: delete in chunks.
- */
-export async function deleteCoupleGuessMySpotRows(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const rows = [
-    ...(await ctx.db.query("guess_my_spot_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("guess_my_spot_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-  ];
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
-}
+/** The couple's rows in both tables. The photos go with the couple media sweep (lib/relationshipCleanup.ts). */
+const guessMySpotCoupleRows: CoupleRows[] = [
+  (ctx, coupleId) => ctx.db.query("guess_my_spot_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("guess_my_spot_rounds").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+];
 
 /**
  * The single reminder for a turn that waited 72 hours, a guess or a send. `turn_reminder_sent_at`
  * is set before anything else, so a turn never gets two. Returns the pushes queued.
  */
-export async function sendDueGuessMySpotReminders(ctx: WriterCtx, now: string): Promise<number> {
+export async function sendDueGuessMySpotReminders(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }> {
   const due = await ctx.db
     .query("guess_my_spot_games")
     .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
       q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
     )
-    .take(100);
-  let sent = 0;
-  for (const game of due) {
+    .take(limit);
+  const sent = await remindEachTurn("guess_my_spot", due, async (game) => {
     await patchGame(ctx, game, { turn_reminder_sent_at: now });
-    if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) continue;
+    if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) return 0;
     const [newest] = await newestRounds(ctx, game.id, 1);
     // The turn is always the newest round's guesser's (to guess it, then to send the next), so the
     // partner who acted last is its sender. Before the first round, it is the other member.
     const actor =
       newest?.sender_user_id ??
       (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== game.turn_user_id)?.user_id;
-    if (!actor) continue;
-    sent += await enqueueGamePush(ctx, {
+    if (!actor) return 0;
+    return await enqueueGamePush(ctx, {
       kind: "game_turn_reminder",
       game_kind: "guess_my_spot",
       couple_id: game.couple_id,
@@ -290,14 +281,14 @@ export async function sendDueGuessMySpotReminders(ctx: WriterCtx, now: string): 
       recipient_user_id: game.turn_user_id,
       dedupe_key: `game_turn_reminder:${game.id}:${game.turn_started_at}`,
     });
-  }
-  return sent;
+  });
+  return { sent, checked: due.length };
 }
 
 /** What the shared games code asks of Guess my spot. Registered in `GAME_BACKENDS` (gameRegistry.ts). */
 export const guessMySpotBackend: GameBackend = {
   pushStillWanted: guessMySpotPushStillWanted,
   waitingFor: guessMySpotWaitingFor,
-  deleteCoupleRows: deleteCoupleGuessMySpotRows,
+  coupleRows: guessMySpotCoupleRows,
   sendDueTurnReminders: sendDueGuessMySpotReminders,
 };

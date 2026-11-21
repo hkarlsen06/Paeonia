@@ -241,6 +241,19 @@ describe("POST /apple/server-notifications", () => {
     expect(await t.run((ctx) => ctx.db.query("storekit_notification_events").collect())).toHaveLength(0);
   });
 
+  test("turns away a huge body and a payload without a three certificate chain before checking a signature", async () => {
+    const { t, token } = await setup();
+    const huge = { signedPayload: signedNotification(transactionPayload(token)), padding: "x".repeat(70_000) };
+    expect(await post(t, huge)).toEqual({ status: 413, body: { ok: false, error: "Request body is too large" } });
+    const twoCertificates = Buffer.from(JSON.stringify({ alg: "ES256", x5c: ["a", "b"] })).toString("base64url");
+    const [, payload, signature] = signedNotification(transactionPayload(token)).split(".");
+    expect(await post(t, { signedPayload: `${twoCertificates}.${payload}.${signature}` })).toEqual({
+      status: 400,
+      body: { ok: false, error: "Invalid Apple notification" },
+    });
+    expect(await t.run((ctx) => ctx.db.query("storekit_notification_events").collect())).toHaveLength(0);
+  });
+
   test("rejects another app's notification", async () => {
     const { t, token } = await setup();
     vi.stubEnv("APPLE_BUNDLE_ID", "no.other.app");

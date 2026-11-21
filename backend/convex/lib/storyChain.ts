@@ -8,7 +8,7 @@ import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
 import { fail } from "./errors";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import type { GameLanguage } from "./gameWords";
 import { charLength, collapseWhitespace } from "./text";
 import { addMs, nowIso } from "./time";
@@ -316,36 +316,29 @@ export const storyChainBackend: GameBackend = {
     return finished !== null && !finished.seen_by.includes(userId) ? [{ kind: "story_chain", key: `result:${finished.id}` }] : [];
   },
 
-  // ponytail: one mutation for the whole couple. A couple writes a few stories a week, so this stays
-  // far below the transaction limits. Delete in chunks if that ever changes.
-  async deleteCoupleRows(ctx, coupleId) {
-    const rows = [
-      ...(await ctx.db.query("story_chain_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-      ...(await ctx.db.query("story_chain_stories").withIndex("by_couple_id_story_number", (q) => q.eq("couple_id", coupleId)).collect()),
-      ...(await ctx.db.query("story_chain_used").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ];
-    for (const row of rows) await ctx.db.delete(row._id);
-    return rows.length;
-  },
+  coupleRows: [
+    (ctx, coupleId) => ctx.db.query("story_chain_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("story_chain_stories").withIndex("by_couple_id_story_number", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("story_chain_used").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  ],
 
   /**
    * The single reminder for a turn that waited 72 hours. `turn_reminder_sent_at` is set first and
    * cleared only when a new turn begins, so a turn never gets two reminders.
    */
-  async sendDueTurnReminders(ctx, now) {
+  async sendDueTurnReminders(ctx, now, limit) {
     const due = await ctx.db
       .query("story_chain_games")
       .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
         q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
       )
-      .take(100);
-    let sent = 0;
-    for (const game of due) {
+      .take(limit);
+    const sent = await remindEachTurn("story_chain", due, async (game) => {
       await ctx.db.patch(game._id, { turn_reminder_sent_at: now });
-      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) continue;
+      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) return 0;
       const partner = (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== game.turn_user_id);
-      if (!partner) continue;
-      sent += await enqueueGamePush(ctx, {
+      if (!partner) return 0;
+      return await enqueueGamePush(ctx, {
         kind: "game_turn_reminder",
         game_kind: "story_chain",
         couple_id: game.couple_id,
@@ -354,7 +347,7 @@ export const storyChainBackend: GameBackend = {
         recipient_user_id: game.turn_user_id,
         dedupe_key: `game_turn_reminder:story_chain:${game.id}:${game.turn_started_at}`,
       });
-    }
-    return sent;
+    });
+    return { sent, checked: due.length };
   },
 };

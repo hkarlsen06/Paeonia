@@ -53,8 +53,10 @@ function editText(t: TestConvex, user: TestUser, instanceId: string, text: strin
   );
 }
 
-async function readyCouple(options: { timeZones?: [string, string]; questions?: Parameters<typeof seedCatalog>[1] } = {}) {
-  const t = newTest();
+async function readyCouple(
+  options: { timeZones?: [string, string]; questions?: Parameters<typeof seedCatalog>[1]; enforceLimits?: boolean } = {},
+) {
+  const t = newTest({ enforceLimits: options.enforceLimits });
   await seedCatalog(t, options.questions ?? textQuestions(12));
   const couple = await createCouple(t, { timeZones: options.timeZones ?? OSLO });
   await start(couple.first);
@@ -186,8 +188,8 @@ describe("answers and the reveal rule", () => {
     const dayId = bRows[0].couple_day_id;
     const reads = [
       await answerDetails(t, b, dayId),
-      await b.as.query(api.daily.get_daily_answer_history_details, {}),
-      await b.as.query(api.daily.get_daily_questions_history, {}),
+      (await b.as.query(api.daily.get_daily_answer_history_details, {})).rows,
+      (await b.as.query(api.daily.get_daily_questions_history, {})).rows,
       await b.as.query(api.daily.get_today_daily_challenge_snapshot, {}),
     ];
     expect(JSON.stringify(reads)).not.toContain(secret);
@@ -208,7 +210,7 @@ describe("answers and the reveal rule", () => {
       [secret, true],
       ["reply", true],
     ]);
-    expect(await b.as.query(api.daily.get_daily_answer_history_details, {})).toHaveLength(2);
+    expect((await b.as.query(api.daily.get_daily_answer_history_details, {})).rows).toHaveLength(2);
     expect((await today(a))[0].can_view_partner_answer).toBe(true);
     expect((await today(b))[0].can_view_partner_answer).toBe(true);
   });
@@ -282,7 +284,7 @@ describe("answers and the reveal rule", () => {
     const day = question.couple_day_id!;
     const hidden = [
       await answerDetails(t, b, day),
-      await b.as.query(api.daily.get_daily_answer_history_details, {}),
+      (await b.as.query(api.daily.get_daily_answer_history_details, {})).rows,
       await b.as.query(api.daily.get_today_daily_challenge_snapshot, {}),
       await b.as.query(api.dailyQuestionChat.get_daily_question_chat, { p_couple_id: couple.coupleId, p_question_id: question.question_id }),
     ];
@@ -296,7 +298,7 @@ describe("answers and the reveal rule", () => {
 
   test("refuses descriptions without an attachment, over the limit, or of a non-text type", async () => {
     const { a, question } = await readyCouple();
-    for (const value of ["not attached", "x".repeat(10001), { description: "x" }]) {
+    for (const value of ["not attached", "x".repeat(2001), { description: "x" }]) {
       await expect(submit(a, question.id, { text: "answer", media_accessibility_text: value })).rejects.toThrow(/23514/);
     }
   });
@@ -590,7 +592,7 @@ describe("seen answers", () => {
     await seen(a);
     expect(await row(a)).toMatchObject({ partner_answer_seen_at: "2026-10-10T12:00:00.000Z", own_answer_seen_by_partner_at: null });
     expect(await row(b)).toMatchObject({ partner_answer_seen_at: null, own_answer_seen_by_partner_at: "2026-10-10T12:00:00.000Z" });
-    const history = await b.as.query(api.daily.get_daily_questions_history, {});
+    const history = (await b.as.query(api.daily.get_daily_questions_history, {})).rows;
     expect(history.find((item) => item.instance_id === question.id)).toMatchObject({
       own_answer_seen_by_partner_at: "2026-10-10T12:00:00.000Z",
     });
@@ -767,20 +769,52 @@ describe("history", () => {
   test("lists what the viewer answered, newest day first, with the day each exchange finished", async () => {
     const { t, a, b, question: first } = await readyCouple();
     await submit(a, first.id, { text: "one" });
-    expect(await b.as.query(api.daily.get_daily_questions_history, {})).toEqual([]);
+    expect((await b.as.query(api.daily.get_daily_questions_history, {})).rows).toEqual([]);
     vi.setSystemTime(new Date("2026-10-11T10:00:00.000Z"));
     await submit(b, first.id, { text: "reply" });
     await nextDay(a, "12");
     const third = await currentQuestionFor(t, a.userId);
     await submit(a, third.id, { text: "three" });
-    const rows = await a.as.query(api.daily.get_daily_questions_history, {});
+    const rows = (await a.as.query(api.daily.get_daily_questions_history, {})).rows;
     expect(rows.map((row) => [row.instance_id, row.effective_local_date, row.can_view_partner_answer, row.is_current_day])).toEqual([
       [third.id, "2026-10-12", false, false],
       [first.id, "2026-10-11", true, false],
     ]);
-    const details = await a.as.query(api.daily.get_daily_answer_history_details, {});
+    const details = (await a.as.query(api.daily.get_daily_answer_history_details, {})).rows;
     expect(details.map((row) => row.text_body)).toEqual(["three", "one", "reply"]);
   });
+
+  test("pages by the viewer's own answers, so a long answer history reads in bounded pages", async () => {
+    const { t, a, b, question } = await readyCouple({ enforceLimits: true });
+    await submit(a, question.id, { text: "one" });
+    await submit(b, question.id, { text: "reply" });
+    // Later answers that lead nowhere, such as ones from a couple that is gone. Reading them all at
+    // once would pass Convex's 4,096 index reads per call.
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 4_500; i += 1) {
+        const at = new Date(Date.parse("2026-10-10T13:00:00.000Z") + i * 1000).toISOString();
+        await ctx.db.insert("daily_question_answers", {
+          id: newUuid(), instance_id: newUuid(), user_id: a.userId, created_at: at, updated_at: at, moderation_status: "visible",
+        });
+      }
+    });
+    const pages = async (path: typeof api.daily.get_daily_questions_history | typeof api.daily.get_daily_answer_history_details) => {
+      const rows: { instance_id: string }[] = [];
+      let before: string | null = null;
+      let count = 0;
+      do {
+        const page: { rows: { instance_id: string }[]; next_before: string | null } = await a.as.query(path, { p_before: before });
+        rows.push(...page.rows);
+        before = page.next_before;
+        count += 1;
+      } while (before !== null);
+      return { rows, count };
+    };
+    const questions = await pages(api.daily.get_daily_questions_history);
+    expect(questions.rows.map((row) => row.instance_id)).toEqual([question.id]);
+    expect(questions.count).toBeGreaterThan(40);
+    expect((await pages(api.daily.get_daily_answer_history_details)).rows).toHaveLength(2);
+  }, 60_000);
 
   test("an exchange stays on the day it finished after a partner changes time zone", async () => {
     const { t, a, b, question } = await readyCouple();
@@ -789,7 +823,7 @@ describe("history", () => {
     vi.setSystemTime(new Date("2026-10-11T05:00:00.000Z"));
     await submit(b, question.id, { text: "reply" });
     const history = async () =>
-      (await a.as.query(api.daily.get_daily_questions_history, {})).map((row) => row.effective_local_date);
+      ((await a.as.query(api.daily.get_daily_questions_history, {})).rows).map((row) => row.effective_local_date);
     expect(await history()).toEqual(["2026-10-11"]);
     await setTimeZone(t, b.userId, "America/Los_Angeles");
     expect(await history()).toEqual(["2026-10-11"]);

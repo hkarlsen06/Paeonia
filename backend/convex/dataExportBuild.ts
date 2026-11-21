@@ -23,7 +23,7 @@ import {
   type ExportGroup,
 } from "./lib/dataExportRegistry";
 import { storeAndRecord } from "./lib/dataExportFiles";
-import { crc32, deflateRaw, ZipBuilder } from "./lib/zip";
+import { crc32, crc32OfBlob, deflateRaw, ZipBuilder } from "./lib/zip";
 
 // Builds the zip files of a "Download my data" export in three steps, so no action holds more than
 // a bounded amount and none runs for long.
@@ -258,9 +258,9 @@ export const collect_data = internalAction({
 
       for (let index = args.table_index; index < tables.length; index += 1) {
         if (index > args.table_index && Date.now() - started >= exportCollectBudgetMs()) {
-          await ctx.scheduler.runAfter(0, internal.dataExportBuild.collect_data, {
+          await ctx.runMutation(internal.dataExport.queue_build_step, {
             export_id: args.export_id,
-            table_index: index,
+            step: { kind: "collect", table_index: index },
           });
           return null;
         }
@@ -327,7 +327,7 @@ async function planExport(
     skipped_file_count: skipped,
     row_count: chunks.reduce((sum, chunk) => sum + chunk.row_count, 0),
   });
-  await ctx.scheduler.runAfter(0, internal.dataExportBuild.build_part, { export_id: exportId, part_number: 1 });
+  await ctx.runMutation(internal.dataExport.queue_build_step, { export_id: exportId, step: { kind: "build", part_number: 1 } });
 }
 
 async function readMediaPage(ctx: ActionCtx, userId: string, cursor: string | null) {
@@ -352,7 +352,7 @@ async function addMediaFiles(
         missing += 1;
         continue;
       }
-      builder.addStoredBlob(asset.path, blob, crc32(new Uint8Array(await blob.arrayBuffer())));
+      builder.addStoredBlob(asset.path, blob, await crc32OfBlob(blob));
     }
   }
   return missing;
@@ -474,9 +474,9 @@ async function finishOrContinue(ctx: ActionCtx, exportId: string, partNumber: nu
       export_id: exportId,
       progress: 0.5 + 0.49 * (partNumber / partCount),
     });
-    await ctx.scheduler.runAfter(0, internal.dataExportBuild.build_part, {
+    await ctx.runMutation(internal.dataExport.queue_build_step, {
       export_id: exportId,
-      part_number: partNumber + 1,
+      step: { kind: "build", part_number: partNumber + 1 },
     });
     return;
   }

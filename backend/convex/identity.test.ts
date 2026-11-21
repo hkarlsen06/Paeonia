@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { TERMS_VERSION } from "./lib/terms";
@@ -321,6 +321,16 @@ describe("devices", () => {
       "invalid push token",
     );
     await expectFail(
+      user.as.mutation(api.identity.register_user_device, { ...base, p_push_token: "a".repeat(202) }),
+      "23514",
+      "invalid push token",
+    );
+    await expectFail(
+      user.as.mutation(api.identity.register_user_device, { ...base, p_voip_push_token: "a".repeat(202) }),
+      "23514",
+      "invalid voip push token",
+    );
+    await expectFail(
       user.as.mutation(api.identity.register_user_device, { ...base, p_voip_push_token: token("g") }),
       "23514",
       "invalid voip push token",
@@ -395,6 +405,37 @@ describe("devices", () => {
     expect(devices.filter((device) => device.disabled_at === undefined).map((device) => device.id).sort())
       .toEqual([keptId, productionId].sort());
     expect(devices.find((device) => device.id !== keptId && device.id !== productionId)?.disabled_at).toBeDefined();
+  });
+
+  test("a sixth phone turns off the one seen longest ago", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t, {});
+    const ids: string[] = [];
+    for (let i = 1; i <= 6; i += 1) {
+      vi.setSystemTime(new Date(Date.parse("2026-10-10T12:00:00.000Z") + i * 60_000));
+      ids.push(
+        await user.as.mutation(api.identity.register_user_device, {
+          p_platform: "ios",
+          p_push_token: token(`${i}`),
+          p_apns_environment: "sandbox",
+          p_voip_push_token: null,
+        }),
+      );
+      // The first phone comes back after the second one registered, so the second is the oldest.
+      if (i === 2) {
+        vi.setSystemTime(new Date(Date.now() + 30_000));
+        await user.as.mutation(api.identity.register_user_device, {
+          p_platform: "ios",
+          p_push_token: token("1"),
+          p_apns_environment: "sandbox",
+          p_voip_push_token: null,
+        });
+      }
+    }
+    const devices = await t.run((ctx) => ctx.db.query("user_devices").collect());
+    expect(devices.filter((device) => device.disabled_at === undefined).map((device) => device.id).sort())
+      .toEqual(ids.filter((id) => id !== ids[1]).sort());
+    expect(devices.find((device) => device.id === ids[1])?.disabled_at).toBeDefined();
   });
 
   test("disable_user_device only touches the caller's own devices", async () => {
@@ -509,6 +550,20 @@ describe("privacy requests", () => {
     expect(await user.as.query(api.identity.get_privacy_requests, {})).toHaveLength(3);
   });
 
+  test("a person files a few correction requests a day", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t, {});
+    const fileAndClose = async () => {
+      const request = await user.as.mutation(api.identity.create_privacy_request, { p_id: newUuid(), p_kind: "correction" });
+      await t.run(async (ctx) => {
+        const row = await ctx.db.query("privacy_requests").withIndex("by_uuid", (q) => q.eq("id", request.id)).unique();
+        await ctx.db.patch(row!._id, { status: "completed" });
+      });
+    };
+    for (let i = 0; i < 3; i += 1) await fileAndClose();
+    await expectFail(fileAndClose(), "53300", "correctionRequest");
+  });
+
   test("rejects bad input, duplicate ids, and a second open deletion request", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
@@ -530,5 +585,31 @@ describe("privacy requests", () => {
       "23505",
       "privacy_requests_active_deletion_user_idx",
     );
+  });
+});
+
+describe("calls to Apple and Clerk", () => {
+  test("many accounts each inside their own limit still share one server-wide bucket", async () => {
+    const t = newTest();
+    const users = [];
+    for (let i = 0; i < 41; i += 1) users.push(await createSignedInUser(t));
+    const tokens = new Map<string, string>();
+    for (const user of users) {
+      tokens.set(user.userId, await user.as.mutation(api.access.get_or_create_app_account_token, { p_user_id: user.userId }));
+    }
+    const takeApple = (userId: string) =>
+      t.mutation(internal.storekit.take_app_store_request, {
+        user_id: userId,
+        app_account_token: tokens.get(userId)!,
+        environment: "sandbox",
+        original_transaction_id: "2000000000001",
+        purchase: "subscription",
+      });
+    for (let i = 0; i < 300; i += 1) await takeApple(users[i % 40].userId);
+    await expectFail(takeApple(users[40].userId), "53300", "appStoreApi");
+
+    const takeClerk = (subject: string) => t.mutation(internal.identity.take_sign_in_methods_sync, { clerk_user_id: subject });
+    for (let i = 0; i < 120; i += 1) await takeClerk(users[i % 40].subject);
+    await expectFail(takeClerk(users[40].subject), "53300", "clerkApi");
   });
 });

@@ -321,17 +321,49 @@ export async function readDailyQuestionsForFrame(
   return { questions: result, loaded };
 }
 
-/** Port of `internal.get_daily_questions_history`: every instance the viewer answered, newest local day first. */
+/** How many of the viewer's own answers one history page reads. Each costs a handful of reads. */
+const HISTORY_ANSWERS_PER_PAGE = 100;
+
+/** Where the next history page starts: the `created_at` of the oldest answer read, or null after the last page. */
+export type HistoryPage<Row> = { rows: Row[]; next_before: string | null };
+
+/**
+ * One page of `userId`'s own answers, newest first, older than `before`. Both history reads page by
+ * it, so their pages cover the same answers. A page never ends inside one millisecond, so the next
+ * page, which starts strictly before it, skips nothing.
+ */
+export async function ownAnswerPage(
+  ctx: ReaderCtx,
+  userId: string,
+  before: string | undefined,
+): Promise<{ answers: Doc<"daily_question_answers">[]; nextBefore: string | null }> {
+  const answers: Doc<"daily_question_answers">[] = [];
+  for await (const answer of ctx.db
+    .query("daily_question_answers")
+    .withIndex("by_user_id_created_at", (q) =>
+      before === undefined ? q.eq("user_id", userId) : q.eq("user_id", userId).lt("created_at", before))
+    .order("desc")) {
+    const oldest = answers.at(-1);
+    if (oldest && answers.length >= HISTORY_ANSWERS_PER_PAGE && answer.created_at !== oldest.created_at) {
+      return { answers, nextBefore: oldest.created_at };
+    }
+    answers.push(answer);
+  }
+  return { answers, nextBefore: null };
+}
+
+/**
+ * Port of `internal.get_daily_questions_history`: the instances of one page of the viewer's answers
+ * (`ownAnswerPage`), newest local day first. The app asks for pages until `next_before` is null.
+ */
 export async function getDailyQuestionsHistory(
   ctx: ReaderCtx,
   currentUserId: string,
   coupleId: string,
-): Promise<DailyQuestionRow[]> {
+  before: string | undefined,
+): Promise<HistoryPage<DailyQuestionRow>> {
   // The caller passes the viewer's entitled couple, so can_access_couple_content holds for every row.
-  const ownAnswers = await ctx.db
-    .query("daily_question_answers")
-    .withIndex("by_user_id_created_at", (q) => q.eq("user_id", currentUserId))
-    .collect();
+  const { answers: ownAnswers, nextBefore } = await ownAnswerPage(ctx, currentUserId, before);
   const reader = new QuestionContentReader(ctx);
   const rows: { row: DailyQuestionRow; instance: Doc<"daily_question_instances"> }[] = [];
   for (const ownAnswer of ownAnswers) {
@@ -358,7 +390,7 @@ export async function getDailyQuestionsHistory(
   );
   const result = rows.map((item) => item.row);
   await addSeenStates(ctx, currentUserId, result);
-  return result;
+  return { rows: result, next_before: nextBefore };
 }
 
 // ---- selection and seeding ----

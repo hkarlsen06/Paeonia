@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -18,6 +19,7 @@ import {
   getMovesByGame,
   isPersonalBest,
   listGuesses,
+  MAX_ATTEMPTS,
   MAX_GUESS_LENGTH,
   MAX_HISTORY_PAGE,
   patchGame,
@@ -242,6 +244,7 @@ export const pick_draw_word = mutation({
           points,
           started_at: now,
           speed_bonus: 0,
+          attempt_count: 0,
           created_at: now,
           updated_at: now,
         });
@@ -483,8 +486,8 @@ export const submit_guess = mutation({
         if (correct && claimedHints !== null && claimedHints > wordLetterCount(move.word) - 1) {
           fail("23514", "hints used is more than the word allows");
         }
-        const firstAttempt =
-          (await ctx.db.query("game_guesses").withIndex("by_move_id_created_at", (q) => q.eq("move_id", move.id)).first()) === null;
+        if (move.attempt_count >= MAX_ATTEMPTS) fail("23514", "this round takes no more guesses");
+        const firstAttempt = move.attempt_count === 0;
         const guessId = newUuid();
         await ctx.db.insert("game_guesses", {
           id: guessId,
@@ -496,6 +499,7 @@ export const submit_guess = mutation({
           created_at: now,
         });
         if (!correct) {
+          await patchMove(ctx, move, { attempt_count: move.attempt_count + 1 });
           return {
             guess_id: guessId,
             correct,
@@ -519,6 +523,7 @@ export const submit_guess = mutation({
           hintsUsed === 0 && solveMs !== undefined && isPersonalBest(await getMovesByCouple(ctx, move.couple_id), userId, solveMs);
         await patchMove(ctx, move, {
           state: "solved",
+          attempt_count: move.attempt_count + 1,
           ended_at: now,
           solve_ms: solveMs,
           speed_bonus: speedBonus,
@@ -694,7 +699,7 @@ export const get_draw_and_guess_history_round = query({
 });
 
 async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
-  const guesses = await ctx.db.query("game_guesses").withIndex("by_move_id_created_at", q => q.eq("move_id", move.id)).collect();
+  const guesses = await listGuesses(ctx, move.id);
   return {
     id: move.id,
     round_number: move.round_number,
@@ -707,7 +712,7 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
     drawing_media_asset_id: move.drawing_media_asset_id!,
     drawing_accessibility_text: await gameDrawingDescription(ctx, move.drawing_media_asset_id),
     ...roundOutcomeJson(move),
-    attempt_count: guesses.length,
+    attempt_count: move.attempt_count,
     guesses: guesses.map(guess => guess.text),
     started_at: move.started_at,
     ended_at: move.ended_at ?? null,

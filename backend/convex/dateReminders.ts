@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { getEntitledCoupleIdForUser, listActiveMembers } from "./lib/access";
+import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 import { getByUuid } from "./lib/db";
 import {
   DATE_REMINDER_MINUTES,
@@ -18,44 +18,78 @@ import { resolveMemberStreakTimeZone } from "./lib/streakDeadlines";
 import { endOfLocalDay, localTimeWindow, nowIso } from "./lib/time";
 import { openVisits } from "./lib/visits";
 
-const USER_PAGE_SIZE = 50;
+/** Couples one page reads. A couple has two members, and the morning check costs a few reads each. */
+const COUPLE_PAGE_SIZE = 25;
 const DATES_ROUTE = { route: "dates", deeplink: "paeonia://dates" };
 
 /**
  * Queues the reminders for the dates the couple keeps (`lib/dateReminders.ts` decides which)
- * for each user whose local clock is in the morning window, 09:00 to 09:30 in the zone the
- * streak reminders use. It skips users who turned the reminders off, have no entitled couple,
- * or have no push device. A reminder is queued once per device and occurrence. Returns how many
- * notifications this page queued.
+ * for each member of an active couple whose local clock is in the morning window, 09:00 to 09:30
+ * in the zone the streak reminders use. It skips members who turned the reminders off, have no
+ * entitled couple, or have no push device. A reminder is queued once per device and occurrence.
+ * Returns how many notifications this page queued.
  *
- * The zone check comes first and is cheap, so only the few users whose morning it is cost the
- * reads of the couple. One mutation handles a page of users and schedules the next page.
+ * It pages couples, not accounts, so accounts without a partner cost nothing. The morning check
+ * comes first and only reads, so only the few members whose morning it is cost the reads of the
+ * couple, each in its own transaction (`remind_member_of_dates`). One mutation handles a page of
+ * couples and schedules the next page, and a start skips while the last run still goes.
  */
 export const enqueue_date_reminders = internalMutation({
   args: {
     p_now: v.optional(v.union(v.null(), v.string())),
     cursor: v.optional(v.union(v.null(), v.string())),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "date_reminders"))) return 0;
     const page = await ctx.db
-      .query("notification_preferences")
-      .withIndex("by_date_reminders_enabled", (q) => q.eq("date_reminders_enabled", true))
-      .paginate({ numItems: USER_PAGE_SIZE, cursor: args.cursor ?? null });
+      .query("couples")
+      .withIndex("by_status_purged_at_cleanup_failures_delete_after", (q) => q.eq("status", "active"))
+      .paginate({ numItems: COUPLE_PAGE_SIZE, cursor: args.cursor ?? null });
     let queued = 0;
-    for (const preference of page.page) queued += await remindUser(ctx, preference, now);
+    for (const couple of page.page) {
+      for (const member of await listActiveMembers(ctx, couple.id)) {
+        const userId = member.user_id;
+        const morning = await runCronItem("date_reminders", userId, () => remindersWanted(ctx, userId, now));
+        if (!morning) continue;
+        queued +=
+          (await runCronItem("date_reminders", userId, () =>
+            ctx.runMutation(internal.dateReminders.remind_member_of_dates, { user_id: userId, p_now: now }),
+          )) ?? 0;
+      }
+    }
     if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.dateReminders.enqueue_date_reminders, {
-        p_now: now,
-        cursor: page.continueCursor,
-      });
+      await recordChainPage(
+        ctx,
+        "date_reminders",
+        await ctx.scheduler.runAfter(0, internal.dateReminders.enqueue_date_reminders, {
+          p_now: now,
+          cursor: page.continueCursor,
+        }),
+      );
     }
     return queued;
   },
 });
 
-async function remindUser(ctx: MutationCtx, preference: Doc<"notification_preferences">, now: string): Promise<number> {
-  const userId = preference.user_id;
+/** True when the member wants date reminders and it is their morning. Reads only. */
+async function remindersWanted(ctx: MutationCtx, userId: string, now: string): Promise<boolean> {
+  const preference = await ctx.db
+    .query("notification_preferences")
+    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
+    .unique();
+  if (preference?.date_reminders_enabled !== true) return false;
+  const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
+  return localTimeWindow(Date.parse(now), timeZone, DATE_REMINDER_MINUTES, DATE_REMINDER_WINDOW_MINUTES) !== null;
+}
+
+/** One member of `enqueue_date_reminders`, in its own transaction. Returns how many notifications it queued. */
+export const remind_member_of_dates = internalMutation({
+  args: { user_id: v.string(), p_now: v.string() },
+  handler: async (ctx, args): Promise<number> => await remindUser(ctx, args.user_id, args.p_now),
+});
+
+async function remindUser(ctx: MutationCtx, userId: string, now: string): Promise<number> {
   const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
   const morning = localTimeWindow(Date.parse(now), timeZone, DATE_REMINDER_MINUTES, DATE_REMINDER_WINDOW_MINUTES);
   if (morning === null) return 0;

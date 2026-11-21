@@ -3,7 +3,7 @@ import { getByUuid, withUpdatedAt } from "./db";
 import { fail } from "./errors";
 import { isCorpseAssetReferenced, roundWithPhoto } from "./gameMediaReferences";
 import { addMs, nowIso } from "./time";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 
 /**
  * Orphan queueing replaces deferred constraint triggers. Postgres ran them at
@@ -12,8 +12,8 @@ import type { Doc } from "../_generated/dataModel";
  * the final state.
  */
 
-/** Port of `internal.media_asset_has_live_reference`. */
-export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
+/** True when a profile that is not deleted shows the asset, as its photo or its provider photo. */
+export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string): Promise<boolean> {
   const byPhoto = await ctx.db
     .query("profiles")
     .withIndex("by_profile_photo_asset_id", (q) => q.eq("profile_photo_asset_id", assetId))
@@ -22,9 +22,12 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .query("profiles")
     .withIndex("by_provider_profile_photo_asset_id", (q) => q.eq("provider_profile_photo_asset_id", assetId))
     .collect();
-  if ([...byPhoto, ...byProvider].some((profile) => profile.deleted_at === undefined)) {
-    return true;
-  }
+  return [...byPhoto, ...byProvider].some((profile) => profile.deleted_at === undefined);
+}
+
+/** Port of `internal.media_asset_has_live_reference`. */
+export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
+  if (await profileShowsPhoto(ctx, assetId)) return true;
 
   const answerMedia = await ctx.db
     .query("daily_answer_media")
@@ -97,6 +100,22 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
   return await isCorpseAssetReferenced(ctx, assetId);
 }
 
+/**
+ * True when a media asset, a report snapshot copy or a "Download my data" file holds the blob. Any
+ * other blob is an upload nobody finalized, or a copy whose record failed.
+ */
+export async function blobIsReferenced(ctx: ReaderCtx, storageId: Id<"_storage">): Promise<boolean> {
+  return (
+    (await ctx.db.query("media_assets").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
+    (await ctx.db
+      .query("report_snapshot_assets")
+      .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
+      .first()) !== null ||
+    (await ctx.db.query("data_export_parts").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
+    (await ctx.db.query("data_export_chunks").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null
+  );
+}
+
 function isQueueable(asset: Doc<"media_assets">): boolean {
   return (
     asset.bucket !== "report-snapshots" &&
@@ -138,13 +157,20 @@ export async function queueOrphanedMediaAssetForDelete(
 // in the device's offline queue for days. The sweep leaves recent uploads alone
 // so that write still finds its media.
 const UNATTACHED_UPLOAD_GRACE_MS = 7 * 24 * 3_600_000;
+// The app sets a profile photo right after its upload, and an account without a subscription can
+// upload them, so an unused one goes after a day.
+const UNATTACHED_PROFILE_PHOTO_GRACE_MS = 24 * 3_600_000;
+
+/** The statuses the sweep pages through, in order. A `failed` row goes back in the queue once nothing shows it. */
+const SWEPT_STATUSES = ["none", "failed"] as const;
 
 /**
  * Port of `internal.queue_orphaned_media_assets_for_delete`: the sweep for
- * orphans that no write path caught. Visits one page of `limit` healthy assets,
- * oldest first, and returns the cursor for the next page (null when done). The
- * first page also retries failed deletions. Skips assets finalized within
- * `UNATTACHED_UPLOAD_GRACE_MS`.
+ * orphans that no write path caught. Visits one page of `limit` assets, first
+ * the healthy ones and then the failed deletions, oldest first, and returns the
+ * cursor for the next page (null when done). Skips assets finalized within
+ * `UNATTACHED_UPLOAD_GRACE_MS`, or a day for a profile photo, unless something
+ * deleted them already.
  */
 export async function queueOrphanedMediaAssetsForDelete(
   ctx: WriterCtx,
@@ -154,27 +180,33 @@ export async function queueOrphanedMediaAssetsForDelete(
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
     return fail("23514", "orphaned media queue limit is out of range");
   }
-  const finalizedBefore = addMs(nowIso(), -UNATTACHED_UPLOAD_GRACE_MS);
+  // The cursor is the status being paged and that status's own cursor, so each call pages one range.
+  const [phase, statusCursor] = cursor === null ? [0, null] : (JSON.parse(cursor) as [number, string | null]);
+  const status = SWEPT_STATUSES[phase];
+  if (status === undefined) return fail("23514", "orphaned media queue cursor is invalid");
+  const now = nowIso();
+  const finalizedBefore = addMs(now, -UNATTACHED_UPLOAD_GRACE_MS);
+  const profilePhotoFinalizedBefore = addMs(now, -UNATTACHED_PROFILE_PHOTO_GRACE_MS);
   const page = await ctx.db
     .query("media_assets")
-    .withIndex("by_storage_delete_status_updated_at", (q) => q.eq("storage_delete_status", "none"))
-    .paginate({ cursor, numItems: limit });
-  const failed =
-    cursor === null
-      ? await ctx.db
-          .query("media_assets")
-          .withIndex("by_storage_delete_status_updated_at", (q) => q.eq("storage_delete_status", "failed"))
-          .take(limit)
-      : [];
+    .withIndex("by_storage_delete_status_updated_at", (q) => q.eq("storage_delete_status", status))
+    .paginate({ cursor: statusCursor, numItems: limit });
   let queued = 0;
-  for (const asset of [...page.page, ...failed]) {
-    if (asset.upload_finalized_at !== undefined && asset.upload_finalized_at > finalizedBefore) continue;
+  for (const asset of page.page) {
+    // The grace keeps an upload for a write still waiting on a phone. A deleted asset has no such write.
+    const graceEnd = asset.upload_purpose === "profile_photo" ? profilePhotoFinalizedBefore : finalizedBefore;
+    if (asset.deleted_at === undefined && asset.upload_finalized_at !== undefined && asset.upload_finalized_at > graceEnd) continue;
     if (isQueueable(asset) && !(await mediaAssetHasLiveReference(ctx, asset.id))) {
       await queueForDelete(ctx, asset);
       queued += 1;
     }
   }
-  return { queued, continueCursor: page.isDone ? null : page.continueCursor };
+  const next: [number, string | null] | null = !page.isDone
+    ? [phase, page.continueCursor]
+    : phase + 1 < SWEPT_STATUSES.length
+      ? [phase + 1, null]
+      : null;
+  return { queued, continueCursor: next === null ? null : JSON.stringify(next) };
 }
 
 /**

@@ -12,10 +12,25 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+function crc32Update(crc: number, bytes: Uint8Array): number {
+  for (let i = 0; i < bytes.length; i += 1) crc = CRC_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+  return crc;
+}
+
 /** The CRC-32 of `bytes`, as ZIP stores it. */
 export function crc32(bytes: Uint8Array): number {
+  return (crc32Update(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
+}
+
+/** The CRC-32 of a blob, read in chunks, so the file is not copied whole a second time. */
+export async function crc32OfBlob(blob: Blob): Promise<number> {
   let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i += 1) crc = CRC_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+  const reader = blob.stream().getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    crc = crc32Update(crc, value);
+  }
   return (crc ^ 0xffffffff) >>> 0;
 }
 

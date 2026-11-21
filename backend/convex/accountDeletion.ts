@@ -10,6 +10,7 @@ import { backgroundWorkpool } from "./lib/backgroundWorkpool";
 import { getByUuid, withTouch, withUpdatedAt, type ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
+import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { deleteUserDataExports } from "./lib/dataExportFiles";
 import { revokeEntitlementGrant } from "./lib/entitlements";
 import { deleteFirstDayDraft } from "./lib/firstDay";
@@ -410,6 +411,38 @@ export const begin_account_deletion = internalMutation({
   },
 });
 
+/**
+ * Runs first in `delete_account`, before any call to Clerk, Apple or PostHog. A deletion that has
+ * completed returns its stored start row, so a repeat calls nobody. Otherwise it takes one of the
+ * caller's tries, and `clerk_lookup` says whether the server-wide `clerkAccountDeletion` bucket has
+ * room for this call's two Clerk requests, the lookup and the delete. Without room the queued job
+ * deletes the Clerk user later. A Clerk user without a Paeonia account cannot start a deletion, so
+ * it spends nothing there.
+ */
+export const take_delete_account_attempt = internalMutation({
+  args: { clerk_user_id: v.string() },
+  handler: async (ctx, args): Promise<{ completed: DeletionStartRow | null; clerk_lookup: boolean }> => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_user_id", (q) => q.eq("clerk_user_id", args.clerk_user_id))
+      .unique();
+    const job = user
+      ? await ctx.db
+          .query("account_deletion_jobs")
+          .withIndex("by_user_id", (q) => q.eq("user_id", user.id))
+          .first()
+      : null;
+    if (job?.status === "completed") {
+      const request = await getByUuid(ctx, "privacy_requests", job.request_id);
+      if (request) return { completed: startRow(request, job), clerk_lookup: false };
+    }
+    await consumeRateLimit(ctx, "deleteAccountAttempt", args.clerk_user_id);
+    if (!user) return { completed: null, clerk_lookup: false };
+    const { ok } = await rateLimiter.limit(ctx, "clerkAccountDeletion", { count: 2 });
+    return { completed: null, clerk_lookup: ok };
+  },
+});
+
 /** The Clerk user and Paeonia user a job still has to delete. Null once the job completed. */
 export const get_auth_delete_target = internalQuery({
   args: { p_job_id: v.string() },
@@ -716,6 +749,16 @@ export type DeleteAccountResponse = {
   revocationErrorCode?: string;
 };
 
+/** What a repeat of a completed deletion returns: the stored result, with no outside call. */
+function completedDeletionResponse(start: DeletionStartRow): DeleteAccountResponse {
+  return {
+    requestId: start.id,
+    authDeleteStatus: "completed",
+    appleRevocation: start.auth_provider === "apple" ? start.provider_revocation_status : "not_required",
+    requiresManualAppleRevocation: start.auth_provider === "apple" && start.provider_revocation_status === "manual_required",
+  };
+}
+
 export async function runDeleteAccount(
   ctx: ActionCtx,
   appleAuthorizationCode: string | null | undefined,
@@ -725,11 +768,16 @@ export async function runDeleteAccount(
     return fail("not_signed_in", "Invalid session");
   }
 
+  const attempt = await ctx.runMutation(internal.accountDeletion.take_delete_account_attempt, {
+    clerk_user_id: identity.subject,
+  });
+  if (attempt.completed) return completedDeletionResponse(attempt.completed);
+
   // Clerk session tokens carry no provider claim by default, so ask Clerk which
   // accounts are linked. An Apple link means Apple's revocation duty applies. When Clerk
   // cannot be asked, the answer is unknown. The app only sends an Apple authorization code
   // when Apple is linked, so a code is enough to treat the account as an Apple account.
-  const appleSubjects = await fetchAppleSubjects(identity.subject);
+  const appleSubjects = attempt.clerk_lookup ? await fetchAppleSubjects(identity.subject) : null;
   const code =
     typeof appleAuthorizationCode === "string" && appleAuthorizationCode.trim().length > 0 &&
     appleAuthorizationCode.trim().length <= 4096
@@ -749,15 +797,7 @@ export async function runDeleteAccount(
     return fail("account_deletion_failed", "Could not start account deletion");
   }
 
-  // A retry after the identity was already deleted only repeats the stored result.
-  if (start.auth_delete_status === "completed") {
-    return {
-      requestId: start.id,
-      authDeleteStatus: "completed",
-      appleRevocation: start.auth_provider === "apple" ? start.provider_revocation_status : "not_required",
-      requiresManualAppleRevocation: start.auth_provider === "apple" && start.provider_revocation_status === "manual_required",
-    };
-  }
+  if (start.auth_delete_status === "completed") return completedDeletionResponse(start);
 
   let revocationStatus = start.provider_revocation_status;
   let revocationErrorCode: string | null = null;
@@ -777,13 +817,16 @@ export async function runDeleteAccount(
     }
   }
 
-  // Manual Apple revocation never keeps the account alive.
+  // Manual Apple revocation never keeps the account alive. Without room in the Clerk bucket, or
+  // when the delete fails, the job that requestAccountDeletion queued does it.
   let authDeleteStatus: "completed" | "queued" = "queued";
-  try {
-    await deleteAuthUser(ctx, start.deletion_job_id);
-    authDeleteStatus = "completed";
-  } catch {
-    // The job that requestAccountDeletion queued keeps trying.
+  if (attempt.clerk_lookup) {
+    try {
+      await deleteAuthUser(ctx, start.deletion_job_id);
+      authDeleteStatus = "completed";
+    } catch {
+      // The queued job keeps trying.
+    }
   }
 
   return {

@@ -2,7 +2,7 @@ import { canAccessCoupleContent, listActiveMembers } from "./access";
 import { boardGameTurnToken, parseBoardGameTurnToken } from "./boardGameStore";
 import { getByUuid } from "./db";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import { addMs } from "./time";
 
 // What the shared games code asks of the board games. `GAME_BACKENDS` (gameRegistry.ts) registers this
@@ -57,36 +57,30 @@ export const boardGameBackend: GameBackend = {
       .map((game) => ({ kind: game.kind, key: `turn:${game.id}:${boardGameTurnToken(game)}` }));
   },
 
-  async deleteCoupleRows(ctx, coupleId) {
-    const games = await ctx.db.query("board_games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect();
-    const marks = await ctx.db.query("board_game_marks").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)).collect();
-    const history = await ctx.db
-      .query("board_game_history")
-      .withIndex("by_couple_id_kind_game_number", (q) => q.eq("couple_id", coupleId))
-      .collect();
-    for (const row of [...games, ...marks, ...history]) await ctx.db.delete(row._id);
-    return games.length + marks.length + history.length;
-  },
+  coupleRows: [
+    (ctx, coupleId) => ctx.db.query("board_games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("board_game_marks").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("board_game_history").withIndex("by_couple_id_kind_game_number", (q) => q.eq("couple_id", coupleId)),
+  ],
 
   /**
    * The single reminder for a turn that waited 72 hours. `turn_reminder_sent_at` is set before anything
    * else and cleared only when a new turn begins. A finished game has it set from its last move.
    */
-  async sendDueTurnReminders(ctx, now) {
+  async sendDueTurnReminders(ctx, now, limit) {
     const due = await ctx.db
       .query("board_games")
       .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
         q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
       )
-      .take(100);
-    let sent = 0;
-    for (const game of due) {
+      .take(limit);
+    const sent = await remindEachTurn("board_games", due, async (game) => {
       // A plain patch, not patchBoardGame: a version bump would refuse the move a phone is sending right now.
       await ctx.db.patch(game._id, { turn_reminder_sent_at: now });
       const recipientId = game.turn_user_id;
-      if (game.status !== "playing" || !recipientId || !(await canAccessCoupleContent(ctx, recipientId, game.couple_id))) continue;
+      if (game.status !== "playing" || !recipientId || !(await canAccessCoupleContent(ctx, recipientId, game.couple_id))) return 0;
       const waiting = (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== recipientId);
-      sent += await enqueueGamePush(ctx, {
+      return await enqueueGamePush(ctx, {
         kind: "game_turn_reminder",
         game_kind: game.kind,
         couple_id: game.couple_id,
@@ -96,7 +90,7 @@ export const boardGameBackend: GameBackend = {
         recipient_user_id: recipientId,
         dedupe_key: `game_turn_reminder:${game.id}:${game.game_number}:${game.turn_started_at}`,
       });
-    }
-    return sent;
+    });
+    return { sent, checked: due.length };
   },
 };

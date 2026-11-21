@@ -1,12 +1,14 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { query, type QueryCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { findCurrentCouple, getCurrentEntitledCoupleId } from "./lib/access";
 import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
 import { assertStartedOnNotInFuture } from "./lib/coupleDays";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { dateArg, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
 import { deleteCoupleRecaps } from "./lib/recap";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -183,9 +185,11 @@ export const set_couple_started_on = mutation({
       if (!couple || couple.status !== "active") {
         return fail("P0002", "active relationship not found");
       }
+      if (couple.started_on === startedOn) return { couple_id: coupleId, started_on: startedOn };
+      await consumeRateLimit(ctx, "coupleStartedOn", userId);
       await ctx.db.patch(couple._id, withUpdatedAt({ started_on: startedOn }));
       // A recap's years and period come from the start date, so they go with the old one.
-      if (couple.started_on !== startedOn) await deleteCoupleRecaps(ctx, coupleId);
+      await deleteCoupleRecaps(ctx, coupleId);
       const members = await ctx.db
         .query("couple_members")
         .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))

@@ -111,7 +111,7 @@ const ULTIMATE_WIN = [
 const LUDO_WIN = [
   15, 3, 11, 8, 14, 3, 11, 8, 14, 6, 14, 8, 14, 6, 5, 8, 14, 3, 14, 8, 14, 12, 15, 3, 12, 6, 3, 0, 12, 16, 9, 6, 0, 0, 16, 4, 9, 15, 0, 13, 9, 13,
   12, 16, 4, 6, 5, 8, 14, 13, 2, 8, 14, 13, 14, 8, 14, 10, 14, 8, 14, 15, 7, 16, 16, 4, 1, 16, 1, 6, 10, 9, 7, 10, 13, 14, 8, 14, 9, 5, 8, 14, 1,
-  16, 7, 12, 4, 15, 0, 1, 15, 12, 1, 0, 16, 7, 15, 6, 1, 3, 7, 10, 4, 8, 8, 14, 10, 14, 8, 14, 13, 15, 9, 13, 9, 13, 6, 10, 0, 13, 12, 4, 0, 17, 4,
+  16, 7, 12, 4, 15, 0, 1, 15, 12, 1, 0, 16, 7, 15, 6, 1, 3, 7, 10, 4, 8, 8, 14, 10, 14, 8, 14, 13, 15, 9, 13, 9, 13, 6, 10, 0, 13, 12, 4, 0, 4,
 ];
 // Every kind has a move that is legal on an empty board. Ludo's is a 6 for the first pawn.
 const OPENING_MOVE = { connect_four: 0, dots_and_boxes: 0, ultimate_tic_tac_toe: 0, ludo: 15 } as const;
@@ -827,6 +827,19 @@ describe("start_rematch", () => {
     expect((await failure(rematch(s.b, afterFirst))).code).toBe("23514");
   });
 
+  test("a Ludo game ends as a draw at 1000 moves, and the couple can play again", async () => {
+    const s = await startCouple();
+    const game = await ensure(s.a, "ludo");
+    // Passes with no pawn out are legal for ever: three missed 6s each, back and forth.
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("board_games").collect()).find((entry) => entry.id === game.id)!;
+      await ctx.db.patch(row._id, { moves: new Array<number>(999).fill(2), turn_user_id: s.b.userId });
+    });
+    const done = await move(s.b, game, 2);
+    expect(done).toMatchObject({ status: "finished", winner_user_id: null, turn_user_id: null });
+    expect((await rematch(s.a, done)).status).toBe("playing");
+  });
+
   test("a stale version is 40001 before the game state is looked at", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "connect_four");
@@ -1089,6 +1102,19 @@ describe("marks", () => {
     expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: null, partner: null });
     expect(await s.t.run((ctx) => ctx.db.query("board_game_marks").collect())).toEqual([]);
     expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null })).toBeNull();
+  });
+
+  test("saving the same mark again writes nothing, and changes stop at the hourly limit", async () => {
+    const s = await startCouple();
+    const first = await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
+    tick();
+    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK })).toEqual(first);
+    for (let index = 1; index < 30; index += 1) {
+      await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: index % 2 === 0 ? MARK : "AAAA" });
+    }
+    const refused = await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "BBBB" }));
+    expect(refused.code).toBe("53300");
+    expect((await marks(s.a)).mine?.drawing).toBe("AAAA");
   });
 
   test("the partner sees my mark as theirs, and each keeps their own", async () => {
@@ -1616,17 +1642,6 @@ describe("relationship end", () => {
     await s.a.as.mutation(api.relationship.leave_relationship, op());
     await s.t.mutation(internal.relationshipJobs.cleanup_expired_relationship_content, { p_now: "2027-01-01T00:00:00.000Z" });
     expect(await count(s.t, other.coupleId)).toEqual({ board_games: 1, board_game_marks: 0, board_game_history: 0 });
-  });
-
-  test("the game row count is exact although the backend is registered for four kinds", async () => {
-    const s = await playedCouple();
-    // 1 settings row, 4 games, 2 marks and 1 finished game.
-    const deleted = await s.t.run(async (ctx) => {
-      const { deleteCoupleGameRows } = await import("./lib/gameRegistry");
-      return await deleteCoupleGameRows(ctx, s.couple.coupleId);
-    });
-    expect(deleted).toBe(8);
-    expect(await count(s.t, s.couple.coupleId)).toEqual({ board_games: 0, board_game_marks: 0, board_game_history: 0 });
   });
 
   test("a purge without an earlier cleanup still removes the rows", async () => {

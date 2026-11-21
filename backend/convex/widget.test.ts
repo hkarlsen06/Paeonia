@@ -296,6 +296,8 @@ describe("submit_widget_drawing_revision", () => {
     ["too many strokes", { p_stroke_count: 5001 }, "23514", "widget drawing stroke count is out of range"],
     ["too many points", { p_point_count: 200_001 }, "23514", "widget drawing point count is out of range"],
     ["bounds that are not an object", { p_bounds: [1] }, "23514", "widget drawing bounds metadata is invalid"],
+    ["a canvas too large to draw", { p_bounds: { canvasSide: 100_000 } }, "23514", "widget drawing canvas size is invalid"],
+    ["a canvas size that is not a number", { p_bounds: { canvasSide: "300" } }, "23514", "widget drawing canvas size is invalid"],
     ["a short checksum", { p_sha256_hex: "abc" }, "22023", "widget drawing sha256 must be a 64 character hex string"],
     ["a blank renderer version", { p_client_renderer_version: "  " }, "23514", "widget drawing client validation metadata is invalid"],
     ["a long validation version", { p_client_validation_version: "v".repeat(81) }, "23514", "widget drawing client validation metadata is invalid"],
@@ -470,7 +472,7 @@ describe("reads", () => {
     expect(await authorNameFor(couple.second)).toBe("First Partner");
   });
 
-  test("get_widget_drawing_revisions pages the history newest first and syncs by update time", async () => {
+  test("get_widget_drawing_revisions pages the history newest first", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const canvas = await canvasOf(couple.first);
@@ -502,10 +504,6 @@ describe("reads", () => {
     const older = await read({ p_limit: 5, p_created_before: page[0].created_at, p_created_before_revision_id: page[0].revision_id });
     expect(older.map((row: { revision_id: string }) => row.revision_id)).toEqual([ids[1], ids[0]]);
 
-    const sync = await read({ p_updated_after: history[2].sync_updated_at, p_updated_after_revision_id: history[2].revision_id });
-    expect(sync.map((row: { revision_id: string }) => row.revision_id)).toEqual([ids[1], ids[2]]);
-    const none = await read({ p_updated_after: history[0].sync_updated_at, p_updated_after_revision_id: history[0].revision_id });
-    expect(none).toEqual([]);
   });
 
   test("validates the read arguments", async () => {
@@ -514,16 +512,10 @@ describe("reads", () => {
     const canvas = await canvasOf(couple.first);
     const read = (args: Record<string, unknown>) =>
       failure(couple.first.as.query(api.widget.get_widget_drawing_revisions, { p_canvas_id: canvas.canvas_id, ...args }));
-    const now = new Date().toISOString();
     const id = newUuid();
     expect(await read({ p_limit: 0 })).toEqual({ code: "23514", message: "widget drawing revision read limit is out of range" });
     expect(await read({ p_limit: 201 })).toEqual({ code: "23514", message: "widget drawing revision read limit is out of range" });
     expect(await read({ p_limit: null })).toEqual({ code: "23514", message: "widget drawing revision read limit is out of range" });
-    expect(await read({ p_updated_after: now, p_updated_after_revision_id: id, p_created_before: now, p_created_before_revision_id: id })).toEqual({
-      code: "23514",
-      message: "widget drawing sync and history cursors cannot be combined",
-    });
-    expect(await read({ p_updated_after: now })).toEqual({ code: "23514", message: "widget drawing sync cursor requires timestamp and revision id" });
     expect(await read({ p_created_before_revision_id: id })).toEqual({
       code: "23514",
       message: "widget drawing history cursor requires timestamp and revision id",
@@ -648,6 +640,22 @@ describe("register_widget_push_device", () => {
     tick();
     expect(await register(first)).toBe(firstId);
     expect((await devices(t)).find((device) => device.id === secondId)?.disabled_at).toBeDefined();
+  });
+
+  test("keeps the five widget devices seen most recently on, also when an old one comes back", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const ids: string[] = [];
+    for (let i = 1; i <= 6; i += 1) {
+      tick();
+      ids.push(await register(user, { p_widget_push_token: `${i}`.repeat(64) }));
+    }
+    const active = async () =>
+      (await devices(t)).filter((device) => device.disabled_at === undefined).map((device) => device.id).sort();
+    expect(await active()).toEqual(ids.slice(1).sort());
+    tick();
+    await register(user, { p_widget_push_token: "1".repeat(64) });
+    expect(await active()).toEqual([ids[0], ...ids.slice(2)].sort());
   });
 
   test.each([

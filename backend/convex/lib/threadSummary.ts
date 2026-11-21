@@ -1,0 +1,106 @@
+import type { Doc } from "../_generated/dataModel";
+import { listActiveMembers } from "./access";
+import { dailyQuestionThreadLink, isSharedRound, loadQuestionRounds } from "./dailyQuestionRounds";
+import type { ReaderCtx, WriterCtx } from "./db";
+import { getByUuid, withUpdatedAt } from "./db";
+
+// What a chat's row keeps so the chat list (`threads:get_conversation_threads`) and the app icon
+// (`lib/badges.ts`) read a bounded number of rows: `counted_message_id`, the newest message that is
+// not a completed call, and `unread_for_user_id`, the member that message waits for. Both come
+// from `refreshThreadSummary`, which also moves `updated_at`, the order the chat list pages in.
+// Every write that changes what a chat's row shows calls it:
+// - a new message or call row (`insertThreadMessage`, `endCall`)
+// - an edit, a taken back message, a message hidden or shown by moderation
+// - a read mark (`chatPresence:mark_thread_read`)
+// - the chat's subject deleted, a memory or a story (`deleteThreadOfSubject`, the one way a chat is
+//   deleted while its couple lasts), or a memory hidden or shown by moderation
+// - an answer added, deleted or moderated, which can open or close a question's chat (`touchQuestionThread`)
+// A chat the app does not list waits for nobody, so the icon never counts a chat that cannot be
+// opened and read, and such chats never fill the icon's capped read of unread chats.
+
+/** Rewrites the chat's kept state from its messages and read marks, and moves its `updated_at`. */
+export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Promise<void> {
+  const thread = await getByUuid(ctx, "conversation_threads", threadId);
+  if (!thread) return;
+  const newest = await ctx.db
+    .query("thread_messages")
+    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
+    .order("desc")
+    .first();
+  // Every new message comes through here, so the stored id is the newest counted one whenever
+  // the newest message is a completed call, which never marks a chat unread.
+  const counted = newest && newest.call?.outcome !== "completed"
+    ? newest
+    : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
+  await ctx.db.patch(thread._id, withUpdatedAt({
+    counted_message_id: counted?.id,
+    unread_for_user_id: await waitingReader(ctx, thread, counted),
+  }));
+}
+
+/** Moves the question's chat, if the couple has one, so the chat list checks again whether it can be opened. */
+export async function touchQuestionThread(ctx: WriterCtx, coupleId: string, questionId: string): Promise<void> {
+  const link = await dailyQuestionThreadLink(ctx, coupleId, questionId);
+  if (link) await refreshThreadSummary(ctx, link.thread_id);
+}
+
+/**
+ * The member the chat waits for: the chat is listed, its newest counted message is shown, and the
+ * other member has not read through it on any phone. Undefined when it waits for nobody.
+ */
+async function waitingReader(
+  ctx: ReaderCtx,
+  thread: Doc<"conversation_threads">,
+  counted: Doc<"thread_messages"> | null,
+): Promise<string | undefined> {
+  if (thread.deleted_at !== undefined || thread.moderation_status !== "visible") return undefined;
+  if (!(await subjectShowsChat(ctx, thread))) return undefined;
+  if (!counted || counted.deleted_at !== undefined || counted.moderation_status !== "visible") return undefined;
+  const reader = (await listActiveMembers(ctx, thread.couple_id)).find((member) => member.user_id !== counted.sender_user_id);
+  if (!reader) return undefined;
+  const read = await ctx.db
+    .query("thread_read_states")
+    .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id).eq("user_id", reader.user_id))
+    .unique();
+  const readThrough = read !== null && (read.last_read_message_created_at > counted.created_at ||
+    (read.last_read_message_created_at === counted.created_at && read.last_read_message_id >= counted.id));
+  return readThrough ? undefined : reader.user_id;
+}
+
+/** True when a memory can have a chat in the couple: it is the couple's, not deleted, and shown. */
+export function memoryShowsChat(memory: Doc<"memories"> | null, coupleId: string): boolean {
+  return memory !== null && memory.couple_id === coupleId && memory.deleted_at === undefined && memory.moderation_status === "visible";
+}
+
+/** True when a story can have a chat in the couple: it is the couple's and not deleted. */
+export function storyShowsChat(story: Doc<"stories"> | null, coupleId: string): boolean {
+  return story !== null && story.couple_id === coupleId && story.deleted_at === undefined;
+}
+
+/** Whether the chat list shows the chat, as far as its subject decides (`isChatSubjectAvailable`). */
+async function subjectShowsChat(ctx: ReaderCtx, thread: Doc<"conversation_threads">): Promise<boolean> {
+  switch (thread.kind) {
+    case "daily_question":
+      return await questionChatIsOpen(ctx, thread);
+    case "memory": {
+      const link = await ctx.db.query("memory_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique();
+      return memoryShowsChat(await getByUuid(ctx, "memories", link?.memory_id), thread.couple_id);
+    }
+    case "story": {
+      const link = await ctx.db.query("story_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique();
+      return storyShowsChat(await getByUuid(ctx, "stories", link?.story_id), thread.couple_id);
+    }
+    case "couple":
+    case "game":
+      return true;
+  }
+}
+
+/** A question's chat opens only while some day of the question has both answers visible, as `get_conversation_threads` says. */
+async function questionChatIsOpen(ctx: ReaderCtx, thread: Doc<"conversation_threads">): Promise<boolean> {
+  const link = await ctx.db
+    .query("daily_question_threads")
+    .withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id))
+    .unique();
+  return link !== null && (await loadQuestionRounds(ctx, thread.couple_id, link.question_id)).some(isSharedRound);
+}

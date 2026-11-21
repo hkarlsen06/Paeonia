@@ -8,6 +8,10 @@ const app = defineApp();
 app.use(workpool, { name: "pushWorkpool" });
 // Report snapshot copies, media blob deletes, and Clerk account deletes.
 app.use(workpool, { name: "backgroundWorkpool" });
+// PostHog deletes when someone stops sharing usage statistics. See analytics.ts.
+app.use(workpool, { name: "analyticsWorkpool" });
+// "Download my data" builds, one step at a time. See lib/dataExportWorkpool.ts.
+app.use(workpool, { name: "dataExportWorkpool" });
 app.use(rateLimiter);
 app.use(presence);
 

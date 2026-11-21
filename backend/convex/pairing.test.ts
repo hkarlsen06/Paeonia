@@ -140,6 +140,20 @@ describe("create_pairing_invite", () => {
     await expectFail(createInvite(couple.first), "23505", "user already has an active couple");
   });
 
+  test("a new invite revokes the inviter's earlier pending ones", async () => {
+    const t = newTest();
+    const user = await inviter(t);
+    const other = await inviter(t, "Other");
+    const othersInvite = await createInvite(other, "Z9Z9Z9");
+    const codes = ["AAA111", "BBB222", "CCC333"];
+    const ids: string[] = [];
+    for (const code of codes) ids.push(await createInvite(user, code));
+    const invites = await t.run((ctx) => ctx.db.query("pairing_invites").collect());
+    const statusOf = (id: string) => invites.find((invite) => invite.id === id)?.status;
+    expect(ids.map(statusOf)).toEqual(["revoked", "revoked", "pending"]);
+    expect(statusOf(othersInvite)).toBe("pending");
+  });
+
   test("a code collision names the unique constraint the app matches on", async () => {
     const t = newTest();
     const first = await inviter(t, "First");

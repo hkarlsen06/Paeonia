@@ -167,7 +167,7 @@ describe("access", () => {
       ]);
       expect(requests[0]).toEqual({
         url: "https://rtc.live.cloudflare.com/v1/turn/keys/key-1/credentials/generate-ice-servers",
-        body: { ttl: 86_400, customIdentifier: callId },
+        body: { ttl: 43_200, customIdentifier: callId },
       });
       await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
       await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -510,6 +510,36 @@ describe("call states", () => {
     expect(await missedCallPushes(t)).toHaveLength(1);
   });
 
+  test("the caller canceling within five seconds writes a missed call without telling the callee", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    tick(4);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await callRows(t)).toMatchObject([{ id: callId, call: { outcome: "missed" } }]);
+    expect(await missedCallPushes(t)).toEqual([]);
+  });
+
+  test("new rings stop at ten in a row, and a running call can still be answered, moved and rejoined", async () => {
+    const { t, couple } = await setup();
+    for (let ring = 0; ring < 9; ring += 1) {
+      const callId = await call(couple);
+      await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+    }
+    const callId = await call(couple);
+    const answered = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+    expect(answered).toMatchObject({ call_id: callId, outcome: "answered" });
+    for (let move = 0; move < 5; move += 1) {
+      const rejoined = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+      expect(rejoined).toMatchObject({ call_id: callId, outcome: "rejoined" });
+    }
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() }));
+    expect(refused).toMatchObject({ code: "53300", message: "too many requests: callRing" });
+    expect(await liveCalls(t)).toEqual([]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("ending a running call writes a completed call with its length, in the couple chat", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
@@ -617,6 +647,44 @@ describe("call states", () => {
     const [row] = await callRows(t);
     expect(row.call?.outcome).toBe("completed");
     expect(row.call?.duration_seconds).toBeGreaterThanOrEqual(136);
+  });
+
+  test("the sweep ends a call 12 hours after the answer as completed, though both phones still beat", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    const beatBoth = () =>
+      t.run(async (ctx) => {
+        const row = (await ctx.db.query("calls").collect())[0];
+        const now = new Date().toISOString();
+        await ctx.db.patch(row._id, { caller_seen_at: now, callee_seen_at: now });
+      });
+    tick(12 * 60 * 60 - 1);
+    await beatBoth();
+    await t.mutation(internal.calls.sweep_calls, {});
+    expect(await liveCalls(t)).toHaveLength(1);
+    tick(2);
+    await beatBoth();
+    await t.mutation(internal.calls.sweep_calls, {});
+    expect(await liveCalls(t)).toEqual([]);
+    expect(await couple.first.as.query(api.calls.get_live_call, {})).toBeNull();
+    const [row] = await callRows(t);
+    expect(row.call).toEqual({ outcome: "completed", duration_seconds: 12 * 60 * 60 + 1 });
+    expect(await missedCallPushes(t)).toEqual([]);
+  });
+
+  test("a heartbeat writes the call row at most once every 10 seconds", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    const seenAt = async () => (await liveCalls(t))[0].caller_seen_at;
+    const answeredAt = await seenAt();
+    tick(9);
+    for (let beat = 0; beat < 5; beat += 1) await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+    expect(await seenAt()).toBe(answeredAt);
+    tick(2);
+    await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+    expect(await seenAt()).not.toBe(answeredAt);
   });
 
   test("leaving the relationship ends the call first and leaves its row in the chat", async () => {

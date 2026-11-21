@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -10,15 +11,17 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { dateArg, newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
-import { queueMemoryMediaAssetsIfOrphaned, queueThreadMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
+import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { enqueueMemoryCreatedNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
-import { deleteReactionsOf, deleteReactionsOfThread } from "./lib/reactions";
+import { deleteReactionsOf } from "./lib/reactions";
 import { tombstoneReportTargets } from "./lib/reports";
 import { applyCoupleActivity } from "./lib/streaks";
+import { deleteThreadOfSubject } from "./lib/threadSubjects";
+import { jsonbByteLength } from "./lib/json";
 import { btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
-import { isUsableMediaAsset } from "./lib/mediaAssetState";
+import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./lib/mediaAssetState";
 import { normalizePlace, placeArg, type Place } from "./lib/places";
 import { coupleChatThread } from "./lib/threadSubjects";
 import { liveCallOfCouple } from "./lib/calls";
@@ -272,11 +275,27 @@ async function requireWritableMemory(ctx: ReaderCtx, userId: string, memoryId: s
 
 /** The highest sort order of `userId`'s media on the memory. */
 async function maxOwnSortOrder(ctx: ReaderCtx, memoryId: string, userId: string): Promise<number> {
-  const mine = await ctx.db
+  const last = await ctx.db
     .query("memory_media")
     .withIndex("by_memory_id_owner_user_id_sort_order", (q) => q.eq("memory_id", memoryId).eq("owner_user_id", userId))
-    .collect();
-  return Math.max(0, ...mine.filter((link) => link.deleted_at === undefined).map((link) => link.sort_order));
+    .order("desc")
+    .first();
+  return last?.sort_order ?? 0;
+}
+
+/**
+ * The most photos, videos and voice notes one memory holds, both partners together. A trip with
+ * hundreds of photos fits, and `get_memories` can still read a memory in one call.
+ */
+export const MAX_MEMORY_MEDIA = 500;
+
+/** The memory's shown media links. Removed ones are deleted rows, and hidden ones stay out. */
+async function liveMemoryMedia(ctx: ReaderCtx, memoryId: string, limit = MAX_MEMORY_MEDIA) {
+  return await ctx.db
+    .query("memory_media")
+    .withIndex("by_memory_id_moderation_status_deleted_at", (q) =>
+      q.eq("memory_id", memoryId).eq("moderation_status", "visible").eq("deleted_at", undefined))
+    .take(limit);
 }
 
 /**
@@ -295,6 +314,10 @@ async function attachMemoryMediaAssets(
   if (new Set(motionIds).size !== motionIds.length) fail("23514", "memory motion asset ids must be unique");
 
   const memory = await requireWritableMemory(ctx, userId, memoryId);
+  const live = await liveMemoryMedia(ctx, memory.id, MAX_MEMORY_MEDIA + 1);
+  if (live.length + mediaIds.length > MAX_MEMORY_MEDIA) {
+    fail("23514", `a memory can hold at most ${MAX_MEMORY_MEDIA} photos`);
+  }
   const maxSortOrder = await maxOwnSortOrder(ctx, memory.id, userId);
 
   const assets: Doc<"media_assets">[] = [];
@@ -592,6 +615,11 @@ export const update_memory = mutation({
     const title = normalizeMemoryTitle(args.p_title);
     const memoryDate = dateArg(args.p_memory_date);
     const memoryId = uuidArg(args.p_memory_id);
+    const descriptions = args.p_photo_descriptions ?? [];
+    if (descriptions.length > MAX_MEMORY_MEDIA) fail("23514", "too many photo descriptions");
+    if (new Set(descriptions.map((description) => uuidArg(description.media_asset_id))).size !== descriptions.length) {
+      fail("23514", "photo descriptions must name each photo once");
+    }
 
     const stored = await runClientOperation(
       ctx,
@@ -604,6 +632,7 @@ export const update_memory = mutation({
       async () => {
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         if (memory.revision !== args.p_expected_revision) fail("40001", "memory revision conflict");
+        await consumeRateLimit(ctx, "contentEdit", userId);
         for (const description of args.p_photo_descriptions ?? []) {
           const assetId = uuidArg(description.media_asset_id);
           const link = await ctx.db.query("memory_media")
@@ -612,7 +641,7 @@ export const update_memory = mutation({
           if (!link || link.owner_user_id !== userId || link.deleted_at !== undefined || !asset ||
               asset.owner_user_id !== userId || asset.deleted_at !== undefined) fail("42501", "photo description is not writable");
           const text = description.text.trim();
-          if (Array.from(text).length > 10000) fail("23514", "photo description is too long");
+          if (Array.from(text).length > MEDIA_DESCRIPTION_MAX_LENGTH) fail("23514", "photo description is too long");
           await ctx.db.patch(asset._id, withUpdatedAt({ accessibility_text: text || undefined }));
         }
         const updated = await patchMemory(ctx, memory, {
@@ -655,6 +684,7 @@ export const set_memory_place = mutation({
       async () => {
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         await assertMemoryMemberAllowed(ctx, memory.couple_id, memory.created_by_user_id, userId);
+        await consumeRateLimit(ctx, "contentEdit", userId);
         // Patching a field to undefined removes it.
         await ctx.db.patch(memory._id, withUpdatedAt({ place: place ?? undefined, last_edited_by_user_id: userId }));
         const updated = (await ctx.db.get(memory._id))!;
@@ -688,25 +718,11 @@ export const hide_memory = mutation({
       async () => {
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         if (memory.revision !== args.p_expected_revision) fail("40001", "memory revision conflict");
-        const now = nowIso();
-        const hidden = await patchMemory(ctx, memory, { deleted_at: now, last_edited_by_user_id: userId });
+        const hidden = await patchMemory(ctx, memory, { deleted_at: nowIso(), last_edited_by_user_id: userId });
         await deleteReactionsOf(ctx, "memory", memory.id);
-
-        const threadLinks = await ctx.db
-          .query("memory_threads")
-          .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
-          .collect();
-        for (const link of threadLinks) {
-          const thread = await getByUuid(ctx, "conversation_threads", link.thread_id);
-          if (thread && thread.deleted_at === undefined) {
-            await ctx.db.patch(thread._id, withUpdatedAt({ deleted_at: now }));
-          }
-          await deleteReactionsOfThread(ctx, link.thread_id);
-        }
-
-        // Postgres ran these as deferred triggers, after every write above.
+        await deleteThreadOfSubject(ctx, memory.couple_id, { kind: "memory", id: memory.id });
+        // Postgres ran this as a deferred trigger, after every write above.
         await queueMemoryMediaAssetsIfOrphaned(ctx, memory.id);
-        for (const link of threadLinks) await queueThreadMediaAssetsIfOrphaned(ctx, link.thread_id);
         return { memory_id: hidden.id, revision: hidden.revision, updated_at: hidden.updated_at };
       },
     );
@@ -737,6 +753,7 @@ export const upsert_memory_note = mutation({
       }),
       async () => {
         const memory = await requireWritableMemory(ctx, userId, memoryId);
+        await consumeRateLimit(ctx, "contentEdit", userId);
         const note = await ctx.db
           .query("memory_notes")
           .withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id).eq("user_id", userId))
@@ -793,6 +810,7 @@ export const delete_memory_note = mutation({
           .unique();
         if (!note || note.deleted_at !== undefined || note.moderation_status !== "visible") return null;
         if (note.revision !== args.p_expected_revision) fail("40001", "memory note revision conflict");
+        await consumeRateLimit(ctx, "contentEdit", userId);
         await tombstoneReportTargets(ctx, "memory_note", note.id);
         await ctx.db.delete(note._id);
         await ctx.db.patch(memory._id, withUpdatedAt({}));
@@ -827,6 +845,7 @@ export const attach_memory_media = mutation({
         request: ["attach_memory_media", memoryId, mediaIds, motionIds],
       }),
       async () => {
+        await consumeRateLimit(ctx, "contentEdit", userId);
         const memoryMediaIds = await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds, motionIds);
         await recordMemoryEdit(ctx, userId, await requireWritableMemory(ctx, userId, memoryId));
         return { memory_media_ids: memoryMediaIds };
@@ -865,8 +884,11 @@ export const remove_memory_media = mutation({
         }
         const memory = await requireWritableMemory(ctx, userId, link.memory_id);
 
+        await consumeRateLimit(ctx, "contentEdit", userId);
         const now = nowIso();
-        await ctx.db.patch(link._id, withUpdatedAt({ deleted_at: now }));
+        // The row goes, so taking photos off and adding them again never grows the memory.
+        await tombstoneReportTargets(ctx, "memory_media", link.id);
+        await ctx.db.delete(link._id);
         await ctx.db.patch(memory._id, withUpdatedAt({}));
         await recordMemoryEdit(ctx, userId, memory);
         for (const assetId of memoryMediaAssetIds(link)) {
@@ -926,11 +948,31 @@ export const get_memories = query({
       }
     }
     const rows = [];
-    for (const memory of memories) rows.push(await buildMemoryRow(ctx, userId, memory));
+    let mediaRead = 0;
+    let bytes = 0;
+    for (const memory of memories) {
+      const { row, readBytes } = await buildMemoryRow(ctx, userId, memory);
+      rows.push(row);
+      // Each photo costs a read, and its description and the notes cost bytes, so a page of
+      // photo-heavy or wordy memories ends early. The app's cursor is the last row it got, so it
+      // asks for the rest next.
+      mediaRead += row.memory_media_states.length;
+      bytes += readBytes;
+      if (mediaRead >= MEDIA_PER_MEMORY_PAGE || bytes >= BYTES_PER_MEMORY_PAGE) break;
+    }
     return rows;
   },
 });
 
+/** About how many photos one `get_memories` page reads before it stops. */
+const MEDIA_PER_MEMORY_PAGE = 1000;
+/**
+ * About how many bytes of rows one `get_memories` page reads before it stops. A function reads at
+ * most 16 MiB, and one memory's rows hold at most about 4.5 MiB (`MEDIA_DESCRIPTION_MAX_LENGTH`).
+ */
+const BYTES_PER_MEMORY_PAGE = 4 * 1024 * 1024;
+
+/** The memory as `get_memories` returns it, and about how many bytes of rows it read for it. */
 async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memories">) {
   const visibleMemory = memory.deleted_at === undefined && memory.moderation_status === "visible";
   const notes = await ctx.db
@@ -942,16 +984,16 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
   const noteBody = (note: Doc<"memory_notes"> | null) =>
     note && visibleMemory && note.deleted_at === undefined && note.moderation_status === "visible" ? note.body : null;
 
-  const links = await ctx.db
-    .query("memory_media")
-    .withIndex("by_memory_id_owner_user_id_sort_order", (q) => q.eq("memory_id", memory.id))
-    .collect();
+  const links = (await liveMemoryMedia(ctx, memory.id)).sort((a, b) =>
+    a.owner_user_id !== b.owner_user_id ? (a.owner_user_id < b.owner_user_id ? -1 : 1) : a.sort_order - b.sort_order);
   const memoryMediaIds: string[] = [];
   const mediaAssetIds: string[] = [];
   const states = [];
+  let readBytes = jsonbByteLength(memory) + jsonbByteLength(notes) + jsonbByteLength(links);
   for (const link of links) {
     const asset = await getByUuid(ctx, "media_assets", link.media_asset_id);
     if (!asset) continue;
+    readBytes += jsonbByteLength(asset);
     const updatedAt = link.updated_at > asset.updated_at ? link.updated_at : asset.updated_at;
     const visibleLink = visibleMemory && link.deleted_at === undefined && link.moderation_status === "visible";
     const usableStill =
@@ -997,7 +1039,7 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
     .unique();
 
-  return {
+  const row = {
     memory_id: memory.id,
     couple_id: memory.couple_id,
     title: visibleMemory ? memory.title : null,
@@ -1030,4 +1072,5 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     memory_media_states: states,
     thread_id: thread?.thread_id ?? null,
   };
+  return { row, readBytes };
 }

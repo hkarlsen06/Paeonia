@@ -1,12 +1,14 @@
 import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { v } from "convex/values";
-import { internalAction, internalMutation, mutation, query } from "./_generated/server";
+import { internalAction, internalMutation, query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { deleteAnalyticsPerson, deleteInactiveAnalyticsPersons } from "./lib/accountDeletionProviders";
 import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import { requireUserId } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { findProfile, updateProfile } from "./lib/profiles";
+import { consumeRateLimit } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 
 // Usage statistics in PostHog. The app asks each person once whether they share
@@ -41,6 +43,10 @@ export const set_usage_sharing = mutation({
       return fail("23514", "usage sharing notice must be 1 to 64 characters");
     }
     const withdrew = profile.shares_usage === true && !args.p_shares;
+    // Limit the yeses, never a no: each yes allows one more withdrawal and so one more PostHog delete.
+    if (args.p_shares && profile.shares_usage !== true) {
+      await consumeRateLimit(ctx, "usageSharingOptIn", userId);
+    }
     await updateProfile(ctx, profile, {
       shares_usage: args.p_shares,
       shares_usage_decided_at: nowIso(),
@@ -51,7 +57,7 @@ export const set_usage_sharing = mutation({
   },
 });
 
-/** The `backgroundWorkpool` job of `queueAnalyticsDeletion`. It retries on failure. */
+/** The `analyticsWorkpool` job of `queueAnalyticsDeletion`. It retries on failure. */
 export const delete_analytics_person = internalAction({
   args: { p_distinct_id: v.string() },
   handler: async (_ctx, args): Promise<null> => {

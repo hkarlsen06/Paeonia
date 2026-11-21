@@ -9,6 +9,7 @@ import { uuidArg } from "./ids";
 import { queueThreadMediaAssetsIfOrphaned, queueThreadMessageMediaAssetsIfOrphaned } from "./mediaOrphans";
 import { deleteReactionsOf, deleteReactionsOfThread } from "./reactions";
 import { nowIso } from "./time";
+import { memoryShowsChat, refreshThreadSummary, storyShowsChat } from "./threadSummary";
 import type { GameKind } from "./games";
 import { GAME_KINDS, threadKind } from "./validators";
 
@@ -145,19 +146,10 @@ export async function isChatSubjectAvailable(
       return (await gameOfChatSubject(ctx, coupleId, subject.id)) !== null;
     case "daily_question":
       return (await getByUuid(ctx, "questions", subject.id)) !== null;
-    case "memory": {
-      const memory = await getByUuid(ctx, "memories", subject.id);
-      return (
-        memory !== null &&
-        memory.couple_id === coupleId &&
-        memory.deleted_at === undefined &&
-        memory.moderation_status === "visible"
-      );
-    }
-    case "story": {
-      const story = await getByUuid(ctx, "stories", subject.id);
-      return story !== null && story.couple_id === coupleId && story.deleted_at === undefined;
-    }
+    case "memory":
+      return memoryShowsChat(await getByUuid(ctx, "memories", subject.id), coupleId);
+    case "story":
+      return storyShowsChat(await getByUuid(ctx, "stories", subject.id), coupleId);
   }
 }
 
@@ -191,7 +183,8 @@ export async function chatPlaceOf(ctx: ReaderCtx, coupleId: string, subject: Thr
 }
 
 /**
- * Deletes the chat about a subject that was deleted, such as a story its author took down. The
+ * Deletes the chat about a subject that was deleted, a memory or a story. Every such delete goes
+ * through here, so the chat stops waiting for anyone and leaves the app icon. The
  * thread keeps its messages as hidden rows until the couple's content is purged. The media of
  * its messages is queued for storage deletion once nothing else shows it. Does nothing when the
  * subject never had a chat.
@@ -204,6 +197,7 @@ export async function deleteThreadOfSubject(
   const thread = await getByUuid(ctx, "conversation_threads", await threadIdOfSubject(ctx, coupleId, subject));
   if (!thread || thread.deleted_at !== undefined) return;
   await ctx.db.patch(thread._id, withUpdatedAt({ deleted_at: nowIso() }));
+  await refreshThreadSummary(ctx, thread.id);
   await deleteReactionsOfThread(ctx, thread.id);
   await queueThreadMediaAssetsIfOrphaned(ctx, thread.id);
 }
@@ -215,6 +209,7 @@ export async function deleteThreadOfSubject(
  */
 export async function tombstoneThreadMessage(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
   await ctx.db.patch(message._id, withUpdatedAt({ deleted_at: nowIso(), body: undefined, edited_at: undefined }));
+  await refreshThreadSummary(ctx, message.thread_id);
   await deleteReactionsOf(ctx, "thread_message", message.id);
   // After the patch above, so the media no longer counts as shown by a live message.
   await queueThreadMessageMediaAssetsIfOrphaned(ctx, message.id);

@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Tests for what every game shares: settings, the overview, invites, presence, the relay ticket,
 // and the registry that the shared code uses to reach a game. Draw & Guess has its own tests in
 // drawAndGuess.test.ts.
+import { TransactionMetricsTracker } from "convex-test/dist/transactionMetrics.js";
 import { api, components } from "./_generated/api";
 import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
-import { deleteCoupleGameRows, gamePushStillWanted } from "./lib/gameRegistry";
+import { getByUuid } from "./lib/db";
+import { gamePushStillWanted } from "./lib/gameRegistry";
+import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { gameRoom } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { GAME_KINDS } from "./lib/validators";
@@ -85,6 +88,34 @@ describe("settings", () => {
     expect((await s.b.as.mutation(api.games.mark_game_settings_seen, {})).seen_by_user_ids).toEqual([s.a.userId, s.b.userId]);
     const changed = await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "nb" });
     expect(changed.seen_by_user_ids).toEqual([s.a.userId, s.b.userId]);
+  });
+
+  // Any write to the settings reruns the partner's games overview, and a phone may send this often.
+  test("marking settings the caller has already seen writes no row", async () => {
+    const s = await startCouple();
+    await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
+    const writes = vi.spyOn(TransactionMetricsTracker.prototype, "trackWrite");
+    const writesOfMark = async () => {
+      writes.mockClear();
+      await s.b.as.mutation(api.games.mark_game_settings_seen, {});
+      return writes.mock.calls.length;
+    };
+    const first = await writesOfMark();
+    expect(await writesOfMark()).toBe(first - 1);
+    writes.mockRestore();
+  });
+
+  test("a repeat of the caller's own settings writes nothing, and changes stop at the hourly limit", async () => {
+    const s = await startCouple();
+    const set = await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
+    tick(60);
+    expect(await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" })).toEqual(set);
+    for (let index = 1; index < 30; index += 1) {
+      await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: index % 2 === 0 ? "en" : "nb" });
+    }
+    const refused = await failure(s.a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "nb" }));
+    expect(refused.code).toBe("53300");
+    expect(await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" })).toMatchObject({ language: "nb" });
   });
 
 });
@@ -210,6 +241,19 @@ describe("get_games_overview", () => {
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("closing a screen that is not open writes nothing", async () => {
+    const s = await startCouple();
+    await s.a.as.mutation(api.games.set_game_presence, { p_kind: "ludo", p_present: true });
+    await s.a.as.mutation(api.games.set_game_presence, { p_kind: "ludo", p_present: false });
+    const before = await s.b.as.query(api.games.get_games_overview, {});
+    tick(30);
+    for (let index = 0; index < 5; index += 1) {
+      await s.a.as.mutation(api.games.set_game_presence, { p_kind: "ludo", p_present: false });
+    }
+    expect(await s.b.as.query(api.games.get_games_overview, {})).toEqual(before);
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("a stranger's rows stay out", async () => {
     const s = await startCouple();
     const other = await createCouple(s.t);
@@ -296,11 +340,25 @@ describe("presence and invites for every kind", () => {
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("invites across games push four in a row and about six an hour, and the rest are saved without a push", async () => {
+    const s = await startCouple();
+    const kinds = GAME_KINDS.slice(0, 5);
+    for (const kind of kinds) await s.a.as.mutation(api.games.send_game_invite, { p_kind: kind });
+    const invited = (await s.a.as.query(api.games.get_games_overview, {})).presence.filter((entry) => entry.last_invite_at !== null);
+    expect(invited.map((entry) => entry.kind).sort()).toEqual([...kinds].sort());
+    expect(await outbox(s.t)).toHaveLength(4);
+    tick(11 * 60);
+    await s.a.as.mutation(api.games.send_game_invite, { p_kind: GAME_KINDS[5] });
+    expect(await outbox(s.t)).toHaveLength(5);
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("the push payload carries the deep link of its kind", async () => {
     const s = await startCouple();
     for (const kind of GAME_KINDS) {
       await s.a.as.mutation(api.games.send_game_invite, { p_kind: kind });
-      tick(1);
+      // Invites across games push about six times an hour.
+      tick(11 * 60);
     }
     const links = Object.fromEntries(
       (await outbox(s.t)).map((row) => [(row.payload as { game_kind: string }).game_kind, (row.payload as { deeplink: string }).deeplink]),
@@ -361,6 +419,20 @@ describe("live ticket", () => {
     }
   });
 
+  test("tickets for the canvas, the games and calls share one limit", async () => {
+    const s = await startCouple();
+    for (let index = 0; index < 60; index += 1) {
+      await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "ludo" });
+      await s.a.as.mutation(api.widget.create_widget_live_ticket, {});
+    }
+    expect((await failure(s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "ludo" }))).code).toBe("53300");
+    expect((await failure(s.a.as.mutation(api.widget.create_widget_live_ticket, {}))).code).toBe("53300");
+    // The partner has a limit of their own.
+    expect(await s.b.as.mutation(api.widget.create_widget_live_ticket, {})).toBeNull();
+    tick(60);
+    expect(await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "ludo" })).toBeNull();
+  });
+
   test("is null while the relay is not configured", async () => {
     const s = await startCouple();
     expect(await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "draw_and_guess" })).toBeNull();
@@ -414,7 +486,7 @@ describe("registry", () => {
     await other.first.as.mutation(api.games.set_game_presence, { p_kind: "ludo", p_present: true });
     await s.a.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {});
     await other.first.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {});
-    await s.t.run((ctx) => deleteCoupleGameRows(ctx, s.couple.coupleId));
+    await s.t.run(async (ctx) => purgeCoupleContent(ctx, (await getByUuid(ctx, "couples", s.couple.coupleId))!));
 
     const left = await s.t.run(async (ctx) => ({
       settings: (await ctx.db.query("game_settings").collect()).map((row) => row.couple_id),

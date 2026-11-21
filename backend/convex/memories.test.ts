@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { endCouple, failure, op, photo, setMediaEnv, uploadAsset, video } from "./media.testing";
 import { newUuid } from "./lib/ids";
+import { rateLimiter } from "./lib/rateLimits";
 import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
@@ -316,7 +317,7 @@ describe("memory media", () => {
     }
   });
 
-  test("remove_memory_media hides the media and queues the file for deletion", async () => {
+  test("remove_memory_media deletes the link and queues the file for deletion", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
@@ -327,14 +328,29 @@ describe("memory media", () => {
     expect(await failure(remove(couple.second, up.parentId))).toEqual({ code: "42501", message: "memory media is not removable" });
     tick();
     expect(await remove(couple.first, up.parentId)).toBe(up.parentId);
-    const link = await t.run((ctx) => ctx.db.query("memory_media").first());
-    expect(link?.deleted_at).toBe(new Date().toISOString());
+    expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toEqual([]);
     const asset = await t.run((ctx) => ctx.db.query("media_assets").first());
     expect(asset).toMatchObject({ storage_delete_status: "pending", deleted_at: new Date().toISOString() });
     const [row] = await getMemories(couple.second);
     expect(row.memory_media_ids).toEqual([]);
-    expect(row.memory_media_states[0].deleted_at).toBe(new Date().toISOString());
+    expect(row.memory_media_states).toEqual([]);
     expect(await failure(remove(couple.first, up.parentId))).toEqual({ code: "42501", message: "memory media is not removable" });
+  });
+
+  test("adding and removing photos again and again leaves only the shown ones", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const kept = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const memoryId = await createMemory(couple.first, { p_media_asset_ids: [kept.assetId] });
+    for (let i = 0; i < 3; i += 1) {
+      const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+      await couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [up.assetId] });
+      await couple.first.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: up.parentId });
+    }
+    expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toHaveLength(1);
+    const [row] = await getMemories(couple.second);
+    expect(row.memory_media_ids).toEqual([kept.parentId]);
+    expect(row.memory_media_states.map((state: { memory_media_id: string }) => state.memory_media_id)).toEqual([kept.parentId]);
   });
 });
 
@@ -477,8 +493,9 @@ describe("Live Photos", () => {
         [motion.assetId, "pending"],
       ]),
     );
+    // The removed photo's row is deleted, so the partner's copy of the memory lists no media.
     const [row] = await getMemories(couple.second);
-    expect(row.memory_media_states[0]).toMatchObject({ motion_media_asset_id: null });
+    expect(row.memory_media_states).toEqual([]);
   });
 });
 
@@ -764,6 +781,62 @@ describe("get_memories", () => {
     });
   });
 
+  test("memories with the most photos, the longest descriptions and the longest notes page within the read limits", async () => {
+    const t = newTest({ enforceLimits: true });
+    const couple = await createCouple(t);
+    const description = "😀".repeat(2000);
+    const note = "😀".repeat(4000);
+    const ids: string[] = [];
+    for (let m = 0; m < 5; m += 1) {
+      const memoryId = newUuid();
+      ids.push(memoryId);
+      const at = new Date(Date.now() + m * 1000).toISOString();
+      await t.run(async (ctx) => {
+        await ctx.db.insert("memories", {
+          id: memoryId, couple_id: couple.coupleId, title: "😀".repeat(160), memory_date: "2026-10-01",
+          created_by_user_id: couple.first.userId, last_edited_by_user_id: couple.first.userId,
+          revision: 1, moderation_status: "visible", created_at: at, updated_at: at,
+        });
+        for (const user of [couple.first, couple.second]) {
+          await ctx.db.insert("memory_notes", {
+            id: newUuid(), memory_id: memoryId, user_id: user.userId, body: note, revision: 1,
+            moderation_status: "visible", created_at: at, updated_at: at,
+          });
+        }
+        for (let index = 0; index < 500; index += 1) {
+          const linkId = newUuid();
+          const assetId = newUuid();
+          await ctx.db.insert("media_assets", {
+            id: assetId, owner_user_id: couple.first.userId, couple_id: couple.coupleId,
+            reserved_parent_kind: "memory_media", reserved_parent_id: linkId, reserved_by_client_operation_id: newUuid(),
+            bucket: "couple-media", storage_path: `couple/${assetId}.jpg`, media_type: "image", upload_purpose: "memory_photo",
+            expected_media_type: "image", expected_bucket: "couple-media", mime_type: "image/jpeg", byte_size: 10,
+            upload_status: "finalized", upload_expires_at: at, upload_finalized_at: at, moderation_status: "visible",
+            storage_delete_status: "none", storage_delete_attempts: 0, accessibility_text: description, created_at: at, updated_at: at,
+          });
+          await ctx.db.insert("memory_media", {
+            id: linkId, memory_id: memoryId, media_asset_id: assetId, owner_user_id: couple.first.userId,
+            sort_order: index, moderation_status: "visible", created_at: at, updated_at: at,
+          });
+        }
+      });
+    }
+
+    const seen: string[] = [];
+    let cursor: Record<string, unknown> = {};
+    for (let pages = 0; pages < 10; pages += 1) {
+      const page: { memory_id: string; sync_updated_at: string; memory_media_states: { accessibility_text: string | null }[] }[] =
+        await getMemories(couple.second, { ...cursor, p_limit: 200 });
+      if (page.length === 0) break;
+      expect(page.length).toBeLessThan(ids.length);
+      for (const row of page) expect(row.memory_media_states.every((state) => state.accessibility_text === description)).toBe(true);
+      seen.push(...page.map((row) => row.memory_id));
+      const last = page[page.length - 1];
+      cursor = { p_updated_after: last.sync_updated_at, p_cursor_memory_id: last.memory_id };
+    }
+    expect(seen).toEqual(ids);
+  }, 60_000);
+
   test("rejects a limit outside 1 to 200", async () => {
     const t = newTest();
     const couple = await createCouple(t);
@@ -1002,6 +1075,23 @@ test("photo descriptions persist, are separately readable, and only their author
   await couple.first.as.mutation(api.memories.update_memory, { ...change, p_expected_revision: 2,
     p_photo_descriptions: [{ media_asset_id: uploaded.assetId, text: "" }], ...op() });
   expect((await getMemories(couple.second))[0]?.memory_media_states[0]?.accessibility_text).toBeNull();
+});
+
+test("photo descriptions must name each photo once and no more than a memory holds", async () => {
+  const t = newTest();
+  const couple = await createCouple(t);
+  const uploaded = await uploadAsset(t, couple.first, photo(couple.coupleId));
+  const memoryId = await createMemory(couple.first, { p_media_asset_ids: [uploaded.assetId] });
+  const update = (descriptions: { media_asset_id: string; text: string }[]) =>
+    failure(couple.first.as.mutation(api.memories.update_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1,
+      p_title: "Beach", p_memory_date: "2026-10-01", p_photo_descriptions: descriptions }));
+  const one = { media_asset_id: uploaded.assetId, text: "x".repeat(2_000) };
+  expect(await update([one, { ...one, media_asset_id: uploaded.assetId.toUpperCase() }])).toEqual({
+    code: "23514", message: "photo descriptions must name each photo once",
+  });
+  expect(await update(Array.from({ length: 501 }, () => ({ media_asset_id: newUuid(), text: "" })))).toEqual({
+    code: "23514", message: "too many photo descriptions",
+  });
 });
 
 describe("memories of a call", () => {
@@ -1244,4 +1334,20 @@ describe("memories for a visit", () => {
     expect((await memoryRow(t, forDeleted))?.visit_id).toBe(visitId);
     expect((await memoryRow(t, forUnsaved))?.visit_id).toBe(unsaved);
   });
+});
+
+test("edits to a memory share one hourly budget and an empty one changes nothing", async () => {
+  const t = newTest();
+  const couple = await createCouple(t);
+  const memoryId = await createMemory(couple.first);
+  await t.run(async (ctx) => {
+    const key = { key: couple.first.userId };
+    const count = Math.floor((await rateLimiter.getValue(ctx, "contentEdit", key)).value);
+    expect((await rateLimiter.limit(ctx, "contentEdit", { ...key, count })).ok).toBe(true);
+  });
+  expect(await failure(couple.first.as.mutation(api.memories.update_memory, { ...op(), p_memory_id: memoryId,
+    p_expected_revision: 1, p_title: "Renamed", p_memory_date: "2026-10-01" }))).toEqual({
+    code: "53300", message: "too many requests: contentEdit",
+  });
+  expect((await memoryRow(t, memoryId))?.revision).toBe(1);
 });

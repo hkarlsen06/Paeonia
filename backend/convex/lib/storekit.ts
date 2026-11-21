@@ -57,11 +57,31 @@ export type StorekitPayloadInsert = {
 };
 
 /**
- * Inserts a payload archive row. A row with the same non-null (environment,
- * sha256) already stored is returned instead, like `on conflict ... do update
- * set received_at = received_at`.
+ * Inserts a payload archive row. A transaction keeps one row, which takes the newest copy. Any other
+ * row with the same non-null (environment, sha256) already stored is returned instead.
  */
 export async function insertStorekitPayload(ctx: WriterCtx, row: StorekitPayloadInsert): Promise<string> {
+  // Every verification of a transaction gets a fresh signature from Apple, so a hash would not
+  // match. Keep one row per transaction with the latest copy, or an account that verifies the same
+  // purchase again and again would add a row each time.
+  const transactionId = row.transaction_id;
+  if (row.payload_kind === "transaction" && transactionId) {
+    const existing = await ctx.db
+      .query("storekit_payloads")
+      .withIndex("by_payload_kind_environment_transaction_id", (q) =>
+        q.eq("payload_kind", "transaction").eq("environment", row.environment).eq("transaction_id", transactionId),
+      )
+      .first();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        signed_payload: row.signed_payload ?? undefined,
+        payload_json: row.payload_json ?? undefined,
+        sha256: row.sha256 ?? undefined,
+        received_at: nowIso(),
+      });
+      return existing.id;
+    }
+  }
   if (row.sha256) {
     const sha256 = row.sha256;
     const existing = await ctx.db
@@ -250,6 +270,40 @@ async function isGoneUser(ctx: ReaderCtx, userId: string): Promise<boolean> {
   return completedDeletion !== null;
 }
 
+async function subscriptionRows(ctx: ReaderCtx, environment: StorekitEnvironment, originalTransactionId: string) {
+  return await ctx.db
+    .query("storekit_transactions")
+    .withIndex("by_environment_original_transaction_id", (q) =>
+      q.eq("environment", environment).eq("original_transaction_id", originalTransactionId),
+    )
+    .collect();
+}
+
+async function earlierOwnersAreGone(ctx: ReaderCtx, rows: Doc<"storekit_transactions">[], userId: string): Promise<boolean> {
+  const earlierOwners = [...new Set(rows.map((row) => row.user_id))].filter((owner) => owner !== userId);
+  for (const owner of earlierOwners) {
+    if (!(await isGoneUser(ctx, owner))) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether `userId` may adopt the subscription of a token no account holds. `adoptable` when this
+ * server recorded it before and every earlier owner other than `userId` is gone, `unknown` when it
+ * never recorded it, and `held` when a live account holds it. `verify_purchase` checks it before it
+ * asks Apple, so only an adoption that can succeed costs a request.
+ */
+export async function orphanedSubscriptionState(
+  ctx: ReaderCtx,
+  userId: string,
+  environment: StorekitEnvironment,
+  originalTransactionId: string,
+): Promise<"adoptable" | "unknown" | "held"> {
+  const rows = await subscriptionRows(ctx, environment, originalTransactionId);
+  if (rows.length === 0) return "unknown";
+  return (await earlierOwnersAreGone(ctx, rows, userId)) ? "adoptable" : "held";
+}
+
 /**
  * Someone who deletes their account and signs up again keeps paying Apple for
  * the old subscription, and StoreKit hands it to the new account with the old
@@ -262,17 +316,9 @@ async function adoptOrphanedSubscription(
   environment: StorekitEnvironment,
   originalTransactionId: string,
 ): Promise<StorekitRecordResult | null> {
-  const rows = await ctx.db
-    .query("storekit_transactions")
-    .withIndex("by_environment_original_transaction_id", (q) =>
-      q.eq("environment", environment).eq("original_transaction_id", originalTransactionId),
-    )
-    .collect();
-  const earlierOwners = [...new Set(rows.map((row) => row.user_id))].filter((owner) => owner !== userId);
-  for (const owner of earlierOwners) {
-    if (!(await isGoneUser(ctx, owner))) {
-      return recordFailure("Apple transaction belongs to a different user", 403);
-    }
+  const rows = await subscriptionRows(ctx, environment, originalTransactionId);
+  if (!(await earlierOwnersAreGone(ctx, rows, userId))) {
+    return recordFailure("Apple transaction belongs to a different user", 403);
   }
   for (const row of rows) {
     if (row.user_id !== userId) {

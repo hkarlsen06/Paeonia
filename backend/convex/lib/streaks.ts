@@ -15,6 +15,7 @@ import {
 } from "./notifications";
 import {
   brokenStreakDeadlines,
+  firstActivityOfDay,
   freezeCoversGap,
   freezeReadyAt,
   freezeReadyBy,
@@ -249,10 +250,7 @@ export async function applyCoupleActivity(
     checkViolation("couple_activity_events", "couple_activity_events_metadata_check");
   }
   const eventId = newUuid();
-  const earlierEventsToday = await ctx.db
-    .query("couple_activity_events")
-    .withIndex("by_couple_day_id", (q) => q.eq("couple_day_id", args.couple_day_id))
-    .collect();
+  const firstToday = (await firstActivityOfDay(ctx, args.couple_day_id, args.user_id)) === null;
   await ctx.db.insert("couple_activity_events", {
     id: eventId,
     couple_id: coupleId,
@@ -269,7 +267,6 @@ export async function applyCoupleActivity(
   // A day's first event from this user flips their streak half. Answers and game turns change the
   // other two. Other events (a chat message) change nothing there, so they queue no push.
   // A game turn that changes only "your move" waits in the slower games lane.
-  const firstToday = !earlierEventsToday.some((event) => event.couple_id === coupleId && event.user_id === args.user_id);
   if (firstToday || args.activity_kind === "daily_answer_submitted") {
     await enqueueLockScreenRefreshForPartner(ctx, {
       couple_id: coupleId,
@@ -739,22 +736,18 @@ export async function getCoupleStreakParticipationForDay(
   currentUserId: string,
   coupleDayId: string,
 ): Promise<StreakParticipation> {
-  const events = (
-    await ctx.db
-      .query("couple_activity_events")
-      .withIndex("by_couple_day_id", (q) => q.eq("couple_day_id", coupleDayId))
-      .collect()
-  ).filter((event) => event.couple_id === coupleId);
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
     .collect();
-  const activeIds = new Set(members.map((member) => member.user_id));
+  let partnerContributed = false;
+  for (const member of members) {
+    if (member.user_id === currentUserId) continue;
+    if (await firstActivityOfDay(ctx, coupleDayId, member.user_id)) partnerContributed = true;
+  }
   return {
-    current_user_contributed_today: events.some((event) => event.user_id === currentUserId),
-    partner_contributed_today: events.some(
-      (event) => event.user_id !== currentUserId && activeIds.has(event.user_id),
-    ),
+    current_user_contributed_today: (await firstActivityOfDay(ctx, coupleDayId, currentUserId)) !== null,
+    partner_contributed_today: partnerContributed,
   };
 }
 

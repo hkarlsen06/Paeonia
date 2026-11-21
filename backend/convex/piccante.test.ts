@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import { getByUuid } from "./lib/db";
 import { piccanteBackend } from "./lib/piccante";
+import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import type { GameChatSource } from "./lib/gameChatSubjects";
 import { endCouple, failure, op } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestUser } from "./test.setup";
@@ -86,7 +88,7 @@ describe("Piccante integration", () => {
     }
     const stale = await s.args();
     const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    expect(await s.t.run(ctx => piccanteBackend.sendDueTurnReminders!(ctx, nextWeek))).toBe(0);
+    expect((await s.t.run(ctx => piccanteBackend.sendDueTurnReminders!(ctx, nextWeek, 100))).sent).toBe(0);
     const chosen = await s.b.as.mutation(api.piccante.choose_piccante_size, { ...await s.args(s.b), p_size: 5 });
     expect(chosen.game).toMatchObject({ starter_user_id: s.b.userId, turn_user_id: s.b.userId, phase: "hiding", size: 5 });
     expect((await failure(s.a.as.mutation(api.piccante.choose_piccante_size, { ...stale, p_size: 3 }))).code).toBe("40001");
@@ -177,6 +179,7 @@ describe("Piccante integration", () => {
     expect(await waits()).toEqual([]);
     await s.a.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(), p_tile: 0 });
     expect((await waits())[0].key).toMatch(/^result:/);
-    expect(await s.t.run(ctx => piccanteBackend.deleteCoupleRows(ctx, s.couple.coupleId))).toBe(2);
+    await s.t.run(async (ctx) => purgeCoupleContent(ctx, (await getByUuid(ctx, "couples", s.couple.coupleId))!));
+    expect(await s.t.run(async ctx => [...await ctx.db.query("piccante_games").collect(), ...await ctx.db.query("piccante_results").collect()])).toEqual([]);
   });
 });

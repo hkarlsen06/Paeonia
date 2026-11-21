@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { runClientOperation } from "./lib/clientOperations";
@@ -24,7 +25,7 @@ import {
 } from "./lib/dailyQuestions";
 import { addRoundInfo } from "./lib/dailyQuestionRounds";
 import { fail } from "./lib/errors";
-import { newUuid, timestampArg, uuidArg } from "./lib/ids";
+import { newUuid, optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import {
   getCoupleStreakForCouple,
   getCoupleStreakParticipationForDay,
@@ -307,22 +308,31 @@ export const submit_daily_answer = mutation({
 
 // ---- answer reads ----
 
+/** `p_before` is the `next_before` of the page before. Without it, the newest page. */
+const historyPageArgs = { p_before: v.optional(v.union(v.null(), v.string())) };
+
+/**
+ * One page of the questions the caller answered, as `{ rows, next_before }`. Pages go by the
+ * caller's own answers, newest first, and the app asks until `next_before` is null.
+ */
 export const get_daily_questions_history = query({
-  args: {},
-  handler: async (ctx) => {
+  args: historyPageArgs,
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const rows = await getDailyQuestionsHistory(ctx, userId, coupleId);
-    await addRoundInfo(ctx, userId, coupleId, rows);
-    return rows;
+    const page = await getDailyQuestionsHistory(ctx, userId, coupleId, optionalTimestampArg(args.p_before));
+    await addRoundInfo(ctx, userId, coupleId, page.rows);
+    return page;
   },
 });
 
+/** Both partners' answers on the questions of the same page as `get_daily_questions_history`. */
 export const get_daily_answer_history_details = query({
-  args: {},
-  handler: async (ctx) => {
+  args: historyPageArgs,
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    return await getDailyAnswerHistoryDetails(ctx, userId, await getCurrentEntitledCoupleId(ctx, userId));
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    return await getDailyAnswerHistoryDetails(ctx, userId, coupleId, optionalTimestampArg(args.p_before));
   },
 });
 

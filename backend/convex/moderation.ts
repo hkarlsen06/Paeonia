@@ -3,16 +3,17 @@ import { v } from "convex/values";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { sha256Hex } from "./lib/crypto";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
+import { storageSha256Hex } from "./lib/mediaAssets";
 import { memoryMediaAssetIds, touchMemoryForSync } from "./memories";
 import { addPairSafetyWarningFlag, upsertRelationshipBlock } from "./lib/relationshipBlock";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { snapshotDeleteAfter } from "./lib/reportTargets";
 import { addMs, nowIso } from "./lib/time";
+import { refreshThreadSummary, touchQuestionThread } from "./lib/threadSummary";
 
 // ---- Operator moderation (run with `npx convex run moderation:<name>`) ----
 
@@ -140,13 +141,37 @@ async function loadTarget(
       const row = await getByUuid(ctx, "daily_question_answers", targetId);
       if (!row) return notFound();
       const assets = await assetIdsOf("daily_answer_media", row.id);
-      return { ...simple(row), restoreAssetIds: assets, restoreMessage: CONTENT_RESTORE_MESSAGE, storageAssetIds: assets };
+      const base = simple(row);
+      return {
+        ...base,
+        // Hiding an answer can close the question's chat, and showing it again can open it.
+        setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
+          await base.setStatus(status, reportId);
+          const instance = await getByUuid(ctx, "daily_question_instances", row.instance_id);
+          if (instance) await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
+        },
+        restoreAssetIds: assets,
+        restoreMessage: CONTENT_RESTORE_MESSAGE,
+        storageAssetIds: assets,
+      };
     }
     case "memory": {
       const row = await getByUuid(ctx, "memories", targetId);
       if (!row) return notFound();
       const assets = await assetIdsOf("memory_media", row.id);
-      return { ...touched(row), restoreAssetIds: assets, restoreMessage: CONTENT_RESTORE_MESSAGE, storageAssetIds: assets };
+      const base = touched(row);
+      return {
+        ...base,
+        // Hiding a memory takes its chat off the list, and showing it again puts the chat back.
+        setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
+          await base.setStatus(status, reportId);
+          const link = await ctx.db.query("memory_threads").withIndex("by_memory_id", (q) => q.eq("memory_id", row.id)).unique();
+          if (link) await refreshThreadSummary(ctx, link.thread_id);
+        },
+        restoreAssetIds: assets,
+        restoreMessage: CONTENT_RESTORE_MESSAGE,
+        storageAssetIds: assets,
+      };
     }
     case "memory_note": {
       const row = await getByUuid(ctx, "memory_notes", targetId);
@@ -182,7 +207,17 @@ async function loadTarget(
       const row = await getByUuid(ctx, "thread_messages", targetId);
       if (!row) return notFound();
       const assets = await assetIdsOf("thread_message_media", row.id);
-      return { ...simple(row), restoreAssetIds: assets, restoreMessage: CONTENT_RESTORE_MESSAGE, storageAssetIds: assets };
+      const base = simple(row);
+      return {
+        ...base,
+        setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
+          await base.setStatus(status, reportId);
+          await refreshThreadSummary(ctx, row.thread_id);
+        },
+        restoreAssetIds: assets,
+        restoreMessage: CONTENT_RESTORE_MESSAGE,
+        storageAssetIds: assets,
+      };
     }
     case "thread_message_media": {
       // The moderation state lives on the media asset itself.
@@ -206,7 +241,8 @@ async function loadTarget(
       const base = simple(row);
       return {
         ...base,
-        // Memory sync follows the memory's own updated_at, so a memory showing this photo must move too.
+        // Memory and story sync follow the row's own updated_at, so a memory or story showing this
+        // file must move too.
         setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
           await base.setStatus(status, reportId);
           for (const link of await ctx.db
@@ -220,6 +256,12 @@ async function loadTarget(
             .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", row.id))
             .collect()) {
             await touchMemoryForSync(ctx, link.memory_id);
+          }
+          for (const story of await ctx.db
+            .query("stories")
+            .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", row.id))
+            .collect()) {
+            await ctx.db.patch(story._id, withUpdatedAt({}));
           }
         },
         restoreAssetIds: [row.id],
@@ -434,7 +476,14 @@ export const get_report_snapshot_copy_source = internalQuery({
       .query("media_assets")
       .withIndex("by_bucket_storage_path", (q) => q.eq("bucket", asset.source_bucket).eq("storage_path", asset.source_storage_path))
       .unique();
-    return { source_storage_id: source?.storage_id ?? null, byte_size: asset.byte_size ?? null, sha256: asset.sha256 ?? null };
+    const stored = source?.storage_id ? await ctx.db.system.get(source.storage_id) : null;
+    return {
+      source_storage_id: source?.storage_id ?? null,
+      // What storage computed when the file arrived, so the copy job need not hash the bytes again.
+      source_sha256: stored ? storageSha256Hex(stored.sha256) : null,
+      byte_size: asset.byte_size ?? null,
+      sha256: asset.sha256 ?? null,
+    };
   },
 });
 
@@ -478,9 +527,7 @@ export const copy_report_snapshot_asset = internalAction({
     const blob = asset.source_storage_id ? await ctx.storage.get(asset.source_storage_id) : null;
     if (!blob) throw new Error("source file is missing");
     if (asset.byte_size !== null && blob.size !== asset.byte_size) throw new Error("source file size changed");
-    if (asset.sha256 !== null && (await sha256Hex(new Uint8Array(await blob.arrayBuffer()))) !== asset.sha256) {
-      throw new Error("source file checksum changed");
-    }
+    if (asset.sha256 !== null && asset.source_sha256 !== asset.sha256) throw new Error("source file checksum changed");
     const storageId = await ctx.storage.store(blob);
     return await ctx.runMutation(internal.moderation.mark_report_snapshot_asset_copied, {
       p_snapshot_asset_id: args.p_snapshot_asset_id,
@@ -544,22 +591,22 @@ export const delete_expired_report_snapshot_storage = internalMutation({
     const retryBefore = addMs(now, -STORAGE_DELETE_RETRY_MS);
     const newRoundBefore = addMs(now, -STORAGE_DELETE_ROUND_GAP_MS);
 
+    // Only rows whose retention ended, oldest first, so the read stays one page however many
+    // snapshots wait for their 180 days. A row that never copied has no blob, and the purge below
+    // deletes it.
     const due: Doc<"report_snapshot_assets">[] = [];
     for (const status of ["none", "pending", "retrying", "failed"] as const) {
       const rows = await ctx.db
         .query("report_snapshot_assets")
-        .withIndex("by_storage_delete_status_storage_delete_attempts_updated_at", (q) =>
-          status === "failed"
-            ? q.eq("storage_delete_status", status)
-            : q.eq("storage_delete_status", status).lt("storage_delete_attempts", maxAttempts),
+        .withIndex("by_storage_delete_status_delete_after", (q) =>
+          q.eq("storage_delete_status", status).gt("delete_after", undefined).lte("delete_after", now),
         )
-        .collect();
+        .take(limit);
       due.push(
         ...rows.filter(
           (row) =>
-            row.delete_after !== undefined &&
-            row.delete_after <= now &&
             row.copy_status === "copied" &&
+            (status === "failed" || row.storage_delete_attempts < maxAttempts) &&
             (status !== "retrying" || row.updated_at <= retryBefore) &&
             (status !== "failed" || row.updated_at <= newRoundBefore),
         ),
@@ -574,7 +621,18 @@ export const delete_expired_report_snapshot_storage = internalMutation({
     for (const asset of due.slice(0, limit)) {
       const attempts = asset.storage_delete_status === "retrying" ? asset.storage_delete_attempts + 1 : 1;
       try {
-        if (asset.storage_id && (await ctx.db.system.get(asset.storage_id))) await ctx.storage.delete(asset.storage_id);
+        // A later report of the same file shares this copy, and keeps the blob while it waits.
+        const sharedWith = asset.storage_id
+          ? (
+              await ctx.db
+                .query("report_snapshot_assets")
+                .withIndex("by_storage_id", (q) => q.eq("storage_id", asset.storage_id))
+                .take(2)
+            ).some((row) => row._id !== asset._id)
+          : false;
+        if (asset.storage_id && !sharedWith && (await ctx.db.system.get(asset.storage_id))) {
+          await ctx.storage.delete(asset.storage_id);
+        }
         await ctx.db.patch(
           asset._id,
           withUpdatedAt({
@@ -602,7 +660,10 @@ export const delete_expired_report_snapshot_storage = internalMutation({
   },
 });
 
-/** Port of `internal.purge_deleted_report_snapshots`. */
+/**
+ * Port of `internal.purge_deleted_report_snapshots`. Deletes one page of snapshot rows whose retention
+ * ended: copies whose blob is gone, copies that never happened, and snapshots with no copies left.
+ */
 export const purge_deleted_report_snapshots = internalMutation({
   args: { p_now: v.optional(v.string()), p_limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
@@ -612,37 +673,55 @@ export const purge_deleted_report_snapshots = internalMutation({
       fail("23514", "report snapshot purge limit is out of range");
     }
 
-    const assets = await ctx.db
-      .query("report_snapshot_assets")
-      .withIndex("by_delete_after_storage_delete_status", (q) => q.gt("delete_after", undefined).lte("delete_after", now))
-      .collect();
-    const purgeable = assets
-      .filter(
-        (asset) =>
-          (asset.copy_status === "copied" && asset.storage_delete_status === "deleted") ||
-          asset.copy_status === "pending_copy" ||
-          asset.copy_status === "copy_failed",
-      )
-      .sort((a, b) => (a.delete_after! !== b.delete_after! ? (a.delete_after! < b.delete_after! ? -1 : 1) : a.id < b.id ? -1 : 1))
-      .slice(0, limit);
-    for (const asset of purgeable) await ctx.db.delete(asset._id);
-
-    const snapshots = await ctx.db
-      .query("report_snapshots")
-      .withIndex("by_delete_after", (q) => q.gt("delete_after", undefined).lte("delete_after", now))
-      .collect();
-    let snapshotsDeleted = 0;
-    for (const snapshot of snapshots.sort((a, b) => (a.delete_after! < b.delete_after! ? -1 : 1))) {
-      if (snapshotsDeleted >= limit) break;
-      const remaining = await ctx.db
+    const due = (status: "none" | "deleted") =>
+      ctx.db
         .query("report_snapshot_assets")
-        .withIndex("by_report_id_source_media_asset_id", (q) => q.eq("report_id", snapshot.report_id))
-        .first();
-      if (remaining) continue;
-      await ctx.db.delete(snapshot._id);
-      snapshotsDeleted += 1;
+        .withIndex("by_storage_delete_status_delete_after", (q) =>
+          q.eq("storage_delete_status", status).gt("delete_after", undefined).lte("delete_after", now),
+        )
+        .take(limit);
+    // A copy in "none" that did copy waits for `delete_expired_report_snapshot_storage`, which moves
+    // it out of the range, so the rows in front of a page clear.
+    const purgeable = [
+      ...(await due("deleted")),
+      ...(await due("none")).filter((asset) => asset.copy_status !== "copied"),
+    ].slice(0, limit);
+    const reportIds = new Set<string>();
+    for (const asset of purgeable) {
+      await ctx.db.delete(asset._id);
+      reportIds.add(asset.report_id);
     }
-    return { snapshot_asset_rows_deleted: purgeable.length, snapshot_rows_deleted: snapshotsDeleted };
+
+    const hasCopies = async (reportId: string) =>
+      (await ctx.db
+        .query("report_snapshot_assets")
+        .withIndex("by_report_id_source_media_asset_id", (q) => q.eq("report_id", reportId))
+        .first()) !== null;
+    // The snapshots whose last copy just went, and a page of due snapshots for those that had none.
+    const snapshots = [
+      ...(
+        await Promise.all(
+          [...reportIds].map((reportId) =>
+            ctx.db
+              .query("report_snapshots")
+              .withIndex("by_report_id", (q) => q.eq("report_id", reportId))
+              .collect(),
+          ),
+        )
+      ).flat(),
+      ...(await ctx.db
+        .query("report_snapshots")
+        .withIndex("by_delete_after", (q) => q.gt("delete_after", undefined).lte("delete_after", now))
+        .take(limit)),
+    ];
+    const deletedSnapshots = new Set<string>();
+    for (const snapshot of snapshots) {
+      if (deletedSnapshots.has(snapshot._id) || snapshot.delete_after === undefined || snapshot.delete_after > now) continue;
+      if (await hasCopies(snapshot.report_id)) continue;
+      await ctx.db.delete(snapshot._id);
+      deletedSnapshots.add(snapshot._id);
+    }
+    return { snapshot_asset_rows_deleted: purgeable.length, snapshot_rows_deleted: deletedSnapshots.size };
   },
 });
 

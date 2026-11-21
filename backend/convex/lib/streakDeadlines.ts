@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { MAX_ACTIVE_DEVICES_PER_USER } from "./apns";
 import type { ReaderCtx } from "./db";
 import { fail } from "./errors";
 import {
@@ -59,7 +60,8 @@ export async function knownMemberTimeZone(ctx: ReaderCtx, userId: string): Promi
   const devices = await ctx.db
     .query("user_devices")
     .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", userId).eq("disabled_at", undefined))
-    .collect();
+    .order("desc")
+    .take(MAX_ACTIVE_DEVICES_PER_USER);
   const latest = devices
     .filter((device) => isValidTimeZone(device.time_zone_id))
     .sort((a, b) => {
@@ -180,24 +182,12 @@ export async function getCoupleDayStreakQualifiedAt(
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
     .collect();
-  const events = await ctx.db
-    .query("couple_activity_events")
-    .withIndex("by_couple_day_id", (q) => q.eq("couple_day_id", coupleDayId))
-    .collect();
-  const firstByUser = new Map<string, string>();
-  for (const event of events) {
-    if (event.couple_id !== coupleId) continue;
-    const current = firstByUser.get(event.user_id);
-    if (current === undefined || event.occurred_at < current) {
-      firstByUser.set(event.user_id, event.occurred_at);
-    }
-  }
   if (members.length < 2) {
     return null;
   }
   let latest: string | null = null;
   for (const member of members) {
-    const first = firstByUser.get(member.user_id);
+    const first = (await firstActivityOfDay(ctx, coupleDayId, member.user_id))?.occurred_at;
     if (first === undefined) {
       return null;
     }
@@ -206,4 +196,20 @@ export async function getCoupleDayStreakQualifiedAt(
     }
   }
   return latest;
+}
+
+/**
+ * The person's earliest activity event of one couple day, or null. A couple day belongs to one
+ * couple, and a chat day can hold thousands of events, so every reader of "who showed up today"
+ * reads this one row per person instead of the day's events.
+ */
+export async function firstActivityOfDay(
+  ctx: ReaderCtx,
+  coupleDayId: string,
+  userId: string,
+): Promise<Doc<"couple_activity_events"> | null> {
+  return await ctx.db
+    .query("couple_activity_events")
+    .withIndex("by_couple_day_id_user_id_occurred_at", (q) => q.eq("couple_day_id", coupleDayId).eq("user_id", userId))
+    .first();
 }

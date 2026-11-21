@@ -62,10 +62,11 @@ A pawn walks 51 track squares, then turns into its home column. The track square
 - A pawn needs the exact number to reach home. A roll that would take it past 57 can't move it.
 - Landing on a track square that holds the partner's pawns sends them all back to their base, unless the square is safe. Pawns in a home column are never sent back.
 - Two pawns of the same player can share a square.
-- Rolling a 6, sending a pawn back, or bringing a pawn home gives another roll. A 6 gives another roll even when no pawn could move.
+- Rolling a 6 that moves a pawn, sending a pawn back, or bringing a pawn home gives another roll. A pass ends the turn, on a 6 too, so a player whose pawns wait in the home column can't keep the turn by passing 6s. The one exception is a missed 6 with no pawn out, below.
 - When no pawn can move with the roll, the move is a pass. A pass is legal only when no pawn can move.
 - A player with no pawn out, every pawn in the base or home, gets three tries to roll a 6. The first two missed 6s give another roll and the third passes the turn. The rules count the misses in `missedSixes`, so the server and the phone agree from the move list alone.
-- The first player with both pawns home wins. Ludo has no draws. The winning move gives no extra roll.
+- The first player with both pawns home wins. The winning move gives no extra roll.
+- The 1000th move ends the game as a draw (`LUDO_MAX_MOVES` in `lib/ludo.ts`, `LudoBoard.maxMoves`). A real game takes one or two hundred moves. A phone picks its own rolls, so a player who keeps sending the partner's pawns back could otherwise keep a game going for ever, and the server replays the whole move list on every move. The rules count the moves in `moveCount`.
 
 ### The move
 

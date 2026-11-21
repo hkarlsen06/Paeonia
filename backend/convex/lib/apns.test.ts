@@ -367,6 +367,17 @@ describe("sendWithEnvironmentFallback", () => {
     expect(gone.log).toHaveLength(1);
   });
 
+  test("a token of another app is refused for itself, on its host only", async () => {
+    const { stub, log } = transport([{ status: 400, reason: "DeviceTokenNotForTopic" }]);
+    expect(await sendWithEnvironmentFallback(request, stub)).toEqual({
+      ok: false,
+      error: "DeviceTokenNotForTopic",
+      deviceRejected: true,
+      environment: "sandbox",
+    });
+    expect(log).toHaveLength(1);
+  });
+
   test("other failures are not retried on the other host and are not invalid tokens", async () => {
     const { stub, log } = transport([{ status: 429, reason: "TooManyRequests" }]);
     const result = await sendWithEnvironmentFallback(request, stub);

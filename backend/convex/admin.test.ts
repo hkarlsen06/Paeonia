@@ -211,6 +211,26 @@ describe("reports and correction requests", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("many new cases push each admin once per kind in a quarter of an hour", async () => {
+    const t = newTest();
+    const admin = await createAdmin(t);
+    await addDevice(t, admin.userId, { locale: "en-US" });
+    const file = async () => {
+      const user = await createSignedInUser(t, {});
+      await user.as.mutation(api.identity.create_privacy_request, { p_id: newUuid(), p_kind: "correction" });
+    };
+    const pushes = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "admin_case_opened"),
+      );
+    for (let i = 0; i < 5; i += 1) await file();
+    expect(await pushes()).toHaveLength(1);
+    vi.setSystemTime(new Date(Date.now() + 15 * 60_000));
+    await file();
+    expect(await pushes()).toHaveLength(2);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("an admin lists the open ones, and everyone else is refused", async () => {
     const t = newTest();
     const admin = await createAdmin(t);

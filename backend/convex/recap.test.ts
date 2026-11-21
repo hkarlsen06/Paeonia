@@ -233,6 +233,7 @@ describe("ensure_anniversary_recap", () => {
         author_user_id: second.userId,
         media_asset_id: newUuid(),
         created_at: "2026-09-09T09:00:00.000Z",
+        updated_at: "2026-09-09T09:00:00.000Z",
       });
       await ctx.db.insert("game_play_days", { couple_id: couple.coupleId, day: "2026-02-14", user_ids: both });
       await ctx.db.insert("game_play_days", { couple_id: couple.coupleId, day: "2026-02-15", user_ids: [first.userId] });

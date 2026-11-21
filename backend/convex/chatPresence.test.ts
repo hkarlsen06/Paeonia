@@ -3,7 +3,7 @@ import { api, components } from "./_generated/api";
 import { answeredRound, seedQuestion } from "./dailyChat.setup";
 import { newUuid } from "./lib/ids";
 import { gameChatSubjectId } from "./lib/gameChatSubjects";
-import { chatOpenRoom, chatTypingRoom, removePresenceRooms } from "./lib/presence";
+import { chatOpenRoom, chatTypingRoom, removePresenceRooms, setPresent } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { failure, op } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple } from "./test.setup";
@@ -104,6 +104,31 @@ describe("typing", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(Date.now() - lastHeartbeat).toBeGreaterThanOrEqual(4_000);
     expect((await presence(couple.second, couple.coupleId, questionId)).partner_typing).toBe(false);
+  });
+
+  test("joining a room stops at the hourly limit, while heartbeats and leaving stay free", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const room = chatTypingRoom(couple.coupleId, { kind: "couple" });
+    type Ctx = Parameters<typeof setPresent>[0];
+    const set = (ctx: Ctx, present: boolean) => setPresent(ctx, room, couple.first.userId, present, 4_000);
+    for (let batch = 0; batch < 6; batch += 1) {
+      await t.run(async (ctx) => {
+        for (let flip = 0; flip < (batch === 5 ? 49 : 50); flip += 1) {
+          expect(await set(ctx, true)).toBe(false);
+          expect(await set(ctx, false)).toBe(true);
+        }
+      });
+    }
+    await t.run(async (ctx) => {
+      expect(await set(ctx, true)).toBe(false);
+      for (let beat = 0; beat < 5; beat += 1) expect(await set(ctx, true)).toBe(true);
+      expect(await set(ctx, false)).toBe(true);
+      expect(await set(ctx, false)).toBe(false);
+    });
+    const refused = await failure(t.run((ctx) => set(ctx, true)));
+    expect(refused).toMatchObject({ code: "53300", message: "too many requests: presenceJoin" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("ending the relationship or deleting the account clears typing", async () => {

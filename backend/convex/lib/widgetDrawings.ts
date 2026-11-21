@@ -18,6 +18,8 @@ import { isUsableMediaAsset } from "./mediaAssetState";
  */
 
 export const MAX_WIDGET_PAYLOAD_BYTES = 2_097_152;
+/** The largest canvas the app draws on, in points. */
+const MAX_CANVAS_SIDE = 4096;
 const nullableInt = v.optional(v.union(v.null(), v.number()));
 
 /** The payload description the app sends with a drawing. */
@@ -94,6 +96,11 @@ export function parseWidgetDrawingPayload(args: {
   if (isJsonObject(bounds) && bounds.accessibilityText !== undefined &&
       (typeof bounds.accessibilityText !== "string" || charLength(bounds.accessibilityText) > 500)) {
     fail("23514", "widget drawing description is invalid");
+  }
+  // The partner's phone and widget draw the payload into a bitmap of this side squared.
+  if (isJsonObject(bounds) && bounds.canvasSide !== undefined &&
+      (typeof bounds.canvasSide !== "number" || !(bounds.canvasSide >= 1 && bounds.canvasSide <= MAX_CANVAS_SIDE))) {
+    fail("23514", "widget drawing canvas size is invalid");
   }
   if (!/^[0-9a-fA-F]{64}$/.test(args.p_sha256_hex)) {
     fail("22023", "widget drawing sha256 must be a 64 character hex string");

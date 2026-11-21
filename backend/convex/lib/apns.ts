@@ -63,6 +63,8 @@ export type ApnsSendResult = {
   providerMessageId?: string;
   environment?: ApnsEnvironment;
   invalidToken?: boolean;
+  /** APNs refused this token alone, and sending it again cannot help (`DEVICE_REJECTIONS`). */
+  deviceRejected?: boolean;
   error?: string;
 };
 
@@ -425,13 +427,22 @@ export function buildVoipRequest(ring: PreparedCallRing, bundleId: string): Apns
 }
 
 /**
- * True for a device, VoIP, widget or Live Activity token the app may register: 20 to 4096
- * lowercase hex characters, as the app sends them. `apnsHeaders` puts the token into the
+ * True for a device, VoIP, widget or Live Activity token the app may register: 20 to 200
+ * lowercase hex characters, as the app sends them. Apple's tokens are at most 100 bytes, and
+ * every device row and Live Activity token stores one. `apnsHeaders` puts the token into the
  * request path as it is.
  */
 export function isApnsToken(token: string): boolean {
-  return /^[0-9a-f]{20,4096}$/.test(token);
+  return /^[0-9a-f]{20,200}$/.test(token);
 }
+
+/**
+ * Active app devices, and active widget devices, one account keeps: a person's iPhone and iPad and
+ * a phone or two they have not signed out of. Registering another turns off the one seen longest
+ * ago (`register_user_device`, `register_widget_push_device`), so every push and time zone lookup
+ * reads a few rows.
+ */
+export const MAX_ACTIVE_DEVICES_PER_USER = 5;
 
 /** The HTTP/2 request headers, including the pseudo headers. */
 export function apnsHeaders(jwt: string, request: ApnsSendRequest): Record<string, string> {
@@ -453,6 +464,14 @@ export function apnsHost(environment: ApnsEnvironment): string {
   return environment === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
 }
 
+/**
+ * APNs reasons that are about the token alone: a token of another app. A wrong bundle id in the
+ * server's settings gives the same answer for every phone, so a device retires only after several
+ * of these in a row (`push_finished`), and an outage or a key problem, which give other reasons,
+ * never counts.
+ */
+const DEVICE_REJECTIONS = new Set(["DeviceTokenNotForTopic"]);
+
 /** Preferred environment first, then the other host for mixed App Store and TestFlight installs. */
 export function environmentOrder(preferred: ApnsEnvironment): ApnsEnvironment[] {
   return preferred === "sandbox" ? ["sandbox", "production"] : ["production", "sandbox"];
@@ -461,7 +480,8 @@ export function environmentOrder(preferred: ApnsEnvironment): ApnsEnvironment[] 
 /**
  * Sends through the preferred host and falls back to the other one when APNs
  * says BadDeviceToken. A token is valid on exactly one host. 410 Unregistered,
- * or BadDeviceToken on the last host, marks the token dead. Any other failure
+ * or BadDeviceToken on the last host, marks the token dead. A token APNs refuses for
+ * itself alone (`DEVICE_REJECTIONS`) is not retried either. Any other failure
  * is not an environment mismatch, so pushWorkpool retries it later.
  */
 export async function sendWithEnvironmentFallback(
@@ -496,6 +516,9 @@ export async function sendWithEnvironmentFallback(
     }
     if (response.status === 410 || (response.status === 400 && reason === "BadDeviceToken")) {
       return { ok: false, error: reason, invalidToken: true, environment };
+    }
+    if (response.status === 400 && DEVICE_REJECTIONS.has(reason)) {
+      return { ok: false, error: reason, deviceRejected: true, environment };
     }
     return { ok: false, error: reason, environment };
   }
@@ -569,7 +592,7 @@ export function readApnsConfig(env: ApnsEnv): {
   };
 }
 
-/** A provider token cache that lives as long as the returned object, one send. */
+/** A provider token cache that lives as long as the returned object. */
 export function cachedProviderTokens(
   credentialsFor: (environment: ApnsEnvironment) => ApnsCredentials,
   now: () => number = () => Math.floor(Date.now() / 1000),

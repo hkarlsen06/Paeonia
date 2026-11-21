@@ -3,12 +3,13 @@ import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { REACTION_TARGET_KINDS } from "./lib/validators";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
-import type { ReactionTargetKind } from "./lib/reactions";
+import { coupleReactionsChangedAfter, type ReactionTargetKind } from "./lib/reactions";
 import { endCouple, failure, op } from "./media.testing";
 import { makeMemory } from "./reports.fixtures";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
+const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -35,6 +36,7 @@ const makers: Record<FeedKind, Maker> = {
         author_user_id: couple.first.userId,
         media_asset_id: newUuid(),
         created_at: NOW,
+        updated_at: NOW,
       }),
     );
     return id;
@@ -84,6 +86,7 @@ const makers: Record<FeedKind, Maker> = {
         drawing_media_asset_id: newUuid(),
         started_at: NOW,
         speed_bonus: 0,
+        attempt_count: 1,
         created_at: NOW,
         updated_at: NOW,
       }),
@@ -170,7 +173,30 @@ const breakers: Record<FeedKind, (t: TestConvex, id: string) => Promise<void>> =
 
 const react = (user: TestUser, kind: ReactionTargetKind, id: string, emoji: string | null) =>
   user.as.mutation(api.reactions.set_reaction, { p_kind: kind, p_target_id: id, p_emoji: emoji });
-const reactionsSeenBy = async (user: TestUser) => (await user.as.query(api.reactions.get_reactions, {})).reactions;
+type FeedRow = { target_kind: string; target_id: string; user_id: string; emoji: string | null };
+
+/** Follows `get_reactions` from `after` to the end, as the app does, and returns every page read. */
+async function reactionPages(user: TestUser, after: string | null = null) {
+  const pages: { reactions: FeedRow[]; next_cursor: string | null }[] = [];
+  for (;;) {
+    const page = await user.as.query(api.reactions.get_reactions, { p_after: after });
+    pages.push(page);
+    if (page.next_cursor === null) return pages;
+    after = page.next_cursor;
+  }
+}
+
+/** What a phone that followed `get_reactions` from the start holds: every change kept, taken back ones dropped. */
+async function reactionsSeenBy(user: TestUser) {
+  const held = new Map<string, FeedRow>();
+  for (const page of await reactionPages(user)) {
+    for (const row of page.reactions) {
+      held.delete(`${row.target_id}|${row.user_id}`);
+      if (row.emoji !== null) held.set(`${row.target_id}|${row.user_id}`, row);
+    }
+  }
+  return [...held.values()];
+}
 const rows = (t: TestConvex) => t.run((ctx) => ctx.db.query("reactions").collect());
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
@@ -262,6 +288,51 @@ describe("get_reactions", () => {
     ]);
     expect((await couple.first.as.query(api.reactions.get_reactions, {})).couple_id).toBe(couple.coupleId);
   });
+
+  test("sends only what changed after the phone's cursor, a taken back reaction with no emoji", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const story = await makers.story(t, couple);
+    await react(couple.second, "story", story, "❤️");
+    const [first] = await reactionPages(couple.first);
+    expect(first.reactions).toHaveLength(1);
+    const cursor = first.next_cursor;
+    expect((await couple.first.as.query(api.reactions.get_reactions, { p_after: cursor })).reactions).toEqual([]);
+
+    tick();
+    await react(couple.second, "story", story, null);
+    expect((await couple.first.as.query(api.reactions.get_reactions, { p_after: cursor })).reactions).toEqual([
+      { target_kind: "story", target_id: story, user_id: couple.second.userId, emoji: null },
+    ]);
+    expect(await reactionsSeenBy(couple.first)).toEqual([]);
+    // Putting it on again reuses the row, so taking back and adding never grows the table.
+    tick();
+    await react(couple.second, "story", story, "😂");
+    expect(await rows(t)).toHaveLength(1);
+    expect(await reactionsSeenBy(couple.first)).toEqual([
+      { target_kind: "story", target_id: story, user_id: couple.second.userId, emoji: "😂" },
+    ]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("reads a couple with thousands of reactions in bounded pages, every one of them", async () => {
+    const t = newTest({ enforceLimits: true });
+    const couple = await createCouple(t);
+    const count = 2_500;
+    await t.run(async (ctx) => {
+      for (let i = 0; i < count; i += 1) {
+        // Groups of rows share a millisecond, so the cursor's tie breaks are used.
+        const at = new Date(Date.parse(NOW) + Math.floor(i / 7)).toISOString();
+        await ctx.db.insert("reactions", {
+          target_kind: i % 2 === 0 ? "story" : "memory", target_id: newUuid(), couple_id: couple.coupleId,
+          user_id: i % 3 === 0 ? couple.first.userId : couple.second.userId, emoji: "❤️", created_at: at, updated_at: at,
+        });
+      }
+    });
+    const pages = await reactionPages(couple.first);
+    expect(Math.max(...pages.map((page) => page.reactions.length))).toBeLessThanOrEqual(200);
+    expect(new Set(pages.flatMap((page) => page.reactions.map((row) => row.target_id))).size).toBe(count);
+  }, 60_000);
 
   test("is refused to someone without a couple and to a former partner", async () => {
     const t = newTest();
@@ -418,5 +489,33 @@ describe("deleting reactions", () => {
     await t.run((ctx) => cleanupCoupleContent(ctx, row, NOW));
     await t.run((ctx) => purgeCoupleContent(ctx, row));
     expect((await rows(t)).map((reaction) => reaction.target_id)).toEqual([spared]);
+  });
+
+  test("reactions on a story and a memory that share an id and a time are both read across a page end", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const targetId = newUuid();
+    await t.run(async (ctx) => {
+      for (const target_kind of ["story", "memory"] as const) {
+        await ctx.db.insert("reactions", {
+          target_kind,
+          target_id: targetId,
+          couple_id: couple.coupleId,
+          user_id: couple.first.userId,
+          emoji: "❤️",
+          created_at: NOW,
+          updated_at: NOW,
+        });
+      }
+    });
+    const kinds: string[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const page = await t.run((ctx) => coupleReactionsChangedAfter(ctx, couple.coupleId, after, 1));
+      if (page.next_cursor === null) break;
+      kinds.push(...page.reactions.map((reaction) => reaction.target_kind));
+      after = page.next_cursor;
+    }
+    expect(kinds.sort()).toEqual(["memory", "story"]);
   });
 });

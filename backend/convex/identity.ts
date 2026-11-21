@@ -1,16 +1,19 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { action, internalMutation, query, type MutationCtx } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { requestAccountDeletion, runDeleteAccount } from "./accountDeletion";
 import { endLiveCallOfUser } from "./lib/calls";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
-import { isApnsToken } from "./lib/apns";
+import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
+import { findCurrentCouple } from "./lib/access";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
+import { userHasDirectEntitlement } from "./lib/entitlements";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
-import { authProviderFromIdentity, ensureCurrentUser, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
-import { consumeRateLimit } from "./lib/rateLimits";
+import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUser, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
+import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
 import { type ReaderCtx, withTouch } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
@@ -224,6 +227,7 @@ export const register_user_device = mutation({
         last_seen_at: now,
         disabled_at: null,
       });
+      await disableDevicesOverLimit(ctx, userId, now);
       return id;
     }
 
@@ -251,6 +255,25 @@ export const register_user_device = mutation({
     return own.id;
   },
 });
+
+/**
+ * Keeps the person's most recently seen `MAX_ACTIVE_DEVICES_PER_USER` devices on and turns the rest
+ * off. An old phone's row stays on until APNs calls its token dead, so new tokens would otherwise
+ * pile up, and every push and time zone lookup reads them all.
+ */
+async function disableDevicesOverLimit(ctx: MutationCtx, userId: string, now: string): Promise<void> {
+  const active = await ctx.db
+    .query("user_devices")
+    .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", userId).eq("disabled_at", undefined))
+    .collect();
+  const oldestFirst = active.sort((a, b) =>
+    a.last_seen_at === b.last_seen_at ? a._creationTime - b._creationTime : a.last_seen_at < b.last_seen_at ? -1 : 1,
+  );
+  for (const device of oldestFirst.slice(0, Math.max(0, active.length - MAX_ACTIVE_DEVICES_PER_USER))) {
+    await ctx.db.patch(device._id, withTouch(device, { disabled_at: now }));
+    await refreshStreakAfterDeviceTimeZoneChange(ctx, userId, { ...device, disabled_at: now }, device);
+  }
+}
 
 export const disable_user_device = mutation({
   args: { p_device_id: v.union(v.null(), v.string()) },
@@ -362,7 +385,11 @@ export const set_lock_screen_detail_level = mutation({
   },
 });
 
-/** Turns the "question time" reminder on or off and sets its time, in minutes after local midnight. */
+/**
+ * Turns the "question time" reminder on or off and sets its time, in minutes after local midnight.
+ * Turning it on needs a couple or a subscription (an inviter whose partner has not joined yet),
+ * because every account with it on is in the reminder cron's scan.
+ */
 export const set_question_time_reminder = mutation({
   args: { p_enabled: v.boolean(), p_minutes: v.number() },
   handler: async (ctx, args) => {
@@ -371,6 +398,13 @@ export const set_question_time_reminder = mutation({
       return fail("23514", "question time must be a whole minute of the day");
     }
     await assertNoPendingAccountDeletion(ctx, userId);
+    if (
+      args.p_enabled &&
+      (await findCurrentCouple(ctx, userId)) === null &&
+      !(await userHasDirectEntitlement(ctx, userId))
+    ) {
+      return fail("42501", "a couple or a subscription is required for question time");
+    }
     const row = await findNotificationPreferences(ctx, userId);
     if (!row) return fail("P0002", "notification preferences were not found");
     await ctx.db.patch(
@@ -452,6 +486,7 @@ export const create_privacy_request = mutation({
       return privacyRequestRow(open);
     }
 
+    if (kind === "correction") await consumeRateLimit(ctx, "correctionRequest", userId);
     const now = nowIso();
     await ctx.db.insert("privacy_requests", {
       id,
@@ -465,7 +500,7 @@ export const create_privacy_request = mutation({
       updated_at: now,
     });
     // A deletion request needs nobody: the account deletion job carries it out.
-    if (kind === "correction") await alertAdminsOfNewCase(ctx, "correction_request", id);
+    if (kind === "correction") await alertAdminsOfNewCase(ctx, "correction_request");
     const row = await ctx.db
       .query("privacy_requests")
       .withIndex("by_uuid", (q) => q.eq("id", id))
@@ -528,11 +563,18 @@ export const record_sign_in_methods = internalMutation({
   },
 });
 
-/** Takes one of the caller's tries at `sync_sign_in_methods`, before the action asks Clerk. */
+/**
+ * Takes one of the caller's tries at `sync_sign_in_methods`, before the action asks Clerk. A Clerk
+ * user without an active Paeonia account has nothing to record and spends nothing.
+ */
 export const take_sign_in_methods_sync = internalMutation({
   args: { clerk_user_id: v.string() },
   handler: async (ctx, args): Promise<null> => {
+    if (!(await activeUserIdForSubject(ctx, args.clerk_user_id))) {
+      return fail("42501", "authenticated user required");
+    }
     await consumeRateLimit(ctx, "signInMethodsSync", args.clerk_user_id);
+    await consumeGlobalRateLimit(ctx, "clerkApi");
     return null;
   },
 });

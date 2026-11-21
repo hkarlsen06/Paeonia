@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { deleteCoupleGameRows } from "./lib/gameRegistry";
+import { getByUuid } from "./lib/db";
+import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
@@ -410,7 +411,7 @@ describe("cleanup", () => {
     const s = await startGame();
     const roundId = await place(s.a, 40);
     await guess(s.b, roundId, 40);
-    await s.t.run((ctx) => deleteCoupleGameRows(ctx, s.couple.coupleId));
+    await s.t.run(async (ctx) => purgeCoupleContent(ctx, (await getByUuid(ctx, "couples", s.couple.coupleId))!));
     const left = await s.t.run(async (ctx) => [
       ...(await ctx.db.query("consensio_games").collect()),
       ...(await ctx.db.query("consensio_rounds").collect()),

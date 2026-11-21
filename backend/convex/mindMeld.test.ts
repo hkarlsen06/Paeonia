@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { deleteCoupleGameRows } from "./lib/gameRegistry";
+import { getByUuid } from "./lib/db";
+import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
@@ -1028,9 +1029,7 @@ describe("relationship cleanup", () => {
     const other = await createCouple(s.t);
     await other.first.as.mutation(api.mindMeld.start_mind_meld_game, {});
 
-    const deleted = await s.t.run((ctx) => deleteCoupleGameRows(ctx, s.couple.coupleId));
-    // One game, two rounds, and two words.
-    expect(deleted).toBe(5);
+    await s.t.run(async (ctx) => purgeCoupleContent(ctx, (await getByUuid(ctx, "couples", s.couple.coupleId))!));
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_games").collect())).toHaveLength(1);
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_rounds").collect())).toHaveLength(1);
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_words").collect())).toHaveLength(0);

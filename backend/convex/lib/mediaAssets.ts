@@ -8,8 +8,12 @@ import { canReadGuessMySpotPhoto } from "./guessMySpot"; // Guess my spot
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { isAskedToRestoreBy } from "./relationshipRestore";
 
-/** Port of `internal.media_byte_limit`. */
-export function mediaByteLimit(mediaType: string): number {
+/**
+ * Port of `internal.media_byte_limit`. A profile photo is the one upload an account without a
+ * subscription can make, so it gets what the app sends for one: `ImageCompressor.maxUploadBytes`.
+ */
+export function mediaByteLimit(mediaType: string, uploadPurpose: string): number {
+  if (uploadPurpose === "profile_photo") return mediaType === "image" ? 1_500_000 : 0;
   switch (mediaType) {
     case "image":
     case "drawing_payload":
@@ -55,6 +59,16 @@ export function mediaMimeMatchesType(mediaType: string, mimeType: string, upload
 /** Port of `internal.media_extension_matches_type`, plus the GIF rule. */
 export function mediaExtensionMatchesType(mediaType: string, extension: string, uploadPurpose: string): boolean {
   return (EXTENSIONS[mediaType] ?? []).includes(extension) && !isGifOutsideChat(uploadPurpose, extension);
+}
+
+/** `_storage.sha256` as lowercase hex. The docs say hex, the backend has stored base64, so accept both. */
+export function storageSha256Hex(value: string): string {
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase();
+  try {
+    return Array.from(atob(value), (char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
 }
 
 /** Port of `internal.normalize_media_file_extension`. */

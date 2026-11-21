@@ -1,8 +1,11 @@
+import { RateLimiter } from "@convex-dev/rate-limiter";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op, photo, setMediaEnv, storeBlob, uploadAsset, type UploadSpec } from "./media.testing";
+import { MEDIA_STORAGE_LIMIT_BYTES } from "./lib/mediaStorage";
+import { rateLimiter } from "./lib/rateLimits";
 import { createCouple, createSignedInUser, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
@@ -74,7 +77,7 @@ describe("create_pending_media_upload", () => {
       ...args, p_accessibility_text: "Different description",
     })).rejects.toThrow(/23505/);
     await expect(couple.first.as.mutation(api.media.create_pending_media_upload, {
-      ...reserveArgs(couple.coupleId), p_accessibility_text: "x".repeat(10001),
+      ...reserveArgs(couple.coupleId), p_accessibility_text: "x".repeat(2001),
     })).rejects.toThrow(/23514/);
   });
 
@@ -165,6 +168,8 @@ describe("create_pending_media_upload", () => {
       storage_path: up.row.storage_path,
       upload_status: "finalized",
     });
+    // The file is there, so a replay cannot get a URL to upload another one.
+    expect(replay.upload_url).toBeUndefined();
     expect(await couple.first.as.mutation(api.media.finalize_media_upload, finalizeArgs)).toEqual([finalized]);
     expect(await asset(t, up.row.media_asset_id)).toMatchObject({ upload_status: "finalized", storage_id: up.storageId });
   });
@@ -213,7 +218,7 @@ describe("create_pending_media_upload", () => {
     ["a report snapshot", { p_upload_purpose: "report_snapshot" }, "42501", "report snapshot uploads require a trusted service path"],
     ["relationship media without a couple", { p_couple_id: null }, "23514", "relationship media requires a couple id"],
     ["an expiry in the next five minutes", { p_upload_expires_at: "2026-10-10T12:04:00.000Z" }, "23514", "upload expiration is out of range"],
-    ["an expiry more than a day away", { p_upload_expires_at: "2026-10-11T12:01:00.000Z" }, "23514", "upload expiration is out of range"],
+    ["an expiry more than two hours away", { p_upload_expires_at: "2026-10-10T14:01:00.000Z" }, "23514", "upload expiration is out of range"],
     ["a path context that is not an object", { p_path_context: [1] }, "23514", "path context must be an object"],
   ])("rejects %s", async (_name, overrides, code, message) => {
     const t = newTest();
@@ -644,6 +649,7 @@ describe("get_media_signed_url and GET /media", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/jpeg");
     expect(response.headers.get("Cache-Control")).toMatch(/^private/);
+    expect(response.headers.get("Content-Length")).toBe(String(up.bytes.length));
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(up.bytes);
   });
 
@@ -944,7 +950,7 @@ describe("storage cleanup", () => {
     const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
     await queueForDelete(t, up.assetId);
     const result = await t.mutation(internal.media.cleanup_media_storage, {});
-    expect(result).toEqual({ expired: 0, claimed: 1, deleted: 1, failed: 0 });
+    expect(result).toEqual({ expired: 0, claimed: 1, deleted: 1, failed: 0, removed: 0 });
     expect(await blobExists(t, up.storageId)).toBe(false);
     const stored = await asset(t, up.assetId);
     expect(stored).toMatchObject({ storage_delete_status: "deleted", storage_delete_attempts: 1 });
@@ -996,7 +1002,10 @@ describe("storage cleanup", () => {
     await queueForDelete(t, up.assetId, { storage_delete_status: "failed", storage_delete_attempts: 5 });
 
     vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
-    expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ queued: 1 });
+    // The sweep reads the failed rows on a later page of its chain.
+    await t.mutation(internal.media.sweep_orphan_storage, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await asset(t, up.assetId))?.storage_delete_status).toBe("pending");
     expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ claimed: 1, deleted: 1 });
     expect(await asset(t, up.assetId)).toMatchObject({ storage_delete_status: "deleted", storage_delete_attempts: 1 });
     expect(await blobExists(t, up.storageId)).toBe(false);
@@ -1032,6 +1041,8 @@ describe("storage cleanup", () => {
     expect(await blobExists(t, fresh)).toBe(true);
     // A day-old upload may still be waiting for an offline write to attach it.
     expect((await asset(t, orphanAsset.assetId))?.storage_delete_status).toBe("none");
+    // The sweep's next page, through the failed deletions, ends its chain.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
     expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ queued: 1 });
@@ -1101,5 +1112,339 @@ describe("storage cleanup", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await blobExists(t, orphan)).toBe(false);
     for (const storageId of kept) expect(await blobExists(t, storageId)).toBe(true);
+  });
+});
+
+describe("upload limits", () => {
+  const profileArgs = (user: TestUser, overrides: Record<string, unknown> = {}) => ({
+    ...op(),
+    p_reserved_parent_kind: "profile_photo",
+    p_reserved_parent_id: user.userId,
+    p_upload_purpose: "profile_photo",
+    p_media_type: "image",
+    p_file_extension: "jpg",
+    ...overrides,
+  });
+  const pending = (t: TestConvex) =>
+    t.run(async (ctx) => (await ctx.db.query("media_assets").collect()).filter((row) => row.upload_status === "pending"));
+
+  test("every upload URL costs a token, replays included", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const args = profileArgs(user);
+    for (let call = 0; call < 10; call += 1) {
+      const [row] = await user.as.mutation(api.media.create_pending_media_upload, args);
+      expect(row.upload_url).toMatch(/^https:\/\//);
+    }
+    expect(await failure(user.as.mutation(api.media.create_pending_media_upload, args))).toEqual({
+      code: "53300",
+      message: "too many requests: profilePhotoUpload",
+    });
+  });
+
+  test("a profile photo takes no description, and a new one replaces the unfinished one before it", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    expect(
+      await failure(user.as.mutation(api.media.create_pending_media_upload, profileArgs(user, { p_accessibility_text: "x".repeat(900) }))),
+    ).toEqual({ code: "23514", message: "a profile photo cannot carry a description" });
+    const [first] = await user.as.mutation(api.media.create_pending_media_upload, profileArgs(user));
+    const [second] = await user.as.mutation(api.media.create_pending_media_upload, profileArgs(user));
+    expect((await pending(t)).map((row) => row.id)).toEqual([second.media_asset_id]);
+    expect(await asset(t, first.media_asset_id)).toBeNull();
+  });
+
+  test("a person holds at most 100 unfinished reservations", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    for (let call = 0; call < 100; call += 1) {
+      await couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+    }
+    expect(await failure(couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId)))).toEqual({
+      code: "53300",
+      message: "too many requests: pendingMediaUploads",
+    });
+    // The partner has their own.
+    await couple.second.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+    // Once the old ones run out, the person can reserve again.
+    vi.setSystemTime(new Date("2026-10-10T13:00:01.000Z"));
+    await t.mutation(internal.media.cleanup_media_storage, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+  });
+
+  test("finalize refuses a file past the day's bytes and keeps the reservation", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await reserveAndStore(t, couple.first, couple.coupleId);
+    await t.run((ctx) => rateLimiter.limit(ctx, "mediaBytes", { key: couple.first.userId, count: 2 * 1024 ** 3 - 2 }));
+    expect(await failure(couple.first.as.mutation(api.media.finalize_media_upload, up.finalize({ p_sha256_hex: up.sha })))).toEqual({
+      code: "53300",
+      message: "too many requests: mediaBytes",
+    });
+    expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("pending");
+    // The bucket refills through the day.
+    vi.setSystemTime(new Date("2026-10-10T12:10:00.000Z"));
+    const [finalized] = await couple.first.as.mutation(api.media.finalize_media_upload, up.finalize({ p_sha256_hex: up.sha }));
+    expect(finalized.upload_status).toBe("finalized");
+  });
+
+  test("finalize refuses a file past the storage ceiling and keeps the reservation", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const userId = couple.first.userId;
+    const up = await reserveAndStore(t, couple.first, couple.coupleId);
+    const stored = () =>
+      t.run(async (ctx) => (await ctx.db.query("media_storage_usage").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique())?.byte_size);
+    await t.run((ctx) => ctx.db.insert("media_storage_usage", { user_id: userId, byte_size: MEDIA_STORAGE_LIMIT_BYTES - up.bytes.length + 1 }));
+    expect(await failure(couple.first.as.mutation(api.media.finalize_media_upload, up.finalize({ p_sha256_hex: up.sha })))).toEqual({
+      code: "53300",
+      message: "media storage limit reached",
+    });
+    expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("pending");
+    // Once the person has deleted something, the same finalize goes through.
+    await t.run(async (ctx) => {
+      const usage = await ctx.db.query("media_storage_usage").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique();
+      await ctx.db.patch(usage!._id, { byte_size: MEDIA_STORAGE_LIMIT_BYTES - up.bytes.length });
+    });
+    const [finalized] = await couple.first.as.mutation(api.media.finalize_media_upload, up.finalize({ p_sha256_hex: up.sha }));
+    expect(finalized.upload_status).toBe("finalized");
+    expect(await stored()).toBe(MEDIA_STORAGE_LIMIT_BYTES);
+  });
+
+  test("a profile photo is refused past what the app sends for one", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const profilePhoto = (bytes: number) =>
+      uploadAsset(t, user, {
+        kind: "profile_photo",
+        purpose: "profile_photo",
+        mediaType: "image",
+        extension: "jpg",
+        mime: "image/jpeg",
+        parentId: user.userId,
+        bytes: new Uint8Array(bytes),
+      });
+    expect(await failure(profilePhoto(1_500_001))).toEqual({ code: "23514", message: "byte size is out of range" });
+    await profilePhoto(1_500_000);
+  });
+
+  test("a signed link takes from its own budget", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    await couple.first.as.mutation(api.memories.create_memory, {
+      ...op(),
+      p_memory_id: newUuid(),
+      p_title: "Trip",
+      p_memory_date: "2026-10-01",
+      p_note_body: null,
+      p_media_asset_ids: [up.assetId],
+    });
+    // The bucket's updates land in the background, so empty it the way its worker would.
+    await t.run(async (ctx) => {
+      const { config } = await rateLimiter.getValue(ctx, "mediaLink", { key: couple.first.userId });
+      await new RateLimiter(components.rateLimiter).limit(ctx, "mediaLink", {
+        key: couple.first.userId,
+        count: 2000,
+        config: { ...config, applyUpdates: "transactionally" },
+      });
+    });
+    expect(
+      await failure(couple.first.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId, p_expires_in_seconds: 600 })),
+    ).toEqual({ code: "53300", message: "too many requests: mediaLink" });
+  });
+
+  test("a link to a large video costs no more than ten tokens", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    await couple.first.as.mutation(api.memories.create_memory, {
+      ...op(),
+      p_memory_id: newUuid(),
+      p_title: "Trip",
+      p_memory_date: "2026-10-01",
+      p_note_body: null,
+      p_media_asset_ids: [up.assetId],
+    });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", up.assetId)).unique();
+      await ctx.db.patch(row!._id, { byte_size: 80 * 1024 ** 2 });
+      const { value, config } = await rateLimiter.getValue(ctx, "mediaLink", { key: couple.first.userId });
+      await new RateLimiter(components.rateLimiter).limit(ctx, "mediaLink", {
+        key: couple.first.userId,
+        count: Math.floor(value) - 10,
+        config: { ...config, applyUpdates: "transactionally" },
+      });
+    });
+    const [link] = await couple.first.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId, p_expires_in_seconds: 600 });
+    expect(link.signed_url).toContain("/media?asset=");
+  });
+
+  test("a person past the day's bytes gets no upload URL until bytes come back", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await t.run((ctx) => rateLimiter.limit(ctx, "mediaBytes", { key: couple.first.userId, count: 2 * 1024 ** 3 }));
+    const uploadBudget = () => t.run(async (ctx) => (await rateLimiter.getValue(ctx, "mediaUpload", { key: couple.first.userId })).value);
+    const budgetBefore = await uploadBudget();
+    const args = reserveArgs(couple.coupleId);
+    expect(await failure(couple.first.as.mutation(api.media.create_pending_media_upload, args))).toEqual({
+      code: "53300",
+      message: "too many requests: mediaBytes",
+    });
+    expect(await pending(t)).toEqual([]);
+    expect(await uploadBudget()).toBe(budgetBefore);
+    vi.setSystemTime(new Date("2026-10-10T12:10:00.000Z"));
+    const [row] = await couple.first.as.mutation(api.media.create_pending_media_upload, args);
+    expect(row.upload_url).toMatch(/^https:\/\//);
+  });
+});
+
+describe("cleanup limits", () => {
+  const sweep = (t: TestConvex, limit?: number) => t.mutation(internal.media.sweep_orphan_storage, limit ? { limit } : {});
+  const profilePhoto = (t: TestConvex, user: TestUser) =>
+    uploadAsset(t, user, { kind: "profile_photo", purpose: "profile_photo", mediaType: "image", extension: "jpg", mime: "image/jpeg", parentId: user.userId });
+
+  test("an unused profile photo goes after a day, and its row goes with its file", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const up = await profilePhoto(t, user);
+    vi.setSystemTime(new Date("2026-10-11T11:00:00.000Z"));
+    expect(await sweep(t)).toMatchObject({ queued: 0 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.setSystemTime(new Date("2026-10-11T12:00:01.000Z"));
+    expect(await sweep(t)).toMatchObject({ queued: 1 });
+    expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ deleted: 1 });
+    expect(await asset(t, up.assetId)).toBeNull();
+    expect(await t.run(async (ctx) => (await ctx.db.system.get(up.storageId as never)) === null)).toBe(true);
+  });
+
+  test("a stored file counts toward its owner's storage until its file is deleted", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const stored = () =>
+      t.run(async (ctx) => (await ctx.db.query("media_storage_usage").withIndex("by_user_id", (q) => q.eq("user_id", user.userId)).unique())?.byte_size);
+    const first = await profilePhoto(t, user);
+    const second = await profilePhoto(t, user);
+    expect(await stored()).toBe(first.bytes.length + second.bytes.length);
+    vi.setSystemTime(new Date("2026-10-11T12:00:01.000Z"));
+    await sweep(t);
+    await t.mutation(internal.media.cleanup_media_storage, {});
+    expect(await stored()).toBeNull();
+  });
+
+  test("the backup list keeps a profile photo only while a profile shows it", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const shown = await profilePhoto(t, user);
+    await profilePhoto(t, user);
+    const listed = async () =>
+      (await t.query(internal.backup.list_stored_files, { paginationOpts: { numItems: 10, cursor: null } })).page.map(
+        (file: { _id: string }) => file._id,
+      );
+    expect(await listed()).toEqual([]);
+    await user.as.mutation(api.identity.complete_profile_onboarding, { p_time_zone_id: "Europe/Oslo", p_profile_photo_asset_id: shown.assetId });
+    expect(await listed()).toEqual([shown.storageId]);
+  });
+
+  test("reservations whose file is already gone do not hold up expiry for everyone else", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const rows: { media_asset_id: string }[] = [];
+    for (let call = 0; call < 3; call += 1) {
+      const [row] = await couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+      rows.push(row);
+    }
+    // An account deletion queued and deleted the first two before they ran out.
+    await t.run(async (ctx) => {
+      for (const row of rows.slice(0, 2)) {
+        const found = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", row.media_asset_id)).unique();
+        await ctx.db.patch(found!._id, { storage_delete_status: "deleted", deleted_at: new Date().toISOString() });
+      }
+    });
+    vi.setSystemTime(new Date("2026-10-10T13:00:01.000Z"));
+    await t.mutation(internal.media.cleanup_media_storage, { limit: 2 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    for (const row of rows) expect((await asset(t, row.media_asset_id))?.upload_status).toBe("expired");
+  });
+
+  test("a reservation that expired a month ago is deleted", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const [row] = await couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+    vi.setSystemTime(new Date("2026-10-10T13:00:01.000Z"));
+    await t.mutation(internal.media.cleanup_media_storage, {});
+    vi.setSystemTime(new Date("2026-11-09T12:00:00.000Z"));
+    expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ removed: 0 });
+    vi.setSystemTime(new Date("2026-11-10T13:00:02.000Z"));
+    expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ removed: 1 });
+    expect(await asset(t, row.media_asset_id)).toBeNull();
+  });
+
+  test("a sweep does not start while the last one still runs", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const first = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const second = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    vi.setSystemTime(new Date("2026-10-18T12:00:00.000Z"));
+    expect(await sweep(t, 1)).toMatchObject({ queued: 1 });
+    // The next cron run comes while the first sweep's next page waits.
+    expect(await sweep(t, 1)).toEqual({ queued: 0, blobs: 0 });
+    expect((await asset(t, second.assetId))?.storage_delete_status).toBe("none");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await asset(t, first.assetId))?.storage_delete_status).toBe("pending");
+    expect((await asset(t, second.assetId))?.storage_delete_status).toBe("pending");
+    // Once it finished, the next one starts.
+    const third = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    vi.setSystemTime(new Date("2026-10-26T12:00:00.000Z"));
+    await sweep(t);
+    expect((await asset(t, third.assetId))?.storage_delete_status).toBe("pending");
+  });
+
+  const pendingJobs = (t: TestConvex, name: string) =>
+    t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.endsWith(name) && job.state.kind === "pending"),
+    );
+
+  test("a sweep whose next page never ran does not hold up the next one", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const first = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const second = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    vi.setSystemTime(new Date("2026-10-18T12:00:00.000Z"));
+    expect(await sweep(t, 1)).toMatchObject({ queued: 1 });
+    // The next page fails or is lost, as when the server restarts.
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+      }
+    });
+    expect(await sweep(t, 1)).toMatchObject({ queued: 1 });
+    expect((await asset(t, first.assetId))?.storage_delete_status).toBe("pending");
+    expect((await asset(t, second.assetId))?.storage_delete_status).toBe("pending");
+  });
+
+  test("the five minute cleanup does not start a second expiry run beside one that still goes", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    for (let call = 0; call < 4; call += 1) {
+      await couple.first.as.mutation(api.media.create_pending_media_upload, reserveArgs(couple.coupleId));
+    }
+    vi.setSystemTime(new Date("2026-10-10T13:00:01.000Z"));
+    await t.mutation(internal.media.cleanup_media_storage, { limit: 1 });
+    await t.mutation(internal.media.cleanup_media_storage, { limit: 1 });
+    expect(await pendingJobs(t, "expire_pending_uploads")).toHaveLength(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await pendingJobs(t, "expire_pending_uploads")).toHaveLength(0);
+  });
+
+  test("the backup list leaves out files nothing holds", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const kept = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    await storeBlob(t, new TextEncoder().encode("never finalized"), "image/jpeg");
+    const listed = await t.query(internal.backup.list_stored_files, { paginationOpts: { numItems: 10, cursor: null } });
+    expect(listed.page.map((file: { _id: string }) => file._id)).toEqual([kept.storageId]);
+    expect(listed.isDone).toBe(true);
   });
 });

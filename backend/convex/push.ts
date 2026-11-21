@@ -27,8 +27,28 @@ import {
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-/** One HTTP/2 session per host for one send. The JWT cache lives and dies with it. */
-function createTransport(config: ReturnType<typeof readApnsConfig>): ApnsTransport & { close(): void } {
+type ApnsConfig = ReturnType<typeof readApnsConfig>;
+
+/**
+ * Provider tokens for every send this Node process runs, keyed by the signing keys. Apple wants one
+ * token reused for 20 to 60 minutes and refuses a new one more often than that
+ * (`TooManyProviderTokenUpdates`). A process that starts fresh signs a new one.
+ */
+let providerTokens: { key: string; token: ApnsTransport["providerToken"] } | null = null;
+
+function sharedProviderTokens(config: ApnsConfig): ApnsTransport["providerToken"] {
+  const key = JSON.stringify([config.production.keyId, config.production.teamId, config.sandbox.keyId]);
+  if (providerTokens?.key !== key) {
+    providerTokens = {
+      key,
+      token: cachedProviderTokens((environment) => (environment === "sandbox" ? config.sandbox : config.production)),
+    };
+  }
+  return providerTokens.token;
+}
+
+/** One HTTP/2 session per host for one send. */
+function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } {
   const sessions = new Map<ApnsEnvironment, ClientHttp2Session>();
 
   const sessionFor = (environment: ApnsEnvironment): ClientHttp2Session => {
@@ -43,9 +63,7 @@ function createTransport(config: ReturnType<typeof readApnsConfig>): ApnsTranspo
   };
 
   return {
-    providerToken: cachedProviderTokens((environment) =>
-      environment === "sandbox" ? config.sandbox : config.production,
-    ),
+    providerToken: sharedProviderTokens(config),
     post(environment, jwt, request: ApnsSendRequest) {
       return new Promise<ApnsHttpResponse>((resolve, reject) => {
         const session = sessionFor(environment);
@@ -90,12 +108,13 @@ function createTransport(config: ReturnType<typeof readApnsConfig>): ApnsTranspo
 
 /**
  * Sends one outbox row. Each call is one pushWorkpool work item. A network error or any APNs
- * failure other than a dead token throws, so the pool retries it with backoff, and `push_finished`
- * fails the row once the retries run out. A dead token is not retried: `push_finished` retires the
- * device and fails the row.
+ * failure other than a refused token throws, so the pool retries it with backoff, and `push_finished`
+ * fails the row once the retries run out. A refused token is not retried: `push_finished` fails the
+ * row and retires the device, at once for a dead token and after a few in a row for one APNs
+ * refuses for another reason.
  *
- * Each send opens its own HTTP/2 session and signs a fresh provider token. A Convex action cannot
- * keep a session open between runs, and at this app's volume one TLS handshake per push is fine.
+ * Each send opens its own HTTP/2 session. A Convex action cannot keep a session open between runs,
+ * and at this app's volume one TLS handshake per push is fine. The provider token is shared.
  */
 export const send_push = internalAction({
   args: { kind: v.union(v.literal("app"), v.literal("widget"), v.literal("liveactivity")), outbox_id: v.string() },
@@ -138,7 +157,7 @@ export const send_push = internalAction({
       transport.close();
     }
 
-    if (!result.ok && !result.invalidToken) {
+    if (!result.ok && !result.invalidToken && !result.deviceRejected) {
       throw new Error(result.error ?? "delivery failed");
     }
     // APNs answered for good. `push_finished` records this in one mutation, and nothing here
@@ -148,6 +167,7 @@ export const send_push = internalAction({
       provider_message_id: result.providerMessageId,
       error: result.ok ? undefined : (result.error ?? "delivery failed"),
       invalid_token: Boolean(result.invalidToken),
+      device_rejected: Boolean(result.deviceRejected),
       confirmed_environment:
         result.ok && result.environment && result.environment !== queuedEnvironment ? result.environment : undefined,
     };

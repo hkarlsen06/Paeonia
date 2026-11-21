@@ -71,6 +71,41 @@ describe("usage sharing", () => {
   });
 });
 
+describe("repeated changes of mind", () => {
+  test("queue one PostHog delete at a time, and a new one once it ran", async () => {
+    const t = newTest();
+    const calls = stubPostHog();
+    const { first } = await createCouple(t);
+    for (let i = 0; i < 4; i += 1) {
+      await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" });
+      await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "2026-10-17" });
+    }
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(calls.filter((call) => call.url.endsWith("/persons/bulk_delete/"))).toHaveLength(1);
+
+    // Once it has run, the next no queues a new one.
+    await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" });
+    await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "2026-10-17" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(calls.filter((call) => call.url.endsWith("/persons/bulk_delete/"))).toHaveLength(2);
+  });
+
+  test("limits the yeses, and a no always saves", async () => {
+    const t = newTest();
+    stubPostHog();
+    const { first } = await createCouple(t);
+    for (let i = 0; i < 10; i += 1) {
+      await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" });
+      await first.as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "2026-10-17" });
+    }
+    await expect(
+      first.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" }),
+    ).rejects.toThrow(/53300/);
+    expect(await first.as.query(api.analytics.get_usage_sharing, {})).toEqual({ shares_usage: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+});
+
 describe("inactive people", () => {
   test("deletes everyone PostHog has not heard from in a year", async () => {
     const t = newTest();

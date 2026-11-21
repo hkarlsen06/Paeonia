@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { findCurrentCouple, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import {
@@ -10,6 +11,7 @@ import {
   HEARTBEAT_TIMEOUT_MS,
   isCallMember,
   liveCallOfCouple,
+  MAX_CALL_MS,
   RING_MS,
 } from "./lib/calls";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
@@ -75,19 +77,20 @@ export const start_call = mutation({
     const couple = await findCurrentCouple(ctx, userId);
     const running = couple ? await liveCallOfCouple(ctx, couple.id) : null;
     if (running?.state === "active" && isCallMember(running, userId)) {
-      await consumeRateLimit(ctx, "startCall", userId);
+      await consumeRateLimit(ctx, "callJoin", userId);
       return await joinLiveCall(ctx, running, userId, deviceId);
     }
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    await consumeRateLimit(ctx, "startCall", userId);
 
     const live = await liveCallOfCouple(ctx, coupleId);
     if (live) {
       if (!isCallMember(live, userId)) return fail("42501", "live call access is required");
+      await consumeRateLimit(ctx, "callJoin", userId);
       return await joinLiveCall(ctx, live, userId, deviceId);
     }
     // Another couple's call keeps its id.
     if (await getByUuid(ctx, "calls", callId)) return fail("P0002", CALL_NOT_RINGING);
+    await consumeRateLimit(ctx, "callRing", userId);
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
     if (!partner) return fail("42501", "active entitled couple access is required");
 
@@ -211,6 +214,13 @@ export const end_call = mutation({
   },
 });
 
+/**
+ * A heartbeat writes only once the member's last one is this old. Both phones watch the call row, so
+ * a phone that sent heartbeats as fast as it could would rerun both of their `get_live_call` on each.
+ * The app sends one every 15 seconds, and the sweep waits `HEARTBEAT_TIMEOUT_MS`.
+ */
+const HEARTBEAT_WRITE_MS = 10_000;
+
 /** A phone's heartbeat during a running call, every 15 seconds. Does nothing while it rings or once it is gone. */
 export const call_heartbeat = mutation({
   args: { p_call_id: v.string() },
@@ -218,7 +228,11 @@ export const call_heartbeat = mutation({
     const userId = await requireUserId(ctx);
     const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
     if (call?.state !== "active") return null;
-    await ctx.db.patch(call._id, call.caller_user_id === userId ? { caller_seen_at: nowIso() } : { callee_seen_at: nowIso() });
+    const now = nowIso();
+    const isCaller = call.caller_user_id === userId;
+    const seenAt = (isCaller ? call.caller_seen_at : call.callee_seen_at) ?? call.answered_at ?? call.created_at;
+    if (seenAt > addMs(now, -HEARTBEAT_WRITE_MS)) return null;
+    await ctx.db.patch(call._id, isCaller ? { caller_seen_at: now } : { callee_seen_at: now });
     return null;
   },
 });
@@ -272,6 +286,7 @@ export const create_call_live_ticket = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const call = await requireLiveCallMember(ctx, userId, uuidArg(args.p_call_id));
+    await consumeRateLimit(ctx, "liveTicket", userId);
     return await signLiveTicket({ coupleId: call.couple_id, userId, channel: "call" });
   },
 });
@@ -393,18 +408,21 @@ export const ring_timed_out = internalMutation({
 
 /**
  * The `sweep-calls` cron. Ends a running call that one member sent no heartbeat to for
- * `HEARTBEAT_TIMEOUT_MS` as completed. Also ends a ringing call past its deadline, in case its
- * scheduled timeout was lost.
+ * `HEARTBEAT_TIMEOUT_MS` as completed, and one that has run for `MAX_CALL_MS`. Also ends a ringing
+ * call past its deadline, in case its scheduled timeout was lost.
  */
 export const sweep_calls = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = nowIso();
     const staleBefore = addMs(now, -HEARTBEAT_TIMEOUT_MS);
+    const answeredBefore = addMs(now, -MAX_CALL_MS);
     for (const call of await ctx.db.query("calls").withIndex("by_state", (q) => q.eq("state", "active")).collect()) {
       const since = call.answered_at ?? call.created_at;
       if ((call.caller_seen_at ?? since) <= staleBefore || (call.callee_seen_at ?? since) <= staleBefore) {
         await endCall(ctx, call, "lost");
+      } else if (since <= answeredBefore) {
+        await endCall(ctx, call, "too_long");
       }
     }
     for (const call of await ctx.db.query("calls").withIndex("by_state", (q) => q.eq("state", "ringing")).collect()) {
@@ -443,7 +461,8 @@ export const prepare_call_ring = internalQuery({
 
 // ---- TURN ----
 
-const TURN_TTL_SECONDS = 24 * 60 * 60;
+/** TURN credentials last as long as the longest call, and the call's end revokes them sooner. */
+const TURN_TTL_SECONDS = MAX_CALL_MS / 1000;
 const CLOUDFLARE_TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys";
 /** How many sets of TURN credentials one member can get for one call. Enough for a few reconnects. */
 const MAX_TURN_MINTS_PER_MEMBER = 4;
@@ -508,7 +527,7 @@ function parseIceServers(body: unknown): IceServer[] {
 
 /**
  * STUN and TURN servers for a member of the live call, with TURN credentials from Cloudflare that last
- * 24 hours and carry the call id as their custom identifier. The call's end revokes them. Each member
+ * `MAX_CALL_MS` and carry the call id as their custom identifier. The call's end revokes them. Each member
  * gets at most `MAX_TURN_MINTS_PER_MEMBER` sets per call, and then `STUN_ONLY`, or P0003
  * `turn_limit_reached` when they must relay.
  * `relay_only` is true while the viewer has paused location sharing, so the partner's phone never
@@ -584,7 +603,7 @@ async function revokeTurnUsernames(usernames: string[]): Promise<void> {
       );
       if (!response.ok) console.error("TURN revoke failed", { status: response.status });
     } catch (error) {
-      // The credentials still expire after 24 hours.
+      // The credentials still expire after `TURN_TTL_SECONDS`.
       console.error("TURN revoke failed", { error: String(error) });
     }
   }

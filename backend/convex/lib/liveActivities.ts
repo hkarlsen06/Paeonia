@@ -31,6 +31,11 @@ const GAME_ACTIVITY_END_DELAY_MS: Record<GameTurn, number> = { none: 60_000, you
  * (`LIVE_ACTIVITY_STALE_SECONDS` in lib/apns.ts) forward.
  */
 export const GAME_ACTIVITY_REFRESH_MS = 10 * 60_000;
+/**
+ * A move to another game alerts at most this often. A partner who hops between games every few
+ * seconds would otherwise light the viewer's screen each time. Hops in between update with no sign.
+ */
+export const GAME_SWITCH_ALERT_MS = 5 * 60_000;
 
 /**
  * Whose turn it is in the game the activity shows, from the viewer's side: `yours` when something
@@ -47,6 +52,8 @@ export type GameActivityState = {
   ends_at?: string;
   /** The last push that moved the activity's stale date. */
   pushed_at: string;
+  /** The last push that lit the viewer's screen: the start, an alert or a ring. */
+  alerted_at: string;
 };
 
 export type GameActivityEvent =
@@ -92,7 +99,7 @@ export function nextGameActivity(row: GameActivityState | null, event: GameActiv
   if (event.kind === "start") {
     if (row) return null;
     return {
-      row: { id: event.id, game_kind: event.game_kind, turn: event.turn, pushed_at: event.at },
+      row: { id: event.id, game_kind: event.game_kind, turn: event.turn, pushed_at: event.at, alerted_at: event.at },
       push: { event: "start", delivery: "alert", activity_id: event.id, game_kind: event.game_kind },
     };
   }
@@ -124,8 +131,8 @@ export function nextGameActivity(row: GameActivityState | null, event: GameActiv
 /**
  * One update when the game or the turn changed, or a move waits for the viewer. The viewer cannot
  * see the activity while they have the game open, so a change goes quiet then. Otherwise a move
- * that waits for them rings, even when the turn was theirs already. Another game, or a turn that
- * became theirs with no move, alerts.
+ * that waits for them rings, even when the turn was theirs already. A turn that became theirs with
+ * no move alerts, and so does another game, unless the last alert was within `GAME_SWITCH_ALERT_MS`.
  */
 function showing(
   row: GameActivityState,
@@ -144,10 +151,12 @@ function showing(
     delivery = "ring";
   } else {
     if (!changed) return null;
-    delivery = row.game_kind !== gameKind || turn === "yours" ? "alert" : "now";
+    const alertsForGame = row.game_kind !== gameKind && msBetween(row.alerted_at, at) >= GAME_SWITCH_ALERT_MS;
+    delivery = alertsForGame || (row.game_kind === gameKind && turn === "yours") ? "alert" : "now";
   }
+  const alerted = delivery === "alert" || delivery === "ring";
   return {
-    row: { ...row, game_kind: gameKind, turn, pushed_at: at },
+    row: { ...row, game_kind: gameKind, turn, pushed_at: at, ...(alerted ? { alerted_at: at } : {}) },
     push: { event: "update", delivery, activity_id: row.id, game_kind: gameKind },
   };
 }
@@ -178,8 +187,8 @@ type GameActivityRow = Doc<"game_live_activities">;
 type ActivityPeople = Pick<GameActivityRow, "couple_id" | "viewer_user_id" | "partner_user_id">;
 
 function gameActivityState(row: GameActivityRow): GameActivityState {
-  const { id, game_kind, turn, ends_at, pushed_at } = row;
-  return { id, game_kind, turn, ...(ends_at === undefined ? {} : { ends_at }), pushed_at };
+  const { id, game_kind, turn, ends_at, pushed_at, alerted_at } = row;
+  return { id, game_kind, turn, ...(ends_at === undefined ? {} : { ends_at }), pushed_at, alerted_at };
 }
 
 /**

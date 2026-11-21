@@ -2,7 +2,7 @@ import { canAccessCoupleContent } from "./access";
 import { boardGameBackend } from "./boardGameBackend";
 import { piccanteBackend } from "./piccante";
 import { consensioBackend } from "./consensio";
-import type { ReaderCtx, WriterCtx } from "./db";
+import type { CoupleRows, ReaderCtx, WriterCtx } from "./db";
 import { drawAndGuessBackend } from "./drawAndGuess";
 import { exquisiteCorpseBackend } from "./exquisiteCorpse";
 import { guessMySpotBackend } from "./guessMySpot";
@@ -28,10 +28,16 @@ export type GameBackend = {
     payload: Record<string, unknown>,
     recipientUserId: string,
   ): Promise<boolean>;
-  /** Deletes the couple's rows in this game's own tables and returns how many. Shared rows (settings, presence, invites, play times, hidden and seen waits) are deleted for it. */
-  deleteCoupleRows(ctx: WriterCtx, coupleId: string): Promise<number>;
-  /** Sends the single reminder for each turn that waited TURN_REMINDER_AFTER_MS. Returns the pushes queued. Leave out for a game without turns. */
-  sendDueTurnReminders?(ctx: WriterCtx, now: string): Promise<number>;
+  /**
+   * The couple's rows in each of this game's own tables, which the couple cleanup deletes a page at
+   * a time. Shared rows (settings, presence, invites, play times, hidden and seen waits) are deleted for it.
+   */
+  coupleRows: CoupleRows[];
+  /**
+   * Sends the single reminder for each turn that waited TURN_REMINDER_AFTER_MS, for at most `limit`
+   * turns, oldest first. Returns the pushes queued and the turns it looked at. Leave out for a game without turns.
+   */
+  sendDueTurnReminders?(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }>;
   /** The couple changed the game language. Redo content already offered in the old language. */
   onLanguageChanged?(ctx: WriterCtx, coupleId: string, language: GameLanguage): Promise<void>;
   /**
@@ -200,8 +206,11 @@ export async function hiddenGameKinds(ctx: ReaderCtx, coupleId: string, userId: 
   });
 }
 
-/** "Not now": keeps what waits for `userId` in `kind` today from counting or showing until it changes. Safe to repeat. */
-export async function hideGameWaits(ctx: WriterCtx, coupleId: string, userId: string, kind: GameKind): Promise<void> {
+/**
+ * "Not now": keeps what waits for `userId` in `kind` today from counting or showing until it changes.
+ * Safe to repeat. Returns whether it changed anything.
+ */
+export async function hideGameWaits(ctx: WriterCtx, coupleId: string, userId: string, kind: GameKind): Promise<boolean> {
   const keys = (await gameWaits(ctx, coupleId, userId)).filter((wait) => wait.kind === kind).map((wait) => wait.key);
   const row = await ctx.db
     .query("game_hidden_waits")
@@ -209,9 +218,11 @@ export async function hideGameWaits(ctx: WriterCtx, coupleId: string, userId: st
     .unique();
   if (!row) {
     await ctx.db.insert("game_hidden_waits", { couple_id: coupleId, user_id: userId, kind, wait_keys: keys, hidden_at: nowIso() });
-  } else if (row.wait_keys.join("\n") !== keys.join("\n")) {
-    await ctx.db.patch(row._id, { wait_keys: keys, hidden_at: nowIso() });
+    return true;
   }
+  if (row.wait_keys.join("\n") === keys.join("\n")) return false;
+  await ctx.db.patch(row._id, { wait_keys: keys, hidden_at: nowIso() });
+  return true;
 }
 
 /** Tells every game that the couple changed the game language. */
@@ -219,33 +230,41 @@ export async function gameLanguageChanged(ctx: WriterCtx, coupleId: string, lang
   for (const backend of registered()) await backend.onLanguageChanged?.(ctx, coupleId, language);
 }
 
-/** Sends the due turn reminders of every game with turns. Returns the pushes queued. */
-export async function sendDueGameTurnReminders(ctx: WriterCtx, now: string): Promise<number> {
-  let sent = 0;
-  for (const backend of registered()) sent += (await backend.sendDueTurnReminders?.(ctx, now)) ?? 0;
-  return sent;
+/** Turns one game backend reminds per mutation. A reminder costs about ten reads and a push. */
+const TURN_REMINDERS_PER_RUN = 25;
+
+/** One kind for each game backend with turn reminders. The board games share a backend, which is named once. */
+export function turnReminderKinds(): GameKind[] {
+  const seen = new Set<GameBackend>();
+  return GAME_KINDS.filter((kind) => {
+    const backend = GAME_BACKENDS[kind];
+    if (!backend?.sendDueTurnReminders || seen.has(backend)) return false;
+    seen.add(backend);
+    return true;
+  });
+}
+
+/** Sends due turn reminders of the backend of `kind`. `more` says turns may still wait. */
+export async function sendDueTurnRemindersOf(ctx: WriterCtx, kind: GameKind, now: string): Promise<{ sent: number; more: boolean }> {
+  const result = (await GAME_BACKENDS[kind]?.sendDueTurnReminders?.(ctx, now, TURN_REMINDERS_PER_RUN)) ?? { sent: 0, checked: 0 };
+  return { sent: result.sent, more: result.checked === TURN_REMINDERS_PER_RUN };
 }
 
 /**
- * Deletes every game row of a couple: the shared settings, invites, play times, play days, hidden and seen waits, then each game's own rows.
- * Returns the number of rows deleted. Presence went when the relationship ended
+ * Every table that holds a couple's game rows: the shared settings, invites, play times, play days,
+ * hidden and seen waits, then each game's own tables. Presence went when the relationship ended
  * (`endRelationshipForPair`). Drawing media is queued for deletion by the couple media sweep in
  * `cleanupCoupleContent`.
  */
-export async function deleteCoupleGameRows(ctx: WriterCtx, coupleId: string): Promise<number> {
-  let deleted = 0;
-  const shared = [
-    ...(await ctx.db.query("game_settings").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("game_invites").withIndex("by_couple_id_kind_sender_user_id", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("game_plays").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("game_play_days").withIndex("by_couple_id_day", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("game_hidden_waits").withIndex("by_couple_id_user_id_kind", (q) => q.eq("couple_id", coupleId)).collect()),
-    ...(await ctx.db.query("game_seen_waits").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)).collect()),
+export function coupleGameRows(): CoupleRows[] {
+  return [
+    (ctx, coupleId) => ctx.db.query("game_settings").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_invites").withIndex("by_couple_id_kind_sender_user_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_plays").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_play_days").withIndex("by_couple_id_day", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_hidden_waits").withIndex("by_couple_id_user_id_kind", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_seen_waits").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
+    // The board games share one backend, so each backend is listed once.
+    ...[...new Set(registered())].flatMap((backend) => backend.coupleRows),
   ];
-  for (const row of shared) {
-    await ctx.db.delete(row._id);
-    deleted += 1;
-  }
-  for (const backend of registered()) deleted += await backend.deleteCoupleRows(ctx, coupleId);
-  return deleted;
 }

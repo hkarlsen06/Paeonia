@@ -11,12 +11,13 @@ import {
   revocationReason,
   stringOrNull,
   determineSubscription,
+  hasAppleJwsShape,
   toDatabaseEnvironment,
   autoRenewOff,
 } from "./lib/appleStoreKit";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
-import { timestampArg } from "./lib/ids";
+import { timestampArg, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import {
   ENDING_NOTICE_DAYS,
@@ -24,8 +25,12 @@ import {
   queueSubscriptionRunningPush,
   subscriptionNotificationsEnabled,
 } from "./lib/subscriptionNotices";
+import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
+import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
 import {
+  findAppAccountTokenOwner,
+  orphanedSubscriptionState,
   patchStorekitTransaction,
   recordStorekitServerNotification,
   recordVerifiedStorekitTransaction,
@@ -37,6 +42,50 @@ const STREAK_RESTORE_PRODUCT_ID = "no.paeonia.streak.restore";
 
 const nullableString = v.optional(v.union(v.null(), v.string()));
 const nullableBoolean = v.optional(v.union(v.null(), v.boolean()));
+
+/**
+ * Takes one request from the server-wide `appStoreApi` bucket for a transaction Apple signed, before
+ * `verify_purchase` or `redeem_streak_restore` asks Apple about it. It fails the way recording the
+ * transaction would when the token is missing or another account holds it, so nobody spends the
+ * shared bucket on a purchase that cannot be theirs. A token no account holds is a subscription
+ * whose buyer deleted their account, which a new account of theirs may adopt
+ * (`adoptOrphanedSubscription`). It passes only when that adoption can succeed, and every account
+ * that sends one such transaction shares its `orphanedPurchaseVerify` budget. A streak restore is
+ * bought on the spot with the buyer's own token, so one with no owner is refused.
+ */
+export const take_app_store_request = internalMutation({
+  args: {
+    user_id: v.string(),
+    app_account_token: v.union(v.null(), v.string()),
+    environment: v.union(v.literal("sandbox"), v.literal("production")),
+    original_transaction_id: v.string(),
+    purchase: v.union(v.literal("subscription"), v.literal("streak_restore")),
+  },
+  handler: async (ctx, args): Promise<null> => {
+    if (args.app_account_token === null) {
+      return fail("app_account_token_missing", "Apple transaction is missing appAccountToken");
+    }
+    const owner = await findAppAccountTokenOwner(ctx, uuidArg(args.app_account_token));
+    if (owner !== null && owner !== args.user_id) {
+      return fail("purchase_linked_to_another_account", "Apple transaction belongs to a different user");
+    }
+    if (owner === null) {
+      const state =
+        args.purchase === "subscription"
+          ? await orphanedSubscriptionState(ctx, args.user_id, args.environment, args.original_transaction_id)
+          : "unknown";
+      if (state === "unknown") {
+        return fail("purchase_linked_to_another_account", "Apple appAccountToken is not registered");
+      }
+      if (state === "held") {
+        return fail("purchase_linked_to_another_account", "Apple transaction belongs to a different user");
+      }
+      await consumeRateLimit(ctx, "orphanedPurchaseVerify", `${args.environment}:${args.original_transaction_id}`);
+    }
+    await consumeGlobalRateLimit(ctx, "appStoreApi");
+    return null;
+  },
+});
 
 // ---- StoreKit recording (the actions in access.ts and the webhook below call these) ----
 
@@ -142,6 +191,11 @@ const LAPSES = [
   { status: "billing_retry", next: "expired", afterMs: BILLING_RETRY_DAYS * 86_400_000, endsAccess: false },
 ] as const;
 
+/** Rows one expiry run handles. See `expire_stale_entitlements`. */
+const EXPIRY_BATCH = 50;
+/** The wait between expiry runs of one backlog, so they stay under the server's write limit. */
+const EXPIRY_GAP_MS = 1000;
+
 function compareNullsFirst(a: string | undefined, b: string | undefined): number {
   if (a === b) return 0;
   if (a === undefined) return -1;
@@ -154,30 +208,38 @@ function compareNullsFirst(a: string | undefined, b: string | undefined): number
  * expires lapsed grants, and tells the members of a couple that lost its last entitlement. The SQL
  * schedule never ran it. In Convex the `expire-stale-entitlements` cron runs it, because queries
  * cannot write and would otherwise report a lapsed row as entitled until the next write.
- * Each run handles at most `p_limit` rows (default 500) and handled rows no longer match,
- * so a backlog drains over several runs.
+ * Each run handles at most `p_limit` transactions and as many grants (default 50), and a handled
+ * row no longer matches. Every affected person costs a dozen reads to find their couple, so a run
+ * that found a full batch runs again a second later until the backlog is gone. A cron start skips
+ * while that chain still runs.
  */
 export const expire_stale_entitlements = internalMutation({
-  args: { p_now: nullableString, p_limit: v.optional(v.union(v.null(), v.number())) },
+  args: { p_now: nullableString, p_limit: v.optional(v.union(v.null(), v.number())), p_chained: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const now = args.p_now === undefined ? nowIso() : args.p_now === null ? null : timestampArg(args.p_now);
     if (now === null) {
       return fail("23514", "entitlement expiry timestamp is required");
     }
-    const limit = args.p_limit === undefined ? 500 : args.p_limit;
-    if (limit === null || limit < 1 || limit > 5000) {
+    const limit = args.p_limit === undefined ? EXPIRY_BATCH : args.p_limit;
+    if (limit === null || limit < 1 || limit > 500) {
       return fail("23514", "entitlement expiry limit is out of range");
+    }
+    if (!args.p_chained && (await chainIsRunning(ctx, "entitlement_expiry"))) {
+      return [{ storekit_transactions_expired: 0, storekit_transactions_in_billing_retry: 0, entitlement_grants_expired: 0 }];
     }
 
     const lapsedTransactions: { tx: Doc<"storekit_transactions">; lapse: (typeof LAPSES)[number] }[] = [];
+    let more = false;
     for (const lapse of LAPSES) {
       const cutoff = addMs(now, -lapse.afterMs);
       const rows = await ctx.db
         .query("storekit_transactions")
         .withIndex("by_status_expires_at", (q) => q.eq("status", lapse.status).gt("expires_at", "").lte("expires_at", cutoff))
         .take(limit);
+      if (rows.length === limit) more = true;
       lapsedTransactions.push(...rows.map((tx) => ({ tx, lapse })));
     }
+    if (lapsedTransactions.length > limit) more = true;
     lapsedTransactions.sort(
       (a, b) => compareNullsFirst(a.tx.expires_at, b.tx.expires_at) || compareNullsFirst(a.tx.id, b.tx.id),
     );
@@ -200,6 +262,15 @@ export const expire_stale_entitlements = internalMutation({
     for (const grant of expiredGrants) {
       await ctx.db.patch(grant._id, withUpdatedAt({ status: "expired" as const }));
       affectedUserIds.add(grant.user_id);
+    }
+    if (expiredGrants.length === limit) more = true;
+    if (more) {
+      const next = await ctx.scheduler.runAfter(EXPIRY_GAP_MS, internal.storekit.expire_stale_entitlements, {
+        p_now: args.p_now,
+        p_limit: args.p_limit,
+        p_chained: true,
+      });
+      await recordChainPage(ctx, "entitlement_expiry", next);
     }
 
     const couplesToNotify = new Map<string, Doc<"couples">>();
@@ -260,6 +331,9 @@ export const expire_stale_entitlements = internalMutation({
 
 // ---- Trial reminders ----
 
+/** Subscriptions one page of the trial or ending reminders reads. Each costs a few reads per device. */
+const NOTICE_PAGE_SIZE = 50;
+
 const TRIAL_REMINDER_DAYS_BEFORE_END = 2;
 
 /**
@@ -267,30 +341,38 @@ const TRIAL_REMINDER_DAYS_BEFORE_END = 2;
  * `queue-subscription-trial-reminders`, `15 * * * *`). Queues one reminder per
  * device for verified initial free trials that end within the next two days and
  * an hour, unless renewal is off. `prepare_notification` writes the body at the send, and it
- * tells a payer in no couple with a pending invite that their partner has not joined yet. Returns
- * the number of outbox rows queued.
+ * tells a payer in no couple with a pending invite that their partner has not joined yet. It reads
+ * `p_batch_size` trials per mutation (default 50) and schedules the next page. Returns the number
+ * of outbox rows this page queued.
  */
 export const queue_subscription_trial_reminders = internalMutation({
-  args: { p_batch_size: v.optional(v.union(v.null(), v.number())) },
-  handler: async (ctx, args) => {
-    const batchSize = Math.max(args.p_batch_size ?? 500, 1);
-    const now = nowIso();
+  args: { p_batch_size: v.optional(v.union(v.null(), v.number())), p_now: nullableString, cursor: nullableString },
+  handler: async (ctx, args): Promise<number> => {
+    const batchSize = Math.max(args.p_batch_size ?? NOTICE_PAGE_SIZE, 1);
+    const now = args.p_now ? timestampArg(args.p_now) : nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "trial_reminders"))) return 0;
     const reminderMs = TRIAL_REMINDER_DAYS_BEFORE_END * 86_400_000;
     // tx.expires_at - 2 days <= now + 1 hour
     const horizon = addMs(now, reminderMs + 3_600_000);
 
     // A grace row's expires_at is the end of the grace period, not of the trial.
-    const candidates = await ctx.db
+    const page = await ctx.db
       .query("storekit_transactions")
       .withIndex("by_is_free_trial_status_expires_at", (q) =>
         q.eq("is_free_trial", true).eq("status", "active").gt("expires_at", now).lte("expires_at", horizon),
       )
-      .collect();
+      .paginate({ numItems: batchSize, cursor: args.cursor ?? null });
+    if (!page.isDone) {
+      const next = await ctx.scheduler.runAfter(0, internal.storekit.queue_subscription_trial_reminders, {
+        p_batch_size: args.p_batch_size,
+        p_now: now,
+        cursor: page.continueCursor,
+      });
+      await recordChainPage(ctx, "trial_reminders", next);
+    }
 
     let queued = 0;
-    let picked = 0;
-    for (const tx of candidates) {
-      if (picked >= batchSize) break;
+    for (const tx of page.page) {
       if (!subscriptionNotificationsEnabled(tx.environment)) continue;
       if (tx.transaction_id !== tx.original_transaction_id || !tx.expires_at) continue;
       // With renewal off the trial ends without a charge, and the payer hears of the end from the
@@ -321,7 +403,6 @@ export const queue_subscription_trial_reminders = internalMutation({
       }
       if (!hasUnqueuedDevice) continue;
 
-      picked += 1;
       const reminderAt = addMs(tx.expires_at, -reminderMs);
       const deliverAt = reminderAt > now ? reminderAt : now;
       // A trial found late (shorter than two days, or a missed run) says how much time is really left.
@@ -354,21 +435,30 @@ export const queue_subscription_trial_reminders = internalMutation({
  * Hourly (`queue-subscription-ending-reminders`). Finds subscriptions whose payer turned off
  * auto-renew and whose period ends within `ENDING_NOTICE_DAYS` days and an hour, and queues the
  * ending push for the payer and their partner (`queueAccessEndingPushes`). Each one is deduped per
- * couple and end, so later runs queue nothing new. Returns the number of outbox rows queued.
+ * couple and end, so later runs queue nothing new. It reads 50 subscriptions per mutation and
+ * schedules the next page. Returns the number of outbox rows this page queued.
  */
 export const queue_subscription_ending_reminders = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = nowIso();
+  args: { p_now: nullableString, cursor: nullableString },
+  handler: async (ctx, args): Promise<number> => {
+    const now = args.p_now ? timestampArg(args.p_now) : nowIso();
+    if (!args.cursor && (await chainIsRunning(ctx, "ending_reminders"))) return 0;
     const horizon = addMs(now, ENDING_NOTICE_DAYS * 86_400_000 + 3_600_000);
-    const candidates = await ctx.db
+    const page = await ctx.db
       .query("storekit_transactions")
       .withIndex("by_auto_renew_off_status_expires_at", (q) =>
         q.eq("auto_renew_off", true).eq("status", "active").gt("expires_at", now).lte("expires_at", horizon),
       )
-      .collect();
+      .paginate({ numItems: NOTICE_PAGE_SIZE, cursor: args.cursor ?? null });
+    if (!page.isDone) {
+      const next = await ctx.scheduler.runAfter(0, internal.storekit.queue_subscription_ending_reminders, {
+        p_now: now,
+        cursor: page.continueCursor,
+      });
+      await recordChainPage(ctx, "ending_reminders", next);
+    }
     let queued = 0;
-    for (const payerUserId of new Set(candidates.map((tx) => tx.user_id))) {
+    for (const payerUserId of new Set(page.page.map((tx) => tx.user_id))) {
       queued += await queueAccessEndingPushes(ctx, payerUserId, now);
     }
     return queued;
@@ -439,6 +529,29 @@ function revocationState(
   return { revokedAt: null, reason: null };
 }
 
+// Apple's notifications are a few tens of KB: three signed parts, each with its certificate chain.
+const MAX_NOTIFICATION_BYTES = 64 * 1024;
+
+/** The body as text, or null when it is longer than `maxBytes`. Stops reading at the limit. */
+async function readBodyUpTo(request: Request, maxBytes: number): Promise<string | null> {
+  if (Number(request.headers.get("content-length")) > maxBytes) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return await new Blob(chunks as BlobPart[]).text();
+}
+
 /**
  * `POST /apple/server-notifications`. Port of the apple-server-notifications
  * Edge Function. Apple verifies nothing about the caller, so the signed payload
@@ -450,15 +563,23 @@ export const apple_server_notifications = httpAction(async (ctx, request) => {
   }
 
   try {
+    const text = await readBodyUpTo(request, MAX_NOTIFICATION_BYTES);
+    if (text === null) {
+      return jsonResponse(413, { ok: false, error: "Request body is too large" });
+    }
     let body: Record<string, unknown>;
     try {
-      body = await request.json();
+      body = JSON.parse(text);
     } catch {
       throw new Error("Request body must be JSON");
     }
-    const signedPayload = stringOrNull(body.signedPayload);
+    const signedPayload = stringOrNull(body?.signedPayload);
     if (!signedPayload) {
       return jsonResponse(400, { ok: false, error: "Missing signedPayload" });
+    }
+    // Anyone can post here, and the signature check runs in a Node action, so junk stops first.
+    if (!hasAppleJwsShape(signedPayload)) {
+      return jsonResponse(400, { ok: false, error: "Invalid Apple notification" });
     }
 
     const verification = await ctx.runAction(internal.storekitNode.verify_notification, { signedPayload });

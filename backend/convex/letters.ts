@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -423,7 +424,7 @@ export const send_letter = mutation({
       if (Date.parse(deliverAt) <= nowMs) {
         await deliverLetter(ctx, (await ctx.db.get(docId))!);
       } else {
-        await ctx.scheduler.runAt(Date.parse(deliverAt), internal.letters.deliver_letter, { letter_id: letterId });
+        await scheduleDelivery(ctx, (await ctx.db.get(docId))!, deliverAt);
       }
       return null;
     });
@@ -432,6 +433,23 @@ export const send_letter = mutation({
     return letter && letter.couple_id === coupleId ? letterForViewer(letter, userId) : null;
   },
 });
+
+/** Schedules `deliver_letter` for `deliverAt` and keeps the job's id on the letter, so an edit can cancel it. */
+async function scheduleDelivery(ctx: WriterCtx, letter: Doc<"letters">, deliverAt: string): Promise<void> {
+  const jobId = await ctx.scheduler.runAt(Date.parse(deliverAt), internal.letters.deliver_letter, { letter_id: letter.id });
+  await ctx.db.patch(letter._id, { delivery_job_id: jobId });
+}
+
+/**
+ * Cancels the letter's scheduled delivery while it still waits. Without this, every edit of the
+ * time would leave one more job behind, each up to a year out.
+ */
+async function cancelDelivery(ctx: WriterCtx, letter: Doc<"letters">): Promise<void> {
+  if (letter.delivery_job_id === undefined) return;
+  const job = await ctx.db.system.get(letter.delivery_job_id);
+  if (job?.state.kind === "pending") await ctx.scheduler.cancel(letter.delivery_job_id);
+  await ctx.db.patch(letter._id, { delivery_job_id: undefined });
+}
 
 /**
  * Delivers the letter `letter_id` at its time. Runs from the scheduler that `send_letter` or
@@ -532,12 +550,13 @@ export const edit_letter = mutation({
         waits_since: startsWaiting ? now : letter.waits_since,
       });
       if (letter.media_asset_id !== assetId) await queueOrphanedMediaAssetForDelete(ctx, letter.media_asset_id);
+      if (deliverAt !== letter.deliver_at) await cancelDelivery(ctx, letter);
       // A letter for the next meeting has no time. The meeting paths read only `together` letters.
       if (deliverAt === null) return null;
       if (Date.parse(deliverAt) <= nowMs) {
         await deliverLetter(ctx, (await ctx.db.get(letter._id))!);
       } else if (deliverAt !== letter.deliver_at) {
-        await ctx.scheduler.runAt(Date.parse(deliverAt), internal.letters.deliver_letter, { letter_id: letterId });
+        await scheduleDelivery(ctx, (await ctx.db.get(letter._id))!, deliverAt);
       }
       return null;
     });
@@ -667,6 +686,7 @@ export const delete_letter = mutation({
         return fail("42501", "only the author can delete a letter");
       }
       if (!existing || existing.deleted_at !== undefined) return null;
+      await cancelDelivery(ctx, existing);
       await ctx.db.patch(existing._id, { deleted_at: nowIso() });
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);
       return null;

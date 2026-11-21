@@ -5,7 +5,7 @@ import { canAccessCoupleContent } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { fail } from "./errors";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, TURN_REMINDER_AFTER_MS, type GameWait } from "./games";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GameWait } from "./games";
 import { addMs } from "./time";
 
 export const piccanteState = v.object({
@@ -115,23 +115,20 @@ export const piccanteBackend: GameBackend = {
     }
     return game.state.phase !== "choosing" && game.state.turn_user_id === recipient && payload.round_id === turnToken(game);
   },
-  async deleteCoupleRows(ctx, coupleId) {
-    const rows = [...await ctx.db.query("piccante_games").withIndex("by_couple_id", q => q.eq("couple_id", coupleId)).collect(),
-      ...await ctx.db.query("piccante_results").withIndex("by_couple_id", q => q.eq("couple_id", coupleId)).collect()];
-    for (const row of rows) await ctx.db.delete(row._id);
-    return rows.length;
-  },
-  async sendDueTurnReminders(ctx: WriterCtx, now) {
-    const games = await ctx.db.query("piccante_games").withIndex("by_turn_reminder_sent_at_turn_started_at", q => q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS))).take(100);
-    let sent = 0;
-    for (const game of games) {
+  coupleRows: [
+    (ctx, coupleId) => ctx.db.query("piccante_games").withIndex("by_couple_id", q => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("piccante_results").withIndex("by_couple_id", q => q.eq("couple_id", coupleId)),
+  ],
+  async sendDueTurnReminders(ctx: WriterCtx, now, limit) {
+    const games = await ctx.db.query("piccante_games").withIndex("by_turn_reminder_sent_at_turn_started_at", q => q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS))).take(limit);
+    const sent = await remindEachTurn("piccante", games, async (game) => {
       await ctx.db.patch(game._id, { turn_reminder_sent_at: now });
       const recipient = game.state.turn_user_id;
-      if (game.state.phase === "choosing" || !recipient || !await canAccessCoupleContent(ctx, recipient, game.couple_id)) continue;
+      if (game.state.phase === "choosing" || !recipient || !await canAccessCoupleContent(ctx, recipient, game.couple_id)) return 0;
       const actor = recipient === game.state.starter_user_id ? game.state.partner_user_id : game.state.starter_user_id;
-      sent += await enqueueGamePush(ctx, { kind: "game_turn_reminder", game_kind: "piccante", couple_id: game.couple_id, game_id: game.id,
+      return await enqueueGamePush(ctx, { kind: "game_turn_reminder", game_kind: "piccante", couple_id: game.couple_id, game_id: game.id,
         round_id: turnToken(game), actor_user_id: actor, recipient_user_id: recipient, dedupe_key: `piccante:reminder:${game.id}:${turnToken(game)}` });
-    }
-    return sent;
+    });
+    return { sent, checked: games.length };
   },
 };

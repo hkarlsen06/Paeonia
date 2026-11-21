@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { getByUuid } from "./lib/db";
 import { optionalTimestampArg } from "./lib/ids";
 import { removeOfflineRooms } from "./lib/presence";
@@ -24,61 +25,108 @@ import { TOGETHER_DAYS_KEPT } from "./lib/together";
 // together_days: dates the partners were together, from location or a visit that changed after
 // them, kept TOGETHER_DAYS_KEPT days by date. A row that starts earlier keeps its later dates.
 const RETENTION_DAYS = 30;
-const BATCH = 1000;
+/**
+ * Rows one mutation of these jobs changes, across every table. The server allows 4 MiB of writes a
+ * second in total, so a backlog goes in pages of this many, one second apart.
+ */
+const BATCH = 500;
+const PAGE_WAIT_MS = 1000;
 
-/** Deletes up to BATCH expired rows per table, and runs again right away when a table had more. */
-export const prune_expired_rows = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = nowIso();
-    const cutoff = addDaysToInstant(now, -RETENTION_DAYS);
-    const oldestTogetherDay = addDaysToDate(now.slice(0, 10), -TOGETHER_DAYS_KEPT);
-    const batches = [
+/** One table of `prune_expired_rows`: changes at most `limit` expired rows and returns how many. */
+type PruneStep = (ctx: MutationCtx, now: string, limit: number) => Promise<number>;
+
+const deleteTaken = async (ctx: MutationCtx, rows: { _id: Id<TableNames> }[]) => {
+  for (const row of rows) await ctx.db.delete(row._id);
+  return rows.length;
+};
+
+const PRUNE_STEPS: PruneStep[] = [
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
       await ctx.db
         .query("client_operations")
-        .withIndex("by_status_created_at", (q) => q.eq("status", "succeeded").lt("created_at", cutoff))
-        .take(BATCH),
-      await ctx.db
-        .query("notification_outbox")
-        .withIndex("by_created_at", (q) => q.lt("created_at", cutoff))
-        .take(BATCH),
-      await ctx.db
-        .query("widget_push_outbox")
-        .withIndex("by_created_at", (q) => q.lt("created_at", cutoff))
-        .take(BATCH),
+        .withIndex("by_status_created_at", (q) => q.eq("status", "succeeded").lt("created_at", pruneCutoff(now)))
+        .take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
+      await ctx.db.query("notification_outbox").withIndex("by_created_at", (q) => q.lt("created_at", pruneCutoff(now))).take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
+      await ctx.db.query("widget_push_outbox").withIndex("by_created_at", (q) => q.lt("created_at", pruneCutoff(now))).take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
       await ctx.db
         .query("live_activity_push_outbox")
-        .withIndex("by_created_at", (q) => q.lt("created_at", cutoff))
-        .take(BATCH),
-      await ctx.db
-        .query("call_reports")
-        .withIndex("by_created_at", (q) => q.lt("created_at", cutoff))
-        .take(BATCH),
+        .withIndex("by_created_at", (q) => q.lt("created_at", pruneCutoff(now)))
+        .take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
+      await ctx.db.query("call_reports").withIndex("by_created_at", (q) => q.lt("created_at", pruneCutoff(now))).take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
       await ctx.db
         .query("user_devices")
-        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", cutoff))
-        .take(BATCH),
+        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", pruneCutoff(now)))
+        .take(limit),
+    ),
+  async (ctx, now, limit) =>
+    await deleteTaken(
+      ctx,
       await ctx.db
         .query("widget_push_devices")
-        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", cutoff))
-        .take(BATCH),
-    ];
-    for (const row of batches.flat()) await ctx.db.delete(row._id);
+        .withIndex("by_disabled_at", (q) => q.gt("disabled_at", "").lt("disabled_at", pruneCutoff(now)))
+        .take(limit),
+    ),
+  async (ctx, now, limit) => {
+    const oldestTogetherDay = addDaysToDate(now.slice(0, 10), -TOGETHER_DAYS_KEPT);
     const togetherDays = await ctx.db
       .query("together_days")
       .withIndex("by_start_date", (q) => q.lt("start_date", oldestTogetherDay))
-      .take(BATCH);
+      .take(limit);
     for (const row of togetherDays) {
       if (row.end_date < oldestTogetherDay) await ctx.db.delete(row._id);
       else await ctx.db.patch(row._id, { start_date: oldestTogetherDay });
     }
-    if ([...batches, togetherDays].some((rows) => rows.length === BATCH)) {
-      await ctx.scheduler.runAfter(0, internal.retention.prune_expired_rows, {});
+    return togetherDays.length;
+  },
+];
+
+const pruneCutoff = (now: string) => addDaysToInstant(now, -RETENTION_DAYS);
+
+/**
+ * Deletes expired rows table by table, at most `BATCH` in all per mutation. A mutation that used
+ * up its batch runs again a second later from the table it stopped in. A cron start skips while
+ * that chain still runs.
+ */
+export const prune_expired_rows = internalMutation({
+  args: { step: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    if (args.step === undefined && (await chainIsRunning(ctx, "expired_rows"))) return null;
+    const now = nowIso();
+    let left = BATCH;
+    for (let step = args.step ?? 0; step < PRUNE_STEPS.length; step += 1) {
+      left -= await PRUNE_STEPS[step](ctx, now, left);
+      if (left === 0) {
+        await recordChainPage(ctx, "expired_rows", await ctx.scheduler.runAfter(PAGE_WAIT_MS, internal.retention.prune_expired_rows, { step }));
+        return null;
+      }
     }
+    return null;
   },
 });
 
-/** Account deletion: removes the user's client operations in batches, so a heavy user fits the write limit. */
+/** Account deletion: removes the user's client operations in pages, so a heavy user fits the write limit. */
 export const delete_user_client_operations = internalMutation({
   args: { p_user_id: v.string() },
   handler: async (ctx, args) => {
@@ -88,7 +136,7 @@ export const delete_user_client_operations = internalMutation({
       .take(BATCH);
     for (const row of rows) await ctx.db.delete(row._id);
     if (rows.length === BATCH) {
-      await ctx.scheduler.runAfter(0, internal.retention.delete_user_client_operations, args);
+      await ctx.scheduler.runAfter(PAGE_WAIT_MS, internal.retention.delete_user_client_operations, args);
     }
   },
 });
@@ -121,8 +169,6 @@ const GRANT_RETENTION_YEARS = 1;
 const RECORD_PAGE_SIZE = 100;
 /** A pair costs up to a few dozen database calls when its couples go, so its pages are smaller. */
 const PAIR_PAGE_SIZE = 25;
-/** The wait between pages, so a long backlog stays under the server's write limit. */
-const RECORD_PAGE_WAIT_MS = 1000;
 
 function yearsBefore(now: string, years: number): string {
   const cutoff = new Date(now);
@@ -418,7 +464,7 @@ export const prune_kept_records = internalMutation({
     const page = await RECORD_STEPS[step](ctx, now, { numItems: RECORD_PAGE_SIZE, cursor: args.cursor ?? null });
     const next = page.isDone ? { step: step + 1, cursor: null } : { step, cursor: page.continueCursor };
     if (next.step < RECORD_STEPS.length) {
-      await ctx.scheduler.runAfter(RECORD_PAGE_WAIT_MS, internal.retention.prune_kept_records, { p_now: now, ...next });
+      await ctx.scheduler.runAfter(PAGE_WAIT_MS, internal.retention.prune_kept_records, { p_now: now, ...next });
     }
   },
 });

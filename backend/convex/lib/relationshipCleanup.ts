@@ -1,41 +1,53 @@
-import type { Doc } from "../_generated/dataModel";
-import { deleteCoupleCallReports } from "./calls";
-import { deleteCoupleGameRows } from "./gameRegistry";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
+import { coupleGameRows } from "./gameRegistry";
 import { endCoupleGameActivities } from "./liveActivities";
-import { deleteHeartsForCouple } from "./hearts";
-import { deleteCoupleRecaps } from "./recap";
-import {
-  clearPartnerNicknames,
-  deleteCoupleTogetherDays,
-  deleteLatestLocationsForCouple,
-} from "./relationshipEnd";
-import { getByUuid, withTouch, withUpdatedAt, type WriterCtx } from "./db";
-import { deleteCoupleFavorites } from "./favoriteRows";
-import { deleteCoupleReactions } from "./reactions";
-import { tombstoneReportTargets } from "./reports";
+import { getByUuid, withTouch, withUpdatedAt, type CoupleRows, type WriterCtx } from "./db";
+import { tombstoneReportTargets, type TombstoneTargetKind } from "./reports";
 import { createRelationshipSyncEvent } from "./syncEvents";
 import { nowIso } from "./time";
+import { mediaBucket, moderationStatus } from "./validators";
 
 /**
  * How many rows one cleanup or purge mutation may change. A row costs up to about eight database
  * calls, and a mutation may make 4096. A couple with more rows takes several mutations, each
- * scheduled by the one before it (see `relationship.ts`).
+ * scheduled by the one before it (`relationshipJobs.ts`).
  */
 export const ROWS_PER_CHUNK = 400;
 
-/** Rows a chunk may still change. Callers that run a whole couple in one go pass nothing. */
-export type ChunkBudget = { left: number };
+/**
+ * How many threads, memories and questions one cleanup mutation looks into. A look costs up to
+ * eleven index reads even when everything in it is hidden already, so a couple with years of
+ * content that an earlier chunk hid still fits the 4096 calls of a mutation.
+ */
+export const PARENTS_PER_CHUNK = 100;
+
+/**
+ * Rows a chunk may still change, and threads, memories and questions it may still look into.
+ * Callers that run a whole couple in one go pass nothing, and a missing `parents` has no limit.
+ */
+export type ChunkBudget = { left: number; parents?: number };
 
 const unlimited = (): ChunkBudget => ({ left: 1_000_000 });
 
 const PURGE_SCOPE = { relationship_content: "purge", location: "purge", widget_cache: "purge", pending_uploads: "purge" };
 
-function softDeleteFields(row: { deleted_at?: string; moderation_status: Doc<"memories">["moderation_status"] }, now: string) {
+type ModerationStatus = Doc<"memories">["moderation_status"];
+type Hideable = { _id: Id<TableNames>; deleted_at?: string; moderation_status: ModerationStatus };
+
+const MODERATION_STATUSES = moderationStatus.members.map((member) => member.value);
+/** Every bucket but `report-snapshots`, whose files belong to a report and outlive the couple. */
+const COUPLE_BUCKETS = mediaBucket.members.map((member) => member.value).filter((bucket) => bucket !== "report-snapshots");
+
+function softDeleteFields(row: { deleted_at?: string; moderation_status: ModerationStatus }, now: string) {
   return {
     deleted_at: row.deleted_at ?? now,
     moderation_status: row.moderation_status === "visible" ? ("hidden" as const) : row.moderation_status,
   };
 }
+
+/** True when hiding the row would change it. A hidden row is skipped, so a repeated chunk does no extra writes. */
+const needsHiding = (row: { deleted_at?: string; moderation_status: ModerationStatus }) =>
+  row.deleted_at === undefined || row.moderation_status === "visible";
 
 async function emitMemberEvents(
   ctx: WriterCtx,
@@ -63,110 +75,367 @@ async function emitMemberEvents(
   return members.length;
 }
 
-/** Deletes the couple's notes. Returns the rows deleted. */
-async function deleteCoupleNotes(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const notes = await ctx.db
-    .query("couple_notes")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  for (const note of notes) await ctx.db.delete(note._id);
-  return notes.length;
+/** One cleanup or purge mutation's work on one couple, and what it did so far. */
+type Chunk = {
+  ctx: WriterCtx;
+  couple: Doc<"couples">;
+  now: string;
+  budget: ChunkBudget;
+  queued: number;
+  deleted: number;
+  mediaDeleted: number;
+};
+
+/**
+ * Deletes the rows `read(n)` returns while the budget lasts. `children` deletes what hangs off a
+ * row first, with the same budget, and returns false when the budget ran out before all of it was
+ * gone. The row then stays for the next chunk, which finds its remaining children. Every read
+ * must find only rows that are still there, so the next call goes on where this one stopped.
+ * True when no row was left.
+ */
+async function deleteRows<Row extends { _id: Id<TableNames> }>(
+  chunk: Chunk,
+  read: (n: number) => Promise<Row[]>,
+  children?: (row: Row) => Promise<boolean>,
+): Promise<boolean> {
+  if (chunk.budget.left <= 0) return false;
+  const n = chunk.budget.left;
+  const rows = await read(n);
+  for (const row of rows) {
+    if (chunk.budget.left <= 0) return false;
+    if (children && !(await children(row))) return false;
+    if (chunk.budget.left <= 0) return false;
+    await chunk.ctx.db.delete(row._id);
+    chunk.deleted += 1;
+    chunk.budget.left -= 1;
+  }
+  return rows.length < n;
 }
 
-/** Deletes the couple's countdowns and clears its members' birthdays. Returns the rows changed. */
-async function deleteCoupleDates(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const countdowns = await ctx.db
-    .query("countdowns")
-    .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  for (const countdown of countdowns) await ctx.db.delete(countdown._id);
+/** Deletes the couple's rows in each table, at most the budget. True when none were left. */
+async function deleteCoupleRows(chunk: Chunk, tables: CoupleRows[]): Promise<boolean> {
+  for (const rows of tables) {
+    if (!(await deleteRows(chunk, (n) => rows(chunk.ctx, chunk.couple.id).take(n)))) return false;
+  }
+  return true;
+}
+
+/** A `children` callback for a reportable row with nothing hanging off it: its reports lose their live reference. */
+const tombstoned =
+  (chunk: Chunk, kind: TombstoneTargetKind) =>
+  async <Row extends { id: string }>(row: Row): Promise<boolean> => {
+    await tombstoneReportTargets(chunk.ctx, kind, row.id);
+    return true;
+  };
+
+/**
+ * The couple's rows that have no soft delete and nothing hanging off them, which the cleanup and
+ * the purge delete a page at a time: every game table, then the couple's other small tables.
+ */
+const COUPLE_TABLES = (): CoupleRows[] => [
+  ...coupleGameRows(),
+  (ctx, coupleId) => ctx.db.query("couple_hearts").withIndex("by_couple_id_sender_user_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("call_reports").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("countdowns").withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("together_days").withIndex("by_couple_id_end_date", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("anniversary_recaps").withIndex("by_couple_id_anniversary_date", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("couple_notes").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("latest_partner_locations").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("visits").withIndex("by_couple_id_deleted_at_end_date", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("together_list_items").withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId)),
+];
+
+/**
+ * Clears what the members' rows hold about the relationship: the birthdays and the nicknames for
+ * each other, and ends their game Live Activities. A couple has two members and a few activities.
+ */
+async function clearMembers(chunk: Chunk): Promise<void> {
+  const { ctx, couple } = chunk;
   const members = await ctx.db
     .query("couple_members")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId))
+    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id))
     .collect();
-  const withBirthday = members.filter((member) => member.birthday !== undefined);
-  for (const member of withBirthday) await ctx.db.patch(member._id, withUpdatedAt({ birthday: undefined }));
-  return countdowns.length + withBirthday.length;
-}
-
-/**
- * Deletes the couple's visits and its list, deleted rows included, at most `budget.left` rows, and
- * takes them from the budget. Returns the rows deleted. Rows are left when the budget ran out.
- */
-async function deleteCoupleVisits(ctx: WriterCtx, coupleId: string, budget: ChunkBudget): Promise<number> {
-  const rows = [
-    ...(await ctx.db
-      .query("visits")
-      .withIndex("by_couple_id_deleted_at_end_date", (q) => q.eq("couple_id", coupleId))
-      .take(Math.max(budget.left, 1))),
-    ...(await ctx.db
-      .query("together_list_items")
-      .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId))
-      .take(Math.max(budget.left, 1))),
-  ];
-  let deleted = 0;
-  for (const row of rows) {
-    if (budget.left <= 0) break;
-    await ctx.db.delete(row._id);
-    budget.left -= 1;
-    deleted += 1;
+  for (const member of members) {
+    if (member.birthday === undefined && member.partner_nickname === undefined) continue;
+    await ctx.db.patch(member._id, withUpdatedAt({ birthday: undefined, partner_nickname: undefined }));
+    chunk.budget.left -= 1;
   }
-  return deleted;
-}
-
-// Both reads use couple-wide indexes, so a couple with years of daily questions costs a
-// handful of database calls instead of a few per day.
-async function coupleInstances(ctx: WriterCtx, coupleId: string) {
-  const days = await ctx.db
-    .query("couple_days")
-    .withIndex("by_couple_id_starts_at", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  const instances = await ctx.db
-    .query("daily_question_instances")
-    .withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  return { days, instances };
+  const ended = await endCoupleGameActivities(ctx, couple.id);
+  chunk.deleted += ended;
+  chunk.budget.left -= ended;
 }
 
 /**
- * The two partners' answers to the couple's instances. An answer is always by one of the couple's
- * two people. They are read from the pair, because a partner who deleted their account has no
- * member row left and their answers must still be hidden.
+ * Hides the rows that still need it. `read(status, live, n)` returns up to `n` rows in one
+ * moderation status: every visible row, and for any other status only the rows without
+ * `deleted_at`. A hidden row is in neither range, so no read sees a row an earlier chunk finished.
+ * True when no row was left.
  */
-async function coupleAnswers(ctx: WriterCtx, couple: Doc<"couples">, instances: Doc<"daily_question_instances">[]) {
-  const instanceIds = new Set(instances.map((instance) => instance.id));
-  const pair = await getByUuid(ctx, "relationship_pairs", couple.pair_id);
-  const answers: Doc<"daily_question_answers">[] = [];
-  for (const userId of pair ? [pair.user_low_id, pair.user_high_id] : []) {
-    const own = await ctx.db
-      .query("daily_question_answers")
-      .withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId))
+async function hideRows<Row extends Hideable>(
+  chunk: Chunk,
+  read: (status: ModerationStatus, live: boolean, n: number) => Promise<Row[]>,
+  hide: (row: Row, fields: ReturnType<typeof softDeleteFields>) => Promise<void>,
+): Promise<boolean> {
+  for (const status of MODERATION_STATUSES) {
+    if (chunk.budget.left <= 0) return false;
+    const n = chunk.budget.left;
+    const rows = await read(status, status !== "visible", n);
+    for (const row of rows) {
+      await hide(row, softDeleteFields(row, chunk.now));
+      chunk.budget.left -= 1;
+    }
+    if (rows.length === n) return false;
+  }
+  return true;
+}
+
+/** Hides one row when it needs it. False when the budget ran out first. */
+async function hideOne<Row extends Hideable>(chunk: Chunk, row: Row, hide: (fields: ReturnType<typeof softDeleteFields>) => Promise<void>) {
+  if (!needsHiding(row)) return true;
+  if (chunk.budget.left <= 0) return false;
+  await hide(softDeleteFields(row, chunk.now));
+  chunk.budget.left -= 1;
+  return true;
+}
+
+/** Where a cleanup step stopped: done, or the `_creationTime` of the last parent row it finished. */
+type StepResult = { done: true } | { done: false; after?: number };
+
+/**
+ * Looks into the couple's parent rows (threads, memories, questions) in creation order after
+ * `after`. `visit` returns false when the budget ran out inside a row, which is then looked into
+ * again by the next chunk.
+ */
+async function eachParent<Row extends { _creationTime: number }>(
+  chunk: Chunk,
+  after: number | undefined,
+  rows: AsyncIterable<Row>,
+  visit: (row: Row) => Promise<boolean>,
+): Promise<StepResult> {
+  let finished = after;
+  for await (const row of rows) {
+    if (chunk.budget.left <= 0 || (chunk.budget.parents ?? 1) <= 0) return { done: false, after: finished };
+    if (chunk.budget.parents !== undefined) chunk.budget.parents -= 1;
+    if (!(await visit(row))) return { done: false, after: finished };
+    finished = row._creationTime;
+  }
+  return { done: true };
+}
+
+const asDone = (done: boolean): StepResult => (done ? { done: true } : { done: false });
+
+/** The parts of the cleanup, in order. A couple's `cleanup_step` and `cleanup_after` say where it stopped. */
+const CLEANUP_STEPS: ((chunk: Chunk, after: number | undefined) => Promise<StepResult>)[] = [
+  // Daily answers. An answer is always on one of the couple's questions, so a partner who deleted
+  // their account, and has no member row left, still has their answers hidden.
+  (chunk, after) =>
+    eachParent(
+      chunk,
+      after,
+      chunk.ctx.db
+        .query("daily_question_instances")
+        .withIndex("by_couple_id", (q) => q.eq("couple_id", chunk.couple.id).gt("_creationTime", after ?? 0)),
+      async (instance) => {
+        const answers = await chunk.ctx.db
+          .query("daily_question_answers")
+          .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id))
+          .collect();
+        for (const answer of answers) {
+          if (!(await hideOne(chunk, answer, (fields) => chunk.ctx.db.patch(answer._id, withUpdatedAt(fields))))) return false;
+        }
+        return true;
+      },
+    ),
+  (chunk, after) =>
+    eachParent(
+      chunk,
+      after,
+      chunk.ctx.db
+        .query("conversation_threads")
+        .withIndex("by_couple_id", (q) => q.eq("couple_id", chunk.couple.id).gt("_creationTime", after ?? 0)),
+      async (thread) =>
+        (await hideOne(chunk, thread, (fields) => chunk.ctx.db.patch(thread._id, withUpdatedAt(fields)))) &&
+        (await hideRows(
+          chunk,
+          (status, live, n) =>
+            chunk.ctx.db
+              .query("thread_messages")
+              .withIndex("by_thread_id_moderation_status_deleted_at_created_at", (q) =>
+                live
+                  ? q.eq("thread_id", thread.id).eq("moderation_status", status).eq("deleted_at", undefined)
+                  : q.eq("thread_id", thread.id).eq("moderation_status", status),
+              )
+              .take(n),
+          (message, fields) => chunk.ctx.db.patch(message._id, withUpdatedAt(fields)),
+        )),
+    ),
+  (chunk, after) =>
+    eachParent(
+      chunk,
+      after,
+      chunk.ctx.db.query("memories").withIndex("by_couple_id", (q) => q.eq("couple_id", chunk.couple.id).gt("_creationTime", after ?? 0)),
+      async (memory) =>
+        (await hideOne(chunk, memory, (fields) => chunk.ctx.db.patch(memory._id, withTouch(memory, fields)))) &&
+        (await hideRows(
+          chunk,
+          (status, live, n) =>
+            chunk.ctx.db
+              .query("memory_notes")
+              .withIndex("by_memory_id_moderation_status_deleted_at", (q) =>
+                live
+                  ? q.eq("memory_id", memory.id).eq("moderation_status", status).eq("deleted_at", undefined)
+                  : q.eq("memory_id", memory.id).eq("moderation_status", status),
+              )
+              .take(n),
+          (note, fields) => chunk.ctx.db.patch(note._id, withTouch(note, fields)),
+        )) &&
+        (await hideRows(
+          chunk,
+          (status, live, n) =>
+            chunk.ctx.db
+              .query("memory_media")
+              .withIndex("by_memory_id_moderation_status_deleted_at", (q) =>
+                live
+                  ? q.eq("memory_id", memory.id).eq("moderation_status", status).eq("deleted_at", undefined)
+                  : q.eq("memory_id", memory.id).eq("moderation_status", status),
+              )
+              .take(n),
+          (item, fields) => chunk.ctx.db.patch(item._id, withUpdatedAt(fields)),
+        )),
+    ),
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    if (chunk.budget.left <= 0) return { done: false };
+    const n = chunk.budget.left;
+    const stories = await ctx.db
+      .query("stories")
+      .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", couple.id).eq("deleted_at", undefined))
+      .take(n);
+    for (const story of stories) {
+      await ctx.db.patch(story._id, { deleted_at: chunk.now });
+      chunk.budget.left -= 1;
+    }
+    return asDone(stories.length < n);
+  },
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    const pair = await getByUuid(ctx, "relationship_pairs", couple.pair_id);
+    for (const authorId of pair ? [pair.user_low_id, pair.user_high_id] : []) {
+      if (chunk.budget.left <= 0) return { done: false };
+      const n = chunk.budget.left;
+      const letters = await ctx.db
+        .query("letters")
+        .withIndex("by_couple_id_author_user_id_deleted_at_created_at_id", (q) =>
+          q.eq("couple_id", couple.id).eq("author_user_id", authorId).eq("deleted_at", undefined),
+        )
+        .take(n);
+      for (const letter of letters) {
+        await ctx.db.patch(letter._id, { deleted_at: chunk.now });
+        chunk.budget.left -= 1;
+      }
+      if (letters.length === n) return { done: false };
+    }
+    return { done: true };
+  },
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    const canvases = await ctx.db
+      .query("widget_canvases")
+      .withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id))
       .collect();
-    answers.push(...own.filter((answer) => instanceIds.has(answer.instance_id)));
-  }
-  return answers;
-}
+    for (const canvas of canvases) {
+      if (canvas.deleted_at === undefined) {
+        if (chunk.budget.left <= 0) return { done: false };
+        await ctx.db.patch(canvas._id, withUpdatedAt({ deleted_at: chunk.now }));
+        chunk.budget.left -= 1;
+      }
+      const hidden = await hideRows(
+        chunk,
+        (status, live, n) =>
+          ctx.db
+            .query("widget_drawing_revisions")
+            .withIndex("by_canvas_id_moderation_status_deleted_at", (q) =>
+              live
+                ? q.eq("canvas_id", canvas.id).eq("moderation_status", status).eq("deleted_at", undefined)
+                : q.eq("canvas_id", canvas.id).eq("moderation_status", status),
+            )
+            .take(n),
+        (revision, fields) => ctx.db.patch(revision._id, withUpdatedAt(fields)),
+      );
+      if (!hidden) return { done: false };
+    }
+    return { done: true };
+  },
+  async (chunk) => {
+    if (!(await deleteCoupleRows(chunk, COUPLE_TABLES()))) return { done: false };
+    await clearMembers(chunk);
+    return { done: true };
+  },
+  // A favorite is private to one person, so it goes with the content it points at. A reaction says
+  // nothing without the content it is on, so it goes with it.
+  async (chunk) => asDone(await deleteCoupleFavoritesAndReactions(chunk)),
+  // The files go last. The media cron marks a queued file `failed` while any row still shows it, and
+  // game rows have no soft delete, so a file queued before they are gone could stay for ever.
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    for (const bucket of COUPLE_BUCKETS) {
+      // A file queued by an earlier chunk, or before the cleanup, is pending or retrying with
+      // `deleted_at`, and is in none of these ranges.
+      for (const [status, live] of [
+        ["none", false],
+        ["failed", false],
+        ["pending", true],
+        ["retrying", true],
+      ] as const) {
+        if (chunk.budget.left <= 0) return { done: false };
+        const n = chunk.budget.left;
+        const assets = await ctx.db
+          .query("media_assets")
+          .withIndex("by_couple_id_bucket_storage_delete_status_deleted_at", (q) =>
+            live
+              ? q.eq("couple_id", couple.id).eq("bucket", bucket).eq("storage_delete_status", status).eq("deleted_at", undefined)
+              : q.eq("couple_id", couple.id).eq("bucket", bucket).eq("storage_delete_status", status),
+          )
+          .take(n);
+        for (const asset of assets) {
+          await ctx.db.patch(
+            asset._id,
+            withUpdatedAt({
+              deleted_at: asset.deleted_at ?? chunk.now,
+              storage_delete_status: status === "retrying" ? ("retrying" as const) : ("pending" as const),
+              last_storage_delete_error: undefined,
+            }),
+          );
+          chunk.queued += 1;
+          chunk.budget.left -= 1;
+        }
+        if (assets.length === n) return { done: false };
+      }
+    }
+    return { done: true };
+  },
+];
 
-async function coupleAssets(ctx: WriterCtx, coupleId: string) {
-  return await ctx.db
-    .query("media_assets")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", coupleId))
-    .collect();
+/** Deletes the couple's favorites and reactions, at most the budget. True when none were left. */
+async function deleteCoupleFavoritesAndReactions(chunk: Chunk): Promise<boolean> {
+  const { ctx, couple } = chunk;
+  return (
+    (await deleteRows(chunk, (n) => ctx.db.query("favorites").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n))) &&
+    (await deleteRows(chunk, (n) =>
+      ctx.db.query("reactions").withIndex("by_couple_id_target_kind", (q) => q.eq("couple_id", couple.id)).take(n),
+    ))
+  );
 }
-
-/** True when hiding the row would change it. A hidden row is skipped, so a repeated chunk does no extra writes. */
-const needsHiding = (row: { deleted_at?: string; moderation_status: Doc<"memories">["moderation_status"] }) =>
-  row.deleted_at === undefined || row.moderation_status === "visible";
 
 /**
  * Port of `internal.cleanup_expired_relationship_content` for one couple: hides
  * the content, queues the media for storage deletion, drops shared locations,
  * marks the couple deleted, and tells each member. Orphan queueing is skipped on purpose:
- * the final step queues every asset of the couple.
+ * the media step queues every file of the couple.
  *
- * It changes at most `budget.left` rows. When the budget runs out it returns `done: false`
- * and the caller runs it again. Rows hidden by an earlier chunk are skipped.
- * ponytail: each chunk rereads the couple's content to find what is left. Page by cursor if a couple's threads reach tens of thousands of messages.
+ * It changes at most `budget.left` rows. When the budget runs out it saves where it stopped on
+ * the couple (`cleanup_step`, `cleanup_after`) and returns `done: false`, and the caller runs it
+ * again. Each read finds only rows an earlier chunk did not finish, so no chunk reads the whole couple.
  */
 export async function cleanupCoupleContent(
   ctx: WriterCtx,
@@ -174,170 +443,217 @@ export async function cleanupCoupleContent(
   now: string,
   budget: ChunkBudget = unlimited(),
 ): Promise<{ done: boolean; queued_media_count: number; sync_event_count: number }> {
-  let queued = 0;
-  const unfinished = () => ({ done: false, queued_media_count: queued, sync_event_count: 0 });
-  // Marks the couple before the first row changes, so a restore can never reopen a half-hidden couple.
-  if (couple.cleanup_started_at === undefined) {
-    await ctx.db.patch(couple._id, { cleanup_started_at: now });
-  }
-
-  const { instances } = await coupleInstances(ctx, couple.id);
-  for (const answer of await coupleAnswers(ctx, couple, instances)) {
-    if (!needsHiding(answer)) continue;
-    if (budget.left <= 0) return unfinished();
-    await ctx.db.patch(answer._id, withUpdatedAt(softDeleteFields(answer, now)));
-    budget.left -= 1;
-  }
-  const threads = await ctx.db
-    .query("conversation_threads")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .collect();
-  for (const thread of threads) {
-    if (needsHiding(thread)) {
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(thread._id, withUpdatedAt(softDeleteFields(thread, now)));
-      budget.left -= 1;
-    }
-    const messages = await ctx.db
-      .query("thread_messages")
-      .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
-      .collect();
-    for (const message of messages) {
-      if (!needsHiding(message)) continue;
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(message._id, withUpdatedAt(softDeleteFields(message, now)));
-      budget.left -= 1;
-    }
-  }
-
-  const memories = await ctx.db
-    .query("memories")
-    .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", couple.id))
-    .collect();
-  for (const memory of memories) {
-    if (needsHiding(memory)) {
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(memory._id, withTouch(memory, softDeleteFields(memory, now)));
-      budget.left -= 1;
-    }
-    const notes = await ctx.db
-      .query("memory_notes")
-      .withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id))
-      .collect();
-    for (const note of notes) {
-      if (!needsHiding(note)) continue;
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(note._id, withTouch(note, softDeleteFields(note, now)));
-      budget.left -= 1;
-    }
-    const media = await ctx.db
-      .query("memory_media")
-      .withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", memory.id))
-      .collect();
-    for (const item of media) {
-      if (!needsHiding(item)) continue;
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(item._id, withUpdatedAt(softDeleteFields(item, now)));
-      budget.left -= 1;
-    }
-  }
-
-  for (const story of await ctx.db
-    .query("stories")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .collect()) {
-    if (story.deleted_at !== undefined) continue;
-    if (budget.left <= 0) return unfinished();
-    await ctx.db.patch(story._id, { deleted_at: now });
-    budget.left -= 1;
-  }
-
-  for (const letter of await ctx.db
-    .query("letters")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .collect()) {
-    if (letter.deleted_at !== undefined) continue;
-    if (budget.left <= 0) return unfinished();
-    await ctx.db.patch(letter._id, { deleted_at: now });
-    budget.left -= 1;
-  }
-
-  const canvases = await ctx.db
-    .query("widget_canvases")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id))
-    .collect();
-  for (const canvas of canvases) {
-    if (canvas.deleted_at === undefined) {
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(canvas._id, withUpdatedAt({ deleted_at: now }));
-      budget.left -= 1;
-    }
-    const revisions = await ctx.db
-      .query("widget_drawing_revisions")
-      .withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvas.id))
-      .collect();
-    for (const revision of revisions) {
-      if (!needsHiding(revision)) continue;
-      if (budget.left <= 0) return unfinished();
-      await ctx.db.patch(revision._id, withUpdatedAt(softDeleteFields(revision, now)));
-      budget.left -= 1;
-    }
-  }
-
-  // Game rows have no soft delete. Their drawing media is queued with the couple's other media below.
-  // The registry deletes them in one go, so a couple with a long game history can still be large.
-  budget.left -= await deleteCoupleGameRows(ctx, couple.id);
-  budget.left -= await endCoupleGameActivities(ctx, couple.id);
-  // A favorite is private to one person, so it goes with the content it points at.
-  budget.left -= await deleteCoupleFavorites(ctx, couple.id);
-  // A reaction says nothing without the content it is on, so it goes with it.
-  budget.left -= await deleteCoupleReactions(ctx, couple.id);
-
-  for (const asset of await coupleAssets(ctx, couple.id)) {
-    const status = asset.storage_delete_status;
-    if (asset.bucket === "report-snapshots" || status === "deleted") continue;
-    // Queued by an earlier chunk or before the cleanup.
-    if ((status === "pending" || status === "retrying") && asset.deleted_at !== undefined) continue;
-    if (budget.left <= 0) return unfinished();
-    queued += 1;
-    await ctx.db.patch(
-      asset._id,
-      withUpdatedAt({
-        deleted_at: asset.deleted_at ?? now,
-        storage_delete_status: status === "retrying" ? ("retrying" as const) : ("pending" as const),
-        last_storage_delete_error: undefined,
-      }),
-    );
-    budget.left -= 1;
-  }
-
-  await deleteLatestLocationsForCouple(ctx, couple.id);
-  await deleteHeartsForCouple(ctx, couple.id);
-  await deleteCoupleCallReports(ctx, couple.id);
-  await deleteCoupleDates(ctx, couple.id);
-  await deleteCoupleVisits(ctx, couple.id, budget);
-  if (budget.left <= 0) return unfinished();
-  await deleteCoupleTogetherDays(ctx, couple.id);
-  await deleteCoupleRecaps(ctx, couple.id);
-  await clearPartnerNicknames(ctx, couple.id);
-  await deleteCoupleNotes(ctx, couple.id);
   const current = (await ctx.db.get(couple._id))!;
-  if (current.status === "ended") {
-    await ctx.db.patch(couple._id, withUpdatedAt({ status: "deleted" as const }));
+  const chunk: Chunk = { ctx, couple: current, now, budget, queued: 0, deleted: 0, mediaDeleted: 0 };
+  // Marks the couple before the first row changes, so a restore can never reopen a half-hidden couple.
+  if (current.cleanup_started_at === undefined) {
+    await ctx.db.patch(current._id, { cleanup_started_at: now });
   }
-  const events = await emitMemberEvents(ctx, couple, "relationship_cleanup");
-  return { done: true, queued_media_count: queued, sync_event_count: events };
+
+  let step = current.cleanup_step ?? 0;
+  let after = current.cleanup_after;
+  for (; step < CLEANUP_STEPS.length; step += 1, after = undefined) {
+    const result = await CLEANUP_STEPS[step](chunk, after);
+    if (!result.done) {
+      if (step !== current.cleanup_step || result.after !== current.cleanup_after) {
+        await ctx.db.patch(current._id, { cleanup_step: step, cleanup_after: result.after });
+      }
+      return { done: false, queued_media_count: chunk.queued, sync_event_count: 0 };
+    }
+  }
+
+  await ctx.db.patch(current._id, {
+    cleanup_step: undefined,
+    cleanup_after: undefined,
+    ...(current.status === "ended" ? withUpdatedAt({ status: "deleted" as const }) : {}),
+  });
+  const events = await emitMemberEvents(ctx, current, "relationship_cleanup");
+  return { done: true, queued_media_count: chunk.queued, sync_event_count: events };
 }
 
 /** True when every stored file of a deleted couple is gone, which is when the hard purge may start. */
 export async function isPurgeable(ctx: WriterCtx, couple: Doc<"couples">): Promise<boolean> {
-  for await (const asset of ctx.db
-    .query("media_assets")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))) {
-    if (asset.bucket !== "report-snapshots" && asset.storage_delete_status !== "deleted") return false;
+  for (const bucket of COUPLE_BUCKETS) {
+    // `deleted` sorts before every other status, so this range is every file not deleted yet.
+    const waiting = await ctx.db
+      .query("media_assets")
+      .withIndex("by_couple_id_bucket_storage_delete_status_deleted_at", (q) =>
+        q.eq("couple_id", couple.id).eq("bucket", bucket).gt("storage_delete_status", "deleted"),
+      )
+      .first();
+    if (waiting) return false;
   }
   return true;
 }
+
+/** The parts of the purge, in order. Every part deletes what it reads, so it needs no saved place. */
+const PURGE_STEPS: ((chunk: Chunk) => Promise<boolean>)[] = [
+  (chunk) => {
+    const { ctx, couple } = chunk;
+    return deleteRows(
+      chunk,
+      (n) => ctx.db.query("daily_question_instances").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      (instance) =>
+        deleteRows(
+          chunk,
+          (n) => ctx.db.query("daily_question_answers").withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id)).take(n),
+          async (answer) =>
+            (await deleteRows(chunk, (n) =>
+              ctx.db.query("daily_answer_media").withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answer.id)).take(n),
+            )) &&
+            (await deleteRows(chunk, (n) =>
+              ctx.db.query("daily_answer_partner_choice").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
+            )) &&
+            (await deleteRows(chunk, (n) =>
+              ctx.db.query("daily_answer_option_choice").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
+            )) &&
+            (await deleteRows(chunk, (n) =>
+              ctx.db.query("daily_answer_text").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
+            )) &&
+            (await tombstoned(chunk, "daily_answer")(answer)),
+        ),
+    );
+  },
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    return (
+      (await deleteRows(chunk, (n) =>
+        ctx.db.query("daily_question_threads").withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      )) &&
+      (await deleteRows(chunk, (n) =>
+        ctx.db.query("daily_answer_seen_states").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      )) &&
+      (await deleteRows(chunk, (n) =>
+        ctx.db.query("topic_question_skips").withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      )) &&
+      (await deleteRows(chunk, (n) => ctx.db.query("game_threads").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n)))
+    );
+  },
+  (chunk) => {
+    const { ctx, couple } = chunk;
+    return deleteRows(
+      chunk,
+      (n) => ctx.db.query("conversation_threads").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      async (thread) =>
+        (await deleteRows(
+          chunk,
+          (n) => ctx.db.query("thread_messages").withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id)).take(n),
+          async (message) =>
+            (await deleteRows(
+              chunk,
+              (n) => ctx.db.query("thread_message_media").withIndex("by_message_id_sort_order", (q) => q.eq("message_id", message.id)).take(n),
+              async (item) => {
+                await tombstoneReportTargets(ctx, "thread_message_media", { message_id: message.id, media_asset_id: item.media_asset_id });
+                return true;
+              },
+            )) && (await tombstoned(chunk, "thread_message")(message)),
+        )) &&
+        (await deleteRows(chunk, (n) =>
+          ctx.db.query("thread_read_states").withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id)).take(n),
+        )),
+    );
+  },
+  (chunk) => {
+    const { ctx, couple } = chunk;
+    return deleteRows(
+      chunk,
+      (n) => ctx.db.query("memories").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      async (memory) =>
+        (await deleteRows(chunk, (n) => ctx.db.query("memory_threads").withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id)).take(n))) &&
+        (await deleteRows(
+          chunk,
+          (n) => ctx.db.query("memory_media").withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", memory.id)).take(n),
+          tombstoned(chunk, "memory_media"),
+        )) &&
+        (await deleteRows(
+          chunk,
+          (n) => ctx.db.query("memory_notes").withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id)).take(n),
+          tombstoned(chunk, "memory_note"),
+        )) &&
+        (await tombstoned(chunk, "memory")(memory)),
+    );
+  },
+  (chunk) => {
+    const { ctx, couple } = chunk;
+    return deleteRows(
+      chunk,
+      (n) => ctx.db.query("stories").withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id)).take(n),
+      (story) => deleteRows(chunk, (n) => ctx.db.query("story_threads").withIndex("by_story_id", (q) => q.eq("story_id", story.id)).take(n)),
+    );
+  },
+  (chunk) =>
+    deleteRows(
+      chunk,
+      (n) => chunk.ctx.db.query("letters").withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", chunk.couple.id)).take(n),
+      tombstoned(chunk, "letter"),
+    ),
+  (chunk) => {
+    const { ctx, couple } = chunk;
+    return deleteRows(
+      chunk,
+      (n) => ctx.db.query("widget_canvases").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      (canvas) =>
+        deleteRows(
+          chunk,
+          (n) => ctx.db.query("widget_drawing_revisions").withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvas.id)).take(n),
+          tombstoned(chunk, "widget_drawing_revision"),
+        ),
+    );
+  },
+  (chunk) => deleteCoupleFavoritesAndReactions(chunk),
+  // Normally gone since cleanup. This covers a purge that runs without it.
+  async (chunk) => {
+    if (!(await deleteCoupleRows(chunk, COUPLE_TABLES()))) return false;
+    await clearMembers(chunk);
+    return true;
+  },
+  async (chunk) => {
+    const { ctx, couple } = chunk;
+    return (
+      (await deleteRows(chunk, (n) =>
+        ctx.db
+          .query("couple_activity_events")
+          .withIndex("by_couple_id_couple_day_id_activity_kind", (q) => q.eq("couple_id", couple.id))
+          .take(n),
+      )) &&
+      (await deleteRows(chunk, (n) => ctx.db.query("streak_states").withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id)).take(n))) &&
+      (await deleteRows(chunk, (n) =>
+        ctx.db
+          .query("daily_question_shuffles")
+          .withIndex("by_couple_id_question_id_exclude_until", (q) => q.eq("couple_id", couple.id))
+          .take(n),
+      )) &&
+      (await deleteRows(chunk, (n) =>
+        ctx.db.query("couple_days").withIndex("by_couple_id_starts_at", (q) => q.eq("couple_id", couple.id)).take(n),
+      )) &&
+      (await deleteRows(chunk, (n) =>
+        ctx.db.query("location_sharing_preferences").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id)).take(n),
+      ))
+    );
+  },
+  async (chunk) => {
+    // `isPurgeable` let the purge start, so every file but a report snapshot is deleted. A report
+    // snapshot stays with its report.
+    for (const bucket of COUPLE_BUCKETS) {
+      const before = chunk.deleted;
+      const gone = await deleteRows(
+        chunk,
+        (n) =>
+          chunk.ctx.db
+            .query("media_assets")
+            .withIndex("by_couple_id_bucket_storage_delete_status_deleted_at", (q) =>
+              q.eq("couple_id", chunk.couple.id).eq("bucket", bucket).eq("storage_delete_status", "deleted"),
+            )
+            .take(n),
+        tombstoned(chunk, "media_asset"),
+      );
+      chunk.mediaDeleted += chunk.deleted - before;
+      chunk.deleted = before;
+      if (!gone) return false;
+    }
+    return true;
+  },
+];
 
 /**
  * Port of `internal.purge_deleted_relationship_content` for one couple. Hard
@@ -353,266 +669,13 @@ export async function purgeCoupleContent(
   couple: Doc<"couples">,
   budget: ChunkBudget = unlimited(),
 ): Promise<{ done: boolean; media_rows_deleted: number; content_rows_deleted: number; sync_event_count: number }> {
-  let contentDeleted = 0;
-  let mediaDeleted = 0;
-  const unfinished = () => ({
-    done: false,
-    media_rows_deleted: mediaDeleted,
-    content_rows_deleted: contentDeleted,
-    sync_event_count: 0,
-  });
-  const remove = async (row: { _id: Parameters<WriterCtx["db"]["delete"]>[0] }) => {
-    await ctx.db.delete(row._id);
-    contentDeleted += 1;
-    budget.left -= 1;
-  };
-
-  const { days, instances } = await coupleInstances(ctx, couple.id);
-  for (const instance of instances) {
-    for (const answer of await ctx.db
-      .query("daily_question_answers")
-      .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id))
-      .collect()) {
-      if (budget.left <= 0) return unfinished();
-      await tombstoneReportTargets(ctx, "daily_answer", answer.id);
-      for (const table of [
-        "daily_answer_media",
-        "daily_answer_partner_choice",
-        "daily_answer_option_choice",
-        "daily_answer_text",
-      ] as const) {
-        const rows =
-          table === "daily_answer_media"
-            ? await ctx.db.query(table).withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answer.id)).collect()
-            : await ctx.db.query(table).withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).collect();
-        for (const row of rows) await remove(row);
-      }
-      await remove(answer);
-    }
-    if (budget.left <= 0) return unfinished();
-    await remove(instance);
-  }
-  for (const link of await ctx.db
-    .query("daily_question_threads")
-    .withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(link);
-  }
-  for (const state of await ctx.db
-    .query("daily_answer_seen_states")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(state);
-  }
-  for (const skip of await ctx.db
-    .query("topic_question_skips")
-    .withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(skip);
-  }
-
-  const threads = await ctx.db
-    .query("conversation_threads")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .collect();
-  const memories = await ctx.db
-    .query("memories")
-    .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", couple.id))
-    .collect();
-  for (const memory of memories) {
-    const links = await ctx.db
-      .query("memory_threads")
-      .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
-      .collect();
-    for (const link of links) {
-      if (budget.left <= 0) return unfinished();
-      await remove(link);
+  const chunk: Chunk = { ctx, couple, now: nowIso(), budget, queued: 0, deleted: 0, mediaDeleted: 0 };
+  for (const step of PURGE_STEPS) {
+    if (!(await step(chunk))) {
+      return { done: false, media_rows_deleted: chunk.mediaDeleted, content_rows_deleted: chunk.deleted, sync_event_count: 0 };
     }
   }
-  for (const link of await ctx.db.query("game_threads").withIndex("by_couple_id", q => q.eq("couple_id", couple.id)).take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(link);
-  }
-  for (const thread of threads) {
-    const messages = await ctx.db
-      .query("thread_messages")
-      .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
-      .take(Math.max(budget.left, 1));
-    for (const message of messages) {
-      if (budget.left <= 0) return unfinished();
-      const media = await ctx.db
-        .query("thread_message_media")
-        .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", message.id))
-        .collect();
-      for (const item of media) {
-        await tombstoneReportTargets(ctx, "thread_message_media", {
-          message_id: message.id,
-          media_asset_id: item.media_asset_id,
-        });
-        await remove(item);
-      }
-      await tombstoneReportTargets(ctx, "thread_message", message.id);
-      await remove(message);
-    }
-    // A full read of messages may leave more behind.
-    if (budget.left <= 0) return unfinished();
-    for (const readState of await ctx.db
-      .query("thread_read_states")
-      .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id))
-      .collect()) {
-      await remove(readState);
-    }
-    await remove(thread);
-  }
-
-  for (const memory of memories) {
-    if (budget.left <= 0) return unfinished();
-    for (const item of await ctx.db
-      .query("memory_media")
-      .withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", memory.id))
-      .collect()) {
-      await tombstoneReportTargets(ctx, "memory_media", item.id);
-      await remove(item);
-    }
-    for (const note of await ctx.db
-      .query("memory_notes")
-      .withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id))
-      .collect()) {
-      await tombstoneReportTargets(ctx, "memory_note", note.id);
-      await remove(note);
-    }
-    await tombstoneReportTargets(ctx, "memory", memory.id);
-    await remove(memory);
-  }
-
-  for (const story of await ctx.db
-    .query("stories")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    for (const link of await ctx.db
-      .query("story_threads")
-      .withIndex("by_story_id", (q) => q.eq("story_id", story.id))
-      .collect()) {
-      if (budget.left <= 0) return unfinished();
-      await remove(link);
-    }
-    if (budget.left <= 0) return unfinished();
-    await remove(story);
-  }
-
-  for (const letter of await ctx.db
-    .query("letters")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await tombstoneReportTargets(ctx, "letter", letter.id);
-    await remove(letter);
-  }
-
-  for (const canvas of await ctx.db
-    .query("widget_canvases")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id))
-    .collect()) {
-    for (const revision of await ctx.db
-      .query("widget_drawing_revisions")
-      .withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvas.id))
-      .take(Math.max(budget.left, 1))) {
-      if (budget.left <= 0) return unfinished();
-      await tombstoneReportTargets(ctx, "widget_drawing_revision", revision.id);
-      await remove(revision);
-    }
-    if (budget.left <= 0) return unfinished();
-    await remove(canvas);
-  }
-
-  // Every reaction of the couple, whatever it was on (lib/reactions.ts).
-  for (const reaction of await ctx.db
-    .query("reactions")
-    .withIndex("by_couple_id_target_kind", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(reaction);
-  }
-  if (budget.left <= 0) return unfinished();
-
-  // Normally gone since cleanup. This covers a purge that runs without it.
-  // The registry deletes game rows in one go, so a couple with a long game history can still be large.
-  const gameRows = await deleteCoupleGameRows(ctx, couple.id);
-  contentDeleted += gameRows;
-  budget.left -= gameRows;
-  const favoriteRows = await deleteCoupleFavorites(ctx, couple.id);
-  contentDeleted += favoriteRows;
-  budget.left -= favoriteRows;
-  contentDeleted += await deleteCoupleVisits(ctx, couple.id, budget);
-  if (budget.left <= 0) return unfinished();
-  for (const deleted of [
-    await deleteHeartsForCouple(ctx, couple.id),
-    await deleteCoupleCallReports(ctx, couple.id),
-    await deleteCoupleDates(ctx, couple.id),
-    await deleteCoupleTogetherDays(ctx, couple.id),
-    await deleteCoupleRecaps(ctx, couple.id),
-    await clearPartnerNicknames(ctx, couple.id),
-    await deleteCoupleNotes(ctx, couple.id),
-    await endCoupleGameActivities(ctx, couple.id),
-  ]) {
-    contentDeleted += deleted;
-    budget.left -= deleted;
-  }
-
-  for (const day of days) {
-    for (const event of await ctx.db
-      .query("couple_activity_events")
-      .withIndex("by_couple_day_id", (q) => q.eq("couple_day_id", day.id))
-      .take(Math.max(budget.left, 1))) {
-      if (budget.left <= 0) return unfinished();
-      await remove(event);
-    }
-  }
-  for (const event of await ctx.db
-    .query("couple_activity_events")
-    .withIndex("by_couple_id_couple_day_id_activity_kind", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(event);
-  }
-  for (const streak of await ctx.db
-    .query("streak_states")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", couple.id))
-    .collect()) {
-    await remove(streak);
-  }
-  for (const shuffle of await ctx.db
-    .query("daily_question_shuffles")
-    .withIndex("by_couple_id_question_id_exclude_until", (q) => q.eq("couple_id", couple.id))
-    .take(Math.max(budget.left, 1))) {
-    if (budget.left <= 0) return unfinished();
-    await remove(shuffle);
-  }
-  for (const day of days) {
-    if (budget.left <= 0) return unfinished();
-    await remove(day);
-  }
-  for (const preference of await ctx.db
-    .query("location_sharing_preferences")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id))
-    .collect()) {
-    await remove(preference);
-  }
-
-  for (const asset of await coupleAssets(ctx, couple.id)) {
-    if (budget.left <= 0) return unfinished();
-    await tombstoneReportTargets(ctx, "media_asset", asset.id);
-    budget.left -= 1;
-    if (asset.bucket !== "report-snapshots" && asset.storage_delete_status === "deleted") {
-      await ctx.db.delete(asset._id);
-      mediaDeleted += 1;
-    }
-  }
-
   await ctx.db.patch(couple._id, withUpdatedAt({ purged_at: nowIso() }));
   const events = await emitMemberEvents(ctx, couple, "relationship_hard_purge");
-  return { done: true, media_rows_deleted: mediaDeleted, content_rows_deleted: contentDeleted, sync_event_count: events };
+  return { done: true, media_rows_deleted: chunk.mediaDeleted, content_rows_deleted: chunk.deleted, sync_event_count: events };
 }

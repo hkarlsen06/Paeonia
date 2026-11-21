@@ -23,6 +23,28 @@ export const PLAYED_AT_INTERVAL_MS = 5 * 60_000;
 export const TURN_REMINDER_AFTER_MS = 72 * 3_600_000;
 
 /**
+ * Runs `remind` on each due turn and returns the pushes it queued. `remind` marks its turn as
+ * reminded before anything else, so a turn that throws keeps that mark and goes to the log, and the
+ * next run skips it until a new turn clears the mark. Without this, one broken turn would stay first
+ * in its game's index and hold back that game's reminders for every couple.
+ */
+export async function remindEachTurn<Turn extends { id: string }>(
+  kind: string,
+  turns: Turn[],
+  remind: (turn: Turn) => Promise<number>,
+): Promise<number> {
+  let sent = 0;
+  for (const turn of turns) {
+    try {
+      sent += await remind(turn);
+    } catch (error) {
+      console.error("game turn reminder failed", { kind, turn_id: turn.id, error: String(error) });
+    }
+  }
+  return sent;
+}
+
+/**
  * Names the current copy of the game data, from `PAEONIA_DATA_EPOCH`. Every game state read returns it.
  * A phone keeps its own newer copy of a game over an older answer, so after a backup restore or a hand
  * edit that removes or rolls back game rows, set a new value. A phone that sees another value takes the

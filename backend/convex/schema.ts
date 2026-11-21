@@ -183,7 +183,12 @@ export default defineSchema({
     .index("by_user_id_client_operation_id", ["user_id", "client_operation_id"])
     .index("by_status_created_at", ["status", "created_at"])
     .index("by_user_id_created_at", ["user_id", "created_at"])
-    .index("by_user_id_idempotency_scope_created_at", ["user_id", "idempotency_scope", "created_at"]),
+    .index("by_user_id_idempotency_scope_client_id_client_sequence", [
+      "user_id",
+      "idempotency_scope",
+      "client_id",
+      "client_sequence",
+    ]),
 
   // FK: product_id -> subscription_products restrict; source_review_session_id -> review_access_sessions set null
   // Written only by entitlementGrants.ts, the cron that expires grants, and account deletion.
@@ -268,6 +273,8 @@ export default defineSchema({
     created_at: ts,
     title: optString,
     body: optString,
+    // Set when the phone's `loudAlert` bucket was empty, so the alert arrives without sound.
+    quiet: v.optional(v.literal(true)),
   })
     .index("by_uuid", ["id"])
     .index("by_dedupe_key", ["dedupe_key"])
@@ -338,6 +345,7 @@ export default defineSchema({
     .index("by_report_id_source_media_asset_id", ["report_id", "source_media_asset_id"])
     .index("by_source_media_asset_id", ["source_media_asset_id"])
     .index("by_storage_id", ["storage_id"])
+    .index("by_storage_delete_status_delete_after", ["storage_delete_status", "delete_after"])
     .index("by_storage_delete_status_storage_delete_attempts_updated_at", [
       "storage_delete_status",
       "storage_delete_attempts",
@@ -439,7 +447,8 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_created_at", ["created_at"])
-    .index("by_environment_sha256", ["environment", "sha256"]),
+    .index("by_environment_sha256", ["environment", "sha256"])
+    .index("by_payload_kind_environment_transaction_id", ["payload_kind", "environment", "transaction_id"]),
 
   // FK: product_id -> subscription_products restrict; raw_payload_id -> storekit_payloads restrict
   storekit_transactions: defineTable({
@@ -620,12 +629,22 @@ export default defineSchema({
     kind: threadKind,
     created_by_user_id: uuid,
     created_at: ts,
+    // Moves with every change the chat list shows (`refreshThreadSummary` in lib/threadSummary.ts).
     updated_at: ts,
     deleted_at: optTs,
+    // The newest message that is not a completed call, and the member it waits for until they
+    // read it. Written only by `refreshThreadSummary`.
+    counted_message_id: optUuid,
+    unread_for_user_id: optUuid,
     ...moderation,
   })
     .index("by_uuid", ["id"])
     .index("by_couple_id_created_at", ["couple_id", "created_at"])
+    .index("by_couple_id", ["couple_id"])
+    // `get_conversation_threads` pages the couple's changed chats in this order.
+    .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])
+    // The chats that wait for one person, for the app icon.
+    .index("by_couple_id_unread_for_user_id", ["couple_id", "unread_for_user_id"])
     .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"])
     // Finds the couple chat, the one `couple` thread a couple has. It needs no link table.
     .index("by_couple_id_kind", ["couple_id", "kind"])
@@ -649,6 +668,8 @@ export default defineSchema({
     .index("by_dedupe_key", ["dedupe_key"])
     .index("by_couple_id_couple_day_id_activity_kind", ["couple_id", "couple_day_id", "activity_kind"])
     .index("by_couple_day_id", ["couple_day_id"])
+    // A person's first event of a couple day, so no read grows with how many events the day has.
+    .index("by_couple_day_id_user_id_occurred_at", ["couple_day_id", "user_id", "occurred_at"])
     .index("by_user_id_created_at", ["user_id", "created_at"]),
 
   // FK: couple_id -> couples cascade. (couple_id, local_date) is unique.
@@ -709,10 +730,24 @@ export default defineSchema({
     cleanup_started_at: optTs,
     // Set when the hard purge has removed the couple's content. The couple row stays.
     purged_at: optTs,
+    // Where the cleanup or the purge of this couple stopped: the step in `lib/relationshipCleanup.ts`
+    // and the `_creationTime` of the last row that step finished.
+    cleanup_step: v.optional(v.number()),
+    cleanup_after: v.optional(v.number()),
+    // Cleanup or purge chunks of this couple that failed since its last one that worked. A couple
+    // with failures waits behind every other due couple.
+    cleanup_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
     .index("by_pair_id_status", ["pair_id", "status"])
-    .index("by_status_purged_at_delete_after", ["status", "purged_at", "delete_after"]),
+    .index("by_status_purged_at_cleanup_failures_delete_after", ["status", "purged_at", "cleanup_failures", "delete_after"]),
+
+  // The last page each paged cron job scheduled, so a start skips while a run is still going
+  // (`lib/cronRuns.ts`). One row per job name.
+  job_chains: defineTable({
+    name: v.string(),
+    job_id: v.id("_scheduled_functions"),
+  }).index("by_name", ["name"]),
 
   // FK: answer_id -> daily_question_answers cascade; media_asset_id -> media_assets cascade.
   // (answer_id, media_asset_id) and (answer_id, sort_order) are unique.
@@ -789,6 +824,7 @@ export default defineSchema({
     .index("by_couple_day_id_status", ["couple_day_id", "status"])
     .index("by_couple_day_id_question_version_id", ["couple_day_id", "question_version_id"])
     .index("by_couple_id_question_id", ["couple_id", "question_id"])
+    .index("by_couple_id", ["couple_id"])
     .index("by_couple_id_topic_collection_id", ["couple_id", "topic_collection_id"])
     .index("by_question_version_id", ["question_version_id"])
     .index("by_replaced_by_instance_id", ["replaced_by_instance_id"]),
@@ -1007,11 +1043,16 @@ export default defineSchema({
     media_asset_id: uuid,
     caption: optString,
     created_at: ts,
+    // Moves with every change `get_stories` shows: seen, deleted, a new description of its photo,
+    // its photo hidden or shown by moderation.
+    updated_at: ts,
     seen_at: optTs,
     deleted_at: optTs,
   })
     .index("by_uuid", ["id"])
     .index("by_couple_id_created_at", ["couple_id", "created_at"])
+    .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])
+    .index("by_couple_id_deleted_at", ["couple_id", "deleted_at"])
     .index("by_media_asset_id", ["media_asset_id"]),
 
   // A partner's short note, shown in a bubble over their avatar on Home for 24 hours after
@@ -1053,6 +1094,8 @@ export default defineSchema({
     state: literals(...LETTER_STATES),
     delivered_at: optTs,
     opened_at: optTs,
+    // The scheduled `deliver_letter` for `deliver_at`. An edit that moves the time cancels it.
+    delivery_job_id: v.optional(v.id("_scheduled_functions")),
     ...moderation,
     created_at: ts,
     deleted_at: optTs,
@@ -1184,6 +1227,7 @@ export default defineSchema({
     .index("by_moderated_by", ["moderated_by"])
     .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_owner_user_id_created_at", ["owner_user_id", "created_at"])
+    .index("by_owner_user_id_upload_status_upload_purpose", ["owner_user_id", "upload_status", "upload_purpose"])
     .index("by_reserved_parent_kind_reserved_parent_id", ["reserved_parent_kind", "reserved_parent_id"])
     .index("by_sha256", ["sha256"])
     .index("by_storage_delete_status_storage_delete_attempts_updated_at", [
@@ -1193,7 +1237,22 @@ export default defineSchema({
     ])
     .index("by_storage_delete_status_updated_at", ["storage_delete_status", "updated_at"])
     .index("by_upload_status_upload_expires_at", ["upload_status", "upload_expires_at"])
-    .index("by_storage_id", ["storage_id"]),
+    .index("by_storage_id", ["storage_id"])
+    // The relationship cleanup and purge read only the files of a couple they still have to change.
+    .index("by_couple_id_bucket_storage_delete_status_deleted_at", [
+      "couple_id",
+      "bucket",
+      "storage_delete_status",
+      "deleted_at",
+    ]),
+
+  // The bytes of the files a person's `media_assets` rows hold (`lib/mediaStorage.ts`). Written
+  // when a file is finalized and when its storage is deleted, and deleted when it reaches zero.
+  // FK: user_id -> users, kept until the person's last file is deleted.
+  media_storage_usage: defineTable({
+    user_id: uuid,
+    byte_size: v.number(),
+  }).index("by_user_id", ["user_id"]),
 
   // FK: couple_id -> couples cascade
   memories: defineTable({
@@ -1235,7 +1294,8 @@ export default defineSchema({
     .index("by_last_edited_by_user_id", ["last_edited_by_user_id"])
     .index("by_moderated_by", ["moderated_by"])
     .index("by_moderation_report_id", ["moderation_report_id"])
-    .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"]),
+    .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"])
+    .index("by_couple_id", ["couple_id"]),
 
   // FK: memory_id -> memories cascade; media_asset_id and motion_media_asset_id -> media_assets cascade.
   // (memory_id, media_asset_id) is unique. (memory_id, owner_user_id, sort_order) is unique while deleted_at is null.
@@ -1340,8 +1400,7 @@ export default defineSchema({
     letters_enabled: v.optional(v.boolean()),
   })
     .index("by_user_id", ["user_id"])
-    .index("by_question_time_enabled", ["question_time_enabled"])
-    .index("by_date_reminders_enabled", ["date_reminders_enabled"]),
+    .index("by_question_time_enabled", ["question_time_enabled"]),
 
   // FK: couple_id -> couples cascade
   pairing_invites: defineTable({
@@ -1695,20 +1754,23 @@ export default defineSchema({
 
   // One person's emoji reaction to one thing the couple shares (lib/reactions.ts). `target_kind` names
   // the table of `target_id`. One row per (target_kind, target_id, user_id). Choosing another emoji
-  // replaces it, and clearing deletes it. No foreign key: the content's own delete path, the day reset,
-  // the relationship purge and account deletion remove the rows (`deleteReactionsOf` and friends).
+  // replaces it. Clearing a reaction in a chat deletes it, and clearing one elsewhere removes its emoji,
+  // so `get_reactions` can tell the partner's phone. No foreign key: the content's own delete path, the
+  // day reset, the relationship purge and account deletion remove the rows (`deleteReactionsOf` and friends).
   // couple_id -> couples cascade; user_id -> users cascade.
   reactions: defineTable({
     target_kind: reactionTargetKind,
     target_id: uuid,
     couple_id: uuid,
     user_id: uuid,
-    emoji: v.string(),
+    emoji: optString,
     created_at: ts,
     updated_at: ts,
   })
     .index("by_target_kind_target_id_user_id", ["target_kind", "target_id", "user_id"])
     .index("by_couple_id_target_kind", ["couple_id", "target_kind"])
+    // `get_reactions` pages the couple's changes in this order.
+    .index("by_couple_id_updated_at_target_id_user_id_target_kind", ["couple_id", "updated_at", "target_id", "user_id", "target_kind"])
     .index("by_user_id", ["user_id"]),
 
   // One person's private favorite: a saved question, answer, widget drawing, or finished game item.
@@ -1844,6 +1906,8 @@ export default defineSchema({
     created_at: ts,
     updated_at: ts,
     disabled_at: optTs,
+    // Pushes in a row that APNs refused for this token alone (`push_finished`). The third retires it.
+    push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
     .index("by_push_token_hash_apns_environment_disabled_at", [
@@ -1900,7 +1964,8 @@ export default defineSchema({
     .index("by_moderated_by", ["moderated_by"])
     .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_parent_revision_id", ["parent_revision_id"])
-    .index("by_payload_media_asset_id", ["payload_media_asset_id"]),
+    .index("by_payload_media_asset_id", ["payload_media_asset_id"])
+    .index("by_canvas_id_moderation_status_deleted_at", ["canvas_id", "moderation_status", "deleted_at"]),
 
   // FK: user_id -> users cascade; drawing.media_asset_id -> media_assets restrict. One row per user.
   // What the inviter makes before their partner joins (firstDay.ts). accept_pairing_invite turns it
@@ -2010,6 +2075,8 @@ export default defineSchema({
     // Guesser bonuses of a solve: 0, 1, or 2 for speed, 0 or 1 for the first try.
     speed_bonus: v.number(),
     first_try_bonus: v.optional(v.number()),
+    // How many game_guesses rows the round has, so reads never count them.
+    attempt_count: v.number(),
     // Letters the guesser's hints showed before the correct guess. Set on a solve. Any hint zeroes both bonuses.
     hints_used: v.optional(v.number()),
     // True when this hint-free solve beat every earlier hint-free solve by the same guesser. Fixed at solve time.
@@ -2093,6 +2160,7 @@ export default defineSchema({
     turn: literals("yours", "theirs", "none"),
     ends_at: optTs,
     pushed_at: ts,
+    alerted_at: ts,
   })
     .index("by_uuid", ["id"])
     .index("by_couple_id_partner_user_id", ["couple_id", "partner_user_id"])
@@ -2409,6 +2477,9 @@ export default defineSchema({
     skipped_file_count: v.number(),
     part_count: v.number(),
     byte_size: v.number(),
+    // The `dataExportWorkpool` job of the build's current step, so a step that waits in the queue
+    // is not taken for a stuck build.
+    build_work_id: optString,
     error_code: optString,
     ready_at: optTs,
     expires_at: optTs,
@@ -2475,6 +2546,8 @@ export default defineSchema({
     created_at: ts,
     updated_at: ts,
     disabled_at: optTs,
+    // Pushes in a row that APNs refused for this token alone (`push_finished`). The third retires it.
+    push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
     .index("by_token_hash_apns_environment_widget_kind_disabled_at", [

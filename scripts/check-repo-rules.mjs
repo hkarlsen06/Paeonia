@@ -57,6 +57,15 @@ function sameSet(name, expected, actual) {
   }
 }
 
+// Every public mutation is declared with `mutation` from `lib/functions.ts`, which takes one
+// from the caller's `anyMutation` bucket first. The generated `mutation` has no such ceiling.
+for (const path of userVisible.filter((path) => path.startsWith("backend/convex/") && path !== "backend/convex/lib/functions.ts")) {
+  const generated = read(path).match(/import\s*\{([^}]*)\}\s*from\s*"(?:\.\.?\/)+_generated\/server"/g) ?? [];
+  if (generated.some((line) => /[{,\s]mutation[,\s}]/.test(line))) {
+    fail(`${path} takes \`mutation\` from _generated/server. Take it from lib/functions.ts, which limits how often one account can call.`);
+  }
+}
+
 // Every game kind exists on all three sides. The relay refuses a ticket for a channel it does
 // not list, and the app cannot decode a kind it has no case for.
 const gameKinds = quotedList(GAME_KINDS_FILE, /export const GAME_KINDS = \[([^\]]*)\]/);

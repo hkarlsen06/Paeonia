@@ -1,14 +1,12 @@
 import type { Doc } from "../_generated/dataModel";
 import { getEntitledCoupleIdForUser } from "./access";
 import { findCoupleDayAt } from "./coupleDays";
-import { isSharedRound, loadQuestionRounds } from "./dailyQuestionRounds";
 import { instancesOfDay, isLive, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { gamesWaitingFor } from "./gameRegistry";
 import { MAX_WAITING_LETTERS } from "./letters";
 import { insertNotificationOutbox, listActiveUserDevices, preferenceAllows } from "./notifications";
 import { addMs, nowIso } from "./time";
-import { isThreadUnreadFor } from "./threadUnread";
 import { topicsWaitingQuestionIds } from "./topics";
 import { pushStatus } from "./pushStatus";
 
@@ -85,24 +83,26 @@ export async function badgeCountForUser(ctx: ReaderCtx, userId: string, now: str
   return (await badgeCountsForUser(ctx, userId, now)).icon;
 }
 
+/** The most chats the icon counts. Past it the number on the icon stops growing. */
+const MAX_UNREAD_CHATS = 99;
+
 /**
- * Chats that wait for this person (`isThreadUnreadFor`), whatever they are about. A question chat
- * counts only while it can be opened, like `get_conversation_threads`.
+ * Chats that wait for this person (`unread_for_user_id`, kept by `refreshThreadSummary`), whatever
+ * they are about. A chat that cannot be opened waits for nobody, so every row read here counts.
  */
 async function unreadChats(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Set<string>> {
   const threads = await ctx.db
     .query("conversation_threads")
-    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", coupleId))
-    .collect();
+    .withIndex("by_couple_id_unread_for_user_id", (q) => q.eq("couple_id", coupleId).eq("unread_for_user_id", userId))
+    .take(MAX_UNREAD_CHATS);
   const waiting = new Set<string>();
   for (const thread of threads) {
-    if (!(await isThreadUnreadFor(ctx, thread, userId))) continue;
     if (thread.kind === "daily_question") {
       const daily = await ctx.db
         .query("daily_question_threads")
         .withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id))
         .unique();
-      if (!daily || !(await loadQuestionRounds(ctx, coupleId, daily.question_id)).some(isSharedRound)) continue;
+      if (!daily) continue;
       waiting.add(`question:${daily.question_id}`);
     } else {
       waiting.add(`thread:${thread.id}`);

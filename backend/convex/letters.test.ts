@@ -349,6 +349,8 @@ describe("delete_letter", () => {
     const { letterId, imageId } = await send(t, couple, { delivery: "at", deliverAt: "2026-11-11T20:00:00.000Z", withImage: true });
     expect(await remove(couple.first, letterId)).toBeNull();
     expect(await lettersFor(couple.first)).toEqual([]);
+    // The delivery job, up to a year out, goes with the letter.
+    expect((await scheduledDeliveries(t)).map((job) => job.state.kind)).toEqual(["canceled"]);
 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const [row] = await letterRows(t);
@@ -1179,6 +1181,19 @@ describe("edit_letter", () => {
     await runJobsUntil(t, LATER);
     expect((await letterRows(t))[0].delivered_at).toBe(row.delivered_at);
     expect((await outbox(t)).filter((push) => push.kind === "letter_arrived")).toHaveLength(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("every change of the time cancels the delivery it replaces, so one stays scheduled", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const { letterId } = await send(t, couple, { delivery: "at", deliverAt: LATER });
+    for (const deliverAt of ["2026-11-12T09:30:00.000Z", "2026-11-13T09:30:00.000Z", "2026-11-14T09:30:00.000Z"]) {
+      await edit(couple, letterId, { body: NEW_WORDS, deliverAt });
+    }
+    const pending = (await scheduledDeliveries(t)).filter((job) => job.state.kind === "pending");
+    expect(pending).toHaveLength(1);
+    expect(pending[0].scheduledTime).toBe(Date.parse("2026-11-14T09:30:00.000Z"));
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

@@ -4,6 +4,7 @@ import type { ReaderCtx, WriterCtx } from "./db";
 import { checkViolation, fail } from "./errors";
 import { stableStringify } from "./json";
 import { newUuid } from "./ids";
+import { consumeRateLimit } from "./rateLimits";
 import { nowIso } from "./time";
 
 export type ClientOperationInput = {
@@ -28,6 +29,9 @@ export type ClientOperationInput = {
  * response saved by the first run and `work` does not run. The stored value must
  * be JSON (use null for void). Callers map the stored value to their return
  * value, because a replay may need a different shape than the first run.
+ *
+ * A new operation takes from the user's `clientOperation` bucket, because its row is kept for 30
+ * days. A replay inserts nothing and costs nothing.
  */
 export async function runClientOperation<T>(
   ctx: WriterCtx,
@@ -59,6 +63,7 @@ export async function runClientOperation<T>(
 
   await assertNoPendingAccountDeletion(ctx, userId);
   assertClientOperationChecks(input);
+  await consumeRateLimit(ctx, "clientOperation", userId);
 
   const now = nowIso();
   const rowId = await ctx.db.insert("client_operations", {
@@ -101,18 +106,19 @@ export async function isSupersededClientOperation(
   userId: string,
   input: ClientOperationInput,
 ): Promise<boolean> {
-  const operations = await ctx.db
+  // A row in another status than succeeded only exists inside its own mutation, so the first later
+  // row decides.
+  const later = await ctx.db
     .query("client_operations")
-    .withIndex("by_user_id_idempotency_scope_created_at", (q) =>
-      q.eq("user_id", userId).eq("idempotency_scope", input.idempotency_scope),
+    .withIndex("by_user_id_idempotency_scope_client_id_client_sequence", (q) =>
+      q
+        .eq("user_id", userId)
+        .eq("idempotency_scope", input.idempotency_scope)
+        .eq("client_id", input.client_id)
+        .gt("client_sequence", input.client_sequence),
     )
-    .collect();
-  return operations.some(
-    (operation) =>
-      operation.client_id === input.client_id &&
-      operation.client_sequence > input.client_sequence &&
-      operation.status === "succeeded",
-  );
+    .first();
+  return later?.status === "succeeded";
 }
 
 function assertClientOperationChecks(input: ClientOperationInput): void {

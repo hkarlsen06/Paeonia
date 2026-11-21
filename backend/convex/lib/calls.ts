@@ -8,6 +8,7 @@ import { newUuid } from "./ids";
 import { enqueueNotificationForUser } from "./notifications";
 import { coupleChatThread } from "./threadSubjects";
 import { nowIso } from "./time";
+import { refreshThreadSummary } from "./threadSummary";
 
 // A couple's live call. The `calls` row exists only while the call rings or runs, and every way a
 // call ends goes through `endCall`, which deletes the row and leaves the call's row in the couple
@@ -21,13 +22,25 @@ export const RING_MS = 45_000;
  * one 15-second interval older than that wait, so the server waits for both.
  */
 export const HEARTBEAT_TIMEOUT_MS = 75_000;
+/**
+ * A running call ends this long after the answer, as completed. Couples fall asleep on a call, so it
+ * is longer than a night. Without it a call and its TURN credentials could run for ever.
+ */
+export const MAX_CALL_MS = 12 * 60 * 60_000;
+/**
+ * A call the caller cancels this soon after it started sends no missed-call push. It was most
+ * likely a tap by mistake, and the partner's phone rang for a moment at most. The chat still gets
+ * the call's row.
+ */
+export const QUICK_CANCEL_MS = 5_000;
 
 /**
  * Why a call ended. A missed call that the callee did not choose (`canceled` by the caller, or
- * `timed_out`) sends the callee a missed-call push. `declined` and `left` (sign-out, leaving the
- * relationship, account deletion) send none.
+ * `timed_out`) sends the callee a missed-call push, unless the caller canceled within
+ * `QUICK_CANCEL_MS`. `declined` and `left` (sign-out, leaving the relationship, account deletion)
+ * send none. `too_long` is a running call that reached `MAX_CALL_MS`.
  */
-export type CallEnd = "declined" | "canceled" | "timed_out" | "hung_up" | "lost" | "left";
+export type CallEnd = "declined" | "canceled" | "timed_out" | "hung_up" | "lost" | "too_long" | "left";
 
 /** The couple's live call, or null. */
 export async function liveCallOfCouple(ctx: ReaderCtx, coupleId: string): Promise<Doc<"calls"> | null> {
@@ -93,8 +106,10 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
     created_at: now,
     updated_at: now,
   });
+  await refreshThreadSummary(ctx, threadId);
 
-  if (record.outcome === "missed" && (reason === "canceled" || reason === "timed_out")) {
+  const quickCancel = reason === "canceled" && Date.parse(now) - Date.parse(call.created_at) < QUICK_CANCEL_MS;
+  if (record.outcome === "missed" && (reason === "timed_out" || (reason === "canceled" && !quickCancel))) {
     try {
       await enqueueNotificationForUser(ctx, {
         recipient_user_id: call.callee_user_id,

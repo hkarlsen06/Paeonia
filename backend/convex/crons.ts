@@ -5,6 +5,9 @@ import { internal } from "./_generated/api";
 // comment per job naming the pg_cron job or SQL function it replaces.
 const crons = cronJobs();
 
+// A job that takes more than one mutation schedules its next page itself, and its start skips while
+// the last run still has a page waiting (lib/cronRuns.ts). An item that fails is logged and skipped.
+
 // Game presence and chat typing have no cleanup cron: the presence component marks a user
 // offline when heartbeats stop. See lib/presence.ts.
 
@@ -61,7 +64,8 @@ crons.cron("queue-subscription-running-notices", "20 10 * * *", internal.storeki
 // Clerk delete as a backgroundWorkpool job that retries itself. See accountDeletion.ts.
 
 // New in Convex: these three SQL cleanup functions had no pg_cron job (operators ran them by hand).
-// Each run handles one chunk of one couple and schedules the next while a couple is still due. See lib/relationshipCleanup.ts.
+// Each run handles one chunk of one couple and schedules the next a second later while a couple is still due.
+// A couple whose chunk fails waits behind the others until the next start. See relationshipJobs.ts.
 crons.interval(
   "paeonia-cleanup-expired-relationship-content",
   { hours: 1 },
@@ -100,10 +104,11 @@ crons.interval("sweep-orphan-media-storage", { hours: 6 }, internal.media.sweep_
 // expires_at to the clock, but queries cannot write, so this persists the lapsed status and sends
 // the entitlement_lost sync events. An active row becomes expired, a grace row billing_retry, and a
 // billing_retry row expired 60 days after its expires_at. Covers StoreKit transactions and entitlement
-// grants, 500 rows per run.
+// grants, 50 rows per mutation, and a backlog goes on a second later.
 crons.interval("expire-stale-entitlements", { minutes: 5 }, internal.storekit.expire_stale_entitlements, {});
 
-// New in Convex: client_operations, the push outboxes and turned-off devices had no cleanup. Keeps 30 days. See retention.ts.
+// New in Convex: client_operations, the push outboxes and turned-off devices had no cleanup. Keeps 30 days,
+// deleting 500 rows per mutation, a second apart. See retention.ts.
 crons.interval("prune-expired-rows", { hours: 1 }, internal.retention.prune_expired_rows, {});
 
 // New in Convex: deletes reports, privacy requests and the admin log after three years, purchase

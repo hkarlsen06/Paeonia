@@ -27,7 +27,7 @@ async function postStory(t: TestConvex, couple: TestCouple): Promise<string> {
 }
 
 /** The first partner makes a memory and the second partner comments on it. */
-async function commentOnMemory(couple: TestCouple): Promise<{ threadId: string; messageId: string }> {
+async function commentOnMemory(couple: TestCouple): Promise<{ memoryId: string; threadId: string; messageId: string }> {
   const memoryId = newUuid();
   await couple.first.as.mutation(api.memories.create_memory, {
     ...op(),
@@ -41,7 +41,7 @@ async function commentOnMemory(couple: TestCouple): Promise<{ threadId: string; 
     p_memory_id: memoryId,
     p_body: "Best weekend",
   });
-  return { threadId: row.thread_id, messageId: row.message_id };
+  return { memoryId, threadId: row.thread_id, messageId: row.message_id };
 }
 
 describe("get_badges", () => {
@@ -133,6 +133,33 @@ describe("get_badges", () => {
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
     await couple.first.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: threadId, p_message_id: messageId });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
+  });
+
+  test("a memory comment stops counting once the memory is deleted", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const { memoryId } = await commentOnMemory(couple);
+    await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+    expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
+  });
+
+  test("chats of deleted memories never crowd a real unread chat out of the count", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    for (let i = 0; i < 100; i += 1) {
+      // Spread the writes out so the per-account limits never refuse one.
+      vi.setSystemTime(new Date(Date.parse(NOW) + i * 60 * 60 * 1000));
+      const memoryId = newUuid();
+      await couple.second.as.mutation(api.memories.create_memory, {
+        ...op(), p_memory_id: memoryId, p_title: `Memory ${i}`, p_memory_date: "2026-10-01", p_note_body: "note",
+      });
+      await couple.second.as.mutation(api.threads.create_memory_thread_with_message, {
+        ...op(), p_memory_id: memoryId, p_body: "Look",
+      });
+      await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+    }
+    await couple.second.as.mutation(api.threads.create_couple_thread_with_message, { ...op(), p_couple_id: couple.coupleId, p_body: "Hi" });
+    expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
   });
 
   test("a missed call counts in the couple chat until it is read, and a completed call never does", async () => {

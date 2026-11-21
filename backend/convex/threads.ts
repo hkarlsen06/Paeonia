@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
+import { mutation } from "./lib/functions";
 import {
   canAccessCoupleContent,
   getCurrentEntitledCoupleId,
@@ -16,7 +17,7 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { coupleChatDeepLink, memoryDeepLink, storyDeepLink } from "./lib/deepLinks";
-import { newUuid, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
+import { newUuid, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser, enqueuePartnerNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -32,7 +33,7 @@ import {
 } from "./lib/threadSubjects";
 import { gameKind } from "./lib/validators";
 import { callOfMessage, projectThreadMessages } from "./lib/threadMessageProjection";
-import { isThreadUnreadFor } from "./lib/threadUnread";
+import { refreshThreadSummary } from "./lib/threadSummary";
 import { topicOfQuestion } from "./lib/topics";
 
 import { finishedGameForChat, gameChatSource, gameChatSubjectId, normalizeGameChatSource, type GameChatSource } from "./lib/gameChatSubjects";
@@ -308,6 +309,7 @@ export async function insertThreadMessage(
       sort_order: sortOrder,
     });
   }
+  await refreshThreadSummary(ctx, thread.id);
   return messageId;
 }
 
@@ -420,6 +422,7 @@ export const edit_thread_message = mutation({
     await consumeRateLimit(ctx, "threadMessage", userId);
     const now = nowIso();
     await ctx.db.patch(message._id, { body, edited_at: now, updated_at: now });
+    await refreshThreadSummary(ctx, message.thread_id);
     return null;
   },
 });
@@ -764,15 +767,47 @@ export const create_couple_thread_with_message = mutation({
   },
 });
 
+/** Chats one `get_conversation_threads` page holds. Each costs about ten reads. */
+const THREAD_PAGE_SIZE = 100;
+
+/**
+ * The caller's couple's chats that changed after the cursor (`p_updated_after` and
+ * `p_cursor_thread_id`, the last row the app got), oldest change first. A chat moves when a
+ * message arrives, changes or goes, when either person reads it, and when its question chat opens
+ * or closes (`lib/threadSummary.ts`). A deleted chat comes once more with `deleted_at` set, and a
+ * question chat that can't be opened, because no day of the question has both answers shown, comes
+ * with `available` false. The app keeps what it got and subscribes again from the last row while a
+ * page has any. Each row has the newest message for the preview and whether the chat waits for the caller.
+ */
 export const get_conversation_threads = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    p_updated_after: v.optional(v.union(v.null(), v.string())),
+    p_cursor_thread_id: v.optional(v.union(v.null(), v.string())),
+  },
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const threads = await ctx.db
-      .query("conversation_threads")
-      .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", coupleId))
-      .collect();
+    const updatedAfter = optionalTimestampArg(args.p_updated_after);
+    const cursorId = optionalUuidArg(args.p_cursor_thread_id) ?? "";
+    let threads: Doc<"conversation_threads">[];
+    if (updatedAfter === undefined) {
+      threads = await ctx.db
+        .query("conversation_threads")
+        .withIndex("by_couple_id_updated_at_id", (q) => q.eq("couple_id", coupleId))
+        .take(THREAD_PAGE_SIZE);
+    } else {
+      threads = await ctx.db
+        .query("conversation_threads")
+        .withIndex("by_couple_id_updated_at_id", (q) =>
+          q.eq("couple_id", coupleId).eq("updated_at", updatedAfter).gt("id", cursorId))
+        .take(THREAD_PAGE_SIZE);
+      if (threads.length < THREAD_PAGE_SIZE) {
+        threads.push(...(await ctx.db
+          .query("conversation_threads")
+          .withIndex("by_couple_id_updated_at_id", (q) => q.eq("couple_id", coupleId).gt("updated_at", updatedAfter))
+          .take(THREAD_PAGE_SIZE - threads.length)));
+      }
+    }
 
     const rows = [];
     for (const thread of threads) {
@@ -780,15 +815,10 @@ export const get_conversation_threads = query({
         ? await ctx.db.query("daily_question_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
         : null;
       // A question chat opens only while some day of the question has both answers visible.
-      // Leave it out once they are deleted or hidden, so the app never lists a chat the
-      // user can't open.
-      if (daily) {
-        if (!(await loadQuestionRounds(ctx, coupleId, daily.question_id)).some(isSharedRound)) continue;
-      }
+      const available = daily === null || (await loadQuestionRounds(ctx, coupleId, daily.question_id)).some(isSharedRound);
       const game = thread.kind === "game"
         ? await ctx.db.query("game_threads").withIndex("by_thread_id", q => q.eq("thread_id", thread.id)).unique()
         : null;
-      if (thread.kind === "game" && !game) continue;
       // A topic question's chat says which topic it is in.
       const topic = daily ? await topicOfQuestion(ctx, daily.question_id) : null;
       const memory = thread.kind === "memory"
@@ -830,6 +860,7 @@ export const get_conversation_threads = query({
         memory_id: memory?.memory_id ?? null,
         story_id: story?.story_id ?? null,
         game_kind: game?.game_kind ?? null,
+        available: available && (thread.kind !== "game" || game !== null),
         created_by_user_id: thread.created_by_user_id,
         created_at: thread.created_at,
         updated_at: thread.updated_at,
@@ -846,21 +877,12 @@ export const get_conversation_threads = query({
         viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
         viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
         // Decided like the app icon's badge, which passes over completed calls.
-        has_unread: await isThreadUnreadFor(ctx, thread, userId),
+        has_unread: thread.unread_for_user_id === userId,
         topic_key: topic?.key ?? null,
         private_topic: topic?.private ?? false,
       });
     }
-    // order by last_message_at desc (Postgres puts nulls first for desc), created_at desc, thread_id
-    return rows.sort((a, b) => {
-      if (a.last_message_at !== b.last_message_at) {
-        if (a.last_message_at === null) return -1;
-        if (b.last_message_at === null) return 1;
-        return a.last_message_at < b.last_message_at ? 1 : -1;
-      }
-      if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1;
-      return a.thread_id < b.thread_id ? -1 : 1;
-    });
+    return rows;
   },
 });
 

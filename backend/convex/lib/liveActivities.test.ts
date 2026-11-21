@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildLiveActivityRequest, type PreparedLiveActivityPush } from "./apns";
 import {
   GAME_ACTIVITY_REFRESH_MS,
+  GAME_SWITCH_ALERT_MS,
   type GameActivityEvent,
   type GameActivityState,
   type GameTurn,
@@ -13,7 +14,7 @@ import type { GameKind } from "./games";
 const T0 = "2026-11-10T12:00:00.000Z";
 const at = (ms: number) => new Date(Date.parse(T0) + ms).toISOString();
 
-const running: GameActivityState = { id: "activity-1", game_kind: "mind_meld", turn: "none", pushed_at: T0 };
+const running: GameActivityState = { id: "activity-1", game_kind: "mind_meld", turn: "none", pushed_at: T0, alerted_at: at(-GAME_SWITCH_ALERT_MS) };
 const ending = (row: GameActivityState, endsAt = at(60_000)): GameActivityState => ({ ...row, ends_at: endsAt });
 
 const heartbeat = (game_kind: GameKind = "mind_meld", turn: GameTurn = "none", viewer_present = false): GameActivityEvent => ({
@@ -48,7 +49,7 @@ describe("nextGameActivity", () => {
   describe("a start", () => {
     test("stores the activity with its game and turn, and queues one start push", () => {
       expect(nextGameActivity(null, { kind: "start", id: "activity-2", game_kind: "connect_four", turn: "yours", at: at(30_000) })).toEqual({
-        row: { id: "activity-2", game_kind: "connect_four", turn: "yours", pushed_at: at(30_000) },
+        row: { id: "activity-2", game_kind: "connect_four", turn: "yours", pushed_at: at(30_000), alerted_at: at(30_000) },
         push: push("start", "connect_four", "alert", "activity-2"),
       });
     });
@@ -65,13 +66,26 @@ describe("nextGameActivity", () => {
 
     test("moves the activity to another game or turn with one update, which alerts for another game", () => {
       expect(nextGameActivity(running, heartbeat("draw_and_guess"))).toEqual({
-        row: { ...running, game_kind: "draw_and_guess", pushed_at: at(30_000) },
+        row: { ...running, game_kind: "draw_and_guess", pushed_at: at(30_000), alerted_at: at(30_000) },
         push: push("update", "draw_and_guess", "alert"),
       });
       expect(nextGameActivity(running, heartbeat("mind_meld", "theirs"))).toEqual({
         row: { ...running, turn: "theirs", pushed_at: at(30_000) },
         push: push("update"),
       });
+    });
+
+    test("a move to another game within five minutes of the last alert updates with no sign", () => {
+      const alerted = { ...running, alerted_at: at(30_000 - GAME_SWITCH_ALERT_MS + 1) };
+      expect(nextGameActivity(alerted, heartbeat("draw_and_guess"))).toEqual({
+        row: { ...alerted, game_kind: "draw_and_guess", pushed_at: at(30_000) },
+        push: push("update", "draw_and_guess", "now"),
+      });
+      expect(nextGameActivity({ ...running, alerted_at: at(30_000 - GAME_SWITCH_ALERT_MS) }, heartbeat("draw_and_guess"))?.push).toEqual(
+        push("update", "draw_and_guess", "alert"),
+      );
+      // A turn that became the viewer's in the same game still alerts.
+      expect(nextGameActivity(alerted, heartbeat("mind_meld", "yours"))?.push).toEqual(push("update", "mind_meld", "alert"));
     });
 
     test("sends the update quietly while the viewer has that game open", () => {
@@ -81,7 +95,7 @@ describe("nextGameActivity", () => {
     test("clears the end of a partner who came back in time, with an update only when something changed", () => {
       expect(nextGameActivity(ending(running), heartbeat())).toEqual({ row: running, push: null });
       expect(nextGameActivity(ending(running), heartbeat("piccante"))).toEqual({
-        row: { ...running, game_kind: "piccante", pushed_at: at(30_000) },
+        row: { ...running, game_kind: "piccante", pushed_at: at(30_000), alerted_at: at(30_000) },
         push: push("update", "piccante", "alert"),
       });
     });
@@ -98,7 +112,7 @@ describe("nextGameActivity", () => {
       const waiting = { ...running, turn: "yours" as const };
       expect(nextGameActivity(running, turn("yours", false, true))?.push).toEqual(push("update", "mind_meld", "ring"));
       expect(nextGameActivity(waiting, turn("yours", false, true))).toEqual({
-        row: { ...waiting, pushed_at: at(30_000) },
+        row: { ...waiting, pushed_at: at(30_000), alerted_at: at(30_000) },
         push: push("update", "mind_meld", "ring"),
       });
       expect(nextGameActivity(waiting, turn("yours", true, true))).toBeNull();

@@ -5,7 +5,15 @@ import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
 import { questionTimeDue } from "./lib/questionTime";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import {
+  addDevice,
+  createCouple,
+  createSignedInUser,
+  grantLifetime,
+  newTest,
+  type TestConvex,
+  type TestUser,
+} from "./test.setup";
 
 const CLIENT_ID = newUuid();
 let sequence = 0;
@@ -113,6 +121,7 @@ describe("set_question_time_reminder", () => {
   test("saves both values, and rejects a time outside the day", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
+    await grantLifetime(t, user.userId);
     expect(await enable(user, 7 * 60 + 30)).toMatchObject({ question_time_enabled: true, question_time_minutes: 450 });
     for (const bad of [-1, 1440, 12.5]) {
       await expect(
@@ -122,6 +131,15 @@ describe("set_question_time_reminder", () => {
     expect(await user.as.query(api.identity.get_notification_preferences, {})).toMatchObject({
       question_time_minutes: 450,
     });
+  });
+
+  test("an account with no couple and no subscription cannot turn it on, only off", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t, {});
+    await expect(enable(user)).rejects.toThrow(/42501/);
+    expect(
+      await user.as.mutation(api.identity.set_question_time_reminder, { p_enabled: false, p_minutes: 1200 }),
+    ).toMatchObject({ question_time_enabled: false });
   });
 
   test("the generic switch endpoint does not change it", async () => {
@@ -218,6 +236,7 @@ describe("enqueue_question_time_reminders", () => {
   test("skips an unpaired user, an unentitled couple, and a phone that cannot get pushes", async () => {
     const lone = newTest();
     const loner = await createSignedInUser(lone, { timeZone: "Europe/Oslo" });
+    await grantLifetime(lone, loner.userId);
     await addDevice(lone, loner.userId, { timeZone: "Europe/Oslo" });
     await enable(loner);
     expect(await run(lone, "2026-10-10T18:00:00Z")).toBe(0);

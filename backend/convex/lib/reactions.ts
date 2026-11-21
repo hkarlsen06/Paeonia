@@ -6,7 +6,7 @@ import { getByUuid, withUpdatedAt } from "./db";
 import { memoryDeepLink, storyDeepLink } from "./deepLinks";
 import { fail } from "./errors";
 import { gameDeepLink, type GameKind } from "./games";
-import { uuidArg } from "./ids";
+import { timestampArg, uuidArg } from "./ids";
 import { enqueueNotificationForUser } from "./notifications";
 import { consumeRateLimit } from "./rateLimits";
 import { nowIso } from "./time";
@@ -200,7 +200,11 @@ export async function setReaction(
     )
     .unique();
   if (emoji === null) {
-    if (existing) await ctx.db.delete(existing._id);
+    if (!existing || existing.emoji === undefined) return;
+    // The partner's phone learns of a taken back reaction from `get_reactions`, which sends rows
+    // that changed. The chat reads its reactions whole, so its rows can go.
+    if (FEED_REACTION_KINDS.includes(kind)) await ctx.db.patch(existing._id, withUpdatedAt({ emoji: undefined }));
+    else await ctx.db.delete(existing._id);
     return;
   }
   if (existing?.emoji === emoji) return;
@@ -296,27 +300,79 @@ export async function reactionsOf(ctx: ReaderCtx, kind: ReactionTargetKind, targ
     .query("reactions")
     .withIndex("by_target_kind_target_id_user_id", (q) => q.eq("target_kind", kind).eq("target_id", targetId))
     .collect();
-  return rows.map((row) => ({ user_id: row.user_id, emoji: row.emoji }));
+  return rows.flatMap((row) => (row.emoji === undefined ? [] : [{ user_id: row.user_id, emoji: row.emoji }]));
 }
 
 /** The kinds `get_reactions` returns. The question chat sends its own with its rows. */
-export const FEED_REACTION_KINDS = REACTION_TARGET_KINDS.filter(
+export const FEED_REACTION_KINDS: readonly ReactionTargetKind[] = REACTION_TARGET_KINDS.filter(
   (kind) => kind !== "daily_answer" && kind !== "thread_message",
 );
 
-/** Every reaction of the couple on the kinds in `FEED_REACTION_KINDS`. */
-export async function coupleReactions(ctx: ReaderCtx, coupleId: string) {
-  const reactions: Array<ReactionRow & { target_kind: ReactionTargetKind; target_id: string }> = [];
-  for (const kind of FEED_REACTION_KINDS) {
-    const rows = await ctx.db
-      .query("reactions")
-      .withIndex("by_couple_id_target_kind", (q) => q.eq("couple_id", coupleId).eq("target_kind", kind))
-      .collect();
-    for (const row of rows) {
-      reactions.push({ target_kind: kind, target_id: row.target_id, user_id: row.user_id, emoji: row.emoji });
+/** Reaction rows one `get_reactions` page reads. */
+const REACTION_PAGE_SIZE = 200;
+
+/**
+ * Where a `get_reactions` page ends: the last row it read, as `updated_at|target_id|user_id|target_kind`.
+ * The kind is part of it because a story and a memory may share an id, and one person's reactions
+ * on both can share a timestamp. An empty kind sorts before every kind.
+ */
+type ReactionCursor = { updatedAt: string; targetId: string; userId: string; targetKind: string };
+
+function parseReactionCursor(value: string): ReactionCursor {
+  const [updatedAt, targetId, userId, targetKind, ...rest] = value.split("|");
+  if (
+    updatedAt === undefined ||
+    targetId === undefined ||
+    userId === undefined ||
+    targetKind === undefined ||
+    rest.length > 0 ||
+    !/^[a-z_]{0,32}$/.test(targetKind)
+  ) {
+    fail("22023", "reaction cursor is invalid");
+  }
+  return { updatedAt: timestampArg(updatedAt), targetId: uuidArg(targetId), userId: uuidArg(userId), targetKind };
+}
+
+/**
+ * One page of the couple's reactions that changed after `after`, oldest change first. A taken back
+ * reaction comes with a null emoji. Reactions in the chat take a place in the page but are left out,
+ * so `next_cursor` is the last row read, and null when the page read nothing.
+ */
+export async function coupleReactionsChangedAfter(ctx: ReaderCtx, coupleId: string, after: string | null, pageSize = REACTION_PAGE_SIZE) {
+  const cursor = after === null ? null : parseReactionCursor(after);
+  const read: Doc<"reactions">[] = [];
+  const index = "by_couple_id_updated_at_target_id_user_id_target_kind" as const;
+  const rows = () => ctx.db.query("reactions");
+  if (cursor === null) {
+    read.push(...(await rows().withIndex(index, (q) => q.eq("couple_id", coupleId)).take(pageSize)));
+  } else {
+    // The rows after the cursor, one index range for each field the next row may differ in.
+    read.push(...(await rows().withIndex(index, (q) =>
+      q.eq("couple_id", coupleId).eq("updated_at", cursor.updatedAt).eq("target_id", cursor.targetId).eq("user_id", cursor.userId).gt("target_kind", cursor.targetKind as Doc<"reactions">["target_kind"]),
+    ).take(pageSize)));
+    if (read.length < pageSize) {
+      read.push(...(await rows().withIndex(index, (q) =>
+        q.eq("couple_id", coupleId).eq("updated_at", cursor.updatedAt).eq("target_id", cursor.targetId).gt("user_id", cursor.userId),
+      ).take(pageSize - read.length)));
+    }
+    if (read.length < pageSize) {
+      read.push(...(await rows().withIndex(index, (q) =>
+        q.eq("couple_id", coupleId).eq("updated_at", cursor.updatedAt).gt("target_id", cursor.targetId),
+      ).take(pageSize - read.length)));
+    }
+    if (read.length < pageSize) {
+      read.push(...(await rows().withIndex(index, (q) =>
+        q.eq("couple_id", coupleId).gt("updated_at", cursor.updatedAt),
+      ).take(pageSize - read.length)));
     }
   }
-  return reactions;
+  const last = read.at(-1);
+  return {
+    reactions: read
+      .filter((row) => FEED_REACTION_KINDS.includes(row.target_kind))
+      .map((row) => ({ target_kind: row.target_kind, target_id: row.target_id, user_id: row.user_id, emoji: row.emoji ?? null })),
+    next_cursor: last ? `${last.updated_at}|${last.target_id}|${last.user_id}|${last.target_kind}` : null,
+  };
 }
 
 // --- Deleting ------------------------------------------------------------------------
@@ -338,16 +394,6 @@ export async function deleteReactionsOfThread(ctx: WriterCtx, threadId: string):
     .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", threadId))) {
     await deleteReactionsOf(ctx, "thread_message", message.id);
   }
-}
-
-/** Deletes every reaction in the couple, whoever made it. For the couple cleanup. Returns the row count. */
-export async function deleteCoupleReactions(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const rows = await ctx.db
-    .query("reactions")
-    .withIndex("by_couple_id_target_kind", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
 }
 
 /** Everything one person ever reacted with, for account deletion. */

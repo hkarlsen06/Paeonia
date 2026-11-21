@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
+import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { applyStreakRestore, detectStreakBreak } from "./lib/streaks";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestUser } from "./test.setup";
@@ -439,6 +440,42 @@ describe("enqueue_due_streak_reminders", () => {
     });
     // Running again does not queue a duplicate.
     expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, {})).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a day with thousands of chat messages is read one row per partner", async () => {
+    // Before the fix the reminder read every event of the day, so 3,000 messages broke this limit.
+    const t = newTest({ enforceLimits: { documentsRead: 2000 } });
+    await seedCatalog(t, textQuestions(12));
+    const { first: a, second: b, coupleId } = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await a.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await addDevice(t, b.userId);
+    await answerAll(t, a);
+    await answerAll(t, b);
+
+    vi.setSystemTime(new Date("2026-10-11T21:30:00.000Z"));
+    await a.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await answerAll(t, a);
+    const dayId = await t.run((ctx) => getOrCreateCoupleDayAt(ctx, coupleId, "2026-10-11T21:30:00.000Z"));
+    for (let batch = 0; batch < 3; batch += 1) {
+      await t.run(async (ctx) => {
+        for (let index = 0; index < 1000; index += 1) {
+          await ctx.db.insert("couple_activity_events", {
+            id: newUuid(),
+            couple_id: coupleId,
+            user_id: a.userId,
+            couple_day_id: dayId,
+            activity_kind: "thread_message_sent",
+            occurred_at: "2026-10-11T21:00:00.000Z",
+            dedupe_key: `thread_message_sent:${newUuid()}`,
+            metadata: {},
+            created_at: "2026-10-11T21:00:00.000Z",
+          });
+        }
+      });
+    }
+
+    expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, { p_now: "2026-10-11T21:30:00Z" })).toBe(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

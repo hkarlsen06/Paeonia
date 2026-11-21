@@ -4,7 +4,7 @@ import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
 import { pickWordChoices, WORD_DIFFICULTIES, type GameLanguage, type WordChoice, type WordDifficulty } from "./gameWords";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, requireGameSettings, TURN_REMINDER_AFTER_MS } from "./games";
+import { enqueueGamePush, remindEachTurn, requireGameSettings, TURN_REMINDER_AFTER_MS } from "./games";
 import { charLength } from "./text";
 import { gameDrawingDescription } from "./gameDrawingDescriptions";
 import { addMs, nowIso } from "./time";
@@ -46,8 +46,11 @@ export async function getMovesByGame(ctx: ReaderCtx, gameId: string, take: numbe
     .take(take);
 }
 
-/** The most attempts a round returns. Attempts are unlimited, so the oldest ones drop off. */
-export const MAX_RETURNED_ATTEMPTS = 200;
+/**
+ * The most attempts one round takes. Far more than a person tries before "Show me", and it keeps
+ * every attempt of a round small enough to send with the round.
+ */
+export const MAX_ATTEMPTS = 200;
 
 /** Every move of a couple, oldest first by index order. Fine at this scale: one couple plays a few rounds a day. */
 export async function getMovesByCouple(ctx: ReaderCtx, coupleId: string): Promise<GameMove[]> {
@@ -57,13 +60,12 @@ export async function getMovesByCouple(ctx: ReaderCtx, coupleId: string): Promis
     .collect();
 }
 
-/** The newest attempts of a round, oldest first, and the exact number of attempts. */
-export async function listGuesses(ctx: ReaderCtx, moveId: string): Promise<{ guesses: Doc<"game_guesses">[]; count: number }> {
-  const byMove = () => ctx.db.query("game_guesses").withIndex("by_move_id_created_at", (q) => q.eq("move_id", moveId));
-  const newest = await byMove().order("desc").take(MAX_RETURNED_ATTEMPTS + 1);
-  // ponytail: counting past the cap reads every attempt of the round. Keep a counter on the round if that gets slow.
-  const count = newest.length <= MAX_RETURNED_ATTEMPTS ? newest.length : (await byMove().collect()).length;
-  return { guesses: newest.slice(0, MAX_RETURNED_ATTEMPTS).reverse(), count };
+/** Every attempt of a round, oldest first. A round holds at most `MAX_ATTEMPTS`. */
+export async function listGuesses(ctx: ReaderCtx, moveId: string): Promise<Doc<"game_guesses">[]> {
+  return await ctx.db
+    .query("game_guesses")
+    .withIndex("by_move_id_created_at", (q) => q.eq("move_id", moveId))
+    .take(MAX_ATTEMPTS);
 }
 
 // --- Words ------------------------------------------------------------------
@@ -233,7 +235,7 @@ export function roundOutcomeJson(move: GameMove) {
  * One round with its attempts. With `withAttempts` false, `attempts` is empty and `attempt_count` still holds the exact number.
  */
 export async function roundJson(ctx: ReaderCtx, move: GameMove, withAttempts = true) {
-  const { guesses, count } = await listGuesses(ctx, move.id);
+  const guesses = withAttempts ? await listGuesses(ctx, move.id) : [];
   return {
     id: move.id,
     round_number: move.round_number,
@@ -253,9 +255,8 @@ export async function roundJson(ctx: ReaderCtx, move: GameMove, withAttempts = t
     /** When each partner dismissed the result. The app reads the field for its own role. */
     drawer_result_seen_at: move.drawer_result_seen_at ?? null,
     guesser_result_seen_at: move.guesser_result_seen_at ?? null,
-    /** Every attempt of the round. `attempts` holds the newest 200, oldest first. */
-    attempt_count: count,
-    attempts: (withAttempts ? guesses : []).map((guess) => ({
+    attempt_count: move.attempt_count,
+    attempts: guesses.map((guess) => ({
       id: guess.id,
       user_id: guess.user_id,
       text: guess.text,
@@ -298,38 +299,29 @@ export const drawAndGuessBackend: GameBackend = {
     }
   },
 
-  // ponytail: like the rest of the couple cleanup, this runs in one mutation, so a couple with more
-  // than about 8000 game rows (guesses count) will not finish. Upgrade path: delete in chunks and reschedule.
-  async deleteCoupleRows(ctx, coupleId) {
-    let deleted = 0;
-    const remove = async (row: { _id: Parameters<WriterCtx["db"]["delete"]>[0] }) => {
-      await ctx.db.delete(row._id);
-      deleted += 1;
-    };
-    for (const row of await ctx.db.query("games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    for (const row of await ctx.db.query("game_moves").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    for (const row of await ctx.db.query("game_guesses").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    for (const row of await ctx.db.query("game_used_words").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect()) await remove(row);
-    return deleted;
-  },
+  coupleRows: [
+    (ctx, coupleId) => ctx.db.query("games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_moves").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_guesses").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+    (ctx, coupleId) => ctx.db.query("game_used_words").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  ],
 
   /**
    * The single reminder for a turn that waited 72 hours. `turn_reminder_sent_at` is set before
    * anything else and cleared only when a new turn begins, so a move never gets two reminders.
    */
-  async sendDueTurnReminders(ctx, now) {
+  async sendDueTurnReminders(ctx, now, limit) {
     const due = await ctx.db
       .query("games")
       .withIndex("by_turn_reminder_sent_at_turn_started_at", (q) =>
         q.eq("turn_reminder_sent_at", undefined).lte("turn_started_at", addMs(now, -TURN_REMINDER_AFTER_MS)),
       )
-      .take(100);
-    let sent = 0;
-    for (const game of due) {
+      .take(limit);
+    const sent = await remindEachTurn("draw_and_guess", due, async (game) => {
       await ctx.db.patch(game._id, { turn_reminder_sent_at: now });
-      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) continue;
+      if (!(await canAccessCoupleContent(ctx, game.turn_user_id, game.couple_id))) return 0;
       const waiting = (await listActiveMembers(ctx, game.couple_id)).find((member) => member.user_id !== game.turn_user_id);
-      sent += await enqueueGamePush(ctx, {
+      return await enqueueGamePush(ctx, {
         kind: "game_turn_reminder",
         game_kind: game.kind,
         couple_id: game.couple_id,
@@ -338,8 +330,8 @@ export const drawAndGuessBackend: GameBackend = {
         recipient_user_id: game.turn_user_id,
         dedupe_key: `game_turn_reminder:${game.id}:${game.turn_started_at}`,
       });
-    }
-    return sent;
+    });
+    return { sent, checked: due.length };
   },
 
   /**

@@ -265,6 +265,31 @@ describe("enqueue_date_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("a person whose reminder fails is logged and skipped, and the couples after them still hear", async () => {
+    const { t, couple: broken, b: brokenB } = await osloCouple();
+    const next = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await addDevice(t, next.first.userId, { timeZone: "Europe/Oslo", locale: "en" });
+    await setBirthday(t, broken, brokenB, "2000-10-21");
+    await setBirthday(t, next, next.second, "2000-10-21");
+    // A second settings row makes every read of this person's settings throw.
+    await t.run(async (ctx) => {
+      const preference = await ctx.db
+        .query("notification_preferences")
+        .withIndex("by_user_id", (q) => q.eq("user_id", broken.first.userId))
+        .unique();
+      const { _id: _, _creationTime: __, ...copy } = preference!;
+      await ctx.db.insert("notification_preferences", copy);
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await run(t, "2026-10-21T07:00:00Z");
+    expect(errors).toHaveBeenCalledWith("date_reminders failed", expect.objectContaining({ item_id: broken.first.userId }));
+    const recipients = (await outbox(t)).map((row) => row.recipient_user_id);
+    expect(recipients).toContain(next.first.userId);
+    expect(recipients).not.toContain(broken.first.userId);
+    errors.mockRestore();
+  });
+
   test("goes out at once in the morning, loud, and expires at the end of the local day", async () => {
     const { t, couple } = await osloCouple();
     await addCountdown(t, couple, "2026-10-21");

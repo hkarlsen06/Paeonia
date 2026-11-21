@@ -1,7 +1,10 @@
+import { RateLimiter } from "@convex-dev/rate-limiter";
 import { describe, expect, test } from "vitest";
+import { api, components } from "../_generated/api";
 import { createSignedInUser, newTest } from "../test.setup";
 import { runClientOperation } from "./clientOperations";
 import { newUuid } from "./ids";
+import { rateLimiter } from "./rateLimits";
 
 function input(overrides: Partial<Parameters<typeof runClientOperation>[2]> = {}) {
   return {
@@ -108,6 +111,40 @@ describe("runClientOperation", () => {
     await expect(
       user.as.run((ctx) => runClientOperation(ctx, user.userId, input(), async () => 1)),
     ).rejects.toThrow(/42501.*account deletion is in progress/);
+  });
+
+  test("new operations stop at the account's budget, and a stored one still replays", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t);
+    const stored = input();
+    await user.as.run((ctx) => runClientOperation(ctx, user.userId, stored, async () => "first"));
+    // The bucket's updates land in the background, so empty it the way its worker would.
+    await t.run(async (ctx) => {
+      const { value, config } = await rateLimiter.getValue(ctx, "clientOperation", { key: user.userId });
+      await new RateLimiter(components.rateLimiter).limit(ctx, "clientOperation", {
+        key: user.userId,
+        count: Math.floor(value),
+        config: { ...config, applyUpdates: "transactionally" },
+      });
+    });
+    const rows = () => t.run(async (ctx) => (await ctx.db.query("client_operations").collect()).length);
+    const before = await rows();
+
+    await expect(
+      user.as.run((ctx) => runClientOperation(ctx, user.userId, input(), async () => "second")),
+    ).rejects.toThrow(/53300.*too many requests: clientOperation/);
+    // A write the app makes before the paywall, with no limit of its own.
+    await expect(
+      user.as.mutation(api.firstDay.set_first_day_started_on, {
+        p_client_operation_id: newUuid(),
+        p_client_id: newUuid(),
+        p_client_sequence: 1,
+        p_local_created_at: "2026-10-10T12:00:00.000Z",
+        p_started_on: null,
+      }),
+    ).rejects.toThrow(/53300.*too many requests: clientOperation/);
+    expect(await rows()).toBe(before);
+    await expect(user.as.run((ctx) => runClientOperation(ctx, user.userId, stored, async () => "unused"))).resolves.toBe("first");
   });
 
   test("applies the client_operations check constraints", async () => {

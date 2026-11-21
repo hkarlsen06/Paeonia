@@ -1,5 +1,6 @@
+import { RateLimiter } from "@convex-dev/rate-limiter";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, components } from "../_generated/api";
 import { createCouple, createSignedInUser, grantLifetime, newTest, type TestConvex } from "../test.setup";
 import { newUuid } from "./ids";
 import { consumeRateLimit, rateLimiter, type RateLimitName } from "./rateLimits";
@@ -32,11 +33,18 @@ const op = () => ({
   p_local_created_at: NOW,
 });
 
-/** Empties the user's bucket, as if they had just sent a whole burst. The clock is frozen, so the stored value is current. */
+/**
+ * Empties the user's bucket, as if they had just sent a whole burst. The clock is frozen, so the
+ * stored value is current. A limit whose updates land in the background (`anyMutation`) is emptied
+ * at once here, as its worker would.
+ */
 async function drain(t: TestConvex, name: RateLimitName, userId: string) {
   await t.run(async (ctx) => {
-    const count = Math.floor((await rateLimiter.getValue(ctx, name, { key: userId })).value);
-    if (count > 0) expect((await rateLimiter.limit(ctx, name, { key: userId, count })).ok).toBe(true);
+    const { value, config } = await rateLimiter.getValue(ctx, name, { key: userId });
+    const count = Math.floor(value);
+    const atOnce = new RateLimiter(components.rateLimiter);
+    const configNow = { ...config, applyUpdates: "transactionally" as const };
+    if (count > 0) expect((await atOnce.limit(ctx, name, { key: userId, count, config: configNow })).ok).toBe(true);
   });
 }
 
@@ -94,12 +102,11 @@ describe("limited writes", () => {
       });
     const stored = op();
     await reserve(stored);
-    await drain(t, "mediaUpload", user.userId);
-    expect(await failure(reserve())).toEqual({ code: "53300", message: "too many requests: mediaUpload" });
+    await drain(t, "profilePhotoUpload", user.userId);
+    expect(await failure(reserve())).toEqual({ code: "53300", message: "too many requests: profilePhotoUpload" });
     expect(await t.run((ctx) => ctx.db.query("media_assets").collect())).toHaveLength(1);
-    // A replay of a stored reservation costs nothing.
-    const [again] = await reserve(stored);
-    expect(again.bucket).toBe("profile-photos");
+    // A replay hands out a new upload URL, so it costs a token too.
+    expect(await failure(reserve(stored))).toEqual({ code: "53300", message: "too many requests: profilePhotoUpload" });
   });
 
   test("create_memory and the thread writes store nothing when the bucket is empty", async () => {
@@ -141,5 +148,16 @@ describe("limited writes", () => {
     );
     expect(threadError).toEqual({ code: "53300", message: "too many requests: threadMessage" });
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(0);
+  });
+
+  test("every public mutation takes from anyMutation, keyed by the Clerk user", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t, {});
+    const other = await createSignedInUser(t, {});
+    const call = (as: typeof user.as) => as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "v1" });
+    await call(user.as);
+    await drain(t, "anyMutation", user.subject);
+    expect(await failure(call(user.as))).toEqual({ code: "53300", message: "too many requests: anyMutation" });
+    await call(other.as);
   });
 });

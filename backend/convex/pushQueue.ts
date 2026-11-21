@@ -123,7 +123,13 @@ function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notificat
  */
 async function sendBadge(ctx: WriterCtx, row: Doc<"notification_outbox">, userId: string): Promise<number | null> {
   if (row.apns_push_type !== "alert") return null;
-  const count = await badgeCountForUser(ctx, userId);
+  let count: number;
+  try {
+    count = await badgeCountForUser(ctx, userId);
+  } catch {
+    // A badge that cannot be counted leaves the icon as it is. The alert still goes.
+    return null;
+  }
   return row.kind === "badge_update" || count > 0 ? count : null;
 }
 
@@ -131,7 +137,8 @@ async function sendBadge(ctx: WriterCtx, row: Doc<"notification_outbox">, userId
 const LOUD_AT_NIGHT_KINDS: readonly string[] = ["question_time_reminder"];
 
 /**
- * Whether an alert should land quietly: when it is night where the phone is, or when it is a daily
+ * Whether an alert should land quietly: when the phone had too many loud ones (`quiet`, set by
+ * `insertNotificationOutbox`), when it is night where the phone is, or when it is a daily
  * lane update that replaces a push this phone showed a moment ago (lib/dailyPartnerPush.ts). Night
  * uses the device's zone, else the profile zone. With neither, the alert keeps its sound rather than guess.
  */
@@ -140,7 +147,9 @@ async function deliverQuietly(
   row: Doc<"notification_outbox">,
   device: Doc<"user_devices">,
 ): Promise<boolean> {
-  if (row.apns_push_type !== "alert" || LOUD_AT_NIGHT_KINDS.includes(row.kind)) return false;
+  if (row.apns_push_type !== "alert") return false;
+  if (row.quiet) return true;
+  if (LOUD_AT_NIGHT_KINDS.includes(row.kind)) return false;
   if (isDailyPartnerPushKind(row.kind) && (await dailyPartnerPushFollowsUp(ctx, row))) return true;
   return await isNightFor(ctx, device.user_id, device.time_zone_id);
 }
@@ -376,6 +385,8 @@ export type PushOutcome = {
   provider_message_id?: string;
   error?: string;
   invalid_token: boolean;
+  /** APNs refused the token for itself alone (`sendWithEnvironmentFallback`). */
+  device_rejected?: boolean;
   /** The host APNs accepted, when it differs from the one the row was queued for. */
   confirmed_environment?: "sandbox" | "production";
 };
@@ -405,6 +416,7 @@ export const push_finished = internalMutation({
       await persistDeviceEnvironment(ctx, context.kind, outcome.device_id, outcome.confirmed_environment);
     }
     if (outcome.invalid_token) await disableDevice(ctx, context.kind, outcome.device_id);
+    else await countDeviceRejection(ctx, context.kind, outcome.device_id, outcome.device_rejected === true);
     await recordResult(ctx, context.kind, context.outbox_id, outcome);
     return null;
   },
@@ -447,6 +459,27 @@ async function persistDeviceEnvironment(
     const device = await getByUuid(ctx, "widget_push_devices", id);
     if (device) await ctx.db.patch(device._id, withTouch(device, { apns_environment: environment }));
   }
+}
+
+/** Refusals in a row that retire a device. More than one, so a mistake in the server's settings, which refuses every phone, costs a few failed pushes before it is found. */
+const DEVICE_REJECTIONS_TO_RETIRE = 3;
+
+/**
+ * Counts a push that APNs refused for the token alone, and retires the device at the third in a
+ * row. A push that went out starts the count again. A device the app registers again keeps its
+ * count, so a token that is still refused retires at its next refusal.
+ */
+async function countDeviceRejection(ctx: WriterCtx, kind: "app" | "widget", deviceId: string, rejected: boolean) {
+  const id = uuidArg(deviceId);
+  const device = kind === "app" ? await getByUuid(ctx, "user_devices", id) : await getByUuid(ctx, "widget_push_devices", id);
+  if (!device) return;
+  if (!rejected) {
+    if (device.push_failures !== undefined) await ctx.db.patch(device._id, { push_failures: undefined });
+    return;
+  }
+  const failures = (device.push_failures ?? 0) + 1;
+  await ctx.db.patch(device._id, { push_failures: failures });
+  if (failures >= DEVICE_REJECTIONS_TO_RETIRE) await disableDevice(ctx, kind, deviceId);
 }
 
 async function disableDevice(ctx: WriterCtx, kind: "app" | "widget", deviceId: string): Promise<void> {

@@ -123,7 +123,7 @@ describe("round info on question rows", () => {
     const octoberInstance = await answeredRound(t, couple, question, { at: OCTOBER, answeredBy: [couple.first] });
     await answeredRound(t, couple, await seedQuestion(t), { at: OCTOBER });
 
-    const rows = await couple.first.as.query(api.daily.get_daily_questions_history, {});
+    const rows = (await couple.first.as.query(api.daily.get_daily_questions_history, {})).rows;
     const row = (instanceId: string) => rows.find((item) => item.instance_id === instanceId)!;
     expect(row(marchInstance)).toMatchObject({ earlier_round_count: 0, latest_earlier_round_local_date: null, chat_available: true });
     expect(row(octoberInstance)).toMatchObject({
@@ -141,7 +141,7 @@ describe("round info on question rows", () => {
     const question = await seedQuestion(t);
     await answeredRound(t, couple, question, { at: MARCH, answeredBy: [couple.second] });
     const october = await answeredRound(t, couple, question, { at: OCTOBER, answeredBy: [couple.first] });
-    const rows = await couple.first.as.query(api.daily.get_daily_questions_history, {});
+    const rows = (await couple.first.as.query(api.daily.get_daily_questions_history, {})).rows;
     expect(rows.find((item) => item.instance_id === october)).toMatchObject({
       earlier_round_count: 0,
       latest_earlier_round_local_date: null,
