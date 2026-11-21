@@ -1,0 +1,260 @@
+# Calling suite plan
+
+The goal: when someone wants to call their partner, they pick Paeonia over FaceTime, WhatsApp and every other app. This file is the design and build order for the calling suite of November 2026. [The calling plan](calling-plan.md) keeps the decisions that are built. When a part of this plan is built, its decision moves there and this file says so.
+
+Research ran on 2026-11-21: seven read-only agents searched Apple's documentation, the Apple Developer Forums, WWDC sessions through WWDC26 and the iOS 27.3 SDK's interfaces, and read how FaceTime, Signal, WhatsApp, Telegram and Discord do the same thing (Signal-iOS's source included). Each finding was checked against the code. Sources are linked where a decision rests on them.
+
+## Ground rules
+
+- Every way to start a call outside the app opens the app. No Apple source shows an App Intent starting a LiveCommunicationKit call from the background, a background intent that started a CallKit call failed with `requesttransaction` error 6 and Apple DTS pointed to handing the call to the app ([forum 766125](https://developer.apple.com/forums/thread/766125)), the microphone question cannot show in the background ([forum 769549](https://developer.apple.com/forums/thread/769549)), and the night question is an alert in the app (`CallStarter`).
+- Every start goes through one path, `CallStarter.start`, so the night question, the rejoin, answering a call that rings and "already in a call" apply to all of them.
+- Nobody's camera turns on without their own tap. A video call asks the caller for their camera. The partner answers with the camera off unless they tap "Answer with video".
+- Calls are not called "private" or "end-to-end encrypted" anywhere. The media is DTLS-SRTP, and the keys travel through Paeonia's server.
+- SharePlay is not used.
+
+## What the research changed in the brief
+
+- "In 10 min" sends both phones a time-sensitive alert with a Call action instead of ringing them (section 5).
+- Flip moves to a button on the own preview, and a double-tap flips only the big own camera, because a double-tap on a preview would delay every swap (section 6).
+- The deep link asks before it rings, because any app can open it (section 1).
+- The partner answers a video call with their camera off, and "Answer with video" turns it on (section 1).
+- Sleep mode lets the phone lock, and does not suggest Voice Isolation (section 4).
+- Streaming apps probably show black in a shared screen. A synced countdown is the way to watch together, after launch (section 2).
+- The Apple Watch and a CarPlay app are not built now, and the Mac is switched off for release (section 8).
+
+## Bugs the research found
+
+These are fixed first, because later parts build on them.
+
+1. A call back from Recents or Siri skips the night question and ignores video. `PaeoniaApp.onContinueUserActivity` sends `INStartCallIntent` to `CallEngine.startCall(from:)`, which calls `startOutgoing` directly and never reaches `CallStarter`. The calling plan says a call back "goes through the same start path as the in-app buttons", which held only at the engine.
+2. The "Their time" Lock Screen widget shows the partner's time zone while they do not share their location. `readLockScreenState` sends `time_zone_id` always (`backend/convex/lib/lockScreenState.ts:175`), while `calls:get_call_context` hides it unless `isSharingNow` (`calls.ts:261`). The calling plan's rule is that the zone tells roughly where they are.
+3. Replying to a missed call from the notification fails with "reply not sent". The missed-call push uses the `message` category, which offers Reply and Heart, and `NotificationQuickActionHandler.reply` refuses every type but `thread_message_sent`.
+
+## 1. Start a call from outside the app
+
+### Shared base
+
+`CallCenter` gets `pendingStart: CallStartRequest?` (`video: Bool`, `source`, `requestedHandle: String?`, `madeAt`) and `requestStart(_:)`. `CallCenter.shared` exists from launch, so an intent, a URL, a quick action or a Recents call back can leave a request before any screen exists. `CallOverlayHost`, which owns `CallStarter`, takes the request with `.onChange(initial: true)`, closes covers the way `PresencePillLayer` does, and runs `CallStarter.start(partnerName:video:)`. A request older than 30 seconds, or one that meets sign-in, pairing or the paywall instead of the paired app, is dropped, so a call never rings later by surprise. App Lock already holds the app (`isHeldByAppLock`), and the request waits under it.
+
+`continueCall` turns `INStartCallIntent` into a request, video when `callCapability == .videoCall`, which fixes bug 1. A video intent during a call the person is in turns their own camera on, as Signal does (`AppLifecycleManager.swift` in Signal-iOS), because it is their own tap.
+
+On a cold launch UIKit hands activities and shortcut items only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)). The waiting request covers that.
+
+### Video from the start
+
+Today `StartConversationAction(..., isVideo: false)` is fixed and the partner reports `capabilities: []`, so the partner sees "Paeonia Audio".
+
+- Backend: `start_call` takes `p_video`, stored as `calls.is_video`, returned by `get_live_call` and `prepare_call_ring`, and carried in the VoIP payload as `video`. Missed and finished call rows say "Video call" or "Missed video call".
+- Caller: `startOutgoing(requestedHandle:video:)` asks for the camera next to the microphone, sets `session.isCameraOn` before the media starts, and passes `isVideo`. Media starts while it rings, and a ringing partner sends nothing before their answer (calling plan, line 49), so the caller's camera shows only in their own preview. While a video call rings out, the caller's own camera fills the screen, as FaceTime does. That changes the rule that the own camera fills the screen only while another video can swap back.
+- Partner: `reportIncoming` passes `[.video]`, so the system says "Paeonia Video". `JoinConversationAction` has no video flag, so the system's Answer and the pill's Answer keep the camera off. The ring pill and the full ringing screen add "Answer with video".
+- A long press on `CallButton` shows "Voice call" and "Video call". A tap stays voice, so game toolbars keep one button.
+
+### Deep link
+
+`PaeoniaDeepLink.call(video:)` parses `paeonia://call` and `paeonia://call?video=1`. Any app can open a custom URL scheme, so a link never rings by itself. It opens the full call screen ready to call ("Call Robin?" with Call), and the tap there starts it. Paeonia's own widgets, controls and quick actions use the intent or the request directly, because the tap on them is the person's tap.
+
+### Call control
+
+`StartPartnerCallIntent` in `PaeoniaShared`, a member of the app and the widget extension, which Apple requires for a control that opens the app ([creating controls](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)). `@Parameter video: Bool`, `supportedModes = .foreground(.immediate)` (`openAppWhenRun` and `ForegroundContinuableIntent` are deprecated since iOS 26), and a `perform()` that only calls `CallCenter.shared.requestStart`. Two `ControlWidgetButton`s, "Call" and "Video call", whose label reads the partner's short name from the App Group. The name already shows on a locked phone for an incoming call, so it may show on a control. `ControlCenter.shared.reloadAllControls()` runs where the Lock Screen widgets reload for a name change, and in the privacy purge.
+
+### Widgets
+
+- Lock Screen: `TheirTimeLockScreenWidget`'s rectangular family gets a phone button (`Button(intent:)`) at its trailing edge. The rest of the widget still opens Us. Accessory widgets draw images as a grey silhouette, so the Lock Screen shows no photo.
+- Home Screen: a new small and medium "Robin" widget with the partner's face, their local time and a moon at night, and Call (small) or Call and Video (medium).
+- The photo: the app writes a small downscaled JPEG of the partner's avatar to the App Group's widget folder when it writes the snapshot, and the privacy purge deletes it and bumps the widget privacy epoch.
+- Bug 2 is fixed first, with a `widget.test.ts` case.
+- On a locked phone widget buttons do nothing until the person unlocks ([interactivity](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)). That is fine, because the call opens the app anyway.
+
+### App Shortcut
+
+`StartPartnerCallIntent` joins `PaeoniaChatShortcuts` (one provider per app, 10 shortcuts at most, 5 used). Phrases: "Call my partner on Paeonia", "Video call my partner on Paeonia", and "Call \(partner) on Paeonia" with a partner-only `AppEntity`, so Siri learns the nickname through `updateAppShortcutParameters()`, which runs again when the name changes. Every phrase keeps the app's name, because "Call Robin" alone goes to the Phone app. The provider is gated on iOS 27.3 today, so the call shortcuts are checked on a 27.0 build. iOS 27's `.phone.startCall` schema is left for later: the one report of it has Siri never calling `perform()`.
+
+### Quick action
+
+One dynamic `UIApplicationShortcutItem` "Call Robin" and one "Video call", set when the partner or their name changes and cleared in the privacy purge, on unpairing, on losing access and while App Lock is on. A SwiftUI app gets quick actions only through a scene delegate, so `PaeoniaAppDelegate` returns a `UISceneConfiguration` with a small `PaeoniaSceneDelegate` that reads `connectionOptions.shortcutItem` on a cold launch and `windowScene(_:performActionFor:)` later. The UI tests that cover `onOpenURL` and `onContinueUserActivity` run after this change, because a scene delegate can change how those arrive ([forum 760024](https://developer.apple.com/forums/thread/760024)).
+
+### Phone checks
+
+The control from Control Center, the Lock Screen and the Action button, cold, warm and locked, with App Lock on and off. The night question after unlock. The partner's Lock Screen saying "Paeonia Video", Recents marking video on both phones, and a call back from a video Recents entry starting video. The partner's camera staying off when they answer from the Lock Screen. Siri in English and Norwegian. The quick action gone after sign-out.
+
+## 2. Reliability
+
+### Declined on another device
+
+`endCall` deletes the call row for every reason, a ringing phone takes a row that went away as missed, and LiveCommunicationKit gets `.unanswered`, so the iPhone shows a missed call after the iPad declined. `callRecord` gains `end` (declined, canceled, timed out, left), written by `endCall`. A new query, `calls:get_ring_outcome`, reads the chat row by the call id and tells only the person called whether they declined it on another device. It refuses anyone outside the couple. The caller's side never reads `end`, so the caller still cannot tell a decline from a ring that ran out. On the phone, a ringing call whose row goes away asks for the outcome with a 1 second limit and ends as `.declinedElsewhere` (LiveCommunicationKit's `declinedElsewhere`) or `.missed`, and as missed when the server cannot answer. A call declined elsewhere shows no "Missed call", adds nothing to the unread count and sends no quality report. The row the decliner sees reads "Declined call" and stays off their badge.
+
+### The partner's name on a locked phone
+
+Only `CallPartner.current()` writes the ring name cache, and saving a nickname never touches it. `prepare_call_ring` adds `caller_name` from `nameForViewer`, the VoIP payload carries it, and the phone shows and caches it. The nickname is the recipient's own text, and alert pushes already carry it, so the design note that says the payload holds nothing a person wrote changes with it. The app also writes the cache where it saves the partner's name (`SwiftDataAccessSyncSnapshotRepository.save`).
+
+### Targets
+
+- At least 99% of answered calls connect, and at least 99% have sound both ways within 2 seconds of the answer, with a median under 0.7 seconds, answers on the Lock Screen included.
+- From Wi-Fi off to sound back: median 2 seconds, 95th percentile 5 seconds, no dropped call in 30 tries.
+- A one-hour video call at room temperature never reaches `critical`, reaches `serious` no sooner than FaceTime, and drains at most 1.2 times FaceTime's battery.
+
+Two phones can show 99% only over about 300 calls, so `scripts/devices` gets a soak loop that calls, answers and hangs up.
+
+### What the quality report adds
+
+- First sound: milliseconds from the answer to the system's audio activation, to the first played packet from the partner, and to the first sent packet, and whether the answer was on a locked phone. Until the first sound the stats poll every 100 ms, since a 2 second sample cannot measure a 2 second target.
+- Moving between networks: network changes, the longest reconnect, audio interruptions and their length, the share of concealed audio, path switches and the network types seen.
+- Comfort: seconds in each thermal state, seconds until `serious`, battery at the start and end, seconds unplugged, Low Power Mode. iOS rounds battery level to 5% ([forum 732903](https://developer.apple.com/forums/thread/732903)), so the side by side with FaceTime uses Xcode's Power Profiler on the phone.
+- The microphone mode the person chose and the one in use, and whether the camera's format supports Portrait, Center Stage, Studio Light and reactions.
+
+`scripts/call-reports --summary` prints the percentiles and how many finished calls sent a report.
+
+### iOS's own effects
+
+Paeonia declares the `voip` background mode, so Portrait, reactions and Center Stage are on by default and need no Info.plist key. The microphone modes need a voice-processing microphone, which the call has, and no app can choose one: "Mic mode is, by design, entirely under the user's control" ([forum 829792](https://developer.apple.com/forums/thread/829792)). Two things to check first:
+
+- The camera may block the effects. LiveKit's capturer uses an `AVCaptureMultiCamSession` on phones that support it, which allows only formats that support several cameras at once. The camera's start logs the format's effect flags. If they are off, the capturer gets a plain `AVCaptureSession` (with `automaticallyConfiguresApplicationAudioSession = false`), since a call never runs two cameras.
+- When the room is loud, the call offers Voice Isolation once, where its other notices show: "It's noisy around you. Voice Isolation helps Robin hear you." Turn on opens the system's picker (`AVCaptureDevice.showSystemUserInterface(.microphoneModes)`). Loud is a noise floor above about −45 dBFS, the quietest window of the last 30 seconds of the microphone's level from WebRTC's `totalAudioEnergy`, while the built-in microphone is on and Voice Isolation is not. The threshold is set on a phone with a fan and café noise.
+
+### Streaming apps in a shared screen
+
+No Apple source covers ScreenCaptureKit and protected video on iOS 27, and protected video has long shown black in recordings and mirroring with its sound still playing. Expect Netflix, Disney+, Max, Prime Video and the Apple TV app to show black, and YouTube and Photos to work. One test on the phones settles it. The way to watch together without SharePlay is for each partner to play the film in their own app while the call keeps time: a "Watch together" pill with a 3-2-1 countdown, a shared pause and the time since start, over the relay. That is for after launch. Loading a streaming site in a web view with the person's login breaks the services' terms and risks App Review.
+
+### Real-phone runs
+
+Each case lists what to do, what proves it and what failure to look for. The proof comes from `scripts/devices logs <device> "<start>" CallAudio` or `CallStats`, and `scripts/call-reports --hosted`. The phones sit in different rooms, or one uses headphones.
+
+- Ringing a locked phone, with the app in the background, swiped away, and after a restart before the first unlock, answered and declined on the Lock Screen, both ways. Proof: `connected N ms after the answer`, a `CallAudio` activation and `recording=true`. Failures: no activation and the call ending after 5 seconds, an old or missing name.
+- AirPods connected before and during the call, answered and ended from the stem, put in the case, Speaker both ways, and a car. Proof: the Bluetooth route and `recording=true` after every change. Failures: one-way audio, `.defaultToSpeaker` taking the sound off the car.
+- Wi-Fi off and on in a video call, walking out of Wi-Fi range, and 10 seconds of Airplane Mode. Proof: the reconnects line and sound and video back on both. Failure: a walk-out gives no path event until ICE disconnects, so measure that gap.
+- A timer that goes off, Siri, another app's call declined, a phone call (which ends Paeonia's call), and Reset Media Services. Proof: the session going inactive and resuming, and the partner's received audio above 0 kbps.
+- Ludo on the speaker at full volume, 30 seconds of dice alone, then both talking over it, on the speaker, the earpiece and AirPods, and under Wide Spectrum. Proof: the partner's ear, and the sender's audio bitrate staying at the silence floor while only dice play.
+- The iPhone shares its screen and gets a Paeonia message, an iMessage, Control Center and a password field, with the Screen Sharing notification setting on and off, and FaceTime's own share for comparison. Failure: banner text the iPad can read.
+- Netflix and YouTube in a shared screen.
+- The side by side with FaceTime: same room and network, both unplugged above 80%, brightness fixed, 20 minutes to cool between runs, each phone facing a screen playing the same video. 60 minutes of each, with Power Profiler traces, swapping the order the next day. Setup time by a metronome beside the caller and 240 fps video of the answering phone, 10 tries each, locked and unlocked, Wi-Fi and 5G.
+
+## 3. Missed and declined calls
+
+### Call again, a voice note or a video
+
+`CallScreen.endedActions` shows nothing for `.noAnswer`, and the ended screen clears after 2 seconds (`endedLinger`). For an outgoing call that ended unanswered, the screen stays until the person acts, swipes it down, the app leaves the foreground, or 60 seconds pass. It offers Call again (through `CallStarter`, so the night question applies), Voice message and Video.
+
+The recorders must not start while the call still holds the audio. `DailyVoiceAudioSession.configureForRecording()` throws while `isCallActive`, and `StoryCamera` drops the sound while it is set. So `CallEngine` gets `audioReleased() async`, which returns once the call's run is removed, `CallAudio.queue` has drained and the system has deactivated the call's audio, or after 1.5 seconds. The buttons show a spinner until then, usually under half a second.
+
+- Voice message: inline on the ended screen, reusing `DailyVoiceRecorder` and the composer's recording bar, sent with `ThreadChatService.queueVoiceMessage(subject: .couple, createThread: true)`, the path `NotificationQuickActionHandler.replyInChat` already uses without a view model. The call's window does not get the app's environment, so nothing here uses `ThreadChatViewModel`.
+- Video: a full-screen recorder on `StoryCamera`, front camera first, at most 30 seconds, sent as a `.video` attachment through the chat's media path. Built after the voice message.
+- The missed-call row is written when the call ends, so what the caller sends lands right below it. No link is stored.
+
+The caller keeps seeing "No answer" for a decline, as FaceTime and WhatsApp do. A reply is the partner's choice to say more.
+
+### Decline with a reply
+
+- In the app: the full ringing screen gets Message above Decline, as FaceTime has, and the ring pill's Decline gets a menu, "Decline and reply". Both show "I'll call you in 10 min", "Can't talk right now, text me" and "Write…".
+- `decline_call` takes an optional `p_reply_body` with the client operation arguments. One mutation ends the call, writes the missed row, and writes the reply 1 ms after it, so the order in "Just us" is right. A reply that fails there goes through the outbox.
+- Before declining, the phone sends a `declined` relay message with the reply, because ringing devices are already in the call's room. The caller's screen then shows "Robin: I'll call you in 10 min" with Call again.
+- The system's call UI has no reply action for apps: LiveCommunicationKit's actions are start, join, end, mute, pause, merge, unmerge, tones and translating (iOS 27.3 SDK). After a decline there, the app posts a passive local notification "Reply to Robin?" with the presets and a text reply (`UNTextInputNotificationAction`). It goes away when "Just us" opens or after 10 minutes, and never follows a timeout or an answer on another device. A decline that reaches a phone woken only for the push runs inside `beginBackgroundTask` and posts the notification before the network call.
+- Bug 3 is fixed in the same change: the missed-call push gets its own category with Reply only, and `reply()` accepts it.
+
+## 4. Sleep call mode
+
+### What it is
+
+A moon in the call screen's top bar, while the call is under way, since the bottom row is full. Sleep mode belongs to the call, so either partner's tap puts both phones in it, and the other phone says "Robin turned on sleep mode". Each phone turns its own camera and screen share off. Turning a camera on leaves sleep mode.
+
+`CallSession` gets `CallSleep` (a turn number, `endsAt`, and whether each phone rests). One relay message, `sleep`, carries the sender's whole view: on or off, the turn, the end time and whether it rests. The higher turn wins, and equal turns go to the caller, as with `CallShareTurns`. It is sent again wherever `camera` is when the partner appears, and the partner counts as not resting while their relay is gone.
+
+### The screen
+
+The phone dims and locks as in any voice call, because that costs the least power and keeps a face or a hand from pressing End in bed. While Paeonia is open, `CallSleepScreen` covers the call screen: true black, this phone's time and the partner's time in a dim warm color, the partner's name and the timer. The partner's time shows only when their time zone is known. A tap shows mute, end and Wake up for 4 seconds. The clock moves a few points each minute for people whose Auto-Lock is Never. The app never changes `UIScreen.brightness`, because the change outlives the app until the phone locks.
+
+### Audio and power
+
+- Opus DTX is already on for every call (`CallCodecs.withOpusDTX`), so silence costs about one packet every 400 ms. RED sends no redundancy for an empty packet.
+- Sleep mode caps the audio sender at 16 kbps (`maxBitrateBps`), which needs no new offer. Ptime and FEC stay, since changing them needs a new offer and an ICE restart.
+- Stats sample every 10 seconds instead of 2, and WebRTC's info-level logger stops. The 15 second heartbeat and the relay's ping stay, because the server's sweep needs them.
+- Voice processing's own noise suppression stays on, with no filter added. Sleep mode does not suggest Voice Isolation, which "prioritizes your voice and blocks ambient noises" ([Apple support](https://support.apple.com/en-us/101993)) and would probably cut the breathing a partner wants to hear. The brief's "background noise filtered out" is iOS's standard processing.
+
+### Ending by itself
+
+A phone rests when it is plugged in (`CallDevicePower`) and its microphone has heard no sound for 30 minutes. Sound is two loud samples within a minute, so a cough does not count. Loud is the microphone's level from WebRTC's `totalAudioEnergy` over `totalSamplesDuration` (`CallQuiet`, a pure type). It is measured before mute, nothing is recorded and no level leaves the phone. When both phones rest and the relay shows the partner, the call ends through the normal end path with `asleep`. `end_call` runs one at a time on the server, so two phones ending at once is safe. A phone that is unplugged, hears sound or loses the relay keeps the call. Snoring counts as sound, so a snorer's call lasts until the timer or the morning. The level threshold is a guess until an overnight test on the phones sets it.
+
+### Ending without a sound
+
+While sleep mode is on, every end, the timer, the auto end, a drop, a reconnect that gave up, or the partner hanging up, plays no ended chime and no taps (`CallMachine.finish`). The Call row in "Just us" says "Call · 7 hr 12 min · ended while you slept" (`end_call`'s `p_asleep`).
+
+### Timer
+
+Off, 30 minutes, 1 hour or 2 hours. `endsAt` travels in the `sleep` message, so both phones show "Ends at 01:30", and each runs a `CallTimer.sleep` that checks the date when it fires. The app keeps running while the call's audio is active, so the timer works on a locked phone.
+
+### Phone checks
+
+- Power: three 2-hour runs, unplugged on Wi-Fi: locked, the sleep screen with Auto-Lock off, and locked with a fan running. Battery per hour, audio kbps and packets per second. Silence should be about 2.5 packets a second.
+- Threshold: the level for a silent room, a fan, a white noise machine, breathing at 30 cm, played snoring, speech at 1 m and the phone under a pillow.
+- Breathing by ear at 30 cm and 1 m, in Standard and Voice Isolation, with the fan on and off.
+- The auto end with a 3-minute test window: silent on both phones and in the system call UI, and kept by an unplugged phone, a noisy phone or a dropped relay.
+- An alarm in the morning, locked on the speaker and with AirPods: its volume, whether the partner hears it, and the microphone recording again within 2 seconds after.
+- A full night plugged in, direct and through TURN: reconnects, the hottest thermal state, and whether iOS ended the app.
+- StandBy on a charging iPhone on its side during the call.
+
+## 5. Knowing when to call
+
+### "Want to talk?"
+
+An ask is a row in "Just us" (`thread_messages.talk`: asked, answered or expired, with the answer and a time). `ask_to_talk` writes it and sends an alert with Now, In 10 min and Tonight. An unanswered ask counts toward the badge and expires after 2 hours.
+
+- Now opens the app and starts a call through `CallStarter`.
+- In 10 min and Tonight make a one-off planned call (below). Tonight defaults to 20:00 on the answerer's clock, moved earlier when that is night for either partner, and the answerer can change it.
+- When the time comes, both phones get a time-sensitive alert, "Time to call Robin", with Paeonia's ring sound and a Call action. Whoever taps first calls, and that rings the other phone. The brief asked for both phones to ring. A VoIP ring is only for a call that a person's phone starts ([PKPushType.voip](https://developer.apple.com/documentation/pushkit/pkpushtype/voip), [forum 817976](https://developer.apple.com/forums/thread/817976)), every VoIP push must report a call, and a call the server starts has no caller's phone to send the media.
+- Time-sensitive alerts need the `com.apple.developer.usernotifications.time-sensitive` entitlement and an `interruption-level` branch in `buildAppApsPayload`. During either partner's quiet night they go out passive.
+
+### Free to talk or busy
+
+`profiles.talk_status` (free or busy, until, set by hand or by Focus). By hand it lasts an hour, until 07:00, or until turned off. A dot on the partner's avatar shows it. While the partner is busy, Call asks "Robin is busy until 15:00. Call anyway?" with "Ask to talk instead". A Focus filter (`SetFocusFilterIntent`, "Show me as busy") sets it from a Focus. It needs no permission and says only what the person picked, and its parameter is optional so `perform()` runs with nil when the Focus ends ([forum 766761](https://developer.apple.com/forums/thread/766761)). `INFocusStatusCenter` is left out: it is one Bool, needs a permission prompt, and goes stale in the background.
+
+### The next good time
+
+`CallNightCheck.nextSharedDaytime(after:mine:partner:)`, with the same 22:00 to 07:00 night, computed per time zone so daylight saving is right, with unit tests. The night question adds "Robin's morning starts at 07:00 (15:00 for you)" and "Ask to talk then". With no shared daytime, it picks the edge of the person's own day that cuts least into the partner's night. While the partner's zone is hidden, it says nothing.
+
+## 6. Inside the call
+
+### Together
+
+The bottom row becomes Mute, Speaker, Camera, Together, End in every call. Flip moves onto the person's own preview as a small button, where FaceTime has it. A `.medium` sheet offers today's question, a topic, drawing together, a game (a new `.gamesHub` link that opens the Games tab), and a memory. Each row shrinks the call to its bubble through `CallOverlayModel.openCallout`. Games and drawing already tell the partner through presence. The question, a topic and a memory send a `together` relay message, and the partner sees "Robin opened today's question" with the usual tap to open. A memory opens the same memory and photo on both phones. Following each other's swipes is left out, because screen sharing already shows what one person sees.
+
+### Heart tap
+
+A double-tap on the partner's face in a voice call, or on their video in a video call, and a "Send a heart" row in the Together sheet for VoiceOver and Switch Control. The first tap on a video still shows or hides the controls at once, and a second tap inside 0.3 seconds and 40 points sends the heart and puts the controls back, so single taps never wait. A `heart` relay message, at most 3 a second. The partner's phone plays two soft taps with Core Haptics and a heart that pulses once over the face or video and in the bubble, and VoiceOver announces it. Haptics cannot play in the background ([forum 676629](https://developer.apple.com/forums/thread/676629)), so with Paeonia in the background or the phone locked, a quiet heartbeat sound plays in the call's own audio engine, where game sounds play. Call hearts do not count toward the Us tab's hearts.
+
+### Flip and zoom
+
+The flip button on the own preview. A double-tap on the own camera flips only while it is the big video, with the same first-tap rule, because a double-tap on a preview would delay every swap. A pinch on the own camera, while the back camera has a zoom range, calls `setBackCameraZoom(start × scale)`, and the slider follows because it reads the same value. The pinch has priority on that view, and the swipe down that shrinks the call ignores two fingers.
+
+## 7. What a call leaves behind
+
+### The call card
+
+When a call ends, `endCall` stores the games played during it (from `game_turn_completed` events between the answer and the end) and the daily question answered in it. `memory_media` gets `call_id` with an index, because a call back's photos join the first call's memory. `callOfMessage` adds up to 3 photo thumbnails and the memory id to completed call rows. `ThreadChatCallRow` grows into a card ("Call · 42 min", stacked thumbnails, a game chip, a question chip) only when it has one of those, and stays the quiet row otherwise. A call still never marks the chat unread.
+
+### Streak and recap
+
+A completed call of at least a minute counts as activity for both partners (`call_completed` in `ACTIVITY_KINDS`), on the couple day it was answered, and the day it ended too when it ran past midnight. `endCall` checks membership first and never lets a streak error undo the end of a call. The recap adds the calls and their seconds, shown from an hour as "41 hours talking".
+
+### Planned calls
+
+Countdowns are date-only and remind at 09:00, so planned calls get their own table, `call_plans` (title, local time, the creator's time zone, a weekday or a date, weekly or once, skipped dates, the next time). Public functions save, skip one, delete and list, each tested against someone outside the couple. An internal function scheduled 10 minutes before the next time sends each partner one time-sensitive reminder with a Call action, then schedules the next. It does nothing when the plan's next time changed, so edits never cancel jobs. The Us tab shows "Sunday call · in 2 days · 20:00 (14:00 for Robin)". A call near the time marks it "Talked · 42 min". A missed plan sends nothing more, changes no streak and moves to next week.
+
+## 8. Apple Watch, CarPlay and the Mac
+
+- Apple Watch: not now. iOS does not pass a third-party call from the iPhone to the Watch, and Apple DTS said in June 2026 that watchOS has never supported it ([forum 834779](https://developer.apple.com/forums/thread/834779)). A Watch app would have to be its own client with its own sign-in, VoIP token and WebRTC, and LiveKit's WebRTC has no watchOS build. WhatsApp's Watch app shows calls and cannot answer them.
+- CarPlay: test before building. CallKit calls show in CarPlay's call screen without a CarPlay app, and LiveCommunicationKit's behavior there is unverified. The test needs a car or Apple's CarPlay Simulator with a phone. A CarPlay app icon needs the `carplay-communication` entitlement, which Apple must grant, and its guide still asks for CallKit and `INStartCallIntent`.
+- Mac: calls cannot ring in an iPhone app on a Mac ([forum 685428](https://developer.apple.com/forums/thread/685428)), and a Mac with a VoIP token would take every ring and fail. Mac and Vision Pro availability goes off in App Store Connect before release, on the release checklist.
+
+## Build order
+
+Each step lands as small signed commits on `feat/partner-calling-suite`, proven on the simulator or the phones before the next.
+
+1. The three bugs, and the declined-elsewhere and stale name fixes from section 2.
+2. The shared start base and video from the start (section 1).
+3. Deep link, quick action, control, widgets, App Shortcut.
+4. Missed and declined calls (section 3).
+5. Inside the call: Together, flip, zoom, heart (section 6).
+6. The call card, streak and recap (section 7).
+7. Planned calls, "Want to talk?", free or busy, next good time (sections 5 and 7).
+8. Sleep call mode (section 4).
+9. Reliability measurements and the real-phone runs (section 2), with both phones connected.
+10. The Mac item on the release checklist and the CarPlay test.

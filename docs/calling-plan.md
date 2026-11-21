@@ -4,6 +4,8 @@ Decisions and external constraints for voice and video calls between partners.
 
 Keep this file current. When a calling decision changes, update the matching section in the same change.
 
+[The calling suite plan](calling-suite-plan.md) is the design and build order for the next calling features: starting a call from outside the app, missed and declined calls, sleep call mode, knowing when to call, what happens inside the call, and what a call leaves behind. A decision moves from there to here when it is built.
+
 ## Decisions
 
 - The first version has voice and video calls.
