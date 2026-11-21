@@ -91,6 +91,11 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             await DeliveredNotifications.reconcile()
             return .newData
         }
+        // The partner put a photo on this person's widget, or took it off. The widget fetches it.
+        if (userInfo["type"] as? String) == "widget_photo_updated" {
+            WidgetPhotoWidgetReloader.reload()
+            return .newData
+        }
         // The canvas service reloads the widget when it writes new files. An
         // extra reload here would spend the widget's daily budget on every push.
         await widgetSync.sync(identity: identityStore.load())

@@ -41,6 +41,8 @@ struct PairedHomeView: View {
     var onOpenFirstStep: (HomeFirstStep) -> Void = { _ in }
     var onCloseFirstSteps: () -> Void = {}
     var onOpenWidgetDrawing: () -> Void = {}
+    /// Opens the photo screen from the button on the drawing tile.
+    var onOpenWidgetPhoto: () -> Void = {}
     /// The old question, drawing or memory shown under the daily card. Hidden when there is none.
     var lookBack: LookBackViewModel?
     var onOpenLookBack: (LookBackItem) -> Void = { _ in }
@@ -120,6 +122,7 @@ struct PairedHomeView: View {
         onOpenFirstStep: @escaping (HomeFirstStep) -> Void = { _ in },
         onCloseFirstSteps: @escaping () -> Void = {},
         onOpenWidgetDrawing: @escaping () -> Void = {},
+        onOpenWidgetPhoto: @escaping () -> Void = {},
         lookBack: LookBackViewModel? = nil,
         onOpenLookBack: @escaping (LookBackItem) -> Void = { _ in },
         stories: StoriesViewModel? = nil,
@@ -161,6 +164,7 @@ struct PairedHomeView: View {
         self.onOpenFirstStep = onOpenFirstStep
         self.onCloseFirstSteps = onCloseFirstSteps
         self.onOpenWidgetDrawing = onOpenWidgetDrawing
+        self.onOpenWidgetPhoto = onOpenWidgetPhoto
         self.lookBack = lookBack
         self.onOpenLookBack = onOpenLookBack
         self.stories = stories

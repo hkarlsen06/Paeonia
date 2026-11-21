@@ -199,6 +199,8 @@ struct MainTabView: View {
     /// True after the person sends a drawing on this visit, so closing the canvas
     /// can show the permission primer.
     @State var didSendWidgetDrawing = false
+    /// The photo screen, pushed on the Us tab from its photo row or by `paeonia://widget/photo`.
+    @State var isWidgetPhotoPresented = false
     /// Where the tab bar sits, which decides whether a game hides it (`MainTabView+Tabs.swift`).
     @State var tabBarPlacement: TabBarPlacement?
     /// What the Games tab has open. A notification about a game sets it.

@@ -56,6 +56,7 @@ extension PaeoniaDeepLink {
     var bannerSystemImage: String {
         switch self {
         case .widgetDrawing: "pencil.tip.crop.circle.fill"
+        case .widgetPhoto: "photo.fill"
         case .dailyReveal, .dailyToday, .firstDayAnswer, .topics: "envelope.open.fill"
         case .dailyChat, .coupleChat: "bubble.left.and.bubble.right.fill"
         case .game, .gameChat: "gamecontroller.fill"

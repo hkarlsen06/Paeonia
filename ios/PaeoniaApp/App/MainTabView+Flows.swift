@@ -320,7 +320,7 @@ extension MainTabView {
             await openGame(kind, for: deepLink)
         case .streak:
             await openStreak(for: deepLink)
-        case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap:
+        case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap, .widgetPhoto:
             await openUs(for: deepLink)
         }
     }
@@ -334,6 +334,11 @@ extension MainTabView {
         selection.wrappedValue = .us
         if deepLink == .dates {
             coupleDatesViewModel.requestTimeline()
+        }
+        if deepLink == .widgetPhoto {
+            // Both screens push on the Us tab, so the drawing makes way for the photo.
+            widgetDrawingPresented.wrappedValue = false
+            isWidgetPhotoPresented = true
         }
         if deepLink == .firstDayAnswer, dailyChallengeViewModel.homeCardState.kind != .complete {
             openTodaysQuestionInPlace(curtain: .background)

@@ -11,6 +11,14 @@ struct PaeoniaWidgetDeepLinkTests {
         #expect(PaeoniaDeepLink(url) == .widgetDrawing)
     }
 
+    @Test func photoURLOpensThePhotoScreen() throws {
+        let url = try #require(URL(string: "paeonia://widget/photo"))
+
+        #expect(PaeoniaWidgetDeepLink(url) == .photo)
+        #expect(PaeoniaDeepLink(url) == .widgetPhoto)
+        #expect(PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://widget/photo"]) == .widgetPhoto)
+    }
+
     @Test func rejectsNonWidgetURLs() throws {
         let joinURL = try #require(URL(string: "https://paeonia.no/join/01ABCD"))
         let authURL = try #require(URL(string: "paeonia://auth/callback"))

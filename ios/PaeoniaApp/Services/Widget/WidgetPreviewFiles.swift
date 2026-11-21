@@ -22,6 +22,15 @@ nonisolated enum WidgetPreviewFiles {
                 didRemoveSomething = true
             }
 
+            // The photo widget keeps the partner's photo here.
+            for path in [WidgetPhotoFiles.payloadPath, WidgetPhotoFiles.directory] {
+                let url = containerURL.appendingPathComponent(path)
+                if fileManager.fileExists(atPath: url.path) {
+                    try? fileManager.removeItem(at: url)
+                    didRemoveSomething = true
+                }
+            }
+
             // The Lock Screen widgets keep names, dates and countdown titles here.
             let lockScreenURL = containerURL.appendingPathComponent(LockScreenCache.relativePath)
             if fileManager.fileExists(atPath: lockScreenURL.path) {

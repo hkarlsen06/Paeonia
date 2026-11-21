@@ -55,6 +55,22 @@ nonisolated extension MediaUpload {
             pathContext: pathContext
         )
     }
+
+    /// A photo for the partner's widget: a clean JPEG from `CleanPhotoJPEG`, so no place or
+    /// camera details leave the phone. The parent id is the client's.
+    static func widgetPhoto(parentID: UUID, coupleID: UUID, width: Int, height: Int) -> MediaUpload {
+        MediaUpload(
+            parentKind: "widget_photo",
+            parentID: parentID,
+            purpose: "widget_photo",
+            mediaType: "image",
+            mimeType: "image/jpeg",
+            fileExtension: "jpg",
+            coupleID: coupleID,
+            width: width,
+            height: height
+        )
+    }
 }
 
 /// Where the server files an upload whose parent alone does not say.

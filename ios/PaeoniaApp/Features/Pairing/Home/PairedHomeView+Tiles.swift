@@ -26,6 +26,10 @@ extension PairedHomeView {
                         partnerName: partnerDisplayName?.trimmedNonEmpty,
                         onOpen: onOpenWidgetDrawing
                     )
+                    // Beside the card's button, not inside it, so it opens the photo and not the drawing.
+                    .overlay(alignment: .topTrailing) {
+                        WidgetPhotoHomeButton(action: onOpenWidgetPhoto)
+                    }
                 }
             }
         }

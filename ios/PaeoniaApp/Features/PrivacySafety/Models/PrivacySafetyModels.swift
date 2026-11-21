@@ -80,6 +80,8 @@ nonisolated enum PrivacyReportTarget: Hashable, Sendable {
     case dailyAnswer(answerID: UUID)
     case threadMessage(messageID: UUID)
     case letter(letterID: UUID)
+    /// A file the partner uploaded, such as the photo they put on this person's widget.
+    case mediaAsset(assetID: UUID)
 
     var kind: String {
         switch self {
@@ -91,6 +93,8 @@ nonisolated enum PrivacyReportTarget: Hashable, Sendable {
             "thread_message"
         case .letter:
             "letter"
+        case .mediaAsset:
+            "media_asset"
         }
     }
 
@@ -104,6 +108,8 @@ nonisolated enum PrivacyReportTarget: Hashable, Sendable {
             messageID
         case let .letter(letterID):
             letterID
+        case let .mediaAsset(assetID):
+            assetID
         }
     }
 }

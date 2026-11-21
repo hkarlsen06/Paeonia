@@ -104,7 +104,7 @@ extension RootView {
             selectTabForDeepLink(viewModel.selectedMainTab)
         case .game:
             selectTabForDeepLink(.games)
-        case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap:
+        case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap, .widgetPhoto:
             selectTabForDeepLink(.us)
         case .subscription, .dataExport:
             openAccountLink(deepLink)

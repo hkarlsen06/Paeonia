@@ -412,6 +412,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         await visitsCache.clearAll()
         await favoritesCache.clearAll()
         await storiesCache.clearAll()
+        await FileWidgetPhotoCache.shared.clearAll()
         await mailCache.clearAll()
         await reactionsCache.clearAll()
         await topicsCache.clearAll()

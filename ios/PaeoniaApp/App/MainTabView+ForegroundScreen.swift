@@ -16,6 +16,8 @@ extension MainTabView {
         switch selection.wrappedValue {
         case .us where widgetDrawingPresented.wrappedValue:
             return .widgetDrawing
+        case .us where isWidgetPhotoPresented:
+            return .widgetPhoto
         case .questions where !widgetDrawingPresented.wrappedValue:
             return questionsPath.isEmpty ? .questions : .topics
         default:

@@ -245,6 +245,17 @@ extension MainTabView {
                     )
                     .analyticsScreen("widget_drawing")
                 }
+                .navigationDestination(isPresented: $isWidgetPhotoPresented) {
+                    WidgetPhotoView(
+                        viewModel: WidgetPhotoViewModel(
+                            ownerUserID: identity.currentUserID,
+                            coupleID: identity.coupleID
+                        ),
+                        partnerName: dailyChallengeParticipants.partnerName,
+                        partnerUserID: identity.partnerUserID,
+                        onReportedAndLeft: actions.leftRelationship
+                    )
+                }
                 .lookBackDrawingHistory(
                     isPresented: $isLookBackDrawingHistoryPresented,
                     revisionID: lookBackDrawingRevisionID, dependencies: dependencies
@@ -317,6 +328,7 @@ extension MainTabView {
             onOpenFirstStep: openFirstStep,
             onCloseFirstSteps: closeFirstSteps,
             onOpenWidgetDrawing: actions.openWidgetDrawing,
+            onOpenWidgetPhoto: { isWidgetPhotoPresented = true },
             lookBack: lookBackViewModel,
             onOpenLookBack: openLookBack,
             stories: storiesViewModel,

@@ -22,7 +22,9 @@ nonisolated struct WidgetCenterReloader: WidgetTimelineReloading {
     func reloadWidget() async {
         await MainActor.run {
             WidgetCenter.shared.reloadTimelines(ofKind: PaeoniaAppGroup.widgetKind)
-            // A purge deleted the snapshot cache too. Rebuild so those widgets show the neutral state.
+            // A purge deleted the snapshot cache and the partner's photo too. Rebuild so those
+            // widgets show the neutral state.
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetPhotoFiles.kind)
             for kind in SnapshotWidgetKind.all {
                 WidgetCenter.shared.reloadTimelines(ofKind: kind)
             }
