@@ -112,11 +112,13 @@ Two phones can show 99% only over about 300 calls, so `scripts/devices` gets a s
 
 `scripts/call-reports --summary` prints the percentiles and how many finished calls sent a report.
 
+Built on 2026-11-21, with every field above. The quality report decision in the calling plan lists them.
+
 ### iOS's own effects
 
 Paeonia declares the `voip` background mode, so Portrait, reactions and Center Stage are on by default and need no Info.plist key. The microphone modes need a voice-processing microphone, which the call has, and no app can choose one: "Mic mode is, by design, entirely under the user's control" ([forum 829792](https://developer.apple.com/forums/thread/829792)). Two things to check first:
 
-- The camera may block the effects. LiveKit's capturer uses an `AVCaptureMultiCamSession` on phones that support it, which allows only formats that support several cameras at once. The camera's start logs the format's effect flags. If they are off, the capturer gets a plain `AVCaptureSession` (with `automaticallyConfiguresApplicationAudioSession = false`), since a call never runs two cameras.
+- The camera may block the effects. LiveKit's capturer uses an `AVCaptureMultiCamSession` on phones that support it, which allows only formats that support several cameras at once. Its source in webrtc-sdk m150 (`RTCCameraVideoCapturer.m`) confirms it: `createCaptureSession` shares one multi-camera session wherever `AVCaptureMultiCamSession.isMultiCamSupported`, and `supportedFormatsForDevice` returns every format of the camera, so `CallCamera` picks its format without looking at multi-camera support. The camera's start logs the format's effect flags. If they are off, the capturer gets a plain `AVCaptureSession` (with `automaticallyConfiguresApplicationAudioSession = false`), since a call never runs two cameras.
 - When the room is loud, the call offers Voice Isolation once, where its other notices show: "It's noisy around you. Voice Isolation helps Robin hear you." Turn on opens the system's picker (`AVCaptureDevice.showSystemUserInterface(.microphoneModes)`). Loud is a noise floor above about −45 dBFS, the quietest window of the last 30 seconds of the microphone's level from WebRTC's `totalAudioEnergy`, while the built-in microphone is on and Voice Isolation is not. The threshold is set on a phone with a fan and café noise.
 
 ### Streaming apps in a shared screen
@@ -270,7 +272,7 @@ Each step lands as small signed commits on `feat/partner-calling-suite`, proven 
 
 Every later step's phone test reads the new report fields, so they come first, and each step after that ends with its own check on the phones.
 
-1. The three bugs. The declined-elsewhere and stale name fixes (built). The quality report's new fields and the camera's effect flags (section 2).
+1. The three bugs. The declined-elsewhere and stale name fixes (built). The quality report's new fields and the camera's effect flags (section 2, built).
 2. A baseline on both phones: the real-phone runs in section 2, the alarm test from section 4, and Netflix in a shared screen.
 3. The shared start base and video from the start (section 1). It ends with a check on the phones of what answering a video call from the Lock Screen does, before any control or widget starts video calls.
 4. Deep link, quick action, control and App Shortcut. The widget button test, then the widgets.

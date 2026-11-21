@@ -48,7 +48,7 @@ Calls need both devices.
 2. `scripts/devices iphone press 'label="Ring Henrik"'` and `scripts/devices ipad wait text "Svar" 15000`.
 3. Screenshot the ringing device, answer with `press 'label="Svar"'` ("Avvis" declines) and check `scripts/devices ipad appstate`. `runningForeground` means Paeonia stayed in front.
 4. Hang up with `press 'label="Legg på"'`. The other buttons are "Demp" (mute), "Høyttaler" (speaker), "Kamera" and "Del skjermen din" (share your screen).
-5. Read both devices' call reports with `scripts/call-reports --hosted 2`. They list the path, round trip, loss, and each video's frames a second, size, encoder and freezes.
+5. Read both devices' call reports with `scripts/call-reports --hosted 2`. They list the path, round trip, loss, each video's frames a second, size, encoder and freezes, the steps to the first sound, the moves between networks, and the phone's heat and battery. `--summary` adds the percentiles over many calls.
 
 To share a screen with motion on it, press "Del skjermen din", screenshot, and tap "Del hele skjermen" in the system's sheet by coordinates (about 220, 554 on the iPhone). Then play a video in another app, such as `scripts/devices iphone open com.google.ios.youtube "https://www.youtube.com/watch?v=aqz-KE-bpKQ"`. Open Paeonia again before you tap in it, and leave nothing playing when you finish.
 
