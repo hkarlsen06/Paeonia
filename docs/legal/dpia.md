@@ -137,9 +137,9 @@ Signed by the controller:
 
 Name: Hjalmar Karlsen
 
-Date: ____________________
+Date: 21 November 2026
 
-Signature: ____________________
+Signature: on the signed PDF of version 2, which the controller keeps with the signed PostHog agreement outside the repository.
 
 ## To confirm or sign outside the repository
 
