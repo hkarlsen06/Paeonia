@@ -1010,16 +1010,21 @@ describe("memories of a call", () => {
     await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid() });
     return callId;
   };
-  const callPhoto = async (t: TestConvex, user: TestUser, coupleId: string, memoryId: string, callId: string) =>
-    await user.as.mutation(api.memories.create_memory, {
+  /** A Live Photo from the call, as the app sends one: the still and its clip for the same row. */
+  const callPhoto = async (t: TestConvex, user: TestUser, coupleId: string, memoryId: string, callId: string) => {
+    const still = await uploadAsset(t, user, photo(coupleId));
+    const motion = await uploadAsset(t, user, { ...video(coupleId), parentId: still.parentId, durationMs: 3000 });
+    return await user.as.mutation(api.memories.create_memory, {
       ...op(),
       p_memory_id: memoryId,
       p_title: "Video call",
       p_memory_date: "2026-10-10",
       p_note_body: null,
-      p_media_asset_ids: [(await uploadAsset(t, user, photo(coupleId))).assetId],
+      p_media_asset_ids: [still.assetId],
+      p_motion_asset_ids: [motion.assetId],
       p_call_id: callId,
     });
+  };
 
   test("both partners' photos of a call make one memory, with no memory push", async () => {
     const t = newTest();
@@ -1035,6 +1040,9 @@ describe("memories of a call", () => {
     const [row] = await getMemories(couple.first);
     expect(row.memory_id).toBe(memoryId);
     expect(row.media_asset_ids).toHaveLength(3);
+    // Each partner's photo keeps its own clip in the shared memory.
+    expect(row.memory_media_states.map((state: { motion_media_asset_id: string | null }) => state.motion_media_asset_id))
+      .not.toContain(null);
     expect(await outbox(t)).toEqual([]);
   });
 
