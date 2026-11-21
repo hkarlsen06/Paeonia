@@ -47,6 +47,9 @@ struct DailyChallengeScreen: View {
     @State var conversationChat: ConversationChatDestination?
     /// The story opened from its chat's header card, over the chat.
     @State private var storyViewer: StoryViewerContent?
+    /// A story's chat opened from its row: the story with the chat raised over it, so a
+    /// swipe down on the chat shows what it is about.
+    @State private var storyChat: StoryViewerContent?
     /// Keeps the hero card up after today's answer until its seal moment has played, so
     /// the answer flow it opened zooms back into it. Armed when the card opens the flow.
     @State private var heroHold = DailyPromptCardHold()
@@ -145,16 +148,12 @@ struct DailyChallengeScreen: View {
             guard closed == .couple, opened == nil, SwipeLessons[.justUs].takeTip() else { return }
             bannerCenter.show(.info(message: String(localized: .chatsCoupleChatSwipeTip), systemImage: "hand.draw"))
         }
+        .storyViewerCover(item: $storyChat, stories: stories, people: storyPeople)
         .navigationDestination(item: $conversationChat) { destination in
             ThreadChatScreen(viewModel: destination.viewModel, onOpenHeader: openStoryAction(destination.story))
                 .analyticsScreen(Self.analyticsScreenName(of: destination.viewModel.subject.kind))
                 .id(destination.id)
-                .fullScreenCover(item: $storyViewer) { content in
-                    if let stories {
-                        StoryViewer(content: content, people: storyPeople, viewModel: stories)
-                            .analyticsScreen("story_viewer")
-                    }
-                }
+                .storyViewerCover(item: $storyViewer, stories: stories, people: storyPeople)
         }
         .onChange(of: viewModel.notice) { _, notice in
             showBanner(for: notice)
@@ -379,6 +378,10 @@ extension DailyChallengeScreen {
             chatContext.openGameChat?(game.kind, nil, nil)
             return
         }
+        if case let .story(story) = conversation.subject, stories != nil {
+            storyChat = StoryViewerContent(stories: [story], startIndex: 0, mode: .archive, showsReplies: true)
+            return
+        }
         guard !isOpeningChat else { return }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningChat = true }
         Task {
@@ -464,5 +467,17 @@ private struct TabBarBottomInsetModifier: ViewModifier {
 private extension View {
     func keepsTabBarBottomInset(whileHidden isHidden: Bool) -> some View {
         modifier(TabBarBottomInsetModifier(isTabBarHidden: isHidden))
+    }
+
+    /// The story viewer over the Chats tab, from a story's chat row or its chat's header.
+    func storyViewerCover(
+        item: Binding<StoryViewerContent?>, stories: StoriesViewModel?, people: StoryPeople
+    ) -> some View {
+        fullScreenCover(item: item) { content in
+            if let stories {
+                StoryViewer(content: content, people: people, viewModel: stories)
+                    .analyticsScreen("story_viewer")
+            }
+        }
     }
 }
