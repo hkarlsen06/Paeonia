@@ -15,8 +15,9 @@ nonisolated enum PaeoniaNotificationActionID {
 
 /// What a quick action needs from the push. It is copied off `userInfo` because that is
 /// not `Sendable`, and the action runs in a task. Every key is one the server puts in the
-/// payload of the push (`handleThreadMessageCreated`, `enqueueWidgetUpdateAlert`), which the
-/// notification service extension keeps when it rewrites an alert.
+/// payload of the push (`handleThreadMessageCreated`, `enqueueWidgetUpdateAlert`, and
+/// `endCall` for a missed call), which the notification service extension keeps
+/// when it rewrites an alert.
 nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
     let type: String?
     /// Where the push opens. `chat` is the couple chat, which has no subject id.
@@ -46,9 +47,16 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
         gameKind = (userInfo["game_kind"] as? String).flatMap(GameKind.init(rawValue:))
     }
 
+    /// Whether a typed reply can answer the push: a chat message, or a missed call, whose
+    /// push carries the couple chat's thread.
+    var takesReply: Bool {
+        type == "thread_message_sent" || type == "missed_call"
+    }
+
     /// The question, memory, story or game discussed in a message push, or the couple chat.
+    /// A missed call is a row in the couple chat.
     var chatSubject: ThreadChatSubject? {
-        if type == "thread_message_sent", route == "chat" { return .couple }
+        if takesReply, route == "chat" { return .couple }
         if let questionID { return .question(questionID) }
         if let memoryID { return .memory(memoryID) }
         if let storyID { return .story(storyID) }
@@ -97,7 +105,7 @@ nonisolated enum NotificationQuickActionHandler {
     private static func reply(_ text: String?, to push: NotificationQuickActionPush) async {
         let body = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !body.isEmpty else { return }
-        guard push.type == "thread_message_sent",
+        guard push.takesReply,
               let coupleID = push.coupleID,
               push.threadID != nil,
               let ownerUserID = await signedInUserID()

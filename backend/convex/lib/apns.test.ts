@@ -142,6 +142,7 @@ describe("payload builders", () => {
       "thread-id": "chat:t1",
       category: "message",
     });
+    expect(aps({ type: "missed_call", thread_id: "t1" })).toMatchObject({ "thread-id": "chat:t1", category: "call" });
     expect(aps({ type: "game_turn_ready", game_kind: "ludo" })).toMatchObject({ "thread-id": "game:ludo", category: "game" });
     expect(aps({ type: "game_result", game_kind: "ludo" })).toMatchObject({ "thread-id": "game:ludo", category: "game" });
     expect(aps({ type: "widget_updated" })).toMatchObject({ "thread-id": "widget", category: "drawing" });

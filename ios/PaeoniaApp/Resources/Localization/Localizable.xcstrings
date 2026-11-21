@@ -32865,6 +32865,42 @@
         }
       }
     },
+    "notifications.action.callReply" : {
+      "comment" : "Button under a missed call notification that lets the person type a message to their partner without opening the app. The message goes to the couple chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send en melding"
+          }
+        }
+      }
+    },
+    "notifications.action.callReply.placeholder" : {
+      "comment" : "Placeholder in the message field that opens from a missed call notification",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv en melding"
+          }
+        }
+      }
+    },
     "notifications.action.heart" : {
       "comment" : "Button under a message or drawing notification that sends a heart to it without opening the app",
       "extractionState" : "manual",
@@ -32969,6 +33005,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nytt svar"
+          }
+        }
+      }
+    },
+    "notifications.hiddenPreview.call" : {
+      "comment" : "Lock screen text for a notification when the person has turned off notification previews in iOS Settings. Says only what kind of notification it is. For a call from the partner that nobody answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapt anrop"
           }
         }
       }

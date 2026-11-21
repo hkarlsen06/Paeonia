@@ -150,8 +150,8 @@ const NOTIFICATION_CATEGORY: Record<
   string
 > = {
   thread_message_sent: "message",
-  // A missed call lands in the couple chat, so it shares the chat's category.
-  missed_call: "message",
+  // Its own category, because a call row takes a typed reply but no heart.
+  missed_call: "call",
   widget_updated: "drawing",
   widget_photo_updated: "partner",
   partner_answered: "answer",

@@ -12,6 +12,9 @@ import UserNotifications
 /// - It holds the buttons under the notification (`PaeoniaNotificationActionID`).
 nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
     case message
+    /// A missed call. It lands in the couple chat, so it takes a typed reply, but no heart,
+    /// because a call row cannot take reactions.
+    case call
     case drawing
     case answer
     case game
@@ -27,6 +30,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
     private var hiddenPreviewsPlaceholder: LocalizedStringResource {
         switch self {
         case .message: .notificationsHiddenPreviewMessage
+        case .call: .notificationsHiddenPreviewCall
         case .drawing: .notificationsHiddenPreviewDrawing
         case .answer: .notificationsHiddenPreviewAnswer
         case .game: .notificationsHiddenPreviewGame
@@ -36,12 +40,14 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         }
     }
 
-    /// A message can be answered with a typed reply or a heart, and a drawing with a heart.
-    /// An answer, a memory or a story gets no heart here, because those are worth opening
-    /// first. Both buttons need an unlocked phone, so a lock screen alone cannot send as the person.
+    /// A message can be answered with a typed reply or a heart, a missed call with a message
+    /// to the couple chat, and a drawing with a heart. An answer, a memory or a story gets no
+    /// heart here, because those are worth opening first. Every button needs an unlocked phone,
+    /// so a lock screen alone cannot send as the person.
     private var actions: [UNNotificationAction] {
         switch self {
         case .message: [Self.replyAction, Self.heartAction]
+        case .call: [Self.callReplyAction]
         case .drawing: [Self.heartAction]
         case .answer, .game, .partner, .reminder, .account: []
         }
@@ -55,6 +61,17 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
             icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
             textInputButtonTitle: String(localized: .notificationsActionReplySend),
             textInputPlaceholder: String(localized: .notificationsActionReplyPlaceholder)
+        )
+    }
+
+    private static var callReplyAction: UNNotificationAction {
+        UNTextInputNotificationAction(
+            identifier: PaeoniaNotificationActionID.reply,
+            title: String(localized: .notificationsActionCallReply),
+            options: [.authenticationRequired],
+            icon: UNNotificationActionIcon(systemImageName: "message"),
+            textInputButtonTitle: String(localized: .notificationsActionReplySend),
+            textInputPlaceholder: String(localized: .notificationsActionCallReplyPlaceholder)
         )
     }
 
