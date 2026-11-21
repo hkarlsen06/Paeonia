@@ -99,7 +99,7 @@ The Wilhelm scream, played when someone bites the chili. The developer asked for
 - Source page: https://freesound.org/people/qubodup/sounds/813308/ (Wilhelm Scream, by qubodup)
 - Cut from: https://freesound.org/people/craigsmith/sounds/675810/ (S38-01 Man eaten by alligator; screams [Wilhelm screams], by craigsmith)
 - License: CC0 1.0 Universal on both pages.
-- Origin: craigsmith digitized the Sunset Editorial effects library from tapes in the USC Cinema archive (https://blog.freesound.org/?p=1515). The scream was recorded for Warner Bros. in 1951. Nothing shows that craigsmith held the rights he dedicated, so the release checklist has an item to settle them before launch.
+- Origin: craigsmith digitized the Sunset Editorial effects library from tapes in the USC Cinema archive (https://blog.freesound.org/?p=1515). The scream was recorded for Warner Bros. in 1951. The developer accepted the scream's unclear rights on 2026-11-22.
 - Download: the 128 kbps MP3 preview, https://cdn.freesound.org/previews/813/813308_71257-hq.mp3
 - Edits: resampled to 44.1 kHz; mono; second-order 70 Hz high-pass; 3 ms fade-in and 120 ms fade-out; normalized under the game audio standard. 1.75 seconds.
 
