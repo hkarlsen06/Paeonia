@@ -488,8 +488,8 @@ describe("call states", () => {
     }
     const [forCaller] = await couple.first.as.query(api.threads.get_conversation_threads, {});
     const [forCallee] = await couple.second.as.query(api.threads.get_conversation_threads, {});
-    expect(forCaller.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: null });
-    expect(forCallee.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: "declined" });
+    expect(forCaller.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: null, is_video: false });
+    expect(forCallee.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: "declined", is_video: false });
     const page = (user: TestCouple["first"]) => user.as.query(api.threads.get_thread_messages, { p_thread_id: forCaller.thread_id, p_limit: 10 });
     expect((await page(couple.first)).messages[0].call).toEqual(forCaller.last_message_call);
     expect((await page(couple.second)).messages[0].call).toEqual(forCallee.last_message_call);
@@ -772,6 +772,7 @@ describe("ringing", () => {
     expect(await callRows(t)).toMatchObject([{ id: missed, call: { outcome: "missed", is_video: true } }]);
 
     // The partner's voice start answers the video call, which stays a video call.
+    tick(1);
     const answered = newUuid();
     await couple.first.as.mutation(api.calls.start_call, { p_call_id: answered, p_device_id: newUuid(), p_video: true });
     await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
