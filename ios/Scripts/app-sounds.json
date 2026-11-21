@@ -1,5 +1,5 @@
 {
-  "theme": "wood",
+  "theme": "felt",
   "libraries": {
     "game": {
       "folder": "GameSounds",
@@ -7,42 +7,42 @@
       "numbered": true,
       "mono": true,
       "sounds": [
-        {"name": "Tap", "sound": "keyboard/mechanical", "n": 4},
-        {"name": "Tick", "sound": "tick/key", "n": 4},
-        {"name": "Send", "sound": "send/swoosh", "n": 2},
-        {"name": "Nudge", "sound": "notify/pair", "n": 2},
-        {"name": "Chime", "sound": "success/rise"},
-        {"name": "Win", "sound": "win/fanfare"},
-        {"name": "Bonus", "sound": "coin/bright"},
-        {"name": "Soft", "sound": "logo/duo", "axes": {"energy": -0.3}},
-        {"name": "Wrong", "sound": "error/fall"},
-        {"name": "Mark", "sound": "click/cursor", "n": 3},
-        {"name": "Stamp", "sound": "stamp/press", "n": 2},
-        {"name": "LudoDieKnock", "sound": "tock/wood", "n": 4},
-        {"name": "LudoDieSettle", "sound": "knock/soft", "n": 3},
-        {"name": "LudoStep", "sound": "tap/table", "n": 4},
-        {"name": "LudoCapture", "sound": "cork/pop"},
-        {"name": "LudoHome", "sound": "level_up/fanfare"},
-        {"name": "ConnectFourDrop", "sound": "knock/plastic", "n": 3},
-        {"name": "Fold", "sound": "slide/paper", "n": 3},
-        {"name": "Flip", "sound": "paper/card", "n": 3},
-        {"name": "Page", "sound": "next/page", "n": 2},
-        {"name": "PiccanteBite", "sound": "apple/bite", "n": 5},
-        {"name": "PiccanteBurn", "sound": "fire/whoosh", "length": 1.2},
-        {"name": "PiccanteLift", "sound": "swipe/paper"},
-        {"name": "PiccanteSniff", "sound": "suck/in"},
-        {"name": "PiccanteHide", "sound": "close/drawer"},
-        {"name": "PiccanteSameOne", "sound": "success/triad"}
+        {"name": "Tap", "sound": ["tap/soft", "ui_pop/soft"], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Tick", "sound": ["tick/soft", "tick/wood"], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Send", "sound": ["whoosh/soft", "swoosh/out"], "n": 2, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Nudge", "sound": "notify/pair", "voices": ["felt_piano", "harp"], "n": 2, "tail": 1.4},
+        {"name": "Chime", "sound": "success/rise", "voices": ["felt_piano", "harp"], "tail": 1.5},
+        {"name": "Win", "sound": "win/fanfare", "voices": ["felt_piano", "harp"], "seed": 1, "tail": 2.0},
+        {"name": "Bonus", "sound": "coin/bright", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 1.2},
+        {"name": "Soft", "sound": "logo/duo", "voices": ["felt_piano", "harp"], "tail": 1.6},
+        {"name": "Wrong", "sound": "error/fall", "voices": ["felt_piano", "harp"]},
+        {"name": "Mark", "sound": ["ui_pop/step", "tick/wood"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Stamp", "sound": ["stamp/press", "pop/pluck"], "n": 2, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "LudoDieKnock", "sound": ["tock/wood", "tap/soft"], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "LudoDieSettle", "sound": ["knock/soft", "tap/soft"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "LudoStep", "sound": ["tap/table", "ui_pop/step"], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "LudoCapture", "sound": ["cork/pop", "pop/soft"], "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "LudoHome", "sound": "level_up/fanfare", "voices": ["felt_piano", "harp"], "tail": 1.8},
+        {"name": "ConnectFourDrop", "sound": ["knock/plastic", "ui_pop/fall"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Fold", "sound": ["slide/paper", "tap/soft"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Flip", "sound": ["paper/card", "slide/paper"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Page", "sound": "next/page", "n": 2, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "PiccanteBite", "recorded": true, "n": 5},
+        {"name": "PiccanteBurn", "recorded": true},
+        {"name": "PiccanteLift", "recorded": true},
+        {"name": "PiccanteSniff", "recorded": true},
+        {"name": "PiccanteHide", "recorded": true},
+        {"name": "PiccanteSameOne", "sound": "success/triad", "voices": ["felt_piano", "harp"], "tail": 1.6}
       ]
     },
     "call": {
       "folder": "CallSounds",
       "prefix": "CallSound",
       "sounds": [
-        {"name": "Ring", "sound": "logo/motif", "pitch": "A5", "dur": 2.2, "length": 2.5},
-        {"name": "Ringback", "sound": "notify/pair", "pitch": "E6", "length": 3.0},
-        {"name": "Connected", "sound": "success/triad", "pitch": "A5"},
-        {"name": "Ended", "sound": "shutdown/fall", "pitch": "A5", "dur": 0.8, "length": 0.9}
+        {"name": "Ring", "sound": "logo/motif", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 2.5, "length": 2.5},
+        {"name": "Ringback", "sound": "notify/pair", "voices": ["felt_piano", "harp"], "pitch": "A5", "tail": 1.4, "length": 3.0},
+        {"name": "Connected", "sound": "success/triad", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 1.6},
+        {"name": "Ended", "sound": "shutdown/fall", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 0.9}
       ]
     },
     "pairing": {
@@ -50,7 +50,7 @@
       "prefix": "Pairing",
       "sounds": [
         {"name": "Gather", "sound": "rise/reverse", "dur": 2.4, "lufs": -18, "length": 2.4, "align": "end"},
-        {"name": "Release", "sound": "logo/bloom", "dur": 1.9, "lufs": -20, "length": 1.9}
+        {"name": "Release", "sound": "logo/bloom", "voices": ["felt_piano", "harp"], "lufs": -20, "tail": 1.9}
       ]
     }
   }
