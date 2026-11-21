@@ -181,10 +181,13 @@ export async function resolveContentReportTarget(
           moderation_status: memory.moderation_status,
           media_asset_ids: await reportableMediaIds(
             ctx,
-            links.map((link) => ({
-              media_asset_id: link.media_asset_id,
-              keep: link.deleted_at === undefined && link.moderation_status === "visible",
-            })),
+            links.flatMap((link) =>
+              [link.media_asset_id, link.motion_media_asset_id].flatMap((assetId) =>
+                assetId === undefined
+                  ? []
+                  : [{ media_asset_id: assetId, keep: link.deleted_at === undefined && link.moderation_status === "visible" }],
+              ),
+            ),
           ),
         },
       };
@@ -228,6 +231,7 @@ export async function resolveContentReportTarget(
           memory_media_id: link.id,
           memory_id: link.memory_id,
           media_asset_id: link.media_asset_id,
+          ...(link.motion_media_asset_id === undefined ? {} : { motion_media_asset_id: link.motion_media_asset_id }),
           owner_user_id: link.owner_user_id,
           moderation_status: link.moderation_status,
         },
@@ -394,6 +398,7 @@ function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
   const candidates: unknown[] = [
     ...(Array.isArray(snapshot.media_asset_ids) ? snapshot.media_asset_ids : []),
     snapshot.media_asset_id,
+    snapshot.motion_media_asset_id,
     snapshot.payload_media_asset_id,
     snapshot.profile_photo_asset_id,
   ];

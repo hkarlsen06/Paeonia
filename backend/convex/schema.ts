@@ -1223,12 +1223,14 @@ export default defineSchema({
     .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"]),
 
-  // FK: memory_id -> memories cascade; media_asset_id -> media_assets cascade. (memory_id, media_asset_id) is unique.
-  // (memory_id, owner_user_id, sort_order) is unique while deleted_at is null.
+  // FK: memory_id -> memories cascade; media_asset_id and motion_media_asset_id -> media_assets cascade.
+  // (memory_id, media_asset_id) is unique. (memory_id, owner_user_id, sort_order) is unique while deleted_at is null.
+  // A row with motion_media_asset_id is a Live Photo: the still in media_asset_id and its clip.
   memory_media: defineTable({
     id: uuid,
     memory_id: uuid,
     media_asset_id: uuid,
+    motion_media_asset_id: optUuid,
     owner_user_id: uuid,
     sort_order: v.number(),
     ...moderation,
@@ -1240,6 +1242,7 @@ export default defineSchema({
     .index("by_memory_id_owner_user_id_sort_order", ["memory_id", "owner_user_id", "sort_order"])
     .index("by_memory_id_media_asset_id", ["memory_id", "media_asset_id"])
     .index("by_media_asset_id", ["media_asset_id"])
+    .index("by_motion_media_asset_id", ["motion_media_asset_id"])
     .index("by_memory_id_sort_order", ["memory_id", "sort_order"])
     .index("by_memory_id_updated_at", ["memory_id", "updated_at"])
     .index("by_moderated_by", ["moderated_by"])

@@ -338,6 +338,150 @@ describe("memory media", () => {
   });
 });
 
+describe("Live Photos", () => {
+  /** A photo and its clip, both reserved for the same memory_media row. */
+  const livePhoto = async (t: TestConvex, user: TestUser, coupleId: string) => {
+    const still = await uploadAsset(t, user, photo(coupleId));
+    const motion = await uploadAsset(t, user, { ...video(coupleId), parentId: still.parentId, durationMs: 3000 });
+    return { still, motion };
+  };
+
+  const expectPlayable = async (t: TestConvex, couple: TestCouple, still: string, motion: string) => {
+    const [row] = await getMemories(couple.second);
+    expect(row.media_asset_ids).toEqual([still]);
+    expect(row.memory_media_states).toMatchObject([
+      { media_asset_id: still, media_type: "image", motion_media_asset_id: motion },
+    ]);
+    const [signed] = await couple.second.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: motion });
+    const url = new URL(signed.signed_url);
+    const response = await t.fetch(`${url.pathname}${url.search}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("video/mp4");
+  };
+
+  test("a memory keeps a photo's clip, and the partner reads and plays it", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
+    await createMemory(couple.first, { p_media_asset_ids: [still.assetId], p_motion_asset_ids: [motion.assetId] });
+    await expectPlayable(t, couple, still.assetId, motion.assetId);
+  });
+
+  test("attach_memory_media adds a Live Photo to a memory", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memoryId = await createMemory(couple.first);
+    const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
+    const ids = await couple.first.as.mutation(api.memories.attach_memory_media, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [still.assetId],
+      p_motion_asset_ids: [motion.assetId],
+    });
+    expect(ids).toEqual([still.parentId]);
+    await expectPlayable(t, couple, still.assetId, motion.assetId);
+  });
+
+  test("refuses a clip that is not this call's own clip of one of its photos, and writes nothing", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const stranger = await createCouple(t);
+    const clipFor = async (user: TestUser, parentId: string, spec = video(couple.coupleId)) =>
+      (await uploadAsset(t, user, { ...spec, parentId })).assetId;
+    const cases: [string, (still: string) => Promise<string[]>][] = [
+      ["a clip for another row", async () => [await clipFor(couple.first, newUuid())]],
+      ["a photo as the clip", async (still) => [await clipFor(couple.first, still, photo(couple.coupleId))]],
+      ["the partner's clip", async (still) => [await clipFor(couple.second, still)]],
+      [
+        "another couple's clip",
+        async (still) => {
+          const id = await clipFor(couple.first, still);
+          await t.run(async (ctx) => {
+            const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", id)).unique();
+            await ctx.db.patch(asset!._id, { couple_id: stranger.coupleId });
+          });
+          return [id];
+        },
+      ],
+      ["two clips for one photo", async (still) => [await clipFor(couple.first, still), await clipFor(couple.first, still)]],
+    ];
+    for (const [name, motionIds] of cases) {
+      const still = await uploadAsset(t, couple.first, photo(couple.coupleId));
+      const error = await failure(
+        createMemory(couple.first, {
+          p_note_body: null,
+          p_media_asset_ids: [still.assetId],
+          p_motion_asset_ids: await motionIds(still.parentId),
+        }),
+      );
+      expect(error, name).toEqual({ code: "23514", message: "memory motion asset is not usable" });
+      expect(await t.run((ctx) => ctx.db.query("memories").collect()), name).toEqual([]);
+      expect(await t.run((ctx) => ctx.db.query("memory_media").collect()), name).toEqual([]);
+    }
+  });
+
+  test("only the couple reads a clip, and only while its photo shows", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const stranger = await createCouple(t);
+    const readClip = (user: TestUser, id: string) =>
+      failure(user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: id }));
+    const setStill = (assetId: string, patch: { moderation_status: "visible" | "hidden" }) =>
+      t.run(async (ctx) => {
+        const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", assetId)).unique();
+        await ctx.db.patch(asset!._id, patch);
+      });
+
+    const shown = await livePhoto(t, couple.first, couple.coupleId);
+    const memoryId = await createMemory(couple.first, {
+      p_media_asset_ids: [shown.still.assetId],
+      p_motion_asset_ids: [shown.motion.assetId],
+    });
+    expect((await readClip(stranger.first, shown.motion.assetId)).code, "another couple").toBe("42501");
+
+    await setStill(shown.still.assetId, { moderation_status: "hidden" });
+    expect((await readClip(couple.second, shown.motion.assetId)).code, "photo hidden by a moderator").toBe("42501");
+    const [row] = await getMemories(couple.second);
+    expect(row.memory_media_states[0]).toMatchObject({ motion_media_asset_id: null });
+    await setStill(shown.still.assetId, { moderation_status: "visible" });
+
+    const removed = await livePhoto(t, couple.first, couple.coupleId);
+    await couple.first.as.mutation(api.memories.attach_memory_media, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [removed.still.assetId],
+      p_motion_asset_ids: [removed.motion.assetId],
+    });
+    await couple.first.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: removed.still.parentId });
+    expect((await readClip(couple.second, removed.motion.assetId)).code, "photo removed").toBe("42501");
+
+    const [memory] = await getMemories(couple.first);
+    await couple.first.as.mutation(api.memories.hide_memory, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_expected_revision: memory.revision,
+    });
+    expect((await readClip(couple.second, shown.motion.assetId)).code, "memory deleted").toBe("42501");
+  });
+
+  test("removing a Live Photo queues both files for deletion", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
+    await createMemory(couple.first, { p_media_asset_ids: [still.assetId], p_motion_asset_ids: [motion.assetId] });
+    await couple.first.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: still.parentId });
+    const assets = await t.run((ctx) => ctx.db.query("media_assets").collect());
+    expect(assets.map((asset) => [asset.id, asset.storage_delete_status])).toEqual(
+      expect.arrayContaining([
+        [still.assetId, "pending"],
+        [motion.assetId, "pending"],
+      ]),
+    );
+    const [row] = await getMemories(couple.second);
+    expect(row.memory_media_states[0]).toMatchObject({ motion_media_asset_id: null });
+  });
+});
+
 describe("update_memory", () => {
   test("changes the title and date and bumps the revision", async () => {
     const t = newTest();

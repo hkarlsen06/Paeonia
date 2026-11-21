@@ -154,14 +154,24 @@ async function canReadThreadMessageMedia(ctx: ReaderCtx, userId: string, asset: 
   return false;
 }
 
+/** A memory photo, or the clip of a Live Photo. */
 async function canReadMemoryMedia(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
-  const links = await ctx.db
+  const stills = await ctx.db
     .query("memory_media")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", asset.id))
     .collect();
-  for (const link of links) {
+  const motions = await ctx.db
+    .query("memory_media")
+    .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", asset.id))
+    .collect();
+  for (const link of [...stills, ...motions]) {
     if (asset.reserved_parent_id !== link.id || link.deleted_at !== undefined || link.moderation_status !== "visible") {
       continue;
+    }
+    // A clip is readable only while its photo is, so a moderator who hides the photo hides the clip too.
+    if (link.media_asset_id !== asset.id) {
+      const still = await getByUuid(ctx, "media_assets", link.media_asset_id);
+      if (!still || still.reserved_parent_id !== link.id || !isUsableMediaAsset(still)) continue;
     }
     const memory = await getByUuid(ctx, "memories", link.memory_id);
     if (

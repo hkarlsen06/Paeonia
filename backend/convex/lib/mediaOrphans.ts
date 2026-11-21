@@ -39,7 +39,11 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .query("memory_media")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
-  for (const link of memoryMedia) {
+  const memoryMotion = await ctx.db
+    .query("memory_media")
+    .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", assetId))
+    .collect();
+  for (const link of [...memoryMedia, ...memoryMotion]) {
     if (link.deleted_at !== undefined) continue;
     const memory = await getByUuid(ctx, "memories", link.memory_id);
     if (memory && memory.deleted_at === undefined) return true;
@@ -194,7 +198,7 @@ export async function queueMemoryMediaAssetsIfOrphaned(ctx: WriterCtx, memoryId:
     .query("memory_media")
     .withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", memoryId))
     .collect();
-  for (const link of links) await queueOrphanedMediaAssetForDelete(ctx, link.media_asset_id);
+  for (const link of links) await queueOldMediaAssetIfOrphaned(ctx, link.media_asset_id, link.motion_media_asset_id);
 }
 
 /** Port of `queue_thread_message_media_assets_if_orphaned`. Call after soft deleting a message. */

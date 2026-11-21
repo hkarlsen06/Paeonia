@@ -8,7 +8,7 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
-import { touchMemoryForSync } from "./memories";
+import { memoryMediaAssetIds, touchMemoryForSync } from "./memories";
 import { addPairSafetyWarningFlag, upsertRelationshipBlock } from "./lib/relationshipBlock";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { snapshotDeleteAfter } from "./lib/reportTargets";
@@ -126,8 +126,8 @@ async function loadTarget(
       );
     }
     if (table === "memory_media") {
-      return (await ctx.db.query(table).withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", id)).collect()).map(
-        (row) => row.media_asset_id,
+      return (await ctx.db.query(table).withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", id)).collect()).flatMap(
+        (row) => memoryMediaAssetIds(row),
       );
     }
     return (await ctx.db.query(table).withIndex("by_message_id_sort_order", (q) => q.eq("message_id", id)).collect()).map(
@@ -173,9 +173,9 @@ async function loadTarget(
           await base.setStatus(status, reportId);
           await touchMemoryForSync(ctx, row.memory_id);
         },
-        restoreAssetIds: [row.media_asset_id],
+        restoreAssetIds: memoryMediaAssetIds(row),
         restoreMessage: MEDIA_RESTORE_MESSAGE,
-        storageAssetIds: [row.media_asset_id],
+        storageAssetIds: memoryMediaAssetIds(row),
       };
     }
     case "thread_message": {
@@ -212,6 +212,12 @@ async function loadTarget(
           for (const link of await ctx.db
             .query("memory_media")
             .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", row.id))
+            .collect()) {
+            await touchMemoryForSync(ctx, link.memory_id);
+          }
+          for (const link of await ctx.db
+            .query("memory_media")
+            .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", row.id))
             .collect()) {
             await touchMemoryForSync(ctx, link.memory_id);
           }
