@@ -15,8 +15,12 @@ import { nowIso } from "./time";
 
 /** How long a call rings before it ends as missed. */
 export const RING_MS = 45_000;
-/** A running call ends when one member has sent no heartbeat for this long. */
-export const HEARTBEAT_TIMEOUT_MS = 60_000;
+/**
+ * A running call ends when one member has sent no heartbeat for this long. The partner's phone
+ * waits 60 seconds for a phone that went quiet to come back, and the quiet phone's last beat may be
+ * one 15-second interval older than that wait, so the server waits for both.
+ */
+export const HEARTBEAT_TIMEOUT_MS = 75_000;
 
 /**
  * Why a call ended. A missed call that the callee did not choose (`canceled` by the caller, or

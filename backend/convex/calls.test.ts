@@ -607,12 +607,16 @@ describe("call states", () => {
       tick(15);
       await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     }
+    // The caller's phone still waits for the callee's to come back, so the server waits too.
     tick(1);
+    await t.mutation(internal.calls.sweep_calls, {});
+    expect(await liveCalls(t)).toHaveLength(1);
+    tick(15);
     await t.mutation(internal.calls.sweep_calls, {});
     expect(await liveCalls(t)).toEqual([]);
     const [row] = await callRows(t);
     expect(row.call?.outcome).toBe("completed");
-    expect(row.call?.duration_seconds).toBeGreaterThanOrEqual(121);
+    expect(row.call?.duration_seconds).toBeGreaterThanOrEqual(136);
   });
 
   test("leaving the relationship ends the call first and leaves its row in the chat", async () => {

@@ -183,7 +183,7 @@ nonisolated extension CallCameraState: Codable {
 /// phone is in the room, which is when the caller sends its offer.
 @MainActor
 final class CallRelay {
-    /// The relay reconnects fast during a call, because the call ends after 30 seconds without one.
+    /// The relay reconnects fast during a call, because the call ends after 60 seconds without one.
     private static let maxBackoff: Duration = .seconds(2)
 
     var onSignal: ((CallSignal.Message, _ devicesVersion: Int) -> Void)?

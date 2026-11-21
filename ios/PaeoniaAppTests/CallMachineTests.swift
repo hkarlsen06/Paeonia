@@ -106,10 +106,10 @@ struct CallMachineTests {
         let lost = machine.reduce(.connectionLost, now: start + 60)
         #expect(machine.phase == .reconnecting(since: start + 7))
         #expect(lost.contains(.restartConnection))
-        #expect(lost.contains(.startTimer(.reconnect, fireAt: start + 90)))
+        #expect(lost.contains(.startTimer(.reconnect, fireAt: start + 120)))
 
-        // The partner's app came back after iOS closed it, so the new connection gets its own 30 seconds.
-        #expect(machine.reduce(.partnerReturned, now: start + 65) == [.startTimer(.reconnect, fireAt: start + 95)])
+        // The partner's app came back after iOS closed it, so the new connection gets its own 60 seconds.
+        #expect(machine.reduce(.partnerReturned, now: start + 65) == [.startTimer(.reconnect, fireAt: start + 125)])
 
         _ = machine.reduce(.connected, now: start + 70)
         #expect(machine.phase == .active(since: start + 7))
@@ -235,14 +235,14 @@ struct CallMachineTests {
         #expect(!machine.isCaller)
         #expect(machine.phase == .reconnecting(since: start - 300))
         #expect(effects.contains(.connectMedia))
-        #expect(effects.contains(.startTimer(.reconnect, fireAt: start + 30)))
+        #expect(effects.contains(.startTimer(.reconnect, fireAt: start + 60)))
 
         _ = machine.reduce(.connected, now: start + 2)
         #expect(machine.phase == .active(since: start - 300))
 
         var lost = outgoing()
         _ = lost.reduce(started(.rejoined(asCaller: true, since: start), id: running), now: start)
-        let gaveUp = lost.reduce(.timerFired(.reconnect), now: start + 30)
+        let gaveUp = lost.reduce(.timerFired(.reconnect), now: start + 60)
         #expect(gaveUp == [.finish(.failed(.couldNotConnect), server: .end)])
     }
 
@@ -276,7 +276,7 @@ struct CallMachineTests {
         // The caller's side moved, and this phone's side still names this phone.
         let callerMoved = row(.active, callerOn: UUID(), answeredOn: deviceID, version: 3)
         let moved = machine.reduce(.liveCall(callerMoved), now: start + 85)
-        #expect(moved == [.startTimer(.reconnect, fireAt: start + 115)])
+        #expect(moved == [.startTimer(.reconnect, fireAt: start + 145)])
     }
 
     @Test func aCallerDoesNotConnectOnARowThatNamesItsOtherDevice() {

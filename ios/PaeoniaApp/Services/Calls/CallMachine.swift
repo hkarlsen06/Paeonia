@@ -89,7 +89,8 @@ nonisolated enum CallEffect: Equatable, Sendable {
 /// `docs/calling-plan.md` ("Call states") are testable without a phone.
 nonisolated struct CallMachine: Equatable, Sendable {
     static let connectTimeout: TimeInterval = 30
-    static let reconnectTimeout: TimeInterval = 30
+    /// Long enough for the partner to reopen the app after iOS closed it during the call and tap Rejoin.
+    static let reconnectTimeout: TimeInterval = 60
     static let audioActivationTimeout: TimeInterval = 5
 
     let direction: CallDirection
