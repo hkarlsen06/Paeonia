@@ -243,7 +243,7 @@ struct CallVideoMessageRecorder: View {
         case .ready:
             HStack(alignment: .top, spacing: 0) {
                 CallControlButton(
-                    systemImage: "arrow.triangle.2.circlepath.camera.fill", title: .callsControlFlip,
+                    systemImage: "arrow.triangle.2.circlepath.camera.fill", title: .callsFlipCamera,
                     identifier: "calls.videoMessage.flip", action: model.flip)
                 CallControlButton(
                     systemImage: "record.circle.fill", title: .callsVideoMessageRecord, fill: .paeoniaError,
