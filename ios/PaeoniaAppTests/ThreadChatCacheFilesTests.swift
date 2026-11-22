@@ -103,6 +103,14 @@ struct ThreadChatCacheFilesTests {
 /// The chat opens on the newest page and loads older pages when the person scrolls up.
 @MainActor
 struct ThreadChatMessagePagingTests {
+    private let owner = UUID()
+    private let thread = UUID()
+
+    private func makeDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("ChatCacheFiles-\(UUID().uuidString)", isDirectory: true)
+    }
+
     private func page(
         _ messages: [ThreadChatMessage],
         hasMore: Bool,
@@ -210,5 +218,101 @@ struct ThreadChatMessagePagingTests {
 
         #expect(!hasMore)
         #expect(await fixture.cachedMessages().count == 2)
+    }
+
+    /// A server page of "Just us" with a call the person declined with a reply, and the partner's
+    /// ask to talk, as `threads:get_thread_messages` sends it to the person called.
+    private func justUsPage(
+        _ fixture: ChatTestFixture, callID: UUID, replyID: UUID, askID: UUID
+    ) throws -> ThreadChatMessagePage {
+        let (thread, partner, owner) = (fixture.threadID, fixture.partnerUserID, fixture.ownerUserID)
+        func row(_ id: UUID, sender: UUID, at time: String, body: String? = nil, call: String = "null",
+                 talk: String = "null") -> String {
+            """
+            {"thread_id":"\(thread)","message_id":"\(id)","sender_user_id":"\(sender)",\
+            "body":\(body.map { "\"\($0)\"" } ?? "null"),"created_at":"\(time)","edited_at":null,\
+            "deleted_at":null,"moderation_status":"visible","media":[],"media_asset_ids":[],"reactions":[],\
+            "reply_to_message_id":null,"reply_to_answer_id":null,"reply_to_game_result_source":null,\
+            "call":\(call),"talk":\(talk)}
+            """
+        }
+        let rows = [
+            row(callID, sender: partner, at: "2026-11-22T04:28:53.301Z",
+                call: #"{"outcome":"missed","duration_seconds":null,"end":"declined","is_video":false,"asleep":false}"#
+            ),
+            row(replyID, sender: owner, at: "2026-11-22T04:28:53.417Z", body: "Jeg ringer deg om 10 min"),
+            row(askID, sender: partner, at: "2026-11-22T04:33:30.398Z",
+                talk: #"{"state":"asked","expires_at":"2026-11-22T06:33:30.398Z","answer":null,"planned_for":null}"#),
+        ]
+        let json = #"{"has_more":false,"messages":["# + rows.joined(separator: ",") + "]}"
+        return try PaeoniaConvexClient.decoder.decode(ThreadMessagesPageRow.self, from: Data(json.utf8))
+            .page(subjectID: ThreadChatSubject.coupleChatID)
+    }
+
+    @Test func aDeclinedCallAndAnAskToTalkKeepWhatTheyAreThroughTheOutboxMergeAndTheFile() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = ChatTestFixture()
+        let owner = fixture.ownerUserID
+        let callID = UUID()
+        let askID = UUID()
+        // The reply waits in the outbox, with its sending copy in the chat, as `queueDeclineReply` leaves it.
+        let operation = fixture.operationProvider.makeOperation()
+        let payload = DeclineCallReplyPayload(callID: callID, coupleID: UUID(), body: "Jeg ringer deg om 10 min")
+        try await fixture.pendingStore.enqueue(PendingSyncOperationRequest(
+            ownerUserID: owner, operation: operation, operationKind: .declineCallWithReply,
+            idempotencyScope: "thread-chat", requestData: try JSONEncoder().encode(payload)))
+        let cache = FileThreadChatCache(directoryURL: directory)
+        await cache.append(payload.sendingCopy(operation: operation, senderUserID: owner), ownerUserID: owner)
+        let service = ThreadChatService(
+            gateway: fixture.gateway, cache: cache, pendingOperationStore: fixture.pendingStore)
+        let subjectID = ThreadChatSubject.coupleChatID
+        var updates = service.liveMessageUpdates(ownerUserID: owner, subjectID: subjectID, threadID: fixture.threadID)
+            .makeAsyncIterator()
+
+        // The server names the reply by its outbox operation (`calls:decline_call`).
+        let page = try justUsPage(fixture, callID: callID, replyID: operation.id, askID: askID)
+        await fixture.gateway.liveSource.push(page)
+        await updates.next()
+
+        let reopened = await FileThreadChatCache(directoryURL: directory)
+            .messages(ownerUserID: owner, subjectID: subjectID)
+        let pending = await service.pendingMessages(
+            ownerUserID: owner, coupleID: payload.coupleID, subjectID: subjectID)
+        let shown = ThreadChatMessage.visibleOrdered(remote: reopened, optimistic: pending)
+        try #require(shown.map(\.id) == [callID, operation.id, askID])
+        #expect(shown[0].call?.end == .declined)
+        #expect(shown[0].call?.wasDeclinedHere == true)
+        #expect(shown[1].delivery == .sent)
+        #expect(shown[1].clientOperationID == operation.id)
+        #expect(shown[2].talk?.state == .asked)
+    }
+
+    @Test func anAskToTalkStaysTheChatsPreviewThroughTheFile() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let couple = UUID()
+        let json = """
+            [{"thread_id":"\(thread)","couple_id":"\(couple)","kind":"couple","daily_question_id":null,\
+            "memory_id":null,"story_id":null,"game_kind":null,"available":true,\
+            "created_at":"2026-11-01T10:00:00.000Z","updated_at":"2026-11-22T04:33:30.398Z","deleted_at":null,\
+            "moderation_status":"visible","last_message_id":"\(UUID())",\
+            "last_message_at":"2026-11-22T04:33:30.398Z",\
+            "last_message_sender_user_id":"\(UUID())","last_message_deleted_at":null,\
+            "last_message_moderation_status":"visible","last_message_body":null,"last_message_media_type":null,\
+            "last_message_call":null,\
+            "last_message_talk":{"state":"asked","expires_at":"2026-11-22T06:33:30.398Z",\
+            "answer":null,"planned_for":null},\
+            "viewer_read_through_at":null,"viewer_read_through_message_id":null,"has_unread":true,\
+            "topic_key":null,"private_topic":false}]
+            """
+        let rows = try PaeoniaConvexClient.decoder.decode([ConversationThreadRow].self, from: Data(json.utf8))
+        let cache = FileThreadChatCache(directoryURL: directory)
+        await cache.saveSummaryPage(
+            ThreadSummaryPage(rows: rows), ownerUserID: owner, unlessPurgedSince: await cache.purgeGeneration())
+
+        let saved = await FileThreadChatCache(directoryURL: directory).summaries(ownerUserID: owner)
+        #expect(saved.first?.lastMessageTalk?.state == .asked)
+        #expect(saved.first?.lastMessagePreview == saved.first?.lastMessageTalk?.preview)
     }
 }
