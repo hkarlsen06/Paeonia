@@ -21,7 +21,8 @@ extension MainTabView {
                 partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome
             )
             .callOverlay(
-                participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID)
+                participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
+                deepLink: $pendingCallDeepLink)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
     }
 

@@ -95,7 +95,7 @@ struct CallScreen: View {
         // the big shared screen, the only place where they hide the controls.
         // swiftlint:disable:next accessibility_trait_for_button
         ZStack {
-            background
+            CallScreenBackground()
             CallScreenStage(
                 engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
                 // Over a shared screen the previews stay at their fitted places while they fade out.
@@ -143,23 +143,6 @@ struct CallScreen: View {
     }
 
     // MARK: - Layout
-
-    /// Concentric with the display, so it fills the screen and is a pill while it grows out of
-    /// the ring pill.
-    private var background: some View {
-        ConcentricRectangle(corners: .concentric, isUniform: true)
-            .fill(LinearGradient(
-                colors: [
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.34),
-                    Color.paeoniaBackgroundPrimary,
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerOne, by: 0.26),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            ))
-            .ignoresSafeArea()
-            .callMorph(.background)
-    }
 
     /// Dark edges over the big video, so the name and the buttons stay readable.
     private var scrims: some View {

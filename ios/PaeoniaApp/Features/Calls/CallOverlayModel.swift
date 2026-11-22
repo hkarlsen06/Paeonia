@@ -121,6 +121,8 @@ final class CallOverlayModel {
     /// The last call the overlay showed, so the screen, the bubble or the pill can leave on screen
     /// after the engine clears the call.
     private(set) var lastSession: CallSession?
+    /// Opened by a `paeonia://call` deep link while no call runs, waiting for the person's tap.
+    private(set) var readyToCall: CallReadyPrompt?
     private(set) var presentation: CallPresentation
     /// The layer the window draws. It follows `layer` once the window shows, because a view that
     /// appears in a hidden window skips its transition.
@@ -159,6 +161,7 @@ final class CallOverlayModel {
     private func sessionChanged(from old: CallSession?, to new: CallSession?) {
         guard let new else { return }
         lastSession = new
+        if !new.isEnded { readyToCall = nil }
         if new.id != old?.id { stageOrder = CallStageOrder() }
         presentation = .after(old, new, current: presentation)
     }
@@ -171,12 +174,17 @@ final class CallOverlayModel {
     /// app. An incoming call that rings on the system call UI shows none, and one that rings inside
     /// the app shows as the ring pill until the person opens the full call screen.
     var callLayer: Layer? {
-        guard let session = center.session else {
-            return center.callToRejoin?.wasOnThisDevice == true ? .rejoin : nil
+        if let session = center.session, !session.isEnded {
+            if session.direction == .incoming, session.phase == .ringing, !session.ringsInApp { return nil }
+            guard presentation == .small else { return .screen }
+            return session.ringsInApp ? .ring : .bubble
         }
-        if session.direction == .incoming, session.phase == .ringing, !session.ringsInApp { return nil }
-        guard presentation == .small else { return .screen }
-        return session.ringsInApp ? .ring : .bubble
+        if readyToCall != nil { return .screen }
+        if let session = center.session {
+            guard presentation == .small else { return .screen }
+            return session.ringsInApp ? .ring : .bubble
+        }
+        return center.callToRejoin?.wasOnThisDevice == true ? .rejoin : nil
     }
 
     /// The full call screen says the partner's news only while the call is under way. While it
@@ -195,6 +203,22 @@ final class CallOverlayModel {
 
     func showFull() {
         presentation = .full
+    }
+
+    /// Opens the full call screen for a `paeonia://call` deep link. A custom URL never starts,
+    /// answers, rejoins or turns a camera on: a live call only opens full, and otherwise the
+    /// ready-to-call screen waits for the person's tap.
+    func openFromDeepLink(video: Bool) {
+        if let session = center.session, !session.isEnded {
+            readyToCall = nil
+            presentation = .full
+            return
+        }
+        readyToCall = CallReadyPrompt(video: video)
+    }
+
+    func dismissReadyToCall() {
+        readyToCall = nil
     }
 
     /// Shrinks the call to its bubble, or to the ring pill while the partner's call rings in the app.

@@ -168,6 +168,8 @@ struct MainTabView: View {
     @State var showStreakDetail = false
     /// The Search sheet, opened from the search button in a tab's navigation bar.
     @State var isSearchPresented = false
+    /// A `paeonia://call` deep link waiting for `CallOverlayHost` to open the full call screen.
+    @State var pendingCallDeepLink: CallDeepLink?
     /// Until when a notification tap waits for the sheets it closed to leave the screen.
     @State var modalsLeaveBy: ContinuousClock.Instant?
     /// The streak milestone moment, shown once per milestone on this phone, or again

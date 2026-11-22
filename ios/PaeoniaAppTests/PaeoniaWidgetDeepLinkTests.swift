@@ -122,6 +122,18 @@ struct PaeoniaDeepLinkTests {
         #expect(PaeoniaDeepLink(URL(string: "paeonia://recap/tomorrow")!) == nil)
     }
 
+    @Test func callLinkParsesVoiceAndVideoWithoutExtraPath() throws {
+        let voiceURL = try #require(URL(string: "paeonia://call"))
+        let videoURL = try #require(URL(string: "paeonia://call?video=1"))
+        let voiceFlagURL = try #require(URL(string: "paeonia://call?video=0"))
+        let extraPathURL = try #require(URL(string: "paeonia://call/now"))
+
+        #expect(PaeoniaDeepLink(voiceURL) == .call(video: false))
+        #expect(PaeoniaDeepLink(videoURL) == .call(video: true))
+        #expect(PaeoniaDeepLink(voiceFlagURL) == .call(video: false))
+        #expect(PaeoniaDeepLink(extraPathURL) == nil)
+    }
+
     @Test func notificationPayloadWithoutUsableDeeplinkIsIgnored() {
         #expect(PaeoniaDeepLink(notificationUserInfo: ["type": "streak_reminder"]) == nil)
         #expect(PaeoniaDeepLink(notificationUserInfo: ["route": "memories"]) == nil)

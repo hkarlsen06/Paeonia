@@ -10,9 +10,11 @@ extension View {
     /// (`CallStartRequests`), and cancels one under way when `coupleID` changes. Does nothing
     /// without a `CallCenter` in the environment.
     func callOverlay(
-        participants: DailyChallengeParticipants, presence: PartnerPresenceModel, coupleID: UUID?
+        participants: DailyChallengeParticipants, presence: PartnerPresenceModel, coupleID: UUID?,
+        deepLink: Binding<CallDeepLink?> = .constant(nil)
     ) -> some View {
-        modifier(CallOverlayMount(participants: participants, presence: presence, coupleID: coupleID))
+        modifier(CallOverlayMount(
+            participants: participants, presence: presence, coupleID: coupleID, deepLink: deepLink))
     }
 
     /// Where the bubble must stay above, in global coordinates, such as the top of the game chat
@@ -36,6 +38,7 @@ private struct CallOverlayMount: ViewModifier {
     let participants: DailyChallengeParticipants
     let presence: PartnerPresenceModel
     let coupleID: UUID?
+    @Binding var deepLink: CallDeepLink?
 
     @Environment(CallCenter.self) private var center: CallCenter?
     /// A developer scenario brings its own, with the night question already up.
@@ -45,7 +48,7 @@ private struct CallOverlayMount: ViewModifier {
         if let center {
             content.modifier(CallOverlayHost(
                 center: center, starter: injectedStarter, participants: participants, presence: presence,
-                coupleID: coupleID))
+                coupleID: coupleID, deepLink: $deepLink))
         } else {
             content
         }
@@ -56,6 +59,7 @@ private struct CallOverlayHost: ViewModifier {
     let center: CallCenter
     let participants: DailyChallengeParticipants
     let coupleID: UUID?
+    @Binding var deepLink: CallDeepLink?
 
     @State private var starter: CallStarter
     @State private var model: CallOverlayModel
@@ -71,11 +75,12 @@ private struct CallOverlayHost: ViewModifier {
 
     init(
         center: CallCenter, starter: CallStarter?, participants: DailyChallengeParticipants,
-        presence: PartnerPresenceModel, coupleID: UUID?
+        presence: PartnerPresenceModel, coupleID: UUID?, deepLink: Binding<CallDeepLink?>
     ) {
         self.center = center
         self.participants = participants
         self.coupleID = coupleID
+        _deepLink = deepLink
         _starter = State(initialValue: starter ?? CallStarter(center: center))
         _model = State(initialValue: CallOverlayModel(
             center: center, participants: participants, presence: presence))
@@ -109,6 +114,7 @@ private struct CallOverlayHost: ViewModifier {
             .onDisappear {
                 window.remove()
                 starter.cancelRequest()
+                model.dismissReadyToCall()
             }
             .task { center.engine.refreshCallContext() }
     }
@@ -144,12 +150,25 @@ private struct CallOverlayHost: ViewModifier {
                 }
                 if !closes { starter.cancelRequest() }
             }
+            .onChange(
+                of: StartRequestGate(
+                    waitingID: deepLink?.id,
+                    isOpen: launchIntroComplete && !AppLockModel.shared.isCovering),
+                initial: true
+            ) { _, gate in
+                guard gate.isOpen, let link = deepLink else { return }
+                deepLink = nil
+                model.openFromDeepLink(video: link.video)
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { starter.cancelRequest() }
             }
             // The couple's id arriving after launch is no change of couple.
             .onChange(of: coupleID) { old, _ in
-                if old != nil { starter.cancelRequest() }
+                if old != nil {
+                    starter.cancelRequest()
+                    model.dismissReadyToCall()
+                }
             }
     }
 
@@ -170,6 +189,7 @@ private struct CallOverlayHost: ViewModifier {
 private struct CallOverlayRoot: View {
     let model: CallOverlayModel
 
+    @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var morph
 
@@ -204,7 +224,7 @@ private struct CallOverlayRoot: View {
             AccessibilityNotification.Announcement(String(localized: .callsSharingFailed)).post()
         }
         // The full call screen follows how the phone is held, like the Camera app.
-        .onChange(of: model.shownLayer == .screen, initial: true) { _, isScreen in
+        .onChange(of: model.shownLayer == .screen && model.center.session != nil, initial: true) { _, isScreen in
             if isScreen { model.deviceTurn.start() } else { model.deviceTurn.stop() }
         }
     }
@@ -217,7 +237,9 @@ private struct CallOverlayRoot: View {
             case .presence:
                 PresencePillLayer(overlay: model)
                     .transition(.opacity)
-            case .screen, .bubble, .ring:
+            case .screen:
+                screenLayer(screenTravel: screenTravel)
+            case .bubble, .ring:
                 if let session = model.center.session ?? model.lastSession {
                     callLayer(session, screenTravel: screenTravel)
                 }
@@ -231,6 +253,46 @@ private struct CallOverlayRoot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A photo taps on both phones, whether the call fills the screen or is small.
         .sensoryFeedback(.impact(weight: .light), trigger: model.center.session?.photoFlashes ?? 0)
+    }
+
+    @ViewBuilder
+    private func screenLayer(screenTravel: CGFloat) -> some View {
+        if let session = model.center.session, !session.isEnded {
+            callLayer(session, screenTravel: screenTravel)
+        } else if let ready = model.readyToCall {
+            readyLayer(ready, screenTravel: screenTravel)
+        } else if let session = model.center.session ?? model.lastSession {
+            callLayer(session, screenTravel: screenTravel)
+        }
+    }
+
+    private func readyLayer(_ prompt: CallReadyPrompt, screenTravel: CGFloat) -> some View {
+        CallReadyScreen(
+            center: model.center, prompt: prompt, participants: model.participants,
+            place: model.presence.status?.place,
+            openPlace: model.presence.placeTarget.map { target in
+                {
+                    model.dismissReadyToCall()
+                    model.openPartnerPlace(target)
+                }
+            },
+            startCall: { startReadyCall(prompt) },
+            dismiss: model.dismissReadyToCall
+        )
+        .transition(.asymmetric(
+            insertion: arrives(from: .presence) ? .opacity : .offset(y: screenTravel),
+            removal: reduceMotion || model.presence.isShown ? .opacity : .offset(y: screenTravel)
+        ))
+    }
+
+    private func startReadyCall(_ prompt: CallReadyPrompt) {
+        let partnerName = model.participants.partnerName
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+            model.dismissReadyToCall()
+        }
+        AppCovers.close { [starter] in
+            starter?.start(partnerName: partnerName, video: prompt.video)
+        }
     }
 
     @ViewBuilder

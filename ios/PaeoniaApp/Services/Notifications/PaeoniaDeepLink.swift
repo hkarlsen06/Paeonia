@@ -46,6 +46,9 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case dates
     /// `paeonia://games/<path>`, for every `GameKind`.
     case game(GameKind)
+    /// `paeonia://call` or `paeonia://call?video=1`: opens the full call screen ready to call,
+    /// without starting, answering, rejoining or turning a camera on.
+    case call(video: Bool)
     case streak
     case subscription
     /// `paeonia://settings/data-export`: the download of the person's data is ready. Opens its screen.
@@ -117,10 +120,17 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
         case ("settings", _):
             settingsLinks[pathComponents.joined(separator: "/")]
         case (_, []):
-            hostOnlyLinks[host]
+            hostLink(host: host, query: query)
         default:
             recapLink(host: host, pathComponents: pathComponents)
         }
+    }
+
+    private static func hostLink(host: String, query: [URLQueryItem]) -> Self? {
+        if host == "call" {
+            return .call(video: query.flag(named: "video"))
+        }
+        return hostOnlyLinks[host]
     }
 
     /// Links under `paeonia://settings/`.

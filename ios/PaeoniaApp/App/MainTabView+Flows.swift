@@ -304,7 +304,7 @@ extension MainTabView {
         }
 
         switch deepLink {
-        case .widgetDrawing, .search:
+        case .widgetDrawing, .search, .call:
             openOverCurrentScreen(deepLink)
             self.deepLink.wrappedValue = nil
         case .subscription, .dataExport:
@@ -352,11 +352,14 @@ extension MainTabView {
         self.deepLink.wrappedValue = nil
     }
 
-    /// The drawing screen, or Search with the words Siri heard.
+    /// The drawing screen, Search with the words Siri heard, or the call screen.
     private func openOverCurrentScreen(_ deepLink: PaeoniaDeepLink) {
-        if case let .search(term) = deepLink {
+        switch deepLink {
+        case let .search(term):
             openSearch(term: term)
-        } else {
+        case let .call(video):
+            pendingCallDeepLink = CallDeepLink(video: video)
+        default:
             actions.openWidgetDrawing()
         }
     }

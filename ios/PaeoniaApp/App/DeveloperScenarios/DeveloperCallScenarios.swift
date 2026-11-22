@@ -7,6 +7,7 @@
   /// that does nothing, so no call rings and no microphone or camera turns on.
   nonisolated extension DeveloperScenario {
     static let calls: [DeveloperScenario] = [
+      callReady, callReadyVideo,
       callOutgoing, callOutgoingVideo, callIncoming, callIncomingVideo, callIncomingPill, callConnecting,
       callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
@@ -25,6 +26,18 @@
 
     // MARK: The call screen
 
+    static let callReady = DeveloperScenario(
+      "call-ready", "Call · ready to call",
+      "The screen paeonia://call opens before calling Robin, without dialing", .calls
+    ) { _ in
+      DeveloperCallScreenHost(readyToCall: CallReadyPrompt(video: false))
+    }
+    static let callReadyVideo = DeveloperScenario(
+      "call-ready-video", "Call · ready to video call",
+      "The screen paeonia://call?video=1 opens before video calling Robin, camera off", .calls
+    ) { _ in
+      DeveloperCallScreenHost(readyToCall: CallReadyPrompt(video: true))
+    }
     static let callOutgoing = screen("call-outgoing", "Call · calling", "Robin's phone rings", phase: .ringing)
     static let callIncoming = screen(
       "call-incoming", "Call · incoming", "Robin calls while the app is open, with Answer and Decline",
@@ -420,22 +433,28 @@
     @State private var sounds = CallSoundPlayer()
     @State private var ring: Task<Void, Never>?
     @State private var presence = PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway())
+    @State private var deepLink: CallDeepLink?
 
     private let turn: CallTurn?
 
-    init(session: CallSession, backCamera: CallBackCamera? = nil, turn: CallTurn? = nil) {
+    init(
+      session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
+      turn: CallTurn? = nil
+    ) {
       self.turn = turn
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
       engine.center = center
       _center = State(initialValue: center)
+      _deepLink = State(initialValue: readyToCall.map { CallDeepLink(video: $0.video) })
     }
 
     var body: some View {
       Color.paeoniaBackgroundPrimary
         .ignoresSafeArea()
-        .callOverlay(participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil)
+        .callOverlay(
+          participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil, deepLink: $deepLink)
         .environment(center)
         .environment(\.callTurnOverride, turn)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())

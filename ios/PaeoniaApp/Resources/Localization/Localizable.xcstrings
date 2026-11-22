@@ -5977,6 +5977,78 @@
         }
       }
     },
+    "calls.ready.call" : {
+      "comment" : "Green button on the ready-to-call screen that starts a voice call to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring"
+          }
+        }
+      }
+    },
+    "calls.ready.rejoin" : {
+      "comment" : "Green button on the ready-to-call screen when a call with the partner is already waiting to be rejoined.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoin"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bli med"
+          }
+        }
+      }
+    },
+    "calls.ready.title" : {
+      "comment" : "Heading on the call screen opened by a paeonia://call link before the person taps Call. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringe %@?"
+          }
+        }
+      }
+    },
+    "calls.ready.videoCall" : {
+      "comment" : "Green button on the ready-to-call screen that starts a video call to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
+          }
+        }
+      }
+    },
     "calls.recordAfterCall" : {
       "comment" : "Hint that shows for a few seconds after the person taps record during a call.",
       "extractionState" : "manual",

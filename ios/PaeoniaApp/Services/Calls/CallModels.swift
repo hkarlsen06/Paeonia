@@ -57,6 +57,11 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         screenShare == .on
     }
 
+    /// The call has finished and only its ended line stays for a moment.
+    var isEnded: Bool {
+        if case .ended = phase { true } else { false }
+    }
+
     /// The partner's video has a window: their camera sends, or iOS paused it for a moment.
     var isPartnerCameraOn: Bool {
         partnerCamera != .off

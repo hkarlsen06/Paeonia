@@ -102,10 +102,34 @@ final class CallJourneyUITests: XCTestCase {
             app.debugDescription)
     }
 
+    /// `paeonia://call` opens the ready-to-call screen without dialing, and tapping Call starts
+    /// the call through `CallStarter`.
     @MainActor
-    private func launch(scenario: String) -> XCUIApplication {
+    func testCallDeepLinkAsksBeforeStartingCall() throws {
+        let app = launch(scenario: "local-flow-call", launchLink: "paeonia://call")
+
+        let readyCall = app.buttons["calls.ready.call"]
+        XCTAssertTrue(readyCall.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["calls.ready.cancel"].exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["calls.end"].exists, app.debugDescription)
+        attach(app, named: "Ready-to-call screen from paeonia://call")
+
+        readyCall.tap()
+        waitForCallTime(in: app)
+        XCTAssertFalse(readyCall.exists, app.debugDescription)
+        app.buttons["calls.end"].tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["calls.status"].firstMatch.waitForNonExistence(timeout: 10),
+            app.debugDescription)
+    }
+
+    @MainActor
+    private func launch(scenario: String, launchLink: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = scenario
+        if let launchLink {
+            app.launchEnvironment["PAEONIA_LAUNCH_LINK"] = launchLink
+        }
         app.launchArguments += [
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-paeonia-scenario-hide-controls", "YES",
         ]

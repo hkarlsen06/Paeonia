@@ -60,6 +60,7 @@ extension PaeoniaDeepLink {
         case .dailyReveal, .dailyToday, .firstDayAnswer, .topics: "envelope.open.fill"
         case .dailyChat, .coupleChat: "bubble.left.and.bubble.right.fill"
         case .game, .gameChat: "gamecontroller.fill"
+        case let .call(video): video ? "video.fill" : "phone.fill"
         case .memories, .memory, .memoryPhoto, .newMemory: "photo.on.rectangle"
         case .stories, .story: "camera.fill"
         case .mail: "envelope.fill"
