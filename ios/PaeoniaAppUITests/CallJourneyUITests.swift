@@ -146,6 +146,10 @@ final class CallJourneyUITests: XCTestCase {
         let callButton = app.buttons["calls.start"].firstMatch
         XCTAssertTrue(callButton.waitForExistence(timeout: 10), app.debugDescription)
         callButton.tap()
+        // A tap opens the call menu, so a stray tap never rings the partner.
+        let voiceCall = app.buttons["calls.start.voice"].firstMatch
+        XCTAssertTrue(voiceCall.waitForExistence(timeout: 5), app.debugDescription)
+        voiceCall.tap()
 
         let minimize = app.buttons["calls.minimize"]
         XCTAssertTrue(minimize.waitForExistence(timeout: 5), app.debugDescription)

@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
-/// tap starts a voice call, after the night check, and a long press offers "Voice call", "Video
-/// call", "Ask to talk", "Plan a call" and "Show me as busy". While a call is live it opens the
-/// call screen instead, and the phone fills in green. It fills in too while the person is in a call
-/// the app runs no call for, which it then rejoins.
+/// tap opens a menu: "Voice call", "Video call", "Ask to talk", "Plan a call" and "Show me as
+/// busy", so a stray tap never rings the partner (2026-11-22, the developer's choice). While a call
+/// is live a tap opens the call screen instead, and the phone fills in green. It fills in too while
+/// the person is in a call the app runs no call for, and a tap then rejoins it.
 struct CallButton: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
@@ -17,21 +17,17 @@ struct CallButton: View {
     var body: some View {
         if let starter, context.isAvailable {
             Group {
-                if isInCall {
+                if isInCall || canRejoin {
                     Button {
                         starter.start(partnerName: partnerName)
                     } label: {
                         phone
                     }
                 } else {
-                    // A menu with a primary action, because a context menu's long press does not
-                    // reach a button in a navigation bar.
                     Menu {
                         menuItems(starter)
                     } label: {
                         phone
-                    } primaryAction: {
-                        starter.start(partnerName: partnerName)
                     }
                 }
             }
