@@ -38,12 +38,14 @@ function askView(message: Doc<"thread_messages">) {
 
 /**
  * Asks the partner to talk: writes the ask in the couple chat with the id the app proposes and sends
- * the partner an alert with Now, In 10 min and Tonight. While the caller already has an open ask,
- * it returns that one and sends nothing, so asking again never sends a second alert. Sending the
- * same id again returns the ask as it is now.
+ * the partner an alert with Now, In 10 min and Tonight. With `p_deliver_at`, from the night
+ * question's "Ask to talk then", the alert waits until that time, within `TALK_LATEST_MS`, and the
+ * ask stays open for `TALK_ASK_MS` after it. While the caller already has an open ask, it returns
+ * that one and sends nothing, so asking again never sends a second alert. Sending the same id again
+ * returns the ask as it is now.
  */
 export const ask_to_talk = mutation({
-  args: { p_message_id: v.string() },
+  args: { p_message_id: v.string(), p_deliver_at: v.optional(v.union(v.null(), v.string())) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const messageId = uuidArg(args.p_message_id);
@@ -59,12 +61,14 @@ export const ask_to_talk = mutation({
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
     if (!partner) return fail("42501", "partner is required");
     const now = nowIso();
+    const deliverAt = optionalTimestampArg(args.p_deliver_at) ?? now;
+    if (deliverAt < now || deliverAt > addMs(now, TALK_LATEST_MS)) return fail("23514", "the time must be within a day");
     const open = (await openTalksOfCouple(ctx, coupleId, now)).find((message) => message.sender_user_id === userId);
     if (open) return askView(open);
     await consumeRateLimit(ctx, "talkAsk", userId);
 
     const threadId = await coupleChatThreadId(ctx, coupleId, userId);
-    const expiresAt = addMs(now, TALK_ASK_MS);
+    const expiresAt = addMs(deliverAt, TALK_ASK_MS);
     await ctx.db.insert("thread_messages", {
       id: messageId,
       thread_id: threadId,
@@ -93,7 +97,7 @@ export const ask_to_talk = mutation({
       dedupe_key: `talk_asked:${messageId}`,
       apns_push_type: "alert",
       apns_collapse_id: `talk:${messageId}`,
-      scheduled_for: now,
+      scheduled_for: deliverAt,
     });
     const message = await getByUuid(ctx, "thread_messages", messageId);
     return askView(message!);
