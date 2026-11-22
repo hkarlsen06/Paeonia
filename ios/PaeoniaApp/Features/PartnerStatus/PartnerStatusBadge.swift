@@ -28,22 +28,23 @@ struct PartnerStatusBadge: View {
         Button {
             isShowingSheet = true
         } label: {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                if case let .current(temperature, symbol, _) = summary.weather {
-                    HStack(spacing: PaeoniaSpacing.space2) {
-                        Image(systemName: symbol)
-                            .symbolRenderingMode(.multicolor)
-                        Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+            GlassEffectContainer(spacing: PaeoniaSpacing.space4) {
+                HStack(spacing: PaeoniaSpacing.space4) {
+                    if case let .current(temperature, symbol, _) = summary.weather {
+                        bubble {
+                            Image(systemName: symbol)
+                                .symbolRenderingMode(.multicolor)
+                            Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+                        }
                     }
-                }
-                if case let .level(percent, isCharging) = summary.battery {
-                    HStack(spacing: PaeoniaSpacing.space2) {
-                        Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
-                        Text(verbatim: LockScreenBattery.percentText(percent, locale: .current))
+                    if case let .level(percent, isCharging) = summary.battery {
+                        bubble {
+                            Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
+                            Text(verbatim: LockScreenBattery.percentText(percent, locale: .current))
+                        }
                     }
                 }
             }
-            .modifier(StoryBadgeStyle())
             .fixedSize()
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .contentShape(Rectangle())
@@ -53,5 +54,17 @@ struct PartnerStatusBadge: View {
         .accessibilityValue(Text(PartnerStatusText.spoken(summary)))
         .accessibilityHint(Text(.homePartnerStatusHint))
         .accessibilityIdentifier("home.partnerStatus")
+    }
+
+    /// One value in its own drop of glass, so the map shows through.
+    private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: PaeoniaSpacing.space2) {
+            content()
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.paeoniaTextPrimary)
+        .padding(.horizontal, PaeoniaSpacing.space8)
+        .padding(.vertical, PaeoniaSpacing.space4)
+        .glassEffect(.regular, in: .capsule)
     }
 }
