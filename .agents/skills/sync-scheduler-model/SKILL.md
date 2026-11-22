@@ -32,7 +32,7 @@ CI runs it in `.github/workflows/smoke.yml`. Each line reads `ok` when the varia
 | `NetworkPathSnapshot.mayHaveReconnected` | `mayHaveReconnected` |
 | `PendingSyncOperationSnapshot.waitsForItsRetry` | `sendsNow` |
 
-Last confirmed to describe the Swift at commit `dcb015c6e`. Before you trust a pass, run `git log dcb015c6e..HEAD -- ios/PaeoniaApp/Services/Sync` and read each change against the table. Move the commit forward only after you have confirmed the model still matches.
+Last confirmed to describe the Swift at commit `06d9a6820`. Before you trust a pass, run `git log 06d9a6820..HEAD -- ios/PaeoniaApp/Services/Sync` and read each change against the table. Move the commit forward only after you have confirmed the model still matches.
 
 ## Changing the scheduler
 
