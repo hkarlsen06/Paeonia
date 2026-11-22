@@ -38,8 +38,8 @@
       widgetDrawing, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,
-      notificationPrimer, locationPrimer, settings, settingsPartnerPays, settingsNotificationsDenied, privacySafety,
-      reportAndLeave, licences,
+      notificationPrimer, locationPrimer, moreTab, settings, settingsPartnerPays, settingsNotificationsDenied,
+      privacySafety, reportAndLeave, licences,
       deepLinkDailyToday, deepLinkDailyReveal, deepLinkWidget, deepLinkStreak, deepLinkSubscription,
     ]
 
@@ -419,6 +419,9 @@
     )
     static let locationPrimer = settingsScreen(
       "location-primer", "Location · primer", "What sharing your location means, before iOS asks"
+    )
+    static let moreTab = pairedApp(
+      "more-tab", "More tab", "The real paired tabs on More, with no birthdays set", .settings
     )
     static let settings = settingsScreen(
       "settings", "Settings", "Paired settings; Alex pays and is in the free trial"

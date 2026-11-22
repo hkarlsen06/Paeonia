@@ -148,23 +148,6 @@
       }
     }
 
-    private static func initialTab(for scenario: DeveloperScenario) -> MainTab {
-      switch scenario {
-      case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
-        .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow,
-        .questionPartnerAnswersMeanwhile:
-        .questions
-      case .memoriesEmpty, .memoriesPopulated, .memoriesCards, .memoriesMapTab:
-        .memories
-      case .gamesSetup, .gamesPartnerPicked, .gamesHubYourTurn, .gamesHubWaiting, .gamesHubReveal,
-        .gamesHubPartnerHere, .exquisiteCorpseHubYourTurn, .exquisiteCorpseHubPartnerDrawing,
-        .exquisiteCorpseHubReveal, .exquisiteCorpseHubNotStarted, .gamesHubBoardGames, .gamesHubQuiet:
-        .games
-      default:
-        .us
-      }
-    }
-
     /// The Home map's other states, by name, for screenshots.
     private static var protoMapState: CoupleMapState? {
       switch UserDefaults.standard.string(forKey: "proto.home.mapState") {
@@ -232,7 +215,7 @@
           }
       } else {
         MainTabView(
-          tabs: [.us, .questions, .games, .memories],
+          tabs: Self.tabs(for: scenario),
           identity: MainTabIdentity(
             currentUserID: DeveloperScenarioFixture.currentUserID,
             currentDisplayName: "Alex",
@@ -264,7 +247,7 @@
           pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(firstSteps: scenario.firstStepsProgress),
           todaysQuestionOpenings: scenario == .pairedHomeTodayOpens ? Self.todaysQuestionOpenings : nil
         )
-        .task { await seedUnreadChats() }
+        .task { await prepareTabs() }
         .task {
           if sharesLocationLater {
             try? await Task.sleep(for: .seconds(6))
@@ -360,6 +343,43 @@
 
     func clearAll() {
       lock.withLock { storage.removeAll() }
+    }
+  }
+
+  extension DeveloperPairedScenarioHost {
+    /// The root loads the location model in the app. Here only More reads it before the map does.
+    fileprivate func prepareTabs() async {
+      await seedUnreadChats()
+      guard scenario == .moreTab else { return }
+      await locationViewModel.configure(
+        identity: LocationIdentity(
+          currentUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
+        )
+      )
+    }
+
+    /// More is left out unless the scenario is about it.
+    fileprivate static func tabs(for scenario: DeveloperScenario) -> [MainTab] {
+      scenario == .moreTab ? MainTab.allCases : [.us, .questions, .games, .memories]
+    }
+
+    fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
+      switch scenario {
+      case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
+        .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow,
+        .questionPartnerAnswersMeanwhile:
+        .questions
+      case .memoriesEmpty, .memoriesPopulated, .memoriesCards, .memoriesMapTab:
+        .memories
+      case .gamesSetup, .gamesPartnerPicked, .gamesHubYourTurn, .gamesHubWaiting, .gamesHubReveal,
+        .gamesHubPartnerHere, .exquisiteCorpseHubYourTurn, .exquisiteCorpseHubPartnerDrawing,
+        .exquisiteCorpseHubReveal, .exquisiteCorpseHubNotStarted, .gamesHubBoardGames, .gamesHubQuiet:
+        .games
+      case .moreTab:
+        .settings
+      default:
+        .us
+      }
     }
   }
 
