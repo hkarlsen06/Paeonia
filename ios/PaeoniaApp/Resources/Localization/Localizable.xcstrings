@@ -44634,7 +44634,7 @@
       }
     },
     "settings.battery.footer" : {
-      "comment" : "Footer under the Share my battery switch. %@ is the partner's name.",
+      "comment" : "Text in the popover that the info button after Share my battery opens, on the More tab. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44651,26 +44651,8 @@
         }
       }
     },
-    "settings.battery.row" : {
-      "comment" : "Settings row under Show when I'm here, and the title of the screen it opens, where the person chooses whether the partner sees their phone's battery.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Battery"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Batteri"
-          }
-        }
-      }
-    },
     "settings.battery.toggle" : {
-      "comment" : "Switch on the Battery settings screen. On, the partner sees this person's battery level and whether it charges.",
+      "comment" : "Switch in the More tab's Relationship section, under Show when I'm here. On, the partner sees this person's battery level and whether it charges.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44723,6 +44705,24 @@
         }
       }
     },
+    "settings.info.label" : {
+      "comment" : "VoiceOver label of the info button after a switch's title on the More tab. %@ is the switch's title, such as Share my battery. The button opens a short explanation of what the switch does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More about %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mer om %@"
+          }
+        }
+      }
+    },
     "settings.licences.intro" : {
       "comment" : "First line of the Licences screen, above the list of open source projects",
       "extractionState" : "manual",
@@ -44760,7 +44760,7 @@
       }
     },
     "settings.location.accessOff.message" : {
-      "comment" : "Note in location settings when sharing is on but iOS location access is off. %@ is the partner's name. A button to open Settings follows.",
+      "comment" : "Note in the Share my location popover on the More tab when sharing is on but iOS location access is off. %@ is the partner's name. A button to open Settings follows.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44778,7 +44778,7 @@
       }
     },
     "settings.location.pause.button" : {
-      "comment" : "Location settings row and map menu label that pauses location sharing for a while.",
+      "comment" : "Button in the Share my location popover on the More tab, and map menu label, that pauses location sharing for a while.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44868,7 +44868,7 @@
       }
     },
     "settings.location.pause.resume" : {
-      "comment" : "Location settings button that ends a pause now.",
+      "comment" : "Button in the Share my location popover on the More tab that ends a pause now.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44886,7 +44886,7 @@
       }
     },
     "settings.location.pause.status" : {
-      "comment" : "Location settings row while sharing is paused. %@ is the time the pause ends, such as 22:00 or Thursday 08:00.",
+      "comment" : "Line under the Share my location switch on the More tab while sharing is paused. %@ is the time the pause ends, such as 22:00 or Thursday 08:00.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -44994,7 +44994,7 @@
       }
     },
     "settings.location.sectionTitle" : {
-      "comment" : "Settings section title for location sharing.",
+      "comment" : "Title of the location section in the paywall's privacy settings sheet.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45012,7 +45012,7 @@
       }
     },
     "settings.location.sharing.subtitle" : {
-      "comment" : "Location sharing toggle subtitle.",
+      "comment" : "First line of the popover that the info button after Share my location opens, on the More tab.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45030,7 +45030,7 @@
       }
     },
     "settings.location.sharing.title" : {
-      "comment" : "Settings toggle title for sharing this user's location with their partner.",
+      "comment" : "Switch in the More tab's Relationship section that shares this person's location with their partner.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45102,7 +45102,7 @@
       }
     },
     "settings.location.whileClosed.subtitle" : {
-      "comment" : "Location settings switch subtitle for sharing while the app is closed. %@ is the partner's name.",
+      "comment" : "Subtitle of the Share while Paeonia is closed switch in the Share my location popover. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45120,7 +45120,7 @@
       }
     },
     "settings.location.whileClosed.title" : {
-      "comment" : "Location settings switch that keeps sharing location after the app is closed.",
+      "comment" : "Switch in the Share my location popover on the More tab that keeps sharing location after the app is closed.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45984,7 +45984,7 @@
       }
     },
     "settings.presence.footer" : {
-      "comment" : "Footer under the Show when I'm here switch on its own Settings screen. It covers only the floating picture and where the person is in the app. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
+      "comment" : "Text in the popover that the info button after Show when I'm here opens, on the More tab. It covers only the floating picture and where the person is in the app. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46002,7 +46002,7 @@
       }
     },
     "settings.presence.toggle" : {
-      "comment" : "Settings row under Location, the title of the screen it opens, and the switch on that screen. On, the partner sees this person's picture floating over their screen and where they are in the app while both have Paeonia open.",
+      "comment" : "Switch in the More tab's Relationship section, under Share my location. On, the partner sees this person's picture floating over their screen and where they are in the app while both have Paeonia open.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47308,24 +47308,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "På"
-          }
-        }
-      }
-    },
-    "settings.value.paused" : {
-      "comment" : "Short value at the end of the More tab's Location row while location sharing is paused for a while.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paused"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "På pause"
           }
         }
       }

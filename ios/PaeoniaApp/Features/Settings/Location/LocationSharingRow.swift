@@ -1,0 +1,136 @@
+import SwiftUI
+import UIKit
+
+/// "Share my location", the switch in the More tab's Relationship section. Its info button
+/// holds the rest of location sharing: what the switch does, sharing while Paeonia is closed,
+/// the pause, and what to do while iOS holds back location access.
+struct LocationSharingRow: View {
+    let viewModel: LocationMapViewModel
+    /// Names the partner in the copy instead of saying "your partner".
+    let partnerName: String
+
+    var body: some View {
+        SettingsToggleRow(
+            title: .settingsLocationSharingTitle,
+            systemImage: "location.fill",
+            isOn: Binding(
+                get: { viewModel.sharingEnabled },
+                set: { newValue in Task { await viewModel.setSharingEnabled(newValue) } }
+            ),
+            isLoaded: viewModel.isSharingLoaded,
+            isSaving: viewModel.isUpdatingSharing,
+            status: status
+        ) {
+            LocationSharingDetails(viewModel: viewModel, partnerName: partnerName)
+        }
+    }
+
+    /// Says why a switch that is on shares nothing right now.
+    private var status: Text? {
+        guard viewModel.isSharingLoaded, viewModel.sharingEnabled else { return nil }
+        if viewModel.authorizationState == .denied {
+            return Text(.homeMapAccessOffTitle)
+        }
+        if viewModel.isSharingPaused, let end = viewModel.pausedUntil {
+            return Text(.settingsLocationPauseStatus(LocationPauseEndText.text(for: end)))
+        }
+        return nil
+    }
+}
+
+/// What the info button after "Share my location" opens.
+private struct LocationSharingDetails: View {
+    let viewModel: LocationMapViewModel
+    let partnerName: String
+    var updates: LocationUpdateController = .shared
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            Text(.settingsLocationSharingSubtitle)
+
+            if viewModel.authorizationState == .denied {
+                note(title: .homeMapAccessOffTitle, message: .settingsLocationAccessOffMessage(partnerName))
+            } else if viewModel.sharingEnabled {
+                whileClosed
+                pause
+            }
+        }
+        // Rows that follow a switch or a pause glide in and out with it.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.isSharingPaused)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: updates.prefersUpdatesWhileClosed)
+    }
+
+    /// Off by default. It needs iOS location access set to Always, so the note says how to
+    /// get there.
+    @ViewBuilder
+    private var whileClosed: some View {
+        Toggle(isOn: Binding(
+            get: { updates.prefersUpdatesWhileClosed },
+            set: { updates.setUpdatesWhileClosed($0) }
+        )) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                Text(.settingsLocationWhileClosedTitle)
+                Text(.settingsLocationWhileClosedSubtitle(partnerName))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+        }
+        .disabled(viewModel.isUpdatingSharing)
+
+        if updates.prefersUpdatesWhileClosed, !updates.updatesWhileClosedActive {
+            note(message: .settingsLocationWhileClosedNeedsAlwaysMessage)
+        }
+    }
+
+    /// Pause sharing for a while, or end a pause. A pause is not an off switch. Sharing stays
+    /// on and starts again by itself, so the text under it says what the pause hides.
+    private var pause: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            if viewModel.isSharingPaused {
+                Button {
+                    Task { await viewModel.resumeSharing() }
+                } label: {
+                    Label { Text(.settingsLocationPauseResume) } icon: { Image(systemName: "play.fill") }
+                }
+            } else {
+                Menu {
+                    LocationPauseChoices { end in
+                        Task { await viewModel.pauseSharing(until: end) }
+                    }
+                } label: {
+                    Label { Text(.settingsLocationPauseButton) } icon: { Image(systemName: "pause.circle") }
+                }
+            }
+            Text(.settingsLocationPauseFooter(partnerName))
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+        }
+        .foregroundStyle(.paeoniaAccentPrimary)
+        .disabled(viewModel.isUpdatingSharing)
+    }
+
+    /// A switch can't share anything while iOS holds back the access it needs, so say that
+    /// plainly and offer the way to fix it.
+    private func note(title: LocalizedStringResource? = nil, message: LocalizedStringResource) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            if let title {
+                Text(title)
+                    .font(PaeoniaTypography.bodyEmphasis)
+            }
+            Text(message)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            } label: {
+                Text(.commonOpenSettings)
+                    .foregroundStyle(.paeoniaAccentPrimary)
+            }
+        }
+    }
+}
