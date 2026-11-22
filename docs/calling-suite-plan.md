@@ -159,11 +159,12 @@ Still to check on the phones: Voice message and Video right after an unanswered 
 
 ## 4. Sleep call mode
 
-Built on 2026-11-22, except the automatic end, which is not built. The decisions are in [the calling plan](calling-plan.md): the moon in the top bar, `CallSleep` with the `sleep` and `rest` relay messages, `CallSleepScreen`, the silent end and `end_call`'s `p_asleep`, the timer, and `CallQuiet` with the log lines for the overnight check. Scenarios: `call-sleep`, `call-sleep-timer`, `call-sleep-controls`, `call-sleep-toggle`, `call-sleep-turned-off` and `call-bubble-sleep`.
+Built on 2026-11-22, except the automatic end, which is not built. The decisions are in [the calling plan](calling-plan.md): the moon in the top bar, `CallSleep` with the `sleep` and `rest` relay messages, `CallSleepScreen`, the camera in sleep mode at `CallVideoLimits.sleep`, the silent end and `end_call`'s `p_asleep`, the timer, and `CallQuiet` with the log lines for the overnight check. Scenarios: `call-sleep`, `call-sleep-timer`, `call-sleep-controls`, `call-sleep-toggle`, `call-sleep-turned-off`, `call-bubble-sleep`, `call-sleep-video`, `call-sleep-video-controls` and `call-sleep-video-paused`.
 
 It differs from the first plan in these places:
 
-- Starting a screen share leaves sleep mode, as turning a camera on does.
+- A camera stays on in sleep mode. The first plan turned both cameras off and left sleep mode when one turned on. The developer then said some people want the camera on while they sleep, so sleep mode leaves a running camera on, the sleep screen has Camera and shows the partner's video dimmed, and the camera sends 5 frames a second at up to 150 kbps from a small capture.
+- Starting a screen share leaves sleep mode.
 - The timer is picked from Timer on the sleep screen, after the moon turned sleep mode on with no timer.
 - The partner's rest also becomes unknown when this phone's own relay socket drops, because nothing the partner's phone says arrives then.
 - `p_asleep` marks every end nobody tapped for while sleep mode is on: the timer, a connection that did not come back and lost audio. The automatic end will use the same path. The server's own ends, the 12 hour limit and the sweep, write a plain row.
@@ -193,6 +194,9 @@ None of these has run. Read the logs with `scripts/devices logs <device> "<start
 - Breathing by ear at 30 cm and 1 m, in Standard and Voice Isolation, with the fan on and off.
 - An alarm in the morning, locked on the speaker and with AirPods: its volume, whether the partner hears it, and the microphone recording again within 2 seconds after (`recording=true` in `CallAudio`'s "2 s after resumption" line, if iOS reports an interruption at all). People report alarms playing too quietly during FaceTime calls ([Apple Community](https://discussions.apple.com/thread/252140353)). A quiet alarm makes a timer the default instead of off, and the sleep screen then says so.
 - A full night plugged in, direct and through TURN: the "sleep: this phone is resting" lines and when they came, every "quiet time starts over" line and its reason, reconnects, the hottest thermal state, and whether iOS ended the app.
+- A night with the cameras on, both phones plugged in with Auto-Lock set to Never, one run direct and one through TURN. From the logs: the "camera limit" line when sleep mode turns on (150 kbps, 5 fps, small capture) and again when it turns off, the size and frames a second each phone sends in the stats line and the "sleep minute" line (about 640x360 at 5), the heat and battery each minute, and the hottest thermal state. A phone that reaches `serious` with the camera at the sleep limit means the limit is too high or the camera should turn off by itself. By eye: the partner's dimmed video against a dark room, whether the clock stays readable over a bright picture, and whether 5 frames a second in the dark shows a face at all.
+- The same with Auto-Lock at 30 seconds: each phone's camera pauses when it locks, the partner's sleep screen goes black and says "Robin's camera is paused", and the video comes back after an unlock. This decides whether sleep mode should keep the screen awake while this phone's own camera is on.
+- The camera across sleep mode: a video call where one partner taps the moon keeps both cameras on at the sleep limit, Wake up brings back 1080p at 30, and Camera on the sleep screen turns this phone's camera on and off without leaving sleep mode.
 - StandBy on a charging iPhone on its side during the call.
 - The automatic end, once built, with a 3-minute test window: silent on both phones and in the system call UI, and kept by an unplugged phone, a noisy phone or a dropped relay.
 
