@@ -71,6 +71,13 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
         type == "thread_message_sent" || type == "missed_call"
     }
 
+    /// The missed call's row a reply from the push answers. Its message id is the call's id. A
+    /// reply sent while declining quotes the call too (`calls:decline_call`), so the caller cannot
+    /// tell the two apart by the quote.
+    var repliedCall: ThreadChatItemID? {
+        type == "missed_call" ? messageID.map(ThreadChatItemID.message) : nil
+    }
+
     /// The question, memory, story or game discussed in a message push, or the couple chat.
     /// A missed call is a row in the couple chat.
     var chatSubject: ThreadChatSubject? {
@@ -203,7 +210,7 @@ nonisolated enum NotificationQuickActionHandler {
             body: body,
             attachments: nil,
             createThread: false,
-            replyTo: nil,
+            replyTo: push.repliedCall,
             operation: operation
         )
         // The reply reads the pushed message, not messages that arrived after it.

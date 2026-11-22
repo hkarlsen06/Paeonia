@@ -125,13 +125,14 @@ final class CallVideoMessage {
         Task { await open() }
     }
 
-    /// Queues the take as a video in "Just us". Returns whether it was saved.
-    func send(from account: CallFollowUp.Account) async -> Bool {
+    /// Queues the take as a video in "Just us", as a reply to the row of the call `callID`.
+    /// Returns whether it was saved.
+    func send(replyingTo callID: UUID, from account: CallFollowUp.Account) async -> Bool {
         guard phase == .review, let take else { return false }
         phase = .sending
         player.stop()
         do {
-            try await CallFollowUp.sendVideo(recording: take, ticket: ticket, from: account)
+            try await CallFollowUp.sendVideo(recording: take, ticket: ticket, replyingTo: callID, from: account)
         } catch {
             didFailToSend = true
             phase = .review

@@ -1,10 +1,10 @@
 import Foundation
 
-/// What a person sends to "Just us" around a call that did not happen: a voice message after no
-/// answer, and the reply that goes with a decline. The call's window does not get the app's
-/// environment, so nothing here uses a chat view model. Each send goes into the offline outbox like
-/// a message from the chat, and the outbox then sends once, as a reply typed under a notification
-/// does (`NotificationQuickActionHandler`).
+/// What a person sends to "Just us" around a call that did not happen: a voice or video message
+/// after no answer, and the reply that goes with a decline. Each replies to the call's row. The
+/// call's window does not get the app's environment, so nothing here uses a chat view model. Each
+/// send goes into the offline outbox like a message from the chat, and the outbox then sends once,
+/// as a reply typed under a notification does (`NotificationQuickActionHandler`).
 nonisolated enum CallFollowUp {
     /// Who sends, and in which couple's chat.
     struct Account: Equatable, Sendable {
@@ -12,11 +12,13 @@ nonisolated enum CallFollowUp {
         let coupleID: UUID
     }
 
-    /// Queues a voice message in "Just us", then sends the outbox once. The missed call's row was
-    /// written when the call ended, so the message lands right below it.
-    static func sendVoice(data: Data, durationMs: Int, from account: Account) async throws {
+    /// Queues a voice message in "Just us" as a reply to the row of the call `callID`, then sends
+    /// the outbox once. The missed call's row was written when the call ended, so the message
+    /// lands right below it.
+    static func sendVoice(data: Data, durationMs: Int, replyingTo callID: UUID, from account: Account) async throws {
         let service = ThreadChatServiceFactory.makeDefault()
         let threadID = await coupleThreadID(of: account, in: service)
+        let replyTo = await callRow(callID, of: account, in: service)
         let subjectID = ThreadChatSubject.couple.id
         let isCreating = await service.hasPendingThreadCreation(
             ownerUserID: account.userID, coupleID: account.coupleID, subjectID: subjectID)
@@ -39,7 +41,7 @@ nonisolated enum CallFollowUp {
             // The phone may not have read the chat's thread yet. The server then joins the
             // message to the thread the call's row is in.
             createThread: threadID == nil && !isCreating,
-            replyTo: nil,
+            replyTo: replyTo,
             operation: send
         )
         LocalStoreChanges.post(.threadChat, ownerUserID: account.userID)
@@ -47,9 +49,12 @@ nonisolated enum CallFollowUp {
     }
 
     /// Prepares a recorded video as the chat's composer prepares a picked one, queues it in "Just
-    /// us" as a video message, then sends the outbox once. The recording stays until the outbox
-    /// holds the prepared video, so after any failure the person can try again.
-    static func sendVideo(recording: URL, ticket: VideoPreparation.Ticket, from account: Account) async throws {
+    /// us" as a video message replying to the row of the call `callID`, then sends the outbox
+    /// once. The recording stays until the outbox holds the prepared video, so after any failure
+    /// the person can try again.
+    static func sendVideo(
+        recording: URL, ticket: VideoPreparation.Ticket, replyingTo callID: UUID, from account: Account
+    ) async throws {
         let video = try await VideoPreparation.prepare(
             source: recording, into: ThreadChatMediaFiles.directory, cap: .threeMinutes, ticket: ticket,
             keepsSource: .always)
@@ -57,6 +62,7 @@ nonisolated enum CallFollowUp {
         let threadID = await coupleThreadID(of: account, in: service)
         let isCreating = await service.hasPendingThreadCreation(
             ownerUserID: account.userID, coupleID: account.coupleID, subjectID: ThreadChatSubject.couple.id)
+        let replyTo = await callRow(callID, of: account, in: service)
         let reserve = await SyncClientOperationFactory.shared.makeOperation()
         let finalize = await SyncClientOperationFactory.shared.makeOperation()
         let send = await SyncClientOperationFactory.shared.makeOperation()
@@ -79,7 +85,7 @@ nonisolated enum CallFollowUp {
                 body: "",
                 attachments: ThreadChatAttachmentsPayload(messageID: UUID(), items: [item]),
                 createThread: threadID == nil && !isCreating,
-                replyTo: nil,
+                replyTo: replyTo,
                 operation: send
             )
         } catch {
@@ -162,6 +168,16 @@ nonisolated enum CallFollowUp {
         }
     }
 
+    /// The row of the call `callID` as a reply target, once this phone has it. The server refuses
+    /// a reply to a row it has not written, so before the row arrives the message goes without
+    /// the quote rather than not at all.
+    private static func callRow(
+        _ callID: UUID, of account: Account, in service: any ThreadChatServicing
+    ) async -> ThreadChatItemID? {
+        let messages = await service.cachedMessages(ownerUserID: account.userID, subjectID: ThreadChatSubject.couple.id)
+        return messages.contains { $0.id == callID && $0.call != nil } ? .message(callID) : nil
+    }
+
     private static func coupleThreadID(of account: Account, in service: any ThreadChatServicing) async -> UUID? {
         let summaries = await service.cachedThreadSummaries(ownerUserID: account.userID)
         let chat = summaries.first { $0.subject == .couple && $0.coupleID == account.coupleID }
@@ -176,7 +192,8 @@ nonisolated struct DeclineCallReplyPayload: Codable, Equatable, Sendable {
     let coupleID: UUID
     let body: String
 
-    /// The copy "Just us" shows while the reply is still sending.
+    /// The copy "Just us" shows while the reply is still sending, quoting the call as the server's
+    /// copy will.
     func sendingCopy(operation: SyncClientOperation, senderUserID: UUID) -> ThreadChatMessage {
         ThreadChatMessage(
             id: operation.id,
@@ -189,7 +206,7 @@ nonisolated struct DeclineCallReplyPayload: Codable, Equatable, Sendable {
             delivery: .sending,
             voice: nil,
             attachments: nil,
-            replyTo: nil
+            replyTo: .message(callID)
         )
     }
 }

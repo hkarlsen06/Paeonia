@@ -90,21 +90,35 @@ struct ThreadChatQuotedMessage: View {
     }
 }
 
-/// Who wrote the quoted message and what it said.
+/// Who wrote the quoted message and what it said, or the call a reply answers.
 struct ThreadChatReplyPreviewContent: View {
     let preview: ThreadChatReplyPreview
     let snippetLineLimit: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: preview.senderName)
+            if let call = preview.call {
+                Label {
+                    Text(verbatim: call.title)
+                } icon: {
+                    Image(systemName: call.symbol)
+                }
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaAccentPrimary)
-            snippet
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(snippetLineLimit)
-                .multilineTextAlignment(.leading)
+                Text(call.time, format: .dateTime.hour().minute())
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            } else {
+                Text(verbatim: preview.senderName)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaAccentPrimary)
+                snippet
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .lineLimit(snippetLineLimit)
+                    .multilineTextAlignment(.leading)
+            }
         }
         .accessibilityElement(children: .combine)
     }

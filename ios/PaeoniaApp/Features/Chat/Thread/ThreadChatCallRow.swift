@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A call's row in the middle of "Just us": a quiet line for a missed, declined, unanswered or
 /// plain finished call, and a centered card when the call left photos, games or a daily question.
-/// It has no reply, edit, reaction or report actions.
+/// It has no reply, edit, reaction or report actions. A reply to it quotes its title and time
+/// (`ThreadChatReplyPreview.call`).
 struct ThreadChatCallRow: View {
     nonisolated static let thumbnailSize: CGFloat = 58
 
@@ -66,7 +67,7 @@ struct ThreadChatCallRow: View {
 
     private func header(for call: ThreadChatCall, prominent: Bool) -> some View {
         HStack(spacing: PaeoniaSpacing.space4) {
-            Image(systemName: icon(for: call))
+            Image(systemName: call.symbol(isFromCurrentUser: isOwn))
                 .foregroundStyle(prominent ? Color.paeoniaAccentPrimary : .paeoniaTextSecondary)
                 .accessibilityHidden(true)
             Text(verbatim: call.title(isFromCurrentUser: isOwn))
@@ -189,13 +190,6 @@ struct ThreadChatCallRow: View {
         .background(.paeoniaSurfaceSecondary, in: shape)
         .overlay {
             shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeHairline)
-        }
-    }
-
-    private func icon(for call: ThreadChatCall) -> String {
-        switch call.outcome {
-        case .missed: isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        case .completed: call.isVideo ? "video.fill" : "phone.fill"
         }
     }
 }

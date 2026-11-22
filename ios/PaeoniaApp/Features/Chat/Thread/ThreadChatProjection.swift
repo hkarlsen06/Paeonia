@@ -86,8 +86,19 @@ struct ThreadChatReplyPreview: Hashable {
     var attachments: [ThreadChatAttachment] = []
     /// The sender took the quoted message back.
     var isDeleted = false
+    /// Set when the quoted message is a call's row, which has no text.
+    var call: CallQuote?
 
     var isAnswer: Bool { target.answerID != nil }
+
+    /// A call's row as the person reading it sees it: "Declined call", "No answer" or "Missed
+    /// call", with the row's icon and time. The caller's copy of a declined call has no `end`, so
+    /// the quote reads "No answer" for them.
+    struct CallQuote: Hashable {
+        let title: String
+        let symbol: String
+        let time: Date
+    }
 }
 
 /// The small line under your own messages. Like Tidex: Sending and Not sent show on
@@ -245,6 +256,19 @@ struct ThreadChatProjection {
         input: Input
     ) -> ThreadChatReplyPreview {
         let isOwn = message?.senderUserID == input.currentUserID
+        if let message, let call = message.call {
+            return ThreadChatReplyPreview(
+                target: .message(id),
+                senderName: isOwn ? input.youName : input.partnerName,
+                snippet: nil,
+                isVoice: false,
+                call: ThreadChatReplyPreview.CallQuote(
+                    title: call.title(isFromCurrentUser: isOwn),
+                    symbol: call.symbol(isFromCurrentUser: isOwn),
+                    time: message.createdAt
+                )
+            )
+        }
         if let message, message.isDeleted {
             return ThreadChatReplyPreview(
                 target: .message(id),

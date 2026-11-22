@@ -237,14 +237,15 @@ final class CallFollowUpModel {
     }
 
     func sendVoice() {
-        guard let account, !isSending, let url = recorder.recordedURL, let durationMs = recorder.recordedDurationMs
+        guard let account, let callID, !isSending, let url = recorder.recordedURL,
+              let durationMs = recorder.recordedDurationMs
         else { return }
         isSending = true
         Task {
             defer { isSending = false }
             do {
                 let data = try takeAudio ?? Data(contentsOf: url)
-                try await CallFollowUp.sendVoice(data: data, durationMs: durationMs, from: account)
+                try await CallFollowUp.sendVoice(data: data, durationMs: durationMs, replyingTo: callID, from: account)
             } catch {
                 show(.voiceNotSaved, clears: false)
                 return
@@ -313,9 +314,9 @@ extension CallFollowUpModel {
     }
 
     func sendVideo() {
-        guard let account, let video else { return }
+        guard let account, let callID, let video else { return }
         Task {
-            guard await video.send(from: account) else { return }
+            guard await video.send(replyingTo: callID, from: account) else { return }
             PaeoniaHaptics.selection()
             finishVideo(showing: .videoSent)
             try? await Task.sleep(for: .seconds(1.5))

@@ -17,7 +17,8 @@
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
-      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callCard, callJustUsTalk,
+      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callJustUsReplies, callCard,
+      callJustUsTalk,
       callVideoScreenShare, callVideoScreenShareWide, callVoiceScreenShare, callSharingScreen, callShareStarting,
       callShareFailed, callPhotoTaken, callPartnerTookPhoto,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
@@ -276,6 +277,12 @@
       "A finished call, your unanswered call, one you declined and a missed one", .calls
     ) { _ in DeveloperCallLocalFlow(coupleCalls: .rows) }
 
+    static let callJustUsReplies = DeveloperScenario(
+      "call-just-us-replies", "Call · replies to calls in Just us",
+      "Your reply to Robin's call you declined, Robin's reply to yours, and your voice message after no answer",
+      .calls
+    ) { _ in DeveloperCallLocalFlow(coupleCalls: .replies) }
+
     static let callCard = DeveloperScenario(
       "call-card", "Call · card in Just us",
       "A finished call with three photos, a game and a daily question, beside a plain call row", .calls
@@ -356,6 +363,9 @@
 
     nonisolated enum CoupleChatKind: Sendable {
       case rows
+      /// Messages that reply to calls: yours to Robin's call you declined, Robin's to your call
+      /// that reads "No answer", and your voice message after no answer.
+      case replies
       case card
       /// Your ask Robin answered with a time last night and the call after it, Robin's ask that ran
       /// out, your ask a call answered, and Robin's open ask, which is the newest.
@@ -376,6 +386,7 @@
       let threadID = UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000c0") ?? UUID()
       let messages = switch kind {
       case .rows: coupleChatRows(threadID: threadID)
+      case .replies: coupleChatReplies(threadID: threadID)
       case .card: coupleChatCard(threadID: threadID)
       case .talk: coupleChatTalk(threadID: threadID)
       }
@@ -390,13 +401,59 @@
 
     private static func coupleChatMessage(
       _ index: Int, threadID: UUID, from sender: UUID, minutesAgo: Double, body: String = "",
-      call: ThreadChatCall? = nil, talk: ThreadChatTalk? = nil
+      call: ThreadChatCall? = nil, talk: ThreadChatTalk? = nil, voice: ThreadChatVoice? = nil,
+      replyTo: ThreadChatItemID? = nil
     ) -> ThreadChatMessage {
       ThreadChatMessage(
-        id: UUID(uuidString: String(format: "ca11ca11-0000-4000-8000-%012d", index)) ?? UUID(),
-        threadID: threadID, subjectID: ThreadChatSubject.couple.id, senderUserID: sender, body: body,
-        createdAt: Date.now.addingTimeInterval(-minutesAgo * 60), clientOperationID: nil, delivery: .sent, call: call,
-        talk: talk)
+        id: coupleChatMessageID(index), threadID: threadID, subjectID: ThreadChatSubject.couple.id,
+        senderUserID: sender, body: body, createdAt: Date.now.addingTimeInterval(-minutesAgo * 60),
+        clientOperationID: nil, delivery: .sent, voice: voice, replyTo: replyTo, call: call, talk: talk)
+    }
+
+    private static func coupleChatMessageID(_ index: Int) -> UUID {
+      UUID(uuidString: String(format: "ca11ca11-0000-4000-8000-%012d", index)) ?? UUID()
+    }
+
+    /// A decline's reply is written a millisecond after the call's row (`calls:decline_call`).
+    private static let declineReplyGap = 0.001 / 60
+
+    private static func coupleChatReplies(threadID: UUID) -> [ThreadChatMessage] {
+      let alex = DeveloperScenarioFixture.currentUserID
+      let robin = DeveloperScenarioFixture.partnerUserID
+      let missed = ThreadChatCall(outcome: .missed, durationSeconds: nil)
+      return [
+        coupleChatMessage(1, threadID: threadID, from: robin, minutesAgo: 4 * 60, body: "Free tonight?"),
+        coupleChatMessage(
+          2, threadID: threadID, from: robin, minutesAgo: 70,
+          call: ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)),
+        coupleChatMessage(
+          3, threadID: threadID, from: alex, minutesAgo: 70 - declineReplyGap,
+          body: String(localized: .callsReplyCallLater), replyTo: .message(coupleChatMessageID(2))),
+        // Robin declined this one, which Alex's copy of the row does not say.
+        coupleChatMessage(4, threadID: threadID, from: alex, minutesAgo: 40, call: missed),
+        coupleChatMessage(
+          5, threadID: threadID, from: robin, minutesAgo: 40 - declineReplyGap,
+          body: String(localized: .callsReplyTextMe), replyTo: .message(coupleChatMessageID(4))),
+        coupleChatMessage(6, threadID: threadID, from: alex, minutesAgo: 12, call: missed),
+        coupleChatMessage(
+          7, threadID: threadID, from: alex, minutesAgo: 11,
+          voice: ThreadChatVoice(data: silentRecording(seconds: 7), durationMs: 7_000),
+          replyTo: .message(coupleChatMessageID(6))),
+      ]
+    }
+
+    /// A quiet WAV recording, so the voice message's player loads as a sent one does.
+    private static func silentRecording(seconds: Int) -> Data {
+      let sampleRate: UInt32 = 8_000
+      let samples = Data(count: Int(sampleRate) * seconds * 2)
+      func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+      var wav = Data("RIFF".utf8)
+      wav += bytes(UInt32(36 + samples.count))
+      wav += Data("WAVEfmt ".utf8)
+      wav += bytes(UInt32(16)) + bytes(UInt16(1)) + bytes(UInt16(1)) + bytes(sampleRate)
+      wav += bytes(sampleRate * 2) + bytes(UInt16(2)) + bytes(UInt16(16))
+      wav += Data("data".utf8) + bytes(UInt32(samples.count)) + samples
+      return wav
     }
 
     private static func coupleChatRows(threadID: UUID) -> [ThreadChatMessage] {

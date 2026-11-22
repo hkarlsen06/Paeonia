@@ -133,7 +133,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// too, before the server has heard.
     var deletedAt: Date?
     /// Set when the message is a call's row in "Just us". The sender is the caller, and there
-    /// is no text. Nobody can reply to, react to, edit or delete it.
+    /// is no text. Nobody can react to, edit or delete it. A decline's reply and a voice or video
+    /// message from the no-answer screen reply to it, but the chat offers no reply on it.
     var call: ThreadChatCall?
     /// Set when the message is an ask to talk in "Just us". The sender asked, and like a call's
     /// row it has no text and takes no reply, reaction, edit or delete.
@@ -573,6 +574,15 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
                     localized: isVideo ? .callsRowVideoCallLengthAsleep(length) : .callsRowCallLengthAsleep(length))
             }
             return String(localized: isVideo ? .callsRowVideoCallLength(length) : .callsRowCallLength(length))
+        }
+    }
+
+    /// The row's icon: an arrow out for the person's own missed call, an arrow in for the
+    /// partner's, and a phone or a camera for one that was answered.
+    func symbol(isFromCurrentUser: Bool) -> String {
+        switch outcome {
+        case .missed: isFromCurrentUser ? "phone.arrow.up.right" : "phone.arrow.down.left"
+        case .completed: isVideo ? "video.fill" : "phone.fill"
         }
     }
 
