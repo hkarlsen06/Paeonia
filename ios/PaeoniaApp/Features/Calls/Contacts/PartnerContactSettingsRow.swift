@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// "Show in Contacts", the switch at the end of the More tab's Relationship section. On opens the
-/// explanation, which adds the partner's card. Off deletes the card.
+/// explanation, which adds Paeonia to the person's card for the partner or makes one. Off takes
+/// Paeonia's rows off that card, or deletes the one Paeonia made.
 struct PartnerContactSettingsRow: View {
     let partner: PartnerContact.Partner
 
@@ -25,17 +26,8 @@ struct PartnerContactSettingsRow: View {
             Text(.settingsPartnerContactFooter(partner.name))
         }
         .accessibilityIdentifier("settings.partnerContact")
-        .sheet(isPresented: $explains) {
-            PartnerContactPrimerView(
-                partnerName: partner.name,
-                onAdd: {
-                    explains = false
-                    save { await PartnerContactAdding.add(partner, banners: bannerCenter) }
-                },
-                onNotNow: { explains = false }
-            )
-            .analyticsScreen("partner_contact_primer")
-        }
+        .modifier(PartnerContactAsking(
+            isPresented: $explains, partner: partner, analyticsScreen: "partner_contact_primer"))
     }
 
     private func change(_ isOn: Bool) {

@@ -1,22 +1,22 @@
-import Contacts
 import Foundation
 import OSLog
 import UIKit
 
-/// The partner's card in Contacts, which the person adds from More or after a call
-/// (`docs/calling-plan.md`, "Partner in Contacts"). The card holds the partner's name, their
-/// Paeonia photo and one email address, `address(for:)`, which no mail server answers for. While
-/// the card exists, calls name the partner by that address (`CallPartner.handle`), so iOS finds the
-/// card and shows its photo and name on the Lock Screen and in Recents. A tap in Recents or on the
-/// card's call buttons hands the address back, and the app calls the partner.
+/// The partner in Contacts, which the person adds from More or after a call (`docs/calling-plan.md`,
+/// "Partner in Contacts"). Paeonia either makes a card with the partner's name and Paeonia photo,
+/// or adds its rows to the card the person already has for them, which keeps that card's own name
+/// and photo (`PartnerContactCard`). While the card exists, calls name the partner by the address
+/// on it, `address(for:)`, which no mail server answers for (`CallPartner.handle`), so iOS finds
+/// the card and shows its photo and name on the Lock Screen and in Recents. A tap in Recents or on
+/// the card's buttons hands the address back, and the app calls the partner or opens Just us.
 ///
 /// iOS finds a card for an email handle by its email address only, and Recents finds one for no
 /// other handle, so the address is an email address, and the call system lists email handles,
-/// because the card's call buttons send it as one. A social profile that names the app adds the
-/// card's message button (`messageProfile(for:)`).
+/// because the card's call buttons send it as one.
 ///
-/// The card follows the partner: `sync` writes a new nickname or photo and forgets a card the
-/// person deleted. Turning it off, leaving, signing out and deleting the account delete it.
+/// `sync` writes a new nickname or photo to a card Paeonia made, and forgets a card the person
+/// deleted or took the address off. Turning it off, leaving, signing out and deleting the account
+/// delete a card Paeonia made and take Paeonia's rows off the person's own.
 @MainActor
 @Observable
 final class PartnerContact {
@@ -26,8 +26,10 @@ final class PartnerContact {
     nonisolated struct Record: Codable, Equatable, Sendable {
         let partnerUserID: UUID
         let contactID: String
+        /// Whether Paeonia made the card. Paeonia changes only its own rows on the person's card.
+        let ownsCard: Bool
         let name: String
-        /// Which photo the card has, so a new one is written once.
+        /// Which photo a card Paeonia made has, so a new one is written once.
         let photoKey: String
     }
 
@@ -46,6 +48,8 @@ final class PartnerContact {
         case linked
         /// iOS does not let Paeonia add contacts.
         case noAccess
+        /// iOS lets no app change the card the person picked.
+        case protectedCard
         case failed
     }
 
@@ -54,19 +58,14 @@ final class PartnerContact {
         static let offerAnswered = "paeonia.partnerContact.offerAnswered"
     }
 
-    /// The label of the card's address and the service of its social profile.
-    private nonisolated static let service = "Paeonia"
-    /// The Apple developer team that signs Paeonia, which the social profile names next to the app.
-    private nonisolated static let teamID = "48ZSLD4RMP"
     /// The photo key of a card made before the partner's photo was on this phone, which no
     /// partner's key matches, so the next sync writes the photo.
     private nonisolated static let pendingPhoto = "pending"
-    private nonisolated static let log = Logger(subsystem: "no.paeonia.app", category: "PartnerContact")
     /// Long enough for the ended screen and the system call UI to leave, as for the Siri question.
     private static let offerDelay: Duration = .seconds(2.5)
 
     private(set) var record: Record? = PartnerContact.storedRecord()
-    /// Counts privacy purges, so a card made while one ran is deleted again.
+    /// Counts privacy purges, so a card made while one ran is removed again.
     private var forgetGeneration = 0
     /// True when the question after a call should show. The tabs present it.
     var offerIsDue = false
@@ -102,77 +101,132 @@ final class PartnerContact {
 
     // MARK: Adding, following and removing the card
 
-    /// Asks iOS for Contacts the first time, and makes the card. Limited access is enough,
-    /// because an app reads and changes the contacts it made.
+    /// Makes a card for the partner, after asking iOS for Contacts the first time.
     func link(_ partner: Partner) async -> LinkResult {
         let generation = forgetGeneration
-        guard await Self.hasAccess() else { return .noAccess }
-        if let record {
-            guard await Self.deleteContact(record.contactID) else { return .failed }
-            save(nil)
-        }
+        guard await PartnerContactCard.requestAccess() else { return .noAccess }
+        guard await unlink() else { return .failed }
         let photo = await Self.photo(for: partner)
-        guard let contactID = await Self.makeContact(for: partner, photo: photo) else { return .failed }
+        guard let contactID = await PartnerContactCard.make(name: partner.name, photo: photo, for: partner.userID)
+        else { return .failed }
+        let photoKey = photo == nil && partner.photoAssetID != nil ? Self.pendingPhoto : partner.photoKey
+        return await keep(
+            Record(
+                partnerUserID: partner.userID, contactID: contactID, ownsCard: true, name: partner.name,
+                photoKey: photoKey),
+            madeIn: generation)
+    }
+
+    /// Adds Paeonia's rows to the card the person picked for the partner. iOS has already let the
+    /// app see it, through the picker.
+    func link(_ partner: Partner, toCard contactID: String) async -> LinkResult {
+        let generation = forgetGeneration
+        guard await unlink() else { return .failed }
+        switch await PartnerContactCard.addRows(for: partner.userID, toCard: contactID) {
+        case .added: break
+        case .protected: return .protectedCard
+        case .failed: return .failed
+        }
+        return await keep(
+            Record(
+                partnerUserID: partner.userID, contactID: contactID, ownsCard: false, name: partner.name,
+                photoKey: partner.photoKey),
+            madeIn: generation)
+    }
+
+    /// Saves the record, unless the privacy purge ran while the card was being made, in which
+    /// case the card must not stay.
+    private func keep(_ record: Record, madeIn generation: Int) async -> LinkResult {
         guard generation == forgetGeneration else {
-            // The privacy purge ran while the card was being made, so it must not stay.
-            await Self.deleteContact(contactID)
+            await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
             return .failed
         }
-        save(Record(
-            partnerUserID: partner.userID, contactID: contactID, name: partner.name,
-            photoKey: photo == nil && partner.photoAssetID != nil ? Self.pendingPhoto : partner.photoKey))
-        Self.log.notice("added the partner to Contacts")
+        save(record)
+        PartnerContactCard.log.notice("added the partner to Contacts, own card=\(!record.ownsCard)")
         return .linked
     }
 
-    /// Brings the card in line with the partner. Forgets a card the person deleted, and deletes
-    /// one made for an earlier partner. While iOS lets the app see no contacts, the card may still
-    /// exist, so the record stays and leaving can still delete the card once access is back.
+    /// Brings the card in line with the partner. Forgets a card the person deleted or took the
+    /// address off, and removes one made for an earlier partner. While iOS lets the app see no
+    /// contacts, the card may still exist, so the record stays and leaving can still remove the
+    /// card once access is back.
     func sync(_ partner: Partner) async {
-        guard let record, Self.accessIsGranted else { return }
+        guard let record, PartnerContactCard.accessIsGranted else { return }
         guard record.partnerUserID == partner.userID else {
             await unlink()
             return
         }
-        guard let contact = await Self.contact(record.contactID) else {
-            Self.log.notice("the partner's contact is gone, so calls show the name again")
-            save(nil)
+        guard let contact = await PartnerContactCard.card(record.contactID),
+              PartnerContactCard.hasRows(for: partner.userID, on: contact)
+        else {
+            await follow(record, of: partner)
+            return
+        }
+        guard record.ownsCard else { return }
+        guard !PartnerContactCard.isTakenOver(contact, from: record.name) else {
+            PartnerContactCard.log.notice("the person made the partner's contact theirs, so Paeonia keeps to its rows")
+            save(Record(
+                partnerUserID: record.partnerUserID, contactID: record.contactID, ownsCard: false, name: record.name,
+                photoKey: record.photoKey))
             return
         }
         guard record.name != partner.name || record.photoKey != partner.photoKey else { return }
         let change = await Self.photoChange(from: record, to: partner)
-        guard await Self.update(contact, name: partner.name, photo: change) else { return }
+        guard await PartnerContactCard.update(contact, name: partner.name, photo: change) else { return }
         // A photo that is not on this phone yet keeps the old key, so the next sync tries again.
         let photoKey = if case .keep = change { record.photoKey } else { partner.photoKey }
-        save(Record(partnerUserID: partner.userID, contactID: record.contactID, name: partner.name, photoKey: photoKey))
-        Self.log.notice("updated the partner's contact")
+        save(Record(
+            partnerUserID: partner.userID, contactID: record.contactID, ownsCard: true, name: partner.name,
+            photoKey: photoKey))
+        PartnerContactCard.log.notice("updated the partner's contact")
+    }
+
+    /// Follows the address to the card that has it now, which a merge in Contacts leaves. The person
+    /// merged it into their own, so Paeonia keeps to its rows there. Without such a card, the person
+    /// deleted it, and calls show the name again.
+    private func follow(_ record: Record, of partner: Partner) async {
+        guard let merged = await PartnerContactCard.cardID(withAddressOf: partner.userID) else {
+            PartnerContactCard.log.notice("the partner's contact is gone, so calls show the name again")
+            save(nil)
+            return
+        }
+        PartnerContactCard.log.notice("the partner's contact was merged into another, which Paeonia follows")
+        save(Record(
+            partnerUserID: partner.userID, contactID: merged, ownsCard: false, name: partner.name,
+            photoKey: partner.photoKey))
     }
 
     /// What the card's photo needs. A photo that is not on this phone yet stays as it is.
-    private static func photoChange(from record: Record, to partner: Partner) async -> PhotoChange {
+    private static func photoChange(
+        from record: Record, to partner: Partner
+    ) async -> PartnerContactCard.PhotoChange {
         guard record.photoKey != partner.photoKey else { return .keep }
         guard partner.photoAssetID != nil else { return .remove }
-        return await photo(for: partner).map(PhotoChange.set) ?? .keep
+        return await photo(for: partner).map(PartnerContactCard.PhotoChange.set) ?? .keep
     }
 
-    /// Deletes the card. A card iOS would not delete keeps its record, so it can be tried again.
+    /// Removes the card, or Paeonia's rows on the person's card. One iOS would not change keeps
+    /// its record, so it can be tried again.
     @discardableResult
     func unlink() async -> Bool {
         guard let record else { return true }
-        guard await Self.deleteContact(record.contactID) else { return false }
+        guard await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
+        else { return false }
         save(nil)
         return true
     }
 
-    /// For the privacy purge, which runs off the main actor: deletes the card and the record, and
-    /// stops a card that is being made from staying (`link`).
+    /// For the privacy purge, which runs off the main actor: removes the card and the record, and
+    /// stops a card that is being made from staying (`keep`).
     nonisolated static func forget() async {
         await MainActor.run {
             shared.forgetGeneration += 1
             shared.offerIsDue = false
         }
         UserDefaults.standard.removeObject(forKey: Key.offerAnswered)
-        guard let record = storedRecord(), await deleteContact(record.contactID) else { return }
+        guard let record = storedRecord(),
+              await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
+        else { return }
         UserDefaults.standard.removeObject(forKey: Key.record)
         await MainActor.run { shared.record = nil }
     }
@@ -198,113 +252,7 @@ final class PartnerContact {
         offerIsDue = false
     }
 
-    // MARK: Contacts
-
-    private nonisolated static var accessIsGranted: Bool {
-        let status = CNContactStore.authorizationStatus(for: .contacts)
-        return status == .authorized || status == .limited
-    }
-
-    @concurrent
-    private nonisolated static func hasAccess() async -> Bool {
-        if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
-            _ = try? await CNContactStore().requestAccess(for: .contacts)
-        }
-        return accessIsGranted
-    }
-
-    @concurrent
-    private nonisolated static func makeContact(for partner: Partner, photo: Data?) async -> String? {
-        let contact = CNMutableContact()
-        contact.givenName = partner.name
-        contact.imageData = photo
-        contact.emailAddresses = [CNLabeledValue(label: service, value: address(for: partner.userID) as NSString)]
-        if let profile = messageProfile(for: partner.userID) {
-            contact.socialProfiles = [CNLabeledValue(label: service, value: profile)]
-        }
-        let request = CNSaveRequest()
-        request.add(contact, toContainerWithIdentifier: nil)
-        do {
-            try CNContactStore().execute(request)
-            return contact.identifier
-        } catch {
-            log.error("adding the partner to Contacts failed: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }
-
-    /// A social profile that names Paeonia's bundle identifier. Without it the card's message button
-    /// offers only Messages, and with it the button offers Paeonia, which opens Just us. It shows the
-    /// address a second time on the card, which the developer accepted for the message button
-    /// (2026-11-22). `CNSocialProfile` has no public way to name an app, but a vCard carries it as
-    /// `x-bundleidentifiers`, and `CNContactVCardSerialization` reads it.
-    private nonisolated static func messageProfile(for userID: UUID) -> CNSocialProfile? {
-        let bundleID = Bundle.main.bundleIdentifier ?? "no.paeonia.app"
-        let line = "X-SOCIALPROFILE;type=\(service);x-userid=\(userID.uuidString.lowercased());"
-            + "x-teamidentifier=\(teamID);x-bundleidentifiers=\(bundleID):x-apple:"
-            + address(for: userID).replacingOccurrences(of: "@", with: "%40")
-        let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Partner;;;\r\nFN:Partner\r\n\(line)\r\nEND:VCARD\r\n"
-        let contacts = try? CNContactVCardSerialization.contacts(with: Data(card.utf8))
-        guard let profile = contacts?.first?.socialProfiles.first?.value else {
-            log.error("the message profile did not parse, so the card has no message button for Paeonia")
-            return nil
-        }
-        return profile
-    }
-
-    @concurrent
-    private nonisolated static func contact(_ identifier: String) async -> CNMutableContact? {
-        let keys = [CNContactGivenNameKey, CNContactImageDataKey] as [CNKeyDescriptor]
-        let contact = try? CNContactStore().unifiedContact(withIdentifier: identifier, keysToFetch: keys)
-        return contact?.mutableCopy() as? CNMutableContact
-    }
-
-    nonisolated enum PhotoChange: Sendable {
-        case keep
-        case set(Data)
-        /// The partner has no photo now.
-        case remove
-    }
-
-    /// Changes only the name and the photo, so anything the person added to the card stays.
-    @concurrent
-    private nonisolated static func update(
-        _ contact: CNMutableContact, name: String, photo: PhotoChange
-    ) async -> Bool {
-        contact.givenName = name
-        switch photo {
-        case .keep: break
-        case .set(let data): contact.imageData = data
-        case .remove: contact.imageData = nil
-        }
-        let request = CNSaveRequest()
-        request.update(contact)
-        do {
-            try CNContactStore().execute(request)
-            return true
-        } catch {
-            log.error("updating the partner's contact failed: \(error.localizedDescription, privacy: .public)")
-            return false
-        }
-    }
-
-    /// Whether the card is gone, because it was deleted or no longer exists. Without access the app
-    /// cannot tell, so it counts as still there.
-    @concurrent
-    @discardableResult
-    private nonisolated static func deleteContact(_ identifier: String) async -> Bool {
-        guard accessIsGranted else { return false }
-        guard let contact = await contact(identifier) else { return true }
-        let request = CNSaveRequest()
-        request.delete(contact)
-        do {
-            try CNContactStore().execute(request)
-            return true
-        } catch {
-            log.error("deleting the partner's contact failed: \(error.localizedDescription, privacy: .public)")
-            return false
-        }
-    }
+    // MARK: The photo
 
     /// The partner's photo at a size a full-screen call can show, or the small copy that
     /// notifications use when the full one is not on this phone.

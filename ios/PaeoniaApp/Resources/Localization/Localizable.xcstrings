@@ -5408,13 +5408,103 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ is in Contacts now."
+            "value" : "%1$@'s contact is ready."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ligger nå i Kontakter."
+            "value" : "Kontakten til %1$@ er klar."
+          }
+        }
+      }
+    },
+    "calls.contactFinder.footer" : {
+      "comment" : "Footer under the contacts found by name on the Find sheet. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap %1$@'s contact to add a Paeonia address. The contact's name and photo stay the same."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på kontakten til %1$@ for å legge til en Paeonia-adresse. Navnet og bildet på kontakten blir som før."
+          }
+        }
+      }
+    },
+    "calls.contactFinder.title" : {
+      "comment" : "Title of the sheet where the person finds the contact they already have for the partner. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find %1$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finn %1$@"
+          }
+        }
+      }
+    },
+    "calls.contactFullAccess.message" : {
+      "comment" : "Alert message. iOS lets an app change a contact it did not make only with full access. 'Full tilgang' is the option's name in iOS Settings. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia needs full access to add a Paeonia address to the contact you have for %1$@. Choose Full Access under Contacts in Settings, then try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia trenger full tilgang for å legge til en Paeonia-adresse på kontakten du har for %1$@. Velg Full tilgang under Kontakter i Innstillinger, og prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.contactFullAccess.openSettings" : {
+      "comment" : "Alert button that opens Paeonia's page in the iOS Settings app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Innstillinger"
+          }
+        }
+      }
+    },
+    "calls.contactFullAccess.title" : {
+      "comment" : "Alert title when the person wants Paeonia to use the contact they already have for the partner, but has given Paeonia only limited access to Contacts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia needs full access to Contacts"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia trenger full tilgang til Kontakter"
           }
         }
       }
@@ -5426,31 +5516,67 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia can't add contacts. Allow Contacts for Paeonia in the Settings app, then try again."
+            "value" : "Paeonia doesn't have access to Contacts. Allow access in Settings, then try again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia får ikke legge til kontakter. Gi Paeonia tilgang til Kontakter i Innstillinger-appen, og prøv igjen."
+            "value" : "Paeonia har ikke tilgang til Kontakter. Gi tilgang i Innstillinger, og prøv igjen."
           }
         }
       }
     },
-    "calls.contactPrimer.add" : {
-      "comment" : "Button on the Contacts sheet that adds the partner to Contacts.",
+    "calls.contactPrimer.accessDetail" : {
+      "comment" : "Detail under 'A contact you already have' on the Contacts sheet. Says that using the person's existing contact for the partner needs full Contacts access, why, and that they can make a new contact instead.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add to Contacts"
+            "value" : "Paeonia needs full access for it, since iOS otherwise lets apps change only contacts they made. Or make a new contact."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legg til i Kontakter"
+            "value" : "Paeonia trenger full tilgang til den, fordi iOS ellers bare lar apper endre egne kontakter. Eller lag en ny kontakt."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.accessTitle" : {
+      "comment" : "Point on the Contacts sheet: adding Paeonia to the contact the person already has for the partner needs full access to Contacts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A contact you already have"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En kontakt du har fra før"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.add" : {
+      "comment" : "Button on the Contacts sheet that makes a new contact for the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a new contact"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lag en ny kontakt"
           }
         }
       }
@@ -5491,24 +5617,6 @@
         }
       }
     },
-    "calls.contactPrimer.footnote" : {
-      "comment" : "Small print on the Contacts sheet. The contact holds an address that only Paeonia calls use, and iOS then asks which contacts to share, where sharing none is fine.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia adds one contact with a Paeonia address that only works for calls. When iOS asks about your contacts, you don't have to share any."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia legger til én kontakt med en Paeonia-adresse som bare brukes til samtaler. Når iOS spør om kontaktene dine, trenger du ikke dele noen."
-          }
-        }
-      }
-    },
     "calls.contactPrimer.notNow" : {
       "comment" : "Button on the Contacts sheet that closes it without adding the contact.",
       "extractionState" : "manual",
@@ -5534,13 +5642,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When %1$@ calls, the Lock Screen and Recents show their Paeonia photo and name."
+            "value" : "When %1$@ calls, the Lock Screen and Recents show their photo and name."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når %1$@ ringer, viser låseskjermen og Nylige Paeonia-bildet og navnet."
+            "value" : "Når %1$@ ringer, viser låseskjermen og Nylige bildet og navnet."
           }
         }
       }
@@ -5558,7 +5666,25 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilde og navn på samtaler"
+            "value" : "Bilde og navn ved anrop"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.pick" : {
+      "comment" : "Button on the Contacts sheet that lets the person pick the contact they already have for the partner. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick %1$@ from my contacts"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg %1$@ fra kontaktene mine"
           }
         }
       }
@@ -5576,43 +5702,61 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vis %1$@ på samtaler"
+            "value" : "Vis %1$@ ved anrop"
           }
         }
       }
     },
-    "calls.contactPrimer.updatesDetail" : {
-      "comment" : "Detail under the up to date point on the Contacts sheet.",
+    "calls.contactProtected.link" : {
+      "comment" : "Alert button that makes a new contact for the partner and opens the Contacts app, where the person merges it with their own contact.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A new nickname or photo changes the contact too."
+            "value" : "Link and open Contacts"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Et nytt kallenavn eller bilde endrer kontakten også."
+            "value" : "Koble til og åpne Kontakter"
           }
         }
       }
     },
-    "calls.contactPrimer.updatesTitle" : {
-      "comment" : "Point on the Contacts sheet: the contact changes when the nickname or photo does.",
+    "calls.contactProtected.message" : {
+      "comment" : "Alert message when iOS refuses to let Paeonia change the contact the person picked. It says how to merge Paeonia's new contact with theirs in the Contacts app before the app opens it. 'Slå sammen' is the Merge button's name in Norwegian iOS. Merging removed the partner as emergency contact on the developer's phone. %1$@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Always up to date"
+            "value" : "iOS protects some contacts from apps, like emergency contacts. Paeonia can make a new contact for %1$@, and you can merge the two in Contacts. Select both by swiping down over them with two fingers, then tap Merge. If %1$@ is your emergency contact, add %1$@ back in Health afterwards."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alltid oppdatert"
+            "value" : "iOS beskytter noen kontakter mot apper, som nødkontakter. Paeonia kan lage en ny kontakt for %1$@, så du kan slå de to sammen i Kontakter. Velg begge ved å sveipe ned over dem med to fingre, og trykk Slå sammen. Hvis %1$@ er nødkontakten din, må du legge til %1$@ igjen i Helse etterpå."
+          }
+        }
+      }
+    },
+    "calls.contactProtected.title" : {
+      "comment" : "Alert title when iOS refuses to let Paeonia change the contact the person picked for the partner, even with full access. An emergency contact was such a contact.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS won't let Paeonia change this contact"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS lar ikke Paeonia endre denne kontakten"
           }
         }
       }
@@ -45954,13 +46098,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When %1$@ calls, their Paeonia photo and name show on the Lock Screen and in Recents. Turning this off deletes the contact Paeonia added."
+            "value" : "When %1$@ calls, the Lock Screen and Recents show their photo and name from Contacts. Turning this off removes the Paeonia address from the contact, or deletes the contact Paeonia made."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når %1$@ ringer, vises Paeonia-bildet og navnet på låseskjermen og i Nylige. Slår du dette av, slettes kontakten Paeonia la til."
+            "value" : "Når %1$@ ringer, viser låseskjermen og Nylige bildet og navnet fra Kontakter. Slår du dette av, fjernes Paeonia-adressen fra kontakten, eller så slettes kontakten Paeonia lagde."
           }
         }
       }

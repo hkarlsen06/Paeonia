@@ -50,13 +50,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia saves your partner as a contact with their photo, so calls from them show their name and picture."
+            "value" : "Paeonia saves your partner as a contact, or adds a Paeonia address to the contact you already have, so calls from them show their photo and name."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia lagrer partneren din som kontakt med bilde, så anrop fra partneren din viser navn og bilde."
+            "value" : "Paeonia lagrer partneren din som kontakt, eller legger til en Paeonia-adresse på kontakten du har fra før, så anrop viser bilde og navn."
           }
         }
       }

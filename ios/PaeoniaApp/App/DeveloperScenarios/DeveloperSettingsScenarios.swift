@@ -19,7 +19,12 @@
       case .locationPrimer:
         LocationSharingPrimerView(partnerName: "Robin", onShare: {}, onNotNow: {})
       case .contactPrimer:
-        PartnerContactPrimerView(partnerName: "Robin", onAdd: {}, onNotNow: {})
+        // As a sheet, as the app shows it, so a screenshot shows whether it fits.
+        Color.paeoniaBackgroundPrimary
+          .sheet(isPresented: .constant(true)) {
+            PartnerContactPrimerView(
+              partnerName: "Robin", partnerPhotoAssetID: nil, onPick: {}, onAdd: {}, onNotNow: {})
+          }
       case .privacySafety:
         NavigationStack {
           PrivacySafetyView(

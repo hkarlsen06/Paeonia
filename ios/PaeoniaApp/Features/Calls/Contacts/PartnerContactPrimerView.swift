@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Explains the partner's card in Contacts before iOS asks about contacts, from More and once
-/// after a call. Both answers look the same, like the location primer's.
+/// Explains the partner in Contacts before iOS asks about contacts, from More and once after a
+/// call (`PartnerContactAsking`). Every answer looks the same, like the location primer's.
 struct PartnerContactPrimerView: View {
     let partnerName: String
+    let partnerPhotoAssetID: UUID?
+    /// Adds Paeonia to the card the person has for the partner.
+    let onPick: () -> Void
+    /// Makes a new card.
     let onAdd: () -> Void
     let onNotNow: () -> Void
 
@@ -34,7 +38,9 @@ struct PartnerContactPrimerView: View {
     private var message: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
             VStack(spacing: PaeoniaSpacing.space16) {
-                PaeoniaSymbolBadge(systemName: "person.crop.circle.fill")
+                PaeoniaProfilePhotoAvatar(
+                    mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartnerTwo, size: 72)
+                    .accessibilityHidden(true)
 
                 Text(.callsContactPrimerTitle(partnerName))
                     .font(PaeoniaTypography.title)
@@ -44,11 +50,6 @@ struct PartnerContactPrimerView: View {
             }
 
             PaeoniaPointsCard(points: points)
-
-            Text(.callsContactPrimerFootnote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .multilineTextAlignment(.center)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -66,15 +67,20 @@ struct PartnerContactPrimerView: View {
                 detail: .callsContactPrimerCallDetail(partnerName)
             ),
             PaeoniaPoint(
-                symbol: "arrow.triangle.2.circlepath",
-                title: .callsContactPrimerUpdatesTitle,
-                detail: .callsContactPrimerUpdatesDetail
+                symbol: "lock.open.fill",
+                title: .callsContactPrimerAccessTitle,
+                detail: .callsContactPrimerAccessDetail
             ),
         ]
     }
 
     private var actions: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
+            Button(action: onPick) {
+                Text(.callsContactPrimerPick(partnerName))
+            }
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+
             Button(action: onAdd) {
                 Text(.callsContactPrimerAdd)
             }
@@ -83,69 +89,8 @@ struct PartnerContactPrimerView: View {
             Button(action: onNotNow) {
                 Text(.callsContactPrimerNotNow)
             }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .buttonStyle(PaeoniaQuietButtonStyle())
         }
-    }
-}
-
-/// Adds the partner's card and says how it went.
-@MainActor
-enum PartnerContactAdding {
-    static func add(_ partner: PartnerContact.Partner, banners: PaeoniaBannerCenter) async {
-        switch await PartnerContact.shared.link(partner) {
-        case .linked:
-            banners.show(.info(message: String(localized: .callsContactAdded(partner.name)), systemImage: "checkmark"))
-        case .noAccess:
-            banners.show(.error(message: String(localized: .callsContactNoAccess)))
-        case .failed:
-            banners.show(.error(message: String(localized: .commonActionFailedMessage)))
-        }
-    }
-}
-
-/// Keeps the partner's card in line with a new nickname or photo, forgets a card the person deleted
-/// in Contacts when they come back, and shows the question after a call
-/// (`PartnerContact.offerAfterCall`) over the tabs.
-struct PartnerContactFollowing: ViewModifier {
-    /// Nil while there is no partner, and the question then waits.
-    let partner: PartnerContact.Partner?
-
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @Environment(\.scenePhase) private var scenePhase
-    private var contact = PartnerContact.shared
-
-    init(partner: PartnerContact.Partner?) {
-        self.partner = partner
-    }
-
-    func body(content: Content) -> some View {
-        content
-        .task(id: scenePhase == .active ? partner : nil) {
-            guard let partner, scenePhase == .active else { return }
-            await contact.sync(partner)
-        }
-        .sheet(isPresented: isPresented) {
-            if let partner {
-                PartnerContactPrimerView(
-                    partnerName: partner.name,
-                    onAdd: {
-                        contact.answerOffer()
-                        Task { await PartnerContactAdding.add(partner, banners: bannerCenter) }
-                    },
-                    onNotNow: { contact.answerOffer() }
-                )
-                .analyticsScreen("partner_contact_primer_after_call")
-            }
-        }
-    }
-
-    /// The sheet cannot be swiped away, so only the system closes it, and the question then stays due
-    /// for the next call.
-    private var isPresented: Binding<Bool> {
-        Binding(
-            get: { contact.offerIsDue && partner != nil },
-            set: { if !$0 { contact.offerIsDue = false } }
-        )
     }
 }
 
@@ -153,7 +98,8 @@ struct PartnerContactFollowing: ViewModifier {
 #Preview {
     Color.paeoniaBackgroundPrimary
         .sheet(isPresented: .constant(true)) {
-            PartnerContactPrimerView(partnerName: "Robin", onAdd: {}, onNotNow: {})
+            PartnerContactPrimerView(
+                partnerName: "Robin", partnerPhotoAssetID: nil, onPick: {}, onAdd: {}, onNotNow: {})
         }
         .preferredColorScheme(.dark)
 }
