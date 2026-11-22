@@ -72,8 +72,8 @@ struct CallControls: View {
 }
 
 /// Answer and decline on the call screen, for the partner's call while it rings inside the app.
-/// Answer keeps this person's camera off. A video call adds "Answer with video" between the two,
-/// which turns it on. Message sits above Decline, as in FaceTime, and declines with a message
+/// Answer keeps this person's camera off. A video call adds a second green button, "Answer with
+/// video", which turns it on. Message sits above Decline, as in FaceTime, and declines with a message
 /// for "Just us": one of two ready-made ones, or one the person writes.
 struct CallAnswerControls: View {
     let engine: any CallEngineActions
@@ -94,17 +94,18 @@ struct CallAnswerControls: View {
                 CallReplyMenu(send: declineWithReply, write: writeReply)
             }
 
-            if isVideo {
-                CallControlButton(
-                    systemImage: "video.fill", title: .callsControlAnswerWithVideo,
-                    identifier: "calls.answerWithVideo"
-                ) { engine.answer(withVideo: true) }
-            }
-
+            // Both answers are green: the phone answers with this person's camera off, and a video
+            // call adds the camera, which turns it on. The camera turns on only by their own tap.
             CallControlButton(
                 systemImage: "phone.fill", title: .callsControlAnswer, fill: .paeoniaSuccess,
-                identifier: "calls.answer", morphPart: .answer
+                identifier: "calls.answer", morphPart: isVideo ? nil : .answer
             ) { engine.answer(withVideo: false) }
+            if isVideo {
+                CallControlButton(
+                    systemImage: "video.fill", title: .callsControlAnswerWithVideo, fill: .paeoniaSuccess,
+                    identifier: "calls.answerWithVideo", morphPart: .answer
+                ) { engine.answer(withVideo: true) }
+            }
         }
     }
 }

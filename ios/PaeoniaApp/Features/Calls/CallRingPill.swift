@@ -79,13 +79,25 @@ struct CallRingPill: View {
                     symbolSize: Self.symbolSize, fill: .paeoniaError, identifier: "calls.ring.decline",
                     morphPart: .decline
                 ) { center.engine.decline() }
+                // Both answers are green, as on the full ringing screen: the phone keeps this
+                // person's camera off, and a video call adds the camera, which turns it on.
                 CallRoundButton(
                     systemImage: "phone.fill", label: .callsControlAnswer, size: Self.buttonSize,
                     symbolSize: Self.symbolSize, fill: .paeoniaSuccess, identifier: "calls.ring.answer",
-                    morphPart: .answer
+                    morphPart: session.isVideo ? nil : .answer
                 ) {
                     open()
                     center.engine.answer(withVideo: false)
+                }
+                if session.isVideo {
+                    CallRoundButton(
+                        systemImage: "video.fill", label: .callsControlAnswerWithVideo, size: Self.buttonSize,
+                        symbolSize: Self.symbolSize, fill: .paeoniaSuccess,
+                        identifier: "calls.ring.answerWithVideo", morphPart: .answer
+                    ) {
+                        open()
+                        center.engine.answer(withVideo: true)
+                    }
                 }
             }
             if photoEdge == .trailing { caller }
@@ -132,10 +144,20 @@ struct CallRingPill: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(1)
                     .callMorph(.name)
-                CallStatusLine(
-                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                    font: PaeoniaTypography.caption)
-                    .lineLimit(1)
+                // Three buttons leave too little room for "Calling you with video", so a video
+                // ring says only "Video call".
+                if isRinging, session.isVideo {
+                    Text(.callsMenuVideoCall)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                } else {
+                    CallStatusLine(
+                        phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                        font: PaeoniaTypography.caption)
+                        .lineLimit(1)
+                }
             }
             if photoEdge == .trailing {
                 photo
