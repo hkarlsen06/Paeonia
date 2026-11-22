@@ -98,17 +98,19 @@ struct ThreadChatReplyPreviewContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let call = preview.call {
-                Label {
-                    Text(verbatim: call.title)
-                } icon: {
+                // One line, as the call's own row reads: icon, title and time.
+                HStack(spacing: PaeoniaSpacing.space4) {
                     Image(systemName: call.symbol)
+                        .accessibilityHidden(true)
+                    Text(verbatim: call.title)
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                    Text(verbatim: "·")
+                        .accessibilityHidden(true)
+                    Text(call.time, format: .dateTime.hour().minute())
                 }
                 .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .lineLimit(snippetLineLimit)
-                Text(call.time, format: .dateTime.hour().minute())
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .lineLimit(1)
             } else {
                 Text(verbatim: preview.senderName)
                     .font(PaeoniaTypography.caption.weight(.semibold))
