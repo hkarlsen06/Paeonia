@@ -15,7 +15,7 @@ export const marketingNo = {
       'Spill sammen, svar på dagens spørsmål, ring hverandre og ta vare på minnene i et eget rom bare for dere.',
     primaryCta: 'Si fra når appen kommer',
     secondaryCta: 'Se spillene',
-    note: 'Kommer snart til iPhone og iPad',
+    note: 'Lanseres snart på iPhone og iPad',
     screenshots: [
       {
         src: 'home',
@@ -105,16 +105,15 @@ export const marketingNo = {
       },
       {
         title: 'Trekk og streker i sanntid',
-        description: 'Se Ludo-terningen rulle, tegninger komme fram strek for strek og setninger i Skrivestafett dukke opp mens de skrives.',
+        description: 'Se terningen rulle, en tegning komme fram strek for strek og en historie bli skrevet.',
       },
       {
-        title: 'Ring uten å legge fra deg spillet',
-        description:
-          'Start en lyd- eller videosamtale fra et spill, Bare oss eller Oss-fanen. Krymp samtalen til en flytende boble mens dere spiller, del skjermen eller lagre et Live Photo rett i Minner.',
+        title: 'Ring fra hvor som helst',
+        description: 'Start en lyd- eller videosamtale fra et spill, Bare oss eller Oss-fanen. Spill videre, del skjermen eller ta et bilde til Minner.',
       },
       {
-        title: 'Få med deg trekkene når du kommer tilbake',
-        description: 'Når du åpner et spill igjen, spilles trekkene og tegningene fra partneren din av i rekkefølge.',
+        title: 'Ta igjen det du gikk glipp av',
+        description: 'En tegning du gikk glipp av, spilles av strek for strek, og det siste trekket til partneren din lyser opp.',
       },
     ],
   },
@@ -123,11 +122,11 @@ export const marketingNo = {
       {
         title: 'Ett spørsmål hver dag, og deres egen chat',
         description:
-          'Hver dag gir Paeonia dere det samme spørsmålet. Svar med tekst, bilde eller talemelding, og åpne partnerens svar når du har sendt ditt.',
+          'Hver dag får dere det samme spørsmålet. Svar med tekst, bilde eller talemelding. Svaret til partneren din åpnes når du har sendt ditt.',
         points: [
           'Hvert spørsmål får en egen chat når begge har svart',
           'Bla i Temaer når dere vil svare på flere spørsmål sammen',
-          'Sveip inn fra høyre kant hvor som helst for å åpne Bare oss, deres private chat for meldinger, bilder, videoer og talemeldinger',
+          'Sveip inn fra høyre kant for å åpne Bare oss, deres egen chat',
         ],
         screens: [
           {
@@ -143,11 +142,11 @@ export const marketingNo = {
       {
         title: 'Minner fra begge sider',
         description:
-          'Ta vare på dagene dere vil huske med bilder og videoer. Begge kan legge til innhold og skrive hvert sitt notat, så hvert minne har begge sider.',
+          'Ta vare på dagene dere vil huske, med bilder og videoer. Dere skriver hvert deres notat, så hvert minne har begge sider.',
         points: [
-          'Del stories med bilde eller video i Oss-fanen i 24 timer, før de blir liggende i Minner',
-          'Legg til steder på minnene og se dem samlet på kartet Stedene våre',
-          'Snakk om hvert minne i en egen chat',
+          'Stories varer i 24 timer og blir så liggende i Minner',
+          'Alle stedene dere lagrer, på ett kart',
+          'En chat for hvert minne',
         ],
         screens: [
           {
@@ -171,11 +170,19 @@ export const marketingNo = {
       },
       {
         title: 'Felles tegning',
-        description: 'Tegn sammen i sanntid på samme lerret, eller legg igjen en liten skisse partneren din finner når appen åpnes.',
+        description: 'Tegn noe lite, så dukker det opp på hjemskjermen til partneren din. Eller tegn sammen i sanntid.',
       },
       {
         title: 'Brev til senere',
-        description: 'Velg ett av åtte kort, skriv et brev og legg ved et bilde. Send det med en gang, til neste morgen, på en bursdag eller på en dato du velger.',
+        description: 'Skriv et brev på ett av åtte kort. Det kan komme med en gang, om morgenen, på en bursdag eller neste gang dere ses.',
+      },
+      {
+        title: 'Kartet deres',
+        description: 'Del posisjonen for å se hverandre på et kart og hvor langt det er mellom dere. Trykk for å sende hjerter.',
+      },
+      {
+        title: 'En snill rekke',
+        description: 'Gjør én liten ting hver dag. Går en dag tapt, kan dagen etter fortsatt redde rekken.',
       },
       {
         title: 'Året deres',
@@ -193,7 +200,7 @@ export const marketingNo = {
       },
       {
         title: 'Koblet sammen med invitasjon',
-        description: 'Én av dere lager en kode på 6 tegn eller en invitasjonslenke. Bare den du sender den til, kan bli med.',
+        description: 'Én av dere deler en invitasjonskode på 6 tegn. Den brukes bare til å koble dere sammen.',
       },
       {
         title: 'Ingen reklame eller sporing',
@@ -222,7 +229,7 @@ export const marketingNo = {
         question: 'Må begge betale?',
         answers: [
           'Nei. Paeonia har ingen gratisversjon, og ett abonnement dekker dere begge. Partneren som blir med via en invitasjon, betaler ikke.',
-          'Alle spill og funksjoner er med.',
+          'Alle spill og funksjoner er med. Det eneste ekstra kjøpet er frivillig: tar rekken deres slutt, kan dere betale én gang for å hente den tilbake.',
         ],
       },
       {
@@ -246,7 +253,7 @@ export const marketingNo = {
     ],
   },
   contact: {
-    heading: 'Vil du høre når vi lanserer?',
+    heading: 'Lanseringen nærmer seg',
     description: 'Send oss en kort e-post, så sier vi fra den dagen Paeonia er ute. Du kan også spørre om hva som helst.',
     button: 'Si fra når appen kommer',
     emailSubject: 'Si fra når Paeonia kommer',

@@ -15,7 +15,7 @@ export const marketingEn = {
       'Play games built for two, answer one question a day, hop on a call, and keep your shared memories in one private space.',
     primaryCta: 'Tell me when it launches',
     secondaryCta: 'See the games',
-    note: 'Coming soon to iPhone and iPad',
+    note: 'Launching soon on iPhone and iPad',
     screenshots: [
       {
         src: 'home',
@@ -105,16 +105,15 @@ export const marketingEn = {
       },
       {
         title: 'Moves and strokes in real time',
-        description: 'Watch Ludo dice tumble, drawing strokes appear line by line, and Story Chain sentences show up as they are typed.',
+        description: 'Watch the die roll, a drawing appear line by line, and a story get typed.',
       },
       {
-        title: 'Call without leaving what you are doing',
-        description:
-          'Start a voice or video call from a game, Just us, or the Us tab. Shrink the call to a floating bubble while you play, share your screen, or snap a Live Photo straight into Memories.',
+        title: 'Call from anywhere',
+        description: 'Start a voice or video call from a game, Just us, or the Us tab. Keep playing, share your screen, or take a photo for Memories.',
       },
       {
-        title: 'Catch up when you return',
-        description: "When you come back to a game, your partner's missed moves and drawings replay in order so you still see them unfold.",
+        title: 'Catch up later',
+        description: "A drawing you missed plays back line by line, and your partner's last move stays lit up.",
       },
     ],
   },
@@ -123,11 +122,11 @@ export const marketingEn = {
       {
         title: 'One question a day, and your own chat',
         description:
-          "Every day Paeonia asks you both the same question. Reply with text, a photo, or a voice note, and unlock your partner's answer once you send yours.",
+          "Every day you both get the same question. Answer with text, a photo, or a voice note. Your partner's answer opens once you send yours.",
         points: [
           'Every question opens its own chat once you have both answered',
           'Browse Topics when you want extra questions to answer together',
-          'Swipe in from the right edge anywhere to open Just us, your private chat for messages, photos, videos, and voice notes',
+          'Swipe in from the right edge to open Just us, your own chat',
         ],
         screens: [
           {
@@ -143,11 +142,11 @@ export const marketingEn = {
       {
         title: 'Memories from both sides',
         description:
-          'Save the days worth keeping with photos and videos. Both partners can add media and write their own note, so every memory tells both sides.',
+          'Save the days worth keeping with photos and videos. You each write your own note, so every memory has both sides.',
         points: [
-          'Share photo or video stories on the Us tab for 24 hours, kept afterward in Memories',
-          'Add places to memories and view them together on your Our places map',
-          'Talk about any memory in its own chat',
+          'Stories last 24 hours, then stay in Memories',
+          'Every place you save, on one map',
+          'A chat for every memory',
         ],
         screens: [
           {
@@ -171,11 +170,19 @@ export const marketingEn = {
       },
       {
         title: 'Shared drawing',
-        description: 'Draw together live on one canvas, or leave a sketch for your partner to find when they open the app.',
+        description: "Draw something small and it shows up on your partner's Home Screen. Or draw together live.",
       },
       {
         title: 'Letters for later',
-        description: 'Pick one of eight cards, write a letter, and add a photo. Deliver it right away, tomorrow morning, on a birthday, or on any date you choose.',
+        description: 'Write a letter on one of eight cards. It can arrive right away, in the morning, on a birthday, or when you next meet.',
+      },
+      {
+        title: 'Your map',
+        description: 'Share your locations to see each other on a map and how far apart you are. Tap to send hearts.',
+      },
+      {
+        title: 'A gentle streak',
+        description: 'Do one small thing each day. Miss a day, and the next one can still save it.',
       },
       {
         title: 'Your year together',
@@ -193,7 +200,7 @@ export const marketingEn = {
       },
       {
         title: 'Invite-only pairing',
-        description: 'One partner creates a 6-character code or invite link. Only the person you send it to can join.',
+        description: 'One of you shares a 6-character invite code. It is only for pairing.',
       },
       {
         title: 'No ads or tracking',
@@ -222,7 +229,7 @@ export const marketingEn = {
         question: 'Do both of us need to pay?',
         answers: [
           'No. Paeonia has no free tier, and one subscription covers both partners. The partner who joins with an invite does not pay.',
-          'Every game and feature is included.',
+          'Every game and feature is included. The only extra is optional: if your streak ends, you can pay once to bring it back.',
         ],
       },
       {
@@ -246,7 +253,7 @@ export const marketingEn = {
     ],
   },
   contact: {
-    heading: 'Want to hear when we launch?',
+    heading: 'Launch is getting close',
     description: 'Send us a quick email and we will tell you the day Paeonia is out. Questions are welcome too.',
     button: 'Tell me when it launches',
     emailSubject: 'Tell me when Paeonia launches',
