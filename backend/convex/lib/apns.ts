@@ -117,8 +117,7 @@ export function buildAppApsPayload(notification: PreparedNotification): Record<s
   const alert: Record<string, string> = {};
   if (notification.title) alert.title = notification.title;
   if (notification.body) alert.body = notification.body;
-  // A passive alert with no sound waits in Notification Center instead of waking the phone.
-  const interruption = notification.deliver_quietly ? { "interruption-level": "passive" } : { sound: "default" };
+  const interruption = alertInterruption(notification);
   // `mutable-content` lets the Notification Service Extension upgrade into a
   // communication notification. `content-available` also wakes the app so the
   // alert path refreshes widget data even if the separate silent push is
@@ -140,6 +139,27 @@ export function buildAppApsPayload(notification: PreparedNotification): Record<s
 }
 
 /**
+ * Kinds that may break through a Focus, each with its sound. They need the app's
+ * `com.apple.developer.usernotifications.time-sensitive` entitlement. An ask to talk rings like any
+ * alert, and a planned call's reminder with the sound a call rings with (`CallSound.ring` in the app).
+ */
+const TIME_SENSITIVE_SOUNDS: Partial<Record<string, string>> = {
+  talk_asked: "default",
+  call_plan_reminder: "CallSoundRing.caf",
+};
+
+/**
+ * How an alert interrupts. A quiet one is passive with no sound, so it waits in Notification Center
+ * instead of waking the phone. A time-sensitive kind breaks through a Focus. Any other alert plays
+ * the default sound.
+ */
+function alertInterruption(notification: PreparedNotification): Record<string, string> {
+  if (notification.deliver_quietly) return { "interruption-level": "passive" };
+  const sound = typeof notification.payload.type === "string" ? TIME_SENSITIVE_SOUNDS[notification.payload.type] : undefined;
+  return sound === undefined ? { sound: "default" } : { sound, "interruption-level": "time-sensitive" };
+}
+
+/**
  * The category of each alert kind. The app registers one `UNNotificationCategory` per value
  * (`PaeoniaNotificationCategory`), which gives the lock screen a short line such as "New message"
  * when Show Previews is off, plus a `.detail` twin for recipients who chose "descriptive". Keep the two
@@ -152,6 +172,8 @@ const NOTIFICATION_CATEGORY: Record<
   thread_message_sent: "message",
   // Its own category, because a call row takes a typed reply but no heart.
   missed_call: "call",
+  // Now, In 10 min and Tonight.
+  talk_asked: "talk",
   widget_updated: "drawing",
   widget_photo_updated: "partner",
   partner_answered: "answer",
@@ -190,6 +212,7 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
   switch (payload.type) {
     case "thread_message_sent":
     case "missed_call":
+    case "talk_asked":
       return typeof payload.thread_id === "string" ? `chat:${payload.thread_id}` : "chat";
     case "game_turn_ready":
     case "game_turn_reminder":
@@ -261,7 +284,8 @@ function notificationGrouping(
  * reminder when the trial ends, an ending reminder when access ends, a question time or date
  * reminder at the end of the user's local day.
  * The send drops expired rows. APNs uses the deadline for queued delivery; the app also uses it
- * to remove already delivered alerts. Stories expire after 24 hours and game invites after 15 minutes.
+ * to remove already delivered alerts. Stories expire after 24 hours, game invites after 15 minutes,
+ * and an ask to talk when it expires.
  * Null for kinds without a deadline.
  */
 export function notificationStaleAt(payload: Record<string, unknown>): string | null {
@@ -274,7 +298,8 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
         ? payload.trial_ends_at
         : payload.type === "subscription_ending"
           ? payload.ends_at
-          : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted"
+          : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
+              payload.type === "talk_asked"
             ? payload.expires_at
             : null;
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;

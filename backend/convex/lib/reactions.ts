@@ -106,6 +106,7 @@ const REACTION_TARGETS: Record<ReactionTargetKind, ReactionTargetSpec> = {
         fail("23514", UNAVAILABLE);
       }
       if (message.call !== undefined) fail("23514", "calls cannot be reacted to");
+      if (message.talk !== undefined) fail("23514", "asks to talk cannot be reacted to");
       return { coupleId, notify: none };
     },
   },

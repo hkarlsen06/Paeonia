@@ -35,6 +35,8 @@ const LIMITS = {
   pairingInviteMiss: { kind: "token bucket", rate: 20, period: 24 * HOUR, capacity: 20 },
   pairingInviteCreate: { kind: "token bucket", rate: 30, period: HOUR },
   threadMessage: { kind: "token bucket", rate: 600, period: HOUR, capacity: 300 },
+  // An ask to talk sends the partner an alert. One person has one open at a time (talk.ts).
+  talkAsk: { kind: "token bucket", rate: 12, period: HOUR, capacity: 6 },
   memoryCreate: { kind: "token bucket", rate: 100, period: HOUR, capacity: 100 },
   storyPost: { kind: "token bucket", rate: 30, period: HOUR, capacity: 30 },
   noteSet: { kind: "token bucket", rate: 60, period: HOUR, capacity: 60 },

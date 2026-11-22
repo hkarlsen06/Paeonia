@@ -158,7 +158,8 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
 
 /**
  * The couple chat's thread, started by `creatorUserId` when nobody has written in it yet: the
- * caller for a call's row, and the person called for a reply to a call that left no row yet.
+ * caller for a call's row, the person called for a reply to a call that left no row yet, and the
+ * asker for an ask to talk (`talk.ts`).
  */
 export async function coupleChatThreadId(ctx: WriterCtx, coupleId: string, creatorUserId: string): Promise<string> {
   const existing = await coupleChatThread(ctx, coupleId);

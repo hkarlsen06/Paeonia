@@ -101,6 +101,7 @@ function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notificat
     case "thread_message_sent":
     case "thread_message_deleted":
     case "missed_call":
+    case "talk_asked":
       return preference?.messages_enabled ?? false;
     case "game_turn_ready":
     case "game_result":

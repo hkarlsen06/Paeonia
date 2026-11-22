@@ -57,6 +57,11 @@ export async function notificationStillWanted(
     if (read && (read.last_read_message_created_at > message.created_at ||
         (read.last_read_message_created_at === message.created_at && read.last_read_message_id >= message.id))) return { wanted: false, reason: "out_of_date" };
   }
+  // An ask to talk that was answered or expired before its alert went out needs no alert.
+  if (row.kind === "talk_asked" && typeof payload.message_id === "string") {
+    const message = await getByUuid(ctx, "thread_messages", payload.message_id);
+    if (message?.talk?.state !== "asked" || message.deleted_at !== undefined) return { wanted: false, reason: "out_of_date" };
+  }
   if (row.kind === "memory_created" && typeof payload.memory_id === "string") {
     const memory = await getByUuid(ctx, "memories", payload.memory_id);
     if (!memory || memory.deleted_at !== undefined || memory.moderation_status !== "visible") {

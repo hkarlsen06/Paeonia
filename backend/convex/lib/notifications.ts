@@ -63,6 +63,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   thread_message_deleted: ["type", "couple_id", "actor_user_id", "thread_id", "message_id"],
   // The callee missed a call (lib/calls.ts). `message_id` is the call's row in the couple chat, which is also the call id.
   missed_call: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id"],
+  // The partner asked to talk (talk.ts). `message_id` is the ask's row in the couple chat, and the alert ends at `expires_at`.
+  talk_asked: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "expires_at"],
   game_turn_ready: GAME_PUSH_FIELDS,
   game_result: GAME_PUSH_FIELDS,
   game_invite: GAME_PUSH_FIELDS,
@@ -288,6 +290,7 @@ export function preferenceAllows(
     case "thread_message_sent":
     case "thread_message_deleted":
     case "missed_call":
+    case "talk_asked":
       return preference.messages_enabled;
     case "game_turn_ready":
     case "game_result":

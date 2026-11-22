@@ -66,6 +66,18 @@ const callRecord = v.object({
   daily_question_instance_id: optUuid,
 });
 
+// An ask to talk that a partner left in the couple chat (`talk.ts`). The row's sender asked. It stays
+// `asked` until the partner answers with a time, a call between them connects, or `TALK_ASK_MS` passes.
+const talkRecord = v.object({
+  state: literals("asked", "answered", "expired"),
+  expires_at: ts,
+  // "call" when a call connected, else the time the partner picked: in 10 minutes or tonight.
+  answer: v.optional(literals("call", "in_10_min", "tonight")),
+  answered_at: optTs,
+  // The time the partner picked, for "in_10_min" and "tonight".
+  planned_for: optTs,
+});
+
 const moderation = {
   moderation_status: moderationStatus,
   moderated_at: optTs,
@@ -1931,6 +1943,9 @@ export default defineSchema({
     // Set on the row a call leaves in the couple chat when it ends (`lib/calls.ts`). Its id is the
     // call's id, its sender the caller, and it has no body. It cannot be edited, replied to or reported.
     call: v.optional(callRecord),
+    // Set on an ask to talk (`talk.ts`). Like a call's row it has no body and cannot be edited,
+    // replied to, reacted to or reported.
+    talk: v.optional(talkRecord),
     created_at: ts,
     updated_at: ts,
     edited_at: optTs,

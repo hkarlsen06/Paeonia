@@ -23,6 +23,7 @@ import { fail } from "./lib/errors";
 import { uuidArg } from "./lib/ids";
 import { endCoupleGameActivities } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
+import { answerOpenTalks } from "./lib/talk";
 import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
 import { nameForViewer } from "./lib/partnerNames";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -158,8 +159,8 @@ async function joinLiveCall(ctx: WriterCtx, call: Doc<"calls">, userId: string, 
 
 /**
  * Moves a ringing call to active, answered from `deviceId`, and returns its new `devices_version`.
- * The heartbeat clock starts now, and any running game Live Activity for the couple ends so turn
- * and result pushes go out at once.
+ * The heartbeat clock starts now, any running game Live Activity for the couple ends so turn
+ * and result pushes go out at once, and the call answers every open ask to talk in the couple chat.
  */
 async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Promise<number> {
   const now = nowIso();
@@ -176,6 +177,7 @@ async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Pro
   await ctx.scheduler.runAt(Date.parse(now) + CALL_STREAK_MIN_MS, internal.calls.record_call_streak_day, {
     call_id: call.id,
   });
+  await answerOpenTalks(ctx, call.couple_id);
   return devices_version;
 }
 

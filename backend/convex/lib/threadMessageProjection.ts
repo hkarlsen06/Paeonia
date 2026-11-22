@@ -4,6 +4,7 @@ import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { reactionsOf } from "./reactions";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { talkOfMessage } from "./talk";
 
 const MAX_CALL_CARD_PHOTOS = 3;
 
@@ -157,6 +158,7 @@ export async function projectThreadMessages(
         media_states: [],
         reactions: [],
         call: null,
+        talk: null,
       });
       continue;
     }
@@ -219,6 +221,7 @@ export async function projectThreadMessages(
       media_states: mediaStates,
       reactions,
       call: messageVisible ? await callDetailOfMessage(ctx, thread, message, viewerUserId, questionReader) : null,
+      talk: messageVisible ? talkOfMessage(message) : null,
     });
   }
   return rows;

@@ -102,6 +102,15 @@ describe("payload builders", () => {
     });
   });
 
+  test("an ask to talk is time-sensitive, and goes passive like any alert when it lands quietly", () => {
+    const talk = { ...alert, payload: { type: "talk_asked", thread_id: "t1", expires_at: "2026-11-22T14:00:00.000Z" } };
+    expect(buildAppApsPayload(talk).aps).toMatchObject({ sound: "default", "interruption-level": "time-sensitive", category: "talk" });
+    const quiet = buildAppApsPayload({ ...talk, deliver_quietly: true }).aps as Record<string, unknown>;
+    expect(quiet["interruption-level"]).toBe("passive");
+    expect(quiet.sound).toBeUndefined();
+    expect(buildAppRequest(talk, "no.paeonia.app").expiration).toBe(String(Date.parse("2026-11-22T14:00:00.000Z") / 1000));
+  });
+
   test("a recipient who chose descriptive gets the detail twin of the category, with the same copy", () => {
     const descriptive = buildAppApsPayload({ ...alert, lock_screen_detail_level: "descriptive" });
     expect(descriptive.aps).toMatchObject({

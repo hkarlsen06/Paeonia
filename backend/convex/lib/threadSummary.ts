@@ -5,11 +5,12 @@ import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 
 // What a chat's row keeps so the chat list (`threads:get_conversation_threads`) and the app icon
-// (`lib/badges.ts`) read a bounded number of rows: `counted_message_id`, the newest message that is
-// not a completed or declined call, and `unread_for_user_id`, the member that message waits for. Both come
+// (`lib/badges.ts`) read a bounded number of rows: `counted_message_id`, the newest message that
+// `marksUnread`, and `unread_for_user_id`, the member that message waits for. Both come
 // from `refreshThreadSummary`, which also moves `updated_at`, the order the chat list pages in.
 // Every write that changes what a chat's row shows calls it:
-// - a new message or call row (`insertThreadMessage`, `endCall`)
+// - a new message, call or ask to talk row (`insertThreadMessage`, `endCall`, `talk:ask_to_talk`)
+// - an ask to talk answered or expired (`closeTalk`)
 // - an edit, a taken back message, a message hidden or shown by moderation
 // - a read mark (`chatPresence:mark_thread_read`)
 // - the chat's subject deleted, a memory or a story (`deleteThreadOfSubject`, the one way a chat is
@@ -27,16 +28,36 @@ export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Pr
     .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
     .order("desc")
     .first();
-  // Every new message comes through here, so the stored id is the newest counted one whenever
-  // the newest message is a completed call or a declined one, which never mark a chat unread: the
-  // person called chose to decline, and the caller sent the row.
-  const counted = newest && newest.call?.outcome !== "completed" && newest.call?.end !== "declined"
-    ? newest
-    : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
+  // Every new message comes through here, so the stored id is the newest counted one whenever the
+  // newest message does not mark the chat unread. An ask that closed stops counting, so when the
+  // stored message is one, the newest counted message before it is looked up again.
+  let counted = newest && marksUnread(newest) ? newest : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
+  if (counted && !marksUnread(counted)) {
+    const recent = await ctx.db
+      .query("thread_messages")
+      .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).lte("created_at", counted!.created_at))
+      .order("desc")
+      .take(RECOUNT_LIMIT);
+    counted = recent.find(marksUnread) ?? null;
+  }
   await ctx.db.patch(thread._id, withUpdatedAt({
     counted_message_id: counted?.id,
     unread_for_user_id: await waitingReader(ctx, thread, counted),
   }));
+}
+
+/** How far back `refreshThreadSummary` looks for a counted message when the stored one stopped counting. */
+const RECOUNT_LIMIT = 50;
+
+/**
+ * Whether a message can make its chat wait for the other member. A completed call and a declined
+ * one never do: the person called chose to decline, and the caller sent the row. An ask to talk does
+ * only while it is open.
+ */
+function marksUnread(message: Doc<"thread_messages">): boolean {
+  if (message.call) return message.call.outcome !== "completed" && message.call.end !== "declined";
+  if (message.talk) return message.talk.state === "asked";
+  return true;
 }
 
 /** Moves the question's chat, if the couple has one, so the chat list checks again whether it can be opened. */
