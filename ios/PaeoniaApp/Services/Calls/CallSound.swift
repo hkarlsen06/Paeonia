@@ -45,6 +45,11 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     private var engineNode = AVAudioPlayerNode()
     private var players: [CallSound: AVAudioPlayer]
     private weak var engine: AVAudioEngine?
+    private var gain: Float = 1
+
+    /// The sounds are made for the speaker. At full gain the earpiece played the ringback as loud
+    /// at the ear as the speaker did.
+    private static let earpieceGain: Float = 0.1
 
     override init() {
         var buffers: [CallSound: AVAudioPCMBuffer] = [:]
@@ -75,6 +80,27 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         lock.withLock {
             engineNode = AVAudioPlayerNode()
             players = Self.makePlayers()
+            applyGain()
+        }
+    }
+
+    /// Plays the sounds softer while the call is on the earpiece, also a sound that is playing.
+    func setOnEarpiece(_ isOnEarpiece: Bool) {
+        CallAudio.queue.async {
+            self.lock.withLock {
+                let gain = isOnEarpiece ? Self.earpieceGain : 1
+                guard gain != self.gain else { return }
+                self.gain = gain
+                self.applyGain()
+                CallAudio.log.notice("sounds gain \(gain)")
+            }
+        }
+    }
+
+    private func applyGain() {
+        engineNode.volume = gain
+        for player in players.values {
+            player.volume = gain
         }
     }
 
