@@ -105,7 +105,7 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
         : { outcome: "missed", end: reason satisfies RingEnd }),
     ...(call.is_video ? { is_video: true } : {}),
   };
-  const threadId = await coupleChatThreadId(ctx, call);
+  const threadId = await coupleChatThreadId(ctx, call.couple_id, call.caller_user_id);
   // The row's id is the call's id, so a call writes one row at most, and `start_call` can tell an ended call by it.
   if (await getByUuid(ctx, "thread_messages", call.id)) return;
   await ctx.db.insert("thread_messages", {
@@ -146,17 +146,20 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
   }
 }
 
-/** The couple chat's thread, started by the caller when nobody has written in it yet. */
-async function coupleChatThreadId(ctx: WriterCtx, call: Doc<"calls">): Promise<string> {
-  const existing = await coupleChatThread(ctx, call.couple_id);
+/**
+ * The couple chat's thread, started by `creatorUserId` when nobody has written in it yet: the
+ * caller for a call's row, and the person called for a reply to a call that left no row yet.
+ */
+export async function coupleChatThreadId(ctx: WriterCtx, coupleId: string, creatorUserId: string): Promise<string> {
+  const existing = await coupleChatThread(ctx, coupleId);
   if (existing) return existing.id;
   const id = newUuid();
   const now = nowIso();
   await ctx.db.insert("conversation_threads", {
     id,
-    couple_id: call.couple_id,
+    couple_id: coupleId,
     kind: "couple",
-    created_by_user_id: call.caller_user_id,
+    created_by_user_id: creatorUserId,
     moderation_status: "visible",
     created_at: now,
     updated_at: now,

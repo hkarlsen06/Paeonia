@@ -3,10 +3,11 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
-import { findCurrentCouple, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
+import { findCurrentCouple, getCurrentEntitledCoupleId, isActiveCoupleMember, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import {
   callView,
+  coupleChatThreadId,
   endCall,
   HEARTBEAT_TIMEOUT_MS,
   isCallMember,
@@ -23,8 +24,10 @@ import { signLiveTicket } from "./lib/liveTicket";
 import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
 import { nameForViewer } from "./lib/partnerNames";
 import { consumeRateLimit } from "./lib/rateLimits";
+import { btrimToNull, charLength } from "./lib/text";
 import { callQualityReport } from "./lib/validators";
 import { addMs, nowIso } from "./lib/time";
+import { canWriteInThread, insertThreadMessage } from "./threads";
 
 // Voice and video calls between partners. Convex owns each live call in `calls`, the relay carries
 // the WebRTC setup messages on the `call` channel, and Cloudflare TURN carries media that cannot go
@@ -185,15 +188,77 @@ export const answer_call = mutation({
   },
 });
 
-/** The callee declines. The call ends as missed, without a missed-call push. Does nothing once it no longer rings. */
+/** The longest reply a decline carries, the limit of any chat message. */
+const MAX_REPLY_LENGTH = 4000;
+
+/**
+ * The couple of the call `callId` when `userId` is the person it called, read from the live call or
+ * from the row an ended call left in the couple chat. Fails with 42501 for the caller and for
+ * anyone outside the call, and with P0002 when the call left nothing, as after the couple ended.
+ */
+async function coupleOfCallTo(ctx: ReaderCtx, userId: string, callId: string, call: Doc<"calls"> | null): Promise<string> {
+  if (call) return call.couple_id;
+  const row = await getByUuid(ctx, "thread_messages", callId);
+  if (!row || row.call === undefined) return fail("P0002", CALL_NOT_LIVE);
+  if (row.sender_user_id === userId || !(await isActiveCoupleMember(ctx, userId, row.couple_id))) {
+    return fail("42501", "only the callee can reply to a call");
+  }
+  return row.couple_id;
+}
+
+/**
+ * The callee declines. The call ends as missed, without a missed-call push. Does nothing once it no
+ * longer rings.
+ *
+ * With `p_reply` the callee also writes that text in the couple chat, right under the call's row,
+ * and the caller gets the usual message push. `p_client_operation_id` is then required and becomes
+ * the reply's message id, so the phone's outbox can send the same decline again and the reply is
+ * written once. The reply is still written when the call no longer rings, because it ran out, the
+ * caller hung up, or the callee answered on another device. A ringing call ends even when the
+ * couple's access has lapsed. The reply is then refused, as any message is, and `reply_message_id`
+ * is null. Returns null for a decline without a reply.
+ */
 export const decline_call = mutation({
-  args: { p_call_id: v.string() },
-  handler: async (ctx, args) => {
+  args: {
+    p_call_id: v.string(),
+    p_reply: v.optional(v.string()),
+    p_client_operation_id: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ reply_message_id: string | null } | null> => {
     const userId = await requireUserId(ctx);
-    const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
+    const callId = uuidArg(args.p_call_id);
+    const call = await memberCallOrNull(ctx, userId, callId);
     if (call && call.callee_user_id !== userId) return fail("42501", "only the callee can decline a call");
+    const reply = btrimToNull(args.p_reply);
+    if (reply === null) {
+      if (call?.state === "ringing") await endCall(ctx, call, "declined");
+      return null;
+    }
+
+    // Everything that can refuse the reply runs before the call ends, so a refusal undoes nothing.
+    if (args.p_client_operation_id === undefined) return fail("23514", "a reply needs a client operation id");
+    if (charLength(reply) > MAX_REPLY_LENGTH) return fail("23514", "thread message body is too long");
+    const messageId = uuidArg(args.p_client_operation_id);
+    const coupleId = await coupleOfCallTo(ctx, userId, callId, call);
+    const sent = await getByUuid(ctx, "thread_messages", messageId);
+    if (sent) {
+      if (sent.sender_user_id !== userId || sent.couple_id !== coupleId) return fail("23505", "client operation replay mismatch");
+      return { reply_message_id: sent.id };
+    }
+    await consumeRateLimit(ctx, "threadMessage", userId);
+
     if (call?.state === "ringing") await endCall(ctx, call, "declined");
-    return null;
+    const threadId = await coupleChatThreadId(ctx, coupleId, userId);
+    if (!(await canWriteInThread(ctx, userId, await getByUuid(ctx, "conversation_threads", threadId)))) {
+      return { reply_message_id: null };
+    }
+    // One mutation reads one time, so the reply is dated a millisecond after the call's row, which
+    // puts it under that row in the chat.
+    const callRow = await getByUuid(ctx, "thread_messages", callId);
+    const now = nowIso();
+    const createdAt = callRow && callRow.created_at >= now ? addMs(callRow.created_at, 1) : now;
+    await insertThreadMessage(ctx, userId, threadId, reply, null, {}, { id: messageId, createdAt });
+    return { reply_message_id: messageId };
   },
 });
 

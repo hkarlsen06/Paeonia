@@ -240,7 +240,25 @@ async function assertGameResultReplyAllowed(ctx: ReaderCtx, thread: Doc<"convers
   }
 }
 
-/** Port of `internal.insert_thread_message`. Returns the new message id. */
+/** Whether `userId` may write in the thread: it is shown, and their couple has access. */
+export async function canWriteInThread(
+  ctx: ReaderCtx,
+  userId: string,
+  thread: Doc<"conversation_threads"> | null,
+): Promise<boolean> {
+  return (
+    thread !== null &&
+    thread.deleted_at === undefined &&
+    thread.moderation_status === "visible" &&
+    (await canAccessCoupleContent(ctx, userId, thread.couple_id))
+  );
+}
+
+/**
+ * Port of `internal.insert_thread_message`. Returns the new message id. `fixed` gives a text
+ * message the id and the time its caller already chose, as a reply sent with a declined call does
+ * (`calls:decline_call`).
+ */
 export async function insertThreadMessage(
   ctx: WriterCtx,
   userId: string,
@@ -248,14 +266,10 @@ export async function insertThreadMessage(
   body: string | null | undefined,
   mediaAssetIds: string[] | null | undefined,
   reply: ThreadMessageReply = {},
+  fixed: { id?: string; createdAt?: string } = {},
 ): Promise<string> {
   const thread = await getByUuid(ctx, "conversation_threads", threadId);
-  if (
-    !thread ||
-    thread.deleted_at !== undefined ||
-    thread.moderation_status !== "visible" ||
-    !(await canAccessCoupleContent(ctx, userId, thread.couple_id))
-  ) {
+  if (!thread || !(await canWriteInThread(ctx, userId, thread))) {
     fail("42501", "active entitled thread access is required");
   }
 
@@ -268,7 +282,7 @@ export async function insertThreadMessage(
   }
   if (normalizedBody === null && mediaIds.length === 0) fail("23514", "thread message must include text or media");
 
-  let messageId = newUuid();
+  let messageId = fixed.id ?? newUuid();
   if (mediaIds.length > 0) {
     const firstAsset = await getByUuid(ctx, "media_assets", mediaIds[0]);
     if (!firstAsset) fail("23514", "thread message media asset is not usable");
@@ -283,7 +297,7 @@ export async function insertThreadMessage(
   if (reply.answerId !== undefined) await assertAnswerReplyTargetAllowed(ctx, thread.id, userId, reply.answerId);
   if (reply.gameResultSource !== undefined) await assertGameResultReplyAllowed(ctx, thread, reply.gameResultSource);
   if (await getByUuid(ctx, "thread_messages", messageId)) uniqueViolation("thread_messages_pkey");
-  const now = nowIso();
+  const now = fixed.createdAt ?? nowIso();
   const docId = await ctx.db.insert("thread_messages", {
     id: messageId,
     thread_id: thread.id,

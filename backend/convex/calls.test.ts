@@ -469,6 +469,102 @@ describe("call states", () => {
     expect(await missedCallPushes(t)).toEqual([]);
   });
 
+  describe("declining with a reply", () => {
+    const chatRows = (t: TestConvex) =>
+      t.run(async (ctx) => (await ctx.db.query("thread_messages").collect()).sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    const replyPushes = (t: TestConvex) =>
+      t.run(async (ctx) => (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "thread_message_sent"));
+    const decline = (user: TestCouple["first"], callId: string, operationId: string, reply = "I'll call you in 10 min") =>
+      user.as.mutation(api.calls.decline_call, { p_call_id: callId, p_reply: reply, p_client_operation_id: operationId });
+
+    test("ends the ring and writes the reply right under the call's row, once", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      const operationId = newUuid();
+      expect(await decline(couple.second, callId, operationId)).toEqual({ reply_message_id: operationId });
+      expect(await liveCalls(t)).toEqual([]);
+      const rows = await chatRows(t);
+      expect(rows).toMatchObject([
+        { id: callId, sender_user_id: couple.first.userId, call: { outcome: "missed", end: "declined" } },
+        { id: operationId, sender_user_id: couple.second.userId, body: "I'll call you in 10 min" },
+      ]);
+      expect(Date.parse(rows[1].created_at) - Date.parse(rows[0].created_at)).toBe(1);
+      expect(await replyPushes(t)).toMatchObject([{ recipient_user_id: couple.first.userId }]);
+      expect(await missedCallPushes(t)).toEqual([]);
+
+      // The outbox sends the same operation again after a lost response.
+      tick(30);
+      expect(await decline(couple.second, callId, operationId)).toEqual({ reply_message_id: operationId });
+      expect(await chatRows(t)).toHaveLength(2);
+      expect(await replyPushes(t)).toHaveLength(1);
+    });
+
+    test("still writes the reply when the call no longer rings", async () => {
+      const { t, couple } = await setup();
+      const canceled = await call(couple);
+      tick(10);
+      await couple.first.as.mutation(api.calls.end_call, { p_call_id: canceled });
+      tick(3);
+      const afterCancel = newUuid();
+      expect(await decline(couple.second, canceled, afterCancel, "Can't talk right now, text me")).toEqual({ reply_message_id: afterCancel });
+      expect(await chatRows(t)).toMatchObject([
+        { id: canceled, call: { outcome: "missed", end: "canceled" } },
+        { id: afterCancel, body: "Can't talk right now, text me" },
+      ]);
+
+      // Answered on another of their devices: the call goes on and the reply is still saved.
+      tick(60);
+      const answered = await call(couple);
+      await couple.second.as.mutation(api.calls.answer_call, { p_call_id: answered, p_device_id: newUuid() });
+      const afterAnswer = newUuid();
+      expect(await decline(couple.second, answered, afterAnswer)).toEqual({ reply_message_id: afterAnswer });
+      expect(await liveCalls(t)).toMatchObject([{ id: answered, state: "active" }]);
+      expect((await chatRows(t)).at(-1)).toMatchObject({ id: afterAnswer, sender_user_id: couple.second.userId });
+    });
+
+    test("starts the couple chat for a reply to a call that left no row yet", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+      const operationId = newUuid();
+      await decline(couple.second, callId, operationId);
+      const [thread] = await couple.first.as.query(api.threads.get_conversation_threads, {});
+      expect(thread).toMatchObject({ kind: "couple" });
+      expect(await chatRows(t)).toMatchObject([{ id: operationId, thread_id: thread.thread_id }]);
+    });
+
+    test("ends the ring without the reply once the couple's access has lapsed", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      await t.run(async (ctx) => {
+        for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
+      });
+      expect(await decline(couple.second, callId, newUuid())).toEqual({ reply_message_id: null });
+      expect(await liveCalls(t)).toEqual([]);
+      expect(await chatRows(t)).toMatchObject([{ id: callId, call: { outcome: "missed", end: "declined" } }]);
+    });
+
+    test("refuses the caller, an outsider, and a reply without an operation id, and changes nothing", async () => {
+      const { t, couple } = await setup();
+      const stranger = await createSignedInUser(t, {});
+      const strangerCouple = await createCouple(t);
+      const ringing = await call(couple);
+      for (const outsider of [stranger, strangerCouple.first, couple.first]) {
+        expect((await failure(decline(outsider, ringing, newUuid()))).code).toBe("42501");
+      }
+      expect((await failure(couple.second.as.mutation(api.calls.decline_call, { p_call_id: ringing, p_reply: "Later" }))).code).toBe("23514");
+      expect(await liveCalls(t)).toMatchObject([{ id: ringing, state: "ringing" }]);
+
+      // The same once the call has ended and only its row in the chat is left.
+      await couple.second.as.mutation(api.calls.decline_call, { p_call_id: ringing });
+      for (const outsider of [stranger, strangerCouple.first, couple.first]) {
+        expect((await failure(decline(outsider, ringing, newUuid()))).code).toBe("42501");
+      }
+      expect((await failure(decline(couple.second, newUuid(), newUuid()))).code).toBe("P0002");
+      expect(await chatRows(t)).toHaveLength(1);
+    });
+  });
+
   test("only the person called learns that they declined a call, and it never waits for them", async () => {
     const { t, couple } = await setup();
     const stranger = await createSignedInUser(t, {});
