@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// A switch on the More tab's menu: the plum icon tile, the title with an optional line of
-/// state under it, an info button right after the title, and the switch at the end. The info
-/// button opens a popover that says what the switch shares, so the switch needs no screen of
-/// its own.
-struct SettingsToggleRow<Info: View>: View {
+/// state under it, a button right after the title, and the switch at the end. The button opens
+/// a popover that says what the switch shares, or holds the switch's other settings, so the
+/// switch needs no screen of its own.
+struct SettingsToggleRow<Details: View>: View {
     let title: LocalizedStringResource
     let systemImage: String
     let isOn: Binding<Bool>
@@ -13,7 +13,8 @@ struct SettingsToggleRow<Info: View>: View {
     /// A choice that is still saving can't be flipped again, so a second tap is never dropped.
     var isSaving = false
     var status: Text?
-    @ViewBuilder let info: () -> Info
+    var detailKind = SettingsToggleDetailKind.info
+    @ViewBuilder let details: () -> Details
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
@@ -28,7 +29,7 @@ struct SettingsToggleRow<Info: View>: View {
                                 .foregroundStyle(.paeoniaTextSecondary)
                         }
                     }
-                    SettingsInfoButton(title: title, content: info)
+                    SettingsDetailButton(title: title, kind: detailKind, content: details)
                 }
             } icon: {
                 SettingsMenuIcon(systemName: systemImage)
@@ -51,10 +52,33 @@ struct SettingsToggleRow<Info: View>: View {
     }
 }
 
-/// The info button after a switch's title. Its popover is as tall as what it says, and
-/// scrolls when that is taller than the screen allows.
-private struct SettingsInfoButton<Content: View>: View {
+/// What the button after a switch's title opens.
+enum SettingsToggleDetailKind {
+    /// What the switch shares.
+    case info
+    /// The switch's other settings.
+    case moreSettings
+
+    var systemImage: String {
+        switch self {
+        case .info: "info.circle"
+        case .moreSettings: "ellipsis.circle"
+        }
+    }
+
+    func accessibilityLabel(for title: LocalizedStringResource) -> LocalizedStringResource {
+        switch self {
+        case .info: .settingsInfoLabel(String(localized: title))
+        case .moreSettings: .settingsMoreLabel(String(localized: title))
+        }
+    }
+}
+
+/// The button after a switch's title. Its popover is as tall as what it holds, and scrolls
+/// when that is taller than the screen allows.
+private struct SettingsDetailButton<Content: View>: View {
     let title: LocalizedStringResource
+    let kind: SettingsToggleDetailKind
     @ViewBuilder let content: () -> Content
 
     @State private var isOpen = false
@@ -65,7 +89,7 @@ private struct SettingsInfoButton<Content: View>: View {
         Button {
             isOpen = true
         } label: {
-            Image(systemName: "info.circle")
+            Image(systemName: kind.systemImage)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .padding(.leading, PaeoniaSpacing.space8)
@@ -80,7 +104,7 @@ private struct SettingsInfoButton<Content: View>: View {
         // The 44 point target reaches into the row's padding, so the row stays as tall as
         // a row of text.
         .padding(.vertical, -overhang)
-        .accessibilityLabel(Text(.settingsInfoLabel(String(localized: title))))
+        .accessibilityLabel(Text(kind.accessibilityLabel(for: title)))
         .popover(isPresented: $isOpen) {
             ScrollView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {

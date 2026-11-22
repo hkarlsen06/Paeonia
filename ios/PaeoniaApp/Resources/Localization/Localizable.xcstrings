@@ -45012,7 +45012,7 @@
       }
     },
     "settings.location.sharing.subtitle" : {
-      "comment" : "First line of the popover that the info button after Share my location opens, on the More tab.",
+      "comment" : "First line of the popover that the more button after Share my location opens, on the More tab.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -45133,6 +45133,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Del når Paeonia er lukket"
+          }
+        }
+      }
+    },
+    "settings.more.label" : {
+      "comment" : "VoiceOver label of the more button after the Share my location switch on the More tab. %@ is the switch's title. The button opens location sharing's other settings: sharing while the app is closed and pausing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More options for %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flere valg for %@"
           }
         }
       }
