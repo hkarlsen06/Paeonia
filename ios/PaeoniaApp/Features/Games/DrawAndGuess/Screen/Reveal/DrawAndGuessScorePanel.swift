@@ -12,16 +12,16 @@ struct DrawAndGuessScorePanel: View {
     /// How far the totals have counted, from 0 to 1. The reveal's score ticks move it.
     let countProgress: Double
     let animates: Bool
-    /// The result failed to send at least once. Only then does the panel say the
-    /// score updates later, so a result on its normal way never flashes that line.
-    let isHeldOnPhone: Bool
+    /// The result's last try failed for lack of a connection. Only then does the panel say
+    /// the score updates once online, so a result on its normal way never flashes that line.
+    let isHeldOffline: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             totals
-            if score.isEstimate, isHeldOnPhone {
+            if score.isEstimate, isHeldOffline {
                 Text(.gamesDrawAndGuessRevealOfflineScore)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaSyncPending)

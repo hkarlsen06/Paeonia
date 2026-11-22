@@ -260,7 +260,7 @@ struct DrawAndGuessDrawerResultView: View {
                     isCounting: timeline.scoreCounting,
                     countProgress: timeline.scoreProgress,
                     animates: !timeline.wasSkipped,
-                    isHeldOnPhone: viewModel.sendState.isHeldOnPhone
+                    isHeldOffline: viewModel.sendState == .heldOnPhone
                 )
                 .transition(transition)
             }

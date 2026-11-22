@@ -95,7 +95,13 @@ for (const path of appSwift) {
   lines.forEach((line, index) => {
     if (/^\s*\/\//.test(line)) return;
     for (const [, symbol] of line.matchAll(/\.([a-z][A-Za-z0-9]*)\b/g)) {
-      if (!connectionCopy.has(symbol) || /offline/i.test(lines.slice(Math.max(0, index - 2), index + 1).join("\n"))) continue;
+      if (!connectionCopy.has(symbol)) continue;
+      const context = lines
+        .slice(Math.max(0, index - 3), index + 1)
+        .filter((nearby) => !/^\s*\/\//.test(nearby))
+        .join("\n")
+        .replace(/\.[a-z][A-Za-z0-9]*\b/g, (reference) => (connectionCopy.has(reference.slice(1)) ? "" : reference));
+      if (/offline|network/i.test(context)) continue;
       fail(
         `${path}:${index + 1} shows "${connectionCopy.get(symbol)}", which blames the connection, outside an offline branch. ` +
           "Classify the error with PaeoniaFailure(error) and show it only for .offline. Other failures say something went wrong, such as .commonActionFailedMessage.",
