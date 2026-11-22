@@ -8,7 +8,7 @@ export const legalEn = {
     },
     title: 'Accessibility in Paeonia',
     description: 'Paeonia is still in development. We are working to make every shared activity usable with different ways of seeing, hearing, moving, and reading.',
-    updated: 'Last reviewed 18 November 2026',
+    updated: 'Last reviewed 22 November 2026',
     sections: [
       {
         heading: 'System preferences',
@@ -34,7 +34,7 @@ export const legalEn = {
       {
         heading: 'Known limitations',
         paragraphs: [
-          'Freehand pictures and drawing-game clues can remain difficult to understand without sight. The shape editor and authored descriptions still need testing for fair participation. Speed bonuses in the competitive mode of Draw & Guess can start before a drawing description is ready. Map, drawing and photo-framing alternatives still need full testing.',
+          'Freehand pictures and drawing-game clues can remain difficult to understand without sight. The shape editor and authored descriptions still need testing for fair participation. Map, drawing and photo-framing alternatives still need full testing.',
           'Descriptions and transcripts depend on what the sender writes and may be missing. You can correct descriptions and transcripts for your own shared media, including drawings in history. Complete device testing of these correction flows is still pending. Chat keeps unsent photos, descriptions and voice drafts on your device. Interruption testing is still in progress.',
           'Some layouts, widgets, and third-party sign-in and purchase screens still need accessibility testing. The app does not currently include video content that requires narrated audio descriptions.',
         ],
@@ -77,7 +77,7 @@ export const legalEn = {
       {
         heading: 'Delete your account',
         paragraphs: [
-          'Open the More tab, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you are paired, this ends your relationship. Shared content is hidden right away and deleted after about 30 days. If you cannot open the app, email contact@paeonia.no from the address on your account.',
+          'Open the More tab, tap Your profile, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you are paired, this ends your relationship. Shared content is hidden right away and deleted after about 30 days. If you cannot open the app, email contact@paeonia.no from the address on your account.',
           'Deleting your account does not cancel a subscription. Cancel it in your Apple Account settings.',
         ],
       },
@@ -108,7 +108,7 @@ export const legalEn = {
       description: 'How Paeonia collects, uses, shares, and protects your personal data.',
     },
     title: 'Privacy Policy',
-    updated: 'Last updated 21 November 2026',
+    updated: 'Last updated 22 November 2026',
     sections: [
       {
         heading: 'Who this policy is for',
@@ -221,7 +221,7 @@ export const legalEn = {
         heading: 'Leaving and deleting your account',
         paragraphs: [
           'Leaving a relationship hides the shared space from both partners immediately and starts the normal relationship-content deletion period. The other partner sees a one-time notice that the shared space closed.',
-          'To delete your account in the app, open the More tab, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you cannot open the app, email contact@paeonia.no from the address on your account and we will do it for you.',
+          'To delete your account in the app, open the More tab, tap Your profile, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you cannot open the app, email contact@paeonia.no from the address on your account and we will do it for you.',
           'Deleting your account removes or anonymizes your profile, ends an active relationship, disables location sharing and notifications, revokes active sessions, and queues remaining cleanup. Shared relationship content follows the same hidden-then-delete period. Records that must be kept for reports, subscriptions, security, data requests, or legal obligations are restricted and retained only for those purposes. Deleting your account also asks PostHog to delete your usage statistics and crash reports. PostHog finishes this within about a week.',
           'If you signed in with Apple, Paeonia asks Apple to disconnect the account when it can. If Paeonia still shows under Sign in with Apple in your Apple Account settings, you can stop using it there.',
           'Deleting Paeonia does not cancel an App Store subscription. You can manage or cancel the subscription in your Apple Account settings.',
@@ -341,7 +341,7 @@ export const legalEn = {
       {
         heading: 'Deleting your account',
         paragraphs: [
-          'To delete your account, open the More tab in Paeonia, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you cannot open the app, email contact@paeonia.no from the address on your account. Deletion is permanent, ends an active relationship, removes or anonymizes your profile, and starts cleanup described in the Privacy Policy. Some limited records may be retained for reports, payments, safety, disputes, or legal obligations.',
+          'To delete your account, open the More tab in Paeonia, tap Your profile, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you cannot open the app, email contact@paeonia.no from the address on your account. Deletion is permanent, ends an active relationship, removes or anonymizes your profile, and starts cleanup described in the Privacy Policy. Some limited records may be retained for reports, payments, safety, disputes, or legal obligations.',
           'Cancel any App Store subscription separately in your Apple Account settings.',
         ],
       },

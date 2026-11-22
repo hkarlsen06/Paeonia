@@ -2,7 +2,7 @@ export const marketingEn = {
   meta: {
     title: 'Paeonia - Play together between visits',
     description:
-      'Paeonia is a private app for couples. Play Ludo, Draw & Guess and other games made for two, answer a few questions a day, and keep your memories in one place.',
+      'Paeonia is a private app for couples. Play Ludo, Draw & Guess and other games made for two, answer a question a day, call each other, and keep your memories in one place.',
     ogTitle: 'Paeonia - Play together between visits',
     ogDescription: 'Games, daily questions, drawings, and memories for the two of you.',
     ogImageAlt: 'Paeonia, a private place for the two of you',
@@ -12,10 +12,10 @@ export const marketingEn = {
     title: 'Play together between visits',
     titleEmphasis: 'Play together',
     description:
-      'A private app for the two of you. Roll the die in Ludo, guess each other\'s drawings, answer a few questions a day, and count down to the next time you meet.',
-    primaryCta: "I'm interested",
+      'A private app for the two of you. Roll the die in Ludo, guess each other\'s drawings, answer a question a day, and count down to the next time you meet.',
+    primaryCta: 'Tell me when it launches',
     secondaryCta: 'See the games',
-    note: 'Coming soon to iPhone and iPad',
+    note: 'Launching soon on iPhone and iPad',
     screenshots: [
       {
         src: 'home',
@@ -80,7 +80,7 @@ export const marketingEn = {
       { name: 'Ultimate Tic-Tac-Toe', art: 'ultimate-tic-tac-toe', description: 'Tic-tac-toe inside tic-tac-toe. Win three boards in a row.' },
       { name: 'Piccante', art: 'piccante', description: 'Each of you hides a chili in a box of chocolates. Take turns biting. Whoever bites a chili loses.' },
       { name: 'Story Chain', art: 'story-chain', description: 'Write a story together, one line at a time.' },
-      { name: 'Odd Creatures', art: 'odd-creatures', description: 'Draw one part each without peeking. Then unfold your creature.' },
+      { name: 'Odd Creatures', art: 'odd-creatures', description: 'Draw two parts each without seeing the rest. Then unfold your creature and give it a name.' },
     ],
   },
   moment: {
@@ -95,20 +95,21 @@ export const marketingEn = {
       src: 'home-live',
       alt: 'The home screen while Elena has Ludo open. A card says Elena is here now and it is your turn.',
     },
-    events: ['Elena is here now', 'Elena rolled a six', 'Elena guessed your drawing', 'Elena sent you a note'],
+    events: ['Elena is here now', 'Elena rolled a six', 'Elena guessed your drawing', 'Elena is calling'],
     now: 'now',
     items: [
       {
-        title: 'See who is here',
-        description: 'A green label shows when your partner has a game open, and the Us tab shows which one.',
+        title: 'See where your partner is',
+        description:
+          "While you both have Paeonia open, your partner's photo floats on your screen and shows what they are doing. One tap calls them, sends a message, or joins their game.",
       },
       {
-        title: 'Moves land at once',
-        description: 'A roll, a guess, or a word shows up on the other phone while you watch.',
+        title: 'Moves and drawings land at once',
+        description: 'A roll, a guess, or every line of a drawing shows up on the other phone while you watch.',
       },
       {
-        title: 'Drawings line by line',
-        description: 'Draw together, and each line appears on the other screen as it is drawn.',
+        title: 'Call from anywhere',
+        description: 'Start a voice or video call from a game, your chat, or the Us tab. Share your screen, or keep playing while you talk.',
       },
       {
         title: 'Fine when you are apart',
@@ -119,13 +120,14 @@ export const marketingEn = {
   features: {
     items: [
       {
-        title: 'A few small questions a day',
+        title: 'One small question a day',
         description:
-          'Paeonia picks questions for the two of you every day. Write an answer, record a voice note, or add a photo.',
+          'Every day Paeonia picks a question for the two of you. Write an answer, record a voice note, or add a photo.',
         points: [
           'Your partner\'s answer opens once you have answered too',
-          'Talk about an answer in its own chat',
-          'Look back at every answer you have shared',
+          'Talk about each answer in its own chat',
+          'Pick a topic when you want more questions',
+          'Just us, your own chat for voice messages, photos and videos',
         ],
         screens: [
           {
@@ -141,11 +143,12 @@ export const marketingEn = {
       {
         title: 'Keep the days you want to remember',
         description:
-          'Save a day with photos and a date. You each write your own note, so every memory has both sides.',
+          'Save a day with photos and videos. You each write your own note, so every memory has both sides.',
         points: [
-          'Both of you can add photos',
-          'Share a photo as a story for 24 hours',
+          'Both of you can add photos and videos',
+          'Share a photo or video as a story for 24 hours',
           'Old stories stay in Memories',
+          'See the places you have saved on one map',
         ],
         screens: [
           {
@@ -164,20 +167,28 @@ export const marketingEn = {
     heading: 'Also in Paeonia',
     items: [
       {
-        title: 'Countdown',
-        description: 'See how many days are left until you meet, and how long you have been together.',
+        title: 'Visits and countdowns',
+        description: 'Plan your next visit with a shared to-do list and count down the days. Paeonia also counts how long you have been together.',
       },
       {
         title: 'Shared drawing',
         description: 'Draw something small. It shows up in the widget on your partner\'s Home Screen.',
       },
       {
-        title: 'Distance',
-        description: 'When you both share your location, you can see how far apart you are.',
+        title: 'Letters for later',
+        description: 'Write a letter on a pretty card. It can arrive right away, in the morning, on a birthday, or the next time you meet.',
+      },
+      {
+        title: 'Your map',
+        description: 'When you both share your location, you see each other on a map and how far apart you are. Tap to send hearts.',
       },
       {
         title: 'A gentle streak',
-        description: 'Do one small thing each day. If you miss a day, a streak freeze keeps the flame going.',
+        description: 'Do one small thing each day. If you miss one, the next day can still save it, and days you spend together never count against you.',
+      },
+      {
+        title: 'Your year together',
+        description: 'On your anniversary, Paeonia shows your year in numbers and moments.',
       },
     ],
   },
@@ -195,7 +206,11 @@ export const marketingEn = {
       },
       {
         title: 'No ads',
-        description: 'Paeonia has no ads and does not track you across other apps.',
+        description: 'Paeonia has no ads and does not track you across other apps. It only shares usage statistics if you say yes.',
+      },
+      {
+        title: 'Lock it if you like',
+        description: 'Lock Paeonia with Face ID or your passcode.',
       },
     ],
     link: 'Read the privacy policy',
@@ -206,10 +221,10 @@ export const marketingEn = {
     contactLink: 'Ask us something else',
     items: [
       {
-        question: 'Can we use Paeonia now?',
+        question: 'When can we use Paeonia?',
         answers: [
-          'The first release is being prepared now.',
-          'When it is ready, this page will show you how to get started.',
+          'Soon. Paeonia is being tested now, and launch is close.',
+          'Send us a note and we will tell you when it is out. On launch day, this page will show you how to get started.',
         ],
       },
       {
@@ -247,11 +262,11 @@ export const marketingEn = {
     ],
   },
   contact: {
-    heading: 'Interested in Paeonia?',
-    description: 'Send us a note if you want to hear when it launches, or if you have a question.',
+    heading: 'Launch is getting close',
+    description: "Send us a note and we'll tell you when Paeonia is out. You can ask us anything too.",
     button: 'Send a note',
-    emailSubject: 'Interested in Paeonia',
-    emailBody: 'Hi!\n\nI am interested in Paeonia and would like to know more.',
+    emailSubject: 'Tell me when Paeonia launches',
+    emailBody: 'Hi!\n\nPlease tell me when Paeonia launches.',
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',

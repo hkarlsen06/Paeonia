@@ -8,7 +8,7 @@ export const legalNo = {
     },
     title: 'Tilgjengelighet i Paeonia',
     description: 'Paeonia er fortsatt under utvikling. Vi jobber for at alle felles aktiviteter skal fungere med ulike måter å se, høre, bevege seg og lese på.',
-    updated: 'Sist gjennomgått 18. november 2026',
+    updated: 'Sist gjennomgått 22. november 2026',
     sections: [
       {
         heading: 'Innstillingene på enheten',
@@ -34,7 +34,7 @@ export const legalNo = {
       {
         heading: 'Kjente begrensninger',
         paragraphs: [
-          'Frihåndstegninger og tegnede ledetråder kan fortsatt være vanskelige å forstå uten syn. Vi må fortsatt teste om former og skrevne beskrivelser gir deltakelse på like vilkår. Tidsbonusen når dere spiller mot hverandre i Tegn og gjett, kan starte før tegningen har en ferdig beskrivelse. Alternativene for kart, tegning og beskjæring av bilder trenger fortsatt full testing.',
+          'Frihåndstegninger og tegnede ledetråder kan fortsatt være vanskelige å forstå uten syn. Vi må fortsatt teste om former og skrevne beskrivelser gir deltakelse på like vilkår. Alternativene for kart, tegning og beskjæring av bilder trenger fortsatt full testing.',
           'Beskrivelser og tekstversjoner avhenger av hva avsenderen skriver, og kan mangle. Du kan rette beskrivelser og tekstversjoner for dine egne delte medier, også tegninger i historikken. Vi har ennå ikke testet hele redigeringsflyten på begge enhetstyper. Chat lagrer usendte bilder, beskrivelser og taleutkast på enheten din. Vi tester fortsatt avbrudd og gjenoppretting.',
           'Noen oppsett, widgeter og skjermene for innlogging og kjøp fra andre leverandører trenger mer testing. Appen har foreløpig ikke videoinnhold som krever synstolking.',
         ],
@@ -77,7 +77,7 @@ export const legalNo = {
       {
         heading: 'Slett kontoen din',
         paragraphs: [
-          'Åpne Mer-fanen, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis dere er koblet sammen, avsluttes forholdet. Delt innhold skjules med en gang og slettes etter omtrent 30 dager. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen.',
+          'Åpne Mer-fanen, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis dere er koblet sammen, avsluttes forholdet. Delt innhold skjules med en gang og slettes etter omtrent 30 dager. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen.',
           'Når du sletter kontoen, sies ikke abonnementet opp. Si det opp i Apple-kontoinnstillingene.',
         ],
       },
@@ -108,7 +108,7 @@ export const legalNo = {
       description: 'Slik samler Paeonia inn, bruker, deler og beskytter personopplysninger.',
     },
     title: 'Personvern',
-    updated: 'Sist oppdatert 21. november 2026',
+    updated: 'Sist oppdatert 22. november 2026',
     sections: [
       {
         heading: 'Hvem personvernteksten gjelder for',
@@ -221,7 +221,7 @@ export const legalNo = {
         heading: 'Avslutte forhold og slette konto',
         paragraphs: [
           'Når du forlater et forhold, skjules fellesrommet for begge med en gang, og den vanlige sletteperioden for forholdsinnhold starter. Den andre partneren får en engangsmelding om at fellesrommet er avsluttet.',
-          'Slik sletter du kontoen i appen: Åpne Mer-fanen, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen, så gjør vi det for deg.',
+          'Slik sletter du kontoen i appen: Åpne Mer-fanen, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen, så gjør vi det for deg.',
           'Når du sletter kontoen, fjernes eller anonymiseres profilen, et aktivt forhold avsluttes, posisjonsdeling og varsler deaktiveres, aktive økter trekkes tilbake og resten av oppryddingen settes i gang. Delt forholdsinnhold følger den samme perioden med skjuling før sletting. Opplysninger som må beholdes for rapporter, abonnementer, sikkerhet, personvernforespørsler eller rettslige plikter, begrenses og brukes bare til disse formålene. Når du sletter kontoen, ber vi også PostHog om å slette bruksstatistikken og krasjrapportene dine. PostHog fullfører dette innen omtrent en uke.',
           'Hvis du logget inn med Apple, ber Paeonia Apple om å koble fra kontoen når det er mulig. Hvis Paeonia fortsatt vises under Logg inn med Apple i Apple-kontoinnstillingene dine, kan du slutte å bruke den der.',
           'Sletting av Paeonia avslutter ikke et App Store-abonnement. Du kan administrere eller avslutte abonnementet i Apple-kontoinnstillingene.',
@@ -341,7 +341,7 @@ export const legalNo = {
       {
         heading: 'Slette kontoen',
         paragraphs: [
-          'Slik sletter du kontoen: Åpne Mer-fanen i Paeonia, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen. Slettingen er permanent, avslutter et aktivt forhold, fjerner eller anonymiserer profilen og starter oppryddingen som beskrives i personvernteksten. Enkelte begrensede opplysninger kan beholdes for rapporter, betalinger, sikkerhet, tvister eller rettslige plikter.',
+          'Slik sletter du kontoen: Åpne Mer-fanen i Paeonia, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen. Slettingen er permanent, avslutter et aktivt forhold, fjerner eller anonymiserer profilen og starter oppryddingen som beskrives i personvernteksten. Enkelte begrensede opplysninger kan beholdes for rapporter, betalinger, sikkerhet, tvister eller rettslige plikter.',
           'Et App Store-abonnement må avsluttes separat i Apple-kontoinnstillingene.',
         ],
       },

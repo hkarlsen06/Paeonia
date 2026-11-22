@@ -2,7 +2,7 @@ export const marketingNo = {
   meta: {
     title: 'Paeonia - Spill sammen mellom besøk',
     description:
-      'Paeonia er en privat app for par. Spill Ludo, Tegn og gjett og andre spill laget for to, svar på noen spørsmål hver dag og ta vare på minnene på ett sted.',
+      'Paeonia er en privat app for par. Spill Ludo, Tegn og gjett og andre spill laget for to, svar på ett spørsmål hver dag, ring hverandre og ta vare på minnene på ett sted.',
     ogTitle: 'Paeonia - Spill sammen mellom besøk',
     ogDescription: 'Spill, daglige spørsmål, tegninger og minner for dere to.',
     ogImageAlt: 'Paeonia, et privat sted for dere to',
@@ -12,10 +12,10 @@ export const marketingNo = {
     title: 'Spill sammen mellom besøk',
     titleEmphasis: 'Spill sammen',
     description:
-      'En privat app for dere to. Kast terningen i Ludo, gjett hverandres tegninger, svar på noen spørsmål hver dag og tell ned til neste gang dere ses.',
-    primaryCta: 'Jeg er interessert',
+      'En privat app for dere to. Kast terningen i Ludo, gjett hverandres tegninger, svar på ett spørsmål hver dag og tell ned til neste gang dere ses.',
+    primaryCta: 'Si fra når appen kommer',
     secondaryCta: 'Se spillene',
-    note: 'Kommer snart til iPhone og iPad',
+    note: 'Lanseres snart på iPhone og iPad',
     screenshots: [
       {
         src: 'home',
@@ -80,7 +80,7 @@ export const marketingNo = {
       { name: 'Ultimat bondesjakk', art: 'ultimate-tic-tac-toe', description: 'Bondesjakk inni bondesjakk. Vinn tre brett på rad.' },
       { name: 'Piccante', art: 'piccante', description: 'Dere gjemmer en chili hver i en sjokoladeeske. Ta en bit på tur. Den som biter i en chili, taper.' },
       { name: 'Skrivestafett', art: 'story-chain', description: 'Skriv en historie sammen, én linje om gangen.' },
-      { name: 'Rare skapninger', art: 'odd-creatures', description: 'Tegn hver deres del uten å kikke. Brett så ut skapningen.' },
+      { name: 'Rare skapninger', art: 'odd-creatures', description: 'Tegn to deler hver uten å se resten. Brett så ut skapningen og gi den et navn.' },
     ],
   },
   moment: {
@@ -95,20 +95,21 @@ export const marketingNo = {
       src: 'home-live',
       alt: 'Hjemskjermen mens Elena har Ludo åpent. Et kort sier at Elena er her nå, og at det er din tur.',
     },
-    events: ['Elena er her nå', 'Elena kastet en sekser', 'Elena gjettet tegningen din', 'Elena sendte deg et notat'],
+    events: ['Elena er her nå', 'Elena kastet en sekser', 'Elena gjettet tegningen din', 'Elena ringer'],
     now: 'nå',
     items: [
       {
-        title: 'Se hvem som er her',
-        description: 'En grønn merkelapp viser når partneren din har et spill åpent, og Oss-fanen viser hvilket.',
+        title: 'Se hvor partneren din er',
+        description:
+          'Mens dere begge har Paeonia åpen, svever bildet av partneren din over skjermen og viser hva de gjør. Med ett trykk ringer du, sender en melding eller blir med i spillet.',
       },
       {
-        title: 'Trekk kommer med en gang',
-        description: 'Et terningkast, en gjetning eller et ord dukker opp på den andre telefonen mens du ser på.',
+        title: 'Trekk og tegninger kommer med en gang',
+        description: 'Et terningkast, en gjetning eller hver strek i en tegning dukker opp på den andre telefonen mens du ser på.',
       },
       {
-        title: 'Tegninger strek for strek',
-        description: 'Tegn sammen, og hver strek dukker opp på den andre skjermen mens den tegnes.',
+        title: 'Ring fra hvor som helst',
+        description: 'Start en lyd- eller videosamtale fra et spill, chatten deres eller Oss-fanen. Del skjermen din, eller spill videre mens dere snakker.',
       },
       {
         title: 'Fungerer når dere er fra hverandre',
@@ -119,13 +120,14 @@ export const marketingNo = {
   features: {
     items: [
       {
-        title: 'Noen små spørsmål hver dag',
+        title: 'Ett lite spørsmål hver dag',
         description:
-          'Paeonia velger spørsmål til dere to hver dag. Skriv et svar, send en talemelding eller legg ved et bilde.',
+          'Hver dag velger Paeonia et spørsmål til dere to. Skriv et svar, send en talemelding eller legg ved et bilde.',
         points: [
           'Svaret til partneren din åpnes når du har svart selv',
-          'Snakk om et svar i en egen chat',
-          'Se tilbake på alle svarene dere har delt',
+          'Snakk om hvert svar i en egen chat',
+          'Velg et tema når dere vil ha flere spørsmål',
+          'Bare oss, deres egen chat for talemeldinger, bilder og videoer',
         ],
         screens: [
           {
@@ -141,11 +143,12 @@ export const marketingNo = {
       {
         title: 'Ta vare på dagene dere vil huske',
         description:
-          'Lagre en dag med bilder og dato. Dere skriver hvert deres notat, så hvert minne har begge sider.',
+          'Lagre en dag med bilder og videoer. Dere skriver hvert deres notat, så hvert minne har begge sider.',
         points: [
-          'Begge kan legge til bilder',
-          'Del et bilde som en historie i 24 timer',
+          'Begge kan legge til bilder og videoer',
+          'Del et bilde eller en video som en historie i 24 timer',
           'Gamle historier blir liggende i Minner',
+          'Se stedene dere har lagret, på ett kart',
         ],
         screens: [
           {
@@ -164,20 +167,28 @@ export const marketingNo = {
     heading: 'Også i Paeonia',
     items: [
       {
-        title: 'Nedtelling',
-        description: 'Se hvor mange dager det er til dere ses, og hvor lenge dere har vært sammen.',
+        title: 'Besøk og nedtelling',
+        description: 'Planlegg neste besøk med en felles huskeliste og tell ned dagene. Paeonia teller også hvor lenge dere har vært sammen.',
       },
       {
         title: 'Felles tegning',
         description: 'Tegn noe lite. Det dukker opp i widgeten på hjemskjermen til partneren din.',
       },
       {
-        title: 'Avstand',
-        description: 'Når dere begge deler posisjon, ser dere hvor langt det er mellom dere.',
+        title: 'Brev til senere',
+        description: 'Skriv et brev på et fint kort. Det kan komme med en gang, om morgenen, på bursdagen eller neste gang dere ses.',
       },
       {
-        title: 'En snill streak',
-        description: 'Gjør én liten ting hver dag. Går en dag tapt, holder en streak-frys flammen i gang.',
+        title: 'Kartet deres',
+        description: 'Når dere begge deler posisjon, ser dere hverandre på et kart og hvor langt det er mellom dere. Trykk for å sende hjerter.',
+      },
+      {
+        title: 'En snill rekke',
+        description: 'Gjør én liten ting hver dag. Går en dag tapt, kan dagen etter fortsatt redde rekken, og dager dere er sammen, teller aldri mot dere.',
+      },
+      {
+        title: 'Året deres',
+        description: 'På årsdagen deres viser Paeonia året dere har hatt, i tall og øyeblikk.',
       },
     ],
   },
@@ -195,7 +206,11 @@ export const marketingNo = {
       },
       {
         title: 'Ingen reklame',
-        description: 'Paeonia har ingen reklame og sporer deg ikke på tvers av andre apper.',
+        description: 'Paeonia har ingen reklame og sporer deg ikke på tvers av andre apper. Appen deler bare bruksstatistikk hvis du sier ja.',
+      },
+      {
+        title: 'Lås den om du vil',
+        description: 'Lås Paeonia med Face ID eller koden din.',
       },
     ],
     link: 'Les personvernerklæringen',
@@ -206,10 +221,10 @@ export const marketingNo = {
     contactLink: 'Spør oss om noe annet',
     items: [
       {
-        question: 'Kan vi bruke Paeonia nå?',
+        question: 'Når kan vi bruke Paeonia?',
         answers: [
-          'Den første versjonen gjøres klar nå.',
-          'Når den er klar, viser denne siden hvordan dere kommer i gang.',
+          'Snart. Paeonia blir testet nå, og lanseringen nærmer seg.',
+          'Send oss en melding, så sier vi fra når appen er ute. Når den er klar, viser denne siden hvordan dere kommer i gang.',
         ],
       },
       {
@@ -247,11 +262,11 @@ export const marketingNo = {
     ],
   },
   contact: {
-    heading: 'Interessert i Paeonia?',
-    description: 'Send oss en melding hvis du vil vite når appen kommer, eller hvis du har et spørsmål.',
+    heading: 'Lanseringen nærmer seg',
+    description: 'Send oss en melding, så sier vi fra når Paeonia er ute. Du kan også spørre oss om hva som helst.',
     button: 'Send en melding',
-    emailSubject: 'Interessert i Paeonia',
-    emailBody: 'Hei!\n\nJeg er interessert i Paeonia og vil gjerne vite mer.',
+    emailSubject: 'Si fra når Paeonia kommer',
+    emailBody: 'Hei!\n\nSi gjerne fra når Paeonia kommer ut.',
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',
