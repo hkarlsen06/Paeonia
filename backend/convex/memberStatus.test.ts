@@ -15,8 +15,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const battery = (user: TestUser, level = 80, reportedAt = "2026-11-21T11:59:00.000Z", charging = false) =>
-  user.as.mutation(api.memberStatus.report_battery, { p_level: level, p_charging: charging, p_reported_at: reportedAt });
+const battery = (
+  user: TestUser,
+  level = 80,
+  reportedAt = "2026-11-21T11:59:00.000Z",
+  charging = false,
+  device: "phone" | "pad" = "phone",
+) =>
+  user.as.mutation(api.memberStatus.report_battery, {
+    p_level: level,
+    p_charging: charging,
+    p_reported_at: reportedAt,
+    p_device: device,
+  });
 const weather = (user: TestUser, temperature = 12.34, reportedAt = "2026-11-21T11:55:00.000Z") =>
   user.as.mutation(api.memberStatus.report_weather, {
     p_temperature_c: temperature,
@@ -93,6 +104,25 @@ describe("battery", () => {
     });
     // The caller never sees their own battery as the partner's.
     expect((await statusOf(couple.first)).partner?.battery).toBeNull();
+  });
+
+  test("an iPad's reading waits while the phone's is from the last 12 hours", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+
+    // Someone with only an iPad shares its battery.
+    expect(await battery(couple.first, 40, "2026-11-20T20:00:00.000Z", false, "pad")).toEqual({ stored: true });
+    // The phone wins over the iPad at once.
+    expect(await battery(couple.first, 70, "2026-11-20T21:00:00.000Z", false, "phone")).toEqual({ stored: true });
+    expect(await battery(couple.first, 35, "2026-11-21T08:00:00.000Z", false, "pad")).toEqual({ stored: false });
+    expect((await statusOf(couple.second)).partner?.battery?.level).toBe(70);
+    // Twelve hours after the phone's last reading, the iPad's counts again.
+    expect(await battery(couple.first, 30, "2026-11-21T09:00:00.000Z", false, "pad")).toEqual({ stored: true });
+    expect((await statusOf(couple.second)).partner?.battery).toEqual({
+      level: 30,
+      charging: false,
+      reported_at: "2026-11-21T09:00:00.000Z",
+    });
   });
 
   test("refuses a level outside 0 to 100, a fraction, and a time far ahead", async () => {

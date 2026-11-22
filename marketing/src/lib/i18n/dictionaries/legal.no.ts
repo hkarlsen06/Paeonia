@@ -129,7 +129,7 @@ export const legalNo = {
           'Nettsiden paeonia.no setter ingen informasjonskapsler og bruker ikke analyse. Cloudflare, som leverer nettsiden, behandler tekniske forespørselsopplysninger som IP-adressen din for å vise sidene.',
           'Hvis du slår på posisjonsdeling, behandler Paeonia den nyeste nøyaktige posisjonen din og tidspunktet den ble registrert. Vi lagrer ikke historikk over hvor du har vært. Når dere begge deler posisjonen og en ny posisjon fra den ene telefonen er mindre enn 1 km fra den nyeste posisjonen den andre har delt de siste 12 timene, noterer Paeonia datoen, aldri stedet, slik at rekken kan hvile den dagen. Et brev som venter til dere møtes neste gang, kan også komme fram da. Disse datoene slettes etter 45 dager.',
           'Mens du deler posisjonen og ikke har satt delingen på pause, spør telefonen din også Apple Weather om været der du er. Paeonia tar bare vare på temperaturen og hva slags vær det er, aldri stedet, og partneren din ser det bare mens dere begge deler. Hver nye måling erstatter den forrige.',
-          'Paeonia deler batterinivået på telefonen din, om den lader og når det var, med partneren din, og tar bare vare på den siste målingen. For å stoppe slår du av Del batteriet mitt under Batteri i Mer-fanen, som sletter den.',
+          'Paeonia deler batterinivået på iPhonen eller iPaden din, om den lader og når det var, med partneren din, og tar bare vare på den siste målingen. Bruker du begge, ser partneren din iPhonens. For å stoppe slår du av Del batteriet mitt under Batteri i Mer-fanen, som sletter den.',
         ],
       },
       {

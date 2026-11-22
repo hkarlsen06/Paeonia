@@ -895,6 +895,8 @@ export default defineSchema({
         charging: v.boolean(),
         // When the phone read it.
         reported_at: ts,
+        // Which kind of device read it. A phone's reading wins over an iPad's (`report_battery`).
+        device: v.union(v.literal("phone"), v.literal("pad")),
       }),
     ),
     weather: v.optional(

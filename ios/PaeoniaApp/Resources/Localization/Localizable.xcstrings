@@ -41886,13 +41886,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ sees how much battery your iPhone has and if it's charging. Turning this off hides it right away."
+            "value" : "%@ sees how much battery your iPhone or iPad has and if it's charging. If you use both, it's your iPhone's. Turning this off hides it right away."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ser hvor mye batteri iPhonen din har og om den lader. Slår du dette av, skjules det med en gang."
+            "value" : "%@ ser hvor mye batteri iPhonen eller iPaden din har og om den lader. Bruker du begge, er det iPhonens. Slår du dette av, skjules det med en gang."
           }
         }
       }

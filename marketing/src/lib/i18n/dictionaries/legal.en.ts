@@ -129,7 +129,7 @@ export const legalEn = {
           'The website paeonia.no sets no cookies and uses no analytics. Cloudflare, which delivers the website, processes technical request data such as your IP address to serve the pages.',
           'If you turn on location sharing, Paeonia processes your latest precise location and when it was recorded. We do not keep a history of where you have been. When you both share your location and a new location from one phone is less than 1 km from the latest location the other shared in the last 12 hours, Paeonia notes the date, never the place, so your streak can rest that day. A letter saved for when you next meet can arrive then too. It deletes these dates after 45 days.',
           'While you share your location and have not paused it, your phone also asks Apple Weather for the weather where you are. Paeonia keeps only the temperature and the kind of weather, never the place, and your partner sees it only while you both share. Each new reading replaces the last.',
-          'Paeonia shares your phone\'s battery level, whether it is charging and when that was with your partner, and keeps only the latest reading. To stop, turn off Share my battery under Battery in the More tab, which deletes it.',
+          'Paeonia shares the battery level of your iPhone or iPad, whether it is charging and when that was with your partner, and keeps only the latest reading. If you use both, your partner sees your iPhone\'s. To stop, turn off Share my battery under Battery in the More tab, which deletes it.',
         ],
       },
       {

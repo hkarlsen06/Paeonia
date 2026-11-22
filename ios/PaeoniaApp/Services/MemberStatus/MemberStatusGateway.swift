@@ -6,6 +6,8 @@ nonisolated struct OwnBatteryReport: Equatable, Sendable {
     let level: Int
     let isCharging: Bool
     let readAt: Date
+    /// An iPad reports too, for someone without an iPhone. The server prefers the iPhone's reading.
+    let isPad: Bool
 }
 
 nonisolated struct OwnWeatherReport: Equatable, Sendable {
@@ -111,17 +113,20 @@ nonisolated private struct BatteryRequest: Encodable {
     let level: Double
     let charging: Bool
     let reportedAt: Date
+    let device: String
 
     init(_ report: OwnBatteryReport) {
         level = Double(report.level)
         charging = report.isCharging
         reportedAt = report.readAt
+        device = report.isPad ? "pad" : "phone"
     }
 
     enum CodingKeys: String, CodingKey {
         case level = "p_level"
         case charging = "p_charging"
         case reportedAt = "p_reported_at"
+        case device = "p_device"
     }
 }
 

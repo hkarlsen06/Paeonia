@@ -50,11 +50,26 @@ function reportedAtArg(value: string): string {
 }
 
 /**
+ * A person's battery means their phone. Someone with an iPhone and an iPad reports from both, so an
+ * iPad's reading is kept only once the phone's is as old as the app stops showing (12 hours).
+ */
+const PHONE_BATTERY_WINS_MS = 12 * 60 * 60 * 1000;
+
+function phoneReadingStillCurrent(battery: { device: "phone" | "pad"; reported_at: string } | undefined, now: string) {
+  return battery?.device === "phone" && Date.parse(now) - Date.parse(battery.reported_at) < PHONE_BATTERY_WINS_MS;
+}
+
+/**
  * The phone's battery level in whole percent and whether it is charging. Stores nothing while the
  * caller keeps their battery to themselves. Returns whether it was stored.
  */
 export const report_battery = mutation({
-  args: { p_level: v.number(), p_charging: v.boolean(), p_reported_at: v.string() },
+  args: {
+    p_level: v.number(),
+    p_charging: v.boolean(),
+    p_reported_at: v.string(),
+    p_device: v.union(v.literal("phone"), v.literal("pad")),
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const { coupleId } = await coupleAndPartner(ctx, userId);
@@ -70,8 +85,11 @@ export const report_battery = mutation({
     if (existing?.battery !== undefined && existing.battery.reported_at >= reportedAt) {
       return { stored: false };
     }
+    if (args.p_device === "pad" && phoneReadingStillCurrent(existing?.battery, reportedAt)) {
+      return { stored: false };
+    }
     await consumeRateLimit(ctx, "statusReport", userId);
-    const battery = { level: args.p_level, charging: args.p_charging, reported_at: reportedAt };
+    const battery = { level: args.p_level, charging: args.p_charging, reported_at: reportedAt, device: args.p_device };
     await writeMemberStatus(ctx, coupleId, userId, existing, { battery });
     if (batteryChangeIsVisible(existing?.battery, battery)) {
       await enqueueLockScreenRefreshForPartner(ctx, {

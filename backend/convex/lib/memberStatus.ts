@@ -42,9 +42,14 @@ export async function partnerStatusFor(
   coupleId: string,
   userId: string,
   partnerId: string,
-): Promise<{ battery: BatteryStatus | null; weather: WeatherStatus | null }> {
+): Promise<{ battery: Omit<BatteryStatus, "device"> | null; weather: WeatherStatus | null }> {
   const row = await findMemberStatus(ctx, coupleId, partnerId);
-  const battery = row?.battery !== undefined && sharesBattery(await findProfile(ctx, partnerId)) ? row.battery : null;
+  let battery: Omit<BatteryStatus, "device"> | null = null;
+  if (row?.battery !== undefined && sharesBattery(await findProfile(ctx, partnerId))) {
+    // Which device read it stays on the server.
+    const { device: _device, ...shown } = row.battery;
+    battery = shown;
+  }
   let weather: WeatherStatus | null = null;
   if (
     row?.weather !== undefined &&
