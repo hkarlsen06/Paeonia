@@ -58,3 +58,4 @@ __pycache__/
 
 # Captures from scripts/scenario-gridlines
 .gridlines/
+.gridlines-ipad/

@@ -2,7 +2,7 @@
 # Draws the gridlines skill's alignment guides on developer scenarios and lists
 # every item that misses its line.
 #
-#   scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [<scenario-id>...]
+#   scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [--ipad] [<scenario-id>...]
 #
 # Without ids it takes every scenario declared in
 # ios/PaeoniaApp/App/DeveloperScenarios. An id can name taps after the launch:
@@ -19,23 +19,27 @@
 # an item 2 to 6 points off a line that at least three items share. Read the
 # capture before acting on one. --no-capture measures the last capture again.
 #
+# --ipad captures on the shared iPad, as it stands, into .gridlines-ipad/.
 # Output goes to .gridlines/ in the worktree unless --out says otherwise.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
-out=$root/.gridlines
+out=
 capture=1
 batch=50
+destination=()
 ids=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --out) out=$2; shift 2 ;;
     --no-capture) capture=0; shift ;;
     --batch) batch=$2; shift 2 ;;
-    -*) echo "usage: scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [<scenario-id>...]" >&2; exit 64 ;;
+    --ipad) destination=(-destination "platform=iOS Simulator,name=Shared iPad"); shift ;;
+    -*) echo "usage: scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [--ipad] [<scenario-id>...]" >&2; exit 64 ;;
     *) ids+=("$1"); shift ;;
   esac
 done
+[[ -n $out ]] || out=$root/.gridlines${destination[*]:+-ipad}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
@@ -53,7 +57,7 @@ if [[ $capture == 1 ]]; then
     list=$(IFS=,; echo "${chunk[*]}")
     echo "[scenario-gridlines] capturing $((start + 1))-$((start + ${#chunk[@]})) of ${#ids[@]}" >&2
     if ! TEST_RUNNER_PAEONIA_GRIDLINES_OUT=$out TEST_RUNNER_PAEONIA_GRIDLINES_SCENARIOS=$list \
-      "$root/scripts/xcode-test-agent.sh" -only-testing:PaeoniaAppUITests/GridlinesCapture/testCapture \
+      "$root/scripts/xcode-test-agent.sh" -only-testing:PaeoniaAppUITests/GridlinesCapture/testCapture ${destination[@]+"${destination[@]}"} \
       >"$out/capture-$start.log" 2>&1; then
       grep -A3 '^ERRORS:' "$out/capture-$start.log" >&2 || tail -5 "$out/capture-$start.log" >&2
       echo "[scenario-gridlines] that batch failed, so the rest of it is missing. Full log: $out/capture-$start.log" >&2
