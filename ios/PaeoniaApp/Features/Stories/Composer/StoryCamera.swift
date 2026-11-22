@@ -53,8 +53,9 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Asks for camera access when needed and sets the session up with the back camera.
-    func prepare() async -> Availability {
+    /// Asks for camera access when needed and sets the session up with the back camera, or the
+    /// front one for a video message to the partner.
+    func prepare(position: AVCaptureDevice.Position = .back) async -> Availability {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             break
@@ -65,7 +66,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
         return await withCheckedContinuation { continuation in
             queue.async {
-                continuation.resume(returning: self.configure(position: .back) ? .ready : .unavailable)
+                continuation.resume(returning: self.configure(position: position) ? .ready : .unavailable)
             }
         }
     }

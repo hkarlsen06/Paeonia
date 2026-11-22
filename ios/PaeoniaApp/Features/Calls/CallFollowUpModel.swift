@@ -15,12 +15,14 @@ extension EnvironmentValues {
 }
 
 /// The no-answer screen of an outgoing call: Call again, a voice message recorded on the screen
-/// itself, and the reply the partner declined with. The overlay keeps one for the signed-in app,
-/// and `CallOverlayModel` tells it when such a screen shows and goes.
+/// itself, a video recorded with the camera over it, and the reply the partner declined with. The
+/// overlay keeps one for the signed-in app, and `CallOverlayModel` tells it when such a screen
+/// shows and goes.
 ///
 /// The screen stays for 60 seconds unless the person acts (`CallEngine.noAnswerLinger`). A
-/// recording keeps it open, and a take that is still unsent when the screen goes, because a call
-/// started or rang, becomes the voice draft of "Just us", so nothing recorded is lost.
+/// recording keeps it open. A voice take that is still unsent when the screen goes, because a call
+/// started or rang, becomes the voice draft of "Just us". A video take stays in the camera, which
+/// shows it again the next time the person taps Video.
 @MainActor
 @Observable
 final class CallFollowUpModel {
@@ -31,6 +33,7 @@ final class CallFollowUpModel {
         case tooShort
         case voiceSent
         case voiceNotSaved
+        case videoSent
 
         var text: LocalizedStringResource {
             switch self {
@@ -40,6 +43,7 @@ final class CallFollowUpModel {
             case .tooShort: .dailyChallengeVoiceTooShort
             case .voiceSent: .callsNoAnswerVoiceSent
             case .voiceNotSaved: .callsNoAnswerVoiceNotSaved
+            case .videoSent: .callsNoAnswerVideoSent
             }
         }
     }
@@ -64,6 +68,12 @@ final class CallFollowUpModel {
     private(set) var notice: Notice?
     /// The person tapped Voice message and the phone still lets go of the call's audio.
     private(set) var isPreparingVoice = false
+    /// The same for Video.
+    private(set) var isPreparingVideo = false
+    /// The video message camera. It stays after its screen went while a take waits in it.
+    private(set) var video: CallVideoMessage?
+    /// The camera covers the no-answer screen.
+    private(set) var isVideoOpen = false
     private(set) var isSending = false
     /// The finished take, read once for playback.
     private(set) var takeAudio: Data?
@@ -92,6 +102,11 @@ final class CallFollowUpModel {
 
     var shownReply: String? {
         preview?.reply ?? partnerReply
+    }
+
+    /// A recording or a take is on the screen, so a swipe down must not close it.
+    var isBusy: Bool {
+        stage != .choices || isVideoOpen || isSending
     }
 
     // MARK: The screen comes and goes
@@ -129,6 +144,10 @@ final class CallFollowUpModel {
         recorder.finishForDisappear()
         keepTakeAsDraft()
         recorder.reset()
+        video?.suspend()
+        if video?.hasTake != true { video = nil }
+        isVideoOpen = false
+        isPreparingVideo = false
         isVoiceOpen = false
         isPreparingVoice = false
         isSending = false
@@ -141,7 +160,8 @@ final class CallFollowUpModel {
     func appLeftForeground() {
         guard callID != nil else { return }
         recorder.finishForDisappear()
-        if recorder.phase != .recorded {
+        // The system stops a video that records when the app leaves, and keeps it.
+        if recorder.phase != .recorded, !isVideoOpen {
             closeScreen()
         }
     }
@@ -155,7 +175,7 @@ final class CallFollowUpModel {
 
     /// Records only once the ended call holds no audio any more (`CallEngine.releaseAudio`).
     func startVoice() {
-        guard let callID, canSend, !isPreparingVoice, stage == .choices else { return }
+        guard let callID, canSend, !isPreparingVoice, !isPreparingVideo, stage == .choices else { return }
         show(nil)
         isPreparingVoice = true
         Task {
@@ -236,7 +256,7 @@ final class CallFollowUpModel {
     }
 
     /// Back to the choices, where the screen closes by itself again after its 60 seconds.
-    private func voiceClosed(showing notice: Notice?) {
+    fileprivate func voiceClosed(showing notice: Notice?) {
         isVoiceOpen = false
         takeAudio = nil
         show(notice)
@@ -250,7 +270,7 @@ final class CallFollowUpModel {
         }
     }
 
-    private func show(_ notice: Notice?, clears: Bool = true) {
+    fileprivate func show(_ notice: Notice?, clears: Bool = true) {
         self.notice = notice
         noticeClear?.cancel()
         guard let notice else { return }
@@ -262,10 +282,58 @@ final class CallFollowUpModel {
             self.notice = nil
         }
     }
+}
+
+extension CallFollowUpModel {
+    /// Opens the camera only once the ended call holds no audio any more, like `startVoice`.
+    func startVideo() {
+        guard let callID, canSend, !isPreparingVoice, !isPreparingVideo, stage == .choices else { return }
+        show(nil)
+        isPreparingVideo = true
+        Task {
+            let isReleased = await center.engine.releaseAudio(of: callID)
+            isPreparingVideo = false
+            guard self.callID == callID else { return }
+            guard isReleased else {
+                show(.stillFinishing)
+                return
+            }
+            center.engine.holdEnded()
+            // A take a new call interrupted still waits in its camera.
+            let camera = self.video ?? CallVideoMessage()
+            self.video = camera
+            isVideoOpen = true
+            await camera.open()
+        }
+    }
+
+    func sendVideo() {
+        guard let account, let video else { return }
+        Task {
+            guard await video.send(from: account) else { return }
+            PaeoniaHaptics.selection()
+            finishVideo(showing: .videoSent)
+            try? await Task.sleep(for: .seconds(1.5))
+            if notice == .videoSent { closeScreen() }
+        }
+    }
+
+    /// The person closed the camera, which throws its take away.
+    func closeVideo() {
+        finishVideo(showing: nil)
+    }
+
+    fileprivate func finishVideo(showing notice: Notice?) {
+        video?.close()
+        video = nil
+        isVideoOpen = false
+        voiceClosed(showing: notice)
+        if notice == .videoSent { show(notice, clears: false) }
+    }
 
     /// Saves an unsent take as the voice draft of "Just us", where the chat's composer shows it.
     /// A draft that already waits there stays.
-    private func keepTakeAsDraft() {
+    fileprivate func keepTakeAsDraft() {
         guard let account, recorder.phase == .recorded, let url = recorder.recordedURL,
               let durationMs = recorder.recordedDurationMs,
               let audio = takeAudio ?? (try? Data(contentsOf: url))

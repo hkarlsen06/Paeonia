@@ -1,0 +1,279 @@
+import AVFoundation
+import Observation
+import SwiftUI
+
+/// Records a short video for the partner after a call they did not answer: the story composer's
+/// camera (`StoryCamera`), front camera first, 30 seconds at most, with sound. The take plays on
+/// a loop before it is sent. `CallFollowUpModel` makes one when the person taps Video, after the
+/// ended call let go of its audio, and keeps a take that a new call interrupted.
+@MainActor
+@Observable
+final class CallVideoMessage {
+    enum Phase: Equatable {
+        case opening
+        /// No camera. `denied` when the person turned camera access off.
+        case unavailable(denied: Bool)
+        case ready
+        case recording
+        /// A take plays, waiting to be sent or recorded again.
+        case review
+        case sending
+    }
+
+    static let maxDuration: TimeInterval = 30
+
+    let camera = StoryCamera()
+    let preview: StoryCameraPreview.PreviewView
+    let player = StoryLoopingPlayer()
+    private(set) var phase = Phase.opening
+    private(set) var elapsed: TimeInterval = 0
+    /// The last send did not save, and the take is still here.
+    private(set) var didFailToSend = false
+    @ObservationIgnored private var take: URL?
+    /// Taken when the recording starts, so a privacy purge since then drops the take.
+    @ObservationIgnored private var ticket = VideoPreparation.ticket()
+    @ObservationIgnored private var clock: Task<Void, Never>?
+
+    init() {
+        preview = StoryCameraPreview.PreviewView(camera: camera)
+    }
+
+    var hasTake: Bool {
+        take != nil
+    }
+
+    private static var directory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("CallVideoMessages", isDirectory: true)
+    }
+
+    /// Shows the take that waits, or starts the camera.
+    func open() async {
+        if let take {
+            phase = .review
+            player.play(take)
+            return
+        }
+        phase = .opening
+        switch await camera.prepare(position: .front) {
+        case .ready:
+            camera.start()
+            phase = .ready
+        case .denied:
+            phase = .unavailable(denied: true)
+        case .unknown, .unavailable:
+            phase = .unavailable(denied: false)
+        }
+    }
+
+    func record() {
+        guard phase == .ready else { return }
+        phase = .recording
+        elapsed = 0
+        didFailToSend = false
+        ticket = VideoPreparation.ticket()
+        PaeoniaHaptics.selection()
+        clock = Task { [weak self] in
+            let start = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, phase == .recording else { return }
+                elapsed = min(Self.maxDuration, Date().timeIntervalSince(start))
+                if elapsed >= Self.maxDuration {
+                    camera.stopRecording()
+                    return
+                }
+            }
+        }
+        Task {
+            // Returns when the recording ends: at Stop, at the limit, or when a call or the
+            // system takes the camera, which keeps what was recorded.
+            let file = await camera.record(into: Self.directory, withSound: true)
+            clock?.cancel()
+            guard let file else {
+                phase = .ready
+                return
+            }
+            PaeoniaHaptics.selection()
+            take = file
+            camera.stop()
+            phase = .review
+            player.play(file)
+        }
+    }
+
+    func stopRecording() {
+        camera.stopRecording()
+    }
+
+    func flip() {
+        guard phase == .ready else { return }
+        Task { _ = await camera.flip() }
+    }
+
+    /// Throws the take away and opens the camera again.
+    func retake() {
+        guard phase == .review else { return }
+        discardTake()
+        Task { await open() }
+    }
+
+    /// Queues the take as a video in "Just us". Returns whether it was saved.
+    func send(from account: CallFollowUp.Account) async -> Bool {
+        guard phase == .review, let take else { return false }
+        phase = .sending
+        player.stop()
+        do {
+            try await CallFollowUp.sendVideo(recording: take, ticket: ticket, from: account)
+        } catch {
+            didFailToSend = true
+            phase = .review
+            if FileManager.default.fileExists(atPath: take.path) {
+                player.play(take)
+            } else {
+                // A video the phone cannot read, or one a privacy purge removed, is gone.
+                self.take = nil
+                await open()
+            }
+            return false
+        }
+        self.take = nil
+        return true
+    }
+
+    /// The screen went away. The camera stops, and a take stays for the next time.
+    func suspend() {
+        clock?.cancel()
+        camera.stopRecording()
+        camera.stop()
+        player.stop()
+    }
+
+    /// The person closed the camera, which throws a take away.
+    func close() {
+        suspend()
+        discardTake()
+    }
+
+    private func discardTake() {
+        player.stop()
+        if let take { try? FileManager.default.removeItem(at: take) }
+        take = nil
+        didFailToSend = false
+    }
+}
+
+/// The video message camera, over the whole no-answer screen.
+struct CallVideoMessageRecorder: View {
+    let model: CallVideoMessage
+    let send: () -> Void
+    let close: () -> Void
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            picture
+            VStack(spacing: PaeoniaSpacing.space16) {
+                HStack {
+                    Button(action: close) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                    .accessibilityLabel(Text(.callsVideoMessageClose))
+                    .accessibilityIdentifier("calls.videoMessage.close")
+                    Spacer(minLength: 0)
+                }
+                Spacer(minLength: 0)
+                if model.didFailToSend {
+                    Text(.callsVideoMessageNotSaved)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .multilineTextAlignment(.center)
+                }
+                controls
+            }
+            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space24)
+        }
+        // A tap or a swipe here never reaches the call screen under it.
+        .contentShape(.rect)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        switch model.phase {
+        case .review, .sending:
+            StoryPlayerLayerView(player: model.player.player, videoGravity: .resizeAspectFill)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        case let .unavailable(denied):
+            let message: LocalizedStringResource = denied
+                ? .callsVideoMessageCameraDenied : .callsVideoMessageUnavailable
+            VStack(spacing: PaeoniaSpacing.space16) {
+                Text(message)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                if denied {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        Text(.commonOpenSettings)
+                    }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
+                }
+            }
+            .padding(.horizontal, PaeoniaSpacing.space32)
+        case .opening, .ready, .recording:
+            StoryCameraPreview(view: model.preview)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        switch model.phase {
+        case .opening, .unavailable:
+            EmptyView()
+        case .ready:
+            HStack(alignment: .top, spacing: 0) {
+                CallControlButton(
+                    systemImage: "arrow.triangle.2.circlepath.camera.fill", title: .callsControlFlip,
+                    identifier: "calls.videoMessage.flip", action: model.flip)
+                CallControlButton(
+                    systemImage: "record.circle.fill", title: .callsVideoMessageRecord, fill: .paeoniaError,
+                    identifier: "calls.videoMessage.record", action: model.record)
+                // Keeps Record in the middle.
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+        case .recording:
+            VStack(spacing: PaeoniaSpacing.space12) {
+                HStack(spacing: PaeoniaSpacing.space8) {
+                    RecordingDot()
+                    Text(verbatim: "\(voiceClock(model.elapsed)) / \(voiceClock(CallVideoMessage.maxDuration))")
+                        .font(PaeoniaTypography.body.monospacedDigit())
+                        .foregroundStyle(.paeoniaTextPrimary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(voiceClock(model.elapsed))
+                CallControlButton(
+                    systemImage: "stop.fill", title: .callsVideoMessageStop, fill: .paeoniaError,
+                    identifier: "calls.videoMessage.stop", action: model.stopRecording)
+            }
+        case .review, .sending:
+            HStack(alignment: .top, spacing: 0) {
+                CallControlButton(
+                    systemImage: "arrow.counterclockwise", title: .callsVideoMessageRetake,
+                    identifier: "calls.videoMessage.retake", action: model.retake)
+                CallControlButton(
+                    systemImage: "arrow.up", title: .callsVideoMessageSend, fill: .paeoniaSuccess,
+                    isBusy: model.phase == .sending, identifier: "calls.videoMessage.send", action: send)
+            }
+        }
+    }
+}

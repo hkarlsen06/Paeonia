@@ -153,6 +153,34 @@ private struct CallReplyMenu: View {
     }
 }
 
+/// The box where the person writes their own message to decline the call with.
+struct CallReplyWriter: ViewModifier {
+    @Binding var isPresented: Bool
+    let partnerName: String
+    let send: (String) -> Void
+    /// Tells the overlay while the box is up, so the screen stays for it if the ring stops.
+    let setWriting: (Bool) -> Void
+
+    @State private var draft = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(Text(.callsReplyWriteTitle(partnerName)), isPresented: $isPresented) {
+                TextField(text: $draft) { Text(.callsReplyWritePlaceholder) }
+                Button {
+                    send(draft)
+                } label: {
+                    Text(.callsReplyWriteSend)
+                }
+                Button(role: .cancel) {} label: { Text(.commonCancel) }
+            }
+            .onChange(of: isPresented) { _, isWriting in
+                if isWriting { draft = "" }
+                setWriting(isWriting)
+            }
+    }
+}
+
 /// A small round call button with only its symbol, for the bubble and the ring pill.
 struct CallRoundButton: View {
     let systemImage: String

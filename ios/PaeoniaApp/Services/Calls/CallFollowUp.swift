@@ -43,12 +43,57 @@ nonisolated enum CallFollowUp {
             operation: send
         )
         LocalStoreChanges.post(.threadChat, ownerUserID: account.userID)
-        Task { await sendDeclineReplies(from: account) }
+        Task { await flush(from: account) }
+    }
+
+    /// Prepares a recorded video as the chat's composer prepares a picked one, queues it in "Just
+    /// us" as a video message, then sends the outbox once. A recording that cannot be prepared
+    /// stays where it is, so the person can try again.
+    static func sendVideo(recording: URL, ticket: VideoPreparation.Ticket, from account: Account) async throws {
+        let video = try await VideoPreparation.prepare(
+            source: recording, into: ThreadChatMediaFiles.directory, cap: .threeMinutes, ticket: ticket,
+            keepsSourceOnFailure: true)
+        let service = ThreadChatServiceFactory.makeDefault()
+        let threadID = await coupleThreadID(of: account, in: service)
+        let isCreating = await service.hasPendingThreadCreation(
+            ownerUserID: account.userID, coupleID: account.coupleID, subjectID: ThreadChatSubject.couple.id)
+        let reserve = await SyncClientOperationFactory.shared.makeOperation()
+        let finalize = await SyncClientOperationFactory.shared.makeOperation()
+        let send = await SyncClientOperationFactory.shared.makeOperation()
+        let item = ThreadChatAttachmentsPayload.Item(
+            kind: .video,
+            local: .file(name: video.fileURL.lastPathComponent),
+            width: video.width,
+            height: video.height,
+            durationMs: video.durationMs,
+            reserveOperation: reserve,
+            finalizeOperation: finalize,
+            accessibilityText: nil
+        )
+        do {
+            _ = try await service.queueMessage(
+                ownerUserID: account.userID,
+                coupleID: account.coupleID,
+                subject: .couple,
+                threadID: threadID,
+                body: "",
+                attachments: ThreadChatAttachmentsPayload(messageID: UUID(), items: [item]),
+                createThread: threadID == nil && !isCreating,
+                replyTo: nil,
+                operation: send
+            )
+        } catch {
+            // Nothing names the prepared file, and the recording it came from is gone.
+            try? FileManager.default.removeItem(at: video.fileURL)
+            throw error
+        }
+        LocalStoreChanges.post(.threadChat, ownerUserID: account.userID)
+        Task { await flush(from: account) }
     }
 
     /// Saves the reply that goes with declining the call `callID`, before anything goes to the
     /// server, so it survives a lost connection, a crash and a race with the ring. "Just us"
-    /// shows it as sending. `sendDeclineReplies` sends it.
+    /// shows it as sending. `flush` sends it.
     static func queueDeclineReply(_ text: String, callID: UUID, from account: Account) async throws {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
@@ -72,7 +117,7 @@ nonisolated enum CallFollowUp {
     }
 
     /// Sends the outbox once, which carries what this phone saved for "Just us".
-    static func sendDeclineReplies(from account: Account) async {
+    static func flush(from account: Account) async {
         await NotificationQuickActionHandler.flushOutbox(ownerUserID: account.userID, coupleID: account.coupleID)
     }
 

@@ -5797,6 +5797,42 @@
         }
       }
     },
+    "calls.noAnswer.video" : {
+      "comment" : "Button on the call screen after the partner did not answer. It opens the camera to record a short video for the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
+    "calls.noAnswer.videoSent" : {
+      "comment" : "Shown for a moment on the call screen after a video recorded there was saved and is on its way to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video sendt"
+          }
+        }
+      }
+    },
     "calls.noAnswer.voiceMessage" : {
       "comment" : "Button on the call screen after the partner did not answer. It records a voice message for the partner.",
       "extractionState" : "manual",
@@ -7089,6 +7125,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slå på lyden"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.cameraDenied" : {
+      "comment" : "Shown in place of the camera when Paeonia may not use it and the person wants to record a video message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings to record a video."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi tilgang til kameraet i Innstillinger for å spille inn en video."
+          }
+        }
+      }
+    },
+    "calls.videoMessage.close" : {
+      "comment" : "VoiceOver label of the button that closes the video message camera without sending.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukk kameraet"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.notSaved" : {
+      "comment" : "Shown on the video message screen when the recorded video could not be saved. The video is still there to send again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your video wasn't saved. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videoen ble ikke lagret. Prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.videoMessage.record" : {
+      "comment" : "VoiceOver label of the round button that starts recording a video message for the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill inn video"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.retake" : {
+      "comment" : "Button that throws away the recorded video message and opens the camera again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record again"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill inn på nytt"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.send" : {
+      "comment" : "Button that sends the recorded video message to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.stop" : {
+      "comment" : "VoiceOver label of the round button that stops recording a video message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop recording"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp opptaket"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.unavailable" : {
+      "comment" : "Shown in place of the camera when the phone has no camera Paeonia can use right now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera isn't available right now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet er ikke tilgjengelig akkurat nå."
           }
         }
       }

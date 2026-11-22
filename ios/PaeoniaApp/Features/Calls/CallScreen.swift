@@ -76,7 +76,6 @@ struct CallScreen: View {
     @State private var stageOpacity: Double = 1
     /// The box for a message of the person's own to decline with is up.
     @State private var isWritingReply = false
-    @State private var replyDraft = ""
 
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
@@ -134,6 +133,10 @@ struct CallScreen: View {
             CallPhotoFlash(count: session.photoFlashes)
             hud
                 .environment(\.callTurn, turn)
+            if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
+                CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
+                    .transition(.opacity)
+            }
         }
         // Buttons and the callout win their own taps. While the controls are hidden they take
         // none, so the first tap only brings them back.
@@ -141,11 +144,14 @@ struct CallScreen: View {
         .contentShape(.rect)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .offset(y: dragOffset)
-        .gesture(swipeDown, including: isPinching ? .subviews : .all)
+        // A pinch and a recording on the no-answer screen keep the swipe down off, so they end only
+        // by their own buttons and fingers.
+        .gesture(swipeDown, including: isPinching || followUp?.isBusy == true ? .subviews : .all)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .task(id: session.id) {
             partnerTimeZone = await center.engine.partnerTimeZone()
         }
@@ -163,19 +169,9 @@ struct CallScreen: View {
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
         .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
-        .alert(Text(.callsReplyWriteTitle(participants.partnerName)), isPresented: $isWritingReply) {
-            TextField(text: $replyDraft) { Text(.callsReplyWritePlaceholder) }
-            Button {
-                declineWithReply?(replyDraft)
-            } label: {
-                Text(.callsReplyWriteSend)
-            }
-            Button(role: .cancel) {} label: { Text(.commonCancel) }
-        }
-        .onChange(of: isWritingReply) { _, isWriting in
-            if isWriting { replyDraft = "" }
-            setWritingReply(isWriting)
-        }
+        .modifier(CallReplyWriter(
+            isPresented: $isWritingReply, partnerName: participants.partnerName,
+            send: { declineWithReply?($0) }, setWriting: setWritingReply))
     }
 
     // MARK: - Layout

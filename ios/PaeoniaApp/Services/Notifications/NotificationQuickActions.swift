@@ -135,7 +135,7 @@ nonisolated enum NotificationQuickActionHandler {
             await FailureNotice.post(.replyNotSent, replyText: body)
             return
         }
-        await CallFollowUp.sendDeclineReplies(from: account)
+        await CallFollowUp.flush(from: account)
     }
 
     /// The couple the signed-in person is in, as this phone last read it.

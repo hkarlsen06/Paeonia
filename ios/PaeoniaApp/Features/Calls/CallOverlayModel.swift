@@ -132,7 +132,7 @@ final class CallOverlayModel {
     }
     /// The person writes their own message to decline with, so the ringing screen stays for it
     /// even after the ring stops.
-    private var isWritingReply = false
+    fileprivate var isWritingReply = false
     private(set) var presentation: CallPresentation
     /// The layer the window draws. It follows `layer` once the window shows, because a view that
     /// appears in a hidden window skips its transition.
@@ -262,62 +262,11 @@ final class CallOverlayModel {
     /// app. The no-answer screen closes instead, since a swipe down is how the person leaves it.
     func minimize() {
         if center.session?.offersFollowUp == true {
-            center.engine.dismissEnded()
+            // A recording there stays until its own buttons end it.
+            if !followUp.isBusy { center.engine.dismissEnded() }
             return
         }
         presentation = .small
-    }
-
-    /// Closes the no-answer screen and calls again through `CallStarter`, as a phone button does,
-    /// so the night question applies. The screen closes first, because that question is an alert
-    /// in the app's window under this one.
-    func callAgain(with starter: CallStarter?) {
-        let video = center.session?.isVideo ?? false
-        let partnerName = participants.partnerName
-        center.engine.dismissEnded()
-        AppCovers.close { starter?.start(partnerName: partnerName, video: video) }
-    }
-
-    /// Declines the partner's ringing call with a message for "Just us". The message is saved in
-    /// the outbox first, then the call is declined, then the outbox sends. The server writes the
-    /// message even when the ring has stopped by then.
-    func decline(withReply text: String) {
-        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reply.isEmpty, let account, let session = center.session, session.direction == .incoming else {
-            return
-        }
-        let engine = center.engine
-        Task {
-            do {
-                try await CallFollowUp.queueDeclineReply(reply, callID: session.id, from: account)
-            } catch {
-                await NotificationQuickActionHandler.reportReplyNotSent(reply)
-            }
-            engine.decline()
-            // A screen held for the message has nothing more to wait for.
-            engine.dismissEnded()
-            await CallFollowUp.sendDeclineReplies(from: account)
-        }
-    }
-
-    /// Declines with a message, for the ringing screen's Message button. Nil without a couple,
-    /// and then the button does not show.
-    var declineWithReply: ((String) -> Void)? {
-        guard account != nil else { return nil }
-        return { [weak self] text in self?.decline(withReply: text) }
-    }
-
-    /// The box for the person's own message opened or closed. Closing it lets go of a screen
-    /// that was held for it after the ring stopped.
-    func setWritingReply(_ isWriting: Bool) {
-        isWritingReply = isWriting
-        if !isWriting, center.session?.isEnded == true, center.session?.offersFollowUp != true {
-            // In a moment, so a message that is being sent closes the screen itself.
-            Task { [engine = center.engine] in
-                try? await Task.sleep(for: .milliseconds(300))
-                engine.dismissEnded()
-            }
-        }
     }
 
     /// Opens the full call screen from a small window, with that window's video filling it.
@@ -403,5 +352,61 @@ final class CallOverlayModel {
         CallBubblePlacement(
             size: proxy.size, globalMinY: proxy.frame(in: .global).minY, controlsTop: controlsTop, panelTop: panelTop,
             keyboardIsUp: keyboardIsUp)
+    }
+}
+
+// MARK: After a call that did not happen
+
+extension CallOverlayModel {
+    /// Closes the no-answer screen and calls again through `CallStarter`, as a phone button does,
+    /// so the night question applies. The screen closes first, because that question is an alert
+    /// in the app's window under this one.
+    func callAgain(with starter: CallStarter?) {
+        let video = center.session?.isVideo ?? false
+        let partnerName = participants.partnerName
+        center.engine.dismissEnded()
+        AppCovers.close { starter?.start(partnerName: partnerName, video: video) }
+    }
+
+    /// Declines the partner's ringing call with a message for "Just us". The message is saved in
+    /// the outbox first, then the call is declined, then the outbox sends. The server writes the
+    /// message even when the ring has stopped by then.
+    func decline(withReply text: String) {
+        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, let account, let session = center.session, session.direction == .incoming else {
+            return
+        }
+        let engine = center.engine
+        Task {
+            do {
+                try await CallFollowUp.queueDeclineReply(reply, callID: session.id, from: account)
+            } catch {
+                await NotificationQuickActionHandler.reportReplyNotSent(reply)
+            }
+            engine.decline()
+            // A screen held for the message has nothing more to wait for.
+            engine.dismissEnded()
+            await CallFollowUp.flush(from: account)
+        }
+    }
+
+    /// Declines with a message, for the ringing screen's Message button. Nil without a couple,
+    /// and then the button does not show.
+    var declineWithReply: ((String) -> Void)? {
+        guard account != nil else { return nil }
+        return { [weak self] text in self?.decline(withReply: text) }
+    }
+
+    /// The box for the person's own message opened or closed. Closing it lets go of a screen
+    /// that was held for it after the ring stopped.
+    func setWritingReply(_ isWriting: Bool) {
+        isWritingReply = isWriting
+        if !isWriting, center.session?.isEnded == true, center.session?.offersFollowUp != true {
+            // In a moment, so a message that is being sent closes the screen itself.
+            Task { [engine = center.engine] in
+                try? await Task.sleep(for: .milliseconds(300))
+                engine.dismissEnded()
+            }
+        }
     }
 }
