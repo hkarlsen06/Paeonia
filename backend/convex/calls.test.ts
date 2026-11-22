@@ -488,9 +488,14 @@ describe("call states", () => {
       expect(first).toEqual({ reply_message_id: operationId, thread_id: rows[0].thread_id });
       expect(rows).toMatchObject([
         { id: callId, sender_user_id: couple.first.userId, call: { outcome: "missed", end: "declined" } },
-        { id: operationId, sender_user_id: couple.second.userId, body: "I'll call you in 10 min" },
+        { id: operationId, sender_user_id: couple.second.userId, body: "I'll call you in 10 min", reply_to_message_id: callId },
       ]);
       expect(Date.parse(rows[1].created_at) - Date.parse(rows[0].created_at)).toBe(1);
+      // Both read it as a reply to the call's row, and the caller's copy of that row still says only that nobody answered.
+      for (const user of [couple.first, couple.second]) {
+        const page = await user.as.query(api.threads.get_thread_messages, { p_thread_id: rows[0].thread_id, p_limit: 10 });
+        expect(page.messages.find((row) => row.message_id === operationId)).toMatchObject({ reply_to_message_id: callId });
+      }
       expect(await replyPushes(t)).toMatchObject([{ recipient_user_id: couple.first.userId }]);
       expect(await missedCallPushes(t)).toEqual([]);
 
@@ -511,7 +516,7 @@ describe("call states", () => {
       expect(await decline(couple.second, canceled, afterCancel, "Can't talk right now, text me")).toMatchObject({ reply_message_id: afterCancel });
       expect(await chatRows(t)).toMatchObject([
         { id: canceled, call: { outcome: "missed", end: "canceled" } },
-        { id: afterCancel, body: "Can't talk right now, text me" },
+        { id: afterCancel, body: "Can't talk right now, text me", reply_to_message_id: canceled },
       ]);
 
       // Answered on another of their devices: the call goes on and the reply is still saved.
@@ -532,7 +537,10 @@ describe("call states", () => {
       await decline(couple.second, callId, operationId);
       const [thread] = await couple.first.as.query(api.threads.get_conversation_threads, {});
       expect(thread).toMatchObject({ kind: "couple" });
-      expect(await chatRows(t)).toMatchObject([{ id: operationId, thread_id: thread.thread_id }]);
+      const [reply] = await chatRows(t);
+      expect(reply).toMatchObject({ id: operationId, thread_id: thread.thread_id });
+      // There is no row to reply to yet.
+      expect(reply.reply_to_message_id).toBeUndefined();
     });
 
     test("ends the ring without the reply once the couple's access has lapsed", async () => {
@@ -697,19 +705,49 @@ describe("call states", () => {
     expect((await couple.first.as.query(api.threads.get_conversation_threads, {}))[0].has_unread).toBe(false);
   });
 
-  test("a call's row cannot be edited, replied to, deleted, reacted to or reported", async () => {
+  test("only the couple can reply to a call's row", async () => {
     const { t, couple } = await setup();
+    const strangerCouple = await createCouple(t);
     const callId = await call(couple);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
     const threadId = (await t.run((ctx) => ctx.db.query("conversation_threads").first()))!.id;
+    // The person called answers it from the missed-call push, and the caller with a voice message after no answer.
+    for (const user of [couple.second, couple.first]) {
+      const [sent] = await user.as.mutation(api.threads.send_thread_message, {
+        p_thread_id: threadId,
+        p_body: "sorry",
+        p_reply_to_message_id: callId,
+        ...op(),
+      });
+      const page = await user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 10 });
+      expect(page.messages.find((row) => row.message_id === sent.message_id)).toMatchObject({ reply_to_message_id: callId });
+    }
+    expect((await failure(strangerCouple.first.as.mutation(api.threads.send_thread_message, {
+      p_thread_id: threadId,
+      p_body: "hi",
+      p_reply_to_message_id: callId,
+      ...op(),
+    }))).code).toBe("42501");
+    // Another couple's chat cannot point at it either.
+    await addDevice(t, strangerCouple.second.userId);
+    await strangerCouple.first.as.mutation(api.calls.end_call, { p_call_id: await call(strangerCouple) });
+    const [strangerThread] = await strangerCouple.first.as.query(api.threads.get_conversation_threads, {});
+    expect(await failure(strangerCouple.first.as.mutation(api.threads.send_thread_message, {
+      p_thread_id: strangerThread.thread_id,
+      p_body: "hi",
+      p_reply_to_message_id: callId,
+      ...op(),
+    }))).toEqual({ code: "23514", message: "reply target must be in the same thread" });
+  });
+
+  test("a call's row cannot be edited, deleted, reacted to or reported", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
     expect(await failure(couple.first.as.mutation(api.threads.edit_thread_message, { p_message_id: callId, p_body: "hi" }))).toEqual({
       code: "23514",
       message: "calls cannot be edited",
     });
-    const reply = await failure(
-      couple.second.as.mutation(api.threads.send_thread_message, { p_thread_id: threadId, p_body: "sorry", p_reply_to_message_id: callId, ...op() }),
-    );
-    expect(reply).toEqual({ code: "23514", message: "calls cannot be replied to" });
     expect(await failure(couple.first.as.mutation(api.threads.delete_thread_message, { p_message_id: callId, ...op() }))).toEqual({
       code: "23514",
       message: "calls cannot be deleted",

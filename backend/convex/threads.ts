@@ -194,11 +194,13 @@ function threadPushRoute(subject: ThreadSubject): Record<string, string> {
   }
 }
 
-/** A reply must point at a shown message in the same thread. */
+/**
+ * A reply must point at a shown message in the same thread. A call's row counts: a voice or
+ * video message sent from the no-answer screen and a reply to a missed call reply to it.
+ */
 async function assertReplyTargetAllowed(ctx: ReaderCtx, threadId: string, replyToMessageId: string): Promise<void> {
   const target = await getByUuid(ctx, "thread_messages", replyToMessageId);
   if (!target || target.thread_id !== threadId) fail("23514", "reply target must be in the same thread");
-  if (target.call !== undefined) fail("23514", "calls cannot be replied to");
   if (target.talk !== undefined) fail("23514", "asks to talk cannot be replied to");
   if (target.deleted_at !== undefined || target.moderation_status !== "visible") {
     fail("23514", "reply target is not available");

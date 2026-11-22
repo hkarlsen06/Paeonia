@@ -218,10 +218,10 @@ async function coupleOfCallTo(ctx: ReaderCtx, userId: string, callId: string, ca
  * The callee declines. The call ends as missed, without a missed-call push. Does nothing once it no
  * longer rings.
  *
- * With `p_reply` the callee also writes that text in the couple chat, right under the call's row,
- * and the caller gets the usual message push. `p_client_operation_id` is then required and becomes
- * the reply's message id, so the phone's outbox can send the same decline again and the reply is
- * written once. The reply is still written when the call no longer rings, because it ran out, the
+ * With `p_reply` the callee also writes that text in the couple chat, right under the call's row
+ * and as a reply to it, and the caller gets the usual message push. `p_client_operation_id` is
+ * then required and becomes the reply's message id, so the phone's outbox can send the same
+ * decline again and the reply is written once. The reply is still written when the call no longer rings, because it ran out, the
  * caller hung up, or the callee answered on another device. A ringing call ends even when the
  * couple's access has lapsed. The reply is then refused, as any message is, and `reply_message_id`
  * is null. `thread_id` is the couple chat's thread. Returns null for a decline without a reply.
@@ -261,11 +261,16 @@ export const decline_call = mutation({
       return { reply_message_id: null, thread_id: threadId };
     }
     // One mutation reads one time, so the reply is dated a millisecond after the call's row, which
-    // puts it under that row in the chat.
+    // puts it under that row in the chat. It replies to that row, so the chat quotes the call.
     const callRow = await getByUuid(ctx, "thread_messages", callId);
     const now = nowIso();
     const createdAt = callRow && callRow.created_at >= now ? addMs(callRow.created_at, 1) : now;
-    await insertThreadMessage(ctx, userId, threadId, reply, null, {}, { id: messageId, createdAt });
+    const quotesCall =
+      callRow?.thread_id === threadId && callRow.deleted_at === undefined && callRow.moderation_status === "visible";
+    await insertThreadMessage(ctx, userId, threadId, reply, null, quotesCall ? { messageId: callId } : {}, {
+      id: messageId,
+      createdAt,
+    });
     return { reply_message_id: messageId, thread_id: threadId };
   },
 });

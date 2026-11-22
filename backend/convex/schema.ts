@@ -1987,7 +1987,8 @@ export default defineSchema({
     reply_to_answer_id: optUuid,
     reply_to_game_result_source: v.optional(gameChatSource),
     // Set on the row a call leaves in the couple chat when it ends (`lib/calls.ts`). Its id is the
-    // call's id, its sender the caller, and it has no body. It cannot be edited, replied to or reported.
+    // call's id, its sender the caller, and it has no body. It cannot be edited or reported. A
+    // message can reply to it, as a decline's reply and a voice message after no answer do.
     call: v.optional(callRecord),
     // Set on an ask to talk (`talk.ts`). Like a call's row it has no body and cannot be edited,
     // replied to, reacted to or reported.
