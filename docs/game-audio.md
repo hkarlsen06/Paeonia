@@ -5,7 +5,7 @@ Every bundled `GameSound` uses the same file loudness reference. `CallSound` has
 ## Files
 
 - CAF, 44.1 kHz signed 16-bit PCM. Game sounds are mono. Call sounds are stereo with the same sound on both channels, because `AVAudioPlayer` plays a mono file on the first output channel only, and on an iPhone held upright that is the earpiece.
-- Integrated loudness of -26 LUFS for game sounds and -12 LUFS for call sounds (-15 LUFS per channel), within 0.5 LU.
+- Integrated loudness of -26 LUFS for game sounds and -12 LUFS for call sounds (-15 LUFS per channel), within 0.5 LU. The ringback is the exception at -18 LUFS (`FILE_LOUDNESS` in the normalizer), because it repeats for as long as the call rings and at -12 LUFS it sounded harsh in the room. Its figure is played with a softer, darker strike (`axes`) for the same reason.
 - True peak at or below -3 dBTP for game sounds and -1 dBTP for call sounds. Peak normalization alone does not meet this standard.
 - Measure the entire effect with silence appended to reach 400 ms for shorter clips. This padding is measurement-only. Keep the original frame count and event timing.
 

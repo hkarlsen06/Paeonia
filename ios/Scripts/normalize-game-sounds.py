@@ -24,6 +24,9 @@ LIBRARIES = {
 # Each library's integrated loudness in LUFS and true peak ceiling in dBTP. Call sounds play
 # louder, because a ringback has to carry from a phone's speaker across a room.
 LEVELS = {"game": (-26.0, -3.0), "call": (-12.0, -1.0)}
+# Files with their own loudness. The ringback repeats for as long as the call rings, and at the
+# call level it sounded harsh in the room (2026-11-22).
+FILE_LOUDNESS = {"CallSoundRingback.caf": -18.0}
 # Call sounds are stereo with the same sound on both channels. `AVAudioPlayer` sends a mono
 # file to the first output channel only, which on an iPhone held upright is the earpiece.
 CHANNELS = {"game": 1, "call": 2}
@@ -63,13 +66,18 @@ def measure(path):
     return values
 
 
-def conforms(library, loudness, peak):
+def levels(library, path):
     target, ceiling = LEVELS[library]
+    return FILE_LOUDNESS.get(path.name, target), ceiling
+
+
+def conforms(library, path, loudness, peak):
+    target, ceiling = levels(library, path)
     return abs(loudness - target) <= LOUDNESS_TOLERANCE and peak <= ceiling
 
 
 def normalize(library, source, destination):
-    target, ceiling = LEVELS[library]
+    target, ceiling = levels(library, source)
     # Oversampling and a small margin keep the resampled, quantized CAF below the ceiling.
     limit = 10 ** ((ceiling - 0.5) / 20)
     frames = probe(library, source)
@@ -86,7 +94,7 @@ def normalize(library, source, destination):
         if probe(library, destination) != frames:
             raise ValueError(f"{source.name}: normalization changed its frame count")
         actual, actual_peak = measure(destination)
-        if conforms(library, actual, actual_peak):
+        if conforms(library, source, actual, actual_peak):
             return actual, actual_peak
         # Once the limiter holds a click's peak, a decibel of gain adds far less than a decibel of
         # loudness. Scale the step by the measured slope so a short click still reaches the target.
@@ -173,12 +181,12 @@ def process(library, directory, paths, write):
         for path in paths:
             probe(library, path)
             loudness, peak = measure(path)
-            if not conforms(library, loudness, peak) and write:
+            if not conforms(library, path, loudness, peak) and write:
                 target = Path(scratch) / path.name
                 loudness, peak = normalize(library, path, target)
                 replacements.append((target, path))
             results.append(loudness)
-            if not conforms(library, loudness, peak):
+            if not conforms(library, path, loudness, peak):
                 errors.append(f"{path.name}: {loudness:.1f} LUFS, {peak:.1f} dBTP")
         if errors:
             print("\n".join(errors), file=sys.stderr)
