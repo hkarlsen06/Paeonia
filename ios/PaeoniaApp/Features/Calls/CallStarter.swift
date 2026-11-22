@@ -48,11 +48,17 @@ final class CallStarter {
         begin(Start(video: video), partnerName: partnerName, now: now)
     }
 
-    /// Starts the call a request from outside the app's screens asked for. `CallOverlayHost` took
-    /// the request, which set its deadline. The request stops without a sound when it is canceled
-    /// or no longer stands by the time the call would ring (`stands`).
-    func start(_ request: CallStartRequest, partnerName: String) {
+    /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
+    /// going to the background or a change of couple while they close cancels it.
+    func hold(_ request: CallStartRequest) {
         self.request = request
+    }
+
+    /// Starts the call a held request from outside the app's screens asked for. `CallOverlayHost`
+    /// took the request, which set its deadline. The request stops without a sound when it was
+    /// canceled or no longer stands by the time the call would ring (`stands`).
+    func start(_ request: CallStartRequest, partnerName: String) {
+        guard self.request?.id == request.id else { return }
         begin(Start(video: request.video, request: request), partnerName: partnerName, now: Date.init)
     }
 
@@ -76,7 +82,17 @@ final class CallStarter {
         let mayJoin = start.request?.source.mayJoinLiveCall ?? true
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
-            if mayJoin {
+            guard mayJoin else { return }
+            guard start.request != nil else {
+                center.engine.answer(withVideo: start.video)
+                return
+            }
+            // A request answers only for the partner it named, and only while it still stands, since
+            // answering with video turns this person's camera on.
+            Task {
+                guard await namesPartner(start), stands(start), let now = center.session, now.id == session.id,
+                      now.direction == .incoming, now.phase == .ringing
+                else { return }
                 center.engine.answer(withVideo: start.video)
             }
             return
@@ -103,8 +119,7 @@ final class CallStarter {
     private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
         // The engine refuses a call back to a name that is no longer the partner's, so the night
         // question would ask about a call that cannot start.
-        if let handle = start.request?.requestedHandle,
-           await CallPartner.current()?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) != true {
+        guard await namesPartner(start) else {
             call(start)
             return
         }
@@ -131,6 +146,13 @@ final class CallStarter {
                 cancelRequest()
             }
         }
+    }
+
+    /// Whether a call back names the partner: by their current name or the one their last ring
+    /// showed. A start without a name, such as a tap in the app, names them.
+    private func namesPartner(_ start: Start) async -> Bool {
+        guard let handle = start.request?.requestedHandle else { return true }
+        return await CallPartner.current()?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) == true
     }
 
     private func call(_ start: Start) {

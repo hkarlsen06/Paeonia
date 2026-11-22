@@ -157,18 +157,18 @@ struct CallMachineTests {
         // ring that ran out, so the phone rings on until the server says which.
         var declined = incoming()
         let asked = declined.reduce(.liveCall(nil), now: start + 10)
-        #expect(asked == [.startTimer(.ringOutcome, fireAt: start + 11), .askRingOutcome])
+        #expect(asked == [.startTimer(.ringOutcome, fireAt: start + 11), .askRingOutcome(1)])
         #expect(declined.phase == .ringing)
         // The ring watch reads the missing row again while the answer is on its way.
         #expect(declined.reduce(.liveCall(nil), now: start + 10.5).isEmpty)
-        let ended = declined.reduce(.ringOutcome(declinedElsewhere: true), now: start + 10.6)
+        let ended = declined.reduce(.ringOutcome(declinedElsewhere: true, ask: 1), now: start + 10.6)
         #expect(ended == [.finish(.declinedElsewhere, server: nil)])
         #expect(declined.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
         #expect(declined.phase == .ended(.declinedElsewhere))
 
         var missed = incoming()
         _ = missed.reduce(.liveCall(nil), now: start + 10)
-        let missedEnd = missed.reduce(.ringOutcome(declinedElsewhere: false), now: start + 10.2)
+        let missedEnd = missed.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 10.2)
         #expect(missedEnd == [.finish(.missed, server: nil)])
 
         // A server that does not answer in time leaves a missed call.
@@ -182,9 +182,17 @@ struct CallMachineTests {
         var stale = incoming()
         _ = stale.reduce(.liveCall(nil), now: start + 10)
         #expect(stale.reduce(.liveCall(row(.ringing)), now: start + 10.2) == [.cancelTimer(.ringOutcome)])
-        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false), now: start + 10.4).isEmpty)
+        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 10.4).isEmpty)
         #expect(stale.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
         #expect(stale.phase == .ringing)
+
+        // The row goes away again, and the answer to the first question arrives after the second
+        // was asked. Only the second answer counts.
+        let askedAgain = stale.reduce(.liveCall(nil), now: start + 12)
+        #expect(askedAgain == [.startTimer(.ringOutcome, fireAt: start + 13), .askRingOutcome(2)])
+        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 12.2).isEmpty)
+        let declinedNow = stale.reduce(.ringOutcome(declinedElsewhere: true, ask: 2), now: start + 12.4)
+        #expect(declinedNow == [.finish(.declinedElsewhere, server: nil)])
     }
 
     @Test func hangingUpDeclinesARingAndEndsAnAnsweredCall() {

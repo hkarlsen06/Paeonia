@@ -4,6 +4,9 @@ import Foundation
 /// One call's state machine and the work that runs for it.
 final class CallRun {
     var machine: CallMachine
+    /// Whether the start request that began this outgoing call still stands. Checked once more
+    /// right before the server rings the partner. Always true for a tap in the app.
+    var isStillWanted: @MainActor () -> Bool = { true }
     /// The id the system call UI knows. It stays put if the server's call id changes.
     let conversationID: UUID
     var media: CallMediaSession?

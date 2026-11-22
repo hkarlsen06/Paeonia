@@ -288,12 +288,15 @@ enum AppCovers {
 
     /// Closes all of them, then runs `then`. It runs at once when none is up, and never while one
     /// holds unsaved work.
-    static func close(then: @escaping @MainActor () -> Void) {
+    /// Returns false when a sheet with unsaved work keeps everything open, and `then` never runs.
+    @discardableResult
+    static func close(then: @escaping @MainActor () -> Void) -> Bool {
         guard let root = PaeoniaAppWindow.rootViewController, root.presentedViewController != nil else {
             then()
-            return
+            return true
         }
-        guard !holdUnsavedWork else { return }
+        guard !holdUnsavedWork else { return false }
         root.dismiss(animated: true, completion: then)
+        return true
     }
 }

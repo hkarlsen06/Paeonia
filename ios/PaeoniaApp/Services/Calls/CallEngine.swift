@@ -210,8 +210,8 @@ final class CallEngine {
             sounds.setRingback(isOn)
         case let .playConnected(haptic):
             playConnected(haptic: haptic)
-        case .askRingOutcome:
-            askRingOutcome(of: run)
+        case let .askRingOutcome(ask):
+            askRingOutcome(ask, of: run)
         }
     }
 

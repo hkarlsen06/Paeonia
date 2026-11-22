@@ -138,9 +138,11 @@ private struct CallOverlayHost: ViewModifier {
                 initial: true
             ) { _, gate in
                 guard gate.isOpen, let request = CallStartRequests.shared.take() else { return }
-                AppCovers.close { [starter, partnerName = participants.partnerName] in
+                starter.hold(request)
+                let closes = AppCovers.close { [starter, partnerName = participants.partnerName] in
                     starter.start(request, partnerName: partnerName)
                 }
+                if !closes { starter.cancelRequest() }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { starter.cancelRequest() }

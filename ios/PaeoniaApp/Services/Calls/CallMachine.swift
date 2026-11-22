@@ -28,8 +28,8 @@ nonisolated enum CallEvent: Equatable, Sendable {
     /// The call ended somewhere the server already knows about, such as an answer that came too late.
     case ended(CallEndReason)
     /// The server's answer to `askRingOutcome`: whether this person declined the ring on another
-    /// device. It counts only while the machine still waits for it.
-    case ringOutcome(declinedElsewhere: Bool)
+    /// device. It counts only while the machine still waits for that same `ask`.
+    case ringOutcome(declinedElsewhere: Bool, ask: Int)
     /// Something failed on this phone.
     case failed(CallFailure)
     /// `start_call` failed without an answer from the server, such as a timeout. The server may
@@ -91,7 +91,7 @@ nonisolated enum CallEffect: Equatable, Sendable {
     /// An incoming ring's row went away. Ask the server how the ring ended and send
     /// `.ended(.declinedElsewhere)` when this person declined on another device, or
     /// `.ended(.missed)` for anything else, a failed request included.
-    case askRingOutcome
+    case askRingOutcome(Int)
 }
 
 /// One call's phase and the facts its transitions depend on. Pure, so the rules in
@@ -125,6 +125,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
     private(set) var hasAudio = false
     /// An incoming ring's row went away, and the server has been asked how the ring ended.
     private var isAskingRingOutcome = false
+    /// Numbers each question about how the ring ended, so an answer to an earlier one, asked before
+    /// the row came back for a moment, is ignored.
+    private var ringOutcomeAsk = 0
     /// The call connected for the first time and its sound has not played yet, because it plays
     /// only in the audio the system activated.
     private var isConnectedSoundDue = false
@@ -230,8 +233,8 @@ nonisolated struct CallMachine: Equatable, Sendable {
             return finish(.hungUp, server: serverEnd, isHere: true)
         case let .ended(reason):
             return finish(reason, server: nil)
-        case let .ringOutcome(declinedElsewhere):
-            guard isAskingRingOutcome, phase == .ringing else { return [] }
+        case let .ringOutcome(declinedElsewhere, ask):
+            guard isAskingRingOutcome, ask == ringOutcomeAsk, phase == .ringing else { return [] }
             return finish(declinedElsewhere ? .declinedElsewhere : .missed, server: nil)
         case let .failed(failure):
             return finish(.failed(failure), server: serverEnd)
@@ -354,7 +357,8 @@ nonisolated struct CallMachine: Equatable, Sendable {
             // on until the server says which, or `ringOutcomeTimeout` passes.
             guard !isAskingRingOutcome else { return [] }
             isAskingRingOutcome = true
-            return [.startTimer(.ringOutcome, fireAt: now + Self.ringOutcomeTimeout), .askRingOutcome]
+            ringOutcomeAsk += 1
+            return [.startTimer(.ringOutcome, fireAt: now + Self.ringOutcomeTimeout), .askRingOutcome(ringOutcomeAsk)]
         default:
             return finish(.hungUp, server: nil)
         }

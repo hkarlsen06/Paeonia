@@ -31,13 +31,15 @@ extension CallEngine {
         }
         let isVideo = if video { await CallAudio.cameraAllowed() } else { false }
         // The partner may have changed while the questions were up, by a new nickname or a new couple.
-        guard isIdle, isStillWanted(), await CallPartner.current() == partner, isIdle else { return }
+        // The request is checked after the last wait, so one canceled during it never rings.
+        guard isIdle, await CallPartner.current() == partner, isIdle, isStillWanted() else { return }
         let callID = UUID()
         let ringDeadline = Date.now + IncomingRing.defaultRingDuration + Self.ringGrace
         let (machine, effects) = CallMachine.outgoing(callID: callID, deviceID: deviceID, ringDeadline: ringDeadline)
         // The camera is on before the media starts, so the caller sees themselves while it rings.
         let run = begin(
             CallRun(machine: machine, conversationID: callID), effects: effects, isVideo: isVideo, isCameraOn: isVideo)
+        run.isStillWanted = isStillWanted
         updateCameraOffSuggestion(in: run)
         do {
             // The system hands the request back to `handleStart`, which calls the server.
@@ -85,6 +87,13 @@ extension CallEngine {
     func handleStart(_ request: CallSystemRequest) {
         guard let run, run.conversationID == request.conversationID, run.machine.phase == .ringing else {
             request.fail()
+            return
+        }
+        // The system hands the start back a moment later, and a start request can be canceled
+        // meanwhile, such as by going to the background. The server has not rung the partner yet.
+        guard run.isStillWanted() else {
+            request.fail()
+            send(.hangUp, to: run)
             return
         }
         Task {
@@ -250,12 +259,12 @@ extension CallEngine {
     /// Asks the server how an incoming ring ended once its row is gone, so a ring this person
     /// declined on their other device does not end as a missed call. A request that fails counts
     /// as missed, and the machine stops waiting after `CallMachine.ringOutcomeTimeout`.
-    func askRingOutcome(of run: CallRun) {
+    func askRingOutcome(_ ask: Int, of run: CallRun) {
         let callID = run.callID
         Task { [weak self, weak run, backend] in
             let outcome = try? await backend.ringOutcome(callID: callID)
             guard let self, let run else { return }
-            send(.ringOutcome(declinedElsewhere: outcome == .declinedElsewhere), to: run)
+            send(.ringOutcome(declinedElsewhere: outcome == .declinedElsewhere, ask: ask), to: run)
         }
     }
 
