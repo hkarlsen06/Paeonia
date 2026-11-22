@@ -29,6 +29,8 @@ extension CallEngine {
             run.quality.notePower(state, at: .now)
             run.media?.setHeat(state.heat)
             updateCameraOffSuggestion(in: run)
+            // Plugging in or unplugging changes whether this phone rests.
+            updateRest(in: run)
         }
         run.power = power
         run.quality.notePower(power.state, at: .now)

@@ -27,6 +27,10 @@ final class CallRun {
     /// told it about, so neither is said twice in a row and opening the partner's callout says nothing back.
     var sentTogether: CallTogether?
     var receivedTogether: CallTogether?
+    /// What this phone hears of its own microphone while sleep mode is on (`CallEngine+Sleep.swift`).
+    var sleepListening = CallSleepListening()
+    /// Clears `CallSession.sleepNotice` once the call has shown it for a moment.
+    var sleepNotice: Task<Void, Never>?
     /// Reasons the person waved away, so they stay away for the rest of the call.
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
     var timers: [CallTimer: Task<Void, Never>] = [:]
@@ -87,5 +91,7 @@ final class CallRun {
         screenShareFailure = nil
         photoNotice?.cancel()
         photoNotice = nil
+        sleepNotice?.cancel()
+        sleepNotice = nil
     }
 }

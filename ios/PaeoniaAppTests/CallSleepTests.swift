@@ -1,0 +1,166 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+struct CallSleepTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// Two phones in one call. Each hands its mode to the other, as the `sleep` relay message does.
+    private struct Call {
+        var caller = CallSleep()
+        var called = CallSleep()
+
+        @discardableResult mutating func callerTells() -> Bool {
+            called.receive(caller.mode, isCaller: false)
+        }
+
+        @discardableResult mutating func calledTells() -> Bool {
+            caller.receive(called.mode, isCaller: true)
+        }
+    }
+
+    @Test func eitherPhoneTurnsSleepModeOnAndOffForBoth() {
+        var call = Call()
+        call.called.set(isOn: true, endsAt: nil)
+        #expect(call.calledTells() == true)
+        #expect(call.caller.isOn)
+
+        call.caller.set(isOn: false, endsAt: nil)
+        #expect(call.callerTells() == true)
+        #expect(!call.called.isOn)
+    }
+
+    @Test func changesMadeBeforeEitherHeardTheOtherLeaveTheCallers() {
+        var call = Call()
+        call.caller.set(isOn: true, endsAt: nil)
+        call.called.set(isOn: true, endsAt: start + 1_800)
+        #expect(call.calledTells() == false)
+        #expect(call.callerTells() == true)
+        #expect(call.caller.mode == call.called.mode)
+        #expect(call.called.endsAt == nil)
+    }
+
+    @Test func aModeSaidAgainChangesNothing() {
+        var call = Call()
+        call.caller.set(isOn: true, endsAt: start + 3_600)
+        call.callerTells()
+        // The relay reconnects, and both phones say their mode again.
+        #expect(call.callerTells() == false)
+        #expect(call.calledTells() == false)
+        #expect(call.called.endsAt == start + 3_600)
+    }
+
+    @Test func aPhoneThatComesBackTakesTheModeTheCallHas() {
+        var call = Call()
+        call.called.set(isOn: true, endsAt: nil)
+        call.calledTells()
+        // iOS closed the caller's app, and it rejoined with nothing.
+        call.caller = CallSleep()
+        #expect(call.callerTells() == false)
+        #expect(call.calledTells() == true)
+        #expect(call.caller.isOn)
+    }
+
+    @Test func thePartnersRestCountsOnlyWhileFreshAndNewest() {
+        var sleep = CallSleep()
+        #expect(sleep.receiveRest(.resting, counter: 1) == false)
+
+        sleep.set(isOn: true, endsAt: nil)
+        #expect(sleep.receiveRest(.awake, counter: 2) == true)
+        #expect(sleep.receiveRest(.resting, counter: 3) == true)
+        // An older message that arrives late.
+        #expect(sleep.receiveRest(.awake, counter: 2) == false)
+        #expect(sleep.partnerRest == .resting)
+
+        #expect(sleep.partnerWentAway() == true)
+        #expect(sleep.partnerRest == .unknown)
+        // The phone that came back counts from the start again.
+        #expect(sleep.receiveRest(.resting, counter: 1) == true)
+
+        sleep.set(isOn: false, endsAt: nil)
+        #expect(sleep.partnerRest == .unknown)
+    }
+
+    @Test func ownRestCountsUpWithEachChangeAndIsForgottenWhenSleepModeTurnsOff() {
+        var sleep = CallSleep()
+        sleep.set(isOn: true, endsAt: nil)
+        #expect(sleep.setRest(.awake) == true)
+        #expect(sleep.setRest(.awake) == false)
+        #expect(sleep.setRest(.resting) == true)
+        #expect(sleep.restCounter == 2)
+
+        var mode = sleep.mode
+        mode.isOn = false
+        mode.version += 1
+        #expect(sleep.receive(mode, isCaller: true) == true)
+        #expect(sleep.rest == .unknown)
+        #expect(sleep.restCounter == 3)
+    }
+
+    @Test func sleepAndRestMessagesSurviveTheRelay() throws {
+        let callID = UUID()
+        let messages: [CallSignal.Message] = [
+            .sleep(CallSleepMode(isOn: true, endsAt: start + 1_800, version: 3)),
+            .sleep(CallSleepMode(isOn: true, endsAt: nil, version: 4)),
+            .sleep(CallSleepMode(isOn: false, endsAt: nil, version: 5)),
+            .rest(.resting, counter: 7),
+            .rest(.unknown, counter: 8),
+        ]
+        for message in messages {
+            let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == message)
+        }
+        let unknownRest = Data(
+            #"{"call_id":"\#(callID)","devices_version":2,"type":"rest","rest":"dreaming","counter":1}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: unknownRest) }
+    }
+}
+
+struct CallQuietTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private let quietLevel = CallQuiet.loudLevel - 20
+    private let loudLevel = CallQuiet.loudLevel + 20
+
+    /// A sample every 2 seconds from `from` up to `to`, in seconds after the start.
+    private func listen(_ quiet: inout CallQuiet, level: Double, from: TimeInterval, to: TimeInterval) {
+        for second in stride(from: from, to: to, by: 2) {
+            quiet.note(level: level, at: start + second)
+        }
+    }
+
+    @Test func aPluggedInPhoneRestsAfterHalfAnHourOfQuiet() {
+        var quiet = CallQuiet()
+        #expect(quiet.rest(isPluggedIn: true, at: start) == .unknown)
+
+        listen(&quiet, level: quietLevel, from: 0, to: CallQuiet.restAfter)
+        #expect(quiet.rest(isPluggedIn: true, at: start + CallQuiet.restAfter - 1) == .awake)
+        #expect(quiet.rest(isPluggedIn: true, at: start + CallQuiet.restAfter) == .resting)
+        #expect(quiet.rest(isPluggedIn: false, at: start + CallQuiet.restAfter) == .awake)
+    }
+
+    @Test func oneLoudSampleIsNotSoundButTwoWithinAMinuteAre() {
+        var quiet = CallQuiet()
+        listen(&quiet, level: quietLevel, from: 0, to: 600)
+        // A cough.
+        quiet.note(level: loudLevel, at: start + 600)
+        listen(&quiet, level: quietLevel, from: 602, to: CallQuiet.restAfter)
+        #expect(quiet.rest(isPluggedIn: true, at: start + CallQuiet.restAfter) == .resting)
+
+        // Two loud samples 30 seconds apart start the quiet time over.
+        quiet.note(level: loudLevel, at: start + 2_000)
+        quiet.note(level: loudLevel, at: start + 2_030)
+        #expect(quiet.rest(isPluggedIn: true, at: start + 2_030 + CallQuiet.restAfter - 1) == .awake)
+        #expect(quiet.rest(isPluggedIn: true, at: start + 2_030 + CallQuiet.restAfter) == .resting)
+    }
+
+    @Test func aPhoneThatCouldNotMeasureIsUnknownAndStartsOver() {
+        var quiet = CallQuiet()
+        listen(&quiet, level: quietLevel, from: 0, to: CallQuiet.restAfter)
+        quiet.noteUnknown()
+        #expect(quiet.rest(isPluggedIn: true, at: start + CallQuiet.restAfter) == .unknown)
+
+        quiet.note(level: quietLevel, at: start + 2_000)
+        #expect(quiet.rest(isPluggedIn: true, at: start + 2_000 + CallQuiet.restAfter - 1) == .awake)
+        #expect(quiet.rest(isPluggedIn: true, at: start + 2_000 + CallQuiet.restAfter) == .resting)
+    }
+}

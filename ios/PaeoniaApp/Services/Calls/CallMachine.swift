@@ -30,6 +30,9 @@ nonisolated enum CallEvent: Equatable, Sendable {
     /// The server's answer to `askRingOutcome`: whether this person declined the ring on another
     /// device. It counts only while the machine still waits for that same `ask`.
     case ringOutcome(declinedElsewhere: Bool, ask: Int)
+    /// Sleep mode turned on or off, or its timer changed (`CallSleep`). `endsAt` is when the call
+    /// ends by itself, nil without a timer.
+    case sleepChanged(isOn: Bool, endsAt: Date?)
     /// Something failed on this phone.
     case failed(CallFailure)
     /// `start_call` failed without an answer from the server, such as a timeout. The server may
@@ -50,12 +53,17 @@ nonisolated enum CallTimer: Hashable, Sendable, CaseIterable {
     case audioActivation
     /// The server did not say in time how an incoming ring ended.
     case ringOutcome
+    /// Sleep mode's timer ran out, so the call ends.
+    case sleep
 }
 
 /// What ending the call asks of the server.
 nonisolated enum CallServerEnd: Equatable, Sendable {
     case decline
     case end
+    /// The call ended by itself in sleep mode, on its timer or after a drop, so its row in the
+    /// chat says it ended while they slept (`end_call`'s `p_asleep`).
+    case endAsleep
 }
 
 /// How a call the two of them talked on ended, for the ended sound and haptic.
@@ -82,7 +90,7 @@ nonisolated enum CallEffect: Equatable, Sendable {
     case restartConnection
     /// The call is over. Tear everything down and tell the system. `server` says what to tell the
     /// server, if anything. `goodbye` is set when the call had connected and has its audio, so
-    /// the ended sound plays before the system ends the call.
+    /// the ended sound plays before the system ends the call. It is never set in sleep mode.
     case finish(CallEndReason, server: CallServerEnd?, goodbye: CallGoodbye? = nil)
     /// Loop `CallSound.ringback`, or stop it.
     case ringback(isOn: Bool)
@@ -131,6 +139,10 @@ nonisolated struct CallMachine: Equatable, Sendable {
     /// The call connected for the first time and its sound has not played yet, because it plays
     /// only in the audio the system activated.
     private var isConnectedSoundDue = false
+    /// Sleep mode is on, so the call ends without a sound however it ends.
+    private(set) var isSleeping = false
+    /// When sleep mode's timer ends the call. Nil without a timer.
+    private var sleepEndsAt: Date?
 
     /// An outgoing call, before `start_call` returns.
     static func outgoing(
@@ -226,9 +238,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
             hasAudio = false
             return []
         case .audioLost:
-            guard hasAudio else { return [] }
-            hasAudio = false
-            return [.startTimer(.audioActivation, fireAt: now + Self.audioActivationTimeout)]
+            return loseAudio(now: now)
         case .hangUp:
             return finish(.hungUp, server: serverEnd, isHere: true)
         case let .ended(reason):
@@ -236,6 +246,8 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case let .ringOutcome(declinedElsewhere, ask):
             guard isAskingRingOutcome, ask == ringOutcomeAsk, phase == .ringing else { return [] }
             return finish(declinedElsewhere ? .declinedElsewhere : .missed, server: nil)
+        case let .sleepChanged(isOn, endsAt):
+            return changeSleep(isOn: isOn, endsAt: endsAt, now: now)
         case let .failed(failure):
             return finish(.failed(failure), server: serverEnd)
         case let .startUnconfirmed(failure):
@@ -243,8 +255,23 @@ nonisolated struct CallMachine: Equatable, Sendable {
             // phone ringing when the server did start it.
             return finish(.failed(failure), server: .end)
         case let .timerFired(timer):
-            return fire(timer)
+            return fire(timer, now: now)
         }
+    }
+
+    private mutating func loseAudio(now: Date) -> [CallEffect] {
+        guard hasAudio else { return [] }
+        hasAudio = false
+        return [.startTimer(.audioActivation, fireAt: now + Self.audioActivationTimeout)]
+    }
+
+    /// A time that has already passed here arms no timer. It comes from a partner's phone whose
+    /// clock is ahead, and that phone ends the call at the time its person picked.
+    private mutating func changeSleep(isOn: Bool, endsAt: Date?, now: Date) -> [CallEffect] {
+        isSleeping = isOn
+        sleepEndsAt = isOn ? endsAt.flatMap { $0 > now ? $0 : nil } : nil
+        guard let sleepEndsAt else { return [.cancelTimer(.sleep)] }
+        return [.startTimer(.sleep, fireAt: sleepEndsAt)]
     }
 
     private mutating func connect(now: Date) -> [CallEffect] {
@@ -364,8 +391,14 @@ nonisolated struct CallMachine: Equatable, Sendable {
         }
     }
 
-    private mutating func fire(_ timer: CallTimer) -> [CallEffect] {
+    private mutating func fire(_ timer: CallTimer, now: Date) -> [CallEffect] {
         switch (timer, phase) {
+        case (.sleep, .active), (.sleep, .reconnecting):
+            guard isSleeping, let sleepEndsAt else { return [] }
+            // A timer can fire early or belong to a time the couple has since changed, so the
+            // date decides.
+            guard now >= sleepEndsAt else { return [.startTimer(.sleep, fireAt: sleepEndsAt)] }
+            return finish(.hungUp, server: serverEnd)
         // Only an incoming ring waits to hear how it ended, and without an answer it was missed.
         case (.ring, .ringing):
             return ringRanOut()
@@ -413,9 +446,12 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case .active, .reconnecting: true
         default: false
         }
-        // The person goes on talking on their other device, so nothing here sounds like an end.
-        let goodbye: CallGoodbye? = hasTalked && hasAudio && reason != .movedElsewhere
+        // The person goes on talking on their other device, so nothing here sounds like an end. In
+        // sleep mode no end makes a sound, because someone may be asleep.
+        let goodbye: CallGoodbye? = hasTalked && hasAudio && reason != .movedElsewhere && !isSleeping
             ? (isHere ? .hungUpHere : .endedThere) : nil
+        // An end nobody tapped for in sleep mode came while they slept.
+        let server = server == .end && isSleeping && !isHere ? CallServerEnd.endAsleep : server
         phase = .ended(reason)
         return [.finish(reason, server: server, goodbye: goodbye)]
     }

@@ -224,6 +224,11 @@ nonisolated struct CallStatsSample: Sendable {
     /// The peer connection the counters belong to. A new connection counts from zero.
     var connection: ObjectIdentifier?
     var audio = Outbound()
+    /// The energy and the seconds of the audio this phone has sent, after iOS's voice processing
+    /// (`totalAudioEnergy` and `totalSamplesDuration` of the audio's `media-source`). Their growth
+    /// gives the level (`microphoneLevel(since:)`). Nil until the audio has a source.
+    var microphoneEnergy: Double?
+    var microphoneSeconds: Double?
     var camera = SentVideo()
     /// This phone's shared screen, which has its own video stream.
     var screen = SentVideo()
@@ -301,6 +306,9 @@ nonisolated struct CallStatsSample: Sendable {
                 partnerJitterSeconds = isCamera ? stat.number("jitter") : partnerJitterSeconds
             case "inbound-rtp":
                 readReceived(stat, screenMid: screenMid)
+            case "media-source" where stat.string("kind") == "audio":
+                microphoneEnergy = stat.number("totalAudioEnergy")
+                microphoneSeconds = stat.number("totalSamplesDuration")
             case "transport":
                 guard let pair = stats[stat.string("selectedCandidatePairId") ?? ""] else { continue }
                 pathPicks = Int(stat.number("selectedCandidatePairChanges") ?? 0)
@@ -373,12 +381,28 @@ nonisolated struct CallStatsSample: Sendable {
         frames > 0 ? max(seconds, 0) / Double(frames) * 1_000 : nil
     }
 
+    /// The level in dBFS of the audio this phone sent since `previous`, where 0 is full scale. Nil
+    /// when it cannot be measured: the counters belong to another connection, under half the
+    /// samples arrived, or they hold no sound at all, which a microphone never gives and a
+    /// switched-off track does.
+    func microphoneLevel(since previous: CallStatsSample) -> Double? {
+        guard connection == previous.connection, let energy = microphoneEnergy, let duration = microphoneSeconds,
+              let earlierEnergy = previous.microphoneEnergy, let earlierDuration = previous.microphoneSeconds
+        else { return nil }
+        let elapsed = seconds - previous.seconds
+        let sampled = duration - earlierDuration
+        guard elapsed > 0, sampled >= elapsed / 2, energy > earlierEnergy else { return nil }
+        return 10 * log10((energy - earlierEnergy) / sampled)
+    }
+
     /// One log line with the rates since `previous`.
     func line(since previous: CallStatsSample) -> String {
         let elapsed = max(seconds - previous.seconds, 0.001)
         let captured = Double(screenCaptured.frames - previous.screenCaptured.frames) / elapsed
         return [
-            "audio \(show(audio.codec)) \(kbps(audio.bytesSent, previous.audio.bytesSent, elapsed)) kbps",
+            "audio \(show(audio.codec)) \(kbps(audio.bytesSent, previous.audio.bytesSent, elapsed)) kbps"
+                + " \(tenths(Double(audio.packetsSent - previous.audio.packetsSent) / elapsed)) packets/s"
+                + ", level \(whole(microphoneLevel(since: previous))) dBFS",
             "video \(show(camera.sent.codec)) \(camera.line(since: previous.camera, elapsed: elapsed))"
                 + ", resent \(kbps(videoBytesResent, previous.videoBytesResent, elapsed)) kbps"
                 + " (\(videoNacks - previous.videoNacks) asked)"
@@ -442,6 +466,10 @@ private nonisolated func rate(_ frames: Int?, _ elapsed: Double) -> String {
 
 private nonisolated func show(_ value: (some Any)?) -> String {
     value.map { "\($0)" } ?? "-"
+}
+
+private nonisolated func tenths(_ value: Double) -> String {
+    String(format: "%.1f", value)
 }
 
 private nonisolated func whole(_ value: Double?) -> String {

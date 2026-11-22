@@ -37,13 +37,16 @@ extension CallEngine: CallSystemDelegate {
 
     func audioDeactivated(_ audioSession: AVAudioSession) {
         CallAudio.didDeactivate(audioSession)
+        noteSleepDisturbed("the system deactivated the call's audio")
         if let run, !run.isFinished {
             send(.audioDeactivated, to: run)
         }
     }
 
     /// Follows audio interruptions (Siri, alarms, other apps) so a WebRTC audio engine that fails
-    /// to resume recording when the interruption ends gets recovered.
+    /// to resume recording when the interruption ends gets recovered. Sleep mode's quiet time starts
+    /// over at each, and the log says 2 seconds after the audio may resume whether the microphone
+    /// records again, which the alarm check in `docs/calling-suite-plan.md` reads.
     func observeAudioInterruptions() -> [any NSObjectProtocol] {
         let inactive = NotificationCenter.default.addObserver(
             forName: AVAudioSession.didBecomeInactiveNotification,
@@ -53,6 +56,7 @@ extension CallEngine: CallSystemDelegate {
             MainActor.assumeIsolated {
                 guard let self, !self.isIdle else { return }
                 CallAudio.logState("session inactive")
+                self.noteSleepDisturbed("the call's audio was interrupted")
             }
         }
         let resume = NotificationCenter.default.addObserver(
@@ -64,6 +68,12 @@ extension CallEngine: CallSystemDelegate {
                 guard let self, !self.isIdle else { return }
                 CallAudio.logState("resumption recommended")
                 CallAudio.verifyRunning(after: "interruption")
+                self.noteSleepDisturbed("the call's audio may resume after an interruption")
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, !self.isIdle else { return }
+                    CallAudio.logState("2 s after resumption")
+                }
             }
         }
         return [inactive, resume]
@@ -86,6 +96,7 @@ extension CallEngine: CallSystemDelegate {
     /// fails when neither happens in time, instead of running without sound.
     func audioServiceRestarted() {
         CallAudio.logState("audio service restarted")
+        noteSleepDisturbed("the audio service restarted")
         if let run, !run.isFinished {
             send(.audioLost, to: run)
         }

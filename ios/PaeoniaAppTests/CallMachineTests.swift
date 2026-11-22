@@ -420,4 +420,61 @@ struct CallMachineTests {
         _ = connecting.reduce(.audioActivated, now: start + 1)
         #expect(connecting.reduce(.hangUp, now: start + 2) == [.finish(.hungUp, server: .end)])
     }
+
+    /// An answered call with its audio, two seconds in.
+    private func talkingCall() -> CallMachine {
+        var machine = incoming()
+        _ = machine.reduce(.answered(devicesVersion: 2), now: start)
+        _ = machine.reduce(.audioActivated, now: start + 1)
+        _ = machine.reduce(.connected, now: start + 2)
+        return machine
+    }
+
+    @Test func aCallInSleepModeEndsWithoutASound() {
+        func sleeping() -> CallMachine {
+            var machine = talkingCall()
+            _ = machine.reduce(.sleepChanged(isOn: true, endsAt: nil), now: start + 10)
+            return machine
+        }
+
+        var hungUp = sleeping()
+        #expect(hungUp.reduce(.hangUp, now: start + 60) == [.finish(.hungUp, server: .end)])
+
+        var partnerHungUp = sleeping()
+        #expect(partnerHungUp.reduce(.liveCall(nil), now: start + 60) == [.finish(.hungUp, server: nil)])
+
+        // Nobody tapped End, so the server hears the call ended while they slept.
+        var dropped = sleeping()
+        _ = dropped.reduce(.connectionLost, now: start + 60)
+        #expect(dropped.reduce(.timerFired(.reconnect), now: start + 120) == [
+            .finish(.failed(.couldNotConnect), server: .endAsleep),
+        ])
+
+        // Awake again, the call ends with its sound.
+        var awake = sleeping()
+        #expect(awake.reduce(.sleepChanged(isOn: false, endsAt: nil), now: start + 30) == [.cancelTimer(.sleep)])
+        #expect(awake.reduce(.hangUp, now: start + 60) == [.finish(.hungUp, server: .end, goodbye: .hungUpHere)])
+    }
+
+    @Test func sleepModesTimerEndsTheCallAsAsleep() {
+        let endsAt = start + 1_800
+        var machine = talkingCall()
+        #expect(machine.reduce(.sleepChanged(isOn: true, endsAt: endsAt), now: start + 10) == [
+            .startTimer(.sleep, fireAt: endsAt),
+        ])
+        // A timer that fires early waits for the time itself.
+        #expect(machine.reduce(.timerFired(.sleep), now: endsAt - 5) == [.startTimer(.sleep, fireAt: endsAt)])
+        #expect(machine.reduce(.timerFired(.sleep), now: endsAt) == [.finish(.hungUp, server: .endAsleep)])
+
+        // A timer the couple took off ends nothing.
+        var untimed = talkingCall()
+        _ = untimed.reduce(.sleepChanged(isOn: true, endsAt: endsAt), now: start + 10)
+        #expect(untimed.reduce(.sleepChanged(isOn: true, endsAt: nil), now: start + 20) == [.cancelTimer(.sleep)])
+        #expect(untimed.reduce(.timerFired(.sleep), now: endsAt).isEmpty)
+
+        // A time that has already passed, from a partner's phone whose clock is ahead, ends nothing here.
+        var skewed = talkingCall()
+        #expect(skewed.reduce(.sleepChanged(isOn: true, endsAt: start - 60), now: start + 10) == [.cancelTimer(.sleep)])
+        #expect(skewed.reduce(.timerFired(.sleep), now: start + 11).isEmpty)
+    }
 }

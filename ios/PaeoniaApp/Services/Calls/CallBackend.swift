@@ -189,11 +189,13 @@ nonisolated struct CallBackend: Sendable {
         )
     }
 
-    /// The server ignores it from a device the call moved away from.
-    func endCall(callID: UUID, deviceID: UUID) async throws {
+    /// The server ignores it from a device the call moved away from. `asleep` says the call ended
+    /// by itself in sleep mode, so its row in the chat says it ended while they slept.
+    func endCall(callID: UUID, deviceID: UUID, asleep: Bool = false) async throws {
         try await client().mutation(
             "calls:end_call",
-            args: ["p_call_id": callID.uuidString, "p_device_id": deviceID.uuidString]
+            args: EndCallArgs(
+                callID: callID.uuidString, deviceID: deviceID.uuidString, asleep: asleep ? true : nil)
         )
     }
 
@@ -258,6 +260,19 @@ nonisolated struct CallBackend: Sendable {
             case callID = "p_call_id"
             case deviceID = "p_device_id"
             case video = "p_video"
+        }
+    }
+
+    private nonisolated struct EndCallArgs: Encodable {
+        let callID: String
+        let deviceID: String
+        /// Left out unless true.
+        let asleep: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case callID = "p_call_id"
+            case deviceID = "p_device_id"
+            case asleep = "p_asleep"
         }
     }
 

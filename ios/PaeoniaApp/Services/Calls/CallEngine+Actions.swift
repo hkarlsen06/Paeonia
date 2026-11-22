@@ -51,6 +51,10 @@ extension CallEngine: CallEngineActions {
                 guard await CallAudio.cameraAllowed() else { return }
             }
             guard run === self.run, !run.isFinished, let center, center.session?.isCameraOn != isOn else { return }
+            if isOn {
+                // Turning a camera on leaves sleep mode, for both phones.
+                setSleepMode(false)
+            }
             center.session?.isCameraOn = isOn
             run.media?.setCamera(isOn: isOn, front: center.session?.isUsingFrontCamera ?? true)
             // A video call is held away from the ear.
@@ -174,6 +178,7 @@ extension CallEngine: CallEngineActions {
         sounds.setOnEarpiece(route == .receiver)
         if center.session?.audioRoute != route {
             center.session?.audioRoute = route
+            noteSleepDisturbed("the sound moved to another route")
         }
     }
 

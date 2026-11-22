@@ -130,6 +130,7 @@ final class CallEngine {
         proximityObserver = observeProximity()
         interruptionObservers = observeAudioInterruptions()
         audioRestartObserver = rebuildAudioAfterServiceRestarts()
+        CallAudio.onEngineStart = { [weak self] in self?.noteSleepDisturbed("the audio engine started again") }
         watchLiveCalls()
     }
 
@@ -248,6 +249,9 @@ final class CallEngine {
             if isConnected, run === self.run, !run.isFinished {
                 CallAudio.noteMediaConnected()
             }
+            if !isConnected {
+                noteSleepDisturbed("the connection dropped")
+            }
             send(isConnected ? .connected : .connectionLost, to: run)
         }
         media.onPartnerReturned = { [weak self, weak run] in if let self, let run { send(.partnerReturned, to: run) } }
@@ -260,6 +264,7 @@ final class CallEngine {
         watchPhotos(of: media, in: run)
         watchHearts(of: media, in: run)
         watchTogether(of: media, in: run)
+        watchSleep(of: media, in: run)
         watchBackCamera(of: media, in: run)
         measureQuality(of: media, in: run)
         return media
@@ -280,6 +285,7 @@ final class CallEngine {
     }
 
     private func finish(_ run: CallRun, reason: CallEndReason, server: CallServerEnd?, goodbye: CallGoodbye?) {
+        noteSleepEnd(of: run, reason: reason, server: server)
         run.stop()
         sendQualityReport(of: run, reason: reason)
         sounds.stopAll()
@@ -295,6 +301,8 @@ final class CallEngine {
                     try? await backend.declineCall(callID: callID)
                 case .end:
                     try? await backend.endCall(callID: callID, deviceID: deviceID)
+                case .endAsleep:
+                    try? await backend.endCall(callID: callID, deviceID: deviceID, asleep: true)
                 }
             }
         }

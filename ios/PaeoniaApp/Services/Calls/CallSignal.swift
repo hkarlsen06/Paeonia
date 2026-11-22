@@ -27,6 +27,11 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case heart
         /// The sender opened something to do together during the call (`CallTogether`).
         case together(CallTogether)
+        /// Sleep mode as the sender has it. Either phone changes it, and the newest change wins
+        /// (`CallSleep.receive`).
+        case sleep(CallSleepMode)
+        /// Whether the sender's person seems to sleep, with the sender's own counter (`CallSleep`).
+        case rest(CallRest, counter: Int)
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -85,6 +90,11 @@ nonisolated extension CallSignal: Codable {
         case together = "what"
         case topic
         case memoryID = "memory_id"
+        case isOn = "on"
+        case endsAt = "ends_at"
+        case version
+        case rest
+        case counter
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -119,6 +129,8 @@ nonisolated extension CallSignal: Codable {
         case "photo": message = .photo
         case "heart": message = .heart
         case "together": message = try .together(Self.decodeTogether(from: container))
+        case "sleep": message = try .sleep(Self.decodeSleep(from: container))
+        case "rest": message = try Self.decodeRest(from: container)
         case "restart": message = .restart
         default:
             throw DecodingError.dataCorruptedError(
@@ -164,6 +176,10 @@ nonisolated extension CallSignal: Codable {
         case let .together(together):
             try container.encode("together", forKey: .type)
             try Self.encode(together, to: &container)
+        case let .sleep(mode):
+            try Self.encode(mode, to: &container)
+        case let .rest(rest, counter):
+            try Self.encode(rest, counter: counter, to: &container)
         case .restart:
             try container.encode("restart", forKey: .type)
         }
@@ -209,6 +225,44 @@ nonisolated extension CallSignal {
     }
 }
 
+/// A `sleep` message: `{"type": "sleep", "on": true, "ends_at": 1795300200, "version": 3}`, where
+/// `ends_at` is the Unix time in seconds at which the call ends by itself, left out without a timer.
+/// A `rest` message: `{"type": "rest", "rest": "resting", "counter": 4}`, with `"awake"` or
+/// `"unknown"` for the other two.
+nonisolated extension CallSignal {
+    private static func decodeSleep(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallSleepMode {
+        let isOn = try container.decode(Bool.self, forKey: .isOn)
+        let endsAt = try container.decodeIfPresent(Int.self, forKey: .endsAt)
+        return try CallSleepMode(
+            isOn: isOn,
+            endsAt: isOn ? endsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil,
+            version: container.decode(Int.self, forKey: .version)
+        )
+    }
+
+    private static func encode(_ mode: CallSleepMode, to container: inout KeyedEncodingContainer<CodingKeys>) throws {
+        try container.encode("sleep", forKey: .type)
+        try container.encode(mode.isOn, forKey: .isOn)
+        try container.encodeIfPresent(mode.endsAt.map { Int($0.timeIntervalSince1970) }, forKey: .endsAt)
+        try container.encode(mode.version, forKey: .version)
+    }
+
+    private static func encode(
+        _ rest: CallRest, counter: Int, to container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        try container.encode("rest", forKey: .type)
+        try container.encode(rest.rawValue, forKey: .rest)
+        try container.encode(counter, forKey: .counter)
+    }
+
+    private static func decodeRest(from container: KeyedDecodingContainer<CodingKeys>) throws -> Message {
+        guard let rest = try CallRest(rawValue: container.decode(String.self, forKey: .rest)) else {
+            throw DecodingError.dataCorruptedError(forKey: .rest, in: container, debugDescription: "Unknown rest")
+        }
+        return try .rest(rest, counter: container.decode(Int.self, forKey: .counter))
+    }
+}
+
 /// Sent as `"off"`, `"on"` or `"paused"`.
 nonisolated extension CallCameraState: Codable {
     init(from decoder: any Decoder) throws {
@@ -244,12 +298,21 @@ final class CallRelay {
     var devicesVersion: Int
     /// The partner's phone joined the room, or this phone joined a room the partner was in.
     var onPartnerPresent: (() -> Void)?
+    /// The partner's last phone left the room, or this phone's own socket dropped, so nothing the
+    /// partner's phone says arrives for now.
+    var onPartnerAbsent: (() -> Void)?
 
     let callID: UUID
     private let connection: WidgetLiveConnection
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
-    private var partnerSockets = 0
+    private var partnerSockets = 0 {
+        didSet {
+            if oldValue > 0, partnerSockets == 0 {
+                onPartnerAbsent?()
+            }
+        }
+    }
 
     init(callID: UUID, devicesVersion: Int, backend: CallBackend) {
         self.callID = callID

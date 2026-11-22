@@ -25,6 +25,7 @@
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callBubbleTogetherMemory,
+      callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
     ]
 
     // MARK: The call screen
@@ -419,6 +420,9 @@
         coupleChatMessage(
           7, threadID: threadID, from: robin, minutesAgo: 12,
           call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
+        coupleChatMessage(
+          8, threadID: threadID, from: alex, minutesAgo: 5,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 25_920, asleep: true)),
       ]
     }
 
@@ -530,6 +534,8 @@
 
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
+    func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
+    func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
 
     // swiftlint:disable:next async_without_await
     func partnerTimeZone() async -> TimeZone? {

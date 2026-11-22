@@ -8,6 +8,8 @@ extension CallEngine {
     func startScreenShare() {
         guard let run, !run.isFinished else { return }
         if center?.session?.screenShare == .failed { screenShareChanged(.off, in: run) }
+        // Someone who shares their screen is awake.
+        setSleepMode(false)
         run.media?.startScreenShare()
     }
 

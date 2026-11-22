@@ -15,6 +15,10 @@ extension CallEngine {
             guard let self, let run, run === self.run, !run.isFinished, run.playedHearts.allows(at: .now)
             else { return }
             center?.session?.heartPulses += 1
+            // In sleep mode a heart makes no sound and no taps, and VoiceOver stays quiet too,
+            // because this person may be asleep. The phone decides now, whatever the mode was
+            // when the partner sent it.
+            guard center?.session?.sleep.isOn != true else { return }
             center?.session?.partnerHearts += 1
             // Haptics cannot play in the background, so a locked phone or another app hears a
             // quiet heartbeat in the call's own audio instead.

@@ -209,6 +209,7 @@ enum CallAudio {
         isEngineUp = isOn && result == 0
         guard isOn else { return }
         guard result != 0 else {
+            Task { @MainActor in onEngineStart?() }
             if hasMicrophonePermission {
                 ensureRecording()
             }
@@ -322,6 +323,11 @@ enum CallAudio {
     /// Set by `rebuildAfterServiceRestart`, and dropped when the call's audio turns off. Only
     /// touched on `queue`.
     nonisolated(unsafe) private static var onEngineBack: (@MainActor @Sendable () -> Void)?
+
+    /// Runs on the main thread each time the module takes a new audio engine: at the start of a
+    /// call's audio, after an interruption, a restart of the audio service, or a recovery. Sleep
+    /// mode starts its quiet time over then (`CallEngine.noteSleepDisturbed`).
+    static var onEngineStart: (() -> Void)?
 
     /// Only touched on `queue`.
     nonisolated(unsafe) private static var isEngineAvailable = false

@@ -466,6 +466,8 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
     var end: End?
     /// The call started as a video call.
     let isVideo: Bool
+    /// A completed call ended by itself in sleep mode, on its timer or after a drop.
+    let asleep: Bool
     /// The memory holding photos taken during this call. Only set by `get_thread_messages`.
     let memoryID: UUID?
     /// Up to three usable photo asset ids taken during this call.
@@ -480,6 +482,7 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         durationSeconds: Int?,
         end: End? = nil,
         isVideo: Bool = false,
+        asleep: Bool = false,
         memoryID: UUID? = nil,
         photoMediaAssetIDs: [UUID] = [],
         games: [GameKind] = [],
@@ -489,6 +492,7 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         self.durationSeconds = durationSeconds
         self.end = end
         self.isVideo = isVideo
+        self.asleep = asleep
         self.memoryID = memoryID
         self.photoMediaAssetIDs = photoMediaAssetIDs
         self.games = games
@@ -500,6 +504,7 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case durationSeconds = "duration_seconds"
         case end
         case isVideo = "is_video"
+        case asleep
         case memoryID = "memory_id"
         case photoMediaAssetIDs = "photo_media_asset_ids"
         case games
@@ -514,6 +519,7 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         // The chat cache on the phone holds calls saved without the key, next to messages that
         // still wait to send, and a failed decode would lose them.
         isVideo = try container.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
+        asleep = try container.decodeIfPresent(Bool.self, forKey: .asleep) ?? false
         memoryID = try container.decodeIfPresent(UUID.self, forKey: .memoryID)
         photoMediaAssetIDs = try container.decodeIfPresent([UUID].self, forKey: .photoMediaAssetIDs) ?? []
         let rawGames = try container.decodeIfPresent([String].self, forKey: .games) ?? []
@@ -553,7 +559,8 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
 
     /// The row's title for the person reading it: "Missed call" from the partner, "Declined call"
     /// when they declined it, "No answer" for their own call, and "Call · 12 min" for one that
-    /// was answered. A video call says "Missed video call" and "Video call · 12 min".
+    /// was answered. A video call says "Missed video call" and "Video call · 12 min". A call that
+    /// ended by itself in sleep mode says "Call · 7 hr, 12 min · ended while you slept".
     func title(isFromCurrentUser: Bool) -> String {
         switch outcome {
         case .missed:
@@ -561,6 +568,10 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case .completed:
             guard let durationSeconds else { return preview }
             let length = Self.length(seconds: durationSeconds)
+            if asleep {
+                return String(
+                    localized: isVideo ? .callsRowVideoCallLengthAsleep(length) : .callsRowCallLengthAsleep(length))
+            }
             return String(localized: isVideo ? .callsRowVideoCallLength(length) : .callsRowCallLength(length))
         }
     }

@@ -16,8 +16,10 @@ extension CallEngine {
 
     /// Feeds the run's tally what the media measures.
     func measureQuality(of media: CallMediaSession, in run: CallRun) {
-        media.onStatsSample = { [weak run] sample in
-            run?.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
+        media.onStatsSample = { [weak self, weak run] sample in
+            guard let run else { return }
+            run.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
+            self?.listenForRest(sample, in: run)
         }
         media.onFirstSound = { [weak self, weak run] moment, instant in
             guard let self, let run else { return }

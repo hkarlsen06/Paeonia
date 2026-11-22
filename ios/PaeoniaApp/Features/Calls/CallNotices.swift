@@ -2,7 +2,8 @@ import SwiftUI
 
 /// What the call says beside its video, newest worries first: that this person shares their screen
 /// or that their share did not start, a photo of the partner's video, an offer to turn the camera
-/// off, a weak connection, and what the partner just did (`CallCallout`). The full call screen shows
+/// off, a weak connection, that the partner turned sleep mode on or off, and what the partner just
+/// did (`CallCallout`). The full call screen shows
 /// it above its buttons and the bubble beside itself.
 struct CallNotices: View {
     let session: CallSession
@@ -26,7 +27,7 @@ struct CallNotices: View {
         if case .ended = session.phase { return false }
         return session.screenShare == .failed || session.photoNotice != nil
             || cameraOffSuggestion(in: session) != nil
-            || session.weakConnection != nil || callout != nil
+            || session.weakConnection != nil || session.sleepNotice != nil || callout != nil
     }
 
     /// The offer only makes sense while the camera is on.
@@ -37,14 +38,7 @@ struct CallNotices: View {
     var body: some View {
         if Self.showsAny(session, callout: callout) {
             VStack(alignment: alignment, spacing: PaeoniaSpacing.space8) {
-                if session.isSharingScreen {
-                    CallSharingNotice(stop: engine.stopScreenShare)
-                        .transition(Self.arrival)
-                }
-                if session.screenShare == .failed {
-                    CallShareFailedLine()
-                        .transition(Self.arrival)
-                }
+                shareNotices
                 if let notice = session.photoNotice {
                     CallPhotoNoticeView(
                         notice: notice, partnerName: partnerName,
@@ -61,12 +55,30 @@ struct CallNotices: View {
                     CallWeakConnectionLine(side: side, partnerName: partnerName)
                         .transition(Self.arrival)
                 }
+                if let notice = session.sleepNotice {
+                    CallNoticeLine(
+                        text: notice.text(partnerName: partnerName), symbol: "moon.fill",
+                        identifier: "calls.sleep.notice")
+                        .transition(Self.arrival)
+                }
                 if let callout {
                     CallCallout(
                         callout: callout, partnerName: partnerName, open: openCallout, dismiss: dismissCallout)
                         .transition(Self.arrival)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var shareNotices: some View {
+        if session.isSharingScreen {
+            CallSharingNotice(stop: engine.stopScreenShare)
+                .transition(Self.arrival)
+        }
+        if session.screenShare == .failed {
+            CallShareFailedLine()
+                .transition(Self.arrival)
         }
     }
 

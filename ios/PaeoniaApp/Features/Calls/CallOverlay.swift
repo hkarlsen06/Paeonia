@@ -241,6 +241,11 @@ private struct CallOverlayRoot: View {
             AccessibilityNotification.Announcement(
                 String(localized: .callsHeartReceived(model.participants.partnerName))).post()
         }
+        .onChange(of: model.center.session?.sleepNotice) { _, notice in
+            guard let notice else { return }
+            AccessibilityNotification.Announcement(
+                String(localized: notice.text(partnerName: model.participants.partnerName))).post()
+        }
         .onChange(of: model.center.session?.screenShare == .failed) { _, failed in
             guard failed else { return }
             AccessibilityNotification.Announcement(String(localized: .callsSharingFailed)).post()

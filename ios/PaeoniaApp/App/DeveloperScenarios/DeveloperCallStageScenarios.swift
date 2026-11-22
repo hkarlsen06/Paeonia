@@ -164,6 +164,54 @@
         partnerHearts: true)
     }
 
+    // MARK: Sleep mode
+
+    static let callSleep = screen(
+      "call-sleep", "Call · sleep mode",
+      "The dark sleep screen with your time and Robin's. A tap shows Mute, Timer, Wake up and End for 4 seconds",
+      phase: DeveloperCallFixture.active
+    ) { $0.sleep.set(isOn: true, endsAt: nil) }
+    static let callSleepTimer = screen(
+      "call-sleep-timer", "Call · sleep mode with a timer",
+      "Robin turned sleep mode on and set it to end in an hour, and your microphone is off",
+      phase: DeveloperCallFixture.active
+    ) {
+      $0.sleep.set(isOn: true, endsAt: Date.now + 3_600)
+      $0.sleepNotice = .partnerTurnedOn
+      $0.isMuted = true
+    }
+    static let callSleepControls = DeveloperScenario(
+      "call-sleep-controls", "Call · sleep mode's buttons",
+      "The sleep screen after a tap, with the chevron, Mute, Timer, Wake up and End held still", .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          $0.sleep.set(isOn: true, endsAt: nil)
+        },
+        pins: CallScreenPins(sleepControlsShown: true))
+    }
+    static let callSleepToggle = screen(
+      "call-sleep-toggle", "Call · the moon that turns on sleep mode",
+      "A voice call with the moon left of Share. A tap on it shows the sleep screen, and Wake up brings this back",
+      phase: DeveloperCallFixture.active)
+    static let callSleepTurnedOff = screen(
+      "call-sleep-turned-off", "Call · Robin turned off sleep mode",
+      "The call screen is back, and says above the buttons that Robin turned off sleep mode",
+      phase: DeveloperCallFixture.active
+    ) { $0.sleepNotice = .partnerTurnedOff }
+    static let callBubbleSleep = DeveloperScenario(
+      "call-bubble-sleep", "Call · Robin turns on sleep mode while the call is small",
+      "Us with the voice bubble saying that Robin turned on sleep mode. A tap on the bubble opens the sleep screen",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          $0.sleep.set(isOn: true, endsAt: nil)
+          $0.sleepNotice = .partnerTurnedOn
+        },
+        presentation: .small)
+    }
+
     // MARK: Together
 
     static let callTogetherSheet = DeveloperScenario(

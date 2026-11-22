@@ -6,6 +6,8 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     var heartHeld = false
     /// The Together sheet open.
     var togetherShown = false
+    /// The sleep screen's buttons, which otherwise hide 4 seconds after a tap.
+    var sleepControlsShown = false
 }
 
 extension EnvironmentValues {

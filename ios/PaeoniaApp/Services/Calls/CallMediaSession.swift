@@ -38,6 +38,13 @@ final class CallMediaSession {
     var onPartnerHeart: (() -> Void)?
     /// The partner opened something to do together.
     var onPartnerTogether: ((CallTogether) -> Void)?
+    /// The partner's phone said how it has sleep mode (`CallSleep.receive`).
+    var onPartnerSleep: ((CallSleepMode) -> Void)?
+    /// The partner's phone said whether its person seems to sleep, with its own counter.
+    var onPartnerRest: ((CallRest, _ counter: Int) -> Void)?
+    /// The partner's phone left the relay, came back with a new connection, or their call moved to
+    /// another device, so what it said about its rest no longer counts.
+    var onPartnerAway: (() -> Void)?
     /// Each change to this phone's screen share.
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
@@ -81,6 +88,9 @@ final class CallMediaSession {
     private var health = CallConnectionHealth()
     /// Which phone's screen share runs when both start one.
     private var shareTurns = CallShareTurns()
+    /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
+    /// appears.
+    private var sleep = CallSleep()
     /// The number of the newest offer: the one this phone sent, whose answer alone applies, or on
     /// the answering phone the one it took.
     private var offerNumber = Int.random(in: 1...1_000_000_000)
@@ -109,6 +119,7 @@ final class CallMediaSession {
     private enum Work {
         case signal(CallSignal.Message, devicesVersion: Int)
         case partnerPresent
+        case partnerAbsent
         case offer
         case answer
     }
@@ -164,6 +175,7 @@ final class CallMediaSession {
         }
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
         relay.onPartnerPresent = { continuation.yield(.partnerPresent) }
+        relay.onPartnerAbsent = { continuation.yield(.partnerAbsent) }
         workTask = Task { [weak self] in
             for await item in stream {
                 await self?.handle(item)
@@ -245,10 +257,11 @@ final class CallMediaSession {
         switch item {
         case .partnerPresent:
             guard !isHeld else { return }
-            // The partner may have missed the last camera, screen and connection messages while
-            // their phone reconnected.
+            // The partner may have missed the last camera, screen, sleep and connection messages
+            // while their phone reconnected.
             send(.camera(cameraState))
             send(.screen(turn: shareTurns.own))
+            sendSleepState()
             send(.connection(isWeak: health.isMineWeak))
             guard !isConnected else { return }
             switch role {
@@ -259,8 +272,14 @@ final class CallMediaSession {
                 // this app before iOS closed it, and then would not offer by itself.
                 send(.restart)
             }
+        case .partnerAbsent:
+            onPartnerAway?()
         case let .signal(message, devicesVersion):
             guard devicesVersion >= partnerDevicesVersion else { return }
+            if devicesVersion > partnerDevicesVersion {
+                // The partner's call is on another of their devices now.
+                onPartnerAway?()
+            }
             partnerDevicesVersion = devicesVersion
             await receive(message)
         case .offer:
@@ -272,6 +291,7 @@ final class CallMediaSession {
             await sendAnswer()
             send(.camera(cameraState))
             send(.screen(turn: shareTurns.own))
+            sendSleepState()
         }
     }
 
@@ -317,6 +337,10 @@ final class CallMediaSession {
             onPartnerHeart?()
         case let .together(together) where !isHeld:
             onPartnerTogether?(together)
+        case let .sleep(mode) where !isHeld:
+            onPartnerSleep?(mode)
+        case let .rest(rest, counter) where !isHeld:
+            onPartnerRest?(rest, counter)
         case .restart where role == .offerer:
             // An answering phone asks as it joins the room, just as this phone offers on seeing it
             // join. A second offer would take back the first after the partner answered it.
@@ -325,7 +349,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .photo, .heart, .together:
+        case .offer, .answer, .restart, .photo, .heart, .together, .sleep, .rest:
             break
         }
     }
@@ -346,6 +370,7 @@ final class CallMediaSession {
         // The answering phone ignored the camera and screen messages it heard while it rang.
         send(.camera(cameraState))
         send(.screen(turn: shareTurns.own))
+        sendSleepState()
     }
 
     private func sendOffer() async {
@@ -409,6 +434,7 @@ extension CallMediaSession {
         peerConnection = replacement
         old.close()
         CallStatsLog.note("the partner's phone offers a new connection, so this one starts a new one")
+        onPartnerAway?()
         if isConnected {
             isReplacingConnection = true
             connectionStateChanged(.disconnected)
@@ -715,6 +741,28 @@ extension CallMediaSession {
     /// Tells the partner this person opened `together`.
     func sendTogether(_ together: CallTogether) {
         send(.together(together))
+    }
+
+    /// Tells the partner's phone how this phone has sleep mode, and this phone's rest while it is on.
+    func sendSleep(_ sleep: CallSleep) {
+        self.sleep = sleep
+        sendSleepState()
+    }
+
+    /// Tells the partner's phone this phone's rest changed.
+    func sendRest(_ sleep: CallSleep) {
+        self.sleep = sleep
+        send(.rest(sleep.rest, counter: sleep.restCounter))
+    }
+
+    /// Nothing to say in a call that never used sleep mode. The relay's reconnect every 10
+    /// minutes changes neither phone's state, so each only says its own again.
+    fileprivate func sendSleepState() {
+        guard sleep.mode.version > 0 else { return }
+        send(.sleep(sleep.mode))
+        if sleep.isOn {
+            send(.rest(sleep.rest, counter: sleep.restCounter))
+        }
     }
 }
 

@@ -19,7 +19,8 @@ import SwiftUI
 /// (`CallDoubleTap`, `CallHeartPulse`). A phone held on its
 /// side turns the videos and the symbols the way it is held, while the screen stays upright
 /// (`CallTurn`). Each photo of the partner's video flashes the screen white and taps the phone, like a
-/// camera's shutter.
+/// camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under way
+/// (`CallSleepScreen`).
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
@@ -143,6 +144,9 @@ struct CallScreen: View {
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
         .contentShape(.rect)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
+        .callSleepScreen(
+            session: session, engine: center.engine, partnerName: participants.partnerName,
+            partnerTimeZone: partnerTimeZone, minimize: shrink)
         .offset(y: dragOffset)
         // A pinch and a recording on the no-answer screen keep the swipe down off, so they end only
         // by their own buttons and fingers.
@@ -334,11 +338,6 @@ struct CallScreen: View {
             EmptyView()
         }
     }
-
-    private func bringForward(_ source: CallVideoSource) {
-        changeStage(.spring(duration: 0.4, bounce: 0.12)) { stageOrder.bringForward(source, in: session) }
-        hudTouches += 1
-    }
 }
 
 // MARK: - Over the video
@@ -425,6 +424,11 @@ extension CallScreen {
 // MARK: - Moving the videos
 
 extension CallScreen {
+    private func bringForward(_ source: CallVideoSource) {
+        changeStage(.spring(duration: 0.4, bounce: 0.12)) { stageOrder.bringForward(source, in: session) }
+        hudTouches += 1
+    }
+
     /// Turns like the Camera app.
     private func follow(_ wanted: CallTurn) {
         guard wanted != turn else { return }

@@ -51,6 +51,10 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var partnerHearts = 0
     /// What the partner last opened from Together during the call, which their callout says.
     var partnerTogether: CallTogetherNews?
+    /// Sleep mode, which either partner turns on for both, and whether each seems to sleep.
+    var sleep = CallSleep()
+    /// What the call says for a few seconds after the partner turned sleep mode on or off.
+    var sleepNotice: CallSleepNotice?
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false

@@ -7183,6 +7183,24 @@
         }
       }
     },
+    "calls.row.callLengthAsleep" : {
+      "comment" : "Row in the couple chat for a call that ended by itself in sleep mode, such as on its timer, while the couple slept. %@ is how long it lasted, such as 7 hr, 12 min.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call · %@ · ended while you slept"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtale · %@ · sluttet mens du sov"
+          }
+        }
+      }
+    },
     "calls.row.declined" : {
       "comment" : "Row in the couple chat, and its preview, for the partner's call that the person declined themselves.",
       "extractionState" : "manual",
@@ -7287,6 +7305,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videosamtale · %@"
+          }
+        }
+      }
+    },
+    "calls.row.videoCallLengthAsleep" : {
+      "comment" : "Row in the couple chat for a video call that ended by itself in sleep mode, such as on its timer, while the couple slept. %@ is how long it lasted, such as 7 hr, 12 min.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call · %@ · ended while you slept"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale · %@ · sluttet mens du sov"
           }
         }
       }
@@ -7431,6 +7467,294 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du deler skjermen din"
+          }
+        }
+      }
+    },
+    "calls.sleep.endsAt" : {
+      "comment" : "Line on the dark sleep screen of a call when the couple set a timer. %@ is the time at which the call ends by itself, such as 01:30.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ends at %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slutter kl. %@"
+          }
+        }
+      }
+    },
+    "calls.sleep.hint" : {
+      "comment" : "Small dim line on the dark sleep screen of a call, shown for a few seconds. A tap on the screen shows the buttons to mute, wake up and hang up.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the screen to mute, wake up or hang up"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på skjermen for å dempe, våkne eller legge på"
+          }
+        }
+      }
+    },
+    "calls.sleep.muted" : {
+      "comment" : "Small line on the dark sleep screen of a call while the person's microphone is off, so their partner cannot hear them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your microphone is off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofonen din er av"
+          }
+        }
+      }
+    },
+    "calls.sleep.partnerTime" : {
+      "comment" : "Line under the clock on the dark sleep screen of a call. %1$@ is what the person calls their partner. %2$@ is the time where the partner is, such as 07:42.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "calls.sleep.partnerTurnedOff" : {
+      "comment" : "Line on the call when the partner turned off sleep mode. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ turned off sleep mode"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ slo av søvnmodus"
+          }
+        }
+      }
+    },
+    "calls.sleep.partnerTurnedOn" : {
+      "comment" : "Line on the call when the partner turned on sleep mode, which darkens both phones. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ turned on sleep mode"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ slo på søvnmodus"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer" : {
+      "comment" : "Call button on the sleep screen. It opens the choice of when the call ends by itself.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nedtelling"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer.halfHour" : {
+      "comment" : "Choice for a call in sleep mode: the call ends by itself 30 minutes from now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 30 minutes"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 30 minutter"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer.hour" : {
+      "comment" : "Choice for a call in sleep mode: the call ends by itself 1 hour from now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 1 hour"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 1 time"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer.off" : {
+      "comment" : "Choice for a call in sleep mode: the call never ends by itself.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When one of us hangs up"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når en av oss legger på"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer.title" : {
+      "comment" : "Title of the choice of when a call in sleep mode ends by itself.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When should the call end?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når skal samtalen slutte?"
+          }
+        }
+      }
+    },
+    "calls.sleep.timer.twoHours" : {
+      "comment" : "Choice for a call in sleep mode: the call ends by itself 2 hours from now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 2 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 2 timer"
+          }
+        }
+      }
+    },
+    "calls.sleep.turnOn" : {
+      "comment" : "VoiceOver label of the moon button at the top of the call screen. It turns on sleep mode, for a couple who fall asleep on the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on sleep mode"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på søvnmodus"
+          }
+        }
+      }
+    },
+    "calls.sleep.turnOn.hint" : {
+      "comment" : "VoiceOver hint of the moon button that turns on sleep mode during a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen goes dark for both of you, and the call ends without a sound."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermen blir mørk hos dere begge, og samtalen slutter uten lyd."
+          }
+        }
+      }
+    },
+    "calls.sleep.wakeUp" : {
+      "comment" : "Button on the dark sleep screen of a call. It turns sleep mode off for both partners and shows the normal call screen again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wake up"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Våkn opp"
+          }
+        }
+      }
+    },
+    "calls.sleep.wakeUp.hint" : {
+      "comment" : "VoiceOver hint of the Wake up button on the sleep screen of a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns off sleep mode for both of you."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slår av søvnmodus for dere begge."
           }
         }
       }

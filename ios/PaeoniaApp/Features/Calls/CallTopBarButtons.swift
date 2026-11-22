@@ -6,7 +6,8 @@ import SwiftUI
 /// and the call shares only once the person picks there. While the share starts the button spins and
 /// takes no tap. While they share the button is white, and a tap stops it. While the partner shares,
 /// a new share takes over and the partner's stops (`CallShareTurns`), so VoiceOver says so. While the
-/// partner's camera sends, a shutter left of Share takes a photo of it for a new memory.
+/// partner's camera sends, a shutter left of Share takes a photo of it for a new memory. A moon left
+/// of Share turns on sleep mode for both phones (`CallSleepScreen`), which then covers this row.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
@@ -39,6 +40,8 @@ struct CallTopBarButtons: View {
                 .transition(.opacity)
             }
 
+            sleepButton
+
             shareButton
 
             if canOpenChat {
@@ -52,6 +55,20 @@ struct CallTopBarButtons: View {
                 .accessibilityIdentifier("calls.openChat")
             }
         }
+    }
+
+    private var sleepButton: some View {
+        Button {
+            engine.setSleepMode(true)
+        } label: {
+            Image(systemName: "moon.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .callTurned()
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+        .accessibilityLabel(Text(.callsSleepTurnOn))
+        .accessibilityHint(Text(.callsSleepTurnOnHint))
+        .accessibilityIdentifier("calls.sleep")
     }
 
     private var shareButton: some View {

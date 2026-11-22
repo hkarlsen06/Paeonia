@@ -120,7 +120,8 @@
       center.backCamera = nil
       ring?.cancel()
       sounds.stopAll()
-      if case .completed = call.outcome {
+      // A call in sleep mode ends without a sound, as `CallMachine` ends it.
+      if case .completed = call.outcome, !session.sleep.isOn {
         sounds.play(.ended)
       }
       script?.cancel()
@@ -157,6 +158,8 @@
 
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
+    func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
+    func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
 
     /// A heart pulses on this phone, as `CallEngine` shows the one it sends. Robin's phone is not real.
     func sendHeart() {
@@ -375,6 +378,26 @@
     func developerTorch(_ isOn: Bool) {
       guard backCamera?.isTorchOn != nil else { return }
       backCamera?.isTorchOn = isOn
+    }
+
+    /// Sleep mode for the developer engines, on this phone alone. It turns the cameras off, as both
+    /// phones do in a real call.
+    func developerSleepMode(_ isOn: Bool) {
+      guard var sleep = session?.sleep, sleep.isOn != isOn else { return }
+      sleep.set(isOn: isOn, endsAt: nil)
+      session?.sleep = sleep
+      if isOn {
+        session?.isCameraOn = false
+        session?.partnerCamera = .off
+        session?.screenShare = .off
+        backCamera = nil
+      }
+    }
+
+    func developerSleepTimer(_ timer: CallSleepTimer) {
+      guard var sleep = session?.sleep, sleep.isOn else { return }
+      sleep.set(isOn: true, endsAt: timer.length.map { Date.now + $0 })
+      session?.sleep = sleep
     }
   }
 #endif
