@@ -248,13 +248,13 @@ The flip button on the own preview. A double-tap on the own camera flips only wh
 
 ## 7. What a call leaves behind
 
-### The call card
+### The call card (built)
 
-When a call ends, `endCall` stores the games played during it (from `game_turn_completed` events between the answer and the end) and the daily question answered in it. `memory_media` gets `call_id` with an index, because a call back's photos join the first call's memory, and `attach_memory_media` and its outbox payload take `p_call_id`, because today only the first photo carries the call. `couple_activity_events` gets an index by couple and time for `endCall`'s lookup. Only `get_thread_messages` adds up to 3 photo thumbnails (usable, not deleted, not held by moderation) and the memory id to completed call rows, so the thread list makes no extra reads. `ThreadChatCallRow` grows into a card ("Call · 42 min", stacked thumbnails, a game chip, a question chip) only when it has one of those, and stays the quiet row otherwise. A call still never marks the chat unread.
+Moved to [calling-plan.md](calling-plan.md). `endCall` records games played and the daily question answered on the call row, `memory_media` stores `call_id` (including through `attach_memory_media`'s `p_call_id`), `get_thread_messages` projects up to 3 photo thumbnails plus memory, games and question onto completed call rows without adding reads to the thread list, and `ThreadChatCallRow` renders the card only when it has one of those.
 
-### Streak and recap
+### Streak and recap (built)
 
-A call that lasts a minute counts as activity for both partners (`call_completed` in `ACTIVITY_KINDS`). Writing it when the call ends is too late: a call answered at 23:50 that ends at 07:00 ends after the streak's daily check has passed the day (`detectStreakBreak`). So the shared `answer()` in `calls.ts`, which `answer_call` and a join through `start_call` both reach, schedules a mutation for a minute after the answer, which writes the day if the call still runs, and schedules the next one for a minute into the next couple day, which writes that day too while the call runs and its heartbeat is fresh. Each write has a dedupe key of call, day and person, and runs in its own transaction, outside `endCall`, because a Convex mutation cannot undo half of a failed helper. A test covers a call across midnight. The recap adds the calls and their seconds, shown from an hour as "41 hours talking".
+Moved to [calling-plan.md](calling-plan.md). `calls:record_call_streak_day` is scheduled from `answer()` at one minute and again a minute into the next couple day, writing `call_completed` for both partners with per-call, per-day, per-person dedupe outside `endCall`, and anniversary recaps count completed calls and talking seconds (shown from an hour as "41 hours talking").
 
 ### Planned calls
 
@@ -279,6 +279,6 @@ Every later step's phone test reads the new report fields, so they come first, a
 5. Missed and declined calls (section 3, built).
 6. Inside the call: Together, flip, zoom, heart (section 6).
 7. Sleep call mode without the automatic end, then overnight logs, then the automatic end (section 4).
-8. The call card, streak and recap (section 7).
+8. The call card, streak and recap (section 7, built).
 9. "Want to talk?" with one-off plans, then weekly plans, the next good time, free or busy by hand, and the Focus filter (sections 5 and 7).
 10. The Voice Isolation notice once its threshold is set, the long side by side with FaceTime, the soak loop and the CarPlay test.
