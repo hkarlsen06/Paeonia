@@ -7,7 +7,7 @@ import type { ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
-import { isSharingNow } from "./lib/locationPause";
+import { isSharingNow, shownPartnerTimeZone } from "./lib/locationPause";
 import {
   batteryChangeIsVisible,
   clearMemberStatusPart,
@@ -194,8 +194,9 @@ export const set_shares_battery = mutation({
 
 /**
  * The caller's own "Share my battery", and the partner's battery and weather as `partnerStatusFor`
- * allows, with the partner's time zone for their local time. `partner` is null without an active
- * partner. It reads no clock. The app judges how old a reading is from its `reported_at`.
+ * allows, with the partner's time zone for their local time while they share their location
+ * (`shownPartnerTimeZone`). `partner` is null without an active partner. It reads no clock. The app
+ * judges how old a reading is from its `reported_at`.
  */
 export const get_partner_status = query({
   args: {},
@@ -208,7 +209,9 @@ export const get_partner_status = query({
       return { shares_battery: shares, partner: null };
     }
     const status = await partnerStatusFor(ctx, coupleId, userId, partnerId);
-    const timeZoneId = (await findProfile(ctx, partnerId))?.time_zone_id ?? null;
-    return { shares_battery: shares, partner: { ...status, time_zone_id: timeZoneId } };
+    return {
+      shares_battery: shares,
+      partner: { ...status, time_zone_id: await shownPartnerTimeZone(ctx, coupleId, partnerId) },
+    };
   },
 });

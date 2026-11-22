@@ -155,6 +155,22 @@ describe("battery", () => {
   });
 });
 
+describe("time zone", () => {
+  test("gives the partner's zone only while they share their location, as the call screen does", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
+    const zone = async () => (await statusOf(couple.first)).partner?.time_zone_id;
+    expect(await zone()).toBeNull();
+    await setSharing(couple.second, couple.coupleId, true);
+    expect(await zone()).toBe("America/New_York");
+    await setSharing(couple.second, couple.coupleId, true, "2026-11-21T13:00:00.000Z");
+    expect(await zone()).toBeNull();
+    await setSharing(couple.second, couple.coupleId, false);
+    expect(await zone()).toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+});
+
 describe("weather", () => {
   test("is refused while location sharing is off, and shows only while both share", async () => {
     const t = newTest();
