@@ -287,6 +287,7 @@ export async function requestAccountDeletion(
       time_zone_id: undefined,
       time_zone_updated_at: undefined,
       onboarding_completed_at: undefined,
+      talk_status: undefined,
       moderation_status: "hidden",
       deleted_at: profile.deleted_at ?? now,
     });
