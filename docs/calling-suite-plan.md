@@ -158,50 +158,42 @@ Still to check on the phones: Voice message and Video right after an unanswered 
 
 ## 4. Sleep call mode
 
-### What it is
+Built on 2026-11-22, except the automatic end, which is not built. The decisions are in [the calling plan](calling-plan.md): the moon in the top bar, `CallSleep` with the `sleep` and `rest` relay messages, `CallSleepScreen`, the silent end and `end_call`'s `p_asleep`, the timer, and `CallQuiet` with the log lines for the overnight check. Scenarios: `call-sleep`, `call-sleep-timer`, `call-sleep-controls`, `call-sleep-toggle`, `call-sleep-turned-off` and `call-bubble-sleep`.
 
-A moon in the call screen's top bar, while the call is under way, since the bottom row is full. Sleep mode belongs to the call, so either partner's tap puts both phones in it, and the other phone says "Robin turned on sleep mode". Each phone turns its own camera and screen share off. Turning a camera on leaves sleep mode.
+It differs from the first plan in these places:
 
-`CallSession` gets `CallSleep`, which keeps two kinds of state apart:
-
-- The shared mode: on or off and `endsAt`, with a version. Either phone may change it, the higher version wins, and equal versions go to the caller, as with `CallShareTurns`. The `sleep` relay message carries it.
-- Each phone's own rest: resting, awake or unknown, with that phone's own counter. Only the phone itself sets it, in a `rest` relay message, and the partner keeps the newest counter it has heard. The partner's rest becomes unknown whenever their relay goes away, at a rejoin or a move to another device, and when sleep mode turns off, and it counts again only after a fresh `rest` message.
-
-Both messages are sent again wherever `camera` is when the partner appears. The relay's reconnect every 10 minutes (`relay/src/room.ts`) changes neither phone's own state, it only makes each send its state again.
-
-### The screen
-
-The phone dims and locks as in any voice call, because that costs the least power and keeps a face or a hand from pressing End in bed. While Paeonia is open, `CallSleepScreen` covers the call screen: true black, this phone's time and the partner's time in a dim warm color, the partner's name and the timer. The partner's time shows only when their time zone is known. A tap shows mute, end and Wake up for 4 seconds. The clock moves a few points each minute for people whose Auto-Lock is Never. The app never changes `UIScreen.brightness`, because the change outlives the app until the phone locks.
-
-### Audio and power
-
-- Opus DTX is already on for every call (`CallCodecs.withOpusDTX`), so silence costs about one packet every 400 ms. RED sends no redundancy for an empty packet.
-- Three power trims are candidates: capping the audio sender at 16 kbps (`maxBitrateBps`, no new offer), sampling stats every 10 seconds instead of 2, and stopping WebRTC's info-level logger. They are built only if the power runs below show a gain. Ptime and FEC stay, since changing them needs a new offer and an ICE restart. The 15 second heartbeat and the relay's ping stay, because the server's sweep needs them.
-- Voice processing's own noise suppression stays on, with no filter added. Sleep mode does not suggest Voice Isolation, which "prioritizes your voice and blocks ambient noises" ([Apple support](https://support.apple.com/en-us/101993)) and would probably cut the breathing a partner wants to hear. The brief's "background noise filtered out" is iOS's standard processing.
+- Starting a screen share leaves sleep mode, as turning a camera on does.
+- The timer is picked from Timer on the sleep screen, after the moon turned sleep mode on with no timer.
+- The partner's rest also becomes unknown when this phone's own relay socket drops, because nothing the partner's phone says arrives then.
+- `p_asleep` marks every end nobody tapped for while sleep mode is on: the timer, a connection that did not come back and lost audio. The automatic end will use the same path. The server's own ends, the 12 hour limit and the sweep, write a plain row.
+- A timer whose time has already passed when it arrives arms nothing on that phone, so a partner's phone with a wrong clock cannot end the call on this one at once.
+- The phones work out and send their rest already, with a first guess of −50 dBFS for loud, so the overnight logs show whether the measurement works. Nothing acts on it.
+- Nothing in the app can make an alarm sound or sound louder during a call. The code logs the interruption and whether the microphone records again 2 seconds after the audio may resume, and the alarm check below decides the timer's default.
 
 ### Ending by itself
 
-This part is built last in sleep mode, after overnight logs from the phones show that the measurement works. A false end drops a call the couple wanted all night, with no sound by design.
+Not built. It comes last in sleep mode, after overnight logs from the phones show that the measurement works. A false end drops a call the couple wanted all night, with no sound by design.
 
-A phone rests when it is plugged in (`CallDevicePower`) and its level has shown no sound for 30 minutes. Sound is two loud samples within a minute, so a cough does not count. The level is WebRTC's `totalAudioEnergy` over `totalSamplesDuration` for the sent audio (`CallQuiet`, a pure type). Nothing is recorded and no level leaves the phone. That level comes after iOS's voice processing, whose gain changes a quiet room's floor, and mute changes what it measures (`CallScreenAudio` turns the microphone's mixer down, and mute switches the audio track off). So a phone that is muted, misses samples, has its audio interrupted or replaces its audio engine is unknown, never quiet, and the quiet time starts again after it. A person who mutes keeps the call going. When both phones rest and each has heard the other's fresh `rest`, the caller's phone ends the call through the normal end path with `asleep`. `end_call` runs one at a time on the server, so a second end is harmless. A phone that is unplugged, hears sound, is unknown or loses the relay keeps the call. Snoring counts as sound, so a snorer's call lasts until the timer or the morning. The threshold is set from the overnight logs. Until then the phones log the level in `CallStats` without acting on it.
+A phone rests when it is plugged in (`CallDevicePower`) and its level has shown no sound for 30 minutes (`CallQuiet`, built, in the calling plan). When both phones rest and each has heard the other's fresh `rest`, the caller's phone ends the call through the normal end path with `asleep` (`CallServerEnd.endAsleep`). `end_call` runs one at a time on the server, so a second end is harmless. A phone that is unplugged, hears sound, is unknown or loses the relay keeps the call. Snoring counts as sound, so a snorer's call lasts until the timer or the morning. The threshold is set from the overnight logs. What is left to build is that one rule in the engine, with its test window, and the threshold.
 
-### Ending without a sound
+### Still open in audio and power
 
-While sleep mode is on, every end, the timer, the auto end, a drop, a reconnect that gave up, or the partner hanging up, plays no ended chime and no taps. `CallMachine` does not know about sleep mode today, so the engine passes it in and `finish` skips `sayGoodbye` and its 0.9 second wait. A heart from the partner plays no sound and no taps either. Each phone decides at the moment it would play, so a late message cannot wake anyone after the mode changed. The Call row in "Just us" says "Call · 7 hr 12 min · ended while you slept" (`end_call`'s `p_asleep`).
-
-### Timer
-
-Off, 30 minutes, 1 hour or 2 hours. `endsAt` travels in the `sleep` message, so both phones show "Ends at 01:30", and each runs a `CallTimer.sleep` that checks the date when it fires. The app keeps running while the call's audio is active, so the timer works on a locked phone.
+Three power trims are candidates: capping the audio sender at 16 kbps (`maxBitrateBps`, no new offer), sampling stats every 10 seconds instead of 2, and stopping WebRTC's info-level logger. They are built only if the power runs below show a gain. The rest measurement reads the 2-second samples, so a slower sample changes `CallQuiet` too. Ptime and FEC stay, since changing them needs a new offer and an ICE restart. The 15 second heartbeat and the relay's ping stay, because the server's sweep needs them.
 
 ### Phone checks
 
-- Power: three 2-hour runs, unplugged on Wi-Fi: locked, the sleep screen with Auto-Lock off, and locked with a fan running. Battery per hour, audio kbps and packets per second. Silence should be about 2.5 packets a second.
-- Threshold: the level for a silent room, a fan, a white noise machine, breathing at 30 cm, played snoring, speech at 1 m and the phone under a pillow.
+None of these has run. Read the logs with `scripts/devices logs <device> "<start>" CallStats` and `CallAudio`.
+
+- Lock: with sleep mode on and Auto-Lock at 30 seconds, the phone dims and locks, the call goes on, and the sleep screen is there after unlock. The partner's phone says "Robin turned on sleep mode".
+- Silence: every end in sleep mode is silent on both phones and in the system call UI: End on either phone, the timer, Airplane Mode on one phone until the call gives up, and the partner's app swiped away. A heart makes no sound and no taps on a locked and an unlocked phone. "Just us" says "ended while you slept" after the timer and the drop, and not after End.
+- Timer: 30 minutes set on one phone shows the same "Ends at" on both, and ends the call on two locked phones.
+- Power: three 2-hour runs, unplugged on Wi-Fi: locked, the sleep screen with Auto-Lock off, and locked with a fan running. Battery per hour from the "sleep mode" and "sleep minute" lines, audio kbps and packets a second from the 10 second stats line. Silence should be about 2.5 packets a second.
+- Threshold: the "sleep minute" levels for a silent room, a fan, a white noise machine, breathing at 30 cm, played snoring, speech at 1 m and the phone under a pillow.
 - Breathing by ear at 30 cm and 1 m, in Standard and Voice Isolation, with the fan on and off.
-- The auto end with a 3-minute test window: silent on both phones and in the system call UI, and kept by an unplugged phone, a noisy phone or a dropped relay.
-- An alarm in the morning, locked on the speaker and with AirPods: its volume, whether the partner hears it, and the microphone recording again within 2 seconds after. People report alarms playing too quietly during FaceTime calls ([Apple Community](https://discussions.apple.com/thread/252140353)). This runs before sleep mode is built, because a quiet alarm would make a timer the default instead of Off, and the sleep screen would say so.
-- A full night plugged in, direct and through TURN: reconnects, the hottest thermal state, and whether iOS ended the app.
+- An alarm in the morning, locked on the speaker and with AirPods: its volume, whether the partner hears it, and the microphone recording again within 2 seconds after (`recording=true` in `CallAudio`'s "2 s after resumption" line, if iOS reports an interruption at all). People report alarms playing too quietly during FaceTime calls ([Apple Community](https://discussions.apple.com/thread/252140353)). A quiet alarm makes a timer the default instead of off, and the sleep screen then says so.
+- A full night plugged in, direct and through TURN: the "sleep: this phone is resting" lines and when they came, every "quiet time starts over" line and its reason, reconnects, the hottest thermal state, and whether iOS ended the app.
 - StandBy on a charging iPhone on its side during the call.
+- The automatic end, once built, with a 3-minute test window: silent on both phones and in the system call UI, and kept by an unplugged phone, a noisy phone or a dropped relay.
 
 ## 5. Knowing when to call
 
@@ -288,7 +280,7 @@ Every later step's phone test reads the new report fields, so they come first, a
 4. Deep link, quick action, control and App Shortcut. The widget button test, then the widgets.
 5. Missed and declined calls (section 3, built).
 6. Inside the call: Together, flip, zoom, heart (section 6).
-7. Sleep call mode without the automatic end, then overnight logs, then the automatic end (section 4).
+7. Sleep call mode without the automatic end (built), then overnight logs, then the automatic end, which is not built (section 4).
 8. The call card, streak and recap (section 7, built).
 9. "Want to talk?" with one-off plans, then weekly plans, the next good time, free or busy by hand, and the Focus filter (sections 5 and 7).
 10. The Voice Isolation notice once its threshold is set, the long side by side with FaceTime, the soak loop and the CarPlay test.
