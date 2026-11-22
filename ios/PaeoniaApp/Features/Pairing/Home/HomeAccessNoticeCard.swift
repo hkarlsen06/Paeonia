@@ -9,25 +9,44 @@ struct HomeAccessNoticeCard: View {
     let onDismiss: () -> Void
 
     @State private var isManagingSubscription = false
+    /// The narrowest the text gets beside the button before the button moves under it.
+    @ScaledMetric(relativeTo: .body) private var textWidthBesideButton: CGFloat = 280
 
     var body: some View {
         PaeoniaCard {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                HStack(alignment: .noticeTitle, spacing: PaeoniaSpacing.space12) {
-                    text
-                    closeButton
-                }
+            // A wide card, as on an iPad, has room for the button beside the text, and a
+            // phone puts it under the text at full width.
+            ViewThatFits(in: .horizontal) {
                 if let buttonTitle {
-                    Button {
-                        isManagingSubscription = true
-                    } label: {
-                        Text(buttonTitle)
+                    HStack(spacing: PaeoniaSpacing.space12) {
+                        text
+                            .frame(idealWidth: textWidthBesideButton)
+                        manageButton(buttonTitle)
+                            .fixedSize(horizontal: true, vertical: false)
+                        closeButton
                     }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                    HStack(alignment: .noticeTitle, spacing: PaeoniaSpacing.space12) {
+                        text
+                        closeButton
+                    }
+                    if let buttonTitle {
+                        manageButton(buttonTitle)
+                    }
                 }
             }
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
+    }
+
+    private func manageButton(_ title: LocalizedStringResource) -> some View {
+        Button {
+            isManagingSubscription = true
+        } label: {
+            Text(title)
+        }
+        .buttonStyle(PaeoniaSecondaryButtonStyle())
     }
 
     private var text: some View {
