@@ -49,6 +49,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var heartPulses = 0
     /// Goes up by one for each heart from the partner, so VoiceOver says it.
     var partnerHearts = 0
+    /// What the partner last opened from Together during the call, which their callout says.
+    var partnerTogether: CallTogetherNews?
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false
@@ -107,6 +109,25 @@ nonisolated enum CallPhotoNotice: Equatable, Sendable {
     case partnerTook
     /// The frame could not be read or saved.
     case failed
+}
+
+/// Something to do together that a person opened during a call: today's question, a topic or a
+/// memory. The partner's call says so, and a tap opens the same thing. Games and the drawing tell the
+/// partner through presence instead.
+nonisolated enum CallTogether: Equatable, Sendable {
+    case question
+    case topic(key: String)
+    case memory(id: UUID)
+
+    /// Longer than any topic key the catalog has. A longer one from the relay is refused.
+    static let maxTopicKeyLength = 64
+}
+
+/// One `CallTogether` from the partner. `id` is new for each, so opening the same thing again says
+/// it again.
+nonisolated struct CallTogetherNews: Equatable, Sendable {
+    let id: UUID
+    let together: CallTogether
 }
 
 /// What the call screen can change about the back camera while it sends. Nil when the camera

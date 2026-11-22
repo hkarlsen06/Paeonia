@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// The row of round buttons at the bottom of the call screen: mute, speaker (or the system's
-/// picker with AirPods or a car), camera and end. Flip sits on the person's own preview
-/// (`CallFlipButton`).
+/// The row of round buttons at the bottom of the call screen in every call: mute, speaker (or the
+/// system's picker with AirPods or a car), camera, Together and end. Flip sits on the person's own
+/// preview (`CallFlipButton`).
 struct CallControls: View {
     let session: CallSession
     let engine: any CallEngineActions
+    /// Opens the Together sheet (`callTogetherSheet`).
+    let openTogether: () -> Void
 
     @Environment(\.callTurn) private var turn
 
@@ -30,6 +32,10 @@ struct CallControls: View {
                 systemImage: session.isCameraOn ? "video.fill" : "video.slash.fill",
                 title: .callsControlCamera, isOn: session.isCameraOn, identifier: "calls.camera"
             ) { engine.setCameraOn(!session.isCameraOn) }
+
+            CallControlButton(
+                systemImage: "sparkles", title: .callsControlTogether, identifier: "calls.together",
+                action: openTogether)
 
             CallControlButton(
                 systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end"

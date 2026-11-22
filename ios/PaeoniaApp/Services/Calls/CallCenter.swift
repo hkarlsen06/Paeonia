@@ -32,6 +32,9 @@ protocol CallEngineActions: AnyObject {
     /// Sends the partner a heart while the call is under way, at most 3 a second. Call hearts do not
     /// count toward the Us tab's hearts.
     func sendHeart()
+    /// Tells the partner this person opened `together` while the call is under way. Something they
+    /// just told the partner about, or that the partner just told them about, says nothing.
+    func shareTogether(_ together: CallTogether)
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()

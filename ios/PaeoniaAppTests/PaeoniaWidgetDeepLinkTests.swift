@@ -134,6 +134,13 @@ struct PaeoniaDeepLinkTests {
         #expect(PaeoniaDeepLink(extraPathURL) == nil)
     }
 
+    @Test func gamesHostAloneOpensTheHub() throws {
+        let hub = try #require(URL(string: "paeonia://games"))
+        #expect(PaeoniaDeepLink(hub) == .gamesHub)
+        let game = try #require(URL(string: "paeonia://games/\(GameKind.ludo.path)"))
+        #expect(PaeoniaDeepLink(game) == .game(.ludo))
+    }
+
     @Test func notificationPayloadWithoutUsableDeeplinkIsIgnored() {
         #expect(PaeoniaDeepLink(notificationUserInfo: ["type": "streak_reminder"]) == nil)
         #expect(PaeoniaDeepLink(notificationUserInfo: ["route": "memories"]) == nil)

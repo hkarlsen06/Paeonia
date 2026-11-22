@@ -6,7 +6,8 @@ import SwiftUI
 /// a corner you drag them to (`CallStageView`). A tap on a preview makes it the big one. A swipe down,
 /// or the chevron, shrinks the call to the bubble, or to the ring pill while the partner's call rings
 /// inside the app. The message button at the top right shrinks the call to its bubble and slides
-/// "Just us" in over the app, as a tap on the partner's message notice does. What the partner just did
+/// "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
+/// bottom, opens a sheet of things to do together (`callTogetherSheet`). What the partner just did
 /// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
 /// the app's banners are under the call. Where the partner is in the app shows as their avatar's place badge,
 /// on the face or beside the name (`CallPlaceBadge`). During video the controls fade out after a few seconds without
@@ -58,6 +59,7 @@ struct CallScreen: View {
     /// is off meanwhile.
     @State private var isPinching = false
     @State private var doubleTap = CallDoubleTap()
+    @State private var isTogetherShown = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
     /// The turn the videos and symbols show, which follows `wantedTurn`.
@@ -148,6 +150,7 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
+        .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
     }
 
@@ -276,7 +279,7 @@ struct CallScreen: View {
                 CallAnswerControls(engine: center.engine, isVideo: session.isVideo)
                     .transition(Self.controlsSwap)
             } else {
-                CallControls(session: session, engine: center.engine)
+                CallControls(session: session, engine: center.engine) { isTogetherShown = true }
                     .transition(Self.controlsSwap)
             }
         }

@@ -80,6 +80,8 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case update(PaeoniaForegroundNotice)
     /// A game newly needs this person. Only the full call screen says it, because it covers the game.
     case game(GameKind, GameNeed)
+    /// The partner opened something to do together during the call. Only the call says it.
+    case together(CallTogetherNotice)
 
     /// True when the notice tells this person something new. A message must come from a chat they
     /// don't have on screen, and a game the partner opened must be one they don't have open.
@@ -88,7 +90,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         case let .message(message): message.chat != viewer.visibleChat
         case let .openedGame(kind): kind != viewer.openGame
         case .openedDrawing: !viewer.isDrawing
-        case .update, .game: true
+        case .update, .game, .together: true
         }
     }
 
@@ -97,7 +99,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         switch self {
         case let .openedGame(kind): partner?.games.contains(kind) == true
         case .openedDrawing: partner?.isDrawing == true
-        case .message, .update, .game: true
+        case .message, .update, .game, .together: true
         }
     }
 
@@ -105,10 +107,19 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     /// few seconds.
     var lasts: Bool { callout.lasts }
 
-    /// False for a game that needs this person. That is the game's news, so it stays when the
-    /// partner leaves or hides their presence, and goes when the call no longer covers the game.
+    /// False for a game that needs this person and for what the partner opened from Together. Those
+    /// are the game's and the call's news, so they stay when the partner leaves or hides their presence.
     var isAboutPartner: Bool {
-        if case .game = self { false } else { true }
+        switch self {
+        case .game, .together: false
+        case .message, .openedGame, .openedDrawing, .update: true
+        }
+    }
+
+    /// A game that needs this person shows only on the full call screen, which covers the game, so it
+    /// goes when the call shrinks.
+    var isFullScreenOnly: Bool {
+        if case .game = self { true } else { false }
     }
 
     var callout: PresenceCallout {
@@ -118,6 +129,27 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         case .openedDrawing: .openedDrawing
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
+        case let .together(notice): .together(notice)
+        }
+    }
+}
+
+/// What the partner opened from Together, with what this phone knows of a topic.
+nonisolated struct CallTogetherNotice: Equatable, Sendable {
+    let together: CallTogether
+    /// The topic's name. Nil for a private topic, which is never named outside it, and for a topic
+    /// this phone doesn't know.
+    var topicTitle: String?
+    /// This phone has the topic, so a tap can open it.
+    var knowsTopic = false
+
+    /// Where a tap on the callout goes: the same question, topic or memory. A topic this phone
+    /// doesn't know opens the Topics shelf.
+    var link: PaeoniaDeepLink {
+        switch together {
+        case .question: .dailyToday(coupleDayID: nil)
+        case let .topic(key): knowsTopic ? .topic(key: key) : .topics
+        case let .memory(id): .memory(memoryID: id, showsComments: false)
         }
     }
 }
@@ -148,6 +180,7 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
     case typing(ThreadChatSubject)
     case update(PaeoniaForegroundNotice)
     case game(GameKind, GameNeed)
+    case together(CallTogetherNotice)
 
     var destination: PresenceDestination? {
         switch self {
@@ -156,13 +189,14 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case .openedDrawing: .drawing
         case let .typing(chat): .chat(chat)
         case let .update(update): update.deepLink.map(PresenceDestination.link)
+        case let .together(notice): .link(notice.link)
         }
     }
 
     /// Where the partner went stays true until they leave, so it is not missed with a glance away.
     var lasts: Bool {
         switch self {
-        case .openedGame, .openedDrawing: true
+        case .openedGame, .openedDrawing, .together: true
         case .message, .typing, .update, .game: false
         }
     }

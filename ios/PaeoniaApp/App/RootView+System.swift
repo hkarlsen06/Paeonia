@@ -107,14 +107,14 @@ extension RootView {
         case .widgetDrawing:
             viewModel.openWidgetDrawing()
             self.deepLink = nil
-        case .dailyReveal, .dailyToday, .dailyChat, .gameChat, .coupleChat, .topics:
+        case .dailyReveal, .dailyToday, .dailyChat, .gameChat, .coupleChat, .topics, .topic:
             selectTabForDeepLink(.questions)
         case .memories, .memory, .memoryPhoto, .newMemory:
             selectTabForDeepLink(.memories)
         case .search, .call:
             // Search and the call screen open over the tab that is showing.
             selectTabForDeepLink(viewModel.selectedMainTab)
-        case .game:
+        case .game, .gamesHub:
             selectTabForDeepLink(.games)
         case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap, .widgetPhoto:
             selectTabForDeepLink(.us)

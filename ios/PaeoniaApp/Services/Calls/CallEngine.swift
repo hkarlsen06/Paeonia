@@ -249,6 +249,7 @@ final class CallEngine {
         watchScreens(of: media, in: run)
         watchPhotos(of: media, in: run)
         watchHearts(of: media, in: run)
+        watchTogether(of: media, in: run)
         watchBackCamera(of: media, in: run)
         measureQuality(of: media, in: run)
         return media

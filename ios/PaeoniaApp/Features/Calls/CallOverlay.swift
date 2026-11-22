@@ -68,7 +68,7 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.callTurnOverride) private var turnOverride
-    @Environment(\.callHeartHeld) private var heartHeld
+    @Environment(\.callScreenPins) private var pins
     @Environment(\.callInitialPresentation) private var initialPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -105,7 +105,7 @@ private struct CallOverlayHost: ViewModifier {
                     .environment(starter)
                     .environment(\.profilePhotoImageProvider, photoProvider)
                     .environment(\.avatarStyling, avatarStyling)
-                    .environment(\.callHeartHeld, heartHeld)
+                    .environment(\.callScreenPins, pins)
                     #if DEBUG
                     // A window of its own does not get the app window's fixture.
                     .modifier(DeveloperAssistiveTechnologyEnvironment())

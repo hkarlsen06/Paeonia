@@ -17,6 +17,8 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case firstDayAnswer
     /// `paeonia://topics`: the partner answered topic questions. Opens the Topics shelf.
     case topics
+    /// One topic, by its key, which the partner opened during a call. No URL opens it.
+    case topic(key: String)
     case memories
     /// `paeonia://memories/memory?memoryId=...`: opens one memory. `showsComments` (`&comments=1`)
     /// is for a comment push, so the memory opens on its comments.
@@ -46,6 +48,8 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case dates
     /// `paeonia://games/<path>`, for every `GameKind`.
     case game(GameKind)
+    /// `paeonia://games`: the Games tab's hub, as a game from Together on a call opens it.
+    case gamesHub
     /// `paeonia://call` or `paeonia://call?video=1`: opens the full call screen ready to call,
     /// without starting, answering, rejoining or turning a camera on.
     case call(video: Bool)
@@ -92,6 +96,7 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     /// Links that are just a host, such as `paeonia://memories`.
     private static let hostOnlyLinks: [String: Self] = [
         "topics": .topics,
+        "games": .gamesHub,
         "memories": .memories,
         "stories": .stories,
         "us": .us,

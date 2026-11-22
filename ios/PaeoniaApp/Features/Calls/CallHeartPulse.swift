@@ -1,8 +1,15 @@
 import SwiftUI
 
+/// What a developer scenario holds still on the call screen, so a screenshot shows it.
+nonisolated struct CallScreenPins: Equatable, Sendable {
+    /// The heart over the partner at its fullest.
+    var heartHeld = false
+    /// The Together sheet open.
+    var togetherShown = false
+}
+
 extension EnvironmentValues {
-    /// A developer scenario holds the heart at its fullest, so a screenshot shows it.
-    @Entry var callHeartHeld = false
+    @Entry var callScreenPins = CallScreenPins()
 }
 
 /// A heart that pulses once over the partner's face or video each time `count` goes up, for a heart
@@ -12,7 +19,7 @@ struct CallHeartPulse: View {
     var size: CGFloat = 96
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.callHeartHeld) private var isHeld
+    @Environment(\.callScreenPins.heartHeld) private var isHeld
 
     private struct Frame {
         var scale: CGFloat = 1

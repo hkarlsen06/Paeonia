@@ -131,7 +131,8 @@
       "Robin double-tapped your face, so a heart shows over Robin's face, held still for a screenshot", .calls
     ) { _ in
       DeveloperCallScreenHost(
-        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), heartHeld: true)
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active),
+        pins: CallScreenPins(heartHeld: true))
     }
     static let callHeartVideo = DeveloperScenario(
       "call-heart-video", "Call · a heart from Robin in a video call",
@@ -140,7 +141,7 @@
       DeveloperCallScreenHost(
         session: DeveloperCallFixture.session(
           phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
-        heartHeld: true)
+        pins: CallScreenPins(heartHeld: true))
     }
     static let callHeartsVoice = DeveloperScenario(
       "call-hearts-voice", "Call · Robin sends hearts in a voice call",
@@ -161,6 +162,47 @@
         session: DeveloperCallFixture.session(
           phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
         partnerHearts: true)
+    }
+
+    // MARK: Together
+
+    static let callTogetherSheet = DeveloperScenario(
+      "call-together-sheet", "Call · Together in a voice call",
+      "Together is open over the voice call: today's question, a topic, drawing, a game, a memory and a heart",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active),
+        pins: CallScreenPins(togetherShown: true))
+    }
+    static let callTogetherSheetVideo = DeveloperScenario(
+      "call-together-sheet-video", "Call · Together in a video call",
+      "Together is open over the video call, with Robin's video above it", .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(
+          phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
+        pins: CallScreenPins(togetherShown: true))
+    }
+    static let callTogetherQuestion = DeveloperScenario(
+      "call-together-question", "Call · Robin opens today's question during a video call",
+      "Robin opened today's question from Together, and the call says so above its buttons until you open or "
+        + "close it",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(
+          phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
+        partnerOpensTogether: .question)
+    }
+    static let callBubbleTogetherMemory = DeveloperScenario(
+      "call-bubble-together-memory", "Call · Robin opens a memory during a voice call",
+      "Robin opened a memory from Together while the voice bubble is over Us, and a tap opens the same memory",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), presentation: .small,
+        partnerOpensTogether: .memory(id: DeveloperCallFixture.callID))
     }
 
     static let callBubbleScreenShare = DeveloperScenario(

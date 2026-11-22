@@ -312,12 +312,12 @@ extension MainTabView {
             // data download screen, then consumes the link. Acting here as well would
             // race the root task.
             break
-        case .dailyReveal, .dailyChat, .dailyToday, .gameChat, .coupleChat, .topics:
+        case .dailyReveal, .dailyChat, .dailyToday, .gameChat, .coupleChat, .topics, .topic:
             await handleQuestionsDeepLink(deepLink)
         case .memories, .memory, .memoryPhoto, .newMemory:
             await openMemories(for: deepLink)
-        case let .game(kind):
-            await openGame(kind, for: deepLink)
+        case .game, .gamesHub:
+            await openGames(for: deepLink)
         case .streak:
             await openStreak(for: deepLink)
         case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap, .widgetPhoto:
@@ -415,16 +415,18 @@ extension MainTabView {
         self.deepLink.wrappedValue = nil
     }
 
-    /// Opens a game from a notification or an invite. Someone who has not been
-    /// through the first-time steps sees them before the game. A game this build
-    /// does not have opens the hub.
-    private func openGame(_ kind: GameKind, for deepLink: PaeoniaDeepLink) async {
+    /// Opens a game from a notification or an invite, or the hub for `.gamesHub`, from Together on a
+    /// call. Someone who has not been through the first-time steps sees them before the game. A game
+    /// this build does not have opens the hub.
+    private func openGames(for deepLink: PaeoniaDeepLink) async {
         selection.wrappedValue = .games
         gamesViewModel.configure(participants: gamesParticipants)
         await gamesViewModel.load()
         guard isCurrent(deepLink) else { return }
-        if gamesViewModel.game(kind) != nil {
+        if case let .game(kind) = deepLink, gamesViewModel.game(kind) != nil {
             gamesViewModel.open(.game(kind))
+        } else if deepLink == .gamesHub {
+            gamesPath = []
         }
         self.deepLink.wrappedValue = nil
     }
@@ -467,8 +469,8 @@ extension MainTabView {
             await openDailyChat(questionID: questionID)
         case .dailyToday:
             openTodayAnswerIfNeeded(source: .questions)
-        case .topics:
-            openTopics()
+        case .topics, .topic:
+            openTopics(for: deepLink)
         default:
             return
         }

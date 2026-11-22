@@ -25,6 +25,8 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// The sender double-tapped this person, or sent a heart from Together. Each phone sends at
         /// most 3 a second and plays at most 3 a second (`CallHeartRate`).
         case heart
+        /// The sender opened something to do together during the call (`CallTogether`).
+        case together(CallTogether)
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -80,6 +82,9 @@ nonisolated extension CallSignal: Codable {
         case cameraState = "state"
         case isWeak = "weak"
         case turn
+        case together = "what"
+        case topic
+        case memoryID = "memory_id"
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -111,12 +116,10 @@ nonisolated extension CallSignal: Codable {
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
             message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
-        case "photo":
-            message = .photo
-        case "heart":
-            message = .heart
-        case "restart":
-            message = .restart
+        case "photo": message = .photo
+        case "heart": message = .heart
+        case "together": message = try .together(Self.decodeTogether(from: container))
+        case "restart": message = .restart
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
@@ -158,8 +161,50 @@ nonisolated extension CallSignal: Codable {
             try container.encode("photo", forKey: .type)
         case .heart:
             try container.encode("heart", forKey: .type)
+        case let .together(together):
+            try container.encode("together", forKey: .type)
+            try Self.encode(together, to: &container)
         case .restart:
             try container.encode("restart", forKey: .type)
+        }
+    }
+}
+
+/// A `together` message: `{"type": "together", "what": "question"}`, `"what": "topic", "topic": "<key>"`,
+/// or `"what": "memory", "memory_id": "<id>"`. A topic key longer than `CallTogether.maxTopicKeyLength`
+/// is refused.
+nonisolated extension CallSignal {
+    private static func decodeTogether(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallTogether {
+        let what = try container.decode(String.self, forKey: .together)
+        switch what {
+        case "question":
+            return .question
+        case "topic":
+            let key = try container.decode(String.self, forKey: .topic)
+            guard !key.isEmpty, key.count <= CallTogether.maxTopicKeyLength else {
+                throw DecodingError.dataCorruptedError(forKey: .topic, in: container, debugDescription: "Bad topic key")
+            }
+            return .topic(key: key)
+        case "memory":
+            return try .memory(id: container.decode(UUID.self, forKey: .memoryID))
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .together, in: container, debugDescription: "Unknown together \(what)")
+        }
+    }
+
+    private static func encode(
+        _ together: CallTogether, to container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        switch together {
+        case .question:
+            try container.encode("question", forKey: .together)
+        case let .topic(key):
+            try container.encode("topic", forKey: .together)
+            try container.encode(key, forKey: .topic)
+        case let .memory(id):
+            try container.encode("memory", forKey: .together)
+            try container.encode(id, forKey: .memoryID)
         }
     }
 }

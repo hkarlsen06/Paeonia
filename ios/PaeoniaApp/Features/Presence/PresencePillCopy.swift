@@ -12,6 +12,7 @@ extension PresenceCallout {
         case let .update(update): update.title ?? update.message
         case .game(_, .yourTurn): String(localized: .presenceNoticeGameYourTurn)
         case let .game(kind, .ended): String(localized: kind.name)
+        case let .together(notice): notice.title
         }
     }
 
@@ -20,7 +21,7 @@ extension PresenceCallout {
     func detail(partnerName: String) -> String? {
         switch self {
         case let .message(message): message.preview
-        case .openedGame, .openedDrawing, .typing: nil
+        case .openedGame, .openedDrawing, .typing, .together: nil
         case let .update(update): update.title == nil ? nil : update.message
         case let .game(kind, .yourTurn):
             String(localized: .presenceNoticeGameWith(String(localized: kind.name), partnerName))
@@ -38,7 +39,7 @@ extension PresenceCallout {
             [update.title, update.message].compactMap(\.self).joined(separator: ". ")
         case .game:
             [title, detail(partnerName: partnerName)].compactMap(\.self).joined(separator: ". ")
-        case .openedGame, .openedDrawing, .typing:
+        case .openedGame, .openedDrawing, .typing, .together:
             title
         }
     }
@@ -50,6 +51,19 @@ extension PresenceCallout {
         case .question: .presenceStatusTypingQuestion
         case .memory: .presenceStatusTypingMemory
         case .story: .presenceStatusTypingStory
+        }
+    }
+}
+
+extension CallTogetherNotice {
+    /// "Opened today's question", "Opened Travel", "Opened a topic" or "Opened a memory", the way the
+    /// callout says the partner opened a game.
+    var title: String {
+        switch together {
+        case .question: String(localized: .presenceStatusOpenedTodaysQuestion)
+        case .topic: topicTitle.map { String(localized: .presenceStatusOpenedTopic($0)) }
+            ?? String(localized: .presenceStatusOpenedATopic)
+        case .memory: String(localized: .presenceStatusOpenedMemory)
         }
     }
 }

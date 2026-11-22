@@ -69,6 +69,12 @@ extension MainTabView {
         questionsPath = [.topics]
     }
 
+    /// The Topics shelf, with the topic on top for a link to one, such as the partner's from a call.
+    func openTopics(for deepLink: PaeoniaDeepLink) {
+        openTopics()
+        if case let .topic(key) = deepLink { openTopic(key) }
+    }
+
     /// A topic question's page, read from the phone first so it opens complete.
     func openTopicChat(_ question: DailyChallengeQuestion) {
         Task {

@@ -23,6 +23,10 @@ final class CallRun {
     /// The hearts this phone sent and played in the last second (`CallHeartRate`).
     var sentHearts = CallHeartRate()
     var playedHearts = CallHeartRate()
+    /// The last thing to do together this phone told the partner about, and the last the partner
+    /// told it about, so neither is said twice in a row and opening the partner's callout says nothing back.
+    var sentTogether: CallTogether?
+    var receivedTogether: CallTogether?
     /// Reasons the person waved away, so they stay away for the rest of the call.
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
     var timers: [CallTimer: Task<Void, Never>] = [:]

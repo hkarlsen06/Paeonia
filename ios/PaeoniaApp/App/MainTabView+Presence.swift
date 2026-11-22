@@ -24,6 +24,14 @@ extension MainTabView {
                 participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
                 deepLink: $pendingCallDeepLink)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
+            .modifier(CallTogetherSharing(
+                openTopic: openTopicKey, openMemory: memoriesPath.last, topics: topicsViewModel,
+                presence: presenceModel))
+    }
+
+    /// The topic on screen in the Questions tab, if one is.
+    private var openTopicKey: String? {
+        if case let .topic(key) = questionsPath.last { key } else { nil }
     }
 
     /// Runs the presence model while the app is in front, keeps it told what is on screen, and opens
@@ -121,6 +129,40 @@ extension MainTabView {
         case nil:
             break
         }
+    }
+}
+
+/// Tells the partner during a call which topic or memory this person opens, and says on the call what
+/// the partner opened from Together (`CallTogether`). The call's window has no app environment, so
+/// the app says it as the topic or the memory opens. Today's question says it from the Together sheet.
+/// A private topic is never named outside it, so its callout says only that a topic opened.
+struct CallTogetherSharing: ViewModifier {
+    let openTopic: String?
+    let openMemory: UUID?
+    let topics: TopicsViewModel
+    let presence: PartnerPresenceModel
+
+    @Environment(CallCenter.self) private var callCenter: CallCenter?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: openTopic) { _, key in
+                if let key { callCenter?.engine.shareTogether(.topic(key: key)) }
+            }
+            .onChange(of: openMemory) { _, id in
+                if let id { callCenter?.engine.shareTogether(.memory(id: id)) }
+            }
+            .onChange(of: callCenter?.session?.partnerTogether) { _, news in
+                guard let news else { return }
+                presence.partnerOpenedTogether(notice(for: news.together))
+            }
+    }
+
+    private func notice(for together: CallTogether) -> CallTogetherNotice {
+        guard case let .topic(key) = together, let topic = topics.topic(key) else {
+            return CallTogetherNotice(together: together)
+        }
+        return CallTogetherNotice(together: together, topicTitle: topic.isPrivate ? nil : topic.title, knowsTopic: true)
     }
 }
 

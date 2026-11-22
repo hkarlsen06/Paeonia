@@ -155,6 +155,8 @@
       center?.session?.heartPulses += 1
     }
 
+    func shareTogether(_: CallTogether) {}
+
     /// Starts at 1× with the flashlight off each time the back camera starts, as `CallCamera` does.
     private func updateBackCamera() {
       guard let center else { return }
@@ -263,7 +265,7 @@
   /// stays until the scenario closes (`DeveloperPresenceFixture`).
   /// `coupleCalls` opens "Just us" with its call rows, and `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
-  /// shows.
+  /// shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
   struct DeveloperCallLocalFlow: View {
     @State private var center: CallCenter
     @State private var starter: CallStarter
@@ -274,16 +276,18 @@
     private let coupleCalls: Bool
     private let presentation: CallPresentation
     private let partnerDoes: PresenceNotice?
+    private let partnerOpensTogether: CallTogether?
 
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
       backCamera: CallBackCamera? = nil, game: Bool = false,
       partnerMoves: Bool = false, partnerPlays: Bool = false, coupleCalls: Bool = false,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
-      callToRejoin: CallToRejoin? = nil
+      callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil
     ) {
       self.presentation = presentation
       self.partnerDoes = partnerDoes
+      self.partnerOpensTogether = partnerOpensTogether
       // A notice that lasts gets the app's own few seconds, which it outlives.
       _presence = State(initialValue: partnerDoes.map { notice in
         DeveloperPresenceFixture.model(
@@ -330,6 +334,12 @@
         try? await Task.sleep(for: .seconds(1.5))
         guard !Task.isCancelled else { return }
         presence.receive(partnerDoes)
+      }
+      .task {
+        guard let partnerOpensTogether else { return }
+        try? await Task.sleep(for: .seconds(2.5))
+        guard !Task.isCancelled else { return }
+        center.session?.partnerTogether = CallTogetherNews(id: UUID(), together: partnerOpensTogether)
       }
     }
   }

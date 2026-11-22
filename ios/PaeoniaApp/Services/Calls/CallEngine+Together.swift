@@ -1,8 +1,8 @@
 import UIKit
 
-/// Hearts during a call: a double-tap on the partner, or "Send a heart" in Together, sends one over
-/// the call's relay. They do not count toward the Us tab's hearts. `docs/calling-plan.md` has the
-/// decisions.
+/// Together during a call: hearts, from a double-tap on the partner or "Send a heart", and what each
+/// person opens to do together. Both go over the call's relay and never reach the server, so call
+/// hearts do not count toward the Us tab's hearts. `docs/calling-plan.md` has the decisions.
 extension CallEngine {
     func sendHeart() {
         guard let run, !run.isFinished, isUnderWay, run.sentHearts.allows(at: .now) else { return }
@@ -23,6 +23,21 @@ extension CallEngine {
             } else {
                 GameSound.heartbeat.play()
             }
+        }
+    }
+
+    func shareTogether(_ together: CallTogether) {
+        guard let run, !run.isFinished, isUnderWay, together != run.sentTogether, together != run.receivedTogether
+        else { return }
+        run.sentTogether = together
+        run.media?.sendTogether(together)
+    }
+
+    func watchTogether(of media: CallMediaSession, in run: CallRun) {
+        media.onPartnerTogether = { [weak self, weak run] together in
+            guard let self, let run, run === self.run, !run.isFinished else { return }
+            run.receivedTogether = together
+            center?.session?.partnerTogether = CallTogetherNews(id: UUID(), together: together)
         }
     }
 

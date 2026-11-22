@@ -27,7 +27,7 @@ final class PartnerPresenceModel {
     /// The call that shows in the avatar's place. The call overlay keeps it current.
     var callCover = PresenceCallCover.none {
         didSet {
-            if callCover == .none || (callCover == .small && callNotice?.isAboutPartner == false) {
+            if callCover == .none || (callCover == .small && callNotice?.isFullScreenOnly == true) {
                 setCallNotice(nil)
             }
         }
@@ -358,6 +358,15 @@ final class PartnerPresenceModel {
             }
         }
         return true
+    }
+}
+
+extension PartnerPresenceModel {
+    /// Says on the call that the partner opened something from Together. It is the call's news, so it
+    /// shows while either partner hides their presence.
+    func partnerOpenedTogether(_ notice: CallTogetherNotice) {
+        guard callCover != .none else { return }
+        setCallNotice(.together(notice))
     }
 }
 

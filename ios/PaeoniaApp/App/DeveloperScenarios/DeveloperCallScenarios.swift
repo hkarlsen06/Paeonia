@@ -23,6 +23,7 @@
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
+      callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callBubbleTogetherMemory,
     ]
 
     // MARK: The call screen
@@ -391,6 +392,8 @@
       center?.session?.heartPulses += 1
     }
 
+    func shareTogether(_: CallTogether) {}
+
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
 
@@ -441,17 +444,17 @@
     @State private var deepLink: CallDeepLink?
 
     private let turn: CallTurn?
-    private let heartHeld: Bool
+    private let pins: CallScreenPins
     private let partnerHearts: Bool
 
-    /// `heartHeld` holds the heart over Robin at its fullest, for a screenshot. `partnerHearts` has
-    /// Robin send a heart every 3 seconds, for a recording.
+    /// `pins` holds the heart over Robin or the Together sheet still, for a screenshot.
+    /// `partnerHearts` has Robin send a heart every 3 seconds, for a recording.
     init(
       session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
-      turn: CallTurn? = nil, heartHeld: Bool = false, partnerHearts: Bool = false
+      turn: CallTurn? = nil, pins: CallScreenPins = CallScreenPins(), partnerHearts: Bool = false
     ) {
       self.turn = turn
-      self.heartHeld = heartHeld
+      self.pins = pins
       self.partnerHearts = partnerHearts
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
@@ -468,7 +471,7 @@
           participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil, deepLink: $deepLink)
         .environment(center)
         .environment(\.callTurnOverride, turn)
-        .environment(\.callHeartHeld, heartHeld)
+        .environment(\.callScreenPins, pins)
         .task {
           guard partnerHearts else { return }
           while !Task.isCancelled {

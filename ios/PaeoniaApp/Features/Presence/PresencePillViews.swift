@@ -216,6 +216,9 @@ struct PresenceCalloutContent: View {
                 PaeoniaDeepLinkIcon(link: link)
                     .frame(width: 28, height: 28)
             }
+        case let .together(notice):
+            PaeoniaDeepLinkIcon(link: notice.link)
+                .frame(width: 28, height: 28)
         }
     }
 }

@@ -5347,6 +5347,24 @@
         }
       }
     },
+    "calls.control.together" : {
+      "comment" : "Call button that opens a sheet with things to do together during the call, such as today's question, a game or a memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammen"
+          }
+        }
+      }
+    },
     "calls.ended.answeredElsewhere" : {
       "comment" : "Call screen line when the person answered the call on another of their devices.",
       "extractionState" : "manual",
@@ -6657,6 +6675,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ser at du tok det. Det lagres i et minne."
+          }
+        }
+      }
+    },
+    "calls.together.drawing" : {
+      "comment" : "Row in the Together sheet during a call. Opens the shared drawing that both partners draw on at the same time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegn sammen"
+          }
+        }
+      }
+    },
+    "calls.together.game" : {
+      "comment" : "Row in the Together sheet during a call. Opens the games, where the couple picks a game to play together.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play a game"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill et spill"
+          }
+        }
+      }
+    },
+    "calls.together.heart" : {
+      "comment" : "Row in the Together sheet during a call. Sends the partner a heart, which they feel as two soft taps. The same as double-tapping the partner on the call screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a heart"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send et hjerte"
+          }
+        }
+      }
+    },
+    "calls.together.memory" : {
+      "comment" : "Row in the Together sheet during a call. Opens the couple's memories, so they can look at one together.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look at a memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se på et minne"
+          }
+        }
+      }
+    },
+    "calls.together.question" : {
+      "comment" : "Row in the Together sheet during a call. Opens today's question, and the partner sees that it was opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today's question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dagens spørsmål"
+          }
+        }
+      }
+    },
+    "calls.together.title" : {
+      "comment" : "Title of the sheet that opens from the Together button during a call. It lists things the couple can do together while they talk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammen"
+          }
+        }
+      }
+    },
+    "calls.together.topic" : {
+      "comment" : "Row in the Together sheet during a call. Opens the topics, so the couple can pick questions about one subject to talk about.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk about a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snakk om et tema"
           }
         }
       }
@@ -39017,6 +39161,24 @@
         }
       }
     },
+    "presence.status.openedATopic" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened a topic during the call that is not named here, such as a private one. A tap opens the topics.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet et tema"
+          }
+        }
+      }
+    },
     "presence.status.openedDrawing" : {
       "comment" : "VoiceOver and status text when the partner has just opened the couple's drawing.",
       "extractionState" : "manual",
@@ -39037,6 +39199,60 @@
     },
     "presence.status.openedGame" : {
       "comment" : "Shown for a few seconds beside the partner's floating picture when they open a game. %@ is the game's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet %@"
+          }
+        }
+      }
+    },
+    "presence.status.openedMemory" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened a memory during the call. A tap opens the same memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened a memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet et minne"
+          }
+        }
+      }
+    },
+    "presence.status.openedTodaysQuestion" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened today's question during the call, from Together. A tap opens it too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened today's question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet dagens spørsmål"
+          }
+        }
+      }
+    },
+    "presence.status.openedTopic" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened a topic during the call. %@ is the topic's name, such as Travel. A tap opens it too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

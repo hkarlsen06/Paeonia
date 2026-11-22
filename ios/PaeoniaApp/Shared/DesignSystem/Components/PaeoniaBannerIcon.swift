@@ -57,9 +57,9 @@ extension PaeoniaDeepLink {
         switch self {
         case .widgetDrawing: "pencil.tip.crop.circle.fill"
         case .widgetPhoto: "photo.fill"
-        case .dailyReveal, .dailyToday, .firstDayAnswer, .topics: "envelope.open.fill"
+        case .dailyReveal, .dailyToday, .firstDayAnswer, .topics, .topic: "envelope.open.fill"
         case .dailyChat, .coupleChat: "bubble.left.and.bubble.right.fill"
-        case .game, .gameChat: "gamecontroller.fill"
+        case .game, .gameChat, .gamesHub: "gamecontroller.fill"
         case let .call(video): video ? "video.fill" : "phone.fill"
         case .memories, .memory, .memoryPhoto, .newMemory: "photo.on.rectangle"
         case .stories, .story: "camera.fill"

@@ -36,6 +36,8 @@ final class CallMediaSession {
     var onPartnerPhoto: (() -> Void)?
     /// The partner sent a heart.
     var onPartnerHeart: (() -> Void)?
+    /// The partner opened something to do together.
+    var onPartnerTogether: ((CallTogether) -> Void)?
     /// Each change to this phone's screen share.
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
@@ -313,6 +315,8 @@ final class CallMediaSession {
             onPartnerPhoto?()
         case .heart where !isHeld:
             onPartnerHeart?()
+        case let .together(together) where !isHeld:
+            onPartnerTogether?(together)
         case .restart where role == .offerer:
             // An answering phone asks as it joins the room, just as this phone offers on seeing it
             // join. A second offer would take back the first after the partner answered it.
@@ -321,7 +325,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .photo, .heart:
+        case .offer, .answer, .restart, .photo, .heart, .together:
             break
         }
     }
@@ -706,6 +710,11 @@ extension CallMediaSession {
     /// Sends the partner a heart.
     func sendHeart() {
         send(.heart)
+    }
+
+    /// Tells the partner this person opened `together`.
+    func sendTogether(_ together: CallTogether) {
+        send(.together(together))
     }
 }
 
