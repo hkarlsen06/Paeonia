@@ -224,7 +224,7 @@ final class StoryComposerModel {
             do {
                 show(try await VideoPreparation.prepare(
                     source: recording.fileURL, into: Self.directory(), cap: .oneMinute, ticket: recording.ticket,
-                    keepsSourceOnFailure: true
+                    keepsSource: .onFailure
                 ))
             } catch {
                 let isKept = !isClosed && !(error is CancellationError) && error as? VideoTranscodeError != .tooLong

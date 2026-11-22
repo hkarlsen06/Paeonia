@@ -47,12 +47,12 @@ nonisolated enum CallFollowUp {
     }
 
     /// Prepares a recorded video as the chat's composer prepares a picked one, queues it in "Just
-    /// us" as a video message, then sends the outbox once. A recording that cannot be prepared
-    /// stays where it is, so the person can try again.
+    /// us" as a video message, then sends the outbox once. The recording stays until the outbox
+    /// holds the prepared video, so after any failure the person can try again.
     static func sendVideo(recording: URL, ticket: VideoPreparation.Ticket, from account: Account) async throws {
         let video = try await VideoPreparation.prepare(
             source: recording, into: ThreadChatMediaFiles.directory, cap: .threeMinutes, ticket: ticket,
-            keepsSourceOnFailure: true)
+            keepsSource: .always)
         let service = ThreadChatServiceFactory.makeDefault()
         let threadID = await coupleThreadID(of: account, in: service)
         let isCreating = await service.hasPendingThreadCreation(
@@ -83,10 +83,11 @@ nonisolated enum CallFollowUp {
                 operation: send
             )
         } catch {
-            // Nothing names the prepared file, and the recording it came from is gone.
+            // Nothing names the prepared file. The recording stays for the next try.
             try? FileManager.default.removeItem(at: video.fileURL)
             throw error
         }
+        try? FileManager.default.removeItem(at: recording)
         LocalStoreChanges.post(.threadChat, ownerUserID: account.userID)
         Task { await flush(from: account) }
     }

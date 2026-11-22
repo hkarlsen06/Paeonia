@@ -118,21 +118,35 @@ nonisolated enum VideoPreparation {
         return try await prepare(source: picked.fileURL, into: directory, cap: cap, ticket: ticket)
     }
 
-    /// Writes the mp4 for `source` into `directory`, then deletes `source`. With
-    /// `keepsSourceOnFailure`, a failed preparation keeps it, such as a camera recording
-    /// the person may want to try again. After a privacy purge nothing is kept, and this
-    /// throws `CancellationError`.
+    /// When `prepare(source:)` keeps its source.
+    enum SourceKeeping: Sendable {
+        case never
+        /// A failed preparation keeps it, such as a camera recording the person may want to
+        /// try again.
+        case onFailure
+        /// The caller deletes it once the prepared file is safe, such as in the outbox.
+        case always
+    }
+
+    /// Writes the mp4 for `source` into `directory`, then deletes `source` unless `keepsSource`
+    /// says to keep it. After a privacy purge nothing is kept, and this throws
+    /// `CancellationError`.
     @concurrent
     static func prepare(
         source: URL,
         into directory: URL,
         cap: VideoLengthCap,
         ticket: Ticket,
-        keepsSourceOnFailure: Bool = false
+        keepsSource: SourceKeeping = .never
     ) async throws -> PreparedVideo {
         var succeeded = false
         defer {
-            if succeeded || !keepsSourceOnFailure || !isCurrent(ticket) {
+            let keeps = switch keepsSource {
+            case .never: false
+            case .onFailure: !succeeded
+            case .always: true
+            }
+            if !keeps || !isCurrent(ticket) {
                 try? FileManager.default.removeItem(at: source)
             }
         }
