@@ -57,27 +57,48 @@ struct PrivateTopicConsentSheet: View {
 
     private var message: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
-            TopicArtwork(topicKey: topicKey, height: 112)
-                .frame(height: 124)
-                .accessibilityHidden(true)
+            VStack(spacing: PaeoniaSpacing.space16) {
+                TopicArtwork(topicKey: topicKey, height: 112)
+                    .frame(height: 124)
+                    .accessibilityHidden(true)
 
-            VStack(spacing: PaeoniaSpacing.space12) {
                 Text(.topicsPrivateConsentTitle(topicName))
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-
-                Text(.topicsPrivateConsentMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-
-                Text(.topicsPrivateConsentFootnote(topicName))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextTertiary)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+
+            PaeoniaPointsCard(points: points)
+
+            Text(.topicsPrivateConsentFootnote)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextTertiary)
+                .multilineTextAlignment(.center)
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Every fact the person says yes to: what the questions ask, why Paeonia
+    /// stores the answers, and how to take the yes back.
+    private var points: [PaeoniaPoint] {
+        [
+            PaeoniaPoint(
+                symbol: "heart.fill",
+                title: .topicsPrivateConsentQuestionsTitle,
+                detail: .topicsPrivateConsentQuestionsDetail
+            ),
+            PaeoniaPoint(
+                symbol: "lock.fill",
+                title: .topicsPrivateConsentAnswersTitle,
+                detail: .topicsPrivateConsentAnswersDetail
+            ),
+            PaeoniaPoint(
+                symbol: "trash.fill",
+                title: .topicsPrivateConsentTurnOffTitle(topicName),
+                detail: .topicsPrivateConsentTurnOffDetail(topicName)
+            ),
+        ]
     }
 
     private var actions: some View {

@@ -7,8 +7,6 @@ import SwiftUI
 struct UsageSharingQuestionView: View {
     let onAnswer: (Bool) -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 46
-
     var body: some View {
         GeometryReader { proxy in
             content(minHeight: proxy.size.height)
@@ -17,10 +15,12 @@ struct UsageSharingQuestionView: View {
 
     private func content(minHeight: CGFloat) -> some View {
         ScrollView {
+            // The spacers have no minimum, so both answers fit on screen without scrolling
+            // on the onboarding page and in the shorter sheet.
             VStack(spacing: PaeoniaSpacing.space24) {
-                Spacer(minLength: PaeoniaSpacing.space24)
+                Spacer(minLength: 0)
                 message
-                Spacer(minLength: PaeoniaSpacing.space32)
+                Spacer(minLength: 0)
                 actions
             }
             .frame(maxWidth: .infinity)
@@ -33,27 +33,45 @@ struct UsageSharingQuestionView: View {
 
     private var message: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
-            Image(systemName: "chart.bar.fill")
-                .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .accessibilityHidden(true)
+            VStack(spacing: PaeoniaSpacing.space16) {
+                PaeoniaSymbolBadge(systemName: "chart.bar.fill")
 
-            VStack(spacing: PaeoniaSpacing.space12) {
                 Text(.usageSharingQuestionTitle)
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
-
-                Text(.usageSharingQuestionMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-
-                Text(.usageSharingQuestionFootnote)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextTertiary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+
+            PaeoniaPointsCard(points: points)
+
+            Text(.usageSharingQuestionFootnote)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextTertiary)
+                .multilineTextAlignment(.center)
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Every fact the person agrees to: what is sent, what never is, and who stores it.
+    private var points: [PaeoniaPoint] {
+        [
+            PaeoniaPoint(
+                symbol: "hand.tap.fill",
+                title: .usageSharingQuestionSharedTitle,
+                detail: .usageSharingQuestionSharedDetail
+            ),
+            PaeoniaPoint(
+                symbol: "eye.slash.fill",
+                title: .usageSharingQuestionNeverTitle,
+                detail: .usageSharingQuestionNeverDetail
+            ),
+            PaeoniaPoint(
+                symbol: "building.2.fill",
+                title: .usageSharingQuestionStoredTitle,
+                detail: .usageSharingQuestionStoredDetail
+            ),
+        ]
     }
 
     private var actions: some View {

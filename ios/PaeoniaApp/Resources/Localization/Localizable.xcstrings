@@ -32991,6 +32991,78 @@
         }
       }
     },
+    "notifications.permissionPrimer.answer.detail" : {
+      "comment" : "Detail under 'When %@ answers a question' in the notification explanation shown before iOS asks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read their answer while it's fresh."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les svaret mens det er ferskt."
+          }
+        }
+      }
+    },
+    "notifications.permissionPrimer.answer.title" : {
+      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name. Refers to the partner answering a question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %@ answers a question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %@ svarer på et spørsmål"
+          }
+        }
+      }
+    },
+    "notifications.permissionPrimer.drawing.detail" : {
+      "comment" : "Detail under 'When %@ sends a drawing' in the notification explanation shown before iOS asks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See it the moment it arrives."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se den med en gang den kommer."
+          }
+        }
+      }
+    },
+    "notifications.permissionPrimer.drawing.title" : {
+      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %@ sends a drawing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %@ sender en tegning"
+          }
+        }
+      }
+    },
     "notifications.permissionPrimer.enable" : {
       "comment" : "Primary action that continues from the primer to the iOS notification permission dialog",
       "extractionState" : "manual",
@@ -33009,20 +33081,38 @@
         }
       }
     },
-    "notifications.permissionPrimer.message" : {
-      "comment" : "One-benefit explanation before the iOS notification permission dialog. %@ is the partner name.",
+    "notifications.permissionPrimer.messages.detail" : {
+      "comment" : "Detail under 'When %@ messages you' in the notification explanation shown before iOS asks.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Know when %@ sends a drawing, answers a question, or messages you."
+            "value" : "Write back while you're both around."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Få beskjed når %@ sender en tegning, svarer på et spørsmål eller skriver til deg."
+            "value" : "Svar mens dere begge er der."
+          }
+        }
+      }
+    },
+    "notifications.permissionPrimer.messages.title" : {
+      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %@ messages you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %@ skriver til deg"
           }
         }
       }
@@ -50444,38 +50534,56 @@
         }
       }
     },
-    "topics.privateConsent.footnote" : {
-      "comment" : "Small text on the sheet shown before a private topic opens. It says where to take the yes back and what that does. The placeholder is the topic's name, such as Flirt, and appears twice. More is the name of the last tab, and Privacy and safety is the name of a screen there.",
+    "topics.privateConsent.answers.detail" : {
+      "comment" : "Detail under 'Your answers are for your partner' before a private topic opens.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn %1$@ off anytime in More → Privacy and safety. Turning it off deletes your %1$@ answers."
+            "value" : "Paeonia stores them only so your partner can read them."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå av %1$@ når som helst under Mer → Personvern og trygghet. Da slettes %1$@-svarene dine."
+            "value" : "Paeonia lagrer dem bare så partneren din kan lese dem."
           }
         }
       }
     },
-    "topics.privateConsent.message" : {
-      "comment" : "Body of the sheet that asks for a yes before a person opens the private topic Flirt for the first time. It says what the questions are about and what Paeonia does with the answers, and ends with the question the two buttons answer.",
+    "topics.privateConsent.answers.title" : {
+      "comment" : "Row title in the yes-or-no question before a private topic opens: why Paeonia stores the answers.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These questions cover attraction, intimacy, and what you like about each other. Paeonia stores your answers only so your partner can read them. Continue?"
+            "value" : "Your answers are for your partner"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disse spørsmålene handler om tiltrekning, nærhet og hva dere liker ved hverandre. Paeonia lagrer svarene bare så partneren din kan lese dem. Vil du fortsette?"
+            "value" : "Svarene dine er til partneren din"
+          }
+        }
+      }
+    },
+    "topics.privateConsent.footnote" : {
+      "comment" : "Small text under the yes-or-no question before a private topic opens, above the buttons. Says where the switch is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The switch is in More → Privacy and safety."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bryteren finner du under Mer → Personvern og trygghet."
           }
         }
       }
@@ -50498,6 +50606,42 @@
         }
       }
     },
+    "topics.privateConsent.questions.detail" : {
+      "comment" : "Detail under 'Questions about attraction and intimacy' before a private topic opens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "And what you like about each other."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Og hva dere liker ved hverandre."
+          }
+        }
+      }
+    },
+    "topics.privateConsent.questions.title" : {
+      "comment" : "Row title in the yes-or-no question before a private topic such as Flirt opens: what the questions are about.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions about attraction and intimacy"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spørsmål om tiltrekning og nærhet"
+          }
+        }
+      }
+    },
     "topics.privateConsent.title" : {
       "comment" : "Title of the sheet that asks for a yes before a person opens a private topic for the first time. The placeholder is the topic's name, such as Flirt.",
       "extractionState" : "manual",
@@ -50512,6 +50656,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ er litt mer personlig"
+          }
+        }
+      }
+    },
+    "topics.privateConsent.turnOff.detail" : {
+      "comment" : "Detail under 'Turn %1$@ off anytime' before a private topic opens. %1$@ is the topic's name, such as Flirt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That deletes your %1$@ answers."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da slettes %1$@-svarene dine."
+          }
+        }
+      }
+    },
+    "topics.privateConsent.turnOff.title" : {
+      "comment" : "Row title in the yes-or-no question before a private topic opens. %1$@ is the topic's name, such as Flirt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn %1$@ off anytime"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå av %1$@ når som helst"
           }
         }
       }
@@ -51183,37 +51363,55 @@
       }
     },
     "usageSharing.question.footnote" : {
-      "comment" : "Who stores usage statistics, who can see them, and how to change the answer, small text on the one-time question. More is the name of the last tab, and Privacy and safety is a screen there.",
+      "comment" : "Small text under the usage statistics question, above the yes and no buttons.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PostHog is a US company that stores this data in Germany. It's never sold, but people who work there can see it. Change this anytime in More → Privacy and safety."
+            "value" : "Change this anytime in More → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PostHog er et amerikansk selskap som lagrer dataene i Tyskland. De selges aldri, men ansatte der kan se dem. Du kan endre valget når som helst under Mer → Personvern og trygghet."
+            "value" : "Du kan endre valget når som helst under Mer → Personvern og trygghet."
           }
         }
       }
     },
-    "usageSharing.question.message" : {
-      "comment" : "What sharing usage statistics sends, on the one-time question",
+    "usageSharing.question.never.detail" : {
+      "comment" : "Detail under 'Never what you share' in the usage statistics question.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shares which screens you open, which features you use, and crash reports. Never sends your messages, answers, photos, or drawings, and never records your screen."
+            "value" : "No messages, answers, photos or drawings, and no screen recording."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deler hvilke skjermer du åpner, hvilke funksjoner du bruker og krasjrapporter. Sender aldri meldinger, svar, bilder eller tegninger, og tar aldri opp skjermen."
+            "value" : "Ingen meldinger, svar, bilder eller tegninger, og ingen skjermopptak."
+          }
+        }
+      }
+    },
+    "usageSharing.question.never.title" : {
+      "comment" : "Row title in the usage statistics question: the person's own content is never sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never what you share"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldri det du deler"
           }
         }
       }
@@ -51232,6 +51430,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nei, ikke del"
+          }
+        }
+      }
+    },
+    "usageSharing.question.shared.detail" : {
+      "comment" : "Detail under 'Screens and features you use' in the usage statistics question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "And crash reports if the app crashes."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Og krasjrapporter hvis appen krasjer."
+          }
+        }
+      }
+    },
+    "usageSharing.question.shared.title" : {
+      "comment" : "Row title in the question whether to share usage statistics: what is shared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screens and features you use"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermer og funksjoner du bruker"
+          }
+        }
+      }
+    },
+    "usageSharing.question.stored.detail" : {
+      "comment" : "Detail under 'Stored by PostHog in Germany' in the usage statistics question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PostHog is a US company. Your data is never sold, but its staff can see it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PostHog er amerikansk. Dataene selges aldri, men ansatte der kan se dem."
+          }
+        }
+      }
+    },
+    "usageSharing.question.stored.title" : {
+      "comment" : "Row title in the usage statistics question: who stores the data and where. PostHog is a company name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stored by PostHog in Germany"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagres av PostHog i Tyskland"
           }
         }
       }

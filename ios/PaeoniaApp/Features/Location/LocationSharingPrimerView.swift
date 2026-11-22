@@ -9,11 +9,6 @@ struct LocationSharingPrimerView: View {
     let onShare: () -> Void
     let onNotNow: () -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 34
-    @ScaledMetric(relativeTo: .largeTitle) private var badgeSize: CGFloat = 76
-    @ScaledMetric(relativeTo: .body) private var rowIconSize: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var rowIconFrame: CGFloat = 28
-
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
@@ -41,12 +36,7 @@ struct LocationSharingPrimerView: View {
     private var message: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
             VStack(spacing: PaeoniaSpacing.space16) {
-                Image(systemName: "location.fill")
-                    .font(.system(size: iconSize, weight: .semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .frame(width: badgeSize, height: badgeSize)
-                    .background(.paeoniaAccentPrimary.opacity(0.14), in: .circle)
-                    .accessibilityHidden(true)
+                PaeoniaSymbolBadge(systemName: "location.fill")
 
                 Text(.locationPermissionPrimerTitle)
                     .font(PaeoniaTypography.title)
@@ -55,26 +45,7 @@ struct LocationSharingPrimerView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
-                row(
-                    symbol: "mappin.and.ellipse",
-                    title: .locationPermissionPrimerExactTitle(partnerName),
-                    detail: .locationPermissionPrimerExactDetail
-                )
-                row(
-                    symbol: "cloud.sun.fill",
-                    title: .locationPermissionPrimerWeatherTitle(partnerName),
-                    detail: .locationPermissionPrimerWeatherDetail
-                )
-                row(
-                    symbol: "calendar",
-                    title: .locationPermissionPrimerTogetherTitle,
-                    detail: .locationPermissionPrimerTogetherDetail
-                )
-            }
-            .padding(PaeoniaSpacing.space20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
+            PaeoniaPointsCard(points: points)
 
             Text(.locationPermissionPrimerFootnote)
                 .font(PaeoniaTypography.caption)
@@ -84,26 +55,24 @@ struct LocationSharingPrimerView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// One thing sharing means: a symbol, what happens, and a short line on how.
-    private func row(symbol: String, title: LocalizedStringResource, detail: LocalizedStringResource) -> some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
-            Image(systemName: symbol)
-                .font(.system(size: rowIconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .frame(width: rowIconFrame)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(title)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
+    private var points: [PaeoniaPoint] {
+        [
+            PaeoniaPoint(
+                symbol: "mappin.and.ellipse",
+                title: .locationPermissionPrimerExactTitle(partnerName),
+                detail: .locationPermissionPrimerExactDetail
+            ),
+            PaeoniaPoint(
+                symbol: "cloud.sun.fill",
+                title: .locationPermissionPrimerWeatherTitle(partnerName),
+                detail: .locationPermissionPrimerWeatherDetail
+            ),
+            PaeoniaPoint(
+                symbol: "calendar",
+                title: .locationPermissionPrimerTogetherTitle,
+                detail: .locationPermissionPrimerTogetherDetail
+            ),
+        ]
     }
 
     private var actions: some View {

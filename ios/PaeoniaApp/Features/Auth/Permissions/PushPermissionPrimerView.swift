@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A one-benefit explanation shown before iOS asks for notification permission.
+/// Shows what notifications are for before iOS asks for permission.
 /// After "Not now" the app asks once more, on a later day, and never again after
 /// that (`RootPairingPermissionPrimerCoordinator`).
 struct PushPermissionPrimerView: View {
@@ -15,8 +15,6 @@ struct PushPermissionPrimerView: View {
     let partnerName: String
     let onEnable: () -> Void
     let onNotNow: () -> Void
-
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 46
 
     var body: some View {
         GeometryReader { proxy in
@@ -48,25 +46,21 @@ struct PushPermissionPrimerView: View {
 
     private var primerMessage: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
-            Image(systemName: "bell.fill")
-                .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .accessibilityHidden(true)
+            VStack(spacing: PaeoniaSpacing.space16) {
+                PaeoniaSymbolBadge(systemName: "bell.fill")
 
-            VStack(spacing: PaeoniaSpacing.space12) {
                 Text(title)
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
-
-                if let message {
-                    Text(message)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+
+            if ask == .afterSharing {
+                PaeoniaPointsCard(points: points)
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var title: LocalizedStringResource {
@@ -78,13 +72,25 @@ struct PushPermissionPrimerView: View {
         }
     }
 
-    private var message: LocalizedStringResource? {
-        switch ask {
-        case .afterSharing:
-            .notificationsPermissionPrimerMessage(partnerName)
-        case .whileWaitingForPartner:
-            nil
-        }
+    /// What the partner does that a notification tells this person about.
+    private var points: [PaeoniaPoint] {
+        [
+            PaeoniaPoint(
+                symbol: "scribble.variable",
+                title: .notificationsPermissionPrimerDrawingTitle(partnerName),
+                detail: .notificationsPermissionPrimerDrawingDetail
+            ),
+            PaeoniaPoint(
+                symbol: "text.bubble.fill",
+                title: .notificationsPermissionPrimerAnswerTitle(partnerName),
+                detail: .notificationsPermissionPrimerAnswerDetail
+            ),
+            PaeoniaPoint(
+                symbol: "message.fill",
+                title: .notificationsPermissionPrimerMessagesTitle(partnerName),
+                detail: .notificationsPermissionPrimerMessagesDetail
+            ),
+        ]
     }
 
     private var actions: some View {
