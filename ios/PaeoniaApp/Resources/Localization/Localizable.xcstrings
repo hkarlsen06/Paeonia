@@ -5671,6 +5671,24 @@
         }
       }
     },
+    "calls.menu.askToTalk" : {
+      "comment" : "Long-press menu item on the call button that asks the partner to talk instead of calling.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør om å prate"
+          }
+        }
+      }
+    },
     "calls.menu.videoCall" : {
       "comment" : "Menu item under the phone button, after a long press. Starts a call with the person's camera on.",
       "extractionState" : "manual",
@@ -7035,6 +7053,258 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ser at du tok det. Det lagres i et minne."
+          }
+        }
+      }
+    },
+    "calls.talk.asked.message" : {
+      "comment" : "Message of the alert after asking the partner to talk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their answer shows in Just us."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret kommer i Bare oss."
+          }
+        }
+      }
+    },
+    "calls.talk.asked.title" : {
+      "comment" : "Alert after the person asked the partner to talk. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You asked %@ to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du spurte %@ om å prate"
+          }
+        }
+      }
+    },
+    "calls.talk.inTenMinutes" : {
+      "comment" : "Button under the partner's ask to talk that plans a call in 10 minutes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 10 min"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 10 min"
+          }
+        }
+      }
+    },
+    "calls.talk.now" : {
+      "comment" : "Button under the partner's ask to talk that calls them now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring nå"
+          }
+        }
+      }
+    },
+    "calls.talk.preview" : {
+      "comment" : "Preview line of Just us when the newest row is an ask to talk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Want to talk?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du prate?"
+          }
+        }
+      }
+    },
+    "calls.talk.row.asked" : {
+      "comment" : "Row in Just us for the partner's open ask to talk. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wants to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ vil prate"
+          }
+        }
+      }
+    },
+    "calls.talk.row.askedOwn" : {
+      "comment" : "Row in Just us for the person's own open ask to talk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You asked to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du spurte om å prate"
+          }
+        }
+      }
+    },
+    "calls.talk.row.expired" : {
+      "comment" : "Row in Just us for the partner's ask to talk that nobody answered in time. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wanted to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ville prate"
+          }
+        }
+      }
+    },
+    "calls.talk.row.expiredOwn" : {
+      "comment" : "Row in Just us for the person's own ask to talk that nobody answered in time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You wanted to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du ville prate"
+          }
+        }
+      }
+    },
+    "calls.talk.row.planned" : {
+      "comment" : "Row in Just us for an ask to talk answered with a time. %@ is the time on the reader's own clock, such as 20:30.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk at %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prat klokka %@"
+          }
+        }
+      }
+    },
+    "calls.talk.row.talked" : {
+      "comment" : "Row in Just us for an ask to talk that a call answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You talked"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere pratet"
+          }
+        }
+      }
+    },
+    "calls.talk.tonight" : {
+      "comment" : "Button under the partner's ask to talk that opens a time picker for tonight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tonight"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I kveld"
+          }
+        }
+      }
+    },
+    "calls.talk.tonight.send" : {
+      "comment" : "Button that sends the picked time for a call tonight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "calls.talk.tonight.title" : {
+      "comment" : "Title of the time picker for answering an ask to talk with a time tonight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When can you talk?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når kan du prate?"
           }
         }
       }
@@ -33945,6 +34215,60 @@
         }
       }
     },
+    "notifications.action.talkNow" : {
+      "comment" : "Button under an ask to talk notification that calls the partner now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå"
+          }
+        }
+      }
+    },
+    "notifications.action.talkSoon" : {
+      "comment" : "Button under an ask to talk notification that plans a call in 10 minutes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 10 min"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om 10 min"
+          }
+        }
+      }
+    },
+    "notifications.action.talkTonight" : {
+      "comment" : "Button under an ask to talk notification that opens the app to pick a time tonight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tonight"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I kveld"
+          }
+        }
+      }
+    },
     "notifications.callDeclined.message" : {
       "comment" : "Body of a quiet notification the phone shows after the person declined their partner's call. Its buttons send a short message to the partner.",
       "extractionState" : "manual",
@@ -34139,6 +34463,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Påminnelse"
+          }
+        }
+      }
+    },
+    "notifications.hiddenPreview.talk" : {
+      "comment" : "Lock screen line for an ask to talk when previews are hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to talk"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil prate"
           }
         }
       }
@@ -34385,6 +34727,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your reply wasn't sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret ble ikke sendt"
+          }
+        }
+      }
+    },
+    "notifications.quickAction.talkFailed.message" : {
+      "comment" : "Body of the notification when answering an ask to talk failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia and try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia og prøv igjen."
+          }
+        }
+      }
+    },
+    "notifications.quickAction.talkFailed.title" : {
+      "comment" : "Notification when answering an ask to talk from its notification failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your answer wasn't sent"
           }
         },
         "nb" : {

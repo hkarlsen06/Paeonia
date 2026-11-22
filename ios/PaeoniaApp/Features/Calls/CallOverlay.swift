@@ -92,6 +92,7 @@ private struct CallOverlayHost: ViewModifier {
         takingStartRequests(followingTheCall(content))
             .environment(starter)
             .callNightCheck(starter)
+            .talkPrompts(starter)
             .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
             .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
             .onChange(of: participants) { _, participants in model.participants = participants }

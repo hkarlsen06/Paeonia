@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
-/// tap starts a voice call, after the night check, and a long press offers "Voice call" and
-/// "Video call". While a call is live it opens the call screen instead, and the phone fills in
+/// tap starts a voice call, after the night check, and a long press offers "Voice call", "Video
+/// call" and "Ask to talk". While a call is live it opens the call screen instead, and the phone fills in
 /// green. It fills in too while the person is in a call the app runs no call for, which it then
 /// rejoins.
 struct CallButton: View {
@@ -31,6 +31,9 @@ struct CallButton: View {
                         }
                         menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
                             starter.start(partnerName: partnerName, video: true)
+                        }
+                        menuItem(.callsMenuAskToTalk, systemImage: "bubble.left", identifier: "calls.talk.ask") {
+                            starter.askToTalk(partnerName: partnerName)
                         }
                     } label: {
                         phone

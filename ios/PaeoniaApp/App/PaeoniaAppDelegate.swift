@@ -235,9 +235,18 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             return
         }
 
+        // Now and Tonight under an ask to talk open the app on the chat, with the call or the time
+        // picker waiting for it.
+        let talkMessageID = (userInfo["message_id"] as? String).flatMap(UUID.init(uuidString:))
+        let actionID = response.actionIdentifier
         if let deepLink = PaeoniaDeepLink(notificationUserInfo: userInfo) {
             Task { @MainActor in
                 PaeoniaNotificationRouter.shared.route(deepLink)
+                if actionID == PaeoniaNotificationActionID.talkNow {
+                    CallStartRequests.shared.leave(CallStartRequest(video: false, source: .paeonia))
+                } else if actionID == PaeoniaNotificationActionID.talkTonight, let talkMessageID {
+                    TalkTonightRequests.shared.leave(talkMessageID)
+                }
             }
         }
         completionHandler()

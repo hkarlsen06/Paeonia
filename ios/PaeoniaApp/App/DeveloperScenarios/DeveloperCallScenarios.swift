@@ -17,7 +17,7 @@
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
-      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callCard,
+      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callCard, callJustUsTalk,
       callVideoScreenShare, callVideoScreenShareWide, callVoiceScreenShare, callSharingScreen, callShareStarting,
       callShareFailed, callPhotoTaken, callPartnerTookPhoto,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
@@ -280,6 +280,11 @@
       "A finished call with three photos, a game and a daily question, beside a plain call row", .calls
     ) { _ in DeveloperCallLocalFlow(coupleCalls: .card) }
 
+    static let callJustUsTalk = DeveloperScenario(
+      "call-just-us-talk", "Call · asks to talk in Just us",
+      "Your ask Robin answered with a time, one that ran out, one a call answered, and Robin's open ask", .calls
+    ) { _ in DeveloperCallLocalFlow(coupleCalls: .talk) }
+
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
       backCamera: CallBackCamera? = nil, turn: CallTurn? = nil, followUp: CallFollowUpPreview? = nil,
@@ -351,6 +356,9 @@
     nonisolated enum CoupleChatKind: Sendable {
       case rows
       case card
+      /// Your ask Robin answered with a time last night and the call after it, Robin's ask that ran
+      /// out, your ask a call answered, and Robin's open ask, which is the newest.
+      case talk
     }
 
     private static let cardPhotos: [(UUID, String)] = [
@@ -359,8 +367,8 @@
       (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a3") ?? UUID(), "scenario-memory-oslo-frogner"),
     ]
 
-    /// "Just us" with either its plain call rows (`rows`) or a 42-minute call card with three
-    /// photos, Four in a Row, and today's question beside a plain call row (`card`).
+    /// "Just us" with its plain call rows (`rows`), a 42-minute call card with three photos, Four
+    /// in a Row, and today's question beside a plain call row (`card`), or asks to talk (`talk`).
     static func coupleChat(
       kind: CoupleChatKind = .rows
     ) -> (summary: ThreadChatSummary, messages: [ThreadChatMessage]) {
@@ -368,24 +376,26 @@
       let messages = switch kind {
       case .rows: coupleChatRows(threadID: threadID)
       case .card: coupleChatCard(threadID: threadID)
+      case .talk: coupleChatTalk(threadID: threadID)
       }
       let newest = messages[messages.count - 1]
       let summary = ThreadChatSummary(
         threadID: threadID, coupleID: DeveloperScenarioFixture.coupleID, subject: .couple,
         createdAt: messages[0].createdAt, updatedAt: newest.createdAt, lastMessageID: newest.id,
         lastMessageAt: newest.createdAt, lastMessageSenderUserID: newest.senderUserID, lastMessageBody: newest.body,
-        lastMessageCall: newest.call)
+        lastMessageCall: newest.call, lastMessageTalk: newest.talk)
       return (summary, messages)
     }
 
     private static func coupleChatMessage(
       _ index: Int, threadID: UUID, from sender: UUID, minutesAgo: Double, body: String = "",
-      call: ThreadChatCall? = nil
+      call: ThreadChatCall? = nil, talk: ThreadChatTalk? = nil
     ) -> ThreadChatMessage {
       ThreadChatMessage(
         id: UUID(uuidString: String(format: "ca11ca11-0000-4000-8000-%012d", index)) ?? UUID(),
         threadID: threadID, subjectID: ThreadChatSubject.couple.id, senderUserID: sender, body: body,
-        createdAt: Date.now.addingTimeInterval(-minutesAgo * 60), clientOperationID: nil, delivery: .sent, call: call)
+        createdAt: Date.now.addingTimeInterval(-minutesAgo * 60), clientOperationID: nil, delivery: .sent, call: call,
+        talk: talk)
     }
 
     private static func coupleChatRows(threadID: UUID) -> [ThreadChatMessage] {
@@ -452,6 +462,39 @@
           MemoryImageDecoding.store(image, for: assetID, maxPixelSize: maxPixelSize, generation: generation)
         }
       }
+    }
+
+    private static func coupleChatTalk(threadID: UUID) -> [ThreadChatMessage] {
+      let alex = DeveloperScenarioFixture.currentUserID
+      let robin = DeveloperScenarioFixture.partnerUserID
+      let now = Date.now
+      // An ask made `minutesAgo`, which runs out two hours after it.
+      func talk(
+        _ state: ThreadChatTalk.State, minutesAgo: Double, answer: ThreadChatTalk.Answer? = nil,
+        plannedFor: Date? = nil
+      ) -> ThreadChatTalk {
+        ThreadChatTalk(
+          state: state, expiresAt: now.addingTimeInterval((120 - minutesAgo) * 60), answer: answer,
+          plannedFor: plannedFor)
+      }
+      return [
+        coupleChatMessage(
+          1, threadID: threadID, from: alex, minutesAgo: 26 * 60,
+          talk: talk(
+            .answered, minutesAgo: 26 * 60, answer: .tonight, plannedFor: now.addingTimeInterval(-22 * 3_600))),
+        coupleChatMessage(
+          2, threadID: threadID, from: alex, minutesAgo: 22 * 60,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 2_520)),
+        coupleChatMessage(
+          3, threadID: threadID, from: robin, minutesAgo: 6 * 60, talk: talk(.expired, minutesAgo: 6 * 60)),
+        coupleChatMessage(
+          4, threadID: threadID, from: alex, minutesAgo: 3 * 60,
+          talk: talk(.answered, minutesAgo: 3 * 60, answer: .call)),
+        coupleChatMessage(
+          5, threadID: threadID, from: alex, minutesAgo: 3 * 60 - 1,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 640)),
+        coupleChatMessage(6, threadID: threadID, from: robin, minutesAgo: 4, talk: talk(.asked, minutesAgo: 4)),
+      ]
     }
   }
 

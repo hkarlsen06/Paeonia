@@ -22,6 +22,8 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     var isPrivateTopic: Bool?
     /// Set when the newest message is a call's row in "Just us".
     var lastMessageCall: ThreadChatCall?
+    /// Set when the newest message is an ask to talk in "Just us".
+    var lastMessageTalk: ThreadChatTalk?
     /// The server counts a message from the partner after the user's read mark on any device. A
     /// finished call and a call the user declined do not count, so an unread message can sit
     /// under a newer call.
@@ -36,6 +38,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// attachment, because the server only leaves out the text of hidden messages.
     var lastMessagePreview: String? {
         if let lastMessageCall { return lastMessageCall.preview }
+        if let lastMessageTalk { return lastMessageTalk.preview }
         if let body = lastMessageBody?.trimmedNonEmpty { return body }
         guard lastMessageID != nil else { return nil }
         let label: LocalizedStringResource = switch lastMessageMediaType {
@@ -59,6 +62,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         }
         let newestCounts = lastMessageSenderUserID.map { $0 != userID } == true
             && lastMessageCall?.marksUnread != false
+            && lastMessageTalk?.marksUnread != false
         return newestCounts || hasUnread
     }
 
@@ -131,6 +135,12 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// Set when the message is a call's row in "Just us". The sender is the caller, and there
     /// is no text. Nobody can reply to, react to, edit or delete it.
     var call: ThreadChatCall?
+    /// Set when the message is an ask to talk in "Just us". The sender asked, and like a call's
+    /// row it has no text and takes no reply, reaction, edit or delete.
+    var talk: ThreadChatTalk?
+
+    /// A row the server writes for a call or an ask to talk, not one anybody typed.
+    var isCallOrTalk: Bool { call != nil || talk != nil }
 
     var isDeleted: Bool { deletedAt != nil }
 
@@ -153,7 +163,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// text, attachments and voice messages, with no time limit. A message that is still
     /// sending or failed is removed from this phone instead (`isUnsent`).
     func canDelete(by userID: UUID?) -> Bool {
-        senderUserID == userID && !isDeleted && call == nil && (isUnsent || threadID != nil)
+        senderUserID == userID && !isDeleted && !isCallOrTalk && (isUnsent || threadID != nil)
     }
 
     /// Not on the server yet. It waits in the send queue, or the queue gave up on it.
@@ -328,7 +338,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
             editedAt: editedAt,
             reactions: reactions,
             deletedAt: deletedAt,
-            call: call
+            call: call,
+            talk: talk
         )
     }
 

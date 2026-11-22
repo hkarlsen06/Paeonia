@@ -272,7 +272,8 @@
   /// `backCamera` puts the back camera's flashlight and zoom slider above the call's buttons. With
   /// `partnerPlays` Robin is in Four in a Row, so the bubble wears its badge, and what the call says
   /// stays until the scenario closes (`DeveloperPresenceFixture`).
-  /// `coupleCalls` opens "Just us" with its call rows, and `nightPrompt` has the night question up.
+  /// `coupleCalls` opens "Just us" with its call rows, a call card or asks to talk, and
+  /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
   /// shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
   struct DeveloperCallLocalFlow: View {

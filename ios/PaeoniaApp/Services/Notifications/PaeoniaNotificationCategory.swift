@@ -19,6 +19,8 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
     /// The person declined the partner's call in the system's call UI. The phone posts it
     /// itself, with two ready-made messages and a field to write one.
     case callDeclined = "call_declined"
+    /// The partner asked to talk: Now, In 10 min and Tonight.
+    case talk
     case drawing
     case answer
     case game
@@ -36,6 +38,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         case .message: .notificationsHiddenPreviewMessage
         case .call: .notificationsHiddenPreviewCall
         case .callDeclined: .notificationsHiddenPreviewCallDeclined
+        case .talk: .notificationsHiddenPreviewTalk
         case .drawing: .notificationsHiddenPreviewDrawing
         case .answer: .notificationsHiddenPreviewAnswer
         case .game: .notificationsHiddenPreviewGame
@@ -54,6 +57,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         case .message: [Self.replyAction, Self.heartAction]
         case .call: [Self.callReplyAction]
         case .callDeclined: Self.declinedCallActions
+        case .talk: Self.talkActions
         case .drawing: [Self.heartAction]
         case .answer, .game, .partner, .reminder, .account: []
         }
@@ -104,6 +108,31 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
                 textInputButtonTitle: String(localized: .notificationsActionReplySend),
                 textInputPlaceholder: String(localized: .notificationsActionCallReplyPlaceholder)
             )
+        ]
+    }
+
+    /// Now and Tonight open the app: a call needs the app, and so does picking a time. In 10 min
+    /// answers without opening it.
+    private static var talkActions: [UNNotificationAction] {
+        [
+            UNNotificationAction(
+                identifier: PaeoniaNotificationActionID.talkNow,
+                title: String(localized: .notificationsActionTalkNow),
+                options: [.foreground],
+                icon: UNNotificationActionIcon(systemImageName: "phone")
+            ),
+            UNNotificationAction(
+                identifier: PaeoniaNotificationActionID.talkSoon,
+                title: String(localized: .notificationsActionTalkSoon),
+                options: [.authenticationRequired],
+                icon: UNNotificationActionIcon(systemImageName: "clock")
+            ),
+            UNNotificationAction(
+                identifier: PaeoniaNotificationActionID.talkTonight,
+                title: String(localized: .notificationsActionTalkTonight),
+                options: [.foreground],
+                icon: UNNotificationActionIcon(systemImageName: "moon")
+            ),
         ]
     }
 

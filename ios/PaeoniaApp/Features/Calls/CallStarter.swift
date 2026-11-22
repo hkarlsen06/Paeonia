@@ -34,10 +34,17 @@ final class CallStarter {
     @ObservationIgnored private var asked = Start()
     /// The start request under way. Nil once it is canceled, which stops it before it rings.
     @ObservationIgnored private var request: CallStartRequest?
+    /// Asks to talk and answers them (`CallStarter+Talk.swift`).
+    @ObservationIgnored let talk: any TalkGateway
+    /// What the last ask or answer came to, shown as an alert.
+    var talkNotice: TalkNotice?
+    /// The partner's ask whose "Tonight" time picker shows.
+    var tonightAsk: UUID?
 
-    init(center: CallCenter, nightPrompt: NightPrompt? = nil) {
+    init(center: CallCenter, nightPrompt: NightPrompt? = nil, talk: any TalkGateway = LiveTalkGateway()) {
         self.center = center
         self.nightPrompt = nightPrompt
+        self.talk = talk
     }
 
     /// Answers the partner's ringing call, and opens the call screen while any other call is live.

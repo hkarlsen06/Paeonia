@@ -207,6 +207,8 @@ Off, 30 minutes, 1 hour or 2 hours. `endsAt` travels in the `sleep` message, so 
 
 ### "Want to talk?"
 
+Built on 2026-11-22 (see the calling plan) except the one-off plan and the busy rule, which come with planned calls and free or busy below.
+
 An ask is a row in "Just us" (`thread_messages.talk`: asked, answered or expired, with the answer and a time). `ask_to_talk` writes it and sends an alert with Now, In 10 min and Tonight. An unanswered ask counts toward the badge. A mutation scheduled at the ask expires it after 2 hours, since a query cannot read the clock.
 
 - Now opens the app and starts a call through `CallStarter`.
@@ -215,6 +217,8 @@ An ask is a row in "Just us" (`thread_messages.talk`: asked, answered or expired
 - Time-sensitive alerts need the `com.apple.developer.usernotifications.time-sensitive` entitlement and an `interruption-level` branch in `buildAppApsPayload`. An ask goes out passive during the person's own quiet night and while that person has set themselves busy. A planned call's reminder at a time the couple picked stays loud at night, as `question_time_reminder` does in `LOUD_AT_NIGHT_KINDS`, and goes passive only while the person is busy. "Tonight" is a `.foreground` action, because picking a time needs the app. A call that connects answers any open ask, and the expiry job updates the badge (`queueBadgeUpdate`).
 
 ### One rule for the partner's time zone
+
+Built on 2026-11-22: the partner's status sheet on Us (`memberStatus:get_partner_status`) was the last place that showed a hidden zone.
 
 The partner's time zone is shown only where `get_call_context` would show it, while they share their location. Without it, every part of this suite (the widget, the night question, a planned call, "Tonight", the next good time) shows only the person's own clock, applies only their own night, and shows no moon and no partner time.
 

@@ -13,7 +13,8 @@
 
     /// `games` is the game scenario whose state the Games tab shows. `finishedGameRuns` adds
     /// two runs of quick finished games to the Mind Meld chat, with a message between them.
-    /// `coupleCalls` fills "Just us" with call rows (`DeveloperCallFixture.coupleChat`).
+    /// `coupleCalls` fills "Just us" with call rows, a call card or asks to talk
+    /// (`DeveloperCallFixture.coupleChat`).
     init(
       pending: any PendingSyncOperationPersisting, games scenario: DeveloperScenario = .mindMeldWrite,
       result: GameConversationResult? = nil, finishedGameRuns: Bool = false,

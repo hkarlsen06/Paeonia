@@ -69,6 +69,7 @@ struct ThreadChatMessageRow: View {
                 onReply: { onReplyGameResult(card.reference) }, onRetry: { onReloadGameResult(card.reference) })
         case let .gameResultRun(run): GameChatResultRunRow(run: run, onToggle: { onToggleGameRun(run) })
         case let .message(message) where message.call != nil: ThreadChatCallRow(message: message, isOwn: isCurrentUser)
+        case let .message(message) where message.talk != nil: ThreadChatTalkRow(message: message, isOwn: isCurrentUser)
         default:
             bubbleRow
         }

@@ -119,6 +119,7 @@ nonisolated extension ThreadChatCoreDocument {
             topicKey: summary.topicKey,
             isPrivateTopic: summary.isPrivateTopic,
             lastMessageCall: message.call,
+            lastMessageTalk: message.talk,
             hasUnread: summary.hasUnread
         )
     }

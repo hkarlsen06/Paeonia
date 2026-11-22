@@ -15,7 +15,7 @@
     private let presence: PartnerPresenceModel?
 
     /// `gameConversation` is a game scenario. The Games tab then shows its state, and game
-    /// chats work. `coupleCalls` puts a finished, a missed, a declined and an unanswered call in "Just us".
+    /// chats work. `coupleCalls` puts call rows, a call card or asks to talk in "Just us".
     /// `callPartner` makes the phone buttons call a partner who answers, and the finished call
     /// lands in "Just us" (`DeveloperAnsweringCallEngine`). With `.callsIn` the partner also calls.
     /// `launchLink` opens when the flow starts, unless the app was launched with one. `presence`

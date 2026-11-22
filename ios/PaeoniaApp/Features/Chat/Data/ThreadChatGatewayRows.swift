@@ -25,6 +25,7 @@ nonisolated struct ConversationThreadRow: Decodable {
     let topicKey: String?
     let privateTopic: Bool?
     let lastMessageCall: ThreadChatCall?
+    let lastMessageTalk: ThreadChatTalk?
     let hasUnread: Bool
     /// False for a question's chat while no day of the question has both answers shown.
     let available: Bool
@@ -57,6 +58,7 @@ nonisolated struct ConversationThreadRow: Decodable {
             topicKey: topicKey,
             isPrivateTopic: privateTopic,
             lastMessageCall: previewIsVisible ? lastMessageCall : nil,
+            lastMessageTalk: previewIsVisible ? lastMessageTalk : nil,
             hasUnread: hasUnread
         )
     }
@@ -85,6 +87,7 @@ nonisolated struct ConversationThreadRow: Decodable {
         case topicKey = "topic_key"
         case privateTopic = "private_topic"
         case lastMessageCall = "last_message_call"
+        case lastMessageTalk = "last_message_talk"
         case hasUnread = "has_unread"
         case available
     }
@@ -210,6 +213,8 @@ nonisolated struct ThreadMessageRow: Decodable {
     let reactions: [EmojiReaction]
     /// Set on a call's row in "Just us".
     var call: ThreadChatCall?
+    /// Set on an ask to talk in "Just us".
+    var talk: ThreadChatTalk?
 
     nonisolated struct MediaRow: Decodable {
         let mediaAssetID: UUID
@@ -273,7 +278,7 @@ nonisolated struct ThreadMessageRow: Decodable {
         }
         let voice = media.first { $0.mediaType == "voice" }?.voice
         let attachments = media.compactMap(\.attachment)
-        guard body != nil || voice != nil || !attachments.isEmpty || call != nil else { return nil }
+        guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil else { return nil }
         return ThreadChatMessage(
             id: messageID,
             threadID: threadID,
@@ -289,7 +294,8 @@ nonisolated struct ThreadMessageRow: Decodable {
                 ?? ThreadChatItemID(messageID: replyToMessageID, answerID: replyToAnswerID),
             editedAt: editedAt,
             reactions: reactions,
-            call: call
+            call: call,
+            talk: talk
         )
     }
 
@@ -309,6 +315,7 @@ nonisolated struct ThreadMessageRow: Decodable {
         case replyToGameResultSource = "reply_to_game_result_source"
         case reactions
         case call
+        case talk
     }
 }
 

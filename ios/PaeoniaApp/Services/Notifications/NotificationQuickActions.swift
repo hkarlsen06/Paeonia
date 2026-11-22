@@ -13,9 +13,16 @@ nonisolated enum PaeoniaNotificationActionID {
     static let declinedCallTextMe = "paeonia.declinedCall.textMe"
     /// A message the person types.
     static let declinedCallWrite = "paeonia.declinedCall.write"
+    /// Call the partner who asked to talk. It opens the app, which starts the call.
+    static let talkNow = "paeonia.talk.now"
+    /// Answer an ask to talk with "In 10 min", without opening the app.
+    static let talkSoon = "paeonia.talk.soon"
+    /// Answer an ask to talk with a time tonight. It opens the app to pick the time.
+    static let talkTonight = "paeonia.talk.tonight"
 
+    /// The buttons that run without opening the app.
     static func isQuickAction(_ identifier: String) -> Bool {
-        [reply, heart, declinedCallLater, declinedCallTextMe, declinedCallWrite].contains(identifier)
+        [reply, heart, declinedCallLater, declinedCallTextMe, declinedCallWrite, talkSoon].contains(identifier)
     }
 }
 
@@ -110,6 +117,8 @@ nonisolated enum NotificationQuickActionHandler {
             await replyToDeclinedCall(String(localized: .callsReplyTextMe), push)
         case PaeoniaNotificationActionID.declinedCallWrite:
             await replyToDeclinedCall(replyText, push)
+        case PaeoniaNotificationActionID.talkSoon:
+            await answerTalkSoon(push)
         default:
             break
         }
@@ -267,6 +276,20 @@ nonisolated enum NotificationQuickActionHandler {
         }
     }
 
+    // MARK: - Ask to talk
+
+    private static func answerTalkSoon(_ push: NotificationQuickActionPush) async {
+        guard push.type == "talk_asked", let messageID = push.messageID, await signedInUserID() != nil else {
+            await FailureNotice.post(.talkNotAnswered, replyText: nil)
+            return
+        }
+        do {
+            try await LiveTalkGateway().answer(messageID: messageID, with: .inTenMinutes)
+        } catch {
+            await FailureNotice.post(.talkNotAnswered, replyText: nil)
+        }
+    }
+
     // MARK: - Account
 
     /// The user the app is signed in as, once Clerk has read its saved session. Nil when
@@ -283,6 +306,7 @@ private nonisolated enum FailureNotice {
     enum Kind {
         case replyNotSent
         case heartNotSent
+        case talkNotAnswered
     }
 
     static func post(_ kind: Kind, replyText: String?) async {
@@ -296,6 +320,9 @@ private nonisolated enum FailureNotice {
         case .heartNotSent:
             content.title = String(localized: .notificationsQuickActionHeartFailedTitle)
             content.body = String(localized: .notificationsQuickActionHeartFailedMessage)
+        case .talkNotAnswered:
+            content.title = String(localized: .notificationsQuickActionTalkFailedTitle)
+            content.body = String(localized: .notificationsQuickActionTalkFailedMessage)
         }
         content.threadIdentifier = "quick-action-failed"
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
