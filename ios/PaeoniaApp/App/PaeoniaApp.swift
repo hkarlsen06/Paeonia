@@ -60,8 +60,8 @@ struct PaeoniaApp: App {
             .modifier(PaeoniaScreenWaveHost())
             .modifier(PaeoniaContrastPreference())
             .environment(CallCenter.shared)
-            // A call back from the Phone app's Recents, or a call asked of Siri.
-            .onContinueUserActivity(String(describing: INStartCallIntent.self), perform: CallCenter.shared.continueCall)
+            // A call back from the Phone app's Recents, or a call asked of Siri, reaches
+            // `PaeoniaSceneDelegate`, because a scene delegate takes user activities from SwiftUI.
             .onOpenURL { url in
                 if let deepLink = PaeoniaDeepLink(url) {
                     self.deepLink = deepLink

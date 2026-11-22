@@ -1,3 +1,4 @@
+import OSLog
 import Observation
 import SwiftUI
 import UIKit
@@ -164,6 +165,9 @@ private struct CallOverlayHost: ViewModifier {
                     starter.start(request, partnerName: partnerName)
                 }
                 if !closes { starter.cancelRequest() }
+                let source = String(describing: request.source)
+                CallCenter.startLog.notice(
+                    "start request taken: source=\(source), video=\(request.video), sheets closed=\(closes)")
             }
             .onChange(
                 of: StartRequestGate(

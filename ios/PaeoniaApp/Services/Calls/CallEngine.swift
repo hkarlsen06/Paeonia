@@ -1,9 +1,13 @@
 import AVFoundation
 import Foundation
 import Intents
+import OSLog
 import UIKit
 
 extension CallCenter {
+    /// Start requests from outside the app's screens, at `.notice` so a phone keeps them.
+    nonisolated static let startLog = Logger(subsystem: "no.paeonia.app", category: "CallStart")
+
     /// The app's one call center. The app delegate creates it at launch, so PushKit and the system
     /// call UI are ready before any screen exists, even when signed out.
     static let shared: CallCenter = {
@@ -25,6 +29,9 @@ extension CallCenter {
     /// The handle is the name the call showed.
     func continueCall(from activity: NSUserActivity) {
         let intent = activity.interaction?.intent as? INStartCallIntent
+        let isVideo = intent?.callCapability == .videoCall
+        let hasHandle = intent?.contacts?.first?.personHandle?.value != nil
+        Self.startLog.notice("call back from Recents or Siri: video=\(isVideo), has handle=\(hasHandle)")
         CallStartRequests.shared.leave(CallStartRequest(
             video: intent?.callCapability == .videoCall,
             source: .recents,
