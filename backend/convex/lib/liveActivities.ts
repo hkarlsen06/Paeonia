@@ -8,14 +8,13 @@ import { newUuid } from "./ids";
 import { enqueuePush } from "./notifications";
 import { isGamePresent, openGameKinds } from "./presence";
 import { addMs, nowIso } from "./time";
-import { isCoupleTogetherAt } from "./together";
 import type { liveActivityDelivery } from "./validators";
 
 // The Live Activity that shows a viewer their partner's game session. A row exists only while an
 // activity runs, one per viewer and couple. It starts on the partner's game screen heartbeat,
 // follows the partner to another game, shows whose turn it is in that game, and ends a while after
-// the partner left every game. It names the partner and the game, never a move. None starts while
-// the couple is together that day, and none runs during an active call. lib/games.ts imports this
+// the partner left every game. It names the partner and the game, never a move. It starts wherever
+// the two of them are, together or apart, and none runs during an active call. lib/games.ts imports this
 // file, so it must not import lib/games.ts.
 
 /** How often the `check-game-activities` cron looks for the partner of each activity. */
@@ -272,7 +271,7 @@ export async function recordGameHeartbeat(ctx: WriterCtx, coupleId: string, user
         .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
         .collect()
     ).find((member) => member.user_id !== userId)?.user_id;
-  if (!viewerUserId || !(await mayStart(ctx, coupleId, viewerUserId, kind, at))) return;
+  if (!viewerUserId || !(await mayStart(ctx, coupleId, viewerUserId, kind))) return;
   const people = { couple_id: coupleId, viewer_user_id: viewerUserId, partner_user_id: userId };
   const step = nextGameActivity(null, { kind: "start", id: newUuid(), game_kind: kind, turn: await readTurn(ctx, people, kind), at });
   if (step) await applyGameActivityStep(ctx, null, people, step);
@@ -346,12 +345,11 @@ export async function stopGameActivities(ctx: WriterCtx, viewerUserId: string): 
 }
 
 /**
- * Whether an activity may start for a viewer at `at`: they have a phone that can show it, allow
- * game pushes, do not have that game open already, have no active call, and the couple is not
- * together that day by a visit or by location (`isCoupleTogetherAt`). Reads the cheapest answer
- * first. Nothing is stored when it fails, so the partner's next heartbeat asks again.
+ * Whether an activity may start for a viewer: they have a phone that can show it, allow game pushes,
+ * do not have that game open already, and have no active call. Reads the cheapest answer first.
+ * Nothing is stored when it fails, so the partner's next heartbeat asks again.
  */
-async function mayStart(ctx: WriterCtx, coupleId: string, viewerUserId: string, kind: GameKind, at: string): Promise<boolean> {
+async function mayStart(ctx: WriterCtx, coupleId: string, viewerUserId: string, kind: GameKind): Promise<boolean> {
   const startToken = await ctx.db
     .query("live_activity_tokens")
     .withIndex("by_user_id_kind", (q) => q.eq("user_id", viewerUserId).eq("kind", "start"))
@@ -363,8 +361,7 @@ async function mayStart(ctx: WriterCtx, coupleId: string, viewerUserId: string, 
     .unique();
   if (!(preference?.games_enabled ?? false)) return false;
   if (await isGamePresent(ctx, coupleId, kind, viewerUserId)) return false;
-  if (await hasActiveCall(ctx, coupleId)) return false;
-  return !(await isCoupleTogetherAt(ctx, coupleId, at));
+  return !(await hasActiveCall(ctx, coupleId));
 }
 
 /** Queues `push` to each of the viewer's phones that can get it. */

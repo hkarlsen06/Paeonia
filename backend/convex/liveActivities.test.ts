@@ -710,62 +710,22 @@ describe("the couple is together", () => {
     }
   }
 
-  test("starts none during a visit that covers today", async () => {
+  // Being together never holds the activity back: it shows that the partner opened a game and whose
+  // turn it is, wherever the two of them are.
+  test("starts during a visit that covers today", async () => {
     const { t, partner, viewer } = await setup();
     await saveVisit(partner, "2026-11-10", "2026-11-12");
     await presence(t, partner, "mind_meld", true);
-    await keepPlaying(t, [[partner, "mind_meld"]], 60_000);
-    expect(await outbox(t)).toHaveLength(0);
-    expect(await viewerRow(t, viewer)).toBeUndefined();
-  });
-
-  test("starts none on a day location showed them together", async () => {
-    const { t, partner, viewer, coupleId } = await setup();
-    await meet([partner, viewer], coupleId);
-    await presence(t, partner, "mind_meld", true);
-    await keepPlaying(t, [[partner, "mind_meld"]], 60_000);
-    expect(await outbox(t)).toHaveLength(0);
-    expect(await viewerRow(t, viewer)).toBeUndefined();
-  });
-
-  test("a visit that ended yesterday starts the activity as usual", async () => {
-    const { t, partner } = await setup();
-    vi.setSystemTime(new Date("2026-11-08T12:00:00.000Z"));
-    await saveVisit(partner, "2026-11-08", "2026-11-09");
-    vi.setSystemTime(new Date(T0));
-    await presence(t, partner, "mind_meld", true);
     expect(await queued(t, "start")).toHaveLength(1);
-  });
-
-  test("a partner who plays on past the end of a together day starts the activity at their next heartbeat", async () => {
-    const { t, partner, viewer } = await setup();
-    await saveVisit(partner, "2026-11-10", "2026-11-10");
-    vi.setSystemTime(new Date("2026-11-10T23:58:00.000Z"));
-    nextCheckAt = Date.now() + 30_000;
-    await presence(t, partner, "mind_meld", true);
-    await keepPlaying(t, [[partner, "mind_meld"]], 60_000);
-    expect(await outbox(t)).toHaveLength(0);
-
-    await keepPlaying(t, [[partner, "mind_meld"]], 2 * 60_000);
-    const [start] = await queued(t, "start");
-    expect(Date.parse(start.created_at)).toBeGreaterThanOrEqual(Date.parse("2026-11-11T00:00:00.000Z"));
-    expect(Date.parse(start.created_at)).toBeLessThan(Date.parse("2026-11-11T00:00:30.000Z"));
     expect(await viewerRow(t, viewer)).toBeDefined();
   });
 
-  test("an activity that runs when the couple becomes together keeps running and follows the partner to another game", async () => {
-    const { t, partner, viewer, installId, coupleId } = await setup();
-    await presence(t, partner, "mind_meld", true);
-    const activity = await registerUpdateToken(t, viewer, installId);
-    await deliveredAps(t);
-
+  test("starts on a day location showed them together", async () => {
+    const { t, partner, viewer, coupleId } = await setup();
     await meet([partner, viewer], coupleId);
-    await keepPlaying(t, [[partner, "mind_meld"]], 60_000);
-    await presence(t, partner, "mind_meld", false);
-    await presence(t, partner, "draw_and_guess", true);
-
-    expect(await viewerRow(t, viewer)).toMatchObject({ id: activity.id, game_kind: "draw_and_guess" });
-    expect(await queued(t, "end")).toHaveLength(0);
+    await presence(t, partner, "mind_meld", true);
+    expect(await queued(t, "start")).toHaveLength(1);
+    expect(await viewerRow(t, viewer)).toBeDefined();
   });
 });
 
