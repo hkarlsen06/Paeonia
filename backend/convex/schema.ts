@@ -55,13 +55,15 @@ const optString = v.optional(v.string());
  * What a call left in the couple chat: missed, or completed with its length in whole seconds. `end`
  * is why a missed call's ring stopped (`RingEnd` in lib/calls.ts). Only the person called reads it.
  * `is_video` is set on a call that started as a video call. `games` and `daily_question_instance_id`
- * record what the couple played and the daily question answered during a completed call.
+ * record what the couple played and the daily question answered during a completed call. `asleep`
+ * is set on a completed call that ended by itself in sleep mode (`end_call`'s `p_asleep`).
  */
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
   end: v.optional(literals("declined", "canceled", "timed_out", "left")),
   is_video: v.optional(v.literal(true)),
+  asleep: v.optional(v.literal(true)),
   games: v.optional(v.array(gameKind)),
   daily_question_instance_id: optUuid,
 });

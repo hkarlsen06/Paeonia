@@ -11,7 +11,8 @@ const MAX_CALL_CARD_PHOTOS = 3;
 /**
  * What a call left in the chat (`lib/calls.ts`) as `viewerUserId` reads it, or null for a message.
  * `end` says why a missed call's ring stopped. The row's sender is the caller, who gets null, so a
- * decline looks to them like a ring that ran out. Reads no other tables, so `get_conversation_threads`
+ * decline looks to them like a ring that ran out. `asleep` says a completed call ended by itself in
+ * sleep mode. Reads no other tables, so `get_conversation_threads`
  * makes no extra reads for it.
  */
 export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: string) {
@@ -21,6 +22,7 @@ export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: str
     duration_seconds: message.call.duration_seconds ?? null,
     end: message.sender_user_id === viewerUserId ? null : message.call.end ?? null,
     is_video: message.call.is_video === true,
+    asleep: message.call.asleep === true,
   };
 }
 

@@ -60,7 +60,7 @@ describe("access", () => {
     for (const outsider of [stranger, strangerCouple.first]) {
       expect((await failure(outsider.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() }))).code).toBe("42501");
       expect((await failure(outsider.as.mutation(api.calls.decline_call, { p_call_id: callId }))).code).toBe("42501");
-      expect((await failure(outsider.as.mutation(api.calls.end_call, { p_call_id: callId }))).code).toBe("42501");
+      expect((await failure(outsider.as.mutation(api.calls.end_call, { p_call_id: callId, p_asleep: true }))).code).toBe("42501");
       expect((await failure(outsider.as.mutation(api.calls.call_heartbeat, { p_call_id: callId }))).code).toBe("42501");
       expect((await failure(outsider.as.mutation(api.calls.create_call_live_ticket, { p_call_id: callId }))).code).toBe("42501");
       expect((await failure(outsider.as.action(api.calls.get_call_ice_servers, { p_call_id: callId }))).code).toBe("42501");
@@ -586,8 +586,8 @@ describe("call states", () => {
     }
     const [forCaller] = await couple.first.as.query(api.threads.get_conversation_threads, {});
     const [forCallee] = await couple.second.as.query(api.threads.get_conversation_threads, {});
-    expect(forCaller.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: null, is_video: false });
-    expect(forCallee.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: "declined", is_video: false });
+    expect(forCaller.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: null, is_video: false, asleep: false });
+    expect(forCallee.last_message_call).toEqual({ outcome: "missed", duration_seconds: null, end: "declined", is_video: false, asleep: false });
     const page = (user: TestCouple["first"]) => user.as.query(api.threads.get_thread_messages, { p_thread_id: forCaller.thread_id, p_limit: 10 });
     expect((await page(couple.first)).messages[0].call).toEqual(forCaller.last_message_call);
     expect((await page(couple.second)).messages[0].call).toEqual(forCallee.last_message_call);
@@ -661,7 +661,8 @@ describe("call states", () => {
     tick(30);
     await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     tick(62);
-    await couple.second.as.mutation(api.calls.end_call, { p_call_id: callId });
+    // Sleep mode's timer ended it, so the row says it ended while they slept.
+    await couple.second.as.mutation(api.calls.end_call, { p_call_id: callId, p_asleep: true });
     expect(await couple.first.as.query(api.calls.get_live_call, {})).toBeNull();
     const [row] = await callRows(t);
     expect(row.call?.outcome).toBe("completed");
@@ -671,7 +672,7 @@ describe("call states", () => {
 
     const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
     expect(thread).toMatchObject({ kind: "couple", last_message_id: callId, last_message_body: null });
-    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds, end: null, is_video: false });
+    expect(thread.last_message_call).toEqual({ outcome: "completed", duration_seconds: row.call?.duration_seconds, end: null, is_video: false, asleep: true });
     const page = await couple.first.as.query(api.threads.get_thread_messages, { p_thread_id: thread.thread_id, p_limit: 10 });
     expect(page.messages).toMatchObject([{ message_id: callId, sender_user_id: couple.first.userId, body: null, call: thread.last_message_call }]);
   });
@@ -1305,6 +1306,7 @@ describe("call card", () => {
       duration_seconds: expect.any(Number),
       end: null,
       is_video: false,
+      asleep: false,
     });
 
     // get_thread_messages enriches the completed call with up to 3 photos, memory_id, games, and daily_question.
@@ -1314,6 +1316,7 @@ describe("call card", () => {
       duration_seconds: expect.any(Number),
       end: null,
       is_video: false,
+      asleep: false,
       memory_id: memoryId,
       photo_media_asset_ids: [p1.assetId, p2.assetId, p3.assetId],
       games: ["dots_and_boxes"],

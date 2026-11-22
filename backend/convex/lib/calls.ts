@@ -90,9 +90,15 @@ export function callView(call: Doc<"calls">) {
 /**
  * Ends the call: deletes its row, writes its row in the couple chat while the couple is still
  * active, sends the missed-call push when `reason` calls for one, and revokes the call's TURN
- * credentials. A ringing call ends as missed, a running one as completed with its length.
+ * credentials. A ringing call ends as missed, a running one as completed with its length. `asleep`
+ * marks a completed call that ended by itself in sleep mode, so its row says so.
  */
-export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEnd): Promise<void> {
+export async function endCall(
+  ctx: WriterCtx,
+  call: Doc<"calls">,
+  reason: CallEnd,
+  options: { asleep?: boolean } = {},
+): Promise<void> {
   const now = nowIso();
   await ctx.db.delete(call._id);
   if (call.turn_usernames.length > 0) {
@@ -110,6 +116,7 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
           duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at!)) / 1000)),
           ...(activity && activity.games.length > 0 ? { games: activity.games } : {}),
           ...(activity?.dailyQuestionInstanceId ? { daily_question_instance_id: activity.dailyQuestionInstanceId } : {}),
+          ...(options.asleep ? { asleep: true } : {}),
         }
       : reason === "hung_up" || reason === "lost" || reason === "too_long"
         ? { outcome: "missed" }

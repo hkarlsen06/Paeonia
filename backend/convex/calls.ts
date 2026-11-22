@@ -274,10 +274,11 @@ export const decline_call = mutation({
  * Either member ends the call. A ringing call the caller ends is missed, one the callee ends is
  * declined, and a running one is completed with its length. Does nothing once the call is gone, or
  * when `p_device_id` is a phone the member's part of the call moved away from, which may not have
- * heard of the move yet.
+ * heard of the move yet. `p_asleep` says a running call ended by itself in sleep mode, on its timer
+ * or after a drop, and not by a tap on End. Its row in the chat then says it ended while they slept.
  */
 export const end_call = mutation({
-  args: { p_call_id: v.string(), p_device_id: v.optional(v.string()) },
+  args: { p_call_id: v.string(), p_device_id: v.optional(v.string()), p_asleep: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
@@ -285,7 +286,7 @@ export const end_call = mutation({
     const holder = call.caller_user_id === userId ? call.caller_device_id : call.callee_device_id;
     if (args.p_device_id !== undefined && holder !== undefined && holder !== uuidArg(args.p_device_id)) return null;
     const reason = call.state === "active" ? "hung_up" : call.caller_user_id === userId ? "canceled" : "declined";
-    await endCall(ctx, call, reason);
+    await endCall(ctx, call, reason, { asleep: args.p_asleep === true });
     return null;
   },
 });
