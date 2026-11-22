@@ -47,7 +47,7 @@ export type CallEnd = "declined" | "canceled" | "timed_out" | "hung_up" | "lost"
  * reads it, so a decline looks to them like a ring that ran out (`callOfMessage`,
  * `calls:get_ring_outcome`).
  */
-export type RingEnd = Exclude<CallEnd, "hung_up" | "lost">;
+export type RingEnd = Exclude<CallEnd, "hung_up" | "lost" | "too_long">;
 
 /** The couple's live call, or null. */
 export async function liveCallOfCouple(ctx: ReaderCtx, coupleId: string): Promise<Doc<"calls"> | null> {
@@ -100,7 +100,7 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
   const record: NonNullable<Doc<"thread_messages">["call"]> = {
     ...(call.state === "active" && call.answered_at !== undefined
       ? { outcome: "completed", duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at)) / 1000)) }
-      : reason === "hung_up" || reason === "lost"
+      : reason === "hung_up" || reason === "lost" || reason === "too_long"
         ? { outcome: "missed" }
         : { outcome: "missed", end: reason satisfies RingEnd }),
     ...(call.is_video ? { is_video: true } : {}),

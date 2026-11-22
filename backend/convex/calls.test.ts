@@ -542,14 +542,14 @@ describe("call states", () => {
       await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
     }
     const callId = await call(couple);
-    const answered = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+    const answered = await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
     expect(answered).toMatchObject({ call_id: callId, outcome: "answered" });
     for (let move = 0; move < 5; move += 1) {
-      const rejoined = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() });
+      const rejoined = await couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
       expect(rejoined).toMatchObject({ call_id: callId, outcome: "rejoined" });
     }
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
-    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid() }));
+    const refused = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false }));
     expect(refused).toMatchObject({ code: "53300", message: "too many requests: callRing" });
     expect(await liveCalls(t)).toEqual([]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
