@@ -175,6 +175,8 @@ describe("free or busy", () => {
     vi.setSystemTime(new Date("2026-11-21T13:00:00.000Z"));
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
+    // A change made before the busy time that ended arrives late.
+    expect(await setBusy(couple.first, true, null, "2026-11-21T11:30:00.000Z", "focus")).toMatchObject({ busy: false });
   });
 
   test("a change made earlier on the phone than the stored one changes nothing", async () => {
@@ -185,6 +187,11 @@ describe("free or busy", () => {
     expect(await setBusy(couple.first, false, null, "2026-11-21T11:50:00.000Z", "focus")).toMatchObject({ busy: true });
     expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: false });
     expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
+    // The Focus started at 11:58 and ended at 11:59, and the end arrived first.
+    const other = await createCouple(t);
+    expect(await setBusy(other.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: false });
+    expect(await setBusy(other.first, true, null, "2026-11-21T11:58:00.000Z", "focus")).toMatchObject({ busy: false });
+    expect((await statusOf(other.second)).partner?.talk_status.busy).toBe(false);
     expect((await failure(setBusy(couple.first, true, "2026-11-21T11:00:00.000Z"))).code).toBe("23514");
     expect((await failure(setBusy(couple.first, true, "2026-11-24T11:00:00.000Z"))).code).toBe("23514");
   });

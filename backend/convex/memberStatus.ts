@@ -224,10 +224,10 @@ export const set_talk_status = mutation({
     if (args.p_busy && until !== undefined && (until <= nowIso() || until > addMs(nowIso(), MAX_BUSY_MS))) {
       return fail("23514", "busy time is out of range");
     }
-    // Free stores no row, so a person who never set a status and one who turned it off read alike.
-    const status = args.p_busy ? { busy_until: until, source: args.p_source, set_at: setAt } : undefined;
+    // Free keeps `set_at`, so a busy change made earlier but sent later cannot replace it.
+    const status = { busy: args.p_busy, busy_until: args.p_busy ? until : undefined, source: args.p_source, set_at: setAt };
     await updateProfile(ctx, profile, { talk_status: status });
-    if (status?.busy_until !== undefined) {
+    if (status.busy_until !== undefined) {
       await ctx.scheduler.runAt(Date.parse(status.busy_until), internal.memberStatus.expire_talk_status, {
         user_id: userId,
         set_at: setAt,
@@ -237,12 +237,18 @@ export const set_talk_status = mutation({
   },
 });
 
-/** Ends a busy time at its `busy_until`, unless the person changed their status since. */
+/**
+ * Ends a busy time at its `busy_until`, unless the person changed their status since. It keeps
+ * `set_at`, so a change older than the busy time still changes nothing.
+ */
 export const expire_talk_status = internalMutation({
   args: { user_id: v.string(), set_at: v.string() },
   handler: async (ctx, args) => {
     const profile = await findProfile(ctx, args.user_id);
-    if (profile?.talk_status?.set_at === args.set_at) await updateProfile(ctx, profile, { talk_status: undefined });
+    const status = profile?.talk_status;
+    if (profile && status?.busy && status.set_at === args.set_at) {
+      await updateProfile(ctx, profile, { talk_status: { ...status, busy: false, busy_until: undefined } });
+    }
     return null;
   },
 });
