@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// On an upright iPhone the chat opens as a panel under the story, the way a game's chat
 /// opens under the game (`GameChatPanel`): the story shrinks above it, and a tap on the
-/// story or a drag down closes the panel. A wide window and a landscape phone get a sheet.
+/// story or a drag down goes back to the story. A wide window and a landscape phone get a sheet.
 extension StoryViewer {
     /// The share of the screen's height the panel takes, as under a game.
     private static let panelFraction: CGFloat = 0.64
@@ -40,6 +40,7 @@ extension StoryViewer {
         await replies.load(for: story, header: .story(story, people: people), context: chatContext)
         if content.showsReplies, !didOpenRequestedReplies, replies.chat != nil {
             didOpenRequestedReplies = true
+            repliesOpenedWithStory = true
             isShowingReplies = true
         }
     }
@@ -59,7 +60,18 @@ extension StoryViewer {
     func openReplies() {
         guard replies.chat != nil, !isShowingReplies else { return }
         isReplyFocused = false
+        repliesOpenedWithStory = false
         isShowingReplies = true
+    }
+
+    /// The close button, a swipe right and VoiceOver's escape go back to where the person was
+    /// before the chat: the story, or the screen that opened the story with its chat.
+    func closeReplies() {
+        if repliesOpenedWithStory {
+            dismiss()
+        } else {
+            isShowingReplies = false
+        }
     }
 
     @ViewBuilder
@@ -70,7 +82,7 @@ extension StoryViewer {
                 viewModel: chat,
                 presentation: .sheet,
                 onOpenHeader: { isShowingReplies = false },
-                onClose: { isShowingReplies = false }
+                onClose: closeReplies
             )
             .analyticsScreen("story_replies")
         }
@@ -96,12 +108,12 @@ extension StoryViewer {
     var repliesPanel: some View {
         if let panelChat {
             ZStack(alignment: .bottom) {
-                // A tap on the story goes back to it. The panel has the close button.
+                // A tap on the story goes back to it.
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { isShowingReplies = false }
                     .accessibilityHidden(true)
-                ChatPanelSurface(viewModel: panelChat) { isShowingReplies = false }
+                ChatPanelSurface(viewModel: panelChat, dragDown: { isShowingReplies = false }, close: closeReplies)
                     .frame(height: panelHeight)
                     .modifier(PanelSlide(offset: isPanelRaised ? 0 : panelHeight))
                     .analyticsScreen("story_replies")
@@ -143,7 +155,9 @@ extension StoryViewer {
         guard panelChat != nil else { return }
         // The keyboard leaves with the panel, not after it.
         PaeoniaKeyboard.dismiss()
-        withAnimation(slide) {
+        // The chat comes out once the story has stopped growing. Taken out during the spring's
+        // last stretch, it made the story skip its last few points.
+        withAnimation(slide, completionCriteria: .removed) {
             isPanelRaised = false
         } completion: {
             guard !isPanelRaised else { return }

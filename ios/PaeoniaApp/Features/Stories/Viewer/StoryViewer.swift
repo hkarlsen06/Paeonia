@@ -54,6 +54,8 @@ struct StoryViewer: View {
     @State var isShowingReplies = false
     /// A push about a reply opens the replies once, not each time the person comes back to the story.
     @State var didOpenRequestedReplies = false
+    /// The chat came up with the story, as from its row in Chats, so closing it leaves the story too.
+    @State var repliesOpenedWithStory = false
     /// The chat in the panel under the small story. It stays from before the panel rises
     /// until the panel is down again, so the chat is there for both slides.
     @State var panelChat: ThreadChatViewModel?
@@ -69,7 +71,7 @@ struct StoryViewer: View {
     @State private var measuredFrame = CGRect.zero
     @FocusState var isReplyFocused: Bool
     @Environment(\.threadChatContext) var chatContext
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
@@ -249,7 +251,7 @@ struct StoryViewer: View {
     /// The story fills the screen, under the status bar and the reply field. Its size comes
     /// from the whole screen and the safe area without a keyboard, so neither the reply's
     /// keyboard nor the chat's moves it. The reply field rides up with the keyboard over the
-    /// story, and leaves while the chat is open.
+    /// story, and fades out while the chat is open.
     private func page(for story: Story) -> some View {
         ZStack {
             card(for: story)
@@ -257,15 +259,15 @@ struct StoryViewer: View {
                 .modifier(isPanelRaised ? storyShrink : StoryShrink())
                 .position(x: cardFrame.midX, y: cardFrame.midY)
                 .ignoresSafeArea()
-            if panelChat == nil {
-                bottomBar(for: story)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
-                    .opacity(chromeOpacity)
-                    .paeoniaBannerBottomEdge()
-                    .padding(.bottom, PaeoniaSpacing.space8)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-            }
+            // Kept while the chat is open, so it fades back with the chat's slide instead of
+            // appearing, and measured once, after which the bars over the story stay put.
+            bottomBar(for: story)
+                .padding(.horizontal, PaeoniaSpacing.space12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
+                .opacity(chromeOpacity)
+                .paeoniaBannerBottomEdge(isActive: panelChat == nil)
+                .padding(.bottom, PaeoniaSpacing.space8)
+                .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
 
@@ -316,9 +318,10 @@ struct StoryViewer: View {
         .clipShape(.rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
     }
 
-    /// The bars and text fade while a finger holds the story and while its chat is open.
+    /// The bars and text fade while a finger holds the story, and as its chat slides up and
+    /// back down.
     private var chromeOpacity: Double {
-        (isHolding && !showsControls) || panelChat != nil ? 0 : 1
+        (isHolding && !showsControls) || isPanelRaised ? 0 : 1
     }
 
     @ViewBuilder
@@ -331,8 +334,8 @@ struct StoryViewer: View {
     }
 
     /// One touch layer for the whole story. A tap on the left third goes back and anywhere
-    /// else goes forward. Holding pauses the story until the finger lifts. Dragging down
-    /// closes it and swiping up opens its chat. One gesture tells these apart, because
+    /// else goes forward. Holding pauses the story until the finger lifts. Dragging down or
+    /// swiping right closes it and swiping up opens its chat. One gesture tells these apart, because
     /// separate tap, hold and drag gestures compete for the same touch.
     private func tapZones(for story: Story) -> some View {
         GeometryReader { proxy in
@@ -451,13 +454,17 @@ struct StoryViewer: View {
             .onEnded { touchEnded($0, width: width) }
     }
 
-    /// A drag far or fast enough down closes the story and one up opens its chat. A tap goes
-    /// back on the left third and forward anywhere else.
+    /// A drag far or fast enough down or right closes the story, as a swipe right closes a chat,
+    /// and one up opens its chat. A tap goes back on the left third and forward anywhere else.
     private func touchEnded(_ value: DragGesture.Value, width: CGFloat) {
         let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
         touchStart = nil
         if value.translation.height > Self.closeDistance
-            || value.predictedEndTranslation.height > Self.closeDistance * 2 {
+            || value.predictedEndTranslation.height > Self.closeDistance * 2
+            || (value.translation.width > Self.touchSlop
+                && ThreadChatPanGestureResolver.shouldTriggerNavigationBack(
+                    translation: value.translation, velocity: value.velocity
+                )) {
             dismiss()
             return
         }

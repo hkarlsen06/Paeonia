@@ -92,7 +92,6 @@ struct ThreadChatScreen: View {
             participants: context.participants,
             onReport: { reportTarget = $0 },
             onClose: onClose,
-            swipeRightCloses: presentation != .panel,
             onOpenHeader: onOpenHeader
         )
         .toolbar {

@@ -400,9 +400,12 @@ private struct GameChatPeekStrip: View {
     }
 }
 
-/// The chat panel itself, under a game. A drag down on it closes it (`GameChatPanelDrag`).
+/// The chat panel itself, under a game or a story. A drag down on it (`GameChatPanelDrag`)
+/// calls `dragDown`, or `close` when there is none. The close button, a swipe right and
+/// VoiceOver's escape call `close`.
 struct ChatPanelSurface: View {
     let viewModel: ThreadChatViewModel
+    var dragDown: (() -> Void)?
     let close: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -415,7 +418,7 @@ struct ChatPanelSurface: View {
             .background {
                 GameChatPanelDrag { dragOffset = $0 } onEnded: { closes in
                     if closes {
-                        close()
+                        (dragDown ?? close)()
                     } else {
                         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
                     }
