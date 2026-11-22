@@ -40,6 +40,8 @@ final class CallStarter {
     var talkNotice: TalkNotice?
     /// The partner's ask whose "Tonight" time picker shows.
     var tonightAsk: UUID?
+    /// The planned call the plan editor shows, or `.new`.
+    var planEditor: CallPlanEditorTarget?
 
     init(center: CallCenter, nightPrompt: NightPrompt? = nil, talk: any TalkGateway = LiveTalkGateway()) {
         self.center = center

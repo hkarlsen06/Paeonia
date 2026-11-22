@@ -5689,6 +5689,24 @@
         }
       }
     },
+    "calls.menu.planCall" : {
+      "comment" : "Long-press menu item on the call button that plans a call every week.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan a call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planlegg en samtale"
+          }
+        }
+      }
+    },
     "calls.menu.videoCall" : {
       "comment" : "Menu item under the phone button, after a long press. Starts a call with the person's camera on.",
       "extractionState" : "manual",
@@ -6225,6 +6243,294 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagret i et minne"
+          }
+        }
+      }
+    },
+    "calls.plan.delete" : {
+      "comment" : "Button that deletes a planned call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete plan"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett planen"
+          }
+        }
+      }
+    },
+    "calls.plan.editTitle" : {
+      "comment" : "Title of the screen for a planned call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planned call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planlagt samtale"
+          }
+        }
+      }
+    },
+    "calls.plan.footer" : {
+      "comment" : "Note under the plan a call form. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both get a reminder 10 minutes before, with a button to call %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere får begge en påminnelse 10 minutter før, med en knapp for å ringe %@."
+          }
+        }
+      }
+    },
+    "calls.plan.inDays" : {
+      "comment" : "When a planned call is, on the Us tab. %lld is a number of days, 2 or more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %lld days"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "om %lld dager"
+          }
+        }
+      }
+    },
+    "calls.plan.newTitle" : {
+      "comment" : "Title of the screen for planning a new call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan a call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planlegg en samtale"
+          }
+        }
+      }
+    },
+    "calls.plan.oneOffTitle" : {
+      "comment" : "Title of a planned call for one time, made by answering an ask to talk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtale"
+          }
+        }
+      }
+    },
+    "calls.plan.partnerTime" : {
+      "comment" : "After a planned call's time on the Us tab, the same time on the partner's clock. %1$@ is the time, %2$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%1$@ for %2$@)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%1$@ hos %2$@)"
+          }
+        }
+      }
+    },
+    "calls.plan.save" : {
+      "comment" : "Button that saves a planned call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre"
+          }
+        }
+      }
+    },
+    "calls.plan.skipNext" : {
+      "comment" : "Button that skips the next time of a weekly planned call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip the next one"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hopp over neste"
+          }
+        }
+      }
+    },
+    "calls.plan.talked" : {
+      "comment" : "Us tab line under a planned call that the partners talked on. %@ is the length, such as 42 min.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talked · %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pratet · %@"
+          }
+        }
+      }
+    },
+    "calls.plan.time" : {
+      "comment" : "Label of the time picker when planning a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klokkeslett"
+          }
+        }
+      }
+    },
+    "calls.plan.titlePlaceholder" : {
+      "comment" : "Placeholder of the name field when planning a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunday call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Søndagssamtale"
+          }
+        }
+      }
+    },
+    "calls.plan.today" : {
+      "comment" : "When a planned call is, on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i dag"
+          }
+        }
+      }
+    },
+    "calls.plan.tomorrow" : {
+      "comment" : "When a planned call is, on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tomorrow"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i morgen"
+          }
+        }
+      }
+    },
+    "calls.plan.weekday" : {
+      "comment" : "Label of the weekday picker when planning a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dag"
+          }
+        }
+      }
+    },
+    "calls.plan.weeklyTitle" : {
+      "comment" : "Title of a weekly planned call without a name. %@ is the weekday, such as Sunday.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtale hver %@"
           }
         }
       }
@@ -34107,6 +34413,24 @@
         }
       }
     },
+    "notifications.action.call" : {
+      "comment" : "Button under a planned call's reminder that calls the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring"
+          }
+        }
+      }
+    },
     "notifications.action.callReply" : {
       "comment" : "Button under a missed call notification that lets the person type a message to their partner without opening the app. The message goes to the couple chat.",
       "extractionState" : "manual",
@@ -34373,6 +34697,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avvist anrop"
+          }
+        }
+      }
+    },
+    "notifications.hiddenPreview.callPlan" : {
+      "comment" : "Lock screen line for a planned call's reminder when previews are hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På tide å ringe"
           }
         }
       }

@@ -76,6 +76,9 @@ struct PairedHomeView: View {
     @State var visitMemoryForm: VisitMemoryForm?
     /// The time the visit card is worked out for (`visitClock`).
     @State var visitNow = Date()
+    /// The couple's planned calls, for `callPlanRow`.
+    @State var callPlans = CallPlansModel()
+    @Environment(\.callPlansGateway) private var callPlansGateway
     /// `wantsMapHeader`, changed inside an animation so the layouts cross-fade.
     @State private var showsMapHeader: Bool
     /// Both layouts are on screen while one fades into the other.
@@ -206,6 +209,7 @@ struct PairedHomeView: View {
                 Task { await mapTiles.checkOnReturn() }
             }
         }
+        .task { await callPlans.run(callPlansGateway) }
         .task(id: mapTiles.tiles) {
             await mapTiles.watch()
         }
@@ -337,6 +341,7 @@ extension PairedHomeView {
                 laterPopUps(popUps)
                 visitMemoryAsk
                 laterRecapCard
+                callPlanRow
                 writeMailRow
                 lookBackCard
                 movedVisitPrompt
@@ -373,6 +378,7 @@ extension PairedHomeView {
                         id: HomeLayoutSwitchCard.dailyPrompt, in: layoutSwitch, isSource: !usesMapHeader
                     )
                 unreadChatsCard
+                callPlanRow
                 anniversaryRecapCard
                 waitingMailCard
                 firstStepsCard

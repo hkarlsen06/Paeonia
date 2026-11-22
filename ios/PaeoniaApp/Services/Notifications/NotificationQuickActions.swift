@@ -19,6 +19,8 @@ nonisolated enum PaeoniaNotificationActionID {
     static let talkSoon = "paeonia.talk.soon"
     /// Answer an ask to talk with a time tonight. It opens the app to pick the time.
     static let talkTonight = "paeonia.talk.tonight"
+    /// Call the partner when a planned call's time comes. It opens the app, which starts the call.
+    static let call = "paeonia.call"
 
     /// The buttons that run without opening the app.
     static func isQuickAction(_ identifier: String) -> Bool {

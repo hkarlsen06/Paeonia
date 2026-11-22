@@ -262,6 +262,8 @@ Moved to [calling-plan.md](calling-plan.md). `calls:record_call_streak_day` is s
 
 ### Planned calls
 
+Built on 2026-11-22 (see the calling plan).
+
 Countdowns are date-only and remind at 09:00, so planned calls get their own table, `call_plans` (title, local time, the creator's time zone, a weekday or a date, weekly or once, skipped dates, the next time). Public functions save, skip one, delete and list, each tested against someone outside the couple. Each plan has a revision that every save raises. An internal function scheduled for the reminder sends each partner one time-sensitive reminder with a Call action, then schedules the next. A weekly plan reminds 10 minutes before, and a one-off plan from an ask at the time itself. The job carries the plan's revision and the occurrence, and does nothing when either changed, when the couple is no longer active or has no access, or when the occurrence was skipped. Its dedupe key is the plan, the revision and the occurrence. A local time that does not exist on a clock change day moves to the next minute that does, and a time that happens twice uses the first. The Us tab shows "Sunday call · in 2 days · 20:00", with "(14:00 for Robin)" only while the partner's time zone is shown. A call near the time marks it "Talked · 42 min". A missed plan sends nothing more, changes no streak and moves to next week.
 
 ## 8. Apple Watch, CarPlay and the Mac

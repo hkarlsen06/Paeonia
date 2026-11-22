@@ -70,8 +70,8 @@ private func noticeMessage(_ notice: CallStarter.TalkNotice?) -> LocalizedString
 }
 
 extension View {
-    /// The alert after an ask or a failed answer, and the "Tonight" time picker, for `starter`.
-    func talkPrompts(_ starter: CallStarter?) -> some View {
+    /// The alert after an ask or a failed answer, the "Tonight" time picker and the plan editor, for `starter`.
+    func talkPrompts(_ starter: CallStarter?, partnerName: String) -> some View {
         alert(
             Text(noticeTitle(starter?.talkNotice)),
             isPresented: Binding(
@@ -103,6 +103,20 @@ extension View {
         .onChange(of: TalkTonightRequests.shared.waiting, initial: true) { _, waiting in
             guard waiting != nil, let messageID = TalkTonightRequests.shared.take() else { return }
             starter?.tonightAsk = messageID
+        }
+        .planEditorSheet(starter, partnerName: partnerName)
+    }
+
+    private func planEditorSheet(_ starter: CallStarter?, partnerName: String) -> some View {
+        sheet(
+            isPresented: Binding(
+                get: { starter?.planEditor != nil },
+                set: { if !$0 { starter?.planEditor = nil } }
+            )
+        ) {
+            if let target = starter?.planEditor {
+                CallPlanEditor(target: target, partnerName: partnerName)
+            }
         }
     }
 }

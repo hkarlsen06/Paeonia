@@ -62,6 +62,14 @@ extension PairedHomeView {
         }
     }
 
+    /// The next planned call, when the couple has one.
+    @ViewBuilder
+    var callPlanRow: some View {
+        if callPlans.reading?.plans.isEmpty == false {
+            HomeCallPlanRow(model: callPlans, partnerName: partnerName)
+        }
+    }
+
     /// The row that offers to write a letter, or to finish one. Nothing waits for the person
     /// here, so it goes under the tiles, where it takes no height from the map.
     @ViewBuilder

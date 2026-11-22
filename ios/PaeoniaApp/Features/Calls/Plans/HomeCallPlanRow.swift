@@ -1,0 +1,82 @@
+import SwiftUI
+
+extension EnvironmentValues {
+    /// Where the Us tab and the plan editor read and write planned calls. Developer scenarios put
+    /// in one that holds fixed plans.
+    @Entry var callPlansGateway: any CallPlansGateway = LiveCallPlansGateway()
+}
+
+/// The couple's planned calls for the Us tab, followed while the tab shows (`PairedHomeView`).
+@MainActor
+@Observable
+final class CallPlansModel {
+    private(set) var reading: CallPlansReading?
+
+    func run(_ gateway: any CallPlansGateway) async {
+        for await next in gateway.readings() {
+            guard !Task.isCancelled else { return }
+            if let next { reading = next }
+        }
+    }
+}
+
+/// The next planned call on the Us tab: "Sunday call · in 2 days · 20:00", with "(14:00 for Robin)"
+/// while the partner's zone is shown, or "Talked · 42 min" after a call near its time. A tap opens
+/// the plan to change, skip or delete it. Nothing shows without a plan.
+struct HomeCallPlanRow: View {
+    let model: CallPlansModel
+    let partnerName: String
+
+    @Environment(CallStarter.self) private var starter: CallStarter?
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if let shown = shown(at: context.date) {
+                row(shown.plan, shown.line)
+            }
+        }
+    }
+
+    /// The plan with the soonest line.
+    private func shown(at now: Date) -> (plan: CallPlan, line: CallPlanLine)? {
+        guard let reading = model.reading else { return nil }
+        let partnerZone = reading.partnerTimeZoneID.flatMap(TimeZone.init(identifier:))
+        return reading.plans
+            .compactMap { plan in
+                CallPlanLine.make(
+                    plan, now: now, calendar: .current, partnerTimeZone: partnerZone, partnerName: partnerName
+                ).map { (plan: plan, line: $0) }
+            }
+            .min { $0.line.occurrence < $1.line.occurrence }
+    }
+
+    private func row(_ plan: CallPlan, _ line: CallPlanLine) -> some View {
+        PaeoniaCard(padding: PaeoniaSpacing.space12) {
+            Button {
+                starter?.planEditor = .edit(plan, occurrence: line.occurrence)
+            } label: {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    Image(systemName: "phone.badge.clock")
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .frame(width: 32, height: 32)
+                        .background(.paeoniaSurfaceSecondary, in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                        Text(verbatim: line.title)
+                            .font(PaeoniaTypography.bodyEmphasis)
+                            .foregroundStyle(.paeoniaTextPrimary)
+                        Text(verbatim: [line.detail, line.partnerTime].compactMap(\.self).joined(separator: " "))
+                            .font(PaeoniaTypography.caption)
+                            .foregroundStyle(.paeoniaTextSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .paeoniaTapTarget()
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("home.callPlan")
+        }
+    }
+}

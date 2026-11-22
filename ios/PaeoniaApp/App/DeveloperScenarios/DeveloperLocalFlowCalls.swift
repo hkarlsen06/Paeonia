@@ -272,6 +272,7 @@
   /// `backCamera` puts the back camera's flashlight and zoom slider above the call's buttons. With
   /// `partnerPlays` Robin is in Four in a Row, so the bubble wears its badge, and what the call says
   /// stays until the scenario closes (`DeveloperPresenceFixture`).
+  /// `plans` are the couple's planned calls on Us, and `planEditor` has the plan editor up.
   /// `coupleCalls` opens "Just us" with its call rows, a call card or asks to talk, and
   /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
@@ -287,6 +288,7 @@
     private let presentation: CallPresentation
     private let partnerDoes: PresenceNotice?
     private let partnerOpensTogether: CallTogether?
+    private let plansGateway: DeveloperCallPlansGateway
 
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
@@ -294,7 +296,8 @@
       partnerMoves: Bool = false, partnerPlays: Bool = false,
       coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
-      callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil
+      callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
+      plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil
     ) {
       self.presentation = presentation
       self.partnerDoes = partnerDoes
@@ -308,7 +311,10 @@
       center.backCamera = backCamera
       center.callToRejoin = callToRejoin
       _center = State(initialValue: center)
-      _starter = State(initialValue: CallStarter(center: center, nightPrompt: nightPrompt))
+      let starter = CallStarter(center: center, nightPrompt: nightPrompt)
+      starter.planEditor = planEditor
+      _starter = State(initialValue: starter)
+      plansGateway = DeveloperCallPlansGateway(reading: plans)
       self.game = game
       self.partnerMoves = partnerMoves
       self.partnerPlays = partnerPlays
@@ -338,6 +344,7 @@
       }
       .environment(center)
       .environment(starter)
+      .environment(\.callPlansGateway, plansGateway)
       .environment(\.callInitialPresentation, presentation)
       .task {
         guard let presence, let partnerDoes else { return }

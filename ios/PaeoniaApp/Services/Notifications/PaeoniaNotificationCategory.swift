@@ -21,6 +21,8 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
     case callDeclined = "call_declined"
     /// The partner asked to talk: Now, In 10 min and Tonight.
     case talk
+    /// A planned call's time, with a Call button.
+    case callPlan
     case drawing
     case answer
     case game
@@ -39,6 +41,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         case .call: .notificationsHiddenPreviewCall
         case .callDeclined: .notificationsHiddenPreviewCallDeclined
         case .talk: .notificationsHiddenPreviewTalk
+        case .callPlan: .notificationsHiddenPreviewCallPlan
         case .drawing: .notificationsHiddenPreviewDrawing
         case .answer: .notificationsHiddenPreviewAnswer
         case .game: .notificationsHiddenPreviewGame
@@ -58,6 +61,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         case .call: [Self.callReplyAction]
         case .callDeclined: Self.declinedCallActions
         case .talk: Self.talkActions
+        case .callPlan: [Self.callAction]
         case .drawing: [Self.heartAction]
         case .answer, .game, .partner, .reminder, .account: []
         }
@@ -134,6 +138,16 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
                 icon: UNNotificationActionIcon(systemImageName: "moon")
             ),
         ]
+    }
+
+    /// Opens the app, which calls the partner through `CallStarter`.
+    private static var callAction: UNNotificationAction {
+        UNNotificationAction(
+            identifier: PaeoniaNotificationActionID.call,
+            title: String(localized: .notificationsActionCall),
+            options: [.foreground],
+            icon: UNNotificationActionIcon(systemImageName: "phone")
+        )
     }
 
     private static var heartAction: UNNotificationAction {
