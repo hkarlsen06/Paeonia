@@ -21,10 +21,10 @@ import { openVisits } from "./visits";
 /**
  * Every countdown still worth showing, both birthdays, and the visits that are not over, as stored, for
  * the Lock Screen and Home Screen countdown widgets. The person picks one of them in the Home Screen widget's settings.
- * The server sends no "next" date. The phone works out the next occurrence of a birthday or a yearly
+ * The server sends no "next" date. The phone works out the next occurrence of a birthday or a repeating
  * countdown from its own calendar, so the widgets move on at midnight without a new fetch. A countdown
- * carries `created_at`, because the Lock Screen progress bar of a one-off countdown, or of a yearly one in
- * its first year, starts there.
+ * carries `created_at`, because the Lock Screen progress bar of a one-off countdown, or of a repeating one
+ * before its first occurrence, starts there.
  */
 async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now: string) {
   const earliest = addDaysToDate(await userLocalDate(ctx, userId, now), -1);
@@ -32,15 +32,15 @@ async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now
     .query("countdowns")
     .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId).eq("deleted_at", undefined))
     .collect();
-  // A one-off countdown that is over has nothing left to show. A yearly one always has a next day.
+  // A one-off countdown that is over has nothing left to show. A repeating one always has a next day.
   const countdowns = rows
-    .filter((row) => row.repeats_yearly === true || row.target_date >= earliest)
+    .filter((row) => row.repeats !== undefined || row.target_date >= earliest)
     .sort((a, b) => (a.target_date !== b.target_date ? (a.target_date < b.target_date ? -1 : 1) : a.id < b.id ? -1 : 1))
     .map((row) => ({
       id: row.id,
       title: row.title,
       target_date: row.target_date,
-      repeats_yearly: row.repeats_yearly === true,
+      repeats: row.repeats ?? null,
       created_at: row.created_at,
     }));
   const birthdays = (await listActiveMembers(ctx, coupleId))

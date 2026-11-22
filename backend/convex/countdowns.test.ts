@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import type { CountdownRepeat } from "./lib/validators";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { createCouple, createSignedInUser, newTest, type TestCouple } from "./test.setup";
 
@@ -25,12 +26,12 @@ const op = (clientId = CLIENT_ID) => ({
 
 type Member = TestCouple["first"];
 
-const save = (user: Member, id: string, title: string, date: string, operation = op(), repeatsYearly = false) =>
+const save = (user: Member, id: string, title: string, date: string, operation = op(), repeats: CountdownRepeat | null = null) =>
   user.as.mutation(api.countdowns.save_countdown, {
     p_countdown_id: id,
     p_title: title,
     p_target_date: date,
-    p_repeats_yearly: repeatsYearly,
+    p_repeats: repeats,
     ...operation,
   });
 const remove = (user: Member, id: string, operation = op()) =>
@@ -71,20 +72,21 @@ describe("save_countdown", () => {
     });
   });
 
-  test("a countdown can repeat every year, and an edit can turn that off", async () => {
+  test("a countdown can repeat, and an edit can change or turn that off", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const id = newUuid();
 
-    expect(await save(couple.first, id, "The day we met", "2023-06-12", op(), true)).toMatchObject({
+    expect(await save(couple.first, id, "The day we met", "2023-06-12", op(), "yearly")).toMatchObject({
       id,
       target_date: "2023-06-12",
-      repeats_yearly: true,
+      repeats: "yearly",
     });
-    expect((await read(couple.second)).countdowns[0]).toMatchObject({ repeats_yearly: true });
+    expect((await read(couple.second)).countdowns[0]).toMatchObject({ repeats: "yearly" });
 
-    expect(await save(couple.second, id, "The day we met", "2023-06-12")).toMatchObject({ repeats_yearly: false });
-    expect((await read(couple.first)).countdowns[0]).toMatchObject({ repeats_yearly: false });
+    expect(await save(couple.second, id, "The day we met", "2023-06-12", op(), "monthly")).toMatchObject({ repeats: "monthly" });
+    expect(await save(couple.second, id, "The day we met", "2023-06-12")).toMatchObject({ repeats: null });
+    expect((await read(couple.first)).countdowns[0]).toMatchObject({ repeats: null });
   });
 
   test("accepts an uppercase id from the phone and stores it lowercase", async () => {

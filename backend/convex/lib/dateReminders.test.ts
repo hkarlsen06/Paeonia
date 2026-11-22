@@ -95,14 +95,14 @@ describe("countdowns", () => {
   });
 
   test("a yearly countdown comes back on its day each year, a one-off does not", () => {
-    const yearly = [{ target_date: "2023-06-12", repeats_yearly: true }];
+    const yearly = [{ target_date: "2023-06-12", repeats: "yearly" as const }];
     expect(kinds({ today: "2026-06-12", countdowns: yearly })).toEqual(["countdown"]);
     expect(kinds({ today: "2026-06-13", countdowns: yearly })).toEqual([]);
     expect(kinds({ today: "2026-06-12", countdowns: [{ target_date: "2023-06-12" }] })).toEqual([]);
   });
 
   test("a yearly countdown on 29 February comes on 28 February in other years", () => {
-    const yearly = [{ target_date: "2024-02-29", repeats_yearly: true }];
+    const yearly = [{ target_date: "2024-02-29", repeats: "yearly" as const }];
     expect(kinds({ today: "2026-02-28", countdowns: yearly })).toEqual(["countdown"]);
     expect(kinds({ today: "2028-02-29", countdowns: yearly })).toEqual(["countdown"]);
     expect(kinds({ today: "2028-02-28", countdowns: yearly })).toEqual([]);

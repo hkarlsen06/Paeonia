@@ -1,10 +1,11 @@
-import { parseDate } from "./time";
+import { addDaysToDate, parseDate } from "./time";
+import type { CountdownRepeat } from "./validators";
 
-// Calendar math for the dates a couple keeps: birthdays, countdowns that repeat every year, and
-// the relationship milestones. Every date is a `YYYY-MM-DD` calendar day with no time zone. Each
+// Calendar math for the dates a couple keeps: birthdays, countdowns that repeat, and the
+// relationship milestones. Every date is a `YYYY-MM-DD` calendar day with no time zone. Each
 // phone counts days in its own zone, so the callers pass the day it is for the person they mean.
-// The iOS twin of this file is `CoupleDateTimeline` (`Features/Countdown/CoupleDates`). A change
-// to a rule here needs the same change there.
+// The iOS twin of the repeat rule is `LockScreenCalendarDate+Recurrence.swift` (`PaeoniaShared/LockScreen`),
+// which `CoupleDateTimeline` and the widgets use. A change to a rule here needs the same change there.
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
@@ -38,35 +39,55 @@ export function daysBetweenDates(from: string, to: string): number {
   return Math.round((Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) / 86_400_000);
 }
 
-export type YearlyOccurrence = {
+export type Occurrence = {
   /** The day it falls on. */
   date: string;
-  /** How many years after `date` it is. 0 for the first occurrence, which is `date` itself. */
-  years: number;
+  /** How many weeks, months or years after the original date it is. 0 for the original itself. */
+  index: number;
 };
 
 /**
- * The next time a date that repeats every year comes around, `today` included. A date still ahead
- * is its own first occurrence. Birthdays, yearly countdowns and the relationship anniversary all
- * use this, so the 29 February rule lives in one place.
+ * Occurrence `index` of a date that repeats. A month or a year later keeps the day, or cuts it to
+ * the last day of a shorter month. Each occurrence is counted from the original, so 31 January
+ * every month falls on 28 February and then 31 March again.
  */
-export function nextYearlyOccurrence(date: string, today: string): YearlyOccurrence {
-  const [originalYear] = parseDate(date);
-  const [todayYear] = parseDate(today);
-  const year = Math.max(originalYear, todayYear);
-  const thisYear = dateInYear(date, year);
-  return thisYear >= today
-    ? { date: thisYear, years: year - originalYear }
-    : { date: dateInYear(date, year + 1), years: year + 1 - originalYear };
+export function occurrence(date: string, repeats: CountdownRepeat, index: number): string {
+  switch (repeats) {
+    case "weekly":
+      return addDaysToDate(date, 7 * index);
+    case "monthly":
+      return addMonthsToDate(date, index);
+    case "yearly":
+      return addMonthsToDate(date, 12 * index);
+  }
+}
+
+/**
+ * The first occurrence of a repeating date on or after `today`. A date still ahead is its own first
+ * occurrence. Birthdays, repeating countdowns and the relationship anniversary all use this, so the
+ * rule for short months lives in one place.
+ */
+export function nextOccurrence(date: string, repeats: CountdownRepeat, today: string): Occurrence {
+  if (date >= today) return { date, index: 0 };
+  const [year, month] = parseDate(date);
+  const [todayYear, todayMonth] = parseDate(today);
+  // The occurrence that falls in today's week, month or year. When it has passed, the one after it is next.
+  const index =
+    repeats === "weekly"
+      ? Math.floor(daysBetweenDates(date, today) / 7)
+      : repeats === "monthly"
+        ? (todayYear - year) * 12 + todayMonth - month
+        : todayYear - year;
+  const candidate = occurrence(date, repeats, index);
+  return candidate >= today ? { date: candidate, index } : { date: occurrence(date, repeats, index + 1), index: index + 1 };
 }
 
 /**
  * When a countdown counts down to, seen from `today`. A countdown that does not repeat keeps its
- * date, even after it passed. One that repeats every year is never past: it shows its next
- * occurrence.
+ * date, even after it passed. One that repeats is never past: it shows its next occurrence.
  */
-export function countdownDay(countdown: { target_date: string; repeats_yearly?: boolean }, today: string): string {
-  return countdown.repeats_yearly === true ? nextYearlyOccurrence(countdown.target_date, today).date : countdown.target_date;
+export function countdownDay(countdown: { target_date: string; repeats?: CountdownRepeat | null }, today: string): string {
+  return countdown.repeats ? nextOccurrence(countdown.target_date, countdown.repeats, today).date : countdown.target_date;
 }
 
 export type MilestoneToday =
@@ -87,8 +108,8 @@ const DAY_MILESTONE_STRIDE = 1_000;
  * over the first month, which wins over a day count, like the app's tie-break.
  */
 export function milestoneToday(startedOn: string, today: string): MilestoneToday | null {
-  const anniversary = nextYearlyOccurrence(startedOn, today);
-  if (anniversary.date === today && anniversary.years >= 1) return { kind: "years", years: anniversary.years };
+  const anniversary = nextOccurrence(startedOn, "yearly", today);
+  if (anniversary.date === today && anniversary.index >= 1) return { kind: "years", years: anniversary.index };
   if (addMonthsToDate(startedOn, 6) === today) return { kind: "half_year" };
   if (addMonthsToDate(startedOn, 1) === today) return { kind: "first_month" };
   const days = daysBetweenDates(startedOn, today);

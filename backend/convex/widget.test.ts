@@ -3,6 +3,7 @@ import { api } from "./_generated/api";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
 import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
+import type { CountdownRepeat } from "./lib/validators";
 import { endCouple, failure, op, setMediaEnv, uploadAsset } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, transactionIso, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
@@ -698,7 +699,7 @@ describe("get_lock_screen_state", () => {
 
   const stateOf = (user: TestUser) => user.as.query(api.widget.get_lock_screen_state, { p_now: new Date().toISOString() });
   const countdown = (user: TestUser, id: string, title: string, date: string) =>
-    user.as.mutation(api.countdowns.save_countdown, { p_countdown_id: id, p_title: title, p_target_date: date, p_repeats_yearly: false, ...op() });
+    user.as.mutation(api.countdowns.save_countdown, { p_countdown_id: id, p_title: title, p_target_date: date, p_repeats: null, ...op() });
 
   test("is null without a couple and without an entitled couple", async () => {
     const t = newTest();
@@ -761,13 +762,13 @@ describe("get_lock_screen_state", () => {
         id,
         title,
         target_date,
-        repeats_yearly: false,
+        repeats: null,
         created_at: timestamp("2026-10-10T12:00:00.000Z"),
       })),
     );
   });
 
-  test("a yearly countdown keeps its first date and is still listed the day after it", async () => {
+  test("a repeating countdown keeps its first date and is still listed the day after it", async () => {
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     const met = newUuid();
@@ -775,14 +776,14 @@ describe("get_lock_screen_state", () => {
       p_countdown_id: met,
       p_title: "We met",
       p_target_date: "2023-10-09",
-      p_repeats_yearly: true,
+      p_repeats: "yearly",
       ...op(),
     });
 
     // The date was yesterday for this snapshot. The phone moves it to next year, so the server must not drop it.
     const timestamp = await transactionClock(t);
     expect((await stateOf(couple.second))!.dates.countdowns).toEqual([
-      { id: met, title: "We met", target_date: "2023-10-09", repeats_yearly: true, created_at: timestamp("2026-10-10T12:00:00.000Z") },
+      { id: met, title: "We met", target_date: "2023-10-09", repeats: "yearly", created_at: timestamp("2026-10-10T12:00:00.000Z") },
     ]);
     // Still listed long after its date, with the date it was made for.
     const later = await couple.second.as.query(api.widget.get_lock_screen_state, { p_now: "2026-10-20T12:00:00.000Z" });
@@ -793,22 +794,22 @@ describe("get_lock_screen_state", () => {
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     const [over, yearly, one, two, three, four, gone] = Array.from({ length: 7 }, () => newUuid());
-    const save = (user: TestUser, id: string, title: string, date: string, repeats: boolean) =>
+    const save = (user: TestUser, id: string, title: string, date: string, repeats: CountdownRepeat | null) =>
       user.as.mutation(api.countdowns.save_countdown, {
         p_countdown_id: id,
         p_title: title,
         p_target_date: date,
-        p_repeats_yearly: repeats,
+        p_repeats: repeats,
         ...op(),
       });
-    await save(couple.first, over, "Over", "2026-10-01", false);
-    // A yearly countdown keeps its first date, which is long past, and always has a next day.
-    await save(couple.first, yearly, "We met", "2023-06-12", true);
-    await save(couple.second, one, "One", "2026-10-11", false);
-    await save(couple.first, two, "Two", "2026-11-01", false);
-    await save(couple.first, three, "Three", "2026-12-01", false);
-    await save(couple.first, four, "Four", "2027-01-01", false);
-    await save(couple.first, gone, "Gone", "2026-12-24", false);
+    await save(couple.first, over, "Over", "2026-10-01", null);
+    // A repeating countdown keeps its first date, which is long past, and always has a next day.
+    await save(couple.first, yearly, "We met", "2023-06-12", "yearly");
+    await save(couple.second, one, "One", "2026-10-11", null);
+    await save(couple.first, two, "Two", "2026-11-01", null);
+    await save(couple.first, three, "Three", "2026-12-01", null);
+    await save(couple.first, four, "Four", "2027-01-01", null);
+    await save(couple.first, gone, "Gone", "2026-12-24", null);
     await couple.second.as.mutation(api.countdowns.delete_countdown, { p_countdown_id: gone, ...op() });
     await couple.first.as.mutation(api.countdowns.set_birthday, { p_user_id: couple.first.userId, p_birthday: "2000-03-14", ...op() });
     await couple.first.as.mutation(api.countdowns.set_birthday, { p_user_id: couple.second.userId, p_birthday: "2001-07-01", ...op() });
@@ -817,11 +818,11 @@ describe("get_lock_screen_state", () => {
     const now = await transactionIso(t);
     // Past one-off countdowns and deleted ones are left out. The list is not capped.
     expect(dates.countdowns).toEqual([
-      { id: yearly, title: "We met", target_date: "2023-06-12", repeats_yearly: true, created_at: now },
-      { id: one, title: "One", target_date: "2026-10-11", repeats_yearly: false, created_at: now },
-      { id: two, title: "Two", target_date: "2026-11-01", repeats_yearly: false, created_at: now },
-      { id: three, title: "Three", target_date: "2026-12-01", repeats_yearly: false, created_at: now },
-      { id: four, title: "Four", target_date: "2027-01-01", repeats_yearly: false, created_at: now },
+      { id: yearly, title: "We met", target_date: "2023-06-12", repeats: "yearly", created_at: now },
+      { id: one, title: "One", target_date: "2026-10-11", repeats: null, created_at: now },
+      { id: two, title: "Two", target_date: "2026-11-01", repeats: null, created_at: now },
+      { id: three, title: "Three", target_date: "2026-12-01", repeats: null, created_at: now },
+      { id: four, title: "Four", target_date: "2027-01-01", repeats: null, created_at: now },
     ]);
     // "is_mine" is from the reader's side, and no user ids are sent.
     expect(dates.birthdays).toHaveLength(2);
@@ -976,7 +977,7 @@ describe("Lock Screen pushes to the partner", () => {
   const lockScreenPushes = async (t: TestConvex) =>
     (await t.run((ctx) => ctx.db.query("widget_push_outbox").collect())).filter((row) => row.payload.type === "lock_screen_updated");
   const save = (user: TestUser, id: string, title = "Trip") =>
-    user.as.mutation(api.countdowns.save_countdown, { p_countdown_id: id, p_title: title, p_target_date: "2026-12-24", p_repeats_yearly: false, ...op() });
+    user.as.mutation(api.countdowns.save_countdown, { p_countdown_id: id, p_title: title, p_target_date: "2026-12-24", p_repeats: null, ...op() });
 
   test("leaving the relationship pushes the partner at once, so their widgets clear", async () => {
     const { t, first, second } = await pairWithWidgets();

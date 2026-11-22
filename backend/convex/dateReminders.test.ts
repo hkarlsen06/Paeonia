@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
+import type { CountdownRepeat } from "./lib/validators";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
@@ -51,7 +52,7 @@ async function setStartedOn(t: TestConvex, couple: TestCouple, startedOn: string
   });
 }
 
-async function addCountdown(t: TestConvex, couple: TestCouple, date: string, repeatsYearly = false) {
+async function addCountdown(t: TestConvex, couple: TestCouple, date: string, repeats?: CountdownRepeat) {
   await t.run(async (ctx) => {
     const now = new Date().toISOString();
     await ctx.db.insert("countdowns", {
@@ -59,7 +60,7 @@ async function addCountdown(t: TestConvex, couple: TestCouple, date: string, rep
       couple_id: couple.coupleId,
       title: "Secret trip",
       target_date: date,
-      repeats_yearly: repeatsYearly ? true : undefined,
+      repeats,
       created_by_user_id: couple.first.userId,
       last_edited_by_user_id: couple.first.userId,
       created_at: now,
@@ -185,7 +186,7 @@ describe("enqueue_date_reminders", () => {
 
   test("a yearly countdown comes back every year", async () => {
     const { t, couple } = await osloCouple();
-    await addCountdown(t, couple, "2023-10-21", true);
+    await addCountdown(t, couple, "2023-10-21", "yearly");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
     expect(await run(t, "2027-10-21T07:00:00Z")).toBe(2);
     expect(await run(t, "2027-10-22T07:00:00Z")).toBe(0);

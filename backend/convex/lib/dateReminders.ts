@@ -1,4 +1,5 @@
-import { countdownDay, milestoneToday, nextYearlyOccurrence, type MilestoneToday } from "./coupleDates";
+import { countdownDay, milestoneToday, nextOccurrence, type MilestoneToday } from "./coupleDates";
+import type { CountdownRepeat } from "./validators";
 import { addDaysToDate } from "./time";
 import { visitPhase } from "./visits";
 
@@ -54,7 +55,7 @@ export type DateReminderFacts = {
   started_on?: string;
   /** Birthdays by user id, for the couple's active members. */
   birthdays: ReadonlyMap<string, string>;
-  countdowns: ReadonlyArray<{ target_date: string; repeats_yearly?: boolean }>;
+  countdowns: ReadonlyArray<{ target_date: string; repeats?: CountdownRepeat }>;
   /** The couple's visits that are not over on `today`. */
   visits: ReadonlyArray<{ start_date: string; end_date: string }>;
 };
@@ -69,8 +70,8 @@ function isYearlyOn(date: string, day: string): boolean {
 
 /** How many years after `date` the yearly occurrence that falls on `day` is, or null when `day` is not one. */
 function yearsOn(date: string, day: string): number | null {
-  const occurrence = nextYearlyOccurrence(date, day);
-  return occurrence.date === day && occurrence.years >= 1 ? occurrence.years : null;
+  const occurrence = nextOccurrence(date, "yearly", day);
+  return occurrence.date === day && occurrence.index >= 1 ? occurrence.index : null;
 }
 
 function milestoneExtra(milestone: MilestoneToday): Record<string, unknown> {

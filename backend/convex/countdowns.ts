@@ -13,6 +13,7 @@ import { dateArg, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
 import { requireTitle } from "./lib/text";
 import { addDaysToDate, nowIso } from "./lib/time";
+import { countdownRepeat } from "./lib/validators";
 
 // The couple's own dates on the milestones timeline: countdowns either partner adds
 // ("Trip to Bergen") and both partners' birthdays. The relationship milestones are derived
@@ -35,7 +36,7 @@ function countdownRow(row: Doc<"countdowns">) {
     id: row.id,
     title: row.title,
     target_date: row.target_date,
-    repeats_yearly: row.repeats_yearly === true,
+    repeats: row.repeats ?? null,
     created_by_user_id: row.created_by_user_id,
     updated_at: row.updated_at,
   };
@@ -50,7 +51,7 @@ async function liveCountdowns(ctx: ReaderCtx, coupleId: string) {
 
 /**
  * The caller's couple's countdowns, soonest first by their stored date, and the birthdays set
- * for its active members. A countdown that repeats every year keeps the date it was made for.
+ * for its active members. A countdown that repeats keeps the date it was made for.
  * The phone works out its next occurrence. The app subscribes to this. Fails with `42501`
  * without an entitled couple.
  */
@@ -87,8 +88,8 @@ export const save_countdown = mutation({
     p_countdown_id: v.string(),
     p_title: v.string(),
     p_target_date: v.string(),
-    /** True for a day that comes back every year, such as the day they met. */
-    p_repeats_yearly: v.boolean(),
+    /** How often the day comes back, such as every year for the day they met. Null for a one-off. */
+    p_repeats: v.union(v.null(), countdownRepeat),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
@@ -107,7 +108,7 @@ export const save_countdown = mutation({
         id: countdownId,
         title,
         target_date: targetDate,
-        repeats_yearly: args.p_repeats_yearly,
+        repeats: args.p_repeats,
       },
     });
     await runClientOperation(ctx, userId, input, async () => {
@@ -126,7 +127,7 @@ export const save_countdown = mutation({
           withUpdatedAt({
             title,
             target_date: targetDate,
-            repeats_yearly: args.p_repeats_yearly ? true : undefined,
+            repeats: args.p_repeats ?? undefined,
             last_edited_by_user_id: userId,
           }),
         );
@@ -142,7 +143,7 @@ export const save_countdown = mutation({
         couple_id: coupleId,
         title,
         target_date: targetDate,
-        repeats_yearly: args.p_repeats_yearly ? true : undefined,
+        repeats: args.p_repeats ?? undefined,
         created_by_user_id: userId,
         last_edited_by_user_id: userId,
         created_at: now,

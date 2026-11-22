@@ -43,6 +43,9 @@ export const memberStatus = literals(
   "ended_notice_seen",
 );
 export const relationshipStatus = literals("active", "ended", "deleted");
+/** How often a countdown comes back. A countdown without one happens once. */
+export const countdownRepeat = literals("weekly", "monthly", "yearly");
+export type CountdownRepeat = typeof countdownRepeat.type;
 /** Why `endRelationshipForPair` ended a couple. */
 export const relationshipEndReason = literals(
   "user_left",

@@ -6,6 +6,7 @@ import {
   authProvider,
   avatarDecoration,
   callQualityReport,
+  countdownRepeat,
   favoriteKind,
   gameKind,
   liveActivityDelivery,
@@ -943,9 +944,9 @@ export default defineSchema({
     couple_id: uuid,
     title: v.string(),
     target_date: date,
-    // True when the day comes back every year (the day they met). target_date stays the day it
-    // was made for, and the year count comes from it. Omitted when false.
-    repeats_yearly: v.optional(v.boolean()),
+    // How often the day comes back (every year for the day they met). target_date stays the day
+    // it was made for, and every later occurrence is counted from it. Omitted for a one-off.
+    repeats: v.optional(countdownRepeat),
     created_by_user_id: uuid,
     last_edited_by_user_id: uuid,
     created_at: ts,

@@ -359,7 +359,7 @@ def seed_dates(first: Person, locale: str, couple_id: str) -> None:
     target = (today() + timedelta(days=VISIT_IN_DAYS)).isoformat()
     first.mutation("countdowns:save_countdown", {
         "p_countdown_id": fixed_id(couple_id, "visit-countdown"), "p_title": CONTENT[locale]["countdown"],
-        "p_target_date": target, "p_repeats_yearly": False, **operation()})
+        "p_target_date": target, "p_repeats": None, **operation()})
     print(f"Together since {started_on}, countdown to {target}")
 
 
