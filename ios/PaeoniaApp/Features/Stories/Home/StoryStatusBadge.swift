@@ -27,9 +27,9 @@ struct StoryBadgeStyle: ViewModifier {
             .font(.caption2.weight(.bold))
             .padding(.horizontal, PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space4)
-            .foregroundStyle(isHighlighted ? .paeoniaTextInverse : .paeoniaTextPrimary)
-            .background(isHighlighted ? Color.paeoniaAccentPrimary : .paeoniaBackgroundSecondary, in: Capsule())
-            .overlay(Capsule().strokeBorder(.paeoniaTextPrimary.opacity(0.7), lineWidth: 1))
+            .foregroundStyle(.paeoniaTextPrimary)
+            // Glass like the partner's status bubbles, so the map shows through. A new story tints it.
+            .glassEffect(isHighlighted ? .regular.tint(.paeoniaAccentPrimary) : .regular, in: Capsule())
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }

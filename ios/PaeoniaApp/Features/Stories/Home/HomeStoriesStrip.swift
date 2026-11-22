@@ -43,6 +43,8 @@ struct HomeStoriesStrip: View {
     @State private var partnerSize: CGSize = .zero
     @State private var ownNoteHeight: CGFloat = 0
     @State private var partnerNoteHeight: CGFloat = 0
+    /// The partner's weather and battery bubbles, which hang half below the portrait.
+    @State private var partnerStatusHeight: CGFloat = 0
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.screenWave) private var screenWave
@@ -368,7 +370,7 @@ extension HomeStoriesStrip {
         return Color.clear
             .frame(width: diameter, height: diameter)
             .overlay(alignment: .bottom) {
-                PartnerStatusBadge(partnerName: people.partnerName)
+                PartnerStatusBadge(partnerName: people.partnerName) { partnerStatusHeight = $0 }
                     .alignmentGuide(VerticalAlignment.bottom) { $0[VerticalAlignment.center] }
             }
     }
@@ -392,7 +394,7 @@ extension HomeStoriesStrip {
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight, alignment: .top)
-                .padding(.top, actionClearance)
+                .padding(.top, max(actionClearance, partnerStatusHeight / 2 + PaeoniaSpacing.space8))
         }
         .frame(width: markerWidth(decoration))
         .contentShape(Rectangle())

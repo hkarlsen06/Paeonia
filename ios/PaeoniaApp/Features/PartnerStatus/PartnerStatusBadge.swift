@@ -5,6 +5,9 @@ import SwiftUI
 /// there is neither, or outside a couple's tabs, which own the status model.
 struct PartnerStatusBadge: View {
     let partnerName: String
+    /// The bubbles' height while they show, and 0 once they are gone, so the story pill under the
+    /// portrait can make room for them.
+    var onBubbleHeight: (CGFloat) -> Void = { _ in }
 
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
     @State private var isShowingSheet = false
@@ -48,6 +51,8 @@ struct PartnerStatusBadge: View {
                 }
             }
             .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onBubbleHeight($0) }
+            .onDisappear { onBubbleHeight(0) }
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .contentShape(Rectangle())
         }
