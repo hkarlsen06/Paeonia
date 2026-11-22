@@ -83,16 +83,15 @@ struct CallAnswerControls: View {
     var writeReply: () -> Void = {}
 
     var body: some View {
-        // Aligned at the bottom, so Message stands above Decline and the three buttons stay level.
-        HStack(alignment: .bottom, spacing: 0) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                if let declineWithReply {
-                    CallReplyMenu(send: declineWithReply, write: writeReply)
-                }
-                CallControlButton(
-                    systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
-                    identifier: "calls.decline", morphPart: .decline
-                ) { engine.decline() }
+        // One row of round buttons, as in the call: Decline, Message, Answer with video, Answer.
+        HStack(alignment: .top, spacing: 0) {
+            CallControlButton(
+                systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
+                identifier: "calls.decline", morphPart: .decline
+            ) { engine.decline() }
+
+            if let declineWithReply {
+                CallReplyMenu(send: declineWithReply, write: writeReply)
             }
 
             if isVideo {
@@ -112,6 +111,8 @@ struct CallAnswerControls: View {
 
 /// The Message button above Decline, and the messages it declines the call with.
 private struct CallReplyMenu: View {
+    @Environment(\.callTurn) private var turn
+
     let send: (String) -> Void
     let write: () -> Void
 
@@ -135,18 +136,24 @@ private struct CallReplyMenu: View {
                 }
             }
         } label: {
-            Label {
+            // Drawn as `CallControlButton`, so it sits in the row like the buttons beside it.
+            VStack(spacing: PaeoniaSpacing.space8) {
+                Image(systemName: "message.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityHidden(true)
+                    .callTurned()
+                    .frame(width: CallControlButton.size, height: CallControlButton.size)
+                    .background { Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle()) }
                 Text(.callsReplyMenu)
-            } icon: {
-                Image(systemName: "message.fill").accessibilityHidden(true)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .opacity(turn.isSideways ? 0 : 1)
             }
-            .font(PaeoniaTypography.caption)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .lineLimit(1)
-            .padding(.horizontal, PaeoniaSpacing.space12)
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .glassEffect(.regular.interactive(), in: Capsule())
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel(Text(.callsReplyMenuAccessibilityLabel))
         .accessibilityIdentifier("calls.declineWithMessage")
