@@ -4,7 +4,9 @@ import SwiftUI
 /// The partner's presence while both have Paeonia open: where the partner is, this person's own
 /// "Show when I'm here", the heartbeat that tells the partner this person is here, and how the
 /// partner's avatar is drawn with the notice it shows. `MainTabView` owns one and runs it while the
-/// app is in the foreground for the signed-in couple.
+/// app is in the foreground for the signed-in couple, and during a call with the app in the
+/// background too, so Picture in Picture shows where the partner is. This person is in the room
+/// only while `isHere`.
 @MainActor
 @Observable
 final class PartnerPresenceModel {
@@ -20,8 +22,21 @@ final class PartnerPresenceModel {
     /// drawing tells the partner at once, not at the next heartbeat.
     var viewer = PresenceViewerPlace() {
         didSet {
-            if isRunning, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
+            if isRunning, isHere, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
             dropNoticesAboutTheScreen()
+        }
+    }
+    /// Paeonia is in front. A run with the app in the background follows the partner and tells them
+    /// this person left, so the partner never sees them here while they are in another app.
+    /// `MainTabView` keeps it current.
+    var isHere = true {
+        didSet {
+            guard isRunning, isHere != oldValue else { return }
+            if !isHere {
+                leaveRoom()
+            } else if confirmedShowsPresence {
+                enqueueInApp(true)
+            }
         }
     }
     /// The call that shows in the avatar's place. The call overlay keeps it current.
@@ -119,9 +134,10 @@ final class PartnerPresenceModel {
 
     // MARK: - Running
 
-    /// Follows the partner and says this person is here, until the task is cancelled. Then it says
-    /// this person left and forgets the partner, so nothing of the session stays after sign-out, a
-    /// relationship ending or the app leaving the foreground.
+    /// Follows the partner and, while `isHere`, says this person is here, until the task is
+    /// cancelled. Then it says this person left and forgets the partner, so nothing of the session
+    /// stays after sign-out, a relationship ending, the call ending in the background or the app
+    /// leaving the foreground without a call.
     func run(coupleID: UUID) async {
         let heartbeat = Task { await beat() }
         isRunning = true
@@ -140,19 +156,23 @@ final class PartnerPresenceModel {
     /// of the room again.
     private func beat() async {
         while !Task.isCancelled {
-            if confirmedShowsPresence { await enqueueInApp(true).value }
+            if isHere, confirmedShowsPresence { await enqueueInApp(true).value }
             try? await sleep(heartbeatInterval)
         }
     }
 
     private func leave() {
+        leaveRoom()
+        follow(.waiting)
+    }
+
+    private func leaveRoom() {
         let background = BackgroundTaskToken(name: "App presence")
         let write = enqueueInApp(false)
         Task {
             await write.value
             background.end()
         }
-        follow(.waiting)
     }
 
     @discardableResult
@@ -296,8 +316,34 @@ final class PartnerPresenceModel {
         }
     }
 
-    // MARK: - The avatar
+    // MARK: - Setting
 
+    /// Turns "Show when I'm here" on or off. The switch moves at once, one save runs at a time, and a
+    /// failed save puts back what the server last confirmed. False when the save failed.
+    func setShowsPresence(_ shows: Bool) async -> Bool {
+        guard shows != showsPresence else { return true }
+        showsPresence = shows
+        guard !isSavingShowsPresence else { return true }
+        isSavingShowsPresence = true
+        defer { isSavingShowsPresence = false }
+        while showsPresence != confirmedShowsPresence {
+            let desired = showsPresence
+            do {
+                confirmedShowsPresence = try await gateway.setShowsPresence(desired)
+                // Back in the room now, not at the next heartbeat.
+                if confirmedShowsPresence, isHere { enqueueInApp(true) }
+            } catch {
+                showsPresence = confirmedShowsPresence
+                return false
+            }
+        }
+        return true
+    }
+}
+
+// MARK: - The avatar
+
+extension PartnerPresenceModel {
     /// A tap on the avatar opens the toolbar, or closes it or a lasting notice.
     func toggleToolbar() {
         choose(pill.chosen.toggled)
@@ -334,30 +380,6 @@ final class PartnerPresenceModel {
     func takeOpenRequest() -> PresenceDestination? {
         defer { openRequest = nil }
         return openRequest
-    }
-
-    // MARK: - Setting
-
-    /// Turns "Show when I'm here" on or off. The switch moves at once, one save runs at a time, and a
-    /// failed save puts back what the server last confirmed. False when the save failed.
-    func setShowsPresence(_ shows: Bool) async -> Bool {
-        guard shows != showsPresence else { return true }
-        showsPresence = shows
-        guard !isSavingShowsPresence else { return true }
-        isSavingShowsPresence = true
-        defer { isSavingShowsPresence = false }
-        while showsPresence != confirmedShowsPresence {
-            let desired = showsPresence
-            do {
-                confirmedShowsPresence = try await gateway.setShowsPresence(desired)
-                // Back in the room now, not at the next heartbeat.
-                if confirmedShowsPresence { enqueueInApp(true) }
-            } catch {
-                showsPresence = confirmedShowsPresence
-                return false
-            }
-        }
-        return true
     }
 }
 

@@ -230,6 +230,8 @@
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {
       UIView()
     }
+
+    func setPictureInPicturePlace(_: PresencePlace?) {}
   }
 
   /// Puts a local flow's call center in the environment. Without one, a call center from outside

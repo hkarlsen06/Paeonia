@@ -2,12 +2,13 @@ import AVKit
 import SwiftUI
 import UIKit
 
-/// Keeps the partner's video going in system Picture in Picture when the app goes to the
-/// background during a video call, or their shared screen while they share it. While their phone
-/// has paused the camera, the camera's last frame shows blurred with a pause symbol. While the
-/// partner shows no video and this phone's camera is on, the window shows the partner's photo, as
-/// FaceTime does, because iOS lets an iPhone's camera run outside the app only while the app is
-/// in Picture in Picture. Inside the app the floating bubble shows the call instead.
+/// Keeps the call going in system Picture in Picture when the app goes to the background: the
+/// partner's video, or their shared screen while they share it. While their phone has paused the
+/// camera, the camera's last frame shows blurred with a pause symbol. While the partner shows no
+/// video, the window shows their photo, as FaceTime does, so a voice call has a window too and a
+/// camera the partner turns on shows at once. iOS lets an iPhone's camera run outside the app only
+/// while the app is in Picture in Picture. Every content wears the partner's place badge, the way
+/// the bubble does. Inside the app the floating bubble shows the call instead.
 final class CallPictureInPicture {
     /// What the window shows.
     enum Content {
@@ -23,7 +24,8 @@ final class CallPictureInPicture {
     /// which a new source would end.
     private let cameraView: UIView
     private let screenView: UIView
-    private let photo = UIHostingController(rootView: CallPictureInPicturePhoto(assetID: nil, name: ""))
+    /// Over the video: the partner's photo while the window shows it, and their place badge.
+    private let overlay = UIHostingController(rootView: CallPictureInPictureOverlay())
     /// Over the camera while it is paused. A UIKit view, because the window's content is UIKit.
     private let pauseCover = CallPictureInPicture.makePauseCover()
     private var isCameraPaused = false
@@ -40,16 +42,18 @@ final class CallPictureInPicture {
     private var isEnabled = false
     private var resignObserver: (any NSObjectProtocol)?
     private var activeObserver: (any NSObjectProtocol)?
+    private let restoreDelegate: RestoreDelegate
 
-    init(partner: CallVideoFeed, partnerScreen: CallVideoFeed) {
+    /// `restored` runs when the person goes back to the app with Picture in Picture's own button.
+    init(partner: CallVideoFeed, partnerScreen: CallVideoFeed, restored: @escaping @MainActor () -> Void) {
+        restoreDelegate = RestoreDelegate(restored: restored)
         cameraView = partner.makeView()
         screenView = partnerScreen.makeView()
         screenView.isHidden = true
-        let photoView: UIView = photo.view
-        photoView.backgroundColor = .clear
-        photoView.isHidden = true
-        contentController.addChild(photo)
-        for video in [cameraView, screenView, pauseCover, photoView] {
+        let overlayView: UIView = overlay.view
+        overlayView.backgroundColor = .clear
+        contentController.addChild(overlay)
+        for video in [cameraView, screenView, pauseCover, overlayView] {
             video.translatesAutoresizingMaskIntoConstraints = false
             contentController.view.addSubview(video)
             NSLayoutConstraint.activate([
@@ -59,7 +63,7 @@ final class CallPictureInPicture {
                 video.bottomAnchor.constraint(equalTo: contentController.view.bottomAnchor),
             ])
         }
-        photo.didMove(toParent: contentController)
+        overlay.didMove(toParent: contentController)
         // The call screen and the bubble swap with animations that end after the last change
         // to window membership, so just before the app leaves, a source that has left the screen
         // is replaced.
@@ -106,12 +110,16 @@ final class CallPictureInPicture {
         contentController.preferredContentSize = contentSize
     }
 
-    func show(_ content: Content) {
+    /// `showsCameraOff` adds a camera-off symbol under the photo in a call with video.
+    func show(_ content: Content, showsCameraOff: Bool) {
+        updateOverlay {
+            $0.showsCameraOff = showsCameraOff
+            $0.showsPhoto = content == .photo
+        }
         guard content != shown else { return }
         shown = content
         cameraView.isHidden = content != .camera
         screenView.isHidden = content != .screen
-        photo.view.isHidden = content != .photo
         pauseCover.isHidden = !isCameraPaused || content != .camera
         contentController.preferredContentSize = contentSize
         update()
@@ -135,15 +143,30 @@ final class CallPictureInPicture {
 
     /// A view behind the partner's photo on screen, with the photo it stands for.
     func trackPhoto(_ anchor: CallPictureInPictureAnchor, assetID: UUID?, name: String) {
-        photo.rootView = CallPictureInPicturePhoto(assetID: assetID, name: name)
+        updateOverlay {
+            $0.assetID = assetID
+            $0.name = name
+        }
         photoAnchors.removeAll { $0.view == nil }
         photoAnchors.append(WeakView(view: anchor))
         anchor.onWindowChange = { [weak self] in self?.update() }
     }
 
-    /// Picture in Picture may start during a call while the partner shows a video, or while this
-    /// phone's camera is on. The engine calls this on every change to the call, which also chooses
-    /// the source again.
+    /// Where the partner is in the app, or nil while presence does not say.
+    func setPlace(_ place: PresencePlace?) {
+        updateOverlay { $0.place = place }
+    }
+
+    /// The engine tells it on every change to the call, so only a change draws it again.
+    private func updateOverlay(_ change: (inout CallPictureInPictureOverlay) -> Void) {
+        var next = overlay.rootView
+        change(&next)
+        guard next != overlay.rootView else { return }
+        overlay.rootView = next
+    }
+
+    /// Picture in Picture may start while the call is under way. The engine calls this on every
+    /// change to the call, which also chooses the source again.
     func setEnabled(_ enabled: Bool) {
         if isEnabled, !enabled {
             // `stopPictureInPicture()` does nothing while the app is in the background, where
@@ -202,6 +225,7 @@ final class CallPictureInPicture {
             activeVideoCallSourceView: visible,
             contentViewController: contentController
         ))
+        controller?.delegate = restoreDelegate
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
     }
 
@@ -220,6 +244,24 @@ final class CallPictureInPicture {
 
     private struct WeakView {
         weak var view: UIView?
+    }
+
+    /// Hears the person tap Picture in Picture's button back to the app, which a return through the
+    /// app switcher or the Home Screen does not count as.
+    private final class RestoreDelegate: NSObject, AVPictureInPictureControllerDelegate {
+        let restored: @MainActor () -> Void
+
+        init(restored: @escaping @MainActor () -> Void) {
+            self.restored = restored
+        }
+
+        func pictureInPictureController(
+            _: AVPictureInPictureController,
+            restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+        ) {
+            MainActor.assumeIsolated { restored() }
+            completionHandler(true)
+        }
     }
 }
 
@@ -244,34 +286,111 @@ final class CallPictureInPictureAnchor: UIView {
     }
 }
 
-/// The partner's photo and a camera-off symbol on the call screen's colors, for Picture in Picture
-/// while the partner shows no video.
-struct CallPictureInPicturePhoto: View {
-    let assetID: UUID?
-    let name: String
+/// What Picture in Picture draws over the video: the partner's photo on the call screen's colors
+/// while they show no video, with a camera-off symbol in a call with video, and where they are in
+/// the app. Over the photo the badge sits on its corner with the place written under it. Over a
+/// video it is a badge in the corner that opens to say the place, and closes again
+/// (`CallPictureInPicturePlace`).
+struct CallPictureInPictureOverlay: View, Equatable {
+    var assetID: UUID?
+    var name = ""
+    var showsPhoto = false
+    var showsCameraOff = false
+    var place: PresencePlace?
 
     var body: some View {
         GeometryReader { proxy in
-            let size = min(proxy.size.width, proxy.size.height) * 0.42
-            VStack(spacing: size * 0.18) {
-                PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartnerTwo, size: size)
+            let side = min(proxy.size.width, proxy.size.height)
+            if showsPhoto {
+                photo(size: side * 0.42)
+                    .padding(.horizontal, side * 0.08)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { background }
+            } else if let place, place != .here {
+                CallPictureInPicturePlace(place: place, scale: Self.badgeScale(side / 110))
+                    .padding(side * 0.07)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The badge grows with the window, never smaller than on the partner's avatar.
+    static func badgeScale(_ scale: CGFloat) -> CGFloat {
+        min(max(scale, 1), 1.8)
+    }
+
+    private func photo(size: CGFloat) -> some View {
+        VStack(spacing: size * 0.14) {
+            PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartnerTwo, size: size)
+                .overlay(alignment: .bottomTrailing) {
+                    if let place {
+                        let scale = Self.badgeScale(size / 50)
+                        PresencePlaceBadge(place: place, scale: scale).offset(x: 4 * scale, y: 4 * scale)
+                    }
+                }
+            if let place, place != .here {
+                Text(place.title)
+                    .font(.system(size: max(12, size * 0.17), weight: .semibold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            if showsCameraOff {
                 Image(systemName: "video.slash.fill")
                     .font(.system(size: size * 0.2, weight: .semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background {
-            LinearGradient(
-                colors: [
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.34),
-                    Color.paeoniaBackgroundPrimary,
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerOne, by: 0.26),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+    }
+
+    private var background: some View {
+        LinearGradient(
+            colors: [
+                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.34),
+                Color.paeoniaBackgroundPrimary,
+                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerOne, by: 0.26),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
+/// The partner's place badge over their video, which opens toward the middle to say where they are,
+/// such as "Playing Mind Meld", as the avatar's notice does, and closes to the badge after a few
+/// seconds. It opens when Picture in Picture shows and each time the place changes.
+private struct CallPictureInPicturePlace: View {
+    let place: PresencePlace
+    let scale: CGFloat
+
+    @State private var isOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space4 * scale) {
+            if isOpen {
+                // A game's name can be long for a small window, so it wraps to a second line.
+                Text(place.title)
+                    .font(.system(size: 12 * scale, weight: .semibold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, PaeoniaSpacing.space8 * scale)
+                    .padding(.vertical, PaeoniaSpacing.space4 * scale)
+                    .transition(.opacity)
+            }
+            PresencePlaceBadge(place: place, scale: scale)
         }
-        .accessibilityHidden(true)
+        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * scale))
+        .task(id: place) {
+            withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .smooth) { isOpen = false }
+        }
     }
 }

@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// The identity of the task that runs the presence model. A new couple, or the app coming back to
-/// the foreground, starts it again.
+/// the foreground, starts it again. A call keeps it running in the background.
 struct PresenceRunKey: Hashable {
     var coupleID: UUID?
-    var isInForeground: Bool
+    var follows: Bool
 }
 
 /// The partner's avatar over every screen (`Features/Presence`).
@@ -34,18 +34,19 @@ extension MainTabView {
         if case let .topic(key) = questionsPath.last { key } else { nil }
     }
 
-    /// Runs the presence model while the app is in front, keeps it told what is on screen, and opens
-    /// what the avatar asks for. The model is in the environment for Settings.
+    /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
+    /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
     func runningPresence(on content: some View) -> some View {
         content
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
-            .task(id: presenceRunKey) {
-                guard presenceRunKey.isInForeground, let coupleID = presenceRunKey.coupleID else { return }
+            .task(id: partnerStatusCoupleID) {
+                guard let coupleID = partnerStatusCoupleID else { return }
                 await models.partnerStatus.run(coupleID: coupleID)
             }
             .task(id: presenceRunKey) { await runPresence(presenceRunKey) }
+            .onChange(of: isHere, initial: true) { _, isHere in presenceModel.isHere = isHere }
             .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }
             // A notification from the partner that arrives while the app is open shows in the avatar.
@@ -67,14 +68,24 @@ extension MainTabView {
             }
     }
 
-    /// A short trip to Control Center or a system alert keeps the session. Leaving for the
-    /// background ends it, and the partner sees this person go.
+    /// A short trip to Control Center or a system alert keeps this person here. Leaving for the
+    /// background takes them out of the room, and the partner sees them go.
+    private var isHere: Bool {
+        scenePhase != .background
+    }
+
+    /// During a call the model keeps following the partner with the app in the background, so
+    /// Picture in Picture shows where they are. The partner still sees this person go.
     private var presenceRunKey: PresenceRunKey {
-        PresenceRunKey(coupleID: identity.coupleID, isInForeground: scenePhase != .background)
+        PresenceRunKey(coupleID: identity.coupleID, follows: isHere || callCenter?.isInCall == true)
+    }
+
+    private var partnerStatusCoupleID: UUID? {
+        isHere ? identity.coupleID : nil
     }
 
     private func runPresence(_ key: PresenceRunKey) async {
-        guard key.isInForeground, let coupleID = key.coupleID else { return }
+        guard key.follows, let coupleID = key.coupleID else { return }
         await presenceModel.run(coupleID: coupleID)
     }
 

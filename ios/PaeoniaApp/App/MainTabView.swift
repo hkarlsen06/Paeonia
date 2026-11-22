@@ -228,6 +228,7 @@ struct MainTabView: View {
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.scenePhase) var scenePhase
+    @Environment(CallCenter.self) var callCenter: CallCenter?
     /// False while the cold-launch intro still covers the app. The streak milestone
     /// moment waits for it.
     @Environment(\.launchIntroComplete) var launchIntroComplete

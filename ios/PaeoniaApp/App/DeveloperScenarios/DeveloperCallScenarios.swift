@@ -631,6 +631,8 @@
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {
       UIView()
     }
+
+    func setPictureInPicturePlace(_: PresencePlace?) {}
   }
 
   /// The full call screen over a plain background. A ringing call plays the ringback, or the ring

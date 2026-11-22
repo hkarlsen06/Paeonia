@@ -45990,13 +45990,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows your avatar and current screen to %1$@ while you're both in the app. Turning this off hides theirs too."
+            "value" : "Shows your avatar and current screen to %1$@ while you're both in the app or on a call together. Turning this off hides theirs too."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser bildet ditt og hvor du er i appen til %1$@ når dere begge er inne. Slår du dette av, skjules bildet til %1$@ også."
+            "value" : "Viser bildet ditt og hvor du er i appen til %1$@ når dere begge er inne eller ringer sammen. Slår du dette av, skjules bildet til %1$@ også."
           }
         }
       }

@@ -91,7 +91,7 @@ private struct CallOverlayHost: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        takingStartRequests(followingTheCall(content))
+        showingThePlaceInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(starter)
             .callNightCheck(starter)
             .callBusyCheck(starter)
@@ -127,6 +127,24 @@ private struct CallOverlayHost: ViewModifier {
                 model.dismissReadyToCall()
             }
             .task { center.engine.refreshCallContext() }
+    }
+
+    /// Picture in Picture shows where the partner is, and its button back to the app goes there,
+    /// with the call in its bubble. It shows in the background, where no view draws, so it hears
+    /// the place from the model and not from a view's change.
+    private func showingThePlaceInPictureInPicture(_ content: some View) -> some View {
+        content
+            .task {
+                for await place in Observations({ [model] in model.presence.status?.place }) {
+                    center.engine.setPictureInPicturePlace(place)
+                }
+            }
+            .onAppear {
+                center.returnedFromPictureInPicture = { [model] in
+                    if let target = model.presence.placeTarget { model.openPartnerPlace(target) }
+                }
+            }
+            .onDisappear { center.returnedFromPictureInPicture = nil }
     }
 
     /// Who sends from the call's screens, once the app knows the person and the couple.
