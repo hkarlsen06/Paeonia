@@ -136,7 +136,7 @@ async function sendBadge(ctx: WriterCtx, row: Doc<"notification_outbox">, userId
 }
 
 /** The user picked the time of these alerts, so they keep their sound at night. */
-const LOUD_AT_NIGHT_KINDS: readonly string[] = ["question_time_reminder"];
+const LOUD_AT_NIGHT_KINDS: readonly string[] = ["question_time_reminder", "call_plan_reminder"];
 
 /**
  * Whether an alert should land quietly: when the phone had too many loud ones (`quiet`, set by

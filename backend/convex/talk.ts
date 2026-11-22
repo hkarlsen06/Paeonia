@@ -5,7 +5,9 @@ import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { queueBadgeUpdate } from "./lib/badges";
+import { createPlanFromTalk } from "./lib/callPlans";
 import { coupleChatThreadId } from "./lib/calls";
+import { resolveMemberStreakTimeZone } from "./lib/streakDeadlines";
 import { getByUuid } from "./lib/db";
 import { coupleChatDeepLink } from "./lib/deepLinks";
 import { fail } from "./lib/errors";
@@ -101,7 +103,8 @@ export const ask_to_talk = mutation({
 /**
  * The partner answers an open ask with a time: "in_10_min" plans the call ten minutes from now, and
  * "tonight" at `p_planned_for`, which the answerer picked on their own clock and which must be
- * ahead and within `TALK_LATEST_MS`. Fails with P0002 `talk_not_open` once the ask was answered,
+ * ahead and within `TALK_LATEST_MS`. The answer makes a one-off planned call on the answerer's
+ * clock, whose reminder reaches both phones at the time itself (lib/callPlans.ts). Fails with P0002 `talk_not_open` once the ask was answered,
  * expired or is gone. Sending the same answer again returns the ask unchanged.
  */
 export const answer_talk = mutation({
@@ -125,8 +128,9 @@ export const answer_talk = mutation({
     if (talk.state !== "asked" || talk.expires_at <= now) return fail("P0002", TALK_NOT_OPEN);
     const plannedFor = args.p_answer === "in_10_min" ? addMs(now, TALK_SOON_MS) : optionalTimestampArg(args.p_planned_for);
     if (plannedFor === undefined) return fail("22023", "a time is required");
-    if (plannedFor <= now || plannedFor > addMs(now, TALK_LATEST_MS)) return fail("23514", "the time must be later today");
+    if (plannedFor <= now || plannedFor > addMs(now, TALK_LATEST_MS)) return fail("23514", "the time must be within a day");
     await closeTalk(ctx, message, { ...talk, state: "answered", answer: args.p_answer, answered_at: now, planned_for: plannedFor });
+    await createPlanFromTalk(ctx, message, userId, await resolveMemberStreakTimeZone(ctx, userId), plannedFor);
     return askView((await getByUuid(ctx, "thread_messages", message.id))!);
   },
 });

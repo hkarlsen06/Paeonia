@@ -174,6 +174,8 @@ const NOTIFICATION_CATEGORY: Record<
   missed_call: "call",
   // Now, In 10 min and Tonight.
   talk_asked: "talk",
+  // One button, Call.
+  call_plan_reminder: "callPlan",
   widget_updated: "drawing",
   widget_photo_updated: "partner",
   partner_answered: "answer",
@@ -229,6 +231,8 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
       return "daily";
     case "date_reminder":
       return "dates";
+    case "call_plan_reminder":
+      return "call-plans";
     case "topics_waiting":
       return "topics";
     case "memory_created":
@@ -299,7 +303,7 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
         : payload.type === "subscription_ending"
           ? payload.ends_at
           : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
-              payload.type === "talk_asked"
+              payload.type === "talk_asked" || payload.type === "call_plan_reminder"
             ? payload.expires_at
             : null;
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;

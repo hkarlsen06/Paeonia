@@ -979,6 +979,42 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_couple_id_deleted_at", ["couple_id", "deleted_at"]),
 
+  // A call the partners planned (`callPlans.ts`): a local time on a weekday every week, or on one
+  // date. The time is on the clock of `saved_by_user_id`, whose zone `time_zone_id` holds, so the
+  // partner reads only `next_at` while that zone is hidden (`shownPartnerTimeZone`). Every save,
+  // skip and answered ask raises `revision`, and the reminder job carries it, so a changed plan's old
+  // job does nothing. `next_at` is the next time not skipped, and `last_occurrence_at` the one the
+  // last reminder was for. `talked_*` is the call made near a time. A one-off plan made from an
+  // ask (`source_message_id`) reminds at its time and goes `ONE_OFF_KEEP_MS` after it.
+  // FK: couple_id -> couples cascade.
+  call_plans: defineTable({
+    id: uuid,
+    couple_id: uuid,
+    title: optString,
+    repeat: literals("weekly", "once"),
+    local_time: v.string(),
+    time_zone_id: v.string(),
+    // 0 for Sunday to 6 for Saturday, on a weekly plan.
+    weekday: v.optional(v.number()),
+    // The date of a one-off plan.
+    date: v.optional(date),
+    // The plan's local dates that were skipped.
+    skipped_dates: v.array(date),
+    next_at: optTs,
+    last_occurrence_at: optTs,
+    talked_occurrence_at: optTs,
+    talked_seconds: v.optional(v.number()),
+    source_message_id: optUuid,
+    created_by_user_id: uuid,
+    saved_by_user_id: uuid,
+    revision: v.number(),
+    created_at: ts,
+    updated_at: ts,
+  })
+    .index("by_uuid", ["id"])
+    .index("by_couple_id", ["couple_id"])
+    .index("by_created_by_user_id", ["created_by_user_id"]),
+
   // A time the partners meet in person, from start_date to end_date, both calendar days. Either
   // partner can plan, edit, or delete one, and a visit in the past is fine. `lib/visits.ts` decides
   // whether a visit is upcoming, ongoing or over. Delete sets deleted_at, like countdowns.

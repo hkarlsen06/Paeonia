@@ -338,6 +338,10 @@ export function notificationAlertBody(
       return nb ? "Åpne chatten for å ringe tilbake." : "Open your chat to call back.";
     case "talk_asked":
       return nb ? "Nå, om 10 minutter eller i kveld?" : "Now, in 10 minutes or tonight?";
+    case "call_plan_reminder":
+      return payload.at_time === true
+        ? nb ? "Nå er det tid for samtalen dere planla." : "It's time for the call you planned."
+        : nb ? "Samtalen dere planla starter om 10 minutter." : "The call you planned starts in 10 minutes.";
     case "thread_message_sent":
       // Every chat push has the same shape and never names the topic, so a Flirt chat looks like any other.
       return nb ? "Sendte deg en melding" : "Sent you a message";
@@ -535,6 +539,8 @@ export async function notificationAlertTitle(
       return nb ? `Tapt anrop fra ${name}` : `Missed call from ${name}`;
     case "talk_asked":
       return nb ? `${name} vil prate` : `${name} wants to talk`;
+    case "call_plan_reminder":
+      return nb ? `På tide å ringe ${inSentence}` : `Time to call ${inSentence}`;
     case "reaction_added": {
       const emoji = typeof payload.emoji === "string" ? ` ${payload.emoji}` : "";
       return nb ? `${name} reagerte${emoji}` : `${name} reacted${emoji}`;

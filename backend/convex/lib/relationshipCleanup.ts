@@ -138,6 +138,7 @@ const COUPLE_TABLES = (): CoupleRows[] => [
   (ctx, coupleId) => ctx.db.query("member_status").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("call_reports").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("countdowns").withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("call_plans").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("together_days").withIndex("by_couple_id_end_date", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("anniversary_recaps").withIndex("by_couple_id_anniversary_date", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("couple_notes").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),

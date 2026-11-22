@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { findCurrentCouple } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
+import { markPlansTalked } from "./callPlans";
 import { coupleChatDeepLink } from "./deepLinks";
 import { newUuid } from "./ids";
 import { enqueueNotificationForUser } from "./notifications";
@@ -129,6 +130,9 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
     updated_at: now,
   });
   await refreshThreadSummary(ctx, threadId);
+  if (record.outcome === "completed" && call.answered_at !== undefined) {
+    await markPlansTalked(ctx, call.couple_id, call.answered_at, record.duration_seconds ?? 0);
+  }
 
   const quickCancel = reason === "canceled" && Date.parse(now) - Date.parse(call.created_at) < QUICK_CANCEL_MS;
   if (record.outcome === "missed" && (reason === "timed_out" || (reason === "canceled" && !quickCancel))) {

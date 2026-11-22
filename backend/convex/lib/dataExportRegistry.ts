@@ -368,6 +368,17 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "En logg over endringer i forholdet ditt, som at det startet eller tok slutt.",
     },
   }),
+  // A plan's time and zone are on the clock of whoever saved it last, so a plan the partner saved
+  // keeps only its next time.
+  call_plans: own("created_by_user_id", "by_created_by_user_id", {
+    group: "relationship",
+    about: {
+      en: "The calls you planned with your partner, such as a call every Sunday.",
+      nb: "Samtalene du planla med partneren din, for eksempel en samtale hver søndag.",
+    },
+    select: (row, me) =>
+      row.saved_by_user_id === me ? row : without(row, ["local_time", "time_zone_id", "weekday", "date", "skipped_dates"]),
+  }),
   countdowns: shared("by_couple_id_deleted_at", {
     group: "relationship",
     about: {
