@@ -153,11 +153,11 @@ export const marketingNo = {
         screens: [
           {
             src: 'memories',
-            alt: 'En tidslinje med felles minner og bilder fra en hyttehelg og en tur til Bergen.',
+            alt: 'En tidslinje med felles minner og bilder fra en hyttehelg, en dag i København og en stranddag.',
           },
           {
             src: 'memory',
-            alt: 'Minnet fra hyttehelgen med et bilde av en hytte ved et vann og et notat fra hver av dem.',
+            alt: 'Minnet fra hyttehelgen med et bilde av en hytte ved et vann, stedet og et notat fra hver av dem.',
           },
         ],
       },

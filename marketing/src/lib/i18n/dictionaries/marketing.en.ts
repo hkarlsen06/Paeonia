@@ -153,11 +153,11 @@ export const marketingEn = {
         screens: [
           {
             src: 'memories',
-            alt: 'A timeline of shared memories with photos from a cabin weekend and a trip to Bergen.',
+            alt: 'A timeline of shared memories with photos from a cabin weekend, a day in Copenhagen and a beach day.',
           },
           {
             src: 'memory',
-            alt: 'The cabin weekend memory with a photo of a cabin by a lake and a note from each partner.',
+            alt: 'The cabin weekend memory with a photo of a cabin by a lake, the place it was, and a note from each partner.',
           },
         ],
       },
