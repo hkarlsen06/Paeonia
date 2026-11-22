@@ -30,7 +30,7 @@ extension LockScreenSnapshot {
         )
     }
 
-    /// A trip, a yearly anniversary and a birthday, for the countdown widget.
+    /// A trip, an anniversary that repeats every year and a birthday, for the countdown widget.
     private static func sampleDates(now: Date, calendar: Calendar) -> Dates {
         let dayLength: TimeInterval = 24 * 60 * 60
         func day(_ offset: Double) -> LockScreenCalendarDate {
@@ -41,11 +41,11 @@ extension LockScreenSnapshot {
             countdowns: [
                 DatedCountdown(
                     id: "sample", title: String(localized: .widgetSampleTripTitle), targetDate: day(12),
-                    repeatsYearly: false, createdAt: created
+                    repeats: nil, createdAt: created
                 ),
                 DatedCountdown(
                     id: "anniversary", title: String(localized: .widgetSampleFirstDateTitle), targetDate: day(-300),
-                    repeatsYearly: true, createdAt: created
+                    repeats: .yearly, createdAt: created
                 ),
             ],
             birthdays: [Birthday(isMine: false, birthday: day(40 - 9_000))]

@@ -339,11 +339,11 @@
       "countdown-editor", "Countdown · editor", "Adding a new countdown, with the keyboard up", .relationship
     ) { _ in CountdownEditorView(countdown: nil) { _, _, _ in false } }
     static let countdownEditorRepeating = DeveloperScenario(
-      "countdown-editor-repeating", "Countdown · editor, repeating", "Editing a countdown that comes back every year",
+      "countdown-editor-repeating", "Countdown · editor, repeating", "Editing a countdown that comes back every month",
       .relationship
     ) { _ in
       CountdownEditorView(
-        countdown: CustomCountdown(id: UUID(), title: "The day we met", targetDate: "2023-06-12", repeatsYearly: true)
+        countdown: CustomCountdown(id: UUID(), title: "The day we met", targetDate: "2023-06-12", repeats: .monthly)
       ) { _, _, _ in false }
     }
     static let locationNotSharing = relationship(

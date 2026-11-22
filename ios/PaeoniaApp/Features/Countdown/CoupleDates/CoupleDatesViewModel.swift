@@ -85,7 +85,7 @@ final class CoupleDatesViewModel {
         id: UUID?,
         title: String,
         on day: Date,
-        repeatsYearly: Bool = false,
+        repeats: CountdownRepeat? = nil,
         calendar: Calendar = .current,
         newID: UUID = UUID()
     ) async -> Bool {
@@ -100,7 +100,7 @@ final class CoupleDatesViewModel {
             id: id ?? newID,
             title: title,
             targetDate: PairingStartDate(date: day, calendar: calendar).rawValue,
-            repeatsYearly: repeatsYearly
+            repeats: repeats
         )
         return await enqueue(.save(countdown), kind: .saveCountdown, payload: countdown)
     }

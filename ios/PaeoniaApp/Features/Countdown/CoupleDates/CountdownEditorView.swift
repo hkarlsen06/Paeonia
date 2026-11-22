@@ -1,20 +1,20 @@
 import SwiftUI
 
 /// Sheet for adding or editing a countdown: a title, the day it counts down to, and whether
-/// the day comes back every year.
+/// the day comes back every week, month or year.
 /// Owns its whole presentation like `RelationshipDateEditorView`, so callers only need
 /// `.sheet { CountdownEditorView(...) }`.
 struct CountdownEditorView: View {
     /// Nil while adding a new countdown.
     let countdown: CustomCountdown?
-    let onSave: (String, Date, Bool) async -> Bool
+    let onSave: (String, Date, CountdownRepeat?) async -> Bool
     let onDelete: () async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var title: String
     @State private var day: Date
-    @State private var repeatsYearly: Bool
+    @State private var repeats: CountdownRepeat?
     @State private var isConfirmingDelete = false
     @State private var isWorking = false
     @FocusState private var focusedField: Field?
@@ -25,14 +25,14 @@ struct CountdownEditorView: View {
 
     init(
         countdown: CustomCountdown?,
-        onSave: @escaping (String, Date, Bool) async -> Bool,
+        onSave: @escaping (String, Date, CountdownRepeat?) async -> Bool,
         onDelete: @escaping () async -> Bool = { false }
     ) {
         self.countdown = countdown
         self.onSave = onSave
         self.onDelete = onDelete
         _title = State(initialValue: countdown?.title ?? "")
-        _repeatsYearly = State(initialValue: countdown?.repeatsYearly ?? false)
+        _repeats = State(initialValue: countdown?.repeats)
         let existingDay = countdown.flatMap { try? PairingStartDate(rawValue: $0.targetDate) }?.date()
         _day = State(initialValue: existingDay ?? Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
     }
@@ -90,7 +90,7 @@ struct CountdownEditorView: View {
             // so picking a day puts the keyboard away instead.
             .onChange(of: day) { PaeoniaKeyboard.dismiss() }
 
-            repeatsYearlyToggle
+            repeatPicker
 
             if countdown != nil {
                 Button(role: .destructive) {
@@ -108,24 +108,30 @@ struct CountdownEditorView: View {
         .padding(.bottom, PaeoniaSpacing.space40)
     }
 
-    private var repeatsYearlyToggle: some View {
-        Toggle(isOn: $repeatsYearly) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(.homeMilestoneCountdownRepeatsYearly)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                Text(.homeMilestoneCountdownRepeatsYearlyHint)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+    private var repeatPicker: some View {
+        LabeledContent {
+            Picker(selection: $repeats) {
+                Text(.homeMilestoneCountdownRepeatNever).tag(CountdownRepeat?.none)
+                Text(.homeMilestoneCountdownRepeatWeekly).tag(CountdownRepeat?.some(.weekly))
+                Text(.homeMilestoneCountdownRepeatMonthly).tag(CountdownRepeat?.some(.monthly))
+                Text(.homeMilestoneCountdownRepeatYearly).tag(CountdownRepeat?.some(.yearly))
+            } label: {
+                Text(.homeMilestoneCountdownRepeat)
             }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(.paeoniaAccentPrimary)
+        } label: {
+            Text(.homeMilestoneCountdownRepeat)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextPrimary)
         }
-        .tint(.paeoniaAccentPrimary)
         .disabled(isWorking)
     }
 
     /// A countdown that repeats can start on a day in the past, such as the day they met.
     private var earliestPickableDay: Date {
-        repeatsYearly ? .distantPast : earliestDay
+        repeats != nil ? .distantPast : earliestDay
     }
 
     /// Today for a new countdown. A countdown whose day has passed keeps its own day
@@ -163,7 +169,7 @@ struct CountdownEditorView: View {
     private func save() {
         isWorking = true
         Task {
-            if await onSave(title, day, repeatsYearly) {
+            if await onSave(title, day, repeats) {
                 PaeoniaHaptics.memorySaved()
                 dismiss()
             }

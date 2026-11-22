@@ -156,18 +156,19 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     struct DatedCountdown: Codable, Equatable, Identifiable, Sendable {
         var id: String
         var title: String
-        /// The day it counts down to. For a yearly countdown, the day it was first made for.
+        /// The day it counts down to. For a repeating countdown, the day it was first made for.
         var targetDate: LockScreenCalendarDate
-        var repeatsYearly: Bool
+        /// Nil for a one-off countdown.
+        var repeats: CountdownRepeat?
         /// When it was made. The Lock Screen progress bar starts here for a one-off
-        /// countdown and for the first year of a yearly one.
+        /// countdown and for the first occurrence of a repeating one.
         var createdAt: Date
 
         enum CodingKeys: String, CodingKey {
             case id
             case title
             case targetDate = "target_date"
-            case repeatsYearly = "repeats_yearly"
+            case repeats
             case createdAt = "created_at"
         }
     }

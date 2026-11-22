@@ -88,8 +88,8 @@ nonisolated struct CoupleDateTimeline {
     }
 
     /// The last `limit` events before today, oldest first: past milestones, countdowns
-    /// whose day has gone, and visits that are over. Birthdays and yearly countdowns come
-    /// back every year, so only the next one shows.
+    /// whose day has gone, and visits that are over. Birthdays and repeating countdowns come
+    /// back, so only the next one shows.
     func past(
         startedOn: String?,
         dates: CoupleDates,
@@ -112,28 +112,34 @@ nonisolated struct CoupleDateTimeline {
     /// The next time `birthday` (`yyyy-MM-dd`) comes around, today included. A 29 February
     /// birthday falls on 28 February in other years.
     func nextBirthday(userID: UUID, birthday: String, today: Date) -> CoupleDateEvent? {
-        yearlyEvent(.birthday(userID: userID), isoDate: birthday, today: today)
+        repeatingEvent(.birthday(userID: userID), isoDate: birthday, repeats: .yearly, today: today)
     }
 
-    /// An event for the next time a date that repeats every year comes around, today
-    /// included. A date still ahead is its own first occurrence. The rule is
-    /// `LockScreenCalendarDate.nextYearlyOccurrence`, shared with the widgets and mirrored
-    /// by `backend/convex/lib/coupleDates.ts`, so birthdays and yearly countdowns agree
-    /// everywhere, 29 February included.
-    private func yearlyEvent(_ kind: CoupleDateEvent.Kind, isoDate: String, today: Date) -> CoupleDateEvent? {
+    /// An event for the next time a repeating date comes around, today included. A date
+    /// still ahead is its own first occurrence. The rule is
+    /// `LockScreenCalendarDate.nextOccurrence`, shared with the widgets and mirrored by
+    /// `backend/convex/lib/coupleDates.ts`, so birthdays and repeating countdowns agree
+    /// everywhere, short months included.
+    private func repeatingEvent(
+        _ kind: CoupleDateEvent.Kind,
+        isoDate: String,
+        repeats: CountdownRepeat,
+        today: Date
+    ) -> CoupleDateEvent? {
+        let todayDate = LockScreenCalendarDate(containing: today, in: calendar)
         guard let original = LockScreenCalendarDate(isoDate),
-              let date = original
-                  .nextYearlyOccurrence(onOrAfter: LockScreenCalendarDate(containing: today, in: calendar))
-                  .startOfDay(in: calendar)
+              let date = original.nextOccurrence(repeating: repeats, onOrAfter: todayDate).date.startOfDay(in: calendar)
         else { return nil }
         return CoupleDateEvent(kind: kind, date: date, daysRemaining: milestones.days(from: today, to: date))
     }
 
-    /// A countdown that repeats every year is never past: it shows its next occurrence.
+    /// A countdown that repeats is never past: it shows its next occurrence.
     private func countdownEvents(_ dates: CoupleDates, today: Date) -> [CoupleDateEvent] {
         dates.countdowns.compactMap { countdown in
-            if countdown.repeatsYearly {
-                return yearlyEvent(.countdown(countdown), isoDate: countdown.targetDate, today: today)
+            if let repeats = countdown.repeats {
+                return repeatingEvent(
+                    .countdown(countdown), isoDate: countdown.targetDate, repeats: repeats, today: today
+                )
             }
             guard let date = milestones.startOfDay(fromISODate: countdown.targetDate) else { return nil }
             return CoupleDateEvent(

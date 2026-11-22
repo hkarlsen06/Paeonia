@@ -6,27 +6,49 @@ struct LockScreenDatesTests {
     typealias Support = LockScreenTestSupport
 
     private func countdown(
-        _ id: String, _ target: LockScreenCalendarDate, yearly: Bool = false, createdAt: Date = .distantPast
+        _ id: String,
+        _ target: LockScreenCalendarDate,
+        repeats: CountdownRepeat? = nil,
+        createdAt: Date = .distantPast
     ) -> LockScreenSnapshot.DatedCountdown {
-        .init(id: id, title: id, targetDate: target, repeatsYearly: yearly, createdAt: createdAt)
+        .init(id: id, title: id, targetDate: target, repeats: repeats, createdAt: createdAt)
+    }
+
+    private func nextYearly(
+        _ date: LockScreenCalendarDate, onOrAfter today: LockScreenCalendarDate
+    ) -> LockScreenCalendarDate {
+        date.nextOccurrence(repeating: .yearly, onOrAfter: today).date
     }
 
     @Test func yearlyDatesComeRoundOnTheSameDayEachYear() {
         let met = Support.day(2_023, 6, 12)
         // Later this year, today, and already passed this year.
-        #expect(met.nextYearlyOccurrence(onOrAfter: Support.day(2_026, 5, 1)) == Support.day(2_026, 6, 12))
-        #expect(met.nextYearlyOccurrence(onOrAfter: Support.day(2_026, 6, 12)) == Support.day(2_026, 6, 12))
-        #expect(met.nextYearlyOccurrence(onOrAfter: Support.day(2_026, 6, 13)) == Support.day(2_027, 6, 12))
+        #expect(nextYearly(met, onOrAfter: Support.day(2_026, 5, 1)) == Support.day(2_026, 6, 12))
+        #expect(nextYearly(met, onOrAfter: Support.day(2_026, 6, 12)) == Support.day(2_026, 6, 12))
+        #expect(nextYearly(met, onOrAfter: Support.day(2_026, 6, 13)) == Support.day(2_027, 6, 12))
         // A date still ahead is its own first occurrence.
-        #expect(met.nextYearlyOccurrence(onOrAfter: Support.day(2_020, 1, 1)) == met)
+        let ahead = met.nextOccurrence(repeating: .yearly, onOrAfter: Support.day(2_020, 1, 1))
+        #expect(ahead.date == met)
+        #expect(ahead.index == 0)
     }
 
     @Test func aLeapDayFallsOnTheTwentyEighthInOtherYears() {
         let leap = Support.day(2_000, 2, 29)
-        #expect(leap.nextYearlyOccurrence(onOrAfter: Support.day(2_026, 1, 1)) == Support.day(2_026, 2, 28))
-        #expect(leap.nextYearlyOccurrence(onOrAfter: Support.day(2_027, 3, 1)) == Support.day(2_028, 2, 29))
+        #expect(nextYearly(leap, onOrAfter: Support.day(2_026, 1, 1)) == Support.day(2_026, 2, 28))
+        #expect(nextYearly(leap, onOrAfter: Support.day(2_027, 3, 1)) == Support.day(2_028, 2, 29))
         // 1900 and 2100 are not leap years.
-        #expect(Support.day(2_000, 2, 29).moved(toYear: 2_100) == Support.day(2_100, 2, 28))
+        #expect(leap.occurrence(100, repeating: .yearly) == Support.day(2_100, 2, 28))
+    }
+
+    @Test func aMonthlyCountdownKeepsItsDayAndRunsFromTheMonthBefore() {
+        let dates = LockScreenSnapshot.Dates(
+            countdowns: [countdown("payday", Support.day(2_026, 1, 31), repeats: .monthly)],
+            birthdays: []
+        )
+        let item = LockScreenDates.items(in: dates, today: Support.day(2_026, 3, 5)).first
+        // February has no 31st, and March gets its 31st back.
+        #expect(item?.date == Support.day(2_026, 3, 31))
+        #expect(item?.progressStart == .day(Support.day(2_026, 2, 28)))
     }
 
     @Test func listsDatesSoonestFirstWithYearlyOnesMovedToTheirNextDay() {
@@ -34,7 +56,7 @@ struct LockScreenDatesTests {
         let dates = LockScreenSnapshot.Dates(
             countdowns: [
                 countdown("far", Support.day(2_027, 1, 1)),
-                countdown("anniversary", Support.day(2_023, 10, 25), yearly: true),
+                countdown("anniversary", Support.day(2_023, 10, 25), repeats: .yearly),
                 countdown("yesterday", Support.day(2_026, 10, 16)),
                 countdown("today", today),
             ],
@@ -52,7 +74,7 @@ struct LockScreenDatesTests {
 
     @Test func aYearlyCountdownThatPassedYesterdayShowsNextYear() {
         let dates = LockScreenSnapshot.Dates(
-            countdowns: [countdown("met", Support.day(2_023, 10, 16), yearly: true)],
+            countdowns: [countdown("met", Support.day(2_023, 10, 16), repeats: .yearly)],
             birthdays: []
         )
         let items = LockScreenDates.items(in: dates, today: Support.day(2_026, 10, 17))
@@ -93,8 +115,8 @@ struct LockScreenDatesTests {
         let dates = LockScreenSnapshot.Dates(
             countdowns: [
                 countdown("trip", Support.day(2_026, 12, 1), createdAt: created),
-                countdown("first", Support.day(2_026, 11, 1), yearly: true, createdAt: created),
-                countdown("again", Support.day(2_023, 10, 25), yearly: true, createdAt: created),
+                countdown("first", Support.day(2_026, 11, 1), repeats: .yearly, createdAt: created),
+                countdown("again", Support.day(2_023, 10, 25), repeats: .yearly, createdAt: created),
             ],
             birthdays: [.init(isMine: true, birthday: Support.day(2_000, 10, 20))]
         )

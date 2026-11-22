@@ -40,8 +40,9 @@ extension CoupleDateEvent {
 }
 
 /// A countdown the couple added, or a partner's birthday, as a calendar event. Dates are
-/// whole days on this phone's calendar, like the timeline. A yearly date starts on the day it
-/// was set for and repeats every year, with 29 February falling on 28 February in other years.
+/// whole days on this phone's calendar, like the timeline. A repeating date starts on the day it
+/// was set for and comes back every week, month or year. A day a shorter month lacks, such as
+/// the 31st in April or 29 February outside a leap year, falls on that month's last day.
 @AppEntity(schema: .calendar.event)
 struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
     @available(iOS 27.3, *)
@@ -80,7 +81,7 @@ struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
         )
     }
 
-    init(id: CoupleDateID, title: String, day: Date, nextDate: Date, repeatsYearly: Bool, calendar: Calendar) {
+    init(id: CoupleDateID, title: String, day: Date, nextDate: Date, repeats: CountdownRepeat?, calendar: Calendar) {
         self.id = id
         self.nextDate = nextDate
         self.calendar = .shared
@@ -88,7 +89,7 @@ struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
         startDate = day
         endDate = calendar.date(byAdding: .day, value: 1, to: day) ?? day
         isAllDay = true
-        recurrence = repeatsYearly ? Self.yearly(in: calendar) : nil
+        recurrence = repeats.map { Self.recurrenceRule($0, in: calendar) }
         note = nil
         travelTime = nil
         location = nil
@@ -99,12 +100,18 @@ struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
         attendees = []
     }
 
-    /// Every year on the same day. A 29 February date falls on the 28th in other years, the
-    /// rule `LockScreenCalendarDate.nextYearlyOccurrence` uses everywhere else.
-    static func yearly(in calendar: Calendar) -> Calendar.RecurrenceRule {
-        Calendar.RecurrenceRule(
+    /// Every week, month or year from the day it was set for. A day a shorter month lacks falls
+    /// on the last day of that month, the rule `LockScreenCalendarDate.nextOccurrence` uses
+    /// everywhere else.
+    static func recurrenceRule(_ repeats: CountdownRepeat, in calendar: Calendar) -> Calendar.RecurrenceRule {
+        let frequency: Calendar.RecurrenceRule.Frequency = switch repeats {
+        case .weekly: .weekly
+        case .monthly: .monthly
+        case .yearly: .yearly
+        }
+        return Calendar.RecurrenceRule(
             calendar: calendar,
-            frequency: .yearly,
+            frequency: frequency,
             matchingPolicy: .previousTimePreservingSmallerComponents
         )
     }
@@ -118,23 +125,27 @@ struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
         calendar: Calendar = .current
     ) -> [CoupleDateEntity] {
         let today = LockScreenCalendarDate(containing: now, in: calendar)
-        func entity(_ id: CoupleDateID, _ title: String, _ isoDate: String, yearly: Bool) -> CoupleDateEntity? {
-            guard let original = LockScreenCalendarDate(isoDate),
-                  let day = original.startOfDay(in: calendar),
-                  let next = yearly
-                      ? original.nextYearlyOccurrence(onOrAfter: today).startOfDay(in: calendar)
-                      : day
-            else { return nil }
+        func entity(
+            _ id: CoupleDateID,
+            _ title: String,
+            _ isoDate: String,
+            repeats: CountdownRepeat?
+        ) -> CoupleDateEntity? {
+            guard let original = LockScreenCalendarDate(isoDate) else { return nil }
+            let next = repeats.map { original.nextOccurrence(repeating: $0, onOrAfter: today).date } ?? original
+            guard let day = original.startOfDay(in: calendar), let nextDay = next.startOfDay(in: calendar) else {
+                return nil
+            }
             return CoupleDateEntity(
-                id: id, title: title, day: day, nextDate: next, repeatsYearly: yearly, calendar: calendar
+                id: id, title: title, day: day, nextDate: nextDay, repeats: repeats, calendar: calendar
             )
         }
         let countdowns = dates.countdowns.compactMap { countdown in
-            entity(.countdown(countdown.id), countdown.title, countdown.targetDate, yearly: countdown.repeatsYearly)
+            entity(.countdown(countdown.id), countdown.title, countdown.targetDate, repeats: countdown.repeats)
         }
         let birthdays = dates.birthdays.compactMap { userID, birthday in
             let title = CoupleDateNames.birthdayTitle(for: userID, names: names)
-            return entity(.birthday(userID: userID), title, birthday, yearly: true)
+            return entity(.birthday(userID: userID), title, birthday, repeats: .yearly)
         }
         return (countdowns + birthdays).sorted { $0.startDate < $1.startDate }
     }

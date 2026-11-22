@@ -28,7 +28,7 @@ struct CreateCoupleDateIntent {
             id: nil,
             title: title,
             day: startDate,
-            repeatsYearly: CoupleDateWrites.repeatsYearly(recurrence),
+            repeats: CoupleDateWrites.repeats(recurrence),
             newID: id
         )
         return .result(value: try writes.entity(.countdown(id)))
@@ -60,15 +60,15 @@ struct UpdateCoupleDateIntent {
         switch event.id {
         case let .countdown(id):
             guard let current = writes.countdown(id) else { throw SiriFailure(.siriDatesGone) }
-            let repeatsYearly = switch $recurrence.valueState {
-            case .set(let rule): try CoupleDateWrites.repeatsYearly(rule)
-            default: current.repeatsYearly
+            let repeats = switch $recurrence.valueState {
+            case .set(let rule): try CoupleDateWrites.repeats(rule)
+            default: current.repeats
             }
             try await writes.saveCountdown(
                 id: id,
                 title: title ?? current.title,
                 day: startDate ?? writes.day(of: current) ?? event.startDate,
-                repeatsYearly: repeatsYearly
+                repeats: repeats
             )
         case let .birthday(userID):
             if let title, title != event.title {
@@ -133,13 +133,19 @@ struct CoupleDateWrites {
         await model.configure(ownerUserID: couple.ownerUserID)
     }
 
-    /// Paeonia dates repeat every year or not at all.
-    static func repeatsYearly(_ rule: Calendar.RecurrenceRule?) throws -> Bool {
-        guard let rule else { return false }
-        guard rule.frequency == .yearly, rule.interval == 1 else {
+    /// Paeonia dates repeat every week, month or year, or not at all.
+    static func repeats(_ rule: Calendar.RecurrenceRule?) throws -> CountdownRepeat? {
+        guard let rule else { return nil }
+        let repeats: CountdownRepeat? = switch rule.frequency {
+        case .weekly: .weekly
+        case .monthly: .monthly
+        case .yearly: .yearly
+        default: nil
+        }
+        guard let repeats, rule.interval == 1 else {
             throw SiriFailure(.siriDatesRepeatUnsupported)
         }
-        return true
+        return repeats
     }
 
     func countdown(_ id: UUID) -> CustomCountdown? {
@@ -156,7 +162,13 @@ struct CoupleDateWrites {
         return entity
     }
 
-    func saveCountdown(id: UUID?, title: String, day: Date, repeatsYearly: Bool, newID: UUID = UUID()) async throws {
+    func saveCountdown(
+        id: UUID?,
+        title: String,
+        day: Date,
+        repeats: CountdownRepeat?,
+        newID: UUID = UUID()
+    ) async throws {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw SiriFailure(.siriDatesTitleMissing)
         }
@@ -164,7 +176,7 @@ struct CoupleDateWrites {
             id: id,
             title: title,
             on: day,
-            repeatsYearly: repeatsYearly,
+            repeats: repeats,
             newID: newID
         )
         try check(saved)

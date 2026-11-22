@@ -19,12 +19,12 @@ nonisolated struct LockScreenCountdown: Equatable, Sendable {
     let item: LockScreenDateItem
     let remaining: Remaining
     /// From the start of the bar to the start of the target day (1). A one-off
-    /// countdown starts when it was made. A yearly one starts at the occurrence before.
+    /// countdown starts when it was made. A repeating one starts at the occurrence before.
     let progress: Double
 
     /// Picks the soonest countdown or visit that falls today or later on the device calendar.
-    /// It works from the stored dates, like the Home Screen widget, so a yearly
-    /// countdown moves on to next year at midnight without a new fetch. Birthdays are not countdowns here.
+    /// It works from the stored dates, like the Home Screen widget, so a repeating
+    /// countdown moves on to its next occurrence at midnight without a new fetch. Birthdays are not countdowns here.
     static func next(
         in dates: LockScreenSnapshot.Dates,
         now: Date,

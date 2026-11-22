@@ -165,7 +165,8 @@ nonisolated enum LetterDelivery: Codable, Equatable, Sendable {
         guard let date = LockScreenCalendarDate(birthday) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let next = date.nextYearlyOccurrence(onOrAfter: LockScreenCalendarDate(containing: now, in: calendar))
+        let today = LockScreenCalendarDate(containing: now, in: calendar)
+        let next = date.nextOccurrence(repeating: .yearly, onOrAfter: today).date
         guard let day = next.startOfDay(in: calendar),
               let morning = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)
         else { return nil }

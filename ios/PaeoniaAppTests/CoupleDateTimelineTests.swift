@@ -26,8 +26,8 @@ struct CoupleDateTimelineTests {
         return try #require(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
     }
 
-    private func countdown(_ title: String, _ date: String, repeatsYearly: Bool = false) -> CustomCountdown {
-        CustomCountdown(id: UUID(), title: title, targetDate: date, repeatsYearly: repeatsYearly)
+    private func countdown(_ title: String, _ date: String, repeats: CountdownRepeat? = nil) -> CustomCountdown {
+        CustomCountdown(id: UUID(), title: title, targetDate: date, repeats: repeats)
     }
 
     @Test func aCountdownBeforeTheNextMilestoneTakesTheHomeTile() throws {
@@ -116,7 +116,7 @@ struct CoupleDateTimelineTests {
     }
 
     @Test func aYearlyCountdownShowsItsNextOccurrenceAndIsNeverPast() throws {
-        let met = countdown("The day we met", "2023-06-12", repeatsYearly: true)
+        let met = countdown("The day we met", "2023-06-12", repeats: .yearly)
         let dates = CoupleDates(countdowns: [met])
 
         let now = try day("2026-10-21")
@@ -131,14 +131,14 @@ struct CoupleDateTimelineTests {
     }
 
     @Test func aYearlyCountdownStillAheadIsItsOwnFirstOccurrence() throws {
-        let anniversary = countdown("Anniversary", "2026-12-24", repeatsYearly: true)
+        let anniversary = countdown("Anniversary", "2026-12-24", repeats: .yearly)
         let dates = CoupleDates(countdowns: [anniversary])
         let next = timeline().next(startedOn: nil, dates: dates, now: try day("2026-10-21"))
         #expect(next?.date == (try day("2026-12-24")))
     }
 
     @Test func aYearlyCountdownOnALeapDayFallsOnTheTwentyEighthInOtherYears() throws {
-        let leap = countdown("Leap", "2024-02-29", repeatsYearly: true)
+        let leap = countdown("Leap", "2024-02-29", repeats: .yearly)
         let dates = CoupleDates(countdowns: [leap])
         let inCommonYear = timeline().next(startedOn: nil, dates: dates, now: try day("2026-01-01"))
         #expect(inCommonYear?.date == (try day("2026-02-28")))

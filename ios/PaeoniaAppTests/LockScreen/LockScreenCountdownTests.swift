@@ -9,9 +9,9 @@ struct LockScreenCountdownTests {
         _ title: String,
         _ target: LockScreenCalendarDate,
         createdAt: Date,
-        yearly: Bool = false
+        repeats: CountdownRepeat? = nil
     ) -> LockScreenSnapshot.DatedCountdown {
-        .init(id: title, title: title, targetDate: target, repeatsYearly: yearly, createdAt: createdAt)
+        .init(id: title, title: title, targetDate: target, repeats: repeats, createdAt: createdAt)
     }
 
     private func dates(
@@ -124,7 +124,7 @@ struct LockScreenCountdownTests {
     @Test func aYearlyCountdownMovesToNextYearAfterItsDay() {
         let calendar = Support.calendar("Europe/Oslo")
         let created = Support.date(2_023, 10, 1, in: calendar)
-        let list = dates([countdown("Met", Support.day(2_023, 10, 21), createdAt: created, yearly: true)])
+        let list = dates([countdown("Met", Support.day(2_023, 10, 21), createdAt: created, repeats: .yearly)])
 
         let onTheDay = LockScreenCountdown.next(
             in: list, now: Support.date(2_026, 10, 21, 9, in: calendar), calendar: calendar
@@ -141,7 +141,7 @@ struct LockScreenCountdownTests {
     @Test func aYearlyCountdownsBarRestartsEachYear() {
         let calendar = Support.calendar("UTC")
         let created = Support.date(2_023, 10, 1, 0, 0, in: calendar)
-        let list = dates([countdown("Met", Support.day(2_023, 10, 21), createdAt: created, yearly: true)])
+        let list = dates([countdown("Met", Support.day(2_023, 10, 21), createdAt: created, repeats: .yearly)])
 
         func progress(_ now: Date) -> Double? {
             LockScreenCountdown.next(in: list, now: now, calendar: calendar)?.progress
@@ -160,7 +160,7 @@ struct LockScreenCountdownTests {
     @Test func aYearlyCountdownAheadOfItsFirstDayRunsFromWhenItWasMade() {
         let calendar = Support.calendar("UTC")
         let created = Support.date(2_026, 10, 1, 0, 0, in: calendar)
-        let list = dates([countdown("Trip", Support.day(2_026, 10, 21), createdAt: created, yearly: true)])
+        let list = dates([countdown("Trip", Support.day(2_026, 10, 21), createdAt: created, repeats: .yearly)])
         let now = Support.date(2_026, 10, 11, 0, 0, in: calendar)
         #expect(LockScreenCountdown.next(in: list, now: now, calendar: calendar)?.progress == 0.5)
     }

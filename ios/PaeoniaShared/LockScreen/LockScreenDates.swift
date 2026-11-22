@@ -13,18 +13,17 @@ nonisolated struct LockScreenDateItem: Equatable, Identifiable, Sendable {
     /// Stable across refreshes, so a widget keeps showing the date it was set to.
     let id: String
     let kind: Kind
-    /// The day it falls on. A yearly countdown or a birthday is always today or later.
+    /// The day it falls on. A repeating countdown or a birthday is always today or later.
     /// A one-off countdown keeps its own day, which can be yesterday on a phone behind the server.
     let date: LockScreenCalendarDate
     let daysRemaining: Int
-    let repeatsYearly: Bool
     /// Where the countdown widget's progress bar starts. Nil for a birthday, which isn't a countdown.
     let progressStart: ProgressStart?
 
     enum ProgressStart: Equatable, Sendable {
-        /// A one-off countdown, or a yearly one in its first year, runs from the moment it was made.
+        /// A one-off countdown, or a repeating one before its first occurrence, runs from the moment it was made.
         case created(Date)
-        /// A yearly countdown after its first year runs from the start of the occurrence before.
+        /// A repeating countdown after its first occurrence runs from the start of the occurrence before.
         case day(LockScreenCalendarDate)
     }
 
@@ -50,35 +49,34 @@ nonisolated enum LockScreenDates {
     static func birthdayID(isMine: Bool) -> String { isMine ? "birthday:me" : "birthday:partner" }
     static func visitID(_ id: String) -> String { "visit:\(id)" }
 
-    /// Dates that are today or later, soonest first. Yearly countdowns and
+    /// Dates that are today or later, soonest first. Repeating countdowns and
     /// birthdays show their next occurrence. A one-off countdown that passed
     /// before today is left out, and so is a visit that has started.
     static func items(in dates: LockScreenSnapshot.Dates, today: LockScreenCalendarDate) -> [LockScreenDateItem] {
         let countdowns = dates.countdowns.compactMap { countdown -> LockScreenDateItem? in
-            let date = countdown.repeatsYearly
-                ? countdown.targetDate.nextYearlyOccurrence(onOrAfter: today)
-                : countdown.targetDate
+            let (date, index) = countdown.repeats
+                .map { countdown.targetDate.nextOccurrence(repeating: $0, onOrAfter: today) }
+                ?? (countdown.targetDate, 0)
             guard date >= today else { return nil }
-            let progressStart: LockScreenDateItem.ProgressStart = date == countdown.targetDate
-                ? .created(countdown.createdAt)
-                : .day(date.moved(toYear: date.year - 1))
+            let progressStart: LockScreenDateItem.ProgressStart = switch countdown.repeats {
+            case let repeats? where index > 0: .day(countdown.targetDate.occurrence(index - 1, repeating: repeats))
+            default: .created(countdown.createdAt)
+            }
             return LockScreenDateItem(
                 id: countdownID(countdown.id),
                 kind: .countdown(title: countdown.title),
                 date: date,
                 daysRemaining: today.days(until: date),
-                repeatsYearly: countdown.repeatsYearly,
                 progressStart: progressStart
             )
         }
         let birthdays = dates.birthdays.map { birthday in
-            let date = birthday.birthday.nextYearlyOccurrence(onOrAfter: today)
+            let date = birthday.birthday.nextOccurrence(repeating: .yearly, onOrAfter: today).date
             return LockScreenDateItem(
                 id: birthdayID(isMine: birthday.isMine),
                 kind: .birthday(isMine: birthday.isMine),
                 date: date,
                 daysRemaining: today.days(until: date),
-                repeatsYearly: true,
                 progressStart: nil
             )
         }
@@ -101,7 +99,6 @@ nonisolated enum LockScreenDates {
                 kind: .visit,
                 date: visit.startDate,
                 daysRemaining: today.days(until: visit.startDate),
-                repeatsYearly: false,
                 progressStart: .created(visit.createdAt)
             )
         }

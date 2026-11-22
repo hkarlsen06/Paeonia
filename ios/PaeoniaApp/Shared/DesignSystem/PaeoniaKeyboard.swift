@@ -27,9 +27,9 @@ enum PaeoniaKeyboard {
 }
 
 extension View {
-    /// Shows a "Done" button above the keyboard that dismisses it.
-    /// The system positions this single item above the software keyboard and
-    /// at the bottom of the screen when a hardware keyboard is connected.
+    /// Shows a "Done" button at the trailing edge above the keyboard that dismisses it.
+    /// The system shows the bar above the software keyboard and at the bottom of the
+    /// screen when a hardware keyboard is connected.
     func keyboardDoneToolbar() -> some View {
         modifier(KeyboardDoneButtonModifier())
     }
@@ -112,7 +112,8 @@ private struct KeyboardDoneButtonModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .keyboard) {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
                     Button {
                         PaeoniaKeyboard.dismiss()
                     } label: {

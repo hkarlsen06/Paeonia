@@ -23683,38 +23683,92 @@
         }
       }
     },
-    "home.milestone.countdown.repeatsYearly" : {
-      "comment" : "Switch in the countdown editor that makes the countdown come back every year",
+    "home.milestone.countdown.repeat" : {
+      "comment" : "Label of the menu in the countdown editor that picks how often the countdown comes back",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Repeat every year"
+            "value" : "Repeat"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gjenta hvert år"
+            "value" : "Gjenta"
           }
         }
       }
     },
-    "home.milestone.countdown.repeatsYearlyHint" : {
-      "comment" : "Hint under the repeat every year switch in the countdown editor",
+    "home.milestone.countdown.repeat.monthly" : {
+      "comment" : "Choice in the countdown editor repeat menu: the countdown comes back on the same day every month",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For anniversaries or yearly dates."
+            "value" : "Every month"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For jubileer og årlige merkedager."
+            "value" : "Hver måned"
+          }
+        }
+      }
+    },
+    "home.milestone.countdown.repeat.never" : {
+      "comment" : "Choice in the countdown editor repeat menu: the countdown happens once",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldri"
+          }
+        }
+      }
+    },
+    "home.milestone.countdown.repeat.weekly" : {
+      "comment" : "Choice in the countdown editor repeat menu: the countdown comes back on the same weekday every week",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every week"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hver uke"
+          }
+        }
+      }
+    },
+    "home.milestone.countdown.repeat.yearly" : {
+      "comment" : "Choice in the countdown editor repeat menu: the countdown comes back on the same day every year",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every year"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvert år"
           }
         }
       }
@@ -23726,13 +23780,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Title"
+            "value" : "Title (make it short)"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tittel"
+            "value" : "Tittel (hold den kort)"
           }
         }
       }
@@ -45405,19 +45459,19 @@
       }
     },
     "siri.dates.repeatUnsupported" : {
-      "comment" : "What Siri says when asked to repeat a date weekly or monthly. Paeonia dates repeat every year or never.",
+      "comment" : "What Siri says when asked to repeat a date in a way Paeonia does not support, such as every day or every two weeks. Paeonia dates repeat every week, month or year, or never.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A date in Paeonia can repeat every year, or not at all."
+            "value" : "A date in Paeonia can repeat every week, month or year, or not at all."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En dato i Paeonia kan gjentas hvert år, eller ikke i det hele tatt."
+            "value" : "En dato i Paeonia kan gjentas hver uke, måned eller år, eller ikke i det hele tatt."
           }
         }
       }

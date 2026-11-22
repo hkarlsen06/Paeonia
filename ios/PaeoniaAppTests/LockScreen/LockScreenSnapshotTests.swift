@@ -11,11 +11,11 @@ struct LockScreenSnapshotTests {
       "dates": {
         "countdowns": [
           {
-            "id": "c1", "title": "Trip to Bergen", "target_date": "2026-10-29", "repeats_yearly": false,
+            "id": "c1", "title": "Trip to Bergen", "target_date": "2026-10-29", "repeats": null,
             "created_at": "2026-09-01T10:00:00Z"
           },
           {
-            "id": "c3", "title": "We met", "target_date": "2023-06-12", "repeats_yearly": true,
+            "id": "c3", "title": "We met", "target_date": "2023-06-12", "repeats": "yearly",
             "created_at": "2026-09-02T10:00:00.500Z"
           }
         ],
@@ -50,7 +50,7 @@ struct LockScreenSnapshotTests {
         #expect(snapshot.dates.countdowns[0].targetDate == LockScreenCalendarDate(year: 2_026, month: 10, day: 29))
         #expect(snapshot.dates.countdowns[0].createdAt == Date(timeIntervalSince1970: 1_788_256_800))
         #expect(snapshot.dates.countdowns[1].createdAt.timeIntervalSince1970 == 1_788_343_200.5)
-        #expect(snapshot.dates.countdowns[1].repeatsYearly)
+        #expect(snapshot.dates.countdowns[1].repeats == .yearly)
         let birthday = LockScreenCalendarDate(year: 2_001, month: 7, day: 1)
         #expect(snapshot.dates.birthdays == [.init(isMine: false, birthday: birthday)])
         #expect(snapshot.distance?.meters == 7_750_000.5)
