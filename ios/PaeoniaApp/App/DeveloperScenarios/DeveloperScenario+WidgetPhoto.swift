@@ -70,7 +70,9 @@
           WidgetPhotoView(
             viewModel: viewModel,
             partnerName: "Robin",
-            partnerUserID: DeveloperScenarioFixture.partnerUserID
+            partnerUserID: DeveloperScenarioFixture.partnerUserID,
+            // As when it opens from the Us tab's button.
+            offersHidingHomeButton: true
           )
         }
       }

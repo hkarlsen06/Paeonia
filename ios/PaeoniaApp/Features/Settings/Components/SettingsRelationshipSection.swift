@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The More tab's relationship section: the partner's nickname, the couple's dates,
-/// location sharing and "Show when I'm here". A date that isn't set yet gets its own row here so it's easy to
-/// find. Set dates move to the Important dates screen, since they rarely change.
+/// The More tab's relationship section: the partner's nickname, the couple's dates, location
+/// sharing, the widget photo, "Show when I'm here" and the battery. A date that isn't set yet gets
+/// its own row here so it's easy to find. Set dates move to the Important dates screen, since they
+/// rarely change.
 struct SettingsRelationshipSection: View {
     /// Hidden while there is no partner.
     let nicknameRow: PartnerNicknameSettingsRow?
@@ -13,6 +14,8 @@ struct SettingsRelationshipSection: View {
     let partnerBirthdayRow: BirthdaySettingsRow?
     let locationViewModel: LocationMapViewModel
     let partnerName: String
+    /// Hidden while there is no partner.
+    var widgetPhotoRow: WidgetPhotoSettingsRow?
 
     var body: some View {
         Section {
@@ -44,6 +47,10 @@ struct SettingsRelationshipSection: View {
                 .analyticsScreen("settings_location")
             } label: {
                 SettingsMenuLabel(.settingsLocationSectionTitle, systemImage: "location.fill", value: locationValue)
+            }
+
+            if let widgetPhotoRow {
+                widgetPhotoRow
             }
 
             PresenceSettingsRow(partnerName: partnerName)

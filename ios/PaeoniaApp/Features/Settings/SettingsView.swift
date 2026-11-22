@@ -12,6 +12,8 @@ struct SettingsView: View {
     let currentCustomProfilePhotoAssetID: UUID?
     let currentProviderProfilePhotoAssetID: UUID?
     let partnerUserID: UUID?
+    /// For the widget photo row, which opens the photos of this couple.
+    let coupleID: UUID?
     /// What this person calls their partner, for the nickname row. Copy takes `partnerName`.
     let partner: PartnerName?
     let partnerProfilePhotoAssetID: UUID?
@@ -74,6 +76,7 @@ struct SettingsView: View {
         partnerUserID: UUID? = nil,
         partner: PartnerName? = nil,
         partnerProfilePhotoAssetID: UUID? = nil,
+        coupleID: UUID? = nil,
         relationshipStartedOn: String? = nil,
         milestoneIsSaving: Bool = false,
         onSaveRelationshipStartedOn: @escaping (Date) async -> Bool = { _ in false },
@@ -102,6 +105,7 @@ struct SettingsView: View {
         self.partnerUserID = partnerUserID
         self.partner = partner
         self.partnerProfilePhotoAssetID = partnerProfilePhotoAssetID
+        self.coupleID = coupleID
         self.relationshipStartedOn = relationshipStartedOn
         self.milestoneIsSaving = milestoneIsSaving
         self.onSaveRelationshipStartedOn = onSaveRelationshipStartedOn
@@ -306,7 +310,19 @@ extension SettingsView {
             yourBirthdayRow: birthdayRow(for: currentUserID),
             partnerBirthdayRow: birthdayRow(for: partnerUserID),
             locationViewModel: locationViewModel,
-            partnerName: partnerName
+            partnerName: partnerName,
+            widgetPhotoRow: widgetPhotoRow
+        )
+    }
+
+    private var widgetPhotoRow: WidgetPhotoSettingsRow? {
+        guard let coupleID, let partnerUserID else { return nil }
+        return WidgetPhotoSettingsRow(
+            currentUserID: currentUserID,
+            coupleID: coupleID,
+            partnerUserID: partnerUserID,
+            partnerName: partnerName,
+            onReportedAndLeft: onLeftRelationship
         )
     }
 

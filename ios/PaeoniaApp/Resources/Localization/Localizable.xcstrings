@@ -53669,6 +53669,24 @@
         }
       }
     },
+    "widgetPhoto.hideHomeButton" : {
+      "comment" : "VoiceOver label for the X in the widget photo screen's toolbar. It removes the photo button from the drawing tile on the Us tab, and closes the screen. Us is the name of the first tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the button from Us"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern knappen fra Oss"
+          }
+        }
+      }
+    },
     "widgetPhoto.home.hint" : {
       "comment" : "VoiceOver hint of the round photo button on the Us tab's drawing tile.",
       "extractionState" : "manual",
@@ -53683,6 +53701,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg et bilde på widgeten til partneren din."
+          }
+        }
+      }
+    },
+    "widgetPhoto.homeButtonHidden" : {
+      "comment" : "Banner after the person removed the photo button from the Us tab. More is the name of the last tab, and Widget photo is the row's name there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll find Widget photo under More."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du finner Widgetbilde under Mer."
           }
         }
       }

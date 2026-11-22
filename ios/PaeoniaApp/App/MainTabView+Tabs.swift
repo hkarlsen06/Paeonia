@@ -253,7 +253,8 @@ extension MainTabView {
                         ),
                         partnerName: dailyChallengeParticipants.partnerName,
                         partnerUserID: identity.partnerUserID,
-                        onReportedAndLeft: actions.leftRelationship
+                        onReportedAndLeft: actions.leftRelationship,
+                        offersHidingHomeButton: true
                     )
                 }
                 .lookBackDrawingHistory(
@@ -423,6 +424,7 @@ extension MainTabView {
             partnerUserID: identity.partnerUserID,
             partner: identity.partnerName,
             partnerProfilePhotoAssetID: identity.partnerProfilePhotoAssetID,
+            coupleID: identity.coupleID,
             relationshipStartedOn: milestoneViewModel.startedOn,
             milestoneIsSaving: milestoneViewModel.isSaving,
             onSaveRelationshipStartedOn: { date in

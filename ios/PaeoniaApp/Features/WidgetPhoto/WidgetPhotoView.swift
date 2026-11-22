@@ -5,10 +5,20 @@ import SwiftUI
 /// widget, which this person can change or take off. The bottom shows the one the partner
 /// put on theirs, which they can save or report.
 struct WidgetPhotoView: View {
+    /// Whether the photo button shows on the Us tab's drawing tile. The person can take it off from
+    /// this screen when it opened from that button, and the screen stays in More.
+    static let homeButtonHiddenKey = "paeonia.widgetPhoto.homeButtonHidden"
+
     @State var viewModel: WidgetPhotoViewModel
     let partnerName: String
     let partnerUserID: UUID?
     var onReportedAndLeft: () -> Void = {}
+    /// Opened from the Us tab's button, so the toolbar offers to take that button off.
+    var offersHidingHomeButton = false
+
+    @AppStorage(Self.homeButtonHiddenKey) private var homeButtonHidden = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var isLibraryPresented = false
@@ -43,6 +53,17 @@ struct WidgetPhotoView: View {
         .background(.paeoniaBackgroundPrimary)
         .navigationTitle(Text(.widgetPhotoTitle))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if offersHidingHomeButton {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: hideHomeButton) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(Text(.widgetPhotoHideHomeButton))
+                    .accessibilityIdentifier("widgetPhoto.hideHomeButton")
+                }
+            }
+        }
         .task { await viewModel.run() }
         .task { await DeliveredNotifications.clear(types: ["widget_photo_updated"]) }
         .onChange(of: pickerItem) { _, item in choose(item) }
@@ -72,6 +93,13 @@ struct WidgetPhotoView: View {
             }
         }
         .analyticsScreen("widget_photo")
+    }
+
+    /// Takes the button off the Us tab, says where the screen is now, and goes back.
+    private func hideHomeButton() {
+        homeButtonHidden = true
+        bannerCenter?.show(.info(message: String(localized: .widgetPhotoHomeButtonHidden)))
+        dismiss()
     }
 
     // MARK: The photo on the partner's widget
