@@ -48,7 +48,9 @@ struct PaeoniaEmptyStateView<Action: View>: View {
 
             action
         }
-        .frame(maxWidth: .infinity)
+        // A short stack of copy and a button, so it stays phone-sized on an iPad, as
+        // the onboarding screens do. Callers give it the screen's side padding.
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth - 2 * PaeoniaSpacing.screenHorizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space8)
     }
 

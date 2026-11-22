@@ -247,6 +247,9 @@ struct PairingCelebrationView: View {
             .allowsHitTesting(isVisible)
             .disabled(!isVisible)
             .accessibilityHidden(!isVisible)
+            // Phone-sized on an iPad, like the pairing screens before it. The host only
+            // pads the celebration, because its animation spans the whole screen.
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth - 2 * PaeoniaSpacing.screenHorizontalPadding)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

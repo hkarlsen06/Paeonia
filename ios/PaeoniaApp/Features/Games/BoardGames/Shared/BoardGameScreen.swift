@@ -118,6 +118,7 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
                 .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.isStarting))
                 .disabled(viewModel.isStarting)
             }
+            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         case .game:
             BoardGameScreenLayout(
                 content: shellContent,

@@ -35,7 +35,8 @@ struct PushPermissionPrimerView: View {
                 Spacer(minLength: PaeoniaSpacing.space32)
                 actions
             }
-            .frame(maxWidth: .infinity)
+            // Phone-sized on an iPad, like the onboarding steps.
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             .padding(.vertical, PaeoniaSpacing.space24)
             .frame(minHeight: minHeight)
