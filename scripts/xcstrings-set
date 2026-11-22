@@ -7,6 +7,8 @@ import fcntl
 import functools
 import hashlib
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +42,9 @@ def parse_args() -> argparse.Namespace:
     --nb "Paeonia"
 
   scripts/xcstrings-set ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings pairing.invite.button --delete
+
+  scripts/xcstrings-set --check ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings
+    checks a catalog the way the pre-commit hook checks staged catalogs
 """,
     )
     parser.add_argument("catalog", type=Path, help="Path to the .xcstrings file.")
@@ -376,6 +381,109 @@ def run_xcstringstool_check(path: Path) -> None:
         raise SystemExit(result.returncode)
 
 
+# A printf specifier as Foundation reads it, or a %#@name@ substitution. %% is a literal percent sign.
+# The groups are the argument number, the substitution and the argument type. Flags, width and
+# precision only change how a value looks, so a translation may set them differently.
+FORMAT_SPECIFIER = re.compile(
+    r"%(?:%|(?:(\d+)\$)?(?:(#@\w+@)|[-+0#]*(?:\d+|\*)?(?:\.(?:\d+|\*))?"
+    r"((?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGaAcCsSp])))"
+)
+
+
+def format_specifiers(text: str) -> list[tuple[int, str]]:
+    """The arguments a text reads and how, so `%@ %lld` and `%2$lld %1$@` count as the same. A
+    translation may read one argument twice, such as the partner's name in a longer sentence."""
+    found = []
+    for match in FORMAT_SPECIFIER.finditer(text):
+        if match[2] or match[3]:
+            found.append((int(match[1]) if match[1] else len(found) + 1, match[2] or match[3]))
+    return sorted(set(found))
+
+
+def string_units(node: dict, path: tuple = ()):
+    """Every stringUnit under a locale, with the plural or device variation that leads to it."""
+    for key, child in node.items():
+        if key == "stringUnit" and isinstance(child, dict):
+            yield path, child
+        elif isinstance(child, dict):
+            yield from string_units(child, path + (key,))
+
+
+def untranslated_extraction(entry: dict) -> bool:
+    """Xcode adds the strings it finds in code by itself, with no text or only its own English copy in
+    state "new", such as `%@` or the app name from Info.plist. Nobody has written these, so they
+    need neither Norwegian nor a comment."""
+    localizations = entry.get("localizations") or {}
+    return entry.get("extractionState") != "manual" and all(
+        unit.get("state") == "new" for locale in localizations.values() for _, unit in string_units(locale)
+    )
+
+
+def catalog_problems(path: str, content: str, catalog: dict, base_keys: set) -> list[str]:
+    """What a hand edit can break that Xcode and xcstrings-set would not write. base_keys are the keys at HEAD."""
+    problems = []
+    expected = serialize_catalog(catalog)
+    if content != expected:
+        line = next(
+            (number for number, (a, b) in enumerate(zip(content.splitlines(), expected.splitlines()), 1) if a != b),
+            min(content.count("\n"), expected.count("\n")) + 1,
+        )
+        problems.append(
+            f"it is not saved the way Xcode saves it, from line {line}. Edit it with scripts/xcstrings-set, or "
+            f"reformat it with: scripts/xcstrings-set --format-stdin < {path} > {path}.tmp && mv {path}.tmp {path}"
+        )
+    for key, entry in catalog["strings"].items():
+        if not isinstance(entry, dict) or untranslated_extraction(entry):
+            continue
+        localizations = entry.get("localizations") or {}
+        set_command = f"scripts/xcstrings-set {path} {json.dumps(key)}"
+        for locale in DEFAULT_REQUIRED_LOCALES:
+            if locale not in localizations:
+                problems.append(f"{key!r} has no {locale} text. Add it with {set_command} --{locale} \"...\"")
+        if key not in base_keys and not entry.get("comment"):
+            problems.append(f"new key {key!r} has no translator comment. Add one with {set_command} --comment \"...\"")
+        if all(locale in localizations for locale in DEFAULT_REQUIRED_LOCALES):
+            english = dict(string_units(localizations["en"]))
+            norwegian = dict(string_units(localizations["nb"]))
+            for unit_path in english.keys() & norwegian.keys():
+                en, nb = (format_specifiers(str(units[unit_path].get("value", ""))) for units in (english, norwegian))
+                if en != nb:
+                    where = f" ({'/'.join(unit_path)})" if unit_path else ""
+                    fix = f"{set_command} --nb \"...\"" if not unit_path else "Xcode's String Catalog editor"
+                    en_text, nb_text = (", ".join(f"%{number}${kind}" for number, kind in found) or "none"
+                                        for found in (en, nb))
+                    problems.append(
+                        f"{key!r}{where} has the placeholders {en_text} in en but {nb_text} in nb. "
+                        f"Make them match with {fix}"
+                    )
+    return problems
+
+
+def check(arguments: list[str]) -> int:
+    """Checks catalogs before a commit. The pre-commit hook passes the staged copies under --root."""
+    parser = argparse.ArgumentParser(prog="xcstrings-set --check")
+    parser.add_argument("--root", type=Path, default=Path("."), help="Folder that holds the copies to check.")
+    parser.add_argument("catalogs", nargs="+", help="Catalog paths from the repository root.")
+    args = parser.parse_args(arguments)
+    repository = os.getcwd()
+    os.chdir(args.root)
+    failed = False
+    for path in args.catalogs:
+        catalog = load_catalog(Path(path))
+        content = Path(path).read_text(encoding="utf-8")
+        base = subprocess.run(["git", "-C", repository, "show", f"HEAD:{path}"], capture_output=True, text=True)
+        base_keys = set(json.loads(base.stdout)["strings"]) if base.returncode == 0 else set()
+        problems = catalog_problems(path, content, catalog, base_keys)
+        try:
+            run_xcstringstool_check(Path(path))
+        except SystemExit:
+            problems.append("xcstringstool cannot compile it, as printed above")
+        for problem in problems:
+            print(f"xcstrings-set: {path}: {problem}", file=sys.stderr)
+        failed = failed or bool(problems)
+    return 1 if failed else 0
+
+
 def main() -> None:
     args = parse_args()
     locale_values = parse_locale_assignments(args)
@@ -434,4 +542,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--format-stdin"]:
         sys.stdout.write(serialize_catalog(json.load(sys.stdin)))
         raise SystemExit(0)
+    if sys.argv[1:2] == ["--check"]:
+        raise SystemExit(check(sys.argv[2:]))
     main()

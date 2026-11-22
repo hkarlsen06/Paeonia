@@ -22,7 +22,7 @@ For ordinary plain string entries, use the repo helper instead of hand-editing `
 ```
 
 - New keys must include English, Norwegian Bokmal, and a translator comment.
-- The helper writes the catalog exactly as Xcode's String Catalog editor saves it, so a later save in Xcode leaves no diff. Edit catalogs with the helper or Xcode, not by hand or with other JSON tools. Another script that writes a catalog should pipe its JSON through `scripts/xcstrings-set --format-stdin`.
+- The helper writes the catalog exactly as Xcode's String Catalog editor saves it, so a later save in Xcode leaves no diff. Edit catalogs with the helper or Xcode, not by hand or with other JSON tools. The pre-commit hook runs `scripts/xcstrings-set --check` on staged catalogs and refuses a catalog that is not saved the way Xcode saves it, a key missing English or Norwegian, Norwegian with different placeholders than English, or a new key with no translator comment. Another script that writes a catalog should pipe its JSON through `scripts/xcstrings-set --format-stdin`.
 - Changing a key's English or Norwegian text marks its other existing translations `needs_review`, except locales passed in the same command, so a later translation pass knows to redo them.
 - The helper locks the catalog while it edits, so parallel agents can add keys at the same time. If the edited catalog fails `xcstringstool` validation, it restores the original.
 - `--delete` removes a key. Delete a key when you remove its last caller.

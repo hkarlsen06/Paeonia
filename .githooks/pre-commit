@@ -41,6 +41,16 @@ if printf '%s\n' "$STAGED_PATHS" | grep -E '^(backend/questions/|scripts/sync-qu
     --catalog-root "$QUESTIONS_SNAPSHOT/backend/questions"
 fi
 
+if git diff --cached --name-only --diff-filter=ACMR -- '*.xcstrings' | grep -q .; then
+  echo "[pre-commit] Checking the String Catalogs"
+  CATALOG_SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/paeonia-staged-catalogs-XXXXXX")"
+  trap 'rm -rf "${QUESTIONS_SNAPSHOT:-}" "$CATALOG_SNAPSHOT"' EXIT
+  git diff --cached -z --name-only --diff-filter=ACMR -- '*.xcstrings' |
+    git checkout-index -z --stdin --prefix="$CATALOG_SNAPSHOT/"
+  git diff --cached -z --name-only --diff-filter=ACMR -- '*.xcstrings' |
+    xargs -0 python3 scripts/xcstrings-set --check --root "$CATALOG_SNAPSHOT"
+fi
+
 echo "[pre-commit] Checking rules that span the backend, relay, app and site"
 node scripts/check-repo-rules.mjs --staged
 
