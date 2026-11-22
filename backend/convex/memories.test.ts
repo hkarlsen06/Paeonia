@@ -1336,7 +1336,75 @@ describe("memories for a visit", () => {
   });
 });
 
-test("edits to a memory share one hourly budget and an empty one changes nothing", async () => {
+  test("attach_memory_media stores p_call_id on memory_media and refuses another couple's call or outsider", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const other = await createCouple(t);
+    const stranger = await createSignedInUser(t);
+    const ownCall = newUuid();
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: ownCall, p_device_id: newUuid(), p_video: true });
+    const otherCall = newUuid();
+    await other.first.as.mutation(api.calls.start_call, { p_call_id: otherCall, p_device_id: newUuid(), p_video: true });
+
+    const firstPhoto = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const memoryId = await createMemory(couple.first, {
+      p_note_body: null,
+      p_media_asset_ids: [firstPhoto.assetId],
+      p_call_id: ownCall,
+    });
+    const secondPhoto = await uploadAsset(t, couple.second, photo(couple.coupleId));
+    const attachArgs = {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [secondPhoto.assetId],
+      p_call_id: ownCall.toUpperCase(),
+    };
+    const [attachedId] = await couple.second.as.mutation(api.memories.attach_memory_media, attachArgs);
+    expect(await couple.second.as.mutation(api.memories.attach_memory_media, attachArgs)).toEqual([attachedId]);
+
+    const mediaRows = await t.run((ctx) =>
+      ctx.db.query("memory_media").withIndex("by_call_id_created_at", (q) => q.eq("call_id", ownCall)).collect(),
+    );
+    expect(mediaRows.map((row) => row.media_asset_id)).toEqual([firstPhoto.assetId, secondPhoto.assetId]);
+
+    const thirdPhoto = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    expect(
+      await failure(
+        couple.first.as.mutation(api.memories.attach_memory_media, {
+          ...op(),
+          p_memory_id: memoryId,
+          p_media_asset_ids: [thirdPhoto.assetId],
+          p_call_id: otherCall,
+        }),
+      ),
+    ).toEqual({ code: "42501", message: "call belongs to another couple" });
+
+    // Refuses an ended call of another couple too.
+    await other.first.as.mutation(api.calls.end_call, { p_call_id: otherCall });
+    expect(
+      await failure(
+        couple.first.as.mutation(api.memories.attach_memory_media, {
+          ...op(),
+          p_memory_id: memoryId,
+          p_media_asset_ids: [thirdPhoto.assetId],
+          p_call_id: otherCall,
+        }),
+      ),
+    ).toEqual({ code: "42501", message: "call belongs to another couple" });
+
+    expect(
+      await failure(
+        stranger.as.mutation(api.memories.attach_memory_media, {
+          ...op(),
+          p_memory_id: memoryId,
+          p_media_asset_ids: [thirdPhoto.assetId],
+          p_call_id: ownCall,
+        }),
+      ),
+    ).toMatchObject({ code: "42501" });
+  });
+
+  test("edits to a memory share one hourly budget and an empty one changes nothing", async () => {
   const t = newTest();
   const couple = await createCouple(t);
   const memoryId = await createMemory(couple.first);

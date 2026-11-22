@@ -282,7 +282,7 @@ export const submit_exquisite_corpse_part = mutation({
           activity_kind: "game_turn_completed",
           occurred_at: now,
           dedupe_key: `game_turn_completed:${partId}`,
-          metadata: { game_id: game.id, figure_id: figureId, part_id: partId },
+          metadata: { game_id: game.id, figure_id: figureId, part_id: partId, kind: "exquisite_corpse" },
         });
         return { figure_id: figureId, part_id: partId, part_index: partIndex, figure_finished: next.figureFinished, created_at: now };
       },

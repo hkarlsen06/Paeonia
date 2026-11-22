@@ -1,13 +1,17 @@
 import type { Doc } from "../_generated/dataModel";
+import { QuestionContentReader, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { reactionsOf } from "./reactions";
 import { isUsableMediaAsset } from "./mediaAssetState";
 
+const MAX_CALL_CARD_PHOTOS = 3;
+
 /**
  * What a call left in the chat (`lib/calls.ts`) as `viewerUserId` reads it, or null for a message.
  * `end` says why a missed call's ring stopped. The row's sender is the caller, who gets null, so a
- * decline looks to them like a ring that ran out.
+ * decline looks to them like a ring that ran out. Reads no other tables, so `get_conversation_threads`
+ * makes no extra reads for it.
  */
 export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: string) {
   if (!message.call) return null;
@@ -19,6 +23,110 @@ export function callOfMessage(message: Doc<"thread_messages">, viewerUserId: str
   };
 }
 
+type CallMessageSummary = NonNullable<ReturnType<typeof callOfMessage>>;
+
+export type CallMessageDetail = CallMessageSummary & {
+  memory_id?: string;
+  photo_media_asset_ids?: string[];
+  games?: NonNullable<NonNullable<Doc<"thread_messages">["call"]>["games"]>;
+  daily_question?: {
+    instance_id: string;
+    question_id: string;
+    short_prompt_en: string;
+    short_prompt_nb: string;
+    both_answered: boolean;
+  };
+};
+
+/**
+ * Enriches a completed call row for `get_thread_messages` with up to 3 usable photo asset ids from
+ * `memory_media`, the memory id they live in, games played, and the daily question answered during
+ * the call. Missed calls and plain completed calls add no extra fields.
+ */
+async function callDetailOfMessage(
+  ctx: ReaderCtx,
+  thread: Doc<"conversation_threads">,
+  message: Doc<"thread_messages">,
+  viewerUserId: string,
+  questionReader: QuestionContentReader,
+): Promise<CallMessageDetail | null> {
+  const base = callOfMessage(message, viewerUserId);
+  if (!base || base.outcome !== "completed" || !message.call) return base;
+
+  const photoLinks = ctx.db
+    .query("memory_media")
+    .withIndex("by_call_id_created_at", (q) => q.eq("call_id", message.id))
+    .order("asc");
+  let memoryId: string | null = null;
+  const photoMediaAssetIds: string[] = [];
+  const memoryCache = new Map<string, Doc<"memories"> | null>();
+  for await (const link of photoLinks) {
+    if (link.deleted_at !== undefined || link.moderation_status !== "visible") continue;
+    let memory = memoryCache.get(link.memory_id);
+    if (memory === undefined) {
+      memory = await getByUuid(ctx, "memories", link.memory_id);
+      memoryCache.set(link.memory_id, memory);
+    }
+    if (
+      !memory ||
+      memory.couple_id !== thread.couple_id ||
+      memory.deleted_at !== undefined ||
+      memory.moderation_status !== "visible"
+    ) {
+      continue;
+    }
+    const asset = await getByUuid(ctx, "media_assets", link.media_asset_id);
+    if (
+      !asset ||
+      asset.couple_id !== thread.couple_id ||
+      asset.media_type !== "image" ||
+      asset.reserved_parent_kind !== "memory_media" ||
+      asset.reserved_parent_id !== link.id ||
+      !isUsableMediaAsset(asset)
+    ) {
+      continue;
+    }
+    memoryId ??= memory.id;
+    photoMediaAssetIds.push(asset.id);
+    if (photoMediaAssetIds.length >= MAX_CALL_CARD_PHOTOS) break;
+  }
+
+  let dailyQuestion: {
+    instance_id: string;
+    question_id: string;
+    short_prompt_en: string;
+    short_prompt_nb: string;
+    both_answered: boolean;
+  } | null = null;
+  if (message.call.daily_question_instance_id !== undefined) {
+    const instance = await getByUuid(ctx, "daily_question_instances", message.call.daily_question_instance_id);
+    if (instance && instance.couple_id === thread.couple_id && instance.status !== "shuffled") {
+      const visibleAnswers = await visibleAnswersOf(ctx, instance.id);
+      if (visibleAnswers.length > 0) {
+        const content = await questionReader.get(instance.question_version_id);
+        if (content) {
+          dailyQuestion = {
+            instance_id: instance.id,
+            question_id: instance.question_id,
+            short_prompt_en: content.en.short_prompt,
+            short_prompt_nb: content.nb.short_prompt,
+            both_answered: new Set(visibleAnswers.map((answer) => answer.user_id)).size >= 2,
+          };
+        }
+      }
+    }
+  }
+
+  const games = message.call.games ?? [];
+  return {
+    ...base,
+    ...(memoryId !== null ? { memory_id: memoryId } : {}),
+    ...(photoMediaAssetIds.length > 0 ? { photo_media_asset_ids: photoMediaAssetIds } : {}),
+    ...(games.length > 0 ? { games } : {}),
+    ...(dailyQuestion !== null ? { daily_question: dailyQuestion } : {}),
+  };
+}
+
 /** The shared safe wire projection for a message page or a merged game timeline, as `viewerUserId` reads it. */
 export async function projectThreadMessages(
   ctx: ReaderCtx,
@@ -27,6 +135,7 @@ export async function projectThreadMessages(
   viewerUserId: string,
 ) {
   const threadVisible = thread.deleted_at === undefined && thread.moderation_status === "visible";
+  const questionReader = new QuestionContentReader(ctx);
   const rows = [];
   for (const message of messages) {
     // A message its sender took back stays as a bare marker: no text, media or reactions.
@@ -109,7 +218,7 @@ export async function projectThreadMessages(
       media,
       media_states: mediaStates,
       reactions,
-      call: messageVisible ? callOfMessage(message, viewerUserId) : null,
+      call: messageVisible ? await callDetailOfMessage(ctx, thread, message, viewerUserId, questionReader) : null,
     });
   }
   return rows;

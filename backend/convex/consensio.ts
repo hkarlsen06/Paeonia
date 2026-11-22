@@ -330,7 +330,7 @@ export const place_consensio_spot = mutation({
           activity_kind: "game_turn_completed",
           occurred_at: now,
           dedupe_key: `game_turn_completed:${roundId}:${userId}`,
-          metadata: { game_id: game.id, round_id: roundId },
+          metadata: { game_id: game.id, round_id: roundId, kind: "consensio" },
         });
         return roundJson(round, userId);
       },

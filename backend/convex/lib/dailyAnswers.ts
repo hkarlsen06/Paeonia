@@ -618,7 +618,7 @@ export async function insertDailyAnswer(
     activity_kind: "daily_answer_submitted",
     occurred_at: input.answeredAt,
     dedupe_key: `daily_answer_submitted:${answer.id}`,
-    metadata: { source: "daily_question" },
+    metadata: { source: "daily_question", instance_id: instance.id, question_id: instance.question_id },
   });
   if (input.notifyPartner) {
     await enqueueDailyPartnerPush(ctx, answer, instance);

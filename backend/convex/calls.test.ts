@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Voice and video calls: who may do what, every call state in docs/calling-plan.md, and what an
 // ended call leaves in the couple chat.
 import { api, internal } from "./_generated/api";
+import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { failure } from "./media.testing";
+import { failure, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestCouple } from "./test.setup";
 
@@ -1044,5 +1045,308 @@ describe("quality reports", () => {
     tick(2 * 86_400);
     await t.mutation(internal.retention.prune_expired_rows, {});
     expect(await reports(t)).toEqual([]);
+  });
+});
+
+describe("call streak", () => {
+  const callEvents = (t: TestConvex) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("couple_activity_events").collect()).filter((event) => event.activity_kind === "call_completed"),
+    );
+
+  test("a 30 second call writes nothing, and a call that ended before the job runs writes nothing", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(await callEvents(t)).toEqual([]);
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0].current_count).toBe(0);
+  });
+
+  test("a 61 second call writes the day for both partners, whether answered directly or via glare start_call", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.start_call, { p_call_id: newUuid(), p_device_id: newUuid(), p_video: false });
+    await vi.advanceTimersByTimeAsync(61_000);
+    await t.finishInProgressScheduledFunctions();
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+
+    const events = await callEvents(t);
+    expect(events).toHaveLength(2);
+    expect(events.map((event) => event.user_id).sort()).toEqual([couple.first.userId, couple.second.userId].sort());
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      current_count: 1,
+      current_user_contributed_today: true,
+      partner_contributed_today: true,
+    });
+  });
+
+  test("dedupe holds when record_call_streak_day runs twice", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    await vi.advanceTimersByTimeAsync(61_000);
+    await t.finishInProgressScheduledFunctions();
+    await t.mutation(internal.calls.record_call_streak_day, { call_id: callId });
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+
+    expect(await callEvents(t)).toHaveLength(2);
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0].current_count).toBe(1);
+  });
+
+  test("a call across midnight on the couple's clock writes both days and keeps the streak alive", async () => {
+    const t = newTest();
+    // Europe/Oslo is UTC+2 on 2026-10-10, so midnight Oslo is 2026-10-10T22:00:00Z.
+    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await addDevice(t, couple.first.userId, { timeZone: "Europe/Oslo" });
+    await addDevice(t, couple.second.userId, { timeZone: "Europe/Oslo" });
+    vi.setSystemTime(new Date("2026-10-10T21:55:00.000Z"));
+
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    // 21:56:00Z: first day (2026-10-10) recorded.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(await callEvents(t)).toHaveLength(2);
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      current_count: 1,
+      last_qualified_date: "2026-10-10",
+    });
+
+    // Keep heartbeats fresh across midnight (22:00:00Z) until 22:01:00Z (00:01 Oslo on 2026-10-11).
+    for (let step = 0; step < 5; step += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+      await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+      await t.finishInProgressScheduledFunctions();
+    }
+    // The daily break check after midnight sees the deadline already moved.
+    await t.mutation(internal.streaks.detect_streak_breaks, {});
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+
+    const events = await callEvents(t);
+    expect(events).toHaveLength(4);
+    const days = await t.run(async (ctx) => {
+      const dates = new Set<string>();
+      for (const event of events) {
+        const day = await ctx.db.query("couple_days").withIndex("by_uuid", (q) => q.eq("id", event.couple_day_id)).unique();
+        if (day) dates.add(day.local_date);
+      }
+      return [...dates].sort();
+    });
+    expect(days).toEqual(["2026-10-10", "2026-10-11"]);
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      current_count: 2,
+      last_qualified_date: "2026-10-11",
+    });
+  });
+
+  test("a stale heartbeat stops the next couple day from counting", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
+    await addDevice(t, couple.first.userId, { timeZone: "UTC" });
+    await addDevice(t, couple.second.userId, { timeZone: "UTC" });
+    vi.setSystemTime(new Date("2026-10-10T23:55:00.000Z"));
+
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(await callEvents(t)).toHaveLength(2);
+
+    // No more heartbeats: by 00:01Z the heartbeats are stale.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(await callEvents(t)).toHaveLength(2);
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0].current_count).toBe(1);
+  });
+
+  test("forgiving streak free save works through a 1-minute call on the save day", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
+    await addDevice(t, couple.first.userId, { timeZone: "UTC" });
+    await addDevice(t, couple.second.userId, { timeZone: "UTC" });
+    // Build a 3-day streak with its freeze already spent, then let Day 4 pass so Day 5 is the free save day.
+    for (const day of ["2026-10-10", "2026-10-11", "2026-10-12"]) {
+      vi.setSystemTime(new Date(`${day}T12:00:00.000Z`));
+      const c = await call(couple);
+      await couple.second.as.mutation(api.calls.answer_call, { p_call_id: c, p_device_id: newUuid() });
+      await vi.advanceTimersByTimeAsync(61_000);
+      await t.finishInProgressScheduledFunctions();
+      await couple.first.as.mutation(api.calls.end_call, { p_call_id: c });
+    }
+    await t.run(async (ctx) => {
+      const state = (await ctx.db.query("streak_states").first())!;
+      await ctx.db.patch(state._id, { freeze_used_at: "2026-10-08T00:00:00.000Z" });
+    });
+    // Day 4 (Oct 13) missed -> break detected at start of Oct 14 (save day).
+    vi.setSystemTime(new Date("2026-10-14T00:05:00.000Z"));
+    await t.mutation(internal.streaks.detect_streak_breaks, {});
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      current_count: 0,
+      save_available: true,
+      restorable_count: 3,
+    });
+    const saveCall = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: saveCall, p_device_id: newUuid() });
+    await vi.advanceTimersByTimeAsync(61_000);
+    await t.finishInProgressScheduledFunctions();
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: saveCall });
+    expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      current_count: 4,
+      save_available: false,
+      saved_on: "2026-10-14",
+    });
+  });
+});
+
+describe("call card", () => {
+  const uploadMemoryPhoto = (t: TestConvex, user: TestCouple["first"], coupleId: string) =>
+    uploadAsset(t, user, {
+      kind: "memory_media",
+      parentId: newUuid(),
+      purpose: "memory_photo",
+      mediaType: "image",
+      extension: "jpg",
+      mime: "image/jpeg",
+      coupleId,
+    });
+
+  const playBoardTurn = async (couple: TestCouple, kind: "connect_four" | "dots_and_boxes" | "ultimate_tic_tac_toe", move: number) => {
+    const game = await couple.first.as.mutation(api.boardGames.ensure_board_game, { p_kind: kind });
+    const player = game.turn_user_id === couple.first.userId ? couple.first : couple.second;
+    await player.as.mutation(api.boardGames.make_move, {
+      ...op(),
+      p_game_id: game.id,
+      p_expected_version: game.version,
+      p_move: move,
+    });
+  };
+
+  test("endCall stores games played and the daily question answered during the call, and get_thread_messages adds up to 3 usable photos", async () => {
+    const { t, couple } = await setup();
+    await seedCatalog(t, textQuestions(2));
+    await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await couple.first.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
+
+    // A game turn BEFORE the call does not belong to it.
+    await playBoardTurn(couple, "connect_four", 3);
+    tick(10);
+
+    const callId = await call(couple);
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    tick(5);
+
+    // Play a board game twice and answer today's daily question during the call.
+    await playBoardTurn(couple, "dots_and_boxes", 0);
+    await playBoardTurn(couple, "dots_and_boxes", 1);
+    const question = await currentQuestionFor(t, couple.first.userId);
+    await couple.first.as.mutation(api.daily.submit_daily_answer, {
+      ...op(),
+      p_instance_id: question.id,
+      p_payload: { text: "Walking home" },
+    });
+    await couple.second.as.mutation(api.daily.submit_daily_answer, {
+      ...op(),
+      p_instance_id: question.id,
+      p_payload: { text: "Dinner together" },
+    });
+
+    // Save 4 photos during the call (first via create_memory, 3 more via attach_memory_media with p_call_id).
+    const p1 = await uploadMemoryPhoto(t, couple.first, couple.coupleId);
+    const p2 = await uploadMemoryPhoto(t, couple.second, couple.coupleId);
+    const p3 = await uploadMemoryPhoto(t, couple.first, couple.coupleId);
+    const p4 = await uploadMemoryPhoto(t, couple.second, couple.coupleId);
+    const memoryId = await couple.first.as.mutation(api.memories.create_memory, {
+      ...op(),
+      p_memory_id: newUuid(),
+      p_title: "Video call",
+      p_memory_date: "2026-10-10",
+      p_media_asset_ids: [p1.assetId],
+      p_call_id: callId,
+    });
+    tick(1);
+    await couple.second.as.mutation(api.memories.attach_memory_media, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [p2.assetId],
+      p_call_id: callId,
+    });
+    tick(1);
+    await couple.first.as.mutation(api.memories.attach_memory_media, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [p3.assetId],
+      p_call_id: callId,
+    });
+    tick(1);
+    await couple.second.as.mutation(api.memories.attach_memory_media, {
+      ...op(),
+      p_memory_id: memoryId,
+      p_media_asset_ids: [p4.assetId],
+      p_call_id: callId,
+    });
+
+    tick(120);
+    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+
+    // A game turn AFTER the call does not belong to it.
+    tick(5);
+    await playBoardTurn(couple, "ultimate_tic_tac_toe", 40);
+
+    // Thread list keeps the bare call summary and never marks the chat unread.
+    const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
+    expect(thread.has_unread).toBe(false);
+    expect(thread.last_message_call).toEqual({
+      outcome: "completed",
+      duration_seconds: expect.any(Number),
+      end: null,
+      is_video: false,
+    });
+
+    // get_thread_messages enriches the completed call with up to 3 photos, memory_id, games, and daily_question.
+    const page = await couple.second.as.query(api.threads.get_thread_messages, { p_thread_id: thread.thread_id, p_limit: 10 });
+    expect(page.messages[0].call).toEqual({
+      outcome: "completed",
+      duration_seconds: expect.any(Number),
+      end: null,
+      is_video: false,
+      memory_id: memoryId,
+      photo_media_asset_ids: [p1.assetId, p2.assetId, p3.assetId],
+      games: ["dots_and_boxes"],
+      daily_question: {
+        instance_id: question.id,
+        question_id: question.question_id,
+        short_prompt_en: expect.any(String),
+        short_prompt_nb: expect.any(String),
+        both_answered: true,
+      },
+    });
+
+    // Moderation or deletion hides a photo from the call card, pulling in the 4th usable one.
+    await t.run(async (ctx) => {
+      const asset = (await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", p2.assetId)).unique())!;
+      await ctx.db.patch(asset._id, { moderation_status: "hidden" });
+    });
+    const afterModeration = await couple.second.as.query(api.threads.get_thread_messages, {
+      p_thread_id: thread.thread_id,
+      p_limit: 10,
+    });
+    expect(afterModeration.messages[0].call?.photo_media_asset_ids).toEqual([p1.assetId, p3.assetId, p4.assetId]);
+
+    // Deleting the memory drops all thumbnails and memory_id from the call card.
+    await t.run(async (ctx) => {
+      const memory = (await ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", memoryId)).unique())!;
+      await ctx.db.patch(memory._id, { deleted_at: new Date().toISOString() });
+    });
+    const afterDelete = await couple.second.as.query(api.threads.get_thread_messages, {
+      p_thread_id: thread.thread_id,
+      p_limit: 10,
+    });
+    expect(afterDelete.messages[0].call?.memory_id).toBeUndefined();
+    expect(afterDelete.messages[0].call?.photo_media_asset_ids).toBeUndefined();
   });
 });

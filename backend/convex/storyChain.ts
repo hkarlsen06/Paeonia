@@ -307,7 +307,7 @@ export const add_story_line = mutation({
           activity_kind: "game_turn_completed",
           occurred_at: now,
           dedupe_key: `game_turn_completed:${lineId}`,
-          metadata: { game_id: game.id, story_id: story.id, line_id: lineId },
+          metadata: { game_id: game.id, story_id: story.id, line_id: lineId, kind: "story_chain" },
         });
         return { line_id: lineId, number, story_state: isLast ? "titling" : "writing" };
       },

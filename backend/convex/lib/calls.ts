@@ -9,6 +9,7 @@ import { enqueueNotificationForUser } from "./notifications";
 import { coupleChatThread } from "./threadSubjects";
 import { nowIso } from "./time";
 import { refreshThreadSummary } from "./threadSummary";
+import { GAME_KINDS } from "./validators";
 
 // A couple's live call. The `calls` row exists only while the call rings or runs, and every way a
 // call ends goes through `endCall`, which deletes the row and leaves the call's row in the couple
@@ -16,6 +17,8 @@ import { refreshThreadSummary } from "./threadSummary";
 
 /** How long a call rings before it ends as missed. */
 export const RING_MS = 45_000;
+/** How long an answered call must run before it counts toward the couple's streak. */
+export const CALL_STREAK_MIN_MS = 60_000;
 /**
  * A running call ends when one member has sent no heartbeat for this long. The partner's phone
  * waits 60 seconds for a phone that went quiet to come back, and the quiet phone's last beat may be
@@ -97,9 +100,16 @@ export async function endCall(ctx: WriterCtx, call: Doc<"calls">, reason: CallEn
   const couple = await getByUuid(ctx, "couples", call.couple_id);
   if (!couple || couple.status !== "active") return;
 
+  const completed = call.state === "active" && call.answered_at !== undefined;
+  const activity = completed ? await callActivitySummary(ctx, call.couple_id, call.answered_at!, now) : null;
   const record: NonNullable<Doc<"thread_messages">["call"]> = {
-    ...(call.state === "active" && call.answered_at !== undefined
-      ? { outcome: "completed", duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at)) / 1000)) }
+    ...(completed
+      ? {
+          outcome: "completed",
+          duration_seconds: Math.max(0, Math.round((Date.parse(now) - Date.parse(call.answered_at!)) / 1000)),
+          ...(activity && activity.games.length > 0 ? { games: activity.games } : {}),
+          ...(activity?.dailyQuestionInstanceId ? { daily_question_instance_id: activity.dailyQuestionInstanceId } : {}),
+        }
       : reason === "hung_up" || reason === "lost" || reason === "too_long"
         ? { outcome: "missed" }
         : { outcome: "missed", end: reason satisfies RingEnd }),
@@ -188,4 +198,66 @@ export async function deleteCoupleCallReports(ctx: WriterCtx, coupleId: string):
     .collect();
   for (const row of rows) await ctx.db.delete(row._id);
   return rows.length;
+}
+
+type GameKind = (typeof GAME_KINDS)[number];
+const GAME_KIND_SET = new Set<string>(GAME_KINDS);
+const MAX_CALL_GAME_EVENTS = 500;
+const MAX_CALL_DAILY_EVENTS = 20;
+
+/**
+ * Games played and the daily question answered while a call ran, from `couple_activity_events`
+ * between the answer and the end. Kept small and read-only so `endCall` never imports game code.
+ */
+async function callActivitySummary(
+  ctx: ReaderCtx,
+  coupleId: string,
+  answeredAt: string,
+  endedAt: string,
+): Promise<{ games: GameKind[]; dailyQuestionInstanceId?: string }> {
+  const gameEvents = await ctx.db
+    .query("couple_activity_events")
+    .withIndex("by_couple_id_activity_kind_occurred_at", (q) =>
+      q
+        .eq("couple_id", coupleId)
+        .eq("activity_kind", "game_turn_completed")
+        .gte("occurred_at", answeredAt)
+        .lte("occurred_at", endedAt),
+    )
+    .take(MAX_CALL_GAME_EVENTS);
+  const games: GameKind[] = [];
+  for (const event of gameEvents) {
+    const kind = (event.metadata as { kind?: unknown } | undefined)?.kind;
+    if (typeof kind === "string" && GAME_KIND_SET.has(kind) && !games.includes(kind as GameKind)) {
+      games.push(kind as GameKind);
+    }
+  }
+
+  const answerEvents = await ctx.db
+    .query("couple_activity_events")
+    .withIndex("by_couple_id_activity_kind_occurred_at", (q) =>
+      q
+        .eq("couple_id", coupleId)
+        .eq("activity_kind", "daily_answer_submitted")
+        .gte("occurred_at", answeredAt)
+        .lte("occurred_at", endedAt),
+    )
+    .order("desc")
+    .take(MAX_CALL_DAILY_EVENTS);
+  let dailyQuestionInstanceId: string | undefined;
+  for (const event of answerEvents) {
+    let instanceId = (event.metadata as { instance_id?: unknown } | undefined)?.instance_id;
+    if (typeof instanceId !== "string" && event.dedupe_key.startsWith("daily_answer_submitted:")) {
+      const answerId = event.dedupe_key.slice("daily_answer_submitted:".length);
+      instanceId = (await getByUuid(ctx, "daily_question_answers", answerId))?.instance_id;
+    }
+    if (typeof instanceId !== "string") continue;
+    const instance = await getByUuid(ctx, "daily_question_instances", instanceId);
+    if (instance && instance.couple_id === coupleId && instance.couple_day_id !== undefined && instance.status !== "shuffled") {
+      dailyQuestionInstanceId = instance.id;
+      break;
+    }
+  }
+
+  return { games, dailyQuestionInstanceId };
 }

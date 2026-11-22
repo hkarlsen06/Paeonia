@@ -6,6 +6,7 @@ import { mutation } from "./lib/functions";
 import { findCurrentCouple, getCurrentEntitledCoupleId, isActiveCoupleMember, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import {
+  CALL_STREAK_MIN_MS,
   callView,
   coupleChatThreadId,
   endCall,
@@ -15,6 +16,7 @@ import {
   MAX_CALL_MS,
   RING_MS,
 } from "./lib/calls";
+import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
@@ -25,6 +27,7 @@ import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locati
 import { nameForViewer } from "./lib/partnerNames";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { btrimToNull, charLength } from "./lib/text";
+import { applyCoupleActivity } from "./lib/streaks";
 import { callQualityReport } from "./lib/validators";
 import { addMs, nowIso } from "./lib/time";
 import { canWriteInThread, insertThreadMessage } from "./threads";
@@ -170,6 +173,9 @@ async function answer(ctx: WriterCtx, call: Doc<"calls">, deviceId: string): Pro
     callee_seen_at: now,
   });
   await endCoupleGameActivities(ctx, call.couple_id);
+  await ctx.scheduler.runAt(Date.parse(now) + CALL_STREAK_MIN_MS, internal.calls.record_call_streak_day, {
+    call_id: call.id,
+  });
   return devices_version;
 }
 
@@ -534,6 +540,66 @@ export const ring_timed_out = internalMutation({
   handler: async (ctx, args) => {
     const call = await getByUuid(ctx, "calls", args.call_id);
     if (call?.state === "ringing") await endCall(ctx, call, "timed_out");
+    return null;
+  },
+});
+
+/**
+ * Counts a running call toward the couple's streak for both partners once it has lasted a minute,
+ * then schedules itself a minute into the next couple day so an overnight call counts both days
+ * before the daily streak check passes midnight. Each partner's write uses a dedupe key of call,
+ * couple day and person, and runs in this mutation, outside `endCall`.
+ */
+export const record_call_streak_day = internalMutation({
+  args: { call_id: v.string() },
+  handler: async (ctx, args) => {
+    const call = await getByUuid(ctx, "calls", args.call_id);
+    if (!call || call.state !== "active" || call.answered_at === undefined) return null;
+    const now = nowIso();
+    const nowMs = Date.parse(now);
+    const answeredMs = Date.parse(call.answered_at);
+    if (nowMs - answeredMs < CALL_STREAK_MIN_MS) return null;
+    const staleBefore = addMs(now, -HEARTBEAT_TIMEOUT_MS);
+    if ((call.caller_seen_at ?? call.answered_at) <= staleBefore || (call.callee_seen_at ?? call.answered_at) <= staleBefore) {
+      return null;
+    }
+    if (call.answered_at <= addMs(now, -MAX_CALL_MS)) return null;
+    const couple = await getByUuid(ctx, "couples", call.couple_id);
+    if (!couple || couple.status !== "active") return null;
+    const activeMembers = new Set((await listActiveMembers(ctx, call.couple_id)).map((member) => member.user_id));
+    if (!activeMembers.has(call.caller_user_id) || !activeMembers.has(call.callee_user_id)) return null;
+
+    const coupleDayId = await getOrCreateCoupleDayAt(ctx, call.couple_id, now);
+    const coupleDay = await getByUuid(ctx, "couple_days", coupleDayId);
+    if (!coupleDay) return null;
+
+    const callerKey = `call_completed:${call.id}:${coupleDayId}:${call.caller_user_id}`;
+    const calleeKey = `call_completed:${call.id}:${coupleDayId}:${call.callee_user_id}`;
+    const alreadyRecorded =
+      (await ctx.db.query("couple_activity_events").withIndex("by_dedupe_key", (q) => q.eq("dedupe_key", callerKey)).unique()) !== null &&
+      (await ctx.db.query("couple_activity_events").withIndex("by_dedupe_key", (q) => q.eq("dedupe_key", calleeKey)).unique()) !== null;
+
+    for (const [userId, dedupeKey] of [
+      [call.caller_user_id, callerKey],
+      [call.callee_user_id, calleeKey],
+    ] as const) {
+      await applyCoupleActivity(ctx, {
+        couple_id: call.couple_id,
+        user_id: userId,
+        couple_day_id: coupleDayId,
+        activity_kind: "call_completed",
+        occurred_at: now,
+        dedupe_key: dedupeKey,
+        metadata: { call_id: call.id },
+      });
+    }
+
+    if (!alreadyRecorded) {
+      const nextAt = Date.parse(coupleDay.ends_at) + CALL_STREAK_MIN_MS;
+      if (nextAt > nowMs && nextAt <= answeredMs + MAX_CALL_MS) {
+        await ctx.scheduler.runAt(nextAt, internal.calls.record_call_streak_day, { call_id: call.id });
+      }
+    }
     return null;
   },
 });

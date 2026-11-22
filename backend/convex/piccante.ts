@@ -83,7 +83,7 @@ async function move(ctx: WriterCtx, args: MoveArgs, action: PiccanteAction) {
     if (action.kind === "hide" || action.kind === "bite") await applyCoupleActivity(ctx, {
       couple_id: coupleId, user_id: userId, couple_day_id: await getOrCreateCoupleDayAt(ctx, coupleId, now),
       activity_kind: "game_turn_completed", occurred_at: now, dedupe_key: `piccante:${gameId}:${state.game_number}:${action.kind}:${state.bites.length}:${userId}`,
-      metadata: { game_id: gameId } });
+      metadata: { game_id: gameId, kind: "piccante" } });
     return envelope(ctx, coupleId, userId);
   });
 }

@@ -4,6 +4,7 @@ import { daysBetweenDates, dateInYear } from "./coupleDates";
 import { isVisibleAnswer } from "./dailyQuestions";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { hashString, type LookBackRef } from "./lookBack";
+import { coupleChatThread } from "./threadSubjects";
 import { addDaysToDate, localDateOf, nowIso, parseDate, startOfLocalDay } from "./time";
 
 // Every count is something both partners can already see, so the shared row tells neither of them
@@ -130,6 +131,8 @@ export async function startRecap(
       visits: 0,
       visit_days: 0,
       game_days: 0,
+      calls: 0,
+      call_seconds: 0,
       longest_streak_all_time: 0,
     },
     hearts_sent: [],
@@ -340,6 +343,29 @@ const SOURCES: Source<unknown>[] = [
           q.eq("couple_id", recap.couple_id).gte("day", recap.period_start).lt("day", recap.period_end)),
     add: ({ counts, counting }, days) => {
       counts.game_days += days.filter((day) => counting.member_ids.every((userId) => day.user_ids.includes(userId))).length;
+    },
+  }),
+  source<Doc<"thread_messages">>({
+    rows: async ({ ctx, recap, startAt, endAt }) => {
+      const thread = await coupleChatThread(ctx, recap.couple_id);
+      if (!thread || thread.deleted_at !== undefined || thread.moderation_status !== "visible") return null;
+      return ctx.db
+        .query("thread_messages")
+        .withIndex("by_thread_id_created_at_id", (q) =>
+          q.eq("thread_id", thread.id).gte("created_at", startAt).lt("created_at", endAt));
+    },
+    add: ({ counts }, messages) => {
+      for (const message of messages) {
+        if (
+          message.deleted_at !== undefined ||
+          message.moderation_status !== "visible" ||
+          message.call?.outcome !== "completed"
+        ) {
+          continue;
+        }
+        counts.calls += 1;
+        counts.call_seconds += message.call.duration_seconds ?? 0;
+      }
     },
   }),
 ];

@@ -345,7 +345,7 @@ export const submit_drawing = mutation({
           activity_kind: "game_turn_completed",
           occurred_at: now,
           dedupe_key: `game_turn_completed:${move.id}`,
-          metadata: { game_id: game.id, round_id: move.id },
+          metadata: { game_id: game.id, round_id: move.id, kind: "draw_and_guess" },
         });
         return { round_id: move.id, round_state: sent.state, drawing_submitted_at: now };
       },

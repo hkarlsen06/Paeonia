@@ -54,13 +54,16 @@ const optString = v.optional(v.string());
 /**
  * What a call left in the couple chat: missed, or completed with its length in whole seconds. `end`
  * is why a missed call's ring stopped (`RingEnd` in lib/calls.ts). Only the person called reads it.
- * `is_video` is set on a call that started as a video call.
+ * `is_video` is set on a call that started as a video call. `games` and `daily_question_instance_id`
+ * record what the couple played and the daily question answered during a completed call.
  */
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
   end: v.optional(literals("declined", "canceled", "timed_out", "left")),
   is_video: v.optional(v.literal(true)),
+  games: v.optional(v.array(gameKind)),
+  daily_question_instance_id: optUuid,
 });
 
 const moderation = {
@@ -674,6 +677,8 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_dedupe_key", ["dedupe_key"])
     .index("by_couple_id_couple_day_id_activity_kind", ["couple_id", "couple_day_id", "activity_kind"])
+    // Games played and daily questions answered during a call (`endCall` in lib/calls.ts).
+    .index("by_couple_id_activity_kind_occurred_at", ["couple_id", "activity_kind", "occurred_at"])
     .index("by_couple_day_id", ["couple_day_id"])
     // A person's first event of a couple day, so no read grows with how many events the day has.
     .index("by_couple_day_id_user_id_occurred_at", ["couple_day_id", "user_id", "occurred_at"])
@@ -1049,6 +1054,8 @@ export default defineSchema({
       visits: v.number(),
       visit_days: v.number(),
       game_days: v.number(),
+      calls: v.number(),
+      call_seconds: v.number(),
       longest_streak_all_time: v.number(),
     }),
     hearts_sent: v.array(v.object({ user_id: uuid, count: v.number() })),
@@ -1351,6 +1358,9 @@ export default defineSchema({
     memory_id: uuid,
     media_asset_id: uuid,
     motion_media_asset_id: optUuid,
+    // The call during which this photo was taken, so a call card finds its own photos even when a
+    // call back's photos join an earlier call's memory.
+    call_id: optUuid,
     owner_user_id: uuid,
     sort_order: v.number(),
     ...moderation,
@@ -1363,6 +1373,7 @@ export default defineSchema({
     .index("by_memory_id_media_asset_id", ["memory_id", "media_asset_id"])
     .index("by_media_asset_id", ["media_asset_id"])
     .index("by_motion_media_asset_id", ["motion_media_asset_id"])
+    .index("by_call_id_created_at", ["call_id", "created_at"])
     .index("by_memory_id_sort_order", ["memory_id", "sort_order"])
     .index("by_memory_id_updated_at", ["memory_id", "updated_at"])
     .index("by_moderated_by", ["moderated_by"])

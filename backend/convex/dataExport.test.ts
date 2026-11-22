@@ -297,7 +297,7 @@ describe("Download my data", () => {
       since_joined: false,
       counts: {
         answered_together: 3, drawings: 0, memories: 0, memory_photos: 0, stories: 0, letters: 0, visits: 0,
-        visit_days: 0, game_days: 0, longest_streak_all_time: 4,
+        visit_days: 0, game_days: 0, calls: 0, call_seconds: 0, longest_streak_all_time: 4,
       },
       hearts_sent: [{ user_id: couple.first.userId, count: 40 }, { user_id: couple.second.userId, count: 2 }],
       counted_on: anniversary,

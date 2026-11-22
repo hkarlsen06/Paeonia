@@ -51,6 +51,7 @@ export const ACTIVITY_KINDS = [
   "thread_message_sent",
   "game_turn_completed",
   "topic_answer_submitted",
+  "call_completed",
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 

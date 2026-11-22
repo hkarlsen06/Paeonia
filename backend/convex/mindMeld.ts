@@ -422,7 +422,7 @@ export const lock_mind_meld_word = mutation({
           activity_kind: "game_turn_completed",
           occurred_at: now,
           dedupe_key: `game_turn_completed:${round.id}:${userId}`,
-          metadata: { game_id: game.id, round_id: round.id },
+          metadata: { game_id: game.id, round_id: round.id, kind: "mind_meld" },
         });
         return {
           round_id: round.id,

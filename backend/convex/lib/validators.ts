@@ -66,6 +66,7 @@ export const activityKind = literals(
   "thread_message_sent",
   "game_turn_completed",
   "topic_answer_submitted",
+  "call_completed",
 );
 /**
  * What a reaction can be put on. Each kind has one access check in `lib/reactions.ts`. A new kind

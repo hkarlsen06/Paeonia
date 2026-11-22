@@ -207,6 +207,7 @@ async function insertMemoryMedia(
     memory_id: string;
     media_asset_id: string;
     motion_media_asset_id?: string;
+    call_id?: string;
     owner_user_id: string;
     sort_order: number;
   },
@@ -308,6 +309,7 @@ async function attachMemoryMediaAssets(
   memoryId: string,
   mediaIds: string[],
   motionIds: string[],
+  callId?: string,
 ): Promise<string[]> {
   if (mediaIds.length === 0 && motionIds.length === 0) return [];
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "memory media asset ids must be unique");
@@ -356,6 +358,7 @@ async function attachMemoryMediaAssets(
       memory_id: memory.id,
       media_asset_id: asset.id,
       ...(motionId === undefined ? {} : { motion_media_asset_id: motionId }),
+      ...(callId === undefined ? {} : { call_id: callId }),
       owner_user_id: userId,
       sort_order: maxSortOrder + 1 + index,
     });
@@ -363,6 +366,14 @@ async function attachMemoryMediaAssets(
   }
   await ctx.db.patch(memory._id, withUpdatedAt({}));
   return inserted;
+}
+
+/** Fails with 42501 when `callId` names a live or ended call belonging to another couple. */
+async function assertCallBelongsToCouple(ctx: ReaderCtx, coupleId: string, callId: string): Promise<void> {
+  const live = await getByUuid(ctx, "calls", callId);
+  if (live && live.couple_id !== coupleId) fail("42501", "call belongs to another couple");
+  const ended = await getByUuid(ctx, "thread_messages", callId);
+  if (ended?.call && ended.couple_id !== coupleId) fail("42501", "call belongs to another couple");
 }
 
 /** The visible memory the couple made for `callId`, if there is one. */
@@ -565,14 +576,13 @@ export const create_memory = mutation({
         }
         let insertedId = memoryId;
         if (callId !== undefined) {
-          const call = await getByUuid(ctx, "calls", callId);
-          if (call && call.couple_id !== coupleId) fail("42501", "call belongs to another couple");
+          await assertCallBelongsToCouple(ctx, coupleId, callId);
           const joined =
             (await callMemory(ctx, coupleId, callId)) ??
             (await earlierCallMemory(ctx, coupleId, callId)) ??
             (await laterCallMemory(ctx, coupleId, callId));
           if (joined) {
-            await attachMemoryMediaAssets(ctx, userId, joined.id, mediaIds, motionIds);
+            await attachMemoryMediaAssets(ctx, userId, joined.id, mediaIds, motionIds, callId);
             await recordMemoryEdit(ctx, userId, joined);
             return { memory_id: joined.id };
           }
@@ -592,7 +602,7 @@ export const create_memory = mutation({
         if (noteBody !== null) {
           await insertMemoryNote(ctx, { memory_id: insertedId, user_id: userId, body: noteBody });
         }
-        await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds, motionIds);
+        await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds, motionIds, callId);
         return await recordActivity(insertedId);
       },
     );
@@ -827,6 +837,7 @@ export const attach_memory_media = mutation({
     p_memory_id: v.string(),
     p_media_asset_ids: nullableUuidArray,
     p_motion_asset_ids: v.optional(v.array(v.string())),
+    p_call_id: v.optional(v.union(v.null(), v.string())),
     ...clientOperationArgs,
   },
   handler: async (ctx, args): Promise<string[]> => {
@@ -835,6 +846,7 @@ export const attach_memory_media = mutation({
     const motionIds = (args.p_motion_asset_ids ?? []).map(uuidArg);
     if (mediaIds.length === 0) fail("23514", "memory media asset ids are required");
     const memoryId = uuidArg(args.p_memory_id);
+    const callId = optionalUuidArg(args.p_call_id);
 
     const stored = await runClientOperation(
       ctx,
@@ -842,12 +854,14 @@ export const attach_memory_media = mutation({
       toClientOperation(args, {
         kind: "attach_memory_media",
         scope: "memories",
-        request: ["attach_memory_media", memoryId, mediaIds, motionIds],
+        request: ["attach_memory_media", memoryId, mediaIds, motionIds, ...(callId === undefined ? [] : [callId])],
       }),
       async () => {
         await consumeRateLimit(ctx, "contentEdit", userId);
-        const memoryMediaIds = await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds, motionIds);
-        await recordMemoryEdit(ctx, userId, await requireWritableMemory(ctx, userId, memoryId));
+        const memory = await requireWritableMemory(ctx, userId, memoryId);
+        if (callId !== undefined) await assertCallBelongsToCouple(ctx, memory.couple_id, callId);
+        const memoryMediaIds = await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds, motionIds, callId);
+        await recordMemoryEdit(ctx, userId, memory);
         return { memory_media_ids: memoryMediaIds };
       },
     );

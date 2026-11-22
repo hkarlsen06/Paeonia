@@ -254,6 +254,32 @@ describe("ensure_anniversary_recap", () => {
         restorable_count: 0,
         updated_at: NOW,
       });
+      const threadId = newUuid();
+      await ctx.db.insert("conversation_threads", {
+        id: threadId,
+        couple_id: couple.coupleId,
+        kind: "couple",
+        created_by_user_id: first.userId,
+        moderation_status: "visible",
+        created_at: "2025-10-01T10:00:00.000Z",
+        updated_at: NOW,
+      });
+      const callRow = (at: string, call: NonNullable<Doc<"thread_messages">["call"]>) => ({
+        id: newUuid(),
+        thread_id: threadId,
+        couple_id: couple.coupleId,
+        sender_user_id: first.userId,
+        call,
+        moderation_status: "visible" as const,
+        created_at: at,
+        updated_at: at,
+      });
+      await ctx.db.insert("thread_messages", callRow("2026-01-12T20:00:00.000Z", { outcome: "completed", duration_seconds: 3_600 }));
+      await ctx.db.insert("thread_messages", callRow("2026-06-15T21:00:00.000Z", { outcome: "completed", duration_seconds: 2_400, is_video: true }));
+      // Missed calls and calls outside the period do not count.
+      await ctx.db.insert("thread_messages", callRow("2026-06-16T21:00:00.000Z", { outcome: "missed" }));
+      await ctx.db.insert("thread_messages", callRow("2025-11-10T23:00:00.000Z", { outcome: "completed", duration_seconds: 1_800 }));
+      await ctx.db.insert("thread_messages", callRow("2026-11-11T08:00:00.000Z", { outcome: "completed", duration_seconds: 900 }));
     });
 
     const recap = await ensure(first);
@@ -274,6 +300,8 @@ describe("ensure_anniversary_recap", () => {
         visits: 2,
         visit_days: 7,
         game_days: 1,
+        calls: 2,
+        call_seconds: 6_000,
         longest_streak_all_time: 21,
         hearts_all_time: 42,
       },
