@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "convex dev",
     "deploy": "convex deploy",
+    "pretypecheck": "../scripts/ensure-deps .",
     "typecheck": "tsc --noEmit -p convex",
+    "pretest": "../scripts/ensure-deps .",
     "test": "vitest run"
   },
   "dependencies": {
