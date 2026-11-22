@@ -98,6 +98,8 @@ final class MemberStatusReporter {
             lastWeather = MemberStatusReportPolicy.WeatherLookup(
                 latitude: point.latitude, longitude: point.longitude, at: now
             )
+            // A phone that shares sees the partner's weather, so its widgets need Apple's mark.
+            await WeatherMarkStore.refreshIfNeeded()
         } catch {
             // The next wake looks the weather up again.
         }

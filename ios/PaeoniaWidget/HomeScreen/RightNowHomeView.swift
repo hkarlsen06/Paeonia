@@ -90,7 +90,6 @@ struct RightNowHomeView: View {
     private func weatherMark(_ snapshot: LockScreenSnapshot) -> some View {
         if case .current = LockScreenWeather(snapshot.weather, now: entry.date) {
             AppleWeatherMark()
-                .font(.caption2)
                 .foregroundStyle(.paeoniaWidgetTextSecondary)
                 .padding(.top, 2)
         }

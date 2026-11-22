@@ -102,7 +102,6 @@ struct TheirWeatherLockScreenView: View {
             .font(.system(size: 20, weight: .bold, design: .rounded))
             .minimumScaleFactor(0.7)
             AppleWeatherMark()
-                .font(.caption2)
                 .foregroundStyle(.secondary)
         case .tooOld:
             Text(.widgetLockScreenTheirWeatherTooOld)
@@ -116,16 +115,40 @@ struct TheirWeatherLockScreenView: View {
     }
 }
 
-/// Apple's Weather mark as WeatherKit's attribution asks for it, set in the surrounding font. The
-/// legal link to the data sources is in the app the widget opens (`PartnerStatusSheet`).
+/// Apple's Weather mark as WeatherKit's attribution asks for it: the image the app saved
+/// (`WeatherMarkFiles`), or until then a drawn copy. The legal link to the data sources is in the app
+/// the widget opens (`PartnerStatusSheet`).
 struct AppleWeatherMark: View {
+    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 11
+
     var body: some View {
-        HStack(spacing: 1) {
-            Image(systemName: "apple.logo")
-            Text(verbatim: "Weather")
+        Group {
+            if let image = savedMark {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: size * 1.2)
+            } else {
+                Text(drawnMark)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Apple Weather"))
+    }
+
+    private var savedMark: UIImage? {
+        WeatherMarkFiles.url.flatMap { UIImage(contentsOfFile: $0.path()) }
+    }
+
+    /// The logo is SF's Apple character (U+F8FF), so it stands on the word's baseline as in Apple's
+    /// mark, where it is about a third taller than the capitals. The `apple.logo` symbol hangs below
+    /// the baseline instead.
+    private var drawnMark: AttributedString {
+        var logo = AttributedString("\u{F8FF}")
+        logo.font = .system(size: size * 1.35, weight: .medium)
+        var word = AttributedString(" Weather")
+        word.font = .system(size: size, weight: .medium)
+        return logo + word
     }
 }
 
