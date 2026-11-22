@@ -155,7 +155,7 @@ struct TheirWeatherLockScreenWidget: Widget {
         }
         .configurationDisplayName(String(localized: .widgetLockScreenTheirWeatherName))
         .description(String(localized: .widgetLockScreenTheirWeatherDescription))
-        .supportedFamilies([.accessoryCircular, .accessoryInline])
+        .supportedFamilies([.accessoryRectangular])
         .pushHandler(PaeoniaWidgetPushHandler.self)
     }
 }
@@ -239,16 +239,10 @@ private extension LockScreenEntry {
     LockScreenEntry.sample
 }
 
-#Preview("Their weather", as: .accessoryCircular) {
+#Preview("Their weather", as: .accessoryRectangular) {
     TheirWeatherLockScreenWidget()
 } timeline: {
     LockScreenEntry.sample
     LockScreenEntry.empty
-}
-
-#Preview("Their weather inline", as: .accessoryInline) {
-    TheirWeatherLockScreenWidget()
-} timeline: {
-    LockScreenEntry.sample
 }
 #endif

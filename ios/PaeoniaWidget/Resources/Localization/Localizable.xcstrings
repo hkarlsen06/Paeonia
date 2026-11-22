@@ -1824,24 +1824,6 @@
         }
       }
     },
-    "widget.lockScreen.theirWeather.inline" : {
-      "comment" : "One line on the Lock Screen. %1$@ is a temperature such as 12°, %2$@ the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ where %2$@ is"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ der %2$@ er"
-          }
-        }
-      }
-    },
     "widget.lockScreen.theirWeather.name" : {
       "comment" : "Gallery name of the Lock Screen widget that shows the weather where the partner is.",
       "extractionState" : "manual",

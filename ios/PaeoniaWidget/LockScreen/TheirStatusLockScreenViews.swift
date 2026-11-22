@@ -69,67 +69,63 @@ struct TheirBatteryLockScreenView: View {
     }
 }
 
-/// "Their weather": the symbol and temperature where the partner is, or one line.
+/// "Their weather": the partner's name, the symbol and temperature where they are, and Apple's
+/// Weather mark, which WeatherKit requires wherever its data shows. Only the rectangular family has
+/// room for the mark, so the widget comes in no other size.
 struct TheirWeatherLockScreenView: View {
-    @Environment(\.widgetFamily) private var family
-
     let entry: LockScreenEntry
 
     var body: some View {
         if let snapshot = entry.snapshot {
-            let weather = LockScreenWeather(snapshot.weather, now: entry.date)
-            if family == .accessoryInline {
-                inline(weather, partnerName: snapshot.partnerFirstName)
-            } else {
-                circular(weather)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: snapshot.partnerFirstName)
+                    .font(.headline)
+                    .widgetAccentable()
+                weather(LockScreenWeather(snapshot.weather, now: entry.date))
             }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             LockScreenUnavailableView(symbol: "cloud.sun", title: .widgetLockScreenTheirWeatherName)
         }
     }
 
     @ViewBuilder
-    private func inline(_ weather: LockScreenWeather, partnerName: String) -> some View {
+    private func weather(_ weather: LockScreenWeather) -> some View {
         switch weather {
         case let .current(temperature, symbol, _):
             Label {
-                Text(.widgetLockScreenTheirWeatherInline(
-                    LockScreenWeather.temperatureText(celsius: temperature, locale: .current), partnerName
-                ))
+                Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
             } icon: {
                 Image(systemName: symbol)
             }
+            .font(.system(size: 20, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.7)
+            AppleWeatherMark()
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         case .tooOld:
-            Label { Text(.widgetLockScreenTheirWeatherTooOld) } icon: { Image(systemName: "cloud") }
+            Text(.widgetLockScreenTheirWeatherTooOld)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         case .notShared:
-            Label { Text(.widgetLockScreenTheirWeatherNotShared) } icon: { Image(systemName: "cloud") }
+            Text(.widgetLockScreenTheirWeatherNotShared)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
+}
 
-    @ViewBuilder
-    private func circular(_ weather: LockScreenWeather) -> some View {
-        switch weather {
-        case let .current(temperature, symbol, _):
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 1) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 15))
-                        .accessibilityHidden(true)
-                    Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 4)
-                .widgetAccentable()
-            }
-            .accessibilityElement(children: .combine)
-        case .tooOld:
-            TheirStatusPlaceholderCircle(symbol: "cloud", label: .widgetLockScreenTheirWeatherTooOld)
-        case .notShared:
-            TheirStatusPlaceholderCircle(symbol: "cloud", label: .widgetLockScreenTheirWeatherNotShared)
+/// Apple's Weather mark as WeatherKit's attribution asks for it, set in the surrounding font. The
+/// legal link to the data sources is in the app the widget opens (`PartnerStatusSheet`).
+struct AppleWeatherMark: View {
+    var body: some View {
+        HStack(spacing: 1) {
+            Image(systemName: "apple.logo")
+            Text(verbatim: "Weather")
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Apple Weather"))
     }
 }
 

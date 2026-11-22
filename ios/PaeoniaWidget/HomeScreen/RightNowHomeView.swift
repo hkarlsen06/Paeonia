@@ -4,6 +4,7 @@ import WidgetKit
 
 /// "Right now" on the Home Screen: the partner's name and local time, and the weather where they are,
 /// their battery and how far apart the couple is. A value that is not shared or too old shows a dash.
+/// While it shows a temperature, it also shows Apple's Weather mark.
 struct RightNowHomeView: View {
     @Environment(\.widgetFamily) private var family
 
@@ -34,6 +35,7 @@ struct RightNowHomeView: View {
                     weather(snapshot)
                     battery(snapshot)
                 }
+                weatherMark(snapshot)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -54,6 +56,7 @@ struct RightNowHomeView: View {
                     weather(snapshot)
                     battery(snapshot)
                     distance(snapshot)
+                    weatherMark(snapshot)
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -70,6 +73,18 @@ struct RightNowHomeView: View {
             missing(symbol: "cloud", reason: .widgetLockScreenTheirWeatherTooOld)
         case .notShared:
             missing(symbol: "cloud", reason: .widgetLockScreenTheirWeatherNotShared)
+        }
+    }
+
+    /// Apple's Weather mark, which WeatherKit requires wherever its data shows, only while a
+    /// temperature does.
+    @ViewBuilder
+    private func weatherMark(_ snapshot: LockScreenSnapshot) -> some View {
+        if case .current = LockScreenWeather(snapshot.weather, now: entry.date) {
+            AppleWeatherMark()
+                .font(.caption2)
+                .foregroundStyle(.paeoniaWidgetTextSecondary)
+                .padding(.top, 2)
         }
     }
 
