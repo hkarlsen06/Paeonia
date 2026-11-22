@@ -11,7 +11,7 @@
 
     static let callNightNextTime = DeveloperScenario(
       "call-night-next-time", "Call · night check with the next good time",
-      "It's 02:14 for Robin. Robin's morning starts at 07:00 (15:00 for you), with Ask to talk then", .calls
+      "It's 02:14 for Robin. Consider calling Robin in the morning instead (15:00 for you), with Ask to talk then", .calls
     ) { _ in DeveloperCallLocalFlow(game: true, nightPrompt: DeveloperCallPlanFixture.nightPromptWithNextTime) }
 
     static let callBusyCheck = DeveloperScenario(

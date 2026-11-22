@@ -6230,19 +6230,19 @@
       }
     },
     "calls.night.partnerMorning" : {
-      "comment" : "Line under the night question. %1$@ is the partner's name, %2$@ the time their morning starts on their clock (07:00), %3$@ the same time on the caller's clock.",
+      "comment" : "Line under the night question when the next good time is the partner's morning (07:00 on their clock). %1$@ is the partner's name, %2$@ that time on the caller's clock.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@'s morning starts at %2$@ (%3$@ for you)."
+            "value" : "Consider calling %1$@ in the morning instead (%2$@ for you)."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Morgenen til %1$@ starter klokka %2$@ (%3$@ hos deg)."
+            "value" : "Kanskje du heller kan ringe %1$@ i morgen tidlig (%2$@ hos deg)."
           }
         }
       }

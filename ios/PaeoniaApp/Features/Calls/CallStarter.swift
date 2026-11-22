@@ -17,13 +17,14 @@ final class CallStarter {
         var nextGoodTime: NextGoodTime?
     }
 
-    /// "Robin's morning starts at 07:00 (15:00 for you)" under the night question, which "Ask to
-    /// talk then" asks for (`CallNightCheck.nextSharedDaytime`).
+    /// "Consider calling Robin in the morning instead (15:00 for you)" under the night question,
+    /// which "Ask to talk then" asks for (`CallNightCheck.nextSharedDaytime`).
     nonisolated struct NextGoodTime: Equatable, Sendable {
         let at: Date
         let line: String
 
-        /// The next good time after `date`, worded for the person, with times on both clocks.
+        /// The next good time after `date`, worded for the person. The partner's morning shows only
+        /// the person's own time, since 07:00 is the same rule for everyone.
         init(after date: Date, partnerName: String, partner: TimeZone, mine: TimeZone = .current) {
             at = CallNightCheck.nextSharedDaytime(after: date, mine: mine, partner: partner)
             let partnerTime = CallNightCheck.localTime(at: at, in: partner)
@@ -32,7 +33,7 @@ final class CallStarter {
             calendar.timeZone = partner
             let parts = calendar.dateComponents([.hour, .minute], from: at)
             line = parts.hour == CallNightCheck.endHour && parts.minute == 0
-                ? String(localized: .callsNightPartnerMorning(partnerName, partnerTime, myTime))
+                ? String(localized: .callsNightPartnerMorning(partnerName, myTime))
                 : String(localized: .callsNightSharedTime(myTime, partnerTime, partnerName))
         }
 

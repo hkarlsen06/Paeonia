@@ -229,7 +229,7 @@ Built on 2026-11-22 (see the calling plan).
 
 Built on 2026-11-22 (see the calling plan). "Ask to talk then" sends an ask whose alert waits until that time.
 
-`CallNightCheck.nextSharedDaytime(after:mine:partner:)`, with the same 22:00 to 07:00 night, computed per time zone so daylight saving is right, with unit tests. The night question adds "Robin's morning starts at 07:00 (15:00 for you)" and "Ask to talk then". With no shared daytime, it picks the edge of the person's own day that cuts least into the partner's night. While the partner's zone is hidden, it says nothing.
+`CallNightCheck.nextSharedDaytime(after:mine:partner:)`, with the same 22:00 to 07:00 night, computed per time zone so daylight saving is right, with unit tests. The night question adds "Consider calling Robin in the morning instead (15:00 for you)" and "Ask to talk then". With no shared daytime, it picks the edge of the person's own day that cuts least into the partner's night. While the partner's zone is hidden, it says nothing.
 
 ## 6. Inside the call
 
