@@ -390,12 +390,13 @@ extension HomeStoriesStrip {
     /// opens the partner's status and not their story.
     private func partnerStatusBadge(decoration: AvatarDecoration) -> some View {
         let diameter = avatarSize + 2 * StoryRingAvatar.ringGap
+        let drop = partnerStatusHeight / 2 + pillClearance(decoration)
         return Color.clear
             .frame(width: diameter, height: diameter)
             .overlay(alignment: .bottom) {
                 PartnerStatusBadge(partnerName: people.partnerName) { partnerStatusHeight = $0 }
                     .alignmentGuide(VerticalAlignment.bottom) { badge in
-                        badge[VerticalAlignment.center] - partnerStatusHeight / 2 - pillClearance(decoration)
+                        badge[VerticalAlignment.center] - drop
                     }
             }
     }
