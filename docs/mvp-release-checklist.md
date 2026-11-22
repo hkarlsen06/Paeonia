@@ -27,6 +27,7 @@ Paeonia is ready for MVP when:
 
 These block TestFlight/App Review until resolved.
 
+- [ ] The controller signs the latest version of `docs/legal/dpia.md`, the way version 2 was signed, after the last change to what Paeonia processes. A new feature that handles personal data adds a version (version 3 on 2026-11-22 added the weather, the battery and the widget photo), so sign the final one before submission rather than each one as it comes.
 - [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. On 2026-11-17 three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) were registered on production, and a minted code paired a fresh email account on the developer's iPad with Alex and showed the paywall, as the review notes describe. Before submission, mint fresh codes (`bun run review-codes:mint`) and paste the notes into App Store Connect.
 
 ## Repository And Build Hygiene
