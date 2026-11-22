@@ -336,6 +336,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
             // Location updates while closed belong to this account and couple.
             LocationUpdateController.shared.resetUpdatesWhileClosed()
             LatestWidgetDrawing.shared.clear()
+            CallQuickActions.clear()
             if shouldPurgeOwnedContent {
                 UserDefaultsDailyChallengeDraftStore.shared.clearDrafts(for: ownerUserID)
                 LocalMemoryDraftStore.shared.clearDraft(for: ownerUserID)

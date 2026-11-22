@@ -5977,6 +5977,42 @@
         }
       }
     },
+    "calls.quickAction.call" : {
+      "comment" : "Home Screen quick action on Paeonia's app icon that starts a voice call to the partner. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring %@"
+          }
+        }
+      }
+    },
+    "calls.quickAction.videoCall" : {
+      "comment" : "Home Screen quick action on Paeonia's app icon that starts a video call to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
+          }
+        }
+      }
+    },
     "calls.ready.call" : {
       "comment" : "Green button on the ready-to-call screen that starts a voice call to the partner.",
       "extractionState" : "manual",

@@ -352,6 +352,33 @@ extension RootView {
             isAppActive: inputs.isAppActive
         )
     }
+
+    /// What Home Screen quick actions depend on (`CallQuickActions`).
+    struct CallQuickActionInputs: Equatable {
+        let state: AppState
+        let partnerName: String?
+        let isAppLockEnabled: Bool
+        let isPurging: Bool
+    }
+
+    var callQuickActionInputs: CallQuickActionInputs {
+        CallQuickActionInputs(
+            state: viewModel.state,
+            partnerName: viewModel.currentPartnerUserID != nil ? partnerNameForCopy : nil,
+            isAppLockEnabled: AppLockModel.shared.isEnabled,
+            isPurging: viewModel.inFlightAccessPrivacyPurge != nil
+        )
+    }
+
+    func callQuickActionInputsChanged(to inputs: CallQuickActionInputs) {
+        guard allowsSystemIntegrations else { return }
+        CallQuickActions.sync(
+            state: inputs.state,
+            partnerName: inputs.partnerName,
+            isAppLockEnabled: inputs.isAppLockEnabled,
+            isPurging: inputs.isPurging
+        )
+    }
 }
 
 struct PartnerAvatarIdentity: Equatable {

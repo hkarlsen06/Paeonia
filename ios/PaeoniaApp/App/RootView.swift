@@ -182,6 +182,9 @@ struct RootView: View {
             .onChange(of: locationUpdateInputs, initial: true) { _, inputs in
                 locationUpdateInputsChanged(to: inputs)
             }
+            .onChange(of: callQuickActionInputs, initial: true) { _, inputs in
+                callQuickActionInputsChanged(to: inputs)
+            }
             .onChange(of: pendingJoinInviteCode) { _, code in
                 pendingJoinInviteCodeChanged(to: code)
             }
