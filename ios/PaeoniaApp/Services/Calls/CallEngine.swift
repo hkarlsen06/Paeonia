@@ -324,6 +324,8 @@ final class CallEngine {
         }
         scheduleClear(of: run)
         refreshCallContext()
+        // Only a call the two of them talked on ends as hung up.
+        if reason == .hungUp { SiriCallPermission.askAfterCall() }
     }
 }
 
