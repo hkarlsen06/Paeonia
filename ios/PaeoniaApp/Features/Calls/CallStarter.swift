@@ -15,6 +15,12 @@ final class CallStarter {
         let localTime: String
     }
 
+    /// "Robin is busy until 15:00. Call anyway?", or without a time while busy until turned off.
+    nonisolated struct BusyPrompt: Equatable, Sendable {
+        let partnerName: String
+        let until: String?
+    }
+
     /// What one start carries from the tap to the ring.
     private struct Start {
         var video = false
@@ -28,6 +34,10 @@ final class CallStarter {
     @ObservationIgnored weak var overlay: CallOverlayModel?
     /// Set while the night question shows.
     var nightPrompt: NightPrompt?
+    /// Set while the question before calling a busy partner shows.
+    var busyPrompt: BusyPrompt?
+    /// The partner's free or busy, from the live partner status. `CallOverlayHost` sets it.
+    @ObservationIgnored var partnerTalkStatus: () -> TalkStatus? = { nil }
     /// The partner's time zone is being read, so a second tap does nothing.
     private(set) var isChecking = false
     /// The start the night question asks about.
@@ -43,9 +53,13 @@ final class CallStarter {
     /// The planned call the plan editor shows, or `.new`.
     var planEditor: CallPlanEditorTarget?
 
-    init(center: CallCenter, nightPrompt: NightPrompt? = nil, talk: any TalkGateway = LiveTalkGateway()) {
+    init(
+        center: CallCenter, nightPrompt: NightPrompt? = nil, busyPrompt: BusyPrompt? = nil,
+        talk: any TalkGateway = LiveTalkGateway()
+    ) {
         self.center = center
         self.nightPrompt = nightPrompt
+        self.busyPrompt = busyPrompt
         self.talk = talk
     }
 
@@ -78,6 +92,7 @@ final class CallStarter {
         request = nil
         if asked.request != nil {
             nightPrompt = nil
+            busyPrompt = nil
         }
     }
 
@@ -85,6 +100,19 @@ final class CallStarter {
     func callAtNight() {
         nightPrompt = nil
         call(asked)
+    }
+
+    /// Call anyway, from the question before calling a busy partner. It asks nothing more.
+    func callWhileBusy() {
+        busyPrompt = nil
+        call(asked)
+    }
+
+    /// Ask to talk instead, from the question before calling a busy partner.
+    func askInsteadOfCalling() {
+        guard let prompt = busyPrompt else { return }
+        busyPrompt = nil
+        askToTalk(partnerName: prompt.partnerName)
     }
 
     private func begin(_ start: Start, partnerName: String, now: @escaping () -> Date) {
@@ -124,12 +152,21 @@ final class CallStarter {
         }
     }
 
-    /// Calls, after the night question when it is night for the partner.
+    /// Calls, after the busy question while the partner shows as busy, or the night question when
+    /// it is night for the partner. A busy partner said so themselves, so that question comes first
+    /// and alone.
     private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
         // The engine refuses a call back to a name that is no longer the partner's, so the night
         // question would ask about a call that cannot start.
         guard await namesPartner(start) else {
             call(start)
+            return
+        }
+        if let status = partnerTalkStatus(), status.isBusy(at: now()) {
+            asked = start
+            busyPrompt = BusyPrompt(
+                partnerName: partnerName, until: status.busyUntil?.formatted(date: .omitted, time: .shortened))
+            closeQuestionAtDeadline(of: start.request)
             return
         }
         let timeZone = await center.engine.partnerTimeZone()
@@ -189,7 +226,41 @@ private func nightTitle(_ prompt: CallStarter.NightPrompt?) -> LocalizedStringRe
     return .callsNightTitle(prompt.localTime, prompt.partnerName)
 }
 
+private func busyTitle(_ prompt: CallStarter.BusyPrompt?) -> LocalizedStringResource {
+    guard let prompt else { return .callsNightCall }
+    guard let until = prompt.until else { return .callsBusyTitle(prompt.partnerName) }
+    return .callsBusyUntilTitle(prompt.partnerName, until)
+}
+
 extension View {
+    /// The question before calling a busy partner, for `starter`: Call rings, Ask to talk instead
+    /// asks, Cancel does nothing.
+    func callBusyCheck(_ starter: CallStarter?) -> some View {
+        alert(
+            Text(busyTitle(starter?.busyPrompt)),
+            isPresented: Binding(
+                get: { starter?.busyPrompt != nil },
+                set: { if !$0 { starter?.busyPrompt = nil } }
+            )
+        ) {
+            Button {
+                starter?.callWhileBusy()
+            } label: {
+                Text(.callsNightCall)
+            }
+            Button {
+                starter?.askInsteadOfCalling()
+            } label: {
+                Text(.callsBusyAskInstead)
+            }
+            Button(role: .cancel) {
+                starter?.busyPrompt = nil
+            } label: {
+                Text(.commonCancel)
+            }
+        }
+    }
+
     /// The night question for `starter`. Call rings, Cancel does nothing.
     func callNightCheck(_ starter: CallStarter?) -> some View {
         alert(

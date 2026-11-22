@@ -272,7 +272,8 @@
   /// `backCamera` puts the back camera's flashlight and zoom slider above the call's buttons. With
   /// `partnerPlays` Robin is in Four in a Row, so the bubble wears its badge, and what the call says
   /// stays until the scenario closes (`DeveloperPresenceFixture`).
-  /// `plans` are the couple's planned calls on Us, and `planEditor` has the plan editor up.
+  /// `plans` are the couple's planned calls on Us, `planEditor` has the plan editor up, and
+  /// `busyPrompt` the question before calling a busy partner.
   /// `coupleCalls` opens "Just us" with its call rows, a call card or asks to talk, and
   /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
@@ -297,7 +298,8 @@
       coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
       callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
-      plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil
+      plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
+      busyPrompt: CallStarter.BusyPrompt? = nil
     ) {
       self.presentation = presentation
       self.partnerDoes = partnerDoes
@@ -311,7 +313,7 @@
       center.backCamera = backCamera
       center.callToRejoin = callToRejoin
       _center = State(initialValue: center)
-      let starter = CallStarter(center: center, nightPrompt: nightPrompt)
+      let starter = CallStarter(center: center, nightPrompt: nightPrompt, busyPrompt: busyPrompt)
       starter.planEditor = planEditor
       _starter = State(initialValue: starter)
       plansGateway = DeveloperCallPlansGateway(reading: plans)

@@ -6,15 +6,22 @@ nonisolated struct PartnerStatusSummary: Equatable, Sendable {
     let battery: LockScreenBattery
     let weather: LockScreenWeather
     let clock: LockScreenPartnerClock?
+    /// The partner shows as busy (`TalkStatus`).
+    let isBusy: Bool
+    /// When the partner's busy time ends, nil while busy until they turn it off.
+    let busyUntil: Date?
 
     init(_ reading: PartnerStatusReading?, now: Date) {
         battery = LockScreenBattery(reading?.battery, now: now)
         weather = LockScreenWeather(reading?.weather, now: now)
         clock = LockScreenPartnerClock(timeZoneID: reading?.partnerTimeZoneID)
+        isBusy = reading?.partnerTalkStatus.isBusy(at: now) == true
+        busyUntil = isBusy ? reading?.partnerTalkStatus.busyUntil : nil
     }
 
     /// The badge by the partner's avatar shows only while there is a value to show.
     var hasBadge: Bool {
+        if isBusy { return true }
         if case .level = battery { return true }
         if case .current = weather { return true }
         return false

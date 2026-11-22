@@ -5077,6 +5077,150 @@
         }
       }
     },
+    "calls.busy.askInstead" : {
+      "comment" : "Button in the question before calling a busy partner that asks to talk instead of ringing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to talk instead"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør om å prate i stedet"
+          }
+        }
+      }
+    },
+    "calls.busy.forAnHour" : {
+      "comment" : "How long to show as busy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For an hour"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I en time"
+          }
+        }
+      }
+    },
+    "calls.busy.showBusy" : {
+      "comment" : "Long-press menu on the call button that shows the person as busy to their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me as busy"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis meg som opptatt"
+          }
+        }
+      }
+    },
+    "calls.busy.showFree" : {
+      "comment" : "Long-press menu item on the call button that ends the person's busy time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me as free"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis meg som ledig"
+          }
+        }
+      }
+    },
+    "calls.busy.title" : {
+      "comment" : "Question before calling a partner who shows as busy until they turn it off. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is busy. Call anyway?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ er opptatt. Vil du ringe likevel?"
+          }
+        }
+      }
+    },
+    "calls.busy.untilMorning" : {
+      "comment" : "How long to show as busy: until 07:00 in the morning.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until 07:00"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til kl. 07.00"
+          }
+        }
+      }
+    },
+    "calls.busy.untilTitle" : {
+      "comment" : "Question before calling a partner who shows as busy. %1$@ is the partner's name, %2$@ the time it ends on the caller's clock, such as 15:00.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is busy until %2$@. Call anyway?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ er opptatt til %2$@. Vil du ringe likevel?"
+          }
+        }
+      }
+    },
+    "calls.busy.untilTurnedOff" : {
+      "comment" : "How long to show as busy: until the person turns it off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until I turn it off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til jeg slår det av"
+          }
+        }
+      }
+    },
     "calls.callBack" : {
       "comment" : "Button under a missed call in the couple chat that calls the partner back.",
       "extractionState" : "manual",
@@ -5649,6 +5793,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snu kameraet"
+          }
+        }
+      }
+    },
+    "calls.focusFilter.description" : {
+      "comment" : "Description of Paeonia's Focus filter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While this Focus is on, your partner sees that you're busy before they call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mens dette fokuset er på, ser partneren din at du er opptatt før de ringer."
+          }
+        }
+      }
+    },
+    "calls.focusFilter.parameter" : {
+      "comment" : "Switch in Paeonia's Focus filter. On, the partner sees the person as busy while the Focus runs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me as busy"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis meg som opptatt"
+          }
+        }
+      }
+    },
+    "calls.focusFilter.title" : {
+      "comment" : "Name of Paeonia's Focus filter that shows the person as busy to their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me as busy"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis meg som opptatt"
           }
         }
       }
@@ -26109,6 +26307,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Batteriet er ikke oppdatert de siste 12 timene"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.busy" : {
+      "comment" : "The partner's status when they show as busy until they turn it off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opptatt"
+          }
+        }
+      }
+    },
+    "home.partnerStatus.busyUntil" : {
+      "comment" : "The partner's status when they show as busy. %@ is the time it ends on the reader's clock.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy until %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opptatt til %@"
           }
         }
       }

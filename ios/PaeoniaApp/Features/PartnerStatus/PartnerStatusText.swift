@@ -2,9 +2,13 @@ import Foundation
 
 /// The words for the partner's weather and battery, shared by the badge and the sheet.
 enum PartnerStatusText {
-    /// "Snow, −3°, Battery 64 %, charging", for VoiceOver, with only the values the badge shows.
+    /// "Busy until 15:00, Snow, −3°, Battery 64 %, charging", for VoiceOver, with only the values
+    /// the badge shows.
     static func spoken(_ summary: PartnerStatusSummary) -> String {
         var parts: [String] = []
+        if summary.isBusy {
+            parts.append(busy(until: summary.busyUntil))
+        }
         if case let .current(temperature, _, condition) = summary.weather {
             parts.append(weather(temperatureC: temperature, condition: condition))
         }
@@ -12,6 +16,12 @@ enum PartnerStatusText {
             parts.append(battery(percent: percent, isCharging: isCharging))
         }
         return parts.formatted(.list(type: .and, width: .narrow))
+    }
+
+    /// "Busy until 15:00", or "Busy" until they turn it off.
+    static func busy(until: Date?) -> String {
+        guard let until else { return String(localized: .homePartnerStatusBusy) }
+        return String(localized: .homePartnerStatusBusyUntil(until.formatted(date: .omitted, time: .shortened)))
     }
 
     /// "Battery 64 %", or "Battery 64 %, charging".

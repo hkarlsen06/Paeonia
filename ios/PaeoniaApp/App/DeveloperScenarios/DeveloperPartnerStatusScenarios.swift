@@ -11,6 +11,10 @@
 
     func setSharesBattery(_ shares: Bool) -> Bool { shares }
 
+    func setTalkStatus(_ change: TalkStatusChange) -> TalkStatus {
+      TalkStatus(busy: change.busy, busyUntil: change.until)
+    }
+
     /// One reading, and a stream that stays open, as a live subscription does.
     func readings() -> AsyncStream<PartnerStatusReading?> {
       let reading = reading
@@ -32,6 +36,13 @@
       )
     }
 
+    /// Robin's weather and battery, and Robin busy for the next two hours.
+    static var busy: PartnerStatusReading {
+      var reading = shared
+      reading.partnerTalkStatus = TalkStatus(busy: true, busyUntil: .now.addingTimeInterval(2 * 3_600))
+      return reading
+    }
+
     /// Robin keeps the battery private and one of the two does not share their location.
     static var none: PartnerStatusReading {
       PartnerStatusReading(sharesBattery: true, battery: nil, weather: nil, partnerTimeZoneID: "Europe/Oslo")
@@ -42,7 +53,7 @@
 
     @MainActor
     static func model(for scenario: DeveloperScenario) -> PartnerStatusModel {
-      model(scenario == .homePartnerStatusNone ? none : shared)
+      model(scenario == .homePartnerStatusNone ? none : scenario == .homePartnerBusy ? busy : shared)
     }
 
     @MainActor
@@ -56,6 +67,11 @@
     static let homePartnerStatus = DeveloperScenario(
       "home-partner-status", "Home · partner's weather and battery",
       "−3° and snow, battery 64 %, by Robin's avatar. Tap it for the sheet", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+    /// Robin shows as busy, so the capsule by Robin's avatar has a dot.
+    static let homePartnerBusy = DeveloperScenario(
+      "home-partner-busy", "Home · partner busy",
+      "A dot by Robin's avatar while Robin shows as busy. Tap it for the sheet", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     /// The same Home with nothing to show, so no capsule by Robin's avatar.
     static let homePartnerStatusNone = DeveloperScenario(

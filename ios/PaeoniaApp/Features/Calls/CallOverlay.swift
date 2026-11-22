@@ -74,6 +74,7 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.launchIntroComplete) private var launchIntroComplete
+    @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
 
     init(
         center: CallCenter, starter: CallStarter?, participants: DailyChallengeParticipants,
@@ -92,6 +93,7 @@ private struct CallOverlayHost: ViewModifier {
         takingStartRequests(followingTheCall(content))
             .environment(starter)
             .callNightCheck(starter)
+            .callBusyCheck(starter)
             .talkPrompts(starter, partnerName: participants.partnerName)
             .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
             .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
@@ -104,6 +106,7 @@ private struct CallOverlayHost: ViewModifier {
             .onAppear {
                 model.followCalls()
                 starter.overlay = model
+                starter.partnerTalkStatus = { [partnerStatus] in partnerStatus?.reading?.partnerTalkStatus }
                 if initialPresentation == .small { model.minimize() }
                 let root = CallOverlayRoot(model: model)
                     .environment(starter)

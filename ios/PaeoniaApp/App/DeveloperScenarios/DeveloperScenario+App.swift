@@ -34,7 +34,7 @@
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
       homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapShareLocation,
-      homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone,
+      homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone, homePartnerBusy,
       widgetDrawing, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,

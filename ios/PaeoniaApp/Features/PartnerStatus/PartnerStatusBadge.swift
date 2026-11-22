@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The partner's weather and battery as two glass bubbles under their portrait on the Us tab. A tap
-/// opens what the partner has right now (`PartnerStatusSheet`). Nothing shows while there is neither,
-/// or outside a couple's tabs, which own the status model.
+/// The partner's weather and battery as glass bubbles under their portrait on the Us tab, with a
+/// dot first while they show as busy. A tap opens what the partner has right now
+/// (`PartnerStatusSheet`). Nothing shows while there is none of these, or outside a couple's tabs,
+/// which own the status model.
 struct PartnerStatusBadge: View {
     let partnerName: String
     /// The bubbles' height, 0 while there are none, so the story pill under the portrait can make
@@ -35,6 +36,14 @@ struct PartnerStatusBadge: View {
         } label: {
             GlassEffectContainer(spacing: PaeoniaSpacing.space4) {
                 HStack(spacing: PaeoniaSpacing.space4) {
+                    if summary.isBusy {
+                        bubble {
+                            Circle()
+                                .fill(Color.paeoniaError)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     if case let .current(temperature, symbol, _) = summary.weather {
                         bubble {
                             Image(systemName: symbol)

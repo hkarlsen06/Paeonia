@@ -2,11 +2,12 @@ import SwiftUI
 
 /// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
 /// tap starts a voice call, after the night check, and a long press offers "Voice call", "Video
-/// call", "Ask to talk" and "Plan a call". While a call is live it opens the call screen instead,
-/// and the phone fills in green. It fills in too while the person is in a call the app runs no call for, which it then
-/// rejoins.
+/// call", "Ask to talk", "Plan a call" and "Show me as busy". While a call is live it opens the
+/// call screen instead, and the phone fills in green. It fills in too while the person is in a call
+/// the app runs no call for, which it then rejoins.
 struct CallButton: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
+    @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
     @Environment(\.threadChatContext) private var context
 
     private var isInCall: Bool { starter?.center.isInCall == true }
@@ -26,20 +27,7 @@ struct CallButton: View {
                     // A menu with a primary action, because a context menu's long press does not
                     // reach a button in a navigation bar.
                     Menu {
-                        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
-                            starter.start(partnerName: partnerName)
-                        }
-                        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
-                            starter.start(partnerName: partnerName, video: true)
-                        }
-                        menuItem(.callsMenuAskToTalk, systemImage: "bubble.left", identifier: "calls.talk.ask") {
-                            starter.askToTalk(partnerName: partnerName)
-                        }
-                        menuItem(
-                            .callsMenuPlanCall, systemImage: "calendar.badge.clock", identifier: "calls.plan.new"
-                        ) {
-                            starter.planEditor = .new
-                        }
+                        menuItems(starter)
                     } label: {
                         phone
                     } primaryAction: {
@@ -51,6 +39,60 @@ struct CallButton: View {
             .accessibilityLabel(Text(
                 isInCall ? .callsOpenCall : canRejoin ? .callsRejoinCall : .callsCallPartner(partnerName)))
             .accessibilityIdentifier("calls.start")
+        }
+    }
+
+    @ViewBuilder
+    private func menuItems(_ starter: CallStarter) -> some View {
+        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
+            starter.start(partnerName: partnerName)
+        }
+        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
+            starter.start(partnerName: partnerName, video: true)
+        }
+        menuItem(.callsMenuAskToTalk, systemImage: "bubble.left", identifier: "calls.talk.ask") {
+            starter.askToTalk(partnerName: partnerName)
+        }
+        menuItem(.callsMenuPlanCall, systemImage: "calendar.badge.clock", identifier: "calls.plan.new") {
+            starter.planEditor = .new
+        }
+        if let status {
+            busyMenu(status)
+        }
+    }
+
+    /// "Show me as busy" for an hour, until 07:00 or until turned off, or "Show me as free".
+    @ViewBuilder
+    private func busyMenu(_ status: PartnerStatusModel) -> some View {
+        if status.reading?.ownTalkStatus.isBusy(at: .now) == true {
+            menuItem(.callsBusyShowFree, systemImage: "circle", identifier: "calls.busy.off") {
+                Task { await status.setBusy(nil) }
+            }
+        } else {
+            Menu {
+                ForEach(BusyChoice.allCases, id: \.self) { choice in
+                    Button {
+                        Task { await status.setBusy(choice) }
+                    } label: {
+                        Text(Self.title(of: choice))
+                    }
+                }
+            } label: {
+                Label {
+                    Text(.callsBusyShowBusy)
+                } icon: {
+                    Image(systemName: "circle.fill")
+                }
+            }
+            .accessibilityIdentifier("calls.busy.on")
+        }
+    }
+
+    private static func title(of choice: BusyChoice) -> LocalizedStringResource {
+        switch choice {
+        case .anHour: .callsBusyForAnHour
+        case .untilMorning: .callsBusyUntilMorning
+        case .untilTurnedOff: .callsBusyUntilTurnedOff
         }
     }
 

@@ -1,10 +1,20 @@
 #if DEBUG
   import SwiftUI
 
-  /// Knowing when to call: planned calls on Us and the plan editor. The asks to talk in "Just us"
-  /// are `call-just-us-talk` in `DeveloperCallScenarios.swift`.
+  /// Knowing when to call: planned calls on Us, the plan editor and the question before calling a
+  /// busy partner. The asks to talk in "Just us" are `call-just-us-talk` in
+  /// `DeveloperCallScenarios.swift`, and the busy dot on Us is `home-partner-busy`.
   nonisolated extension DeveloperScenario {
-    static let knowingWhenToCall: [DeveloperScenario] = [callPlanUsTab, callPlanUsTabTalked, callPlanEditor]
+    static let knowingWhenToCall: [DeveloperScenario] = [
+      callPlanUsTab, callPlanUsTabTalked, callPlanEditor, callBusyCheck,
+    ]
+
+    static let callBusyCheck = DeveloperScenario(
+      "call-busy-check", "Call · partner busy", "Robin is busy until 15:00. Call anyway? With Ask to talk instead",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(game: true, busyPrompt: CallStarter.BusyPrompt(partnerName: "Robin", until: "15:00"))
+    }
 
     static let callPlanUsTab = DeveloperScenario(
       "call-plan-us-tab", "Call · planned call on Us",

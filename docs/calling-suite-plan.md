@@ -224,6 +224,8 @@ The partner's time zone is shown only where `get_call_context` would show it, wh
 
 ### Free to talk or busy
 
+Built on 2026-11-22 (see the calling plan).
+
 `profiles.talk_status` (free or busy, until, set by hand or by Focus). By hand it lasts an hour, until 07:00, or until turned off. A dot on the partner's avatar shows it. While the partner is busy, Call asks "Robin is busy until 15:00. Call anyway?" with "Ask to talk instead". A Focus filter (`SetFocusFilterIntent`, "Show me as busy") sets it from a Focus. It needs no permission and says only what the person picked, and its parameter is optional so `perform()` runs with nil when the Focus ends ([forum 766761](https://developer.apple.com/forums/thread/766761)). `INFocusStatusCenter` is left out: it is one Bool, needs a permission prompt, and goes stale in the background. The Focus filter's `perform()` runs in the background with little time and may have no connection. It saves the change with a time in the App Group first, then sends it, and the app sends any unsent change the next time it runs, so a Focus that ended never leaves the person busy on the server.
 
 ### The next good time

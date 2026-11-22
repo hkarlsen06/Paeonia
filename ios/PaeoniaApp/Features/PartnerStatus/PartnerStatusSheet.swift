@@ -32,6 +32,7 @@ struct PartnerStatusSheet: View {
 
     private func form(_ summary: PartnerStatusSummary, now: Date) -> some View {
         Form {
+            busySection(summary)
             if let clock = summary.clock {
                 Section {
                     LabeledContent {
@@ -131,6 +132,20 @@ struct PartnerStatusSheet: View {
                 .font(PaeoniaTypography.caption)
             }
             .padding(.top, PaeoniaSpacing.space4)
+        }
+    }
+
+    /// "Busy until 15:00" while the partner shows as busy.
+    @ViewBuilder
+    private func busySection(_ summary: PartnerStatusSummary) -> some View {
+        if summary.isBusy {
+            Section {
+                Label {
+                    Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
+                } icon: {
+                    Image(systemName: "circle.fill").foregroundStyle(.paeoniaError)
+                }
+            }
         }
     }
 }

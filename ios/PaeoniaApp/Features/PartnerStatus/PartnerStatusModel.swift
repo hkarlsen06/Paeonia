@@ -45,6 +45,8 @@ final class PartnerStatusModel {
             self.coupleID = coupleID
             reading = nil
         }
+        // A Focus that changed while the app was closed may not have reached the server.
+        await TalkStatusOutbox.flush(using: gateway)
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
             guard let next else { continue }
@@ -52,6 +54,15 @@ final class PartnerStatusModel {
             confirmedSharesBattery = next.sharesBattery
             if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
         }
+    }
+
+    /// Shows this person as busy for `choice`, or free with nil. The change waits in
+    /// `TalkStatusOutbox` until the server has it. False when it has not reached the server yet.
+    func setBusy(_ choice: BusyChoice?, now: Date = .now) async -> Bool {
+        TalkStatusOutbox.save(TalkStatusChange(
+            busy: choice != nil, until: choice?.end(after: now, calendar: .current), source: .manual, setAt: now))
+        await TalkStatusOutbox.flush(using: gateway)
+        return TalkStatusOutbox.pending == nil
     }
 
     /// Turns "Share my battery" on or off. The switch moves at once, one save runs at a time, and a

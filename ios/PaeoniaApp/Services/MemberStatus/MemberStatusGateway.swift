@@ -28,6 +28,10 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
     var weather: LockScreenSnapshot.Weather?
     /// The partner's time zone, for their local time.
     var partnerTimeZoneID: String?
+    /// This person's own free or busy.
+    var ownTalkStatus: TalkStatus = .free
+    /// The partner's free or busy, for the dot on their avatar and the question before a call.
+    var partnerTalkStatus: TalkStatus = .free
 }
 
 /// The `memberStatus:*` functions.
@@ -36,6 +40,9 @@ nonisolated protocol MemberStatusGateway: Sendable {
     func reportWeather(_ report: OwnWeatherReport) async throws
     /// "Share my battery". Returns the setting the server saved.
     func setSharesBattery(_ shares: Bool) async throws -> Bool
+    /// Shows the person as busy or free. Returns the status the server kept, which is the newer
+    /// one when this change was made before it.
+    func setTalkStatus(_ change: TalkStatusChange) async throws -> TalkStatus
     /// Every reading of the partner status query. Nil while the subscription is down.
     func readings() -> AsyncStream<PartnerStatusReading?>
 }
@@ -58,6 +65,11 @@ nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
         let row: PartnerStatusRow = try await client.mutation(
             "memberStatus:set_shares_battery", args: SetSharesBatteryRequest(shares: shares))
         return row.sharesBattery
+    }
+
+    func setTalkStatus(_ change: TalkStatusChange) async throws -> TalkStatus {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        return try await client.mutation("memberStatus:set_talk_status", args: TalkStatusRequest(change))
     }
 
     func readings() -> AsyncStream<PartnerStatusReading?> {
@@ -90,6 +102,10 @@ nonisolated struct UnavailableMemberStatusGateway: MemberStatusGateway {
     }
 
     func setSharesBattery(_: Bool) throws -> Bool {
+        throw Unavailable()
+    }
+
+    func setTalkStatus(_: TalkStatusChange) throws -> TalkStatus {
         throw Unavailable()
     }
 
@@ -162,6 +178,27 @@ nonisolated private struct SetSharesBatteryRequest: Encodable {
     }
 }
 
+nonisolated private struct TalkStatusRequest: Encodable {
+    let busy: Bool
+    let until: String?
+    let source: String
+    let setAt: String
+
+    init(_ change: TalkStatusChange) {
+        busy = change.busy
+        until = change.until?.formatted(.iso8601)
+        source = change.source.rawValue
+        setAt = change.setAt.formatted(.iso8601)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case busy = "p_busy"
+        case until = "p_until"
+        case source = "p_source"
+        case setAt = "p_set_at"
+    }
+}
+
 nonisolated private struct StoredRow: Decodable {
     let stored: Bool
 }
@@ -171,26 +208,31 @@ nonisolated private struct PartnerStatusRow: Decodable {
         let battery: LockScreenSnapshot.Battery?
         let weather: LockScreenSnapshot.Weather?
         let timeZoneID: String?
+        let talkStatus: TalkStatus
 
         enum CodingKeys: String, CodingKey {
             case battery
             case weather
             case timeZoneID = "time_zone_id"
+            case talkStatus = "talk_status"
         }
     }
 
     let sharesBattery: Bool
+    let talkStatus: TalkStatus
     let partner: Partner?
 
     enum CodingKeys: String, CodingKey {
         case sharesBattery = "shares_battery"
+        case talkStatus = "talk_status"
         case partner
     }
 
     var reading: PartnerStatusReading {
         PartnerStatusReading(
             sharesBattery: sharesBattery, battery: partner?.battery, weather: partner?.weather,
-            partnerTimeZoneID: partner?.timeZoneID
+            partnerTimeZoneID: partner?.timeZoneID, ownTalkStatus: talkStatus,
+            partnerTalkStatus: partner?.talkStatus ?? .free
         )
     }
 }
