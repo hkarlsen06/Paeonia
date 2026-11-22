@@ -4,10 +4,10 @@ import SwiftUI
 /// Sheet opened from the Us tab milestone card: the couple's milestone history and
 /// what's ahead, laid out like a lyrics screen. The couple's own countdowns, both
 /// birthdays and their visits sit between the milestones by date. Tapping one edits it, and the plus
-/// menu adds them. "Together for X days" is the focal
-/// line; past milestones sit above it and upcoming ones below, each blurring and
-/// fading a step further the more milestones it is away from "now" — anchored to
-/// the content, not the viewport, so the focal line is sharp wherever it lands.
+/// menu adds them. "Together for X days" and the next event below it are the
+/// focus; past milestones sit above and later events below, each blurring and
+/// fading a step further the more rows it is away from the focus. The effect is
+/// anchored to the content, not the viewport, so the focus is sharp wherever it lands.
 /// The blur is an opening veil: the first scroll dissolves it so every row is
 /// readable while exploring, the way Apple Music clears lyric blur on scrub.
 /// Before the couple sets their start date, the focal line asks for it instead and
@@ -134,8 +134,9 @@ struct RelationshipTimelineView: View {
                 .modifier(veil(distance: 0))
 
             ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, event in
+                // The next event is in focus with the hero, so what's coming is readable on open.
                 eventRow(for: event, isPast: false)
-                    .modifier(veil(distance: index + 1))
+                    .modifier(veil(distance: index))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -395,12 +396,13 @@ private struct RelationshipTimelineStartRow: View {
     }
 }
 
-/// The lyrics-screen treatment: each row softens a step further per milestone of
-/// distance from the "Together for X days" line, so "now" is always sharp no
-/// matter where it sits — even when there's no history above it. Content-anchored,
-/// not viewport-anchored, and fully lifted once the user starts exploring.
+/// The lyrics-screen treatment: each row softens a step further per row of
+/// distance from the focus (the "Together for X days" line and the next event),
+/// so "now" is always sharp no matter where it sits, even when there's no history
+/// above it. Content-anchored, not viewport-anchored, and fully lifted once the
+/// user starts exploring.
 private struct TimelineVeilEffect: ViewModifier {
-    /// How many milestones this row is away from "now"; 0 is the focal line.
+    /// How many rows this row is away from the focus. 0 is in focus.
     let distance: Int
     let isLifted: Bool
 
