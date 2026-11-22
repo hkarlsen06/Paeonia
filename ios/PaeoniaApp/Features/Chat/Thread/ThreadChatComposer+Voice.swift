@@ -1,60 +1,11 @@
 import SwiftUI
-import VoiceGlowKit
 
 extension ThreadChatComposer {
     // MARK: - Voice
 
     var recordingBar: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            roundButton(
-                systemImage: "trash",
-                label: .dailyChatComposerDeleteRecording,
-                isProminent: false,
-                tint: .paeoniaError,
-                action: discardRecording
-            )
-
-            HStack(spacing: PaeoniaSpacing.space8) {
-                RecordingDot()
-                Text(verbatim: "\(voiceClock(recorder.elapsed)) / \(voiceClock(recorder.maxDuration))")
-                    .font(PaeoniaTypography.body.monospacedDigit())
-                    .foregroundStyle(.paeoniaTextPrimary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(.dailyChatComposerRecording))
-            .accessibilityValue(voiceClock(recorder.elapsed))
-
-            roundButton(
-                systemImage: "stop.fill",
-                label: .dailyChallengeVoiceStopRecording,
-                isProminent: true,
-                isBusy: recorder.phase == .starting,
-                action: stopRecording
-            )
-        }
-        .padding(.horizontal, PaeoniaSpacing.space4)
-        .frame(minHeight: Self.controlHeight)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-        // The glow rises with the voice, from the recorder's own meter, so no second
-        // microphone tap runs beside the recording.
-        .voiceGlow(
-            levelProvider: recorder.liveLevel,
-            active: recorder.phase == .recording,
-            colorVariant: .sunset,
-            cornerRadius: Self.cornerRadius,
-            options: Self.recordingGlow
-        )
+        VoiceRecordingBar(recorder: recorder, discard: discardRecording, stop: stopRecording)
     }
-
-    /// The kit's chat input preset is tuned for a taller field. On this one-line bar it
-    /// fills the whole bar and washes over the clock, so it rises half as far.
-    private static let recordingGlow: VoiceGlowOptions = {
-        var options = VoiceGlowOptions()
-        options.reach = 0.6
-        options.strength = 0.85
-        return options
-    }()
 
     var reviewBar: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
@@ -71,32 +22,13 @@ extension ThreadChatComposer {
                     Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText)
                 }
             }
-            HStack(spacing: PaeoniaSpacing.space8) {
-                roundButton(
-                    systemImage: "trash",
-                    label: .dailyChatComposerDeleteRecording,
-                    isProminent: false,
-                    tint: .paeoniaError,
-                    action: discardRecording
-                )
-                if let recordedPreviewData {
-                    DailyVoicePlaybackView(
-                        source: .data(recordedPreviewData),
-                        fallbackDurationMs: recorder.recordedDurationMs
-                    )
-                }
-                roundButton(
-                    systemImage: "arrow.up",
-                    label: .dailyChatComposerSendRecording,
-                    isProminent: true,
-                    isBusy: isSubmitting,
-                    action: { Task { await sendRecording() } }
-                )
-            }
-            .padding(.horizontal, PaeoniaSpacing.space4)
-            .padding(.vertical, PaeoniaSpacing.space4)
-            .frame(minHeight: Self.controlHeight)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+            VoiceReviewRow(
+                audio: recordedPreviewData,
+                durationMs: recorder.recordedDurationMs,
+                isSending: isSubmitting,
+                discard: discardRecording,
+                send: { Task { await sendRecording() } }
+            )
         }
     }
 

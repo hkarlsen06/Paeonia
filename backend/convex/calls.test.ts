@@ -481,9 +481,10 @@ describe("call states", () => {
       const { t, couple } = await setup();
       const callId = await call(couple);
       const operationId = newUuid();
-      expect(await decline(couple.second, callId, operationId)).toEqual({ reply_message_id: operationId });
+      const first = await decline(couple.second, callId, operationId);
       expect(await liveCalls(t)).toEqual([]);
       const rows = await chatRows(t);
+      expect(first).toEqual({ reply_message_id: operationId, thread_id: rows[0].thread_id });
       expect(rows).toMatchObject([
         { id: callId, sender_user_id: couple.first.userId, call: { outcome: "missed", end: "declined" } },
         { id: operationId, sender_user_id: couple.second.userId, body: "I'll call you in 10 min" },
@@ -494,7 +495,7 @@ describe("call states", () => {
 
       // The outbox sends the same operation again after a lost response.
       tick(30);
-      expect(await decline(couple.second, callId, operationId)).toEqual({ reply_message_id: operationId });
+      expect(await decline(couple.second, callId, operationId)).toEqual(first);
       expect(await chatRows(t)).toHaveLength(2);
       expect(await replyPushes(t)).toHaveLength(1);
     });
@@ -506,7 +507,7 @@ describe("call states", () => {
       await couple.first.as.mutation(api.calls.end_call, { p_call_id: canceled });
       tick(3);
       const afterCancel = newUuid();
-      expect(await decline(couple.second, canceled, afterCancel, "Can't talk right now, text me")).toEqual({ reply_message_id: afterCancel });
+      expect(await decline(couple.second, canceled, afterCancel, "Can't talk right now, text me")).toMatchObject({ reply_message_id: afterCancel });
       expect(await chatRows(t)).toMatchObject([
         { id: canceled, call: { outcome: "missed", end: "canceled" } },
         { id: afterCancel, body: "Can't talk right now, text me" },
@@ -517,7 +518,7 @@ describe("call states", () => {
       const answered = await call(couple);
       await couple.second.as.mutation(api.calls.answer_call, { p_call_id: answered, p_device_id: newUuid() });
       const afterAnswer = newUuid();
-      expect(await decline(couple.second, answered, afterAnswer)).toEqual({ reply_message_id: afterAnswer });
+      expect(await decline(couple.second, answered, afterAnswer)).toMatchObject({ reply_message_id: afterAnswer });
       expect(await liveCalls(t)).toMatchObject([{ id: answered, state: "active" }]);
       expect((await chatRows(t)).at(-1)).toMatchObject({ id: afterAnswer, sender_user_id: couple.second.userId });
     });
@@ -539,7 +540,7 @@ describe("call states", () => {
       await t.run(async (ctx) => {
         for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
       });
-      expect(await decline(couple.second, callId, newUuid())).toEqual({ reply_message_id: null });
+      expect(await decline(couple.second, callId, newUuid())).toMatchObject({ reply_message_id: null });
       expect(await liveCalls(t)).toEqual([]);
       expect(await chatRows(t)).toMatchObject([{ id: callId, call: { outcome: "missed", end: "declined" } }]);
     });

@@ -70,6 +70,7 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.callTurnOverride) private var turnOverride
     @Environment(\.callScreenPins) private var pins
     @Environment(\.callInitialPresentation) private var initialPresentation
+    @Environment(\.callFollowUpPreview) private var followUpPreview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.launchIntroComplete) private var launchIntroComplete
@@ -94,6 +95,8 @@ private struct CallOverlayHost: ViewModifier {
             .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
             .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
             .onChange(of: participants) { _, participants in model.participants = participants }
+            .onChange(of: account, initial: true) { _, account in model.account = account }
+            .onChange(of: followUpPreview, initial: true) { _, preview in model.followUp.preview = preview }
             .onDockedKeyboardChange { model.keyboardIsUp = $0 }
             .onChange(of: model.callCover, initial: true) { _, cover in model.presence.callCover = cover }
             .onChange(of: model.layer, initial: true) { _, layer in window.show(layer) }
@@ -119,6 +122,12 @@ private struct CallOverlayHost: ViewModifier {
                 model.dismissReadyToCall()
             }
             .task { center.engine.refreshCallContext() }
+    }
+
+    /// Who sends from the call's screens, once the app knows the person and the couple.
+    private var account: CallFollowUp.Account? {
+        guard let userID = participants.currentUserID, let coupleID else { return nil }
+        return CallFollowUp.Account(userID: userID, coupleID: coupleID)
     }
 
     /// Whether a start request waits, and whether the app can take it: in front, unlocked and past
@@ -163,7 +172,9 @@ private struct CallOverlayHost: ViewModifier {
                 model.openFromDeepLink(video: link.video)
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { starter.cancelRequest() }
+                guard phase == .background else { return }
+                starter.cancelRequest()
+                model.followUp.appLeftForeground()
             }
             // The couple's id arriving after launch is no change of couple.
             .onChange(of: coupleID) { old, _ in
@@ -321,7 +332,10 @@ private struct CallOverlayRoot: View {
                 openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
-                canOpenChat: model.canOpenChat, deviceTurn: model.turn)
+                canOpenChat: model.canOpenChat, deviceTurn: model.turn,
+                followUp: model.followUp, callAgain: { model.callAgain(with: starter) },
+                declineWithReply: model.declineWithReply,
+                setWritingReply: model.setWritingReply)
                 .transition(.asymmetric(
                     insertion: arrives(from: .ring) || arrives(from: .presence) ? .opacity : .offset(y: screenTravel),
                     removal: leavesByMorph ? .opacity : .offset(y: screenTravel)

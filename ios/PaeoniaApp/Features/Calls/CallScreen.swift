@@ -42,6 +42,14 @@ struct CallScreen: View {
     var canOpenChat = false
     /// How the phone is held. It turns the videos only while one shows.
     var deviceTurn = CallTurn.none
+    /// The no-answer screen's recorder and the partner's reply. Nil where a call cannot send.
+    var followUp: CallFollowUpModel?
+    /// Closes the no-answer screen and calls again.
+    var callAgain: () -> Void = {}
+    /// Declines the partner's ringing call and sends them this message. Nil without a couple.
+    var declineWithReply: ((String) -> Void)?
+    /// The person writes their own message to decline with, or stopped writing.
+    var setWritingReply: (Bool) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -66,6 +74,9 @@ struct CallScreen: View {
     @State private var turn = CallTurn.none
     /// Under Reduce Motion the videos fade out and back in instead of moving (`changeStage`).
     @State private var stageOpacity: Double = 1
+    /// The box for a message of the person's own to decline with is up.
+    @State private var isWritingReply = false
+    @State private var replyDraft = ""
 
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
@@ -152,6 +163,19 @@ struct CallScreen: View {
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
         .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
+        .alert(Text(.callsReplyWriteTitle(participants.partnerName)), isPresented: $isWritingReply) {
+            TextField(text: $replyDraft) { Text(.callsReplyWritePlaceholder) }
+            Button {
+                declineWithReply?(replyDraft)
+            } label: {
+                Text(.callsReplyWriteSend)
+            }
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        }
+        .onChange(of: isWritingReply) { _, isWriting in
+            if isWriting { replyDraft = "" }
+            setWritingReply(isWriting)
+        }
     }
 
     // MARK: - Layout
@@ -276,7 +300,9 @@ struct CallScreen: View {
     private var controls: some View {
         ZStack {
             if session.direction == .incoming, session.phase == .ringing {
-                CallAnswerControls(engine: center.engine, isVideo: session.isVideo)
+                CallAnswerControls(
+                    engine: center.engine, isVideo: session.isVideo, declineWithReply: declineWithReply,
+                    writeReply: { isWritingReply = true })
                     .transition(Self.controlsSwap)
             } else {
                 CallControls(session: session, engine: center.engine) { isTogetherShown = true }
@@ -304,6 +330,10 @@ struct CallScreen: View {
             .buttonStyle(PaeoniaQuietButtonStyle())
         case .ended(.failed(.other)):
             PaeoniaSupportLink()
+        case .ended(.noAnswer):
+            if session.offersFollowUp, let followUp {
+                CallNoAnswerActions(model: followUp, partnerName: participants.partnerName, callAgain: callAgain)
+            }
         default:
             EmptyView()
         }

@@ -115,8 +115,28 @@ extension CallEngine: CallSystemDelegate {
             return request.fulfill()
         }
         run.isEndingFromSystem = true
-        send(.hangUp, to: run)
-        afterGoodbye(in: run, request.fulfill)
+        guard run.machine.direction == .incoming, run.machine.phase == .ringing, !run.isEndingInApp else {
+            send(.hangUp, to: run)
+            afterGoodbye(in: run, request.fulfill)
+            return
+        }
+        declineFromSystem(run, request)
+    }
+
+    /// The person declined on the Lock Screen or the call banner, where the system offers no reply.
+    /// A quiet notification offers one. The decline may reach a phone that woke only for the
+    /// call's push, so the work runs in a background task, and the notification is posted before
+    /// the decline goes to the server.
+    private func declineFromSystem(_ run: CallRun, _ request: CallSystemRequest) {
+        let background = BackgroundTaskToken(name: "Decline call")
+        let callID = run.callID
+        Task {
+            await CallDeclineReplyNotice.post(callID: callID)
+            send(.hangUp, to: run)
+            request.fulfill()
+            await run.serverEnd?.value
+            background.end()
+        }
     }
 
     private func handleMute(_ request: CallSystemRequest, isMuted: Bool) {

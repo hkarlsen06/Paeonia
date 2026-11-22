@@ -69,6 +69,12 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         if case .ended = phase { true } else { false }
     }
 
+    /// This person's call rang out with no answer, so its ended screen stays and offers to call
+    /// again or leave a voice message or a video.
+    var offersFollowUp: Bool {
+        direction == .outgoing && phase == .ended(.noAnswer)
+    }
+
     /// The partner's video has a window: their camera sends, or iOS paused it for a moment.
     var isPartnerCameraOn: Bool {
         partnerCamera != .off

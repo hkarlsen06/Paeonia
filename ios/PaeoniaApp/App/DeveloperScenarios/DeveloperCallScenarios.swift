@@ -12,7 +12,8 @@
       callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
       callReconnecting,
-      callEnded, callEndedNoAnswer, callFailedOffline, callRejoin, callBubbleVoiceGame, callBubbleVideoGame,
+      callEnded, callEndedNoAnswer, callNoAnswerReply, callNoAnswerRecording, callFailedOffline, callRejoin,
+      callBubbleVoiceGame, callBubbleVideoGame,
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
@@ -104,7 +105,16 @@
       phase: .reconnecting(since: DeveloperCallFixture.startedAt))
     static let callEnded = screen("call-ended", "Call · ended", "Call ended", phase: .ended(.hungUp))
     static let callEndedNoAnswer = screen(
-      "call-ended-no-answer", "Call · no answer", "Robin did not answer", phase: .ended(.noAnswer))
+      "call-ended-no-answer", "Call · no answer", "Robin did not answer, with Voice message and Call again",
+      phase: .ended(.noAnswer))
+    static let callNoAnswerReply = screen(
+      "call-no-answer-reply", "Call · no answer with a reply",
+      "Robin declined with a message, which shows above Voice message and Call again",
+      phase: .ended(.noAnswer), followUp: CallFollowUpPreview(reply: "I'll call you in 10 min"))
+    static let callNoAnswerRecording = screen(
+      "call-no-answer-recording", "Call · voice message after no answer",
+      "A voice message recording on the no-answer screen, seven seconds in",
+      phase: .ended(.noAnswer), followUp: CallFollowUpPreview(recordingElapsed: 7))
     static let callFailedOffline = screen(
       "call-failed-offline", "Call · offline", "The phone has no connection", phase: .ended(.failed(.offline)))
 
@@ -267,13 +277,13 @@
 
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
-      backCamera: CallBackCamera? = nil, turn: CallTurn? = nil,
+      backCamera: CallBackCamera? = nil, turn: CallTurn? = nil, followUp: CallFollowUpPreview? = nil,
       configure: @escaping @Sendable (inout CallSession) -> Void = { _ in }
     ) -> DeveloperScenario {
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
           session: DeveloperCallFixture.session(phase: phase, direction: direction, configure: configure),
-          backCamera: backCamera, turn: turn)
+          backCamera: backCamera, turn: turn, followUp: followUp)
       }
     }
   }
@@ -387,6 +397,14 @@
     func setCameraOn(_: Bool) {}
     func flipCamera() {}
     func refreshCallContext() {}
+    func holdEnded() {}
+
+    func dismissEnded() {
+      if center?.session?.isEnded == true { center?.session = nil }
+    }
+
+    // swiftlint:disable:next async_without_await
+    func releaseAudio(of _: UUID) async -> Bool { true }
 
     func sendHeart() {
       center?.session?.heartPulses += 1
@@ -446,16 +464,19 @@
     private let turn: CallTurn?
     private let pins: CallScreenPins
     private let partnerHearts: Bool
+    private let followUp: CallFollowUpPreview?
 
     /// `pins` holds the heart over Robin or the Together sheet still, for a screenshot.
     /// `partnerHearts` has Robin send a heart every 3 seconds, for a recording.
     init(
       session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
-      turn: CallTurn? = nil, pins: CallScreenPins = CallScreenPins(), partnerHearts: Bool = false
+      turn: CallTurn? = nil, pins: CallScreenPins = CallScreenPins(), partnerHearts: Bool = false,
+      followUp: CallFollowUpPreview? = nil
     ) {
       self.turn = turn
       self.pins = pins
       self.partnerHearts = partnerHearts
+      self.followUp = followUp
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
@@ -467,8 +488,10 @@
     var body: some View {
       Color.paeoniaBackgroundPrimary
         .ignoresSafeArea()
+        // With a couple, so the screens show what sends to "Just us". Nothing here sends.
         .callOverlay(
-          participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil, deepLink: $deepLink)
+          participants: DeveloperCallFixture.participants, presence: presence,
+          coupleID: DeveloperScenarioFixture.coupleID, deepLink: $deepLink)
         .environment(center)
         .environment(\.callTurnOverride, turn)
         .environment(\.callScreenPins, pins)
@@ -481,6 +504,7 @@
             CallHaptics.heart()
           }
         }
+        .environment(\.callFollowUpPreview, followUp)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
         .onAppear {
           guard let session = center.session, session.phase == .ringing else { return }

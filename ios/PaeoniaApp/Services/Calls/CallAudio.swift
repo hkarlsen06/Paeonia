@@ -106,6 +106,7 @@ enum CallAudio {
     /// chime.
     nonisolated static func didActivate(_: AVAudioSession) {
         queue.async {
+            systemAudioIsActive = true
             noteSystemActivation(true)
             setEngineAvailable(true)
         }
@@ -150,9 +151,15 @@ enum CallAudio {
     /// `isRecordingWanted` so reactivation brings the microphone back.
     nonisolated static func didDeactivate(_: AVAudioSession) {
         queue.async {
+            systemAudioIsActive = false
             deactivateEngine()
         }
     }
+
+    /// The system activated a call's audio and has not deactivated it yet. Kept apart from
+    /// `hasSystemActivation`, which `stopEngine()` clears when the call ends, before the
+    /// system's deactivation arrives. Only touched on `queue`.
+    nonisolated(unsafe) private static var systemAudioIsActive = false
 
     /// Stops the engine when the call ends, even if the system never deactivates its audio.
     nonisolated static func stopEngine() {
@@ -360,6 +367,21 @@ enum CallAudio {
 // MARK: Diagnostics, routes and permissions
 
 extension CallAudio {
+    /// Whether the system still holds a call's audio, read on `queue` after every change that
+    /// was already waiting there.
+    nonisolated static func systemHoldsAudio() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: systemAudioIsActive) }
+        }
+    }
+
+    /// Returns once everything already waiting on `queue` has run.
+    nonisolated static func drain() async {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume() }
+        }
+    }
+
     /// Logs the session's state at each audio step of a call. A device's console shows it when
     /// the app launches with `OS_ACTIVITY_DT_MODE=YES`.
     nonisolated static func logState(_ moment: String) {

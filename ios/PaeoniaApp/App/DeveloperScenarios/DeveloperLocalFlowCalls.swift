@@ -57,6 +57,15 @@
       }
     }
 
+    func holdEnded() {}
+
+    func dismissEnded() {
+      if center?.session?.isEnded == true { center?.session = nil }
+    }
+
+    // swiftlint:disable:next async_without_await
+    func releaseAudio(of _: UUID) async -> Bool { true }
+
     func answer(withVideo: Bool) {
       guard let center, let session = center.session, session.direction == .incoming, session.phase == .ringing
       else { return }

@@ -25,6 +25,7 @@ extension CallEngine: CallEngineActions {
 
     func end() {
         guard let run, !run.isFinished else { return }
+        run.isEndingInApp = true
         requestSystem { try await $0.requestEnd(run.conversationID) } ifRefused: { [weak self] in
             self?.send(.hangUp, to: run)
         }

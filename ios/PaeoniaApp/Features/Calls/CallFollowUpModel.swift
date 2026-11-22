@@ -1,0 +1,283 @@
+import Observation
+import SwiftUI
+import UIKit
+
+/// What a developer scenario shows on the no-answer screen in place of a live recorder and chat.
+nonisolated struct CallFollowUpPreview: Equatable, Sendable {
+    /// The partner's saved reply.
+    var reply: String?
+    /// A voice message recording that has run this long.
+    var recordingElapsed: TimeInterval?
+}
+
+extension EnvironmentValues {
+    @Entry var callFollowUpPreview: CallFollowUpPreview?
+}
+
+/// The no-answer screen of an outgoing call: Call again, a voice message recorded on the screen
+/// itself, and the reply the partner declined with. The overlay keeps one for the signed-in app,
+/// and `CallOverlayModel` tells it when such a screen shows and goes.
+///
+/// The screen stays for 60 seconds unless the person acts (`CallEngine.noAnswerLinger`). A
+/// recording keeps it open, and a take that is still unsent when the screen goes, because a call
+/// started or rang, becomes the voice draft of "Just us", so nothing recorded is lost.
+@MainActor
+@Observable
+final class CallFollowUpModel {
+    enum Notice: Equatable {
+        case stillFinishing
+        case microphoneDenied
+        case recordingFailed
+        case tooShort
+        case voiceSent
+        case voiceNotSaved
+
+        var text: LocalizedStringResource {
+            switch self {
+            case .stillFinishing: .callsNoAnswerStillFinishing
+            case .microphoneDenied: .callsNoAnswerMicrophoneDenied
+            case .recordingFailed: .dailyVoiceErrorStartFailed
+            case .tooShort: .dailyChallengeVoiceTooShort
+            case .voiceSent: .callsNoAnswerVoiceSent
+            case .voiceNotSaved: .callsNoAnswerVoiceNotSaved
+            }
+        }
+    }
+
+    /// What the bottom of the screen shows.
+    enum Stage: Equatable {
+        case choices
+        case recording
+        case review
+    }
+
+    let center: CallCenter
+    let recorder = DailyVoiceRecorder()
+    /// Who sends. Nil without a couple, and then the screen offers only Call again.
+    var account: CallFollowUp.Account?
+    var partnerUserID: UUID?
+    var preview: CallFollowUpPreview?
+    /// The call whose no-answer screen shows. Nil while none does.
+    private(set) var callID: UUID?
+    /// The partner's reply in "Just us" since the call ended.
+    private(set) var partnerReply: String?
+    private(set) var notice: Notice?
+    /// The person tapped Voice message and the phone still lets go of the call's audio.
+    private(set) var isPreparingVoice = false
+    private(set) var isSending = false
+    /// The finished take, read once for playback.
+    private(set) var takeAudio: Data?
+    private var isVoiceOpen = false
+    @ObservationIgnored private var replyWatch: Task<Void, Never>?
+    @ObservationIgnored private var noticeClear: Task<Void, Never>?
+    @ObservationIgnored private var linger: Task<Void, Never>?
+
+    init(center: CallCenter) {
+        self.center = center
+    }
+
+    var canSend: Bool {
+        account != nil
+    }
+
+    var stage: Stage {
+        if preview?.recordingElapsed != nil { return .recording }
+        guard isVoiceOpen else { return .choices }
+        switch recorder.phase {
+        case .starting, .recording: return .recording
+        case .recorded: return .review
+        case .idle: return .choices
+        }
+    }
+
+    var shownReply: String? {
+        preview?.reply ?? partnerReply
+    }
+
+    // MARK: The screen comes and goes
+
+    /// The no-answer screen of the call `callID` shows.
+    func begin(callID: UUID) {
+        guard self.callID != callID else { return }
+        end()
+        self.callID = callID
+        guard let account else { return }
+        replyWatch = Task { [weak self, partnerUserID] in
+            for await reply in CallFollowUp.partnerReplies(to: callID, account: account, partnerUserID: partnerUserID) {
+                guard let self, self.callID == callID else { return }
+                if partnerReply != reply {
+                    partnerReply = reply
+                    if let reply, UIAccessibility.isVoiceOverRunning {
+                        AccessibilityNotification.Announcement(reply).post()
+                    }
+                }
+            }
+        }
+    }
+
+    /// The screen went away. A recording stops, and an unsent take becomes the voice draft of
+    /// "Just us".
+    func end() {
+        guard callID != nil else { return }
+        callID = nil
+        replyWatch?.cancel()
+        replyWatch = nil
+        linger?.cancel()
+        linger = nil
+        noticeClear?.cancel()
+        noticeClear = nil
+        recorder.finishForDisappear()
+        keepTakeAsDraft()
+        recorder.reset()
+        isVoiceOpen = false
+        isPreparingVoice = false
+        isSending = false
+        takeAudio = nil
+        partnerReply = nil
+        notice = nil
+    }
+
+    /// The app left the foreground, which closes the screen unless a take waits on it.
+    func appLeftForeground() {
+        guard callID != nil else { return }
+        recorder.finishForDisappear()
+        if recorder.phase != .recorded {
+            closeScreen()
+        }
+    }
+
+    /// Closes the no-answer screen, as a swipe down does.
+    func closeScreen() {
+        center.engine.dismissEnded()
+    }
+
+    // MARK: Voice message
+
+    /// Records only once the ended call holds no audio any more (`CallEngine.releaseAudio`).
+    func startVoice() {
+        guard let callID, canSend, !isPreparingVoice, stage == .choices else { return }
+        show(nil)
+        isPreparingVoice = true
+        Task {
+            let isReleased = await center.engine.releaseAudio(of: callID)
+            isPreparingVoice = false
+            guard self.callID == callID else { return }
+            guard isReleased else {
+                show(.stillFinishing)
+                return
+            }
+            // The screen now stays for as long as the recording and its take need it.
+            center.engine.holdEnded()
+            isVoiceOpen = true
+            await recorder.startRecording()
+            guard self.callID == callID else { return }
+            switch recorder.setback {
+            case .permissionDenied: voiceClosed(showing: .microphoneDenied)
+            case .startFailed: voiceClosed(showing: .recordingFailed)
+            case .takeTooShort, nil: break
+            }
+        }
+    }
+
+    func stopVoice() {
+        switch recorder.phase {
+        case .recording:
+            recorder.stopRecording()
+        case .starting:
+            // Nothing is recorded yet, so there is nothing to send.
+            recorder.reset()
+        case .idle, .recorded:
+            break
+        }
+        recorderChanged()
+    }
+
+    /// Follows the recorder: a take that stopped by itself at its limit goes to review, and one
+    /// that was too short goes back to the choices.
+    func recorderChanged() {
+        guard isVoiceOpen else { return }
+        switch recorder.phase {
+        case .recorded:
+            if takeAudio == nil { takeAudio = recorder.recordedURL.flatMap { try? Data(contentsOf: $0) } }
+        case .idle:
+            voiceClosed(showing: recorder.setback == .takeTooShort ? .tooShort : notice)
+        case .starting, .recording:
+            break
+        }
+    }
+
+    func discardVoice() {
+        recorder.reset()
+        voiceClosed(showing: nil)
+    }
+
+    func sendVoice() {
+        guard let account, !isSending, let url = recorder.recordedURL, let durationMs = recorder.recordedDurationMs
+        else { return }
+        isSending = true
+        Task {
+            defer { isSending = false }
+            do {
+                let data = try takeAudio ?? Data(contentsOf: url)
+                try await CallFollowUp.sendVoice(data: data, durationMs: durationMs, from: account)
+            } catch {
+                show(.voiceNotSaved, clears: false)
+                return
+            }
+            PaeoniaHaptics.selection()
+            recorder.reset()
+            takeAudio = nil
+            isVoiceOpen = false
+            show(.voiceSent, clears: false)
+            // Long enough to read that it was sent, then the screen closes.
+            try? await Task.sleep(for: .seconds(1.5))
+            if notice == .voiceSent { closeScreen() }
+        }
+    }
+
+    /// Back to the choices, where the screen closes by itself again after its 60 seconds.
+    private func voiceClosed(showing notice: Notice?) {
+        isVoiceOpen = false
+        takeAudio = nil
+        show(notice)
+        guard let callID else { return }
+        linger?.cancel()
+        linger = Task { [weak self] in
+            try? await Task.sleep(for: CallEngine.noAnswerLinger)
+            guard !Task.isCancelled, let self, self.callID == callID, stage == .choices, !isPreparingVoice
+            else { return }
+            closeScreen()
+        }
+    }
+
+    private func show(_ notice: Notice?, clears: Bool = true) {
+        self.notice = notice
+        noticeClear?.cancel()
+        guard let notice else { return }
+        AccessibilityNotification.Announcement(String(localized: notice.text)).post()
+        guard clears else { return }
+        noticeClear = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self, self.notice == notice else { return }
+            self.notice = nil
+        }
+    }
+
+    /// Saves an unsent take as the voice draft of "Just us", where the chat's composer shows it.
+    /// A draft that already waits there stays.
+    private func keepTakeAsDraft() {
+        guard let account, recorder.phase == .recorded, let url = recorder.recordedURL,
+              let durationMs = recorder.recordedDurationMs,
+              let audio = takeAudio ?? (try? Data(contentsOf: url))
+        else { return }
+        let store = FileThreadChatVoiceDraftStore.shared
+        let generation = store.generation
+        let key = ThreadChatVoiceDraftKey(ownerUserID: account.userID, coupleID: account.coupleID, subject: .couple)
+        guard (try? store.read(key, generation: generation)) == nil,
+              let writerID = store.beginEditing(key, generation: generation)
+        else { return }
+        _ = try? store.save(
+            ThreadChatVoiceDraft(audio: audio, durationMs: durationMs, transcript: ""),
+            for: key, generation: generation, writerID: writerID)
+    }
+}

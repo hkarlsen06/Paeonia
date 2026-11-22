@@ -45,9 +45,24 @@ final class DailyVoiceRecorder {
     private var recorder: AVAudioRecorder?
     private var tickTask: Task<Void, Never>?
     private let temporaryDirectory: URL
+    @ObservationIgnored nonisolated(unsafe) private var callObserver: (any NSObjectProtocol)?
 
     init(temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
         self.temporaryDirectory = temporaryDirectory
+        // A call that starts or rings takes the microphone. The take so far is kept, so the
+        // person can send it after the call. The engine posts this on the main thread before it
+        // touches the audio session.
+        callObserver = NotificationCenter.default.addObserver(
+            forName: PaeoniaAudioSession.callWillTakeAudio, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishForDisappear() }
+        }
+    }
+
+    deinit {
+        if let callObserver {
+            NotificationCenter.default.removeObserver(callObserver)
+        }
     }
 
     func startRecording() async {

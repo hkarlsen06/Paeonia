@@ -25,9 +25,16 @@ extension ThreadChatService {
             kind: .sendThreadMessage
         )
 
+        // A reply sent with a declined call is a message in the couple chat too.
+        async let declines = pendingOperationStore.inFlightOperations(
+            ownerUserID: ownerUserID,
+            kind: .declineCallWithReply
+        )
+
         let createMessages = (try? await creates) ?? []
         let sendMessages = (try? await sends) ?? []
-        return (createMessages + sendMessages)
+        let declineReplies = (try? await declines) ?? []
+        return (createMessages + sendMessages + declineReplies)
             .compactMap { pendingMessage($0, coupleID: coupleID, subjectID: subjectID) }
             .sorted {
                 if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
@@ -246,6 +253,15 @@ private nonisolated struct PendingChatContent {
             voice = payload.voice
             attachments = payload.attachments
             replyTo = payload.replyTo
+        case .declineCallWithReply:
+            guard subjectID == ThreadChatSubject.couple.id,
+                  let payload = try? JSONDecoder().decode(DeclineCallReplyPayload.self, from: data),
+                  coupleID == nil || payload.coupleID == coupleID
+            else { return nil }
+            body = payload.body
+            threadID = nil
+            voice = nil
+            attachments = nil
         default:
             return nil
         }

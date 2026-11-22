@@ -51,6 +51,11 @@ extension CallCenter {
 final class CallEngine {
     /// How long the call screen shows why a call ended.
     static let endedLinger: Duration = .seconds(2)
+    /// How long the screen of an outgoing call nobody answered stays, with Call again, Voice
+    /// message and Video on it, unless the person acts first.
+    static let noAnswerLinger: Duration = .seconds(60)
+    /// How long `releaseAudio(of:)` waits for the system to let go of an ended call's audio.
+    static let audioReleaseLimit: Duration = .seconds(3)
     static let heartbeatInterval: Duration = .seconds(15)
     /// A heartbeat that takes longer is dropped, so the next one goes out on time.
     static let heartbeatTimeout: Duration = .seconds(5)
@@ -89,7 +94,10 @@ final class CallEngine {
     private var proximityObserver: (any NSObjectProtocol)?
     private var interruptionObservers: [any NSObjectProtocol] = []
     private var audioRestartObserver: (any NSObjectProtocol)?
-    private var clearTask: Task<Void, Never>?
+    /// Clears an ended call's screen after it has shown for a while (`CallEngine+Ending.swift`).
+    var clearTask: Task<Void, Never>?
+    /// Gives the audio session back to the app once the system let go of an ended call's audio.
+    var audioRestore: Task<Void, Never>?
 
     init(system: any CallSystem) {
         self.system = system
@@ -138,6 +146,8 @@ final class CallEngine {
         _ run: CallRun, effects: [CallEffect], isVideo: Bool, isCameraOn: Bool = false, ringsInApp: Bool = false
     ) -> CallRun {
         removeRun()
+        audioRestore?.cancel()
+        audioRestore = nil
         self.run = run
         center?.callToRejoin = nil
         watchPower(of: run)
@@ -295,59 +305,6 @@ final class CallEngine {
         }
         scheduleClear(of: run)
         refreshCallContext()
-    }
-
-    // MARK: Ending
-
-    /// Shows why a call could not start, such as a call back to someone who is no longer the
-    /// partner, then clears it like an ended call.
-    func showEnded(_ reason: CallEndReason) {
-        guard isIdle else { return }
-        if run != nil {
-            removeRun()
-            restoreAppAudio()
-        }
-        center?.session = CallSession(id: UUID(), direction: .outgoing, phase: .ended(reason))
-        clearTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.endedLinger)
-            guard !Task.isCancelled, let self, run == nil else { return }
-            center?.session = nil
-        }
-    }
-
-    private func scheduleClear(of run: CallRun) {
-        clearTask?.cancel()
-        clearTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.endedLinger)
-            guard !Task.isCancelled, let self, self.run === run else { return }
-            removeRun()
-            center?.session = nil
-            restoreAppAudio()
-            offerRejoin(latestLiveCall)
-        }
-    }
-
-    /// Gives the audio session back to the rest of the app once no call needs it.
-    private func restoreAppAudio() {
-        PaeoniaAudioSession.setCallActive(false)
-        // Off the main thread, because setting the category can block for a moment, and after
-        // the engine has stopped.
-        CallAudio.queue.async { PaeoniaAudioSession.useAmbient() }
-    }
-
-    /// Drops the finished call and its video. The caller decides what happens to the audio
-    /// session: a new call keeps it, and anything else restores it with `restoreAppAudio()`.
-    func removeRun() {
-        clearTask?.cancel()
-        clearTask = nil
-        run?.stop()
-        run = nil
-        center?.backCamera = nil
-        sounds.stopAll()
-        CallAudio.stopEngine()
-        partnerVideo.clear()
-        localVideo.clear()
-        partnerScreen.clear()
     }
 }
 

@@ -98,6 +98,19 @@ private nonisolated struct AnsweredCall: Decodable, Sendable {
     }
 }
 
+/// What `calls:decline_call` did with the reply sent with a decline.
+nonisolated struct DeclinedCallReply: Decodable, Equatable, Sendable {
+    /// The reply's message in the couple chat. Nil when the server refused the reply because the
+    /// couple's access has lapsed.
+    let replyMessageID: UUID?
+    let threadID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case replyMessageID = "reply_message_id"
+        case threadID = "thread_id"
+    }
+}
+
 /// The STUN and TURN servers for one call, from `calls:get_call_ice_servers`.
 nonisolated struct CallIceServers: Decodable, Sendable {
     nonisolated struct Server: Decodable, Sendable {
@@ -160,6 +173,20 @@ nonisolated struct CallBackend: Sendable {
 
     func declineCall(callID: UUID) async throws {
         try await client().mutation("calls:decline_call", args: ["p_call_id": callID.uuidString])
+    }
+
+    /// Declines with a reply that the server writes in the couple chat, under `operationID` as the
+    /// message's id, so sending the same decline again writes nothing more. The server still
+    /// writes the reply when the call no longer rings.
+    func declineCall(callID: UUID, reply: String, operationID: UUID) async throws -> DeclinedCallReply {
+        try await client().mutation(
+            "calls:decline_call",
+            args: [
+                "p_call_id": callID.uuidString,
+                "p_reply": reply,
+                "p_client_operation_id": operationID.uuidString
+            ]
+        )
     }
 
     /// The server ignores it from a device the call moved away from.

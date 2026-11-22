@@ -5725,6 +5725,132 @@
         }
       }
     },
+    "calls.noAnswer.callAgain" : {
+      "comment" : "Button on the call screen after the partner did not answer. It calls the partner again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call again"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring igjen"
+          }
+        }
+      }
+    },
+    "calls.noAnswer.microphoneDenied" : {
+      "comment" : "Shown on the call screen after the partner did not answer, when the person taps Voice message but Paeonia may not use the microphone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow microphone access in Settings to record a voice message."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi tilgang til mikrofonen i Innstillinger for å spille inn en talemelding."
+          }
+        }
+      }
+    },
+    "calls.noAnswer.reply" : {
+      "comment" : "Line on the call screen after the partner declined with a message. %1$@ is the partner's name. %2$@ is the message the partner wrote.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "calls.noAnswer.stillFinishing" : {
+      "comment" : "Shown for a few seconds on the call screen after the partner did not answer, when the person taps Voice message or Video before the phone has finished ending the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still finishing the call. Try again in a moment."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtalen avsluttes fortsatt. Prøv igjen om litt."
+          }
+        }
+      }
+    },
+    "calls.noAnswer.voiceMessage" : {
+      "comment" : "Button on the call screen after the partner did not answer. It records a voice message for the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talemelding"
+          }
+        }
+      }
+    },
+    "calls.noAnswer.voiceNotSaved" : {
+      "comment" : "Shown on the call screen when a voice message recorded there could not be saved. The recording is still there to send again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your voice message wasn't saved. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talemeldingen ble ikke lagret. Prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.noAnswer.voiceSent" : {
+      "comment" : "Shown for a moment on the call screen after a voice message recorded there was saved and is on its way to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice message sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talemelding sendt"
+          }
+        }
+      }
+    },
     "calls.openCall" : {
       "comment" : "VoiceOver label of the phone button while a call is on. It opens the call screen.",
       "extractionState" : "manual",
@@ -6189,6 +6315,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Samtalen pågår fortsatt"
+          }
+        }
+      }
+    },
+    "calls.reply.callLater" : {
+      "comment" : "Ready-made message a person can decline their partner's call with. It is sent to the partner as a chat message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll call you in 10 min"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg ringer deg om 10 min"
+          }
+        }
+      }
+    },
+    "calls.reply.menu" : {
+      "comment" : "Button above Decline on the screen of an incoming call. It opens a short list of messages to decline the call with.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melding"
+          }
+        }
+      }
+    },
+    "calls.reply.menu.accessibilityLabel" : {
+      "comment" : "VoiceOver label of the Message button above Decline on the screen of an incoming call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline with a message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvis med en melding"
+          }
+        }
+      }
+    },
+    "calls.reply.textMe" : {
+      "comment" : "Ready-made message a person can decline their partner's call with. It is sent to the partner as a chat message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't talk right now, text me"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan ikke snakke nå, send meg en melding"
+          }
+        }
+      }
+    },
+    "calls.reply.write" : {
+      "comment" : "Last choice in the list of messages to decline a call with. It lets the person type their own message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv …"
+          }
+        }
+      }
+    },
+    "calls.reply.write.placeholder" : {
+      "comment" : "Placeholder in the field where the person types a message to decline their partner's call with.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv en melding"
+          }
+        }
+      }
+    },
+    "calls.reply.write.send" : {
+      "comment" : "Button that declines the partner's call and sends the typed message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "calls.reply.write.title" : {
+      "comment" : "Title of the box where the person types a message to decline their partner's call with. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melding til %@"
           }
         }
       }
@@ -33441,6 +33711,42 @@
         }
       }
     },
+    "notifications.callDeclined.message" : {
+      "comment" : "Body of a quiet notification the phone shows after the person declined their partner's call. Its buttons send a short message to the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch and hold to send a message."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk og hold for å sende en melding."
+          }
+        }
+      }
+    },
+    "notifications.callDeclined.title" : {
+      "comment" : "Title of a quiet notification the phone shows after the person declined their partner's call from the Lock Screen or the call banner. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply to %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du svare %@?"
+          }
+        }
+      }
+    },
     "notifications.hiddenPreview.account" : {
       "comment" : "Lock screen text for a notification when the person has turned off notification previews in iOS Settings. Says only what kind of notification it is. For an update about the person's own account, such as a copy of their data being ready.",
       "extractionState" : "manual",
@@ -33491,6 +33797,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tapt anrop"
+          }
+        }
+      }
+    },
+    "notifications.hiddenPreview.callDeclined" : {
+      "comment" : "Lock screen text for a notification when the person has turned off notification previews in iOS Settings. Says only what kind of notification it is. For the notification that offers to send the partner a message after the person declined their call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvist anrop"
           }
         }
       }

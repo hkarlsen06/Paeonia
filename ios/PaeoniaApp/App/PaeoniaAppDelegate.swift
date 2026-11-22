@@ -132,6 +132,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         "relationship_restore",
         // The call rang in the open app, which said it was missed, and Just us keeps its row.
         "missed_call",
+        // The open app has Just us one tap away, so it does not ask "Reply to Robin?" in a banner.
+        CallDeclineReplyNotice.type,
     ]
 
     /// Foreground pushes never show a system banner, play a push sound or enter

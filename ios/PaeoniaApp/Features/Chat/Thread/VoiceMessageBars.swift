@@ -1,0 +1,129 @@
+import SwiftUI
+import VoiceGlowKit
+
+/// The bar that shows while a voice message records: the bin, the running clock and Stop. The
+/// chat's composer and the call's no-answer screen share it.
+struct VoiceRecordingBar: View {
+    let elapsed: TimeInterval
+    let maxDuration: TimeInterval
+    /// The recorder waits for the microphone, so Stop shows a spinner.
+    let isStarting: Bool
+    let isRecording: Bool
+    /// How loud the microphone is right now, from 0 to 1, for the glow.
+    let level: () -> Double
+    let discard: () -> Void
+    let stop: () -> Void
+
+    init(
+        elapsed: TimeInterval, maxDuration: TimeInterval, isStarting: Bool, isRecording: Bool,
+        level: @escaping () -> Double, discard: @escaping () -> Void, stop: @escaping () -> Void
+    ) {
+        self.elapsed = elapsed
+        self.maxDuration = maxDuration
+        self.isStarting = isStarting
+        self.isRecording = isRecording
+        self.level = level
+        self.discard = discard
+        self.stop = stop
+    }
+
+    init(recorder: DailyVoiceRecorder, discard: @escaping () -> Void, stop: @escaping () -> Void) {
+        self.init(
+            elapsed: recorder.elapsed, maxDuration: recorder.maxDuration, isStarting: recorder.phase == .starting,
+            isRecording: recorder.phase == .recording, level: recorder.liveLevel, discard: discard, stop: stop)
+    }
+
+    static let controlHeight = PaeoniaSpacing.buttonHeight
+    static let cornerRadius = PaeoniaRadius.radius24
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            VoiceBarButton(
+                systemImage: "trash", label: .dailyChatComposerDeleteRecording, isProminent: false,
+                tint: .paeoniaError, action: discard)
+
+            HStack(spacing: PaeoniaSpacing.space8) {
+                RecordingDot()
+                Text(verbatim: "\(voiceClock(elapsed)) / \(voiceClock(maxDuration))")
+                    .font(PaeoniaTypography.body.monospacedDigit())
+                    .foregroundStyle(.paeoniaTextPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(.dailyChatComposerRecording))
+            .accessibilityValue(voiceClock(elapsed))
+
+            VoiceBarButton(
+                systemImage: "stop.fill", label: .dailyChallengeVoiceStopRecording, isProminent: true,
+                isBusy: isStarting, action: stop)
+        }
+        .padding(.horizontal, PaeoniaSpacing.space4)
+        .frame(minHeight: Self.controlHeight)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        // The glow rises with the voice, from the recorder's own meter, so no second
+        // microphone tap runs beside the recording.
+        .voiceGlow(
+            levelProvider: level,
+            active: isRecording,
+            colorVariant: .sunset,
+            cornerRadius: Self.cornerRadius,
+            options: Self.recordingGlow
+        )
+    }
+
+    /// The kit's chat input preset is tuned for a taller field. On this one-line bar it
+    /// fills the whole bar and washes over the clock, so it rises half as far.
+    private static let recordingGlow: VoiceGlowOptions = {
+        var options = VoiceGlowOptions()
+        options.reach = 0.6
+        options.strength = 0.85
+        return options
+    }()
+}
+
+/// A finished take before it is sent: the bin, the take to listen to, and Send.
+struct VoiceReviewRow: View {
+    /// The take's audio. Nil while it cannot be read, and then nothing plays.
+    let audio: Data?
+    let durationMs: Int?
+    var isSending = false
+    let discard: () -> Void
+    let send: () -> Void
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            VoiceBarButton(
+                systemImage: "trash", label: .dailyChatComposerDeleteRecording, isProminent: false,
+                tint: .paeoniaError, action: discard)
+            if let audio {
+                DailyVoicePlaybackView(source: .data(audio), fallbackDurationMs: durationMs)
+            }
+            VoiceBarButton(
+                systemImage: "arrow.up", label: .dailyChatComposerSendRecording, isProminent: true,
+                isBusy: isSending, action: send)
+        }
+        .padding(.horizontal, PaeoniaSpacing.space4)
+        .padding(.vertical, PaeoniaSpacing.space4)
+        .frame(minHeight: VoiceRecordingBar.controlHeight)
+        .glassEffect(
+            .regular, in: RoundedRectangle(cornerRadius: VoiceRecordingBar.cornerRadius, style: .continuous))
+    }
+}
+
+private struct VoiceBarButton: View {
+    let systemImage: String
+    let label: LocalizedStringResource
+    let isProminent: Bool
+    var tint: Color = .paeoniaAccentPrimary
+    var isBusy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+        }
+        .buttonStyle(PaeoniaCircularButtonStyle(isProminent: isProminent, tint: tint, isLoading: isBusy))
+        .disabled(isBusy)
+        .accessibilityLabel(Text(label))
+    }
+}

@@ -34,6 +34,24 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
+    private var callObserver: (any NSObjectProtocol)?
+
+    override init() {
+        super.init()
+        // A call that starts or rings takes the microphone, so a video stops here and is kept as
+        // far as it got.
+        callObserver = NotificationCenter.default.addObserver(
+            forName: PaeoniaAudioSession.callWillTakeAudio, object: nil, queue: nil
+        ) { [weak self] _ in
+            self?.stopRecording()
+        }
+    }
+
+    deinit {
+        if let callObserver {
+            NotificationCenter.default.removeObserver(callObserver)
+        }
+    }
 
     /// Asks for camera access when needed and sets the session up with the back camera.
     func prepare() async -> Availability {

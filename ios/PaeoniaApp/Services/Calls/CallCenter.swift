@@ -47,6 +47,14 @@ protocol CallEngineActions: AnyObject {
     /// Reads the partner and their time zone again in the background, so a call can start and
     /// ring without waiting for them.
     func refreshCallContext()
+    /// Clears an ended call's screen now, as when the person swipes the no-answer screen down.
+    func dismissEnded()
+    /// Keeps an ended call's screen until `dismissEnded()`, while the person records or sends
+    /// from it.
+    func holdEnded()
+    /// True once the ended call `callID` holds no audio any more, so a recorder may start. False
+    /// when the system has not let go of the call's audio in time, or a newer call holds it.
+    func releaseAudio(of callID: UUID) async -> Bool
     /// A view that shows one side's video. The engine keeps it current while the call runs.
     func makeVideoView(_ source: CallVideoSource) -> UIView
     /// A clear view to put behind the partner's photo, which Picture in Picture grows out of while

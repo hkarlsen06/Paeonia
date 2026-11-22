@@ -216,7 +216,7 @@ async function coupleOfCallTo(ctx: ReaderCtx, userId: string, callId: string, ca
  * written once. The reply is still written when the call no longer rings, because it ran out, the
  * caller hung up, or the callee answered on another device. A ringing call ends even when the
  * couple's access has lapsed. The reply is then refused, as any message is, and `reply_message_id`
- * is null. Returns null for a decline without a reply.
+ * is null. `thread_id` is the couple chat's thread. Returns null for a decline without a reply.
  */
 export const decline_call = mutation({
   args: {
@@ -224,7 +224,7 @@ export const decline_call = mutation({
     p_reply: v.optional(v.string()),
     p_client_operation_id: v.optional(v.string()),
   },
-  handler: async (ctx, args): Promise<{ reply_message_id: string | null } | null> => {
+  handler: async (ctx, args): Promise<{ reply_message_id: string | null; thread_id: string } | null> => {
     const userId = await requireUserId(ctx);
     const callId = uuidArg(args.p_call_id);
     const call = await memberCallOrNull(ctx, userId, callId);
@@ -243,14 +243,14 @@ export const decline_call = mutation({
     const sent = await getByUuid(ctx, "thread_messages", messageId);
     if (sent) {
       if (sent.sender_user_id !== userId || sent.couple_id !== coupleId) return fail("23505", "client operation replay mismatch");
-      return { reply_message_id: sent.id };
+      return { reply_message_id: sent.id, thread_id: sent.thread_id };
     }
     await consumeRateLimit(ctx, "threadMessage", userId);
 
     if (call?.state === "ringing") await endCall(ctx, call, "declined");
     const threadId = await coupleChatThreadId(ctx, coupleId, userId);
     if (!(await canWriteInThread(ctx, userId, await getByUuid(ctx, "conversation_threads", threadId)))) {
-      return { reply_message_id: null };
+      return { reply_message_id: null, thread_id: threadId };
     }
     // One mutation reads one time, so the reply is dated a millisecond after the call's row, which
     // puts it under that row in the chat.
@@ -258,7 +258,7 @@ export const decline_call = mutation({
     const now = nowIso();
     const createdAt = callRow && callRow.created_at >= now ? addMs(callRow.created_at, 1) : now;
     await insertThreadMessage(ctx, userId, threadId, reply, null, {}, { id: messageId, createdAt });
-    return { reply_message_id: messageId };
+    return { reply_message_id: messageId, thread_id: threadId };
   },
 });
 

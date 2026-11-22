@@ -7,9 +7,15 @@ nonisolated enum PaeoniaNotificationActionID {
     static let reply = "paeonia.reply"
     /// Send a heart to the message or drawing.
     static let heart = "paeonia.heart"
+    /// Under "Reply to Robin?" after a declined call: "I'll call you in 10 min".
+    static let declinedCallLater = "paeonia.declinedCall.later"
+    /// "Can't talk right now, text me".
+    static let declinedCallTextMe = "paeonia.declinedCall.textMe"
+    /// A message the person types.
+    static let declinedCallWrite = "paeonia.declinedCall.write"
 
     static func isQuickAction(_ identifier: String) -> Bool {
-        identifier == reply || identifier == heart
+        [reply, heart, declinedCallLater, declinedCallTextMe, declinedCallWrite].contains(identifier)
     }
 }
 
@@ -30,6 +36,8 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
     let storyID: UUID?
     let revisionID: UUID?
     let gameKind: GameKind?
+    /// The declined call of a "Reply to Robin?" notification, which the phone posted itself.
+    let callID: UUID?
 
     init(userInfo: [AnyHashable: Any]) {
         func uuid(_ key: String) -> UUID? {
@@ -44,6 +52,7 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
         memoryID = uuid("memory_id")
         storyID = uuid("story_id")
         revisionID = uuid("revision_id")
+        callID = uuid("call_id")
         gameKind = (userInfo["game_kind"] as? String).flatMap(GameKind.init(rawValue:))
     }
 
@@ -95,9 +104,44 @@ nonisolated enum NotificationQuickActionHandler {
             await reply(replyText, to: push)
         case PaeoniaNotificationActionID.heart:
             await sendHeart(to: push)
+        case PaeoniaNotificationActionID.declinedCallLater:
+            await replyToDeclinedCall(String(localized: .callsReplyCallLater), push)
+        case PaeoniaNotificationActionID.declinedCallTextMe:
+            await replyToDeclinedCall(String(localized: .callsReplyTextMe), push)
+        case PaeoniaNotificationActionID.declinedCallWrite:
+            await replyToDeclinedCall(replyText, push)
         default:
             break
         }
+    }
+
+    // MARK: - Declined call
+
+    /// Sends a message for the call the person declined, from "Reply to Robin?". It goes to the
+    /// server as the call's decline reply, which writes it in "Just us" right under the call.
+    private static func replyToDeclinedCall(_ text: String?, _ push: NotificationQuickActionPush) async {
+        let body = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !body.isEmpty else { return }
+        guard let callID = push.callID, let ownerUserID = await signedInUserID(),
+              let coupleID = await currentCoupleID(ownerUserID: ownerUserID)
+        else {
+            await FailureNotice.post(.replyNotSent, replyText: body)
+            return
+        }
+        let account = CallFollowUp.Account(userID: ownerUserID, coupleID: coupleID)
+        do {
+            try await CallFollowUp.queueDeclineReply(body, callID: callID, from: account)
+        } catch {
+            await FailureNotice.post(.replyNotSent, replyText: body)
+            return
+        }
+        await CallFollowUp.sendDeclineReplies(from: account)
+    }
+
+    /// The couple the signed-in person is in, as this phone last read it.
+    private static func currentCoupleID(ownerUserID: UUID) async -> UUID? {
+        let store = SwiftDataAccessSyncSnapshotRepository(container: PaeoniaLocalStore.shared.container)
+        return try? await store.load(ownerUserID: ownerUserID)?.relationshipState?.coupleID
     }
 
     // MARK: - Reply
@@ -183,10 +227,16 @@ nonisolated enum NotificationQuickActionHandler {
     /// Sends the outbox once, with a service of its own, because a launch in the background
     /// has no signed-in screen to do it. Sending the same operation twice is safe, since the
     /// server runs each client operation once.
-    private static func flushOutbox(ownerUserID: UUID, coupleID: UUID) async {
+    static func flushOutbox(ownerUserID: UUID, coupleID: UUID) async {
         let sync = PaeoniaSyncService(liveSync: nil)
         await sync.configure(session: SyncSession(userID: ownerUserID, activeCoupleID: coupleID))
         await sync.flushPendingWrites(timeout: sendTimeout)
+    }
+
+    /// Tells the person with a notification that a message they sent from outside the chat
+    /// could not be saved, with its text so they can copy it.
+    static func reportReplyNotSent(_ text: String) async {
+        await FailureNotice.post(.replyNotSent, replyText: text)
     }
 
     // MARK: - Heart

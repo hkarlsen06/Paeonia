@@ -1,7 +1,8 @@
 import UserNotifications
 
 /// The categories the server puts in `aps.category` (`NOTIFICATION_CATEGORY` in
-/// `backend/convex/lib/apns.ts`). Keep the two lists the same.
+/// `backend/convex/lib/apns.ts`). Keep the two lists the same. `callDeclined` is the exception:
+/// only the phone posts it (`CallDeclineReplyNotice`).
 ///
 /// A category does three things:
 /// - With Show Previews set to Never or When Unlocked, iOS shows the category's placeholder
@@ -15,6 +16,9 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
     /// A missed call. It lands in the couple chat, so it takes a typed reply, but no heart,
     /// because a call row cannot take reactions.
     case call
+    /// The person declined the partner's call in the system's call UI. The phone posts it
+    /// itself, with two ready-made messages and a field to write one.
+    case callDeclined = "call_declined"
     case drawing
     case answer
     case game
@@ -31,6 +35,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         switch self {
         case .message: .notificationsHiddenPreviewMessage
         case .call: .notificationsHiddenPreviewCall
+        case .callDeclined: .notificationsHiddenPreviewCallDeclined
         case .drawing: .notificationsHiddenPreviewDrawing
         case .answer: .notificationsHiddenPreviewAnswer
         case .game: .notificationsHiddenPreviewGame
@@ -48,6 +53,7 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         switch self {
         case .message: [Self.replyAction, Self.heartAction]
         case .call: [Self.callReplyAction]
+        case .callDeclined: Self.declinedCallActions
         case .drawing: [Self.heartAction]
         case .answer, .game, .partner, .reminder, .account: []
         }
@@ -75,6 +81,32 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         )
     }
 
+    /// The same messages as Message on the ringing screen (`CallReplyMenu`).
+    private static var declinedCallActions: [UNNotificationAction] {
+        [
+            UNNotificationAction(
+                identifier: PaeoniaNotificationActionID.declinedCallLater,
+                title: String(localized: .callsReplyCallLater),
+                options: [.authenticationRequired],
+                icon: UNNotificationActionIcon(systemImageName: "clock")
+            ),
+            UNNotificationAction(
+                identifier: PaeoniaNotificationActionID.declinedCallTextMe,
+                title: String(localized: .callsReplyTextMe),
+                options: [.authenticationRequired],
+                icon: UNNotificationActionIcon(systemImageName: "message")
+            ),
+            UNTextInputNotificationAction(
+                identifier: PaeoniaNotificationActionID.declinedCallWrite,
+                title: String(localized: .callsReplyWrite),
+                options: [.authenticationRequired],
+                icon: UNNotificationActionIcon(systemImageName: "square.and.pencil"),
+                textInputButtonTitle: String(localized: .notificationsActionReplySend),
+                textInputPlaceholder: String(localized: .notificationsActionCallReplyPlaceholder)
+            )
+        ]
+    }
+
     private static var heartAction: UNNotificationAction {
         UNNotificationAction(
             identifier: PaeoniaNotificationActionID.heart,
@@ -84,9 +116,14 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         )
     }
 
+    /// The id of this category, or of its twin for a person who sees details on the lock screen.
+    func identifier(showsDetails: Bool) -> String {
+        showsDetails ? rawValue + Self.detailSuffix : rawValue
+    }
+
     private func category(showsDetails: Bool) -> UNNotificationCategory {
         UNNotificationCategory(
-            identifier: showsDetails ? rawValue + Self.detailSuffix : rawValue,
+            identifier: identifier(showsDetails: showsDetails),
             actions: actions,
             intentIdentifiers: [],
             hiddenPreviewsBodyPlaceholder: String(localized: hiddenPreviewsPlaceholder),

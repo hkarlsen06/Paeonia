@@ -502,6 +502,8 @@ extension ThreadChatViewModel {
         // The server refuses a question's chat until both have answered, so it waits until it opens.
         presence.setOnScreen(isActive && isChatAvailable)
         if isActive {
+            // The person is in "Just us", where they write what they like.
+            if subject == .couple { Task { await CallDeclineReplyNotice.clear() } }
             Task { await markVisibleContentAsSeen() }
             markReadOnServerIfActive()
             markAnswerSeenOnServerIfActive()

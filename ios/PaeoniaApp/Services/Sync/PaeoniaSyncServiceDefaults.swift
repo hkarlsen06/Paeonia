@@ -111,6 +111,7 @@ nonisolated enum PaeoniaSyncServiceDefaults {
                 cache: FileThreadChatCache.shared,
                 mediaCache: DailyAnswerMediaImageService.shared
             ),
+            DeclineCallReplyOperationHandler(cache: FileThreadChatCache.shared),
         ]
     }
 

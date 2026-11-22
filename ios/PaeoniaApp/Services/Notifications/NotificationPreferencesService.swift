@@ -158,15 +158,23 @@ actor ConvexNotificationPreferencesService: NotificationPreferencesProviding {
             "identity:get_notification_preferences"
         )
 
-        return row.preferences
+        return Self.remembered(row)
     }
 
     nonisolated func notificationPreferenceUpdates() -> AsyncStream<NotificationPreferences> {
         ScreenLiveUpdates.values(
             "identity:get_notification_preferences",
             as: NotificationPreferencesRow.self,
-            map: \.preferences
+            map: { Self.remembered($0) }
         )
+    }
+
+    /// The preferences in `row`. Keeps the Lock Screen choice on the phone too, for the one
+    /// notification the phone posts itself (`CallDeclineReplyNotice`).
+    nonisolated private static func remembered(_ row: NotificationPreferencesRow) -> NotificationPreferences {
+        let preferences = row.preferences
+        NotificationLockScreenDetail.remember(preferences.lockScreenDetailsEnabled)
+        return preferences
     }
 
     func setNotificationPreference(_ kind: NotificationPreferenceKind, enabled: Bool) async throws {
@@ -175,6 +183,7 @@ actor ConvexNotificationPreferencesService: NotificationPreferencesProviding {
                 "identity:set_lock_screen_detail_level",
                 args: SetLockScreenDetailLevelRequest(level: enabled ? "descriptive" : "private")
             )
+            NotificationLockScreenDetail.remember(enabled)
             return
         }
         try await client.mutation(

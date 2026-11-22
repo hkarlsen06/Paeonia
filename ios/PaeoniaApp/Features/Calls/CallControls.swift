@@ -73,17 +73,27 @@ struct CallControls: View {
 
 /// Answer and decline on the call screen, for the partner's call while it rings inside the app.
 /// Answer keeps this person's camera off. A video call adds "Answer with video" between the two,
-/// which turns it on.
+/// which turns it on. Message sits above Decline, as in FaceTime, and declines with a message
+/// for "Just us": one of two ready-made ones, or one the person writes.
 struct CallAnswerControls: View {
     let engine: any CallEngineActions
     let isVideo: Bool
+    /// Declines and sends this message. Nil without a couple, and then Message does not show.
+    var declineWithReply: ((String) -> Void)?
+    var writeReply: () -> Void = {}
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            CallControlButton(
-                systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
-                identifier: "calls.decline", morphPart: .decline
-            ) { engine.decline() }
+        // Aligned at the bottom, so Message stands above Decline and the three buttons stay level.
+        HStack(alignment: .bottom, spacing: 0) {
+            VStack(spacing: PaeoniaSpacing.space16) {
+                if let declineWithReply {
+                    CallReplyMenu(send: declineWithReply, write: writeReply)
+                }
+                CallControlButton(
+                    systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
+                    identifier: "calls.decline", morphPart: .decline
+                ) { engine.decline() }
+            }
 
             if isVideo {
                 CallControlButton(
@@ -97,6 +107,49 @@ struct CallAnswerControls: View {
                 identifier: "calls.answer", morphPart: .answer
             ) { engine.answer(withVideo: false) }
         }
+    }
+}
+
+/// The Message button above Decline, and the messages it declines the call with.
+private struct CallReplyMenu: View {
+    let send: (String) -> Void
+    let write: () -> Void
+
+    var body: some View {
+        Menu {
+            Button {
+                send(String(localized: .callsReplyCallLater))
+            } label: {
+                Text(.callsReplyCallLater)
+            }
+            Button {
+                send(String(localized: .callsReplyTextMe))
+            } label: {
+                Text(.callsReplyTextMe)
+            }
+            Button(action: write) {
+                Label {
+                    Text(.callsReplyWrite)
+                } icon: {
+                    Image(systemName: "square.and.pencil").accessibilityHidden(true)
+                }
+            }
+        } label: {
+            Label {
+                Text(.callsReplyMenu)
+            } icon: {
+                Image(systemName: "message.fill").accessibilityHidden(true)
+            }
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, PaeoniaSpacing.space12)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .accessibilityLabel(Text(.callsReplyMenuAccessibilityLabel))
+        .accessibilityIdentifier("calls.declineWithMessage")
     }
 }
 
@@ -140,18 +193,22 @@ struct CallControlButton: View {
     let title: LocalizedStringResource
     var isOn: Bool?
     var fill: Color?
+    /// A spinner stands in for the symbol and the button takes no tap, while what it starts gets
+    /// ready.
+    var isBusy = false
     let identifier: String
     var morphPart: CallMorphPart?
     let action: () -> Void
 
     init(
         systemImage: String, title: LocalizedStringResource, isOn: Bool? = nil, fill: Color? = nil,
-        identifier: String, morphPart: CallMorphPart? = nil, action: @escaping () -> Void
+        isBusy: Bool = false, identifier: String, morphPart: CallMorphPart? = nil, action: @escaping () -> Void
     ) {
         self.systemImage = systemImage
         self.title = title
         self.isOn = isOn
         self.fill = fill
+        self.isBusy = isBusy
         self.identifier = identifier
         self.morphPart = morphPart
         self.action = action
@@ -170,6 +227,10 @@ struct CallControlButton: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(isOn == true ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
                     .contentTransition(.symbolEffect(.replace))
+                    .opacity(isBusy ? 0 : 1)
+                    .overlay { if isBusy { ProgressView().tint(.paeoniaTextPrimary) } }
+                    // The button speaks for its symbol.
+                    .accessibilityHidden(true)
                     .callTurned()
                     .frame(width: Self.size, height: Self.size)
                     .background { background }
@@ -185,6 +246,7 @@ struct CallControlButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(isBusy)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(isOn == true ? [.isButton, .isSelected] : .isButton)

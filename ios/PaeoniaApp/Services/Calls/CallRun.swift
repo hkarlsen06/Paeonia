@@ -40,6 +40,9 @@ final class CallRun {
     var answersWithVideo = false
     /// The end came from the system call UI, which already shows it.
     var isEndingFromSystem = false
+    /// The person ended or declined with a button in the app. Every end reaches the engine through
+    /// the system, so this tells an in-app decline from one on the Lock Screen or the call banner.
+    var isEndingInApp = false
     /// Waits while the ended sound plays, before the system hears the call ended.
     var goodbye: Task<Void, Never>?
 

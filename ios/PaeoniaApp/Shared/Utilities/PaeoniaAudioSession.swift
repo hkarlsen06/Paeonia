@@ -18,9 +18,19 @@ nonisolated enum PaeoniaAudioSession {
         callActive.withLock { $0 }
     }
 
+    /// Posted on the caller's thread, which is the main thread, right before a call takes the
+    /// session. A recorder stops and keeps its take as a draft, so the call gets the microphone.
+    static let callWillTakeAudio = Notification.Name("no.paeonia.app.callWillTakeAudio")
+
     /// Only the call engine sets this.
     static func setCallActive(_ isActive: Bool) {
-        callActive.withLock { $0 = isActive }
+        let began = callActive.withLock { active in
+            defer { active = isActive }
+            return isActive && !active
+        }
+        if began {
+            NotificationCenter.default.post(name: callWillTakeAudio, object: nil)
+        }
     }
 
     static func useAmbient() {
