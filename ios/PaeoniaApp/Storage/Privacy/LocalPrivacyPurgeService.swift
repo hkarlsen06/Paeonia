@@ -445,7 +445,10 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         // the same send can go on later.
         if scope != .relationshipAccessHidden {
             VideoPreparation.invalidateTickets()
-            urls += [PreparedVideo.outgoingMediaDirectoryURL(), VideoPreparation.workingDirectoryURL()]
+            urls += [
+                PreparedVideo.outgoingMediaDirectoryURL(), VideoPreparation.workingDirectoryURL(),
+                CallVideoMessage.directory,
+            ]
         }
         if let containerURL = PaeoniaAppGroup.containerURL {
             urls.append(containerURL.appendingPathComponent(PaeoniaAppGroup.communicationPartnerAvatarPath))

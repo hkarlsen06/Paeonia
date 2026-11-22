@@ -45,7 +45,8 @@ final class CallVideoMessage {
         take != nil || phase == .recording
     }
 
-    private static var directory: URL {
+    /// Where takes wait until they send. The privacy purge deletes it.
+    nonisolated static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("CallVideoMessages", isDirectory: true)
     }
 
