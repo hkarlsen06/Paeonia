@@ -38,6 +38,25 @@ struct SettingsMenuLabel: View {
         } icon: {
             SettingsMenuIcon(systemName: systemImage)
         }
+        .labelStyle(SettingsMenuLabelStyle())
+    }
+}
+
+/// Starts the tile where the row's content starts, on the same line as the section header
+/// above it. A list puts a plain `Label`'s icon column 4 points further out than its header.
+private struct SettingsMenuLabelStyle: LabelStyle {
+    @ScaledMetric(relativeTo: .body) private var spacing = PaeoniaSpacing.space12
+    /// How far the tile reaches into the row's padding above and below, as a list lets a
+    /// `Label`'s icon do, so the row stays as tall as a row of text.
+    @ScaledMetric(relativeTo: .body) private var overhang = PaeoniaSpacing.space4
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: spacing) {
+            configuration.icon
+                .padding(.vertical, -overhang)
+            configuration.title
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
     }
 }
 
