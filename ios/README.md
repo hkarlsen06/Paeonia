@@ -1,6 +1,6 @@
 # Paeonia iOS
 
-Native iOS app workspace for the app, widget, notification service extension, and test targets.
+Native iOS app workspace for the app, widget, notification service extension, Siri call handler extension, and test targets.
 
 Project setup rule: use an Xcode-managed `.xcodeproj`, matching Tidex. Keep the setup nearly identical to Tidex, and discuss deviations before applying them.
 

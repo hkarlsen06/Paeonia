@@ -38,7 +38,7 @@ Product constraints:
 
 ## Repository structure
 
-`ios/` (app, widget, notification service extension, tests, scripts), `backend/` (self-hosted Convex), `marketing/` (static SvelteKit site), `relay/` (Cloudflare Worker for live drawing), `docs/`, `scripts/`, `video/` and `design/`.
+`ios/` (app, widget, notification service extension, Siri call handler extension, tests, scripts), `backend/` (self-hosted Convex), `marketing/` (static SvelteKit site), `relay/` (Cloudflare Worker for live drawing), `docs/`, `scripts/`, `video/` and `design/`.
 
 Use `paeonia.no` as the canonical public domain for marketing, support, legal pages, and universal links.
 The backend is a self-hosted Convex deployment on the `one-s` server, with Clerk for auth. It is the only hosted deployment, and it holds test data. Hosted origins:
