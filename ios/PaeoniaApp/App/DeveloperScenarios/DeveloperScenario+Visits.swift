@@ -8,7 +8,8 @@
   nonisolated extension DeveloperScenario {
     static let visits: [DeveloperScenario] = [
       visitNone, visitUpcoming, visitTogether, visitEndedYesterday, visitEnded, visitEndedPartnerAdded,
-      visitEndedOld, visitStreakSheet, visitDetail, visitEditor, visitListFull, visitEditorFull, visitRefused,
+      visitEndedOld, visitStreakSheet, visitDetail, visitDetailNone, visitEditor, visitListFull, visitEditorFull,
+      visitRefused,
     ]
 
     static let visitNone = DeveloperScenario(
@@ -43,6 +44,10 @@
     static let visitDetail = DeveloperScenario(
       "visit-detail", "Visit · detail", "The next visit with three things to do, one ticked", .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: DeveloperVisitsFixture.planned()) }
+    static let visitDetailNone = DeveloperScenario(
+      "visit-detail-none", "Visit · detail, none planned", "The visit screen asks for the next visit's dates",
+      .relationship
+    ) { _ in DeveloperVisitScreen(content: .detail, visits: CoupleVisits()) }
     static let visitEditor = DeveloperScenario(
       "visit-editor", "Visit · editor", "Planning a new visit", .relationship
     ) { _ in DeveloperVisitScreen(content: .editor, visits: DeveloperVisitsFixture.planned()) }

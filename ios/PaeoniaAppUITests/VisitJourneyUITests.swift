@@ -1,7 +1,7 @@
 import XCTest
 
 /// Planning a visit from the Us tab in the paired local flow: a row asks when the partners
-/// meet next, the visit screen opens the editor, and after the save the card counts down.
+/// meet next, the visit screen takes the dates, and after the save the card counts down.
 final class VisitJourneyUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -21,19 +21,15 @@ final class VisitJourneyUITests: XCTestCase {
         scrollUntilHittable(prompt, in: app)
         prompt.tap()
 
+        // A new visit starts two weeks out and lasts four days, so it saves as it is.
         let plan = app.buttons["visit.detail.plan"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        XCTAssertTrue(plan.isEnabled)
         plan.tap()
 
-        // A new visit starts two weeks out and lasts four days, so it saves as it is.
-        let save = app.buttons["visit.editor.save"]
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
-        XCTAssertTrue(save.isEnabled)
-        save.tap()
-
-        // The editor closes onto the visit screen, which now shows the visit.
-        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["visit.detail.edit"].exists)
+        // The visit screen now shows the visit.
+        XCTAssertTrue(app.buttons["visit.detail.edit"].waitForExistence(timeout: 5))
+        XCTAssertFalse(plan.exists)
         app.buttons["visit.detail.done"].tap()
 
         let card = app.buttons["home.visit.card"]

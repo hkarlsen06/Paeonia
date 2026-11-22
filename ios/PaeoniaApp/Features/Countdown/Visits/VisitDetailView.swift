@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The next visit and the couple's list of things to do together. Without a planned visit it
-/// asks when they meet next, and the list still shows, since ideas come before a date does.
+/// asks when they meet next and takes the dates and place right there, and the list still
+/// shows, since ideas come before a date does.
 /// Owns its whole presentation, so callers only need `.sheet { VisitDetailView(...) }`.
 struct VisitDetailView: View {
     @Bindable var visits: VisitsViewModel
@@ -9,22 +10,14 @@ struct VisitDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var editor: Editor?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editing: Visit?
+    /// The visit being planned while none is.
+    @State private var visitDraft = VisitDraft(visit: nil)
+    @State private var isPlanning = false
     @FocusState private var isAddFieldFocused: Bool
     /// Refreshed at midnight so the count moves on while the screen stays open.
     @State private var now = Date()
-
-    private enum Editor: Identifiable {
-        case new
-        case edit(Visit)
-
-        var id: String {
-            switch self {
-            case .new: "new"
-            case let .edit(visit): visit.id.uuidString
-            }
-        }
-    }
 
     var body: some View {
         let today = LockScreenCalendarDate(containing: now, in: .current)
@@ -42,6 +35,8 @@ struct VisitDetailView: View {
                 listSection
             }
             .paeoniaGroupedList()
+            // The planning fields give way to the visit they planned.
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit?.id)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(.homeVisitLabel))
             .navigationBarTitleDisplayMode(.inline)
@@ -60,13 +55,8 @@ struct VisitDetailView: View {
             guard let error else { return }
             AccessibilityNotification.Announcement(error.message).post()
         }
-        .sheet(item: $editor) { editor in
-            switch editor {
-            case .new:
-                VisitEditorView(visit: nil, visits: visits)
-            case let .edit(visit):
-                VisitEditorView(visit: visit, visits: visits)
-            }
+        .sheet(item: $editing) { visit in
+            VisitEditorView(visit: visit, visits: visits)
         }
     }
 
@@ -74,7 +64,7 @@ struct VisitDetailView: View {
     private func toolbar(editing visit: Visit?) -> some ToolbarContent {
         if let visit {
             ToolbarItem(placement: .primaryAction) {
-                Button { editor = .edit(visit) } label: {
+                Button { editing = visit } label: {
                     Text(.visitDetailEdit)
                 }
                 .accessibilityIdentifier("visit.detail.edit")
@@ -151,18 +141,32 @@ struct VisitDetailView: View {
     }
 
     private var noVisitHeader: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Text(.homeVisitPromptTitle)
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button { editor = .new } label: {
+            VisitDraftFields(draft: $visitDraft, knownPlaces: visits.state.knownPlaces)
+            Button(action: planVisit) {
                 Text(.homeVisitPlanAction)
             }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isPlanning))
+            .disabled(!visitDraft.isRangeValid)
             .accessibilityIdentifier("visit.detail.plan")
         }
         .padding(.vertical, PaeoniaSpacing.space8)
+    }
+
+    private func planVisit() {
+        guard !isPlanning else { return }
+        isPlanning = true
+        Task {
+            if await visits.saveVisit(id: nil, from: visitDraft.start, to: visitDraft.end, place: visitDraft.place) {
+                PaeoniaHaptics.memorySaved()
+                visitDraft = VisitDraft(visit: nil)
+            }
+            isPlanning = false
+        }
     }
 
     private var addRow: some View {

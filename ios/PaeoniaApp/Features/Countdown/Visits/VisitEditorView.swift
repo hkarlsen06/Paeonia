@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Sheet for planning or editing a visit: the first and last day and an optional place. A
-/// visit in the past is fine. A last day before the first can't be saved, and the sheet says why.
+/// Sheet for editing a visit, or planning one from the dates timeline. The visit screen plans
+/// the first visit in place with the same fields (`VisitDraftFields`).
 /// Owns its whole presentation, so callers only need `.sheet { VisitEditorView(...) }`.
 struct VisitEditorView: View {
     /// Nil while planning a new visit.
@@ -10,21 +10,14 @@ struct VisitEditorView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @State private var start: Date
-    @State private var end: Date
-    @State private var place: MemoryPlace?
+    @State private var draft: VisitDraft
     @State private var isConfirmingDelete = false
     @State private var isWorking = false
 
     init(visit: Visit?, visits: VisitsViewModel) {
         self.visit = visit
         self.visits = visits
-        let calendar = Calendar.current
-        let defaultStart = calendar.date(byAdding: .day, value: 14, to: calendar.startOfDay(for: Date())) ?? Date()
-        let start = visit?.startDay() ?? defaultStart
-        _start = State(initialValue: start)
-        _end = State(initialValue: visit?.endDay() ?? calendar.date(byAdding: .day, value: 3, to: start) ?? start)
-        _place = State(initialValue: visit?.place)
+        _draft = State(initialValue: VisitDraft(visit: visit))
     }
 
     var body: some View {
@@ -55,9 +48,7 @@ struct VisitEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            datesSection
-
-            MemoryPlaceField(place: $place, media: [], knownPlaces: knownPlaces)
+            VisitDraftFields(draft: $draft, knownPlaces: visits.state.knownPlaces, isDeleted: isDeleted)
 
             if visit != nil {
                 Button(role: .destructive) {
@@ -75,64 +66,6 @@ struct VisitEditorView: View {
         .padding(.bottom, PaeoniaSpacing.space40)
     }
 
-    /// The days the server accepts. The last day may still be before the first, which the
-    /// editor explains, but not further after it than the longest visit.
-    private var startRange: ClosedRange<Date> {
-        let calendar = Calendar.current
-        let earliest = Visit.earliestDay.startOfDay(in: calendar) ?? .distantPast
-        return earliest...(Visit.latestDay.startOfDay(in: calendar) ?? .distantFuture)
-    }
-
-    private var endRange: ClosedRange<Date> {
-        let longest = Calendar.current.date(byAdding: .day, value: Visit.maxDays - 1, to: start) ?? start
-        return startRange.lowerBound...max(startRange.lowerBound, min(longest, startRange.upperBound))
-    }
-
-    private var datesSection: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            DatePicker(selection: $start, in: startRange, displayedComponents: .date) {
-                Text(.visitEditorStart)
-            }
-            .accessibilityIdentifier("visit.editor.start")
-            .onChange(of: start) { old, new in
-                end = Visit.end(end, afterStartMovedFrom: old, to: new)
-            }
-
-            DatePicker(selection: $end, in: endRange, displayedComponents: .date) {
-                Text(.visitEditorEnd)
-            }
-            .accessibilityIdentifier("visit.editor.end")
-
-            if isDeleted {
-                notice(.visitEditorDeleted)
-            } else if !isRangeValid {
-                notice(.visitEditorRangeError)
-                    .accessibilityIdentifier("visit.editor.rangeError")
-            }
-        }
-        .font(PaeoniaTypography.body)
-        .tint(.paeoniaAccentPrimary)
-    }
-
-    private func notice(_ text: LocalizedStringResource) -> some View {
-        Label {
-            Text(text)
-        } icon: {
-            Image(systemName: "exclamationmark.circle")
-        }
-        .foregroundStyle(.paeoniaTextPrimary)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// The places of the couple's other visits, for "Places you've used".
-    private var knownPlaces: [MemoryPlace] {
-        visits.state.visits.compactMap(\.place)
-    }
-
-    private var isRangeValid: Bool {
-        Calendar.current.startOfDay(for: end) >= Calendar.current.startOfDay(for: start)
-    }
-
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
@@ -146,7 +79,7 @@ struct VisitEditorView: View {
             Button(action: save) {
                 Text(.homeMilestoneEditorSaveAction)
             }
-            .disabled(!isRangeValid || isWorking || isDeleted)
+            .disabled(!draft.isRangeValid || isWorking || isDeleted)
             .accessibilityIdentifier("visit.editor.save")
         }
     }
@@ -161,7 +94,7 @@ struct VisitEditorView: View {
     private func save() {
         isWorking = true
         Task {
-            if await visits.saveVisit(id: visit?.id, from: start, to: end, place: place) {
+            if await visits.saveVisit(id: visit?.id, from: draft.start, to: draft.end, place: draft.place) {
                 PaeoniaHaptics.memorySaved()
                 dismiss()
             } else {
