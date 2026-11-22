@@ -56,6 +56,10 @@ struct LocationSharingPrimerView: View {
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
 
+                Text(.locationPermissionPrimerWeather(partnerName))
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+
                 Text(.locationPermissionPrimerFootnote)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextTertiary)

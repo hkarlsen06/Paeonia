@@ -593,7 +593,7 @@ def seed_home(people: dict, couple_id: str, locale: str) -> None:
         person.mutation("stories:set_note", {"p_text": CONTENT[locale]["notes"][role], **operation()})
     for person, (latitude, longitude) in ((people["first"], OSLO), (people["second"], COPENHAGEN)):
         person.mutation("location:update_location_sharing_preference", {
-            "p_couple_id": couple_id, "p_is_enabled": True, "p_consent_version": "location-sharing-v2",
+            "p_couple_id": couple_id, "p_is_enabled": True, "p_consent_version": "location-sharing-v3",
             "p_source": "settings_toggle", **operation()})
         person.mutation("location:update_latest_partner_location", {
             "p_couple_id": couple_id, "p_latitude": latitude, "p_longitude": longitude, "p_accuracy_m": 20,

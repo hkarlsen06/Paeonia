@@ -25803,6 +25803,24 @@
         }
       }
     },
+    "location.permissionPrimer.weather" : {
+      "comment" : "Shown before iOS asks for location access, under the main message. Says that sharing also shows the partner the weather, which the phone gets from Apple Weather. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While you share, %1$@ also sees the weather where you are. Your phone asks Apple Weather for it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mens du deler, ser %1$@ også været der du er. Telefonen din spør Apple Weather om det."
+          }
+        }
+      }
+    },
     "location.whileClosedQuestion.title" : {
       "comment" : "Alert title right after turning on location sharing. Asks whether to also share while the app is closed. Only a yes turns that on.",
       "extractionState" : "manual",
