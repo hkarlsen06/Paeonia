@@ -1,10 +1,11 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import type { ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
+import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
 import { isSharingNow } from "./lib/locationPause";
 import {

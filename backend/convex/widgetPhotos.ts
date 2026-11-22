@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { query } from "./_generated/server";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -7,6 +7,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
+import { mutation } from "./lib/functions";
 import { newUuid, uuidArg } from "./lib/ids";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
