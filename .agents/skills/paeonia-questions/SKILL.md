@@ -11,7 +11,7 @@ Before you write or change any prompt text, read [writing.md](writing.md). It ho
 
 ## 1. Check for duplicates
 
-Search `backend/questions/system/` and `backend/questions/topic/` for the same intent, not only the same words: compare keys, prompts, short prompts and answer kinds. If the intent exists, skip the new question or version the existing one (step 4). A topic question must not repeat a daily question's intent, or the other way round.
+Search `backend/questions/system/` and `backend/questions/topic/` for the same intent, not only the same words: compare keys, prompts, short prompts and answer kinds. If the intent exists, skip the new question or edit the existing one (step 4). A topic question must not repeat a daily question's intent, or the other way round.
 
 ## 2. Write the files
 
@@ -54,15 +54,11 @@ A version has one or two answer kinds. The app shows the composer for exactly th
 
 Name a mode in the prompt only when its kind is allowed: "Send a photo" needs `photo`, "Record a voice note" needs `voice`.
 
-## 4. Version an existing question
+## 4. Edit an existing question
 
-A version's prompts, short prompts, option labels and answer kinds are immutable once synced. Make a new version when any of them changes meaning, including a localization change that alters what the person answers. Keep the key when the intent stays the same. Use a new key when old answers should no longer count as history for the new prompt.
+Until launch, edit the active version's locale files and `version.md` in place and sync (step 5). The dry run lists `wording update for ...` and `answer kinds update for ...`, and the sync rewrites that version on the deployment, so the fix reaches questions already handed out. Do not add a version folder for a wording fix. Use a new key when the intent changes, so old answers no longer count as history for the new prompt.
 
-1. Add `versions/vNNN/` (the next number) with `version.md` and both locales, `status: active`.
-2. In the old `version.md`, set `status: retired` and `retired_at` to the current UTC time (`"2026-10-28 01:19:06+00"`). Leave its prompts and answer kinds as they were.
-3. Sync (step 5).
-
-Until launch, the sync also moves every daily question already handed out onto the new version, so a fix reaches today's questions. That loop in `catalog.ts` must go before launch, so answers keep the version they were written for.
+At launch, synced versions become immutable again (`docs/mvp-release-checklist.md`), and a changed wording or answer kind then needs a new `versions/vNNN/` with the old version retired.
 
 To stop a question from being picked, retire it. Keep the files of any question that has answers.
 

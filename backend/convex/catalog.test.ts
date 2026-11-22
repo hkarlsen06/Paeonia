@@ -73,38 +73,39 @@ describe("sync_catalog", () => {
     expect(await t.run((ctx) => ctx.db.query("questions").collect())).toHaveLength(2);
   });
 
-  test("refuses to change an existing version's prompts or answer kinds", async () => {
+  test("edits an existing version's prompts and answer kinds in place", async () => {
     const t = newTest();
     await sync(t, [question("memory_that_stayed")], true);
 
     const edited = question("memory_that_stayed", { versions: [version(1, "A different prompt")] });
     const promptResult = await sync(t, [edited], true);
-    expect(promptResult.applied).toBe(false);
-    expect(promptResult.errors).toEqual([
-      "system/memory_that_stayed/v001/en differs; create a new version instead of editing an existing one",
-      "system/memory_that_stayed/v001/nb differs; create a new version instead of editing an existing one",
-    ]);
-
-    const kinds = question("memory_that_stayed", { versions: [version(1, "A memory that stayed", { answer_kinds: ["text", "photo"] })] });
-    expect((await sync(t, [kinds], true)).errors).toEqual([
-      "system/memory_that_stayed/v001 answer_kinds differ; create a new version instead of editing an existing one",
-    ]);
-
+    expect(promptResult).toEqual({
+      changes: ["wording update for system/memory_that_stayed/v001/en", "wording update for system/memory_that_stayed/v001/nb"],
+      errors: [],
+      applied: true,
+    });
     const rows = await t.run((ctx) => ctx.db.query("question_version_localizations").collect());
-    expect(rows.map((row) => row.prompt).sort()).toEqual(["A memory that stayed", "A memory that stayed (nb)"]);
-    expect(await t.run((ctx) => ctx.db.query("question_answer_kinds").collect())).toHaveLength(1);
+    expect(rows.map((row) => row.prompt).sort()).toEqual(["A different prompt", "A different prompt (nb)"]);
+
+    const kinds = question("memory_that_stayed", { versions: [version(1, "A different prompt", { answer_kinds: ["text", "photo"] })] });
+    expect((await sync(t, [kinds], true)).changes).toEqual(["answer kinds update for system/memory_that_stayed/v001"]);
+    const swapped = question("memory_that_stayed", { versions: [version(1, "A different prompt", { answer_kinds: ["voice"] })] });
+    expect((await sync(t, [swapped], true)).changes).toEqual(["answer kinds update for system/memory_that_stayed/v001"]);
+    const stored = await t.run((ctx) => ctx.db.query("question_answer_kinds").collect());
+    expect(stored.map((row) => row.answer_kind)).toEqual(["voice"]);
+    expect(await t.run((ctx) => ctx.db.query("question_versions").collect())).toHaveLength(1);
+    expect((await sync(t, [swapped], false)).changes).toEqual([]);
   });
 
   test("an error in one question blocks the whole call", async () => {
     const t = newTest();
     await sync(t, [question("memory_that_stayed")], true);
-    const result = await sync(
-      t,
-      [question("memory_that_stayed", { versions: [version(1, "Edited")] }), question("brand_new_one")],
-      true,
-    );
+    const broken = question("brand_new_one", { versions: [version(1, "Sea or mountains?", { answer_kinds: ["either_or", "photo"] })] });
+    const result = await sync(t, [question("memory_that_stayed", { versions: [version(1, "Edited")] }), broken], true);
     expect(result.applied).toBe(false);
     expect(await t.run((ctx) => ctx.db.query("questions").collect())).toHaveLength(1);
+    const rows = await t.run((ctx) => ctx.db.query("question_version_localizations").collect());
+    expect(rows.map((row) => row.prompt).sort()).toEqual(["A memory that stayed", "A memory that stayed (nb)"]);
   });
 
   test("a new version replaces the active one and keeps the old version as history", async () => {
@@ -351,7 +352,7 @@ describe("sync_catalog pick one of two", () => {
     expect(await t.run((ctx) => ctx.db.query("questions").collect())).toEqual([]);
   });
 
-  test("a changed label is drift and needs a new version", async () => {
+  test("a changed label updates the version in place", async () => {
     const t = newTest();
     await sync(t, [question("sea_or_mountains", { versions: [withOptions()] })], true);
     const changed = withOptions({
@@ -360,9 +361,12 @@ describe("sync_catalog pick one of two", () => {
         nb: { prompt: "Sjø eller fjell?", short_prompt: "Sjø eller fjell", option_a: "Ved sjøen", option_b: "På fjellet" },
       },
     });
-    const result = await sync(t, [question("sea_or_mountains", { versions: [changed] })], false);
-    expect(result.errors).toEqual([
-      "system/sea_or_mountains/v001/en differs; create a new version instead of editing an existing one",
+    const result = await sync(t, [question("sea_or_mountains", { versions: [changed] })], true);
+    expect(result.changes).toEqual(["wording update for system/sea_or_mountains/v001/en"]);
+    const rows = await t.run((ctx) => ctx.db.query("question_version_localizations").collect());
+    expect(rows.map((row) => [row.locale, row.option_a]).sort()).toEqual([
+      ["en", "The sea"],
+      ["nb", "Ved sjøen"],
     ]);
   });
 });

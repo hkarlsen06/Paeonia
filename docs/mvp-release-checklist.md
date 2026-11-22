@@ -89,7 +89,7 @@ Run these before a release candidate and record any skipped one with the reason:
 
 Production is self-hosted Convex on `one-s` (see `backend/AGENTS.md`). The earlier Supabase checks (migrations, RLS, pgTAP, advisors, Edge Functions, Storage buckets) no longer apply.
 
-- [ ] The catalog sync no longer moves existing daily questions to a new question version (the `ponytail:` step in `backend/convex/catalog.ts`), so answers keep the wording they were written for. Remove the step just before launch.
+- [ ] Synced question versions are immutable again, and the catalog sync no longer moves handed-out daily questions onto the newest version, so answers keep the wording they were written for. Just before launch, remove the three `ponytail:` steps in `backend/convex/catalog.ts`: `compareCatalog` reports a changed wording or answer kind of a synced version as an error again, `applyQuestion` stops patching them in place, and the loop that moves daily question instances goes. Then restore the versioning rule in step 4 of `.agents/skills/paeonia-questions/SKILL.md`.
 - [ ] `scripts/local-backend` no longer copies the data of `api.paeonia.no`. Today its first run and `--reseed` import every table and stored file of the hosted deployment into the worktree, which is fine while that is test data. Remove the import just before launch, so real couples' content never lands on a development machine, and seed local backends with the test couple only.
 - [ ] A queued push reaches a real device as a widget update. Needs a device with a Paeonia widget on the Home Screen. Alerts reached both devices on 2026-11-17.
 
