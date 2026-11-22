@@ -1,7 +1,7 @@
 ---
 collection: system
 key: meal_simple_fit
-status: active
+status: retired
 resurfaceable: true
 resurface_after_months: 6
 ---

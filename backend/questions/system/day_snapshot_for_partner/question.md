@@ -1,7 +1,7 @@
 ---
 collection: system
 key: day_snapshot_for_partner
-status: active
+status: retired
 resurfaceable: true
 resurface_after_months: 6
 ---
