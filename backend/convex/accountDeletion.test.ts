@@ -89,6 +89,15 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
       time_zone_id: "Europe/Oslo",
       time_zone_updated_at: NOW,
       onboarding_completed_at: NOW,
+      avatar_decoration: "peony",
+      shares_usage: true,
+      shares_usage_decided_at: NOW,
+      shares_usage_notice: "usage-v1",
+      shows_presence: false,
+      shares_battery: false,
+      private_topics_consent_at: NOW,
+      private_topics_consent_notice: "private-topics-v1",
+      talk_status: { busy: true, source: "manual", set_at: NOW },
     });
     await ctx.db.insert("widget_push_devices", {
       id: newUuid(),
@@ -188,10 +197,15 @@ describe("request_account_deletion", () => {
     expect(state.events.some((event) => event.user_id === second.userId && event.reason === "account_deletion")).toBe(true);
     const timestamp = await transactionClock(t);
     expect(state.profile).toMatchObject({ moderation_status: "hidden", deleted_at: timestamp(NOW) });
-    expect(state.profile!.display_name).toBeUndefined();
-    expect(state.profile!.profile_photo_asset_id).toBeUndefined();
-    expect(state.profile!.time_zone_id).toBeUndefined();
-    expect(state.profile!.onboarding_completed_at).toBeUndefined();
+    // The partner sees only that a hidden profile exists, with nothing about the person.
+    expect(Object.keys(state.profile!).filter((column) => !column.startsWith("_")).sort()).toEqual([
+      "created_at",
+      "deleted_at",
+      "moderation_status",
+      "revision",
+      "updated_at",
+      "user_id",
+    ]);
     expect(state.deleted).toBe(0);
     expect(state.firstPreferences).toBe(0);
     expect(state.photo).toMatchObject({ storage_delete_status: "pending" });

@@ -6,6 +6,7 @@ import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./notifications";
 import { refreshStreakAfterProfileTimeZoneChange } from "./streaks";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import schema from "../schema";
 
 type ProfileColumns = Omit<Doc<"profiles">, "_id" | "_creationTime" | "user_id" | "revision" | "created_at" | "updated_at">;
 
@@ -18,6 +19,31 @@ const PHOTO_COLUMNS = [
   "provider_profile_photo_source",
   "deleted_at",
 ] as const;
+
+/**
+ * The columns a profile keeps from its account's deletion request until the row goes with the account.
+ * They say only that the row exists and is hidden, so the partner sees nothing about the person.
+ */
+const KEPT_WHILE_ACCOUNT_DELETES: readonly (keyof Doc<"profiles">)[] = [
+  "user_id",
+  "revision",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "moderation_status",
+  "moderated_at",
+  "moderated_by",
+  "moderation_report_id",
+];
+
+/** Clears every column of `profiles` but KEPT_WHILE_ACCOUNT_DELETES, so a new column is cleared too. */
+export function clearedForAccountDeletion(): ProfilePatch {
+  return Object.fromEntries(
+    Object.keys(schema.tables.profiles.validator.fields)
+      .filter((column) => !KEPT_WHILE_ACCOUNT_DELETES.includes(column as keyof Doc<"profiles">))
+      .map((column) => [column, undefined]),
+  );
+}
 
 /** The profile columns an app user could read through column grants, with SQL nulls. */
 export function profileRow(profile: Doc<"profiles">) {

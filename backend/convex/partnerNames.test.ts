@@ -12,7 +12,6 @@ const MAY_READ_DISPLAY_NAME: Record<string, string> = {
   "./identity.ts": "the user's own profile",
   "./lib/profiles.ts": "the user's own profile rows",
   "./lib/auth.ts": "provider name sync into the user's own profile",
-  "./accountDeletion.ts": "clears the user's own name",
   "./lib/reviewAccess.ts": "creates the App Review demo partner",
   "./review.ts": "creates the App Review demo partner",
   "./admin.ts": "operator tools, which show account names on purpose",

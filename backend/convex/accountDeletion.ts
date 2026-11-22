@@ -27,7 +27,7 @@ import {
 } from "./lib/accountDeletionProviders";
 import { removePresenceRooms } from "./lib/presence";
 import { pushStatus } from "./lib/pushStatus";
-import { findProfile, updateProfile } from "./lib/profiles";
+import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
 import { reactionsByUser } from "./lib/reactions";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { deleteUserRelationshipRecords } from "./lib/relationshipRecords";
@@ -282,12 +282,7 @@ export async function requestAccountDeletion(
   const profile = await findProfile(ctx, userId);
   if (profile) {
     await updateProfile(ctx, profile, {
-      display_name: undefined,
-      profile_photo_asset_id: undefined,
-      time_zone_id: undefined,
-      time_zone_updated_at: undefined,
-      onboarding_completed_at: undefined,
-      talk_status: undefined,
+      ...clearedForAccountDeletion(),
       moderation_status: "hidden",
       deleted_at: profile.deleted_at ?? now,
     });
