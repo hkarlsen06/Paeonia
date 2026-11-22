@@ -44,6 +44,9 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case piccanteSniff = "PiccanteSniff"
     case piccanteHide = "PiccanteHide"
     case piccanteSameOne = "PiccanteSameOne"
+    /// One soft heartbeat, for a heart from the partner during a call while Paeonia is in the
+    /// background, where the phone can't tap.
+    case heartbeat = "Heartbeat"
 
     /// Uses the shared level for this sound. Intensity is for animation and bounce envelopes.
     func play(level: GameSoundLevel? = nil, intensity: Double = 1, variation: Int? = nil) {

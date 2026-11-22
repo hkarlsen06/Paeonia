@@ -149,6 +149,12 @@
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
 
+    /// A heart pulses on this phone, as `CallEngine` shows the one it sends. Robin's phone is not real.
+    func sendHeart() {
+      guard case .active = center?.session?.phase else { return }
+      center?.session?.heartPulses += 1
+    }
+
     /// Starts at 1× with the flashlight off each time the back camera starts, as `CallCamera` does.
     private func updateBackCamera() {
       guard let center else { return }

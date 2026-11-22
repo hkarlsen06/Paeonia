@@ -19,7 +19,7 @@ Call sounds (`CallSound` in `ios/PaeoniaApp/Services/Calls/CallSound.swift`) liv
 
 | Level | Gain | Use |
 | --- | --- | --- |
-| Subtle | 0.3 | Repeated ticks and pawn steps |
+| Subtle | 0.3 | Repeated ticks, pawn steps, and the heartbeat of a heart in a call while Paeonia is in the background |
 | Interaction | 0.5 | Taps, cards, pieces, lifts and private actions |
 | Event | 0.7 | Turns, sent actions, bites, burns and results |
 

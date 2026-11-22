@@ -44,6 +44,11 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// Goes up by one each time either person takes a photo, so both call screens flash and tap
     /// once for each, the moment the shutter is pressed.
     var photoFlashes = 0
+    /// Goes up by one for each heart either person sends, so the heart over the partner's face or
+    /// video pulses once for each.
+    var heartPulses = 0
+    /// Goes up by one for each heart from the partner, so VoiceOver says it.
+    var partnerHearts = 0
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false

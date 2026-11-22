@@ -20,6 +20,9 @@ final class CallRun {
     var screenShareFailure: Task<Void, Never>?
     /// Clears `CallSession.photoNotice` once the call has shown it for a moment.
     var photoNotice: Task<Void, Never>?
+    /// The hearts this phone sent and played in the last second (`CallHeartRate`).
+    var sentHearts = CallHeartRate()
+    var playedHearts = CallHeartRate()
     /// Reasons the person waved away, so they stay away for the rest of the call.
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
     var timers: [CallTimer: Task<Void, Never>] = [:]

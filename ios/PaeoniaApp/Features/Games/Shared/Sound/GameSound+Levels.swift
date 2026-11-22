@@ -9,7 +9,7 @@ nonisolated enum GameSoundLevel: Double, Sendable {
 nonisolated extension GameSound {
     var level: GameSoundLevel {
         switch self {
-        case .tick, .ludoStep:
+        case .tick, .ludoStep, .heartbeat:
             .subtle
         case .tap, .mark, .ludoDieKnock, .ludoDieSettle, .connectFourDrop,
              .fold, .flip, .page, .piccanteLift, .piccanteSniff, .piccanteHide:

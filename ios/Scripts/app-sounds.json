@@ -32,7 +32,8 @@
         {"name": "PiccanteLift", "recorded": true},
         {"name": "PiccanteSniff", "recorded": true},
         {"name": "PiccanteHide", "recorded": true},
-        {"name": "PiccanteSameOne", "sound": "success/triad", "voices": ["felt_piano", "harp"], "tail": 1.6}
+        {"name": "PiccanteSameOne", "sound": "success/triad", "voices": ["felt_piano", "harp"], "tail": 1.6},
+        {"name": "Heartbeat", "sound": ["heart/beat", "notify/knock"], "axes": {"bright": -0.5, "hard": -0.5}, "tail": 0.6}
       ]
     },
     "call": {

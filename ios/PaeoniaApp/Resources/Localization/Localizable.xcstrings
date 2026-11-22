@@ -5581,6 +5581,24 @@
         }
       }
     },
+    "calls.heart.received" : {
+      "comment" : "VoiceOver says this during a call when the partner sends a heart by double-tapping on this person or from Together. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sent you a heart"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sendte deg et hjerte"
+          }
+        }
+      }
+    },
     "calls.menu.videoCall" : {
       "comment" : "Menu item under the phone button, after a long press. Starts a call with the person's camera on.",
       "extractionState" : "manual",

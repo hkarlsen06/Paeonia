@@ -4,6 +4,7 @@
   "ConnectFourDrop": 3,
   "Flip": 3,
   "Fold": 3,
+  "Heartbeat": 1,
   "LudoCapture": 1,
   "LudoDieKnock": 4,
   "LudoDieSettle": 3,

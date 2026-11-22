@@ -243,6 +243,8 @@ The bottom row becomes Mute, Speaker, Camera, Together, End in every call. Flip 
 
 ### Heart tap
 
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md): the `heart` relay message, `CallHeartRate`, `CallHeartPulse`, `CallHaptics.heart` and `GameSound.heartbeat`. The "Send a heart" row is in Together. Scenarios: `call-heart-voice` and `call-heart-video` hold the heart still for a screenshot, and `call-hearts-voice` and `call-hearts-video` send one from Robin every 3 seconds for a recording.
+
 A double-tap (`SpatialTapGesture`, for the 40 point rule) on the partner's face in a voice call, or on their video in a video call, but not while the partner's screen is shared, where the first tap resizes the stage, and a "Send a heart" row in the Together sheet for VoiceOver and Switch Control. The first tap on a video still shows or hides the controls at once, and a second tap inside 0.3 seconds and 40 points sends the heart and puts the controls back, so single taps never wait. A `heart` relay message, at most 3 a second. The partner's phone plays two soft taps with Core Haptics and a heart that pulses once over the face or video and in the bubble, and VoiceOver announces it. Haptics cannot play in the background ([forum 676629](https://developer.apple.com/forums/thread/676629)), so with Paeonia in the background or the phone locked, a quiet heartbeat sound plays in the call's own audio engine, where game sounds play. Call hearts do not count toward the Us tab's hearts.
 
 ### Flip and zoom

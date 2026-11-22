@@ -68,6 +68,7 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.callTurnOverride) private var turnOverride
+    @Environment(\.callHeartHeld) private var heartHeld
     @Environment(\.callInitialPresentation) private var initialPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -104,6 +105,7 @@ private struct CallOverlayHost: ViewModifier {
                     .environment(starter)
                     .environment(\.profilePhotoImageProvider, photoProvider)
                     .environment(\.avatarStyling, avatarStyling)
+                    .environment(\.callHeartHeld, heartHeld)
                     #if DEBUG
                     // A window of its own does not get the app window's fixture.
                     .modifier(DeveloperAssistiveTechnologyEnvironment())
@@ -218,6 +220,11 @@ private struct CallOverlayRoot: View {
             AccessibilityNotification.Announcement(
                 String(localized: .callsRejoinAccessibilityLabel(model.participants.partnerName))
             ).post()
+        }
+        .onChange(of: model.center.session?.partnerHearts ?? 0) { old, new in
+            guard new > old else { return }
+            AccessibilityNotification.Announcement(
+                String(localized: .callsHeartReceived(model.participants.partnerName))).post()
         }
         .onChange(of: model.center.session?.screenShare == .failed) { _, failed in
             guard failed else { return }

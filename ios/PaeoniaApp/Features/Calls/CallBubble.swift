@@ -92,6 +92,7 @@ struct CallBubble: View {
                 partnerName: participants.partnerName
             )
         }
+        .overlay { CallHeartPulse(count: session.heartPulses, size: 30) }
         .overlay(alignment: .bottomTrailing) { placeBadge.offset(x: 4, y: 4) }
         .accessibilityHidden(true)
     }
@@ -145,6 +146,7 @@ struct CallBubble: View {
             .overlay { CallPartnerVideoCover(session: session, partnerName: participants.partnerName) }
             .overlay { CallPhotoFlash(count: session.photoFlashes) }
             .frame(width: size.width * videoScale, height: size.height * videoScale)
+            .overlay { CallHeartPulse(count: session.heartPulses, size: 44 * videoScale) }
             .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))

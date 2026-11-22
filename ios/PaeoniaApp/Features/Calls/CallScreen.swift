@@ -14,7 +14,8 @@ import SwiftUI
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
 /// sits above them (`CallZoomSlider`), and a pinch on the person's own camera zooms too. A double-tap
-/// on the person's own camera while it fills the screen flips it (`CallDoubleTap`). A phone held on its
+/// on the person's own camera while it fills the screen flips it, and one on the partner sends a heart
+/// (`CallDoubleTap`, `CallHeartPulse`). A phone held on its
 /// side turns the videos and the symbols the way it is held, while the screen stays upright
 /// (`CallTurn`). Each photo of the partner's video flashes the screen white and taps the phone, like a
 /// camera's shutter.
@@ -113,6 +114,9 @@ struct CallScreen: View {
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
                 scrims.callHUD(isShown: showsHUD)
+            }
+            if hasMainVideo {
+                CallHeartPulse(count: session.heartPulses, size: 120)
             }
             CallPhotoFlash(count: session.photoFlashes)
             hud
@@ -377,12 +381,14 @@ extension CallScreen {
         action()
     }
 
-    /// Flips the person's own camera while it is the big video. A double-tap on a preview would make
-    /// every swap wait, and the partner's shared screen grows and shrinks with each tap.
+    /// Sends a heart on the partner's video, and flips the person's own camera while it is the big
+    /// video. A double-tap on a preview would make every swap wait, and the partner's shared screen
+    /// grows and shrinks with each tap.
     private var doubleTapAction: (() -> Void)? {
         switch stage.main {
+        case .partner: { center.engine.sendHeart() }
         case .local: { center.engine.flipCamera() }
-        case .partner, .partnerScreen, nil: nil
+        case .partnerScreen, nil: nil
         }
     }
 }

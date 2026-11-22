@@ -29,6 +29,9 @@ protocol CallEngineActions: AnyObject {
     /// Takes a photo of the partner's video while their camera sends. `CallCenter.keepPhoto` saves it
     /// in a memory, and the partner's phone says that a photo was taken.
     func takePhoto()
+    /// Sends the partner a heart while the call is under way, at most 3 a second. Call hearts do not
+    /// count toward the Us tab's hearts.
+    func sendHeart()
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()

@@ -34,6 +34,8 @@ final class CallMediaSession {
     var onPartnerScreen: ((Bool) -> Void)?
     /// The partner took a photo of this person's video.
     var onPartnerPhoto: (() -> Void)?
+    /// The partner sent a heart.
+    var onPartnerHeart: (() -> Void)?
     /// Each change to this phone's screen share.
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
@@ -309,6 +311,8 @@ final class CallMediaSession {
             onWeakConnection?(health.weakSide)
         case .photo where !isHeld:
             onPartnerPhoto?()
+        case .heart where !isHeld:
+            onPartnerHeart?()
         case .restart where role == .offerer:
             // An answering phone asks as it joins the room, just as this phone offers on seeing it
             // join. A second offer would take back the first after the partner answered it.
@@ -317,7 +321,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .photo:
+        case .offer, .answer, .restart, .photo, .heart:
             break
         }
     }
@@ -697,6 +701,11 @@ extension CallMediaSession {
     /// Tells the partner's phone this person took a photo of its video.
     func sendPhoto() {
         send(.photo)
+    }
+
+    /// Sends the partner a heart.
+    func sendHeart() {
+        send(.heart)
     }
 }
 

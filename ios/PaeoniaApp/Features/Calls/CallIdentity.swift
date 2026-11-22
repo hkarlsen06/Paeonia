@@ -4,6 +4,7 @@ import ThinkingOrbsKit
 /// The partner's face, their name, what the call is doing and their time, in the middle of the call
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
 /// The face wears the partner's place badge, as their avatar does, because the call covers the avatar.
+/// A double-tap on the face sends the partner a heart, which pulses over it (`CallHeartPulse`).
 struct CallIdentity: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -15,6 +16,7 @@ struct CallIdentity: View {
     var openPlace: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var doubleTap = CallDoubleTap()
 
     private static let avatarSize: CGFloat = 132
     /// The glow at its largest. It breathes between `glowScales`, which never go past 1.
@@ -72,6 +74,12 @@ struct CallIdentity: View {
         .background {
             waitingDecoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
         }
+        .overlay { CallHeartPulse(count: session.heartPulses, size: Self.avatarSize * 0.6) }
+        // A single tap on the face does nothing, so the first tap waits for nothing.
+        .contentShape(Circle())
+        .gesture(SpatialTapGesture().onEnded { tap in
+            if doubleTap.isSecondTap(at: tap.location) { engine.sendHeart() }
+        })
         // On the circle's edge, where the avatar's badge sits on its smaller face.
         .overlay(alignment: .bottomTrailing) { placeBadge }
         .callMorph(.photo, size: Self.avatarSize)

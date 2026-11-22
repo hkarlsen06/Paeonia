@@ -248,14 +248,8 @@ final class CallEngine {
         watchConnection(of: media, in: run)
         watchScreens(of: media, in: run)
         watchPhotos(of: media, in: run)
-        media.onBackCamera = { [weak self, weak run] backCamera in
-            guard let self, let run, run === self.run else { return }
-            center?.backCamera = backCamera
-        }
-        media.onBackCameraTorch = { [weak self, weak run] isOn in
-            guard let self, let run, run === self.run, center?.backCamera?.isTorchOn != nil else { return }
-            center?.backCamera?.isTorchOn = isOn
-        }
+        watchHearts(of: media, in: run)
+        watchBackCamera(of: media, in: run)
         measureQuality(of: media, in: run)
         return media
     }
@@ -439,6 +433,20 @@ private extension CallPhase {
         switch self {
         case .connecting, .active, .reconnecting: true
         case .ringing, .ended: false
+        }
+    }
+}
+
+private extension CallEngine {
+    /// The back camera's zoom and flashlight, which the call screen shows (`CallCenter.backCamera`).
+    func watchBackCamera(of media: CallMediaSession, in run: CallRun) {
+        media.onBackCamera = { [weak self, weak run] backCamera in
+            guard let self, let run, run === self.run else { return }
+            center?.backCamera = backCamera
+        }
+        media.onBackCameraTorch = { [weak self, weak run] isOn in
+            guard let self, let run, run === self.run, center?.backCamera?.isTorchOn != nil else { return }
+            center?.backCamera?.isTorchOn = isOn
         }
     }
 }

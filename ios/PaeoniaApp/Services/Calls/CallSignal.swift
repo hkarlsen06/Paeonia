@@ -22,6 +22,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case screen(turn: Int?)
         /// The sender took a photo of this phone's video.
         case photo
+        /// The sender double-tapped this person, or sent a heart from Together. Each phone sends at
+        /// most 3 a second and plays at most 3 a second (`CallHeartRate`).
+        case heart
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -110,6 +113,8 @@ nonisolated extension CallSignal: Codable {
             message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "photo":
             message = .photo
+        case "heart":
+            message = .heart
         case "restart":
             message = .restart
         default:
@@ -121,6 +126,7 @@ nonisolated extension CallSignal: Codable {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(callID, forKey: .callID)
@@ -150,6 +156,8 @@ nonisolated extension CallSignal: Codable {
             try container.encodeIfPresent(turn, forKey: .turn)
         case .photo:
             try container.encode("photo", forKey: .type)
+        case .heart:
+            try container.encode("heart", forKey: .type)
         case .restart:
             try container.encode("restart", forKey: .type)
         }

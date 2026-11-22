@@ -22,6 +22,7 @@
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
+      callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
     ]
 
     // MARK: The call screen
@@ -386,6 +387,10 @@
     func flipCamera() {}
     func refreshCallContext() {}
 
+    func sendHeart() {
+      center?.session?.heartPulses += 1
+    }
+
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
 
@@ -436,12 +441,18 @@
     @State private var deepLink: CallDeepLink?
 
     private let turn: CallTurn?
+    private let heartHeld: Bool
+    private let partnerHearts: Bool
 
+    /// `heartHeld` holds the heart over Robin at its fullest, for a screenshot. `partnerHearts` has
+    /// Robin send a heart every 3 seconds, for a recording.
     init(
       session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
-      turn: CallTurn? = nil
+      turn: CallTurn? = nil, heartHeld: Bool = false, partnerHearts: Bool = false
     ) {
       self.turn = turn
+      self.heartHeld = heartHeld
+      self.partnerHearts = partnerHearts
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
@@ -457,6 +468,16 @@
           participants: DeveloperCallFixture.participants, presence: presence, coupleID: nil, deepLink: $deepLink)
         .environment(center)
         .environment(\.callTurnOverride, turn)
+        .environment(\.callHeartHeld, heartHeld)
+        .task {
+          guard partnerHearts else { return }
+          while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3))
+            center.session?.heartPulses += 1
+            center.session?.partnerHearts += 1
+            CallHaptics.heart()
+          }
+        }
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
         .onAppear {
           guard let session = center.session, session.phase == .ringing else { return }

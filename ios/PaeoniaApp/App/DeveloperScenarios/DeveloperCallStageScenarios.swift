@@ -124,6 +124,45 @@
       DeveloperCallFixture.partnerShares(&$0)
     }
 
+    // MARK: Hearts
+
+    static let callHeartVoice = DeveloperScenario(
+      "call-heart-voice", "Call · a heart from Robin in a voice call",
+      "Robin double-tapped your face, so a heart shows over Robin's face, held still for a screenshot", .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), heartHeld: true)
+    }
+    static let callHeartVideo = DeveloperScenario(
+      "call-heart-video", "Call · a heart from Robin in a video call",
+      "Robin double-tapped your video, so a heart shows over Robin's video, held still for a screenshot", .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(
+          phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
+        heartHeld: true)
+    }
+    static let callHeartsVoice = DeveloperScenario(
+      "call-hearts-voice", "Call · Robin sends hearts in a voice call",
+      "Every 3 seconds a heart from Robin pulses once over Robin's face and the phone taps twice. "
+        + "A double-tap on the face sends one back",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), partnerHearts: true)
+    }
+    static let callHeartsVideo = DeveloperScenario(
+      "call-hearts-video", "Call · Robin sends hearts in a video call",
+      "Every 3 seconds a heart from Robin pulses once over Robin's video and the phone taps twice. "
+        + "A double-tap on the video sends one back, and a double-tap on your own big camera flips it",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(
+          phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
+        partnerHearts: true)
+    }
+
     static let callBubbleScreenShare = DeveloperScenario(
       "call-bubble-screen-share", "Call · Robin's screen beside the video bubble",
       "Four in a Row with Robin's video in the bubble and Robin's screen in a window above it", .calls

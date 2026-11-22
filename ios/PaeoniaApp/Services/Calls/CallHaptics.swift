@@ -12,6 +12,14 @@ enum CallHaptics {
         play(taps: [(0, 0.4), (0.095, 0.4), (0.19, 0.65), (0.285, 0.65)])
     }
 
+    /// Two soft taps, like a heartbeat, when the partner sends a heart.
+    static func heart() {
+        PaeoniaHapticPattern.play([
+            .tap(at: 0, intensity: 0.6, sharpness: 0.2),
+            .tap(at: 0.16, intensity: 0.45, sharpness: 0.2),
+        ])
+    }
+
     /// Three slow taps when the partner hangs up or the call drops.
     static func ended() {
         play(taps: [(0, 0.4), (0.4, 0.4), (0.8, 0.4)])
