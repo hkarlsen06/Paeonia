@@ -34,12 +34,14 @@ struct PartnerStatusBadge: View {
                         bubble {
                             Image(systemName: symbol)
                                 .symbolRenderingMode(.multicolor)
+                                .accessibilityHidden(true)
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                         }
                     }
                     if case let .level(percent, isCharging) = summary.battery {
                         bubble {
                             Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
+                                .accessibilityHidden(true)
                             Text(verbatim: LockScreenBattery.percentText(percent, locale: .current))
                         }
                     }
