@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import MapLibre
 
@@ -337,6 +338,9 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
             LocationUpdateController.shared.resetUpdatesWhileClosed()
             LatestWidgetDrawing.shared.clear()
             CallQuickActions.clear()
+            if !PaeoniaApp.isHostingUnitTests, #available(iOS 27.3, *) {
+                PaeoniaChatShortcuts.updateAppShortcutParameters()
+            }
             if shouldPurgeOwnedContent {
                 UserDefaultsDailyChallengeDraftStore.shared.clearDrafts(for: ownerUserID)
                 LocalMemoryDraftStore.shared.clearDraft(for: ownerUserID)

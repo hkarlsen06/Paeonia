@@ -42,7 +42,7 @@ Left for the parts below:
 
 - A link is not the person's tap (see "Deep link"), so it never starts, answers, rejoins or turns a camera on. It leaves no request.
 - On a cold launch UIKit hands activities and shortcut items only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)). The waiting request covers that, and the quick action's scene delegate leaves its request the same way.
-- `CallStartRequest.Source` has `paeonia` for the control, the widget buttons, the quick action and the App Shortcut. The control leaves one with it.
+- `CallStartRequest.Source` has `.paeonia` for the control and the widget buttons, `.quickAction` for the Home Screen quick action, and `.appShortcut` for the App Shortcut. The control leaves `.paeonia`.
 
 ### Video from the start
 
@@ -58,7 +58,7 @@ Still to check on the phones before any control or widget starts video calls: th
 
 ### Deep link
 
-`PaeoniaDeepLink.call(video:)` parses `paeonia://call` and `paeonia://call?video=1`. Any app can open a custom URL scheme, so a link is never the person's tap. With no call, it opens the full call screen ready to call ("Call Robin?" with Call and, for video, the camera still off), and the tap there starts it through `CallStarter`. While a call rings, runs or waits to be rejoined, it only shows the full call screen. Paeonia's own widgets, controls and quick actions use the intent or the request, not the link.
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md): `PaeoniaDeepLink.call(video:)`, `CallReadyScreen`, and `CallOverlayModel.openFromDeepLink(video:)`. Scenarios: `call-ready` and `call-ready-video`.
 
 ### Call control
 
@@ -78,11 +78,11 @@ The plan was: `StartPartnerCallIntent` in `PaeoniaShared`, a member of the app a
 
 ### App Shortcut
 
-A separate app-only `CallPartnerShortcutIntent` in `Features/Siri/` joins `PaeoniaChatShortcuts`, so the control's `StartPartnerCallIntent` in `PaeoniaShared` keeps only its `video` parameter and the widget extension never compiles the app's Siri context (one provider per app, 10 shortcuts at most, 5 used). Phrases: "Call my partner on Paeonia", "Video call my partner on Paeonia", and "Call \(partner) on Paeonia" with a partner-only `AppEntity`, so Siri learns the nickname through `updateAppShortcutParameters()`, which runs again when the name changes. Every phrase keeps the app's name, because "Call Robin" alone goes to the Phone app. The provider is gated on iOS 27.3, and the call shortcuts stay inside that gate. The partner entity holds only the name Siri needs and answers under App Lock as the existing people query does. iOS 27's `.phone.startCall` schema is left for later: the one report of it has Siri never calling `perform()`.
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md): `CallPartnerShortcutIntent`, `VideoCallPartnerShortcutIntent`, `CallPartnerEntity` in `Features/Siri/Calls/CallPartnerShortcutIntent.swift`, `PaeoniaChatShortcuts` (7 of 10 shortcuts, gated on iOS 27.3), and English and Norwegian Bokmal phrases in `AppShortcuts.xcstrings`. iOS 27's `.phone.startCall` schema stays out for now because reports show Siri never calling `perform()`.
 
 ### Quick action
 
-One dynamic `UIApplicationShortcutItem` "Call Robin" and one "Video call", set when the partner or their name changes and cleared in the privacy purge, on unpairing, on losing access and while App Lock is on. A SwiftUI app gets quick actions only through a scene delegate, so `PaeoniaAppDelegate` returns a `UISceneConfiguration` with a small `PaeoniaSceneDelegate` that reads `connectionOptions.shortcutItem` on a cold launch and `windowScene(_:performActionFor:)` later. The UI tests that cover `onOpenURL` and `onContinueUserActivity` run after this change, because a scene delegate can change how those arrive ([forum 760024](https://developer.apple.com/forums/thread/760024)).
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md): `CallQuickActions` (`Services/Calls/CallQuickActions.swift`), `PaeoniaSceneDelegate`, `PaeoniaAppDelegate.application(_:configurationForConnecting:options:)`, and clearing in `LocalPrivacyPurgeService` and `RootView`. Verify on simulator and phone that `onOpenURL` and `onContinueUserActivity` still reach SwiftUI with `PaeoniaSceneDelegate` in place ([forum 760024](https://developer.apple.com/forums/thread/760024)).
 
 ### Phone checks
 

@@ -45458,6 +45458,60 @@
         }
       }
     },
+    "siri.calls.partner" : {
+      "comment" : "App Intents entity and parameter name for the person's partner in Siri and Shortcuts call actions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partner"
+          }
+        }
+      }
+    },
+    "siri.calls.videoTitle" : {
+      "comment" : "App Intent title for starting a video call to the partner from Siri or Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale med partner"
+          }
+        }
+      }
+    },
+    "siri.calls.voiceTitle" : {
+      "comment" : "App Intent title for starting a voice call to the partner from Siri or Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partner"
+          }
+        }
+      }
+    },
     "siri.daily.answer" : {
       "comment" : "Siri daily question tool metadata or spoken result.",
       "extractionState" : "manual",
@@ -46484,6 +46538,24 @@
         }
       }
     },
+    "siri.shortcuts.call" : {
+      "comment" : "Short title of the Paeonia voice call App Shortcut in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partner"
+          }
+        }
+      }
+    },
     "siri.shortcuts.draft" : {
       "comment" : "Title of a Paeonia chat action in Shortcuts.",
       "extractionState" : "manual",
@@ -46570,6 +46642,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trekk tilbake en melding"
+          }
+        }
+      }
+    },
+    "siri.shortcuts.videoCall" : {
+      "comment" : "Short title of the Paeonia video call App Shortcut in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale"
           }
         }
       }

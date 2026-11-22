@@ -1,6 +1,51 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Call ${partner} on ${applicationName}" : {
+      "comment" : "Siri phrase. Keep ${partner} and ${applicationName}, which Siri replaces with the partner's name and the app name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Call ${partner} on ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ring ${partner} i ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Call my partner on ${applicationName}" : {
+      "comment" : "Siri phrase. Keep ${applicationName}, which Siri replaces with the app name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Call my partner on ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ring partneren min i ${applicationName}",
+              "Ring kjæresten min i ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
     "Draft a message in ${applicationName}" : {
       "comment" : "Siri phrase. Keep ${applicationName}, which Siri replaces with the app name.",
       "extractionState" : "manual",
@@ -106,6 +151,51 @@
             "state" : "translated",
             "values" : [
               "Trekk tilbake en melding i ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Video call ${partner} on ${applicationName}" : {
+      "comment" : "Siri phrase. Keep ${partner} and ${applicationName}, which Siri replaces with the partner's name and the app name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Video call ${partner} on ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ring ${partner} med video i ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Video call my partner on ${applicationName}" : {
+      "comment" : "Siri phrase. Keep ${applicationName}, which Siri replaces with the app name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Video call my partner on ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ring partneren min med video i ${applicationName}",
+              "Ring kjæresten min med video i ${applicationName}"
             ]
           }
         }

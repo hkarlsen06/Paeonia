@@ -31,6 +31,22 @@ struct PaeoniaChatShortcuts: AppShortcutsProvider {
             phrases: ["React to a message in \(.applicationName)"],
             shortTitle: LocalizedStringResource("siri.shortcuts.react", table: "Localizable"),
             systemImageName: "face.smiling")
+        AppShortcut(
+            intent: CallPartnerShortcutIntent(),
+            phrases: [
+                "Call my partner on \(.applicationName)",
+                "Call \(\.$partner) on \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource("siri.shortcuts.call", table: "Localizable"),
+            systemImageName: "phone")
+        AppShortcut(
+            intent: VideoCallPartnerShortcutIntent(),
+            phrases: [
+                "Video call my partner on \(.applicationName)",
+                "Video call \(\.$partner) on \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource("siri.shortcuts.videoCall", table: "Localizable"),
+            systemImageName: "video")
     }
 }
 

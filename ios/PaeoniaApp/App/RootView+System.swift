@@ -162,13 +162,24 @@ extension RootView {
 
     /// The name this person sees for their partner changed, either because they set or cleared a
     /// nickname or because the partner renamed themselves. Saves the new name for the widgets,
-    /// relabels the drawing the Home Screen widget shows, and rebuilds the Lock Screen widgets.
+    /// relabels the drawing the Home Screen widget shows, rebuilds the Lock Screen widgets, and
+    /// updates Siri's App Shortcut parameters so Siri learns the new name.
     func partnerNameChanged() {
         guard allowsSystemIntegrations, viewModel.state == .paired else {
             return
         }
         syncWidgetIfPaired(viewModel.state)
         LockScreenWidgetReloader.reload()
+        updateAppShortcutParameters(for: viewModel.state)
+    }
+
+    func updateAppShortcutParameters(for state: AppState) {
+        guard allowsSystemIntegrations, state != .launching else {
+            return
+        }
+        if #available(iOS 27.3, *) {
+            PaeoniaChatShortcuts.updateAppShortcutParameters()
+        }
     }
 
     /// Pulls the partner's latest drawing (and our own latest) into the widget

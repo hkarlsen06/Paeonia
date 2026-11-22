@@ -161,6 +161,7 @@ extension RootView {
         if isLaunchIntroComplete {
             syncWidgetIfPaired(state)
         }
+        updateAppShortcutParameters(for: state)
     }
 
     /// The partner joined while the inviter is answering. The celebration
