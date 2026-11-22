@@ -19,6 +19,8 @@ struct CallScreenStage: View {
     let sharedScreen: CallSharedScreenMode
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
+    let zoom: CallCameraZoom?
+    let onPinch: (Bool) -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -26,7 +28,7 @@ struct CallScreenStage: View {
                 engine: engine, session: session, stage: stage, partnerName: partnerName,
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
-                toggleSharedScreen: toggleSharedScreen, bringForward: bringForward)
+                toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch)
         }
         .ignoresSafeArea()
     }

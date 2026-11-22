@@ -247,6 +247,8 @@ A double-tap (`SpatialTapGesture`, for the 40 point rule) on the partner's face 
 
 ### Flip and zoom
 
+Built on 2026-11-22. The decision is in [the calling plan](calling-plan.md): `CallFlipButton` on the own preview, `CallDoubleTap`, and the pinch in `CallStageView`. Scenarios: `call-active-video` shows the flip button, and `call-video-back-camera` takes a pinch.
+
 The flip button on the own preview. A double-tap on the own camera flips only while it is the big video, with the same first-tap rule, because a double-tap on a preview would delay every swap. A pinch on the own camera, while the back camera has a zoom range, calls `setBackCameraZoom(start × scale)`, and the slider follows because it reads the same value. The pinch has priority on that view, and the swipe down that shrinks the call ignores two fingers. SwiftUI's `DragGesture` cannot see the second finger, so the pinch's state turns the drag off while it runs.
 
 ## 7. What a call leaves behind

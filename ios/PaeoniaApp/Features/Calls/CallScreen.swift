@@ -13,9 +13,11 @@ import SwiftUI
 /// a touch, so nothing covers the video, and a tap brings them back. The partner's shared screen is the
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
-/// sits above them (`CallZoomSlider`). A phone held on its side turns the videos and the symbols the way
-/// it is held, while the screen stays upright (`CallTurn`). Each photo of the partner's video flashes the
-/// screen white and taps the phone, like a camera's shutter.
+/// sits above them (`CallZoomSlider`), and a pinch on the person's own camera zooms too. A double-tap
+/// on the person's own camera while it fills the screen flips it (`CallDoubleTap`). A phone held on its
+/// side turns the videos and the symbols the way it is held, while the screen stays upright
+/// (`CallTurn`). Each photo of the partner's video flashes the screen white and taps the phone, like a
+/// camera's shutter.
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
@@ -51,6 +53,10 @@ struct CallScreen: View {
     /// Counts taps on the controls, so each one starts the wait before they hide again.
     @State private var hudTouches = 0
     @State private var isAdjustingZoom = false
+    /// Two fingers pinch the person's own camera. The swipe down can't see the second finger, so it
+    /// is off meanwhile.
+    @State private var isPinching = false
+    @State private var doubleTap = CallDoubleTap()
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
     /// The turn the videos and symbols show, which follows `wantedTurn`.
@@ -93,7 +99,6 @@ struct CallScreen: View {
     var body: some View {
         // The taps only hide and show the controls. VoiceOver and Switch Control reach the same toggle on
         // the big shared screen, the only place where they hide the controls.
-        // swiftlint:disable:next accessibility_trait_for_button
         ZStack {
             CallScreenBackground()
             CallScreenStage(
@@ -103,7 +108,7 @@ struct CallScreen: View {
                 controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
-                bringForward: bringForward)
+                bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged)
             .opacity(stageOpacity)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
@@ -117,9 +122,9 @@ struct CallScreen: View {
         // none, so the first tap only brings them back.
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
         .contentShape(.rect)
-        .gesture(TapGesture().onEnded { toggleHUD() })
+        .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .offset(y: dragOffset)
-        .gesture(swipeDown)
+        .gesture(swipeDown, including: isPinching ? .subviews : .all)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
@@ -350,6 +355,36 @@ extension CallScreen {
     private func shrink() {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { minimize() }
     }
+
+    /// A drag the first finger started before the pinch never ends on its own, so it goes back.
+    private func pinchChanged(_ pinching: Bool) {
+        isPinching = pinching
+        guard pinching, dragOffset != 0 else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
+    }
+}
+
+// MARK: - Double-tap
+
+extension CallScreen {
+    /// The first tap shows or hides the controls at once, so a single tap never waits. A second tap
+    /// close by toggles them back, so they end as they were, and does what a double-tap on the big
+    /// video does.
+    private func screenTapped(at location: CGPoint) {
+        let isDouble = doubleTap.isSecondTap(at: location)
+        toggleHUD()
+        guard isDouble, let action = doubleTapAction else { return }
+        action()
+    }
+
+    /// Flips the person's own camera while it is the big video. A double-tap on a preview would make
+    /// every swap wait, and the partner's shared screen grows and shrinks with each tap.
+    private var doubleTapAction: (() -> Void)? {
+        switch stage.main {
+        case .local: { center.engine.flipCamera() }
+        case .partner, .partnerScreen, nil: nil
+        }
+    }
 }
 
 // MARK: - Moving the videos
@@ -406,10 +441,11 @@ extension CallScreen {
 
     /// Whether a tap may hide the controls. Someone who uses VoiceOver, Switch Control or Extra
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how
-    /// the screen fills the display. They also stay while a finger zooms.
+    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch.
     private var canToggleHUD: Bool {
         guard hasMainVideo, case .active = session.phase else { return false }
-        return !session.isWaitingForMicrophone && !isAdjustingZoom && (!showsControls || isPartnerScreenMain)
+        return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
+            && (!showsControls || isPartnerScreenMain)
     }
 
     /// The wait never hides them over the partner's shared screen, which would then grow unasked.

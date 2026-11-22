@@ -2,15 +2,16 @@ import SwiftUI
 import UIKit
 
 /// The row of round buttons at the bottom of the call screen: mute, speaker (or the system's
-/// picker with AirPods or a car), camera, flip while your camera is on, and end.
+/// picker with AirPods or a car), camera and end. Flip sits on the person's own preview
+/// (`CallFlipButton`).
 struct CallControls: View {
     let session: CallSession
     let engine: any CallEngineActions
 
     @Environment(\.callTurn) private var turn
 
-    /// How far the outer buttons' circles sit in from the edges of a row `width` wide while the
-    /// camera is on, when the row holds five buttons. A row above lines its edges up with theirs.
+    /// How far the outer buttons' circles sit in from the edges of a row `width` wide, which holds
+    /// five buttons. A row above lines its edges up with theirs.
     static func circleInset(rowWidth width: CGFloat) -> CGFloat {
         max(0, (width / 5 - CallControlButton.size) / 2)
     }
@@ -29,14 +30,6 @@ struct CallControls: View {
                 systemImage: session.isCameraOn ? "video.fill" : "video.slash.fill",
                 title: .callsControlCamera, isOn: session.isCameraOn, identifier: "calls.camera"
             ) { engine.setCameraOn(!session.isCameraOn) }
-
-            if session.isCameraOn {
-                CallControlButton(
-                    systemImage: "arrow.triangle.2.circlepath.camera.fill",
-                    title: .callsControlFlip, identifier: "calls.flip"
-                ) { engine.flipCamera() }
-                .transition(.paeoniaPop)
-            }
 
             CallControlButton(
                 systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end"

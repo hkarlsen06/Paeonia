@@ -5311,24 +5311,6 @@
         }
       }
     },
-    "calls.control.flip" : {
-      "comment" : "Call button that switches between the front and back camera.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flip"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Snu"
-          }
-        }
-      }
-    },
     "calls.control.mute" : {
       "comment" : "Call button that turns the person's microphone off.",
       "extractionState" : "manual",
@@ -5577,6 +5559,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lommelykt"
+          }
+        }
+      }
+    },
+    "calls.flipCamera" : {
+      "comment" : "Small round button on the person's own camera preview during a video call, and a VoiceOver action on their own camera. Switches between the front and the back camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flip camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snu kameraet"
           }
         }
       }

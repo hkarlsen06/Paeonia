@@ -5,7 +5,8 @@ import SwiftUI
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
-/// through every swap, so a paused partner's last frame stays on screen.
+/// through every swap, so a paused partner's last frame stays on screen. The person's own preview wears
+/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera.
 struct CallStageView: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -25,9 +26,16 @@ struct CallStageView: View {
     /// reconnects.
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
+    /// The back camera's zoom while it sends. Nil while a pinch can't zoom.
+    let zoom: CallCameraZoom?
+    /// A pinch on the person's own camera started (true) or ended (false).
+    let onPinch: (Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
+    /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
+    /// also lets go.
+    @GestureState private var pinchStart: Double?
 
     static let space = "callStage"
     private static let previewRadius = PaeoniaRadius.radius20
@@ -52,6 +60,7 @@ struct CallStageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .coordinateSpace(.named(Self.space))
+        .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
 
     /// One structure for the big video and a preview, so a swap moves the same view instead of
@@ -64,13 +73,22 @@ struct CallStageView: View {
         let toggles = isMain && source == .partnerScreen ? toggleSharedScreen : nil
         // A preview, and the big shared screen while it can toggle, get the button trait below. The
         // big video takes no tap of its own.
+        let pinches = source == .local && zoom != nil
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, source: source, session: session, partnerName: partnerName)
+            .overlay(alignment: .bottomTrailing) {
+                if source == .local, !isMain {
+                    CallFlipButton { engine.flipCamera() }
+                        .transition(.opacity)
+                }
+            }
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             // The big video leaves its taps to the call screen, which hides and shows the controls.
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
             .gesture(drag, including: swaps)
+            // Before the drag and the call screen's swipe down, which see only one finger.
+            .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(source.accessibilityLabel(partnerName: partnerName))
             .accessibilityValue(accessibilityValue(of: source))
@@ -78,6 +96,11 @@ struct CallStageView: View {
             .accessibilityHint(accessibilityHint(isMain: isMain, toggles: toggles != nil))
             .accessibilityAction {
                 if isMain { toggles?() } else { bringForward(source) }
+            }
+            .accessibilityActions {
+                if source == .local {
+                    Button { engine.flipCamera() } label: { Text(.callsFlipCamera) }
+                }
             }
             .accessibilityIdentifier(source.accessibilityIdentifier)
             .modifier(CallTilePlacement(
@@ -115,6 +138,19 @@ struct CallStageView: View {
     private func radius(_ source: CallVideoSource, isMain: Bool, width: CGFloat) -> CGFloat {
         guard isMain else { return Self.previewRadius }
         return source == .partnerScreen ? width * Self.phoneScreenCornerShare : 0
+    }
+
+    /// Zooms the back camera from where it was when the pinch began, within its range. The slider
+    /// reads the same zoom, so it follows.
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinchStart) { value, start, _ in
+                guard let zoom else { return }
+                let from = start ?? zoom.factor
+                start = from
+                let factor = from * value.magnification
+                engine.setBackCameraZoom(min(max(factor, zoom.range.lowerBound), zoom.range.upperBound))
+            }
     }
 
     /// Moves every preview together, so they never cover each other, and settles them in the corner
@@ -225,5 +261,29 @@ struct CallPartnerScreenCover: View {
             }
         }
         .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: Self.isWaiting(session))
+    }
+}
+
+/// Switches between the front and the back camera. It sits on the person's own preview, where
+/// FaceTime has it, and turns with the preview.
+struct CallFlipButton: View {
+    let flip: () -> Void
+
+    private static let size: CGFloat = 32
+
+    var body: some View {
+        Button(action: flip) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: Self.size, height: Self.size)
+                .glassEffect(.regular.interactive(), in: Circle())
+                // A larger target than the circle, inside the preview's corner.
+                .padding(PaeoniaSpacing.space4)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(.callsFlipCamera))
+        .accessibilityIdentifier("calls.flip")
     }
 }
