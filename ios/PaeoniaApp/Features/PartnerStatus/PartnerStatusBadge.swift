@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The partner's weather and battery as glass bubbles under their portrait on the Us tab, with a
-/// dot first while they show as busy. A tap opens what the partner has right now
+/// The partner's weather and battery as glass bubbles under their portrait on the Us tab. While
+/// they show as busy, "Busy" comes first in the battery's place. A tap opens what the partner has right now
 /// (`PartnerStatusSheet`). Nothing shows while there is none of these, or outside a couple's tabs,
 /// which own the status model.
 struct PartnerStatusBadge: View {
@@ -42,6 +42,8 @@ struct PartnerStatusBadge: View {
                                 .fill(Color.paeoniaError)
                                 .frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
+                            // A dot alone reads as a recording light, so it says what it means.
+                            Text(.homePartnerStatusBusy)
                         }
                     }
                     if case let .current(temperature, symbol, _) = summary.weather {
@@ -52,7 +54,9 @@ struct PartnerStatusBadge: View {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                         }
                     }
-                    if case let .level(percent, isCharging) = summary.battery {
+                    // Two bubbles fit beside the story pill, so busy takes the battery's place.
+                    // The sheet still shows the battery.
+                    if !summary.isBusy, case let .level(percent, isCharging) = summary.battery {
                         bubble {
                             Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
                                 .accessibilityHidden(true)
