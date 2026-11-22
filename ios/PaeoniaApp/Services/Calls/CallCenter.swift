@@ -35,8 +35,9 @@ protocol CallEngineActions: AnyObject {
     /// Tells the partner this person opened `together` while the call is under way. Something they
     /// just told the partner about, or that the partner just told them about, says nothing.
     func shareTogether(_ together: CallTogether)
-    /// Turns sleep mode on or off for both phones while the call is under way. Turning it on turns
-    /// this person's camera and screen share off, and the partner's phone does the same for theirs.
+    /// Turns sleep mode on or off for both phones while the call is under way. Turning it on stops
+    /// each phone's screen share. A camera stays as its person left it and sends at sleep mode's
+    /// limit (`CallVideoLimits.sleep`).
     func setSleepMode(_ isOn: Bool)
     /// Sets how long the sleeping call runs before it ends by itself, for both phones.
     func setSleepTimer(_ timer: CallSleepTimer)
@@ -117,8 +118,8 @@ final class CallCenter {
 
     /// Video or a shared screen is watched without touching the phone, so it must not dim. A voice
     /// call leaves the screen to the proximity sensor and the idle timer. So does sleep mode,
-    /// whatever the partner's camera still does, because a locked phone uses the least power and
-    /// takes no touches in bed.
+    /// whatever either camera does, because a locked phone uses the least power and takes no
+    /// touches in bed. iOS stops a locked phone's camera, so the partner then sees it as paused.
     private static func keepsScreenAwake(_ session: CallSession) -> Bool {
         let showsPicture = session.isCameraOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen

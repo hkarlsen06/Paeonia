@@ -89,8 +89,10 @@ final class CallMediaSession {
     /// Which phone's screen share runs when both start one.
     private var shareTurns = CallShareTurns()
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
-    /// appears.
+    /// appears. Sleep mode also sets the camera's limits.
     private var sleep = CallSleep()
+    /// The camera's limits as last logged, so the log says each change once.
+    private var loggedCameraLimits: CallVideoLimits?
     /// The number of the newest offer: the one this phone sent, whose answer alone applies, or on
     /// the answering phone the one it took.
     private var offerNumber = Int.random(in: 1...1_000_000_000)
@@ -168,7 +170,7 @@ final class CallMediaSession {
         }
         observer.session = self
         camera.onInterruption = { [weak self] in self?.cameraInterrupted($0) }
-        camera.setMaxFramesPerSecond(CallVideoLimits(heat: heat).maxFramesPerSecond)
+        camera.setMaxFramesPerSecond(cameraLimits.maxFramesPerSecond)
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
         if isCameraOn {
             startCamera(front: isFrontCamera)
@@ -594,7 +596,7 @@ extension CallMediaSession {
             guard !isConnected else { return }
             isConnected = true
             if isCameraOn {
-                startVideoEstimate(limits: CallVideoLimits(heat: heat))
+                startVideoEstimate(limits: cameraLimits)
             }
             statsLog.start(
                 peerConnection,
@@ -622,13 +624,30 @@ extension CallMediaSession {
         }
     }
 
+    /// Sets what the camera and the screen may send for the phone's heat, a running share and
+    /// sleep mode, and the size and rate the camera captures at.
     private func applyVideoLimits() {
-        let limits = CallVideoLimits(heat: heat, besideScreen: screen.isSharing)
+        let limits = cameraLimits
         camera.setMaxFramesPerSecond(limits.maxFramesPerSecond)
+        camera.capturesSmall = screen.isSharing || sleep.isOn
+        restartCameraInNewSize()
         if let sender = videoTransceiver?.sender {
             CallCodecs.limitVideo(sender, to: limits)
         }
         screen.limit(to: screenLimits)
+        guard limits != loggedCameraLimits else { return }
+        loggedCameraLimits = limits
+        let reason = sleep.isOn ? "sleep mode" : "heat \(heat)\(screen.isSharing ? ", beside a shared screen" : "")"
+        CallStatsLog.note("""
+            camera limit \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, \
+            size divided by \(limits.scaleDown), \(camera.capturesSmall ? "small" : "full") capture, for \(reason)
+            """)
+    }
+
+    /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
+    /// sleep mode, so the two meet only until the engine has turned it off.
+    private var cameraLimits: CallVideoLimits {
+        sleep.isOn ? .sleep : CallVideoLimits(heat: heat, besideScreen: screen.isSharing)
     }
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.
@@ -662,7 +681,7 @@ extension CallMediaSession {
 
     func setCamera(isOn: Bool, front: Bool) {
         if isOn, !isCameraOn {
-            startVideoEstimate(limits: CallVideoLimits(heat: heat))
+            startVideoEstimate(limits: cameraLimits)
         }
         isCameraOn = isOn
         if isOn {
@@ -719,10 +738,11 @@ extension CallMediaSession {
         restartCameraInNewSize()
     }
 
-    /// The camera captures smaller beside a shared screen (`CallCamera.isBesideScreen`), so it
-    /// starts again when a share starts or ends. While iOS has it stopped, such as when the
-    /// person ends the share from another app, it waits until iOS lets it run, because a start
-    /// would show the partner the camera as on for a moment.
+    /// The camera captures smaller beside a shared screen and in sleep mode
+    /// (`CallCamera.capturesSmall`), so it starts again when either starts or ends. While iOS has it
+    /// stopped, such as when the person ends the share from another app or the phone locks, it
+    /// waits until iOS lets it run, because a start would show the partner the camera as on for a
+    /// moment.
     private func restartCameraInNewSize() {
         guard camera.needsRestart, !isCameraInterrupted else { return }
         startCamera(front: isFrontCamera)
@@ -743,9 +763,14 @@ extension CallMediaSession {
         send(.together(together))
     }
 
-    /// Tells the partner's phone how this phone has sleep mode, and this phone's rest while it is on.
-    func sendSleep(_ sleep: CallSleep) {
+    /// Takes sleep mode as the engine now has it. The camera goes to sleep mode's limits or back to
+    /// the usual ones, and the partner's phone hears the mode, and this phone's rest while it is on.
+    func setSleep(_ sleep: CallSleep) {
+        let turned = sleep.isOn != self.sleep.isOn
         self.sleep = sleep
+        if turned {
+            applyVideoLimits()
+        }
         sendSleepState()
     }
 
@@ -807,10 +832,8 @@ extension CallMediaSession {
         if share == .starting {
             startVideoEstimate(limits: screenLimits)
         }
-        if camera.isBesideScreen != screen.isSharing {
-            camera.isBesideScreen = screen.isSharing
+        if (shareTurns.own != nil) != screen.isSharing {
             applyVideoLimits()
-            restartCameraInNewSize()
             applyMute()
             if screen.isSharing {
                 shareTurns.startOwn()

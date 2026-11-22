@@ -148,12 +148,13 @@ nonisolated enum CallHeat: Equatable, Sendable {
 
 /// The most one video sender may send. The camera and the shared screen each have a table for the
 /// phone's heat, the same on every path: TURN costs more than a direct path, and the call spends
-/// it for the picture (2026-11-17). These tables are the only place the limits live.
+/// it for the picture (2026-11-17). Sleep mode has one limit for the camera. These are the only
+/// place the limits live.
 nonisolated struct CallVideoLimits: Equatable, Sendable {
     var maxBitsPerSecond: Int
     /// How much WebRTC shrinks the picture before it encodes it. The camera captures 1080p, or
-    /// about 640x480 beside a shared screen (`CallCamera`), and the screen about 1280x720's
-    /// pixel count (`CallScreenCapture`).
+    /// about 640x480 beside a shared screen and in sleep mode (`CallCamera`), and the screen about
+    /// 1280x720's pixel count (`CallScreenCapture`).
     var scaleDown: Double
     /// Also the camera's capture rate, because capturing costs heat too, and the most frames a
     /// second the shared screen hands WebRTC.
@@ -193,6 +194,15 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
         case .hot: CallVideoLimits(150_000, 2, 10)
         }
     }
+
+    /// The camera in sleep mode, which captures small as it does beside a shared screen
+    /// (`CallCamera`), about 640x360, and sends 5 frames a second at up to 150 kbps. That is a
+    /// fifty-fourth of the pixels each second that 1080p at 30 takes, and a seventh of a hot
+    /// phone's 540p at 15, so a night with the camera on stays under every limit heat sets, and
+    /// heat changes nothing in it. 150 kbps is what the camera gets beside a screen on a hot phone,
+    /// and the least the call counts as a working video (`CallConnectionHealth`). Eight hours of
+    /// it are about half a gigabyte.
+    static let sleep = CallVideoLimits(150_000, 1, 5)
 
     /// The shared screen comes first in a share. It sends up to 30 frames a second, so scrolling
     /// and moving between apps look smooth, at up to 4 Mbps, because at 2.5 Mbps an iPhone's busy

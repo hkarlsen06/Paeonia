@@ -6,8 +6,8 @@ final class CallCamera {
     /// Sharp full screen on the partner's iPad. Through TURN, on a hot phone and on a weak
     /// connection, WebRTC sends it smaller (`CallVideoLimits`).
     private static let targetPixels = 1_920 * 1_080
-    /// The partner shows the camera small beside a shared screen.
-    private static let besideScreenPixels = 640 * 480
+    /// The partner shows the camera small beside a shared screen, and dimmed in sleep mode.
+    private static let smallPixels = 640 * 480
     /// Past this the picture is too soft to be worth sending.
     private static let maxZoom = 10.0
 
@@ -20,8 +20,9 @@ final class CallCamera {
     /// The effects iOS draws on the camera, read once it starts and again before it stops.
     var onEffects: ((CallCameraEffects) -> Void)?
     /// Captures about 640x480 instead of 1080p, in the same shape, so the viewfinder and the
-    /// partner's picture keep theirs. A running camera takes a change at its next start.
-    var isBesideScreen = false
+    /// partner's picture keep theirs. The call asks for it beside a shared screen and in sleep
+    /// mode. A running camera takes a change at its next start.
+    var capturesSmall = false
 
     private let capturer: LKRTCCameraVideoCapturer
     private var isCapturing = false
@@ -31,8 +32,8 @@ final class CallCamera {
     /// The back camera while it runs, so the call screen can zoom it.
     private var backCamera: AVCaptureDevice?
     private var torchObservation: NSKeyValueObservation?
-    private var startedBesideScreen = false
-    /// Lowered while the phone is hot or beside a shared screen (`CallVideoLimits`).
+    private var startedSmall = false
+    /// Lowered while the phone is hot, beside a shared screen and in sleep mode (`CallVideoLimits`).
     private var maxFramesPerSecond = 30
     private var observers: [any NSObjectProtocol] = []
 
@@ -67,11 +68,11 @@ final class CallCamera {
     /// it is starting, so starting over a running one leaves the old connection on the shared
     /// multi-camera session, and adding the new one throws.
     func start(front: Bool, onStarted: @escaping @MainActor @Sendable (CallBackCamera?) -> Void) {
-        guard case let (device, format)? = Self.camera(front: front, besideScreen: isBesideScreen) else { return }
+        guard case let (device, format)? = Self.camera(front: front, small: capturesSmall) else { return }
         stop()
         isCapturing = true
         self.device = device
-        startedBesideScreen = isBesideScreen
+        startedSmall = capturesSmall
         backCamera = front ? nil : device
         if !front, device.hasTorch {
             torchObservation = device.observe(\.isTorchActive, options: [.new]) { @Sendable [weak self] device, _ in
@@ -99,10 +100,10 @@ final class CallCamera {
         )
     }
 
-    /// The running camera captures at the size it had before `isBesideScreen` changed. False
+    /// The running camera captures at the size it had before `capturesSmall` changed. False
     /// while `stop()` reports the end of an interruption, because no camera runs then.
     var needsRestart: Bool {
-        device != nil && startedBesideScreen != isBesideScreen
+        device != nil && startedSmall != capturesSmall
     }
 
     func stop() {
@@ -212,7 +213,7 @@ final class CallCamera {
     ///
     /// Not `LKRTCCameraVideoCapturer.captureDevices()`, which lists only single wide lenses, so the
     /// back camera could not zoom below 1×.
-    private static func camera(front: Bool, besideScreen: Bool) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
+    private static func camera(front: Bool, small: Bool) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         let devices = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
             mediaType: .video,
@@ -223,7 +224,7 @@ final class CallCamera {
             ? Array(matching.prefix(1))
             : matching.sorted { $0.constituentDevices.count > $1.constituentDevices.count }
         for device in candidates.isEmpty ? Array(devices.prefix(1)) : candidates {
-            if let format = format(for: device, besideScreen: besideScreen) {
+            if let format = format(for: device, small: small) {
                 return (device, format)
             }
         }
@@ -251,18 +252,18 @@ final class CallCamera {
             .sorted()
     }
 
-    /// The format nearest 1080p, or beside a shared screen the one nearest 640x480 in that
-    /// format's shape.
-    private static func format(for device: AVCaptureDevice, besideScreen: Bool) -> AVCaptureDevice.Format? {
+    /// The format nearest 1080p, or for a small capture the one nearest 640x480 in that format's
+    /// shape.
+    private static func format(for device: AVCaptureDevice, small: Bool) -> AVCaptureDevice.Format? {
         let formats = LKRTCCameraVideoCapturer.supportedFormats(for: device)
         let full = nearest(targetPixels, in: formats)
-        guard besideScreen, let full else { return full }
+        guard small, let full else { return full }
         let shape = CMVideoFormatDescriptionGetDimensions(full.formatDescription)
         let sameShape = formats.filter { format in
             let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
             return Int(size.width) * Int(shape.height) == Int(size.height) * Int(shape.width)
         }
-        return nearest(besideScreenPixels, in: sameShape)
+        return nearest(smallPixels, in: sameShape)
     }
 
     private static func nearest(_ target: Int, in formats: [AVCaptureDevice.Format]) -> AVCaptureDevice.Format? {

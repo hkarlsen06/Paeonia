@@ -51,10 +51,6 @@ extension CallEngine: CallEngineActions {
                 guard await CallAudio.cameraAllowed() else { return }
             }
             guard run === self.run, !run.isFinished, let center, center.session?.isCameraOn != isOn else { return }
-            if isOn {
-                // Turning a camera on leaves sleep mode, for both phones.
-                setSleepMode(false)
-            }
             center.session?.isCameraOn = isOn
             run.media?.setCamera(isOn: isOn, front: center.session?.isUsingFrontCamera ?? true)
             // A video call is held away from the ear.
@@ -64,6 +60,7 @@ extension CallEngine: CallEngineActions {
             }
             reportCapabilities(of: run)
             updateCameraOffSuggestion(in: run)
+            noteSleepCamera(in: run)
         }
     }
 
@@ -192,6 +189,7 @@ extension CallEngine: CallEngineActions {
         }
         updatePictureInPicture()
         reportCapabilities(of: run)
+        noteSleepCamera(in: run)
     }
 
     /// The partner's frames changed size, such as when they turn their phone. A new resolution in

@@ -43,8 +43,8 @@ extension CallEngine {
     }
 
     /// Carries out a change to the mode, from this person or the partner: the session, the
-    /// machine's timer and silence, this phone's camera and share, and the partner's phone, which
-    /// hears the mode this phone now has.
+    /// machine's timer and silence, this phone's share and its camera's limits, and the partner's
+    /// phone, which hears the mode this phone now has.
     private func sleepModeChanged(to sleep: CallSleep, in run: CallRun, byPartner: Bool) {
         guard run === self.run, let center, let old = center.session?.sleep else { return }
         center.session?.sleep = sleep
@@ -55,16 +55,16 @@ extension CallEngine {
         }
         send(.sleepChanged(isOn: sleep.isOn, endsAt: sleep.endsAt), to: run)
         if turned, sleep.isOn {
-            // Nobody watches a sleeping call, and video keeps the phone awake and warm.
-            setCameraOn(false)
+            // Nobody watches a shared screen in a sleeping call. A camera stays as its person left
+            // it, and `setSleep` below lowers what it sends.
             stopScreenShare()
         }
         let timer = sleep.endsAt.map { "ends at \($0.formatted(.iso8601))" } ?? "no timer"
         CallStatsLog.note("""
             sleep mode \(sleep.isOn ? "on" : "off") version \(sleep.mode.version), \
-            changed \(byPartner ? "by the partner" : "here"), \(timer), \(powerLine(of: run))
+            changed \(byPartner ? "by the partner" : "here"), \(timer), \(cameraLine()), \(powerLine(of: run))
             """)
-        run.media?.sendSleep(center.session?.sleep ?? sleep)
+        run.media?.setSleep(center.session?.sleep ?? sleep)
         updateRest(in: run)
     }
 
@@ -98,7 +98,8 @@ extension CallEngine {
                 ?? "unknown"
             CallStatsLog.note("""
                 sleep minute: \(line), quiet for \(quiet), rest \(session.sleep.rest.rawValue), \
-                partner \(session.sleep.partnerRest.rawValue), muted \(session.isMuted), \(powerLine(of: run))
+                partner \(session.sleep.partnerRest.rawValue), muted \(session.isMuted), \
+                \(cameraLine(sending: sample)), \(powerLine(of: run))
                 """)
         }
         updateRest(in: run)
@@ -124,6 +125,13 @@ extension CallEngine {
         CallStatsLog.note("sleep: this phone is \(rest.rawValue), \(powerLine(of: run))")
     }
 
+    /// A camera turned on, off or paused on either phone. In sleep mode the overnight check reads
+    /// it next to the phone's battery and heat. Outside sleep mode it logs nothing.
+    func noteSleepCamera(in run: CallRun) {
+        guard run === self.run, !run.isFinished, center?.session?.sleep.isOn == true else { return }
+        CallStatsLog.note("sleep: \(cameraLine()), \(powerLine(of: run))")
+    }
+
     /// The last line of a call that ended in sleep mode, for the overnight check.
     func noteSleepEnd(of run: CallRun, reason: CallEndReason, server: CallServerEnd?) {
         guard run.machine.isSleeping else { return }
@@ -131,6 +139,13 @@ extension CallEngine {
             sleep: the call ended (\(String(describing: reason))), \
             \(server == .endAsleep ? "marked as ended while asleep" : "not marked as asleep"), \(powerLine(of: run))
             """)
+    }
+
+    /// Both cameras, and with `sample` the picture this phone's camera sends now.
+    private func cameraLine(sending sample: CallStatsSample? = nil) -> String {
+        guard let session = center?.session else { return "camera unknown" }
+        let sent = session.isCameraOn ? sample?.camera.sentLine ?? "" : ""
+        return "camera \(session.isCameraOn ? "on" : "off")\(sent), partner's camera \(session.partnerCamera)"
     }
 
     private func powerLine(of run: CallRun) -> String {
@@ -144,6 +159,14 @@ extension CallEngine {
         case .active, .reconnecting: true
         default: false
         }
+    }
+}
+
+private nonisolated extension CallStatsSample.SentVideo {
+    /// The picture the camera sends now, for the "sleep minute" line. Empty before its first frame.
+    var sentLine: String {
+        guard let frameWidth, let frameHeight else { return "" }
+        return " sending \(frameWidth)x\(frameHeight) at \(framesPerSecond.map { Int($0.rounded()) } ?? 0) fps"
     }
 }
 
