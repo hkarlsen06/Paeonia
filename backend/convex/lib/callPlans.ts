@@ -22,7 +22,7 @@ const LOOKAHEAD_DAYS = 7 * 54;
 
 export type PlanTiming = Pick<
   Doc<"call_plans">,
-  "repeat" | "local_time" | "time_zone_id" | "weekday" | "date" | "skipped_dates"
+  "repeat" | "local_time" | "time_zone_id" | "weekday" | "date" | "at" | "skipped_dates"
 >;
 
 /** "HH:MM" as hour and minute, or null for anything else. */
@@ -76,7 +76,7 @@ export function nextOccurrenceMs(plan: PlanTiming, afterMs: number): number | nu
   const at = (date: string) => planInstantMs(date, time.hour, time.minute, plan.time_zone_id);
   if (plan.repeat === "once") {
     if (plan.date === undefined || skipped.has(plan.date)) return null;
-    const instant = at(plan.date);
+    const instant = plan.at !== undefined ? Date.parse(plan.at) : at(plan.date);
     return instant > afterMs ? instant : null;
   }
   // A day back, because the zone's date at `afterMs` may run behind the plan's next date.
@@ -87,6 +87,28 @@ export function nextOccurrenceMs(plan: PlanTiming, afterMs: number): number | nu
     if (instant > afterMs) return instant;
   }
   return null;
+}
+
+/** Whether `occurrenceMs` is still one of the plan's times, as the plan is now. */
+export function planOccursAt(plan: PlanTiming, occurrenceMs: number): boolean {
+  return nextOccurrenceMs(plan, occurrenceMs - 1) === occurrenceMs;
+}
+
+/**
+ * A one-off plan at the minute of `instantMs` on the clock of `timeZone`. It keeps the instant, so
+ * a time in the hour that happens twice stays the one asked for.
+ */
+export function oneOffTimingAt(instantMs: number, timeZone: string): PlanTiming {
+  const minute = Math.floor(instantMs / MINUTE_MS) * MINUTE_MS;
+  const wall = new Date(localWallClockMs(minute, timeZone)).toISOString();
+  return {
+    repeat: "once",
+    local_time: wall.slice(11, 16),
+    time_zone_id: timeZone,
+    date: wall.slice(0, 10),
+    at: new Date(minute).toISOString(),
+    skipped_dates: [],
+  };
 }
 
 /** When the reminder for an occurrence goes: 10 minutes before a weekly plan, at the time of a one-off plan. */
@@ -127,7 +149,8 @@ export async function scheduleReminder(
 
 /**
  * The one-off plan an answer to an ask makes: the call at `plannedFor`, on the clock of the partner
- * who answered, with its reminder at the time itself.
+ * who answered, with its reminder at the time itself. The plan keeps `plannedFor` itself
+ * (`oneOffTimingAt`).
  */
 export async function createPlanFromTalk(
   ctx: WriterCtx,
@@ -136,18 +159,12 @@ export async function createPlanFromTalk(
   timeZone: string,
   plannedFor: string,
 ): Promise<void> {
-  const ms = Date.parse(plannedFor);
-  const wall = new Date(localWallClockMs(ms, timeZone)).toISOString();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   await ctx.db.insert("call_plans", {
     id,
     couple_id: message.couple_id,
-    repeat: "once",
-    local_time: wall.slice(11, 16),
-    time_zone_id: timeZone,
-    date: wall.slice(0, 10),
-    skipped_dates: [],
+    ...oneOffTimingAt(Date.parse(plannedFor), timeZone),
     source_message_id: message.id,
     created_by_user_id: answererId,
     saved_by_user_id: answererId,

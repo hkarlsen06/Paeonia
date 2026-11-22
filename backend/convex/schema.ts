@@ -1000,6 +1000,10 @@ export default defineSchema({
     weekday: v.optional(v.number()),
     // The date of a one-off plan.
     date: v.optional(date),
+    // The exact time of a one-off plan an answer to an ask made. `date` and `local_time` say the
+    // same on the answerer's clock, but a local time in the hour that happens twice names two
+    // times, so this one decides (`nextOccurrenceMs`).
+    at: optTs,
     // The plan's local dates that were skipped.
     skipped_dates: v.array(date),
     next_at: optTs,

@@ -121,7 +121,8 @@ const sameTiming = (a: PlanTiming, b: PlanTiming) =>
  * Saves a plan with the id the app proposes: a new one, or new settings for one of the couple's.
  * `p_local_time` ("HH:MM") is on the saver's clock in `p_time_zone_id`, on `p_weekday` (0 for
  * Sunday) every week or on `p_date` once. A changed time clears the skipped dates. Every save
- * raises the revision, so the old reminder does nothing. Fails with 42501 outside an entitled couple.
+ * raises the revision, so the old reminder job does nothing, and a reminder already sent for a time
+ * is not sent again (`send_plan_reminder`'s dedupe key). Fails with 42501 outside an entitled couple.
  */
 export const save_call_plan = mutation({
   args: {
@@ -145,10 +146,12 @@ export const save_call_plan = mutation({
     const existing = await getByUuid(ctx, "call_plans", planId);
     if (existing && existing.couple_id !== coupleId) return fail("P0002", "call plan not found");
     if (existing) {
-      const skipped = sameTiming(existing, timing) ? existing.skipped_dates : [];
+      const same = sameTiming(existing, timing);
       await ctx.db.patch(existing._id, {
         ...timing,
-        skipped_dates: skipped,
+        skipped_dates: same ? existing.skipped_dates : [],
+        // A one-off plan from an ask keeps its exact time while its local time stays.
+        at: same ? existing.at : undefined,
         weekday: timing.weekday,
         date: timing.date,
         title,
@@ -271,7 +274,9 @@ export const send_plan_reminder = internalMutation({
             at_time: reminderAtMs(plan, occurrence) === occurrence,
             expires_at: addMs(args.occurs_at, REMINDER_STALE_MS),
           },
-          dedupe_key: `call_plan:${plan.id}:${plan.revision}:${args.occurs_at}`,
+          // Without the revision, so saving the plan again, even unchanged, never sends a time's
+          // reminder twice. A changed time is another occurrence and reminds again.
+          dedupe_key: `call_plan:${plan.id}:${args.occurs_at}`,
           apns_push_type: "alert",
           apns_collapse_id: `call_plan:${plan.id}`,
           scheduled_for: nowIso(),

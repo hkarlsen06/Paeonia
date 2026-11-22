@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { nextOccurrenceMs, planInstantMs, reminderAtMs, weekdayOf, type PlanTiming } from "./callPlans";
+import { nextOccurrenceMs, oneOffTimingAt, planInstantMs, reminderAtMs, weekdayOf, type PlanTiming } from "./callPlans";
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -63,6 +63,13 @@ describe("nextOccurrenceMs", () => {
     expect(iso(nextOccurrenceMs(once, Date.parse("2026-11-22T12:00:00Z")))).toBe("2026-11-22T20:30:00.000Z");
     expect(nextOccurrenceMs(once, Date.parse("2026-11-22T20:30:00Z"))).toBeNull();
     expect(nextOccurrenceMs({ ...once, skipped_dates: ["2026-11-22"] }, Date.parse("2026-11-22T12:00:00Z"))).toBeNull();
+  });
+
+  test("a one-off plan from an ask keeps a time in the hour that happens twice", () => {
+    // Oslo's 02:30 on 2026-10-25 comes at 00:30Z and again at 01:30Z. "In 10 min" at 01:20Z means the second.
+    const timing = oneOffTimingAt(Date.parse("2026-10-25T01:30:00Z"), "Europe/Oslo");
+    expect(timing).toMatchObject({ repeat: "once", local_time: "02:30", date: "2026-10-25" });
+    expect(iso(nextOccurrenceMs(timing, Date.parse("2026-10-25T01:20:00Z")))).toBe("2026-10-25T01:30:00.000Z");
   });
 
   test("a weekly plan reminds 10 minutes before, a one-off plan at its time", () => {

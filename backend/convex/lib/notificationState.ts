@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { planOccursAt } from "./callPlans";
 import { findCoupleDayAt } from "./coupleDays";
 import { isActiveCoupleMember } from "./access";
 import type { ReaderCtx } from "./db";
@@ -61,6 +62,15 @@ export async function notificationStillWanted(
   if (row.kind === "talk_asked" && typeof payload.message_id === "string") {
     const message = await getByUuid(ctx, "thread_messages", payload.message_id);
     if (message?.talk?.state !== "asked" || message.deleted_at !== undefined) return { wanted: false, reason: "out_of_date" };
+  }
+  // A planned call's reminder goes out only while the plan still has that time: not deleted, moved
+  // or skipped since it was queued, and not already talked.
+  if (row.kind === "call_plan_reminder") {
+    const plan = typeof payload.plan_id === "string" ? await getByUuid(ctx, "call_plans", payload.plan_id) : null;
+    const occursAt = typeof payload.occurs_at === "string" ? payload.occurs_at : "";
+    if (!plan || !planOccursAt(plan, Date.parse(occursAt)) || plan.talked_occurrence_at === occursAt) {
+      return { wanted: false, reason: "out_of_date" };
+    }
   }
   if (row.kind === "memory_created" && typeof payload.memory_id === "string") {
     const memory = await getByUuid(ctx, "memories", payload.memory_id);

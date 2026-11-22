@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Planned calls: who may change them, what each partner reads, and the reminders.
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { failure } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestUser } from "./test.setup";
@@ -33,6 +33,8 @@ async function runUntil(t: TestConvex, iso: string) {
 }
 const reminders = (t: TestConvex) =>
   t.run(async (ctx) => (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "call_plan_reminder"));
+/** Asks the push queue whether a queued reminder still goes out, as it does just before it sends. */
+const prepare = (t: TestConvex, row: { id: string }) => t.mutation(internal.pushQueue.prepare_notification, { outbox_id: row.id });
 
 async function setup() {
   const t = newTest();
@@ -119,6 +121,45 @@ describe("reminders", () => {
     expect((await plansOf(couple.first)).plans[0].next_at).toBe("2026-11-29T19:00:00.000Z");
   });
 
+  test("saving a plan again after its reminder went, even unchanged, sends no second reminder", async () => {
+    const { t, couple } = await setup();
+    const plan = await save(couple.first);
+    await runUntil(t, "2026-11-22T18:50:00.000Z");
+    expect(await reminders(t)).toHaveLength(2);
+    await runUntil(t, "2026-11-22T18:52:00.000Z");
+    expect(await save(couple.second, sundayCall(plan.plan_id))).toMatchObject({ next_at: "2026-11-22T19:00:00.000Z", revision: 2 });
+    await runUntil(t, "2026-11-22T18:55:00.000Z");
+    expect(await reminders(t)).toHaveLength(2);
+    expect((await plansOf(couple.first)).plans[0].next_at).toBe("2026-11-29T19:00:00.000Z");
+  });
+
+  test("a queued reminder goes out only while the plan still has its time", async () => {
+    const { t, couple } = await setup();
+    const plan = await save(couple.first);
+    await runUntil(t, "2026-11-22T18:50:00.000Z");
+    const [first, second] = await reminders(t);
+    // Saved again unchanged, it still goes.
+    await save(couple.second, sundayCall(plan.plan_id));
+    expect(await prepare(t, first)).not.toBeNull();
+    // Moved to 21:00, the reminder for 20:00 no longer goes.
+    await save(couple.second, { ...sundayCall(plan.plan_id), p_local_time: "21:00" });
+    expect(await prepare(t, second)).toBeNull();
+
+    for (const change of ["skip", "delete"] as const) {
+      const other = await setup();
+      const otherPlan = await save(other.couple.first);
+      vi.setSystemTime(new Date(START));
+      await runUntil(other.t, "2026-11-22T18:50:00.000Z");
+      const [row] = await reminders(other.t);
+      if (change === "skip") {
+        await other.couple.second.as.mutation(api.callPlans.skip_call_plan, { p_plan_id: otherPlan.plan_id, p_occurs_at: otherPlan.next_at! });
+      } else {
+        await other.couple.second.as.mutation(api.callPlans.delete_call_plan, { p_plan_id: otherPlan.plan_id });
+      }
+      expect(await prepare(other.t, row)).toBeNull();
+    }
+  });
+
   test("a call near the time marks the plan talked, and its reminder then sends nothing", async () => {
     const { t, couple } = await setup();
     const plan = await save(couple.first);
@@ -158,5 +199,15 @@ describe("from an ask", () => {
     expect(sent).toHaveLength(2);
     expect(sent[0].body).toBe("It's time for the call you planned.");
     expect((await plansOf(couple.first)).plans).toEqual([]);
+  });
+
+  test("In 10 min in the hour that happens twice plans the call ten minutes later", async () => {
+    // Oslo's clocks go from 03:00 back to 02:00 at 01:00Z on 2026-10-25. At 01:20Z it is 02:20 for
+    // the second time, and ten minutes later is 02:30, which first came at 00:30Z.
+    vi.setSystemTime(new Date("2026-10-25T01:20:00.000Z"));
+    const { couple } = await setup();
+    const asked = await couple.second.as.mutation(api.talk.ask_to_talk, { p_message_id: newUuid() });
+    await couple.first.as.mutation(api.talk.answer_talk, { p_message_id: asked.message_id, p_answer: "in_10_min" });
+    expect((await plansOf(couple.first)).plans[0]).toMatchObject({ local_time: "02:30", next_at: "2026-10-25T01:30:00.000Z" });
   });
 });
