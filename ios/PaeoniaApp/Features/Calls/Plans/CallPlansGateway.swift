@@ -1,10 +1,17 @@
 import Foundation
 
-/// A plan as the editor saves it: a time on this phone's clock, on a weekday every week.
+/// A plan as the editor saves it: a time on this phone's clock, on a weekday every week or on one
+/// date. A one-off plan stays one-off when it is changed.
 nonisolated struct CallPlanDraft: Equatable, Sendable {
+    nonisolated enum Day: Equatable, Sendable {
+        /// 0 for Sunday to 6 for Saturday.
+        case weekly(weekday: Int)
+        /// "YYYY-MM-DD" on this phone's clock.
+        case once(date: String)
+    }
+
     var title: String
-    /// 0 for Sunday to 6 for Saturday.
-    var weekday: Int
+    var day: Day
     var hour: Int
     var minute: Int
 }
@@ -38,10 +45,17 @@ nonisolated struct LiveCallPlansGateway: CallPlansGateway {
 
     func save(_ draft: CallPlanDraft, id: UUID, timeZone: TimeZone) async throws {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        try await client().mutation("callPlans:save_call_plan", args: SaveRequest(
+        var request = SaveRequest(
             planID: id.uuidString.lowercased(), title: title.isEmpty ? nil : title, repeats: "weekly",
-            localTime: String(format: "%02d:%02d", draft.hour, draft.minute), timeZoneID: timeZone.identifier,
-            weekday: draft.weekday))
+            localTime: String(format: "%02d:%02d", draft.hour, draft.minute), timeZoneID: timeZone.identifier)
+        switch draft.day {
+        case let .weekly(weekday):
+            request.weekday = weekday
+        case let .once(date):
+            request.repeats = "once"
+            request.date = date
+        }
+        try await client().mutation("callPlans:save_call_plan", args: request)
     }
 
     func skip(_ id: UUID, occurrence: Date) async throws {
@@ -62,10 +76,11 @@ nonisolated struct LiveCallPlansGateway: CallPlansGateway {
 nonisolated private struct SaveRequest: Encodable {
     let planID: String
     let title: String?
-    let repeats: String
+    var repeats: String
     let localTime: String
     let timeZoneID: String
-    let weekday: Int
+    var weekday: Int?
+    var date: String?
 
     enum CodingKeys: String, CodingKey {
         case planID = "p_plan_id"
@@ -74,6 +89,7 @@ nonisolated private struct SaveRequest: Encodable {
         case localTime = "p_local_time"
         case timeZoneID = "p_time_zone_id"
         case weekday = "p_weekday"
+        case date = "p_date"
     }
 }
 

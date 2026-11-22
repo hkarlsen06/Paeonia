@@ -7,8 +7,9 @@ nonisolated enum CallPlanEditorTarget: Equatable, Sendable {
     case edit(CallPlan, occurrence: Date)
 }
 
-/// Plans a call every week on this phone's clock, or changes, skips or deletes one. Its sheet
-/// comes from `View.talkPrompts`, so the call button's menu and the Us tab open the same one.
+/// Plans a call every week on this phone's clock, or changes, skips or deletes one. A one-off plan,
+/// from an answer to an ask, keeps its date, so only its title and time change. Its sheet comes
+/// from `View.talkPrompts`, so the call button's menu and the Us tab open the same one.
 struct CallPlanEditor: View {
     let target: CallPlanEditorTarget
     let partnerName: String
@@ -18,6 +19,8 @@ struct CallPlanEditor: View {
     @State private var title: String
     @State private var weekday: Int
     @State private var time: Date
+    /// The date of a one-off plan on this phone's clock. Nil for a weekly plan.
+    private let oneOffDate: String?
     @State private var failure: PaeoniaFailure?
     @State private var isSaving = false
 
@@ -30,12 +33,20 @@ struct CallPlanEditor: View {
             _title = State(initialValue: "")
             _weekday = State(initialValue: 0)
             _time = State(initialValue: evening)
+            oneOffDate = nil
         case let .edit(plan, occurrence):
             // The partner's plan with a hidden zone has only its next time, read on this phone's clock.
             _title = State(initialValue: plan.title ?? "")
             _weekday = State(initialValue: calendar.component(.weekday, from: occurrence) - 1)
             _time = State(initialValue: occurrence)
+            oneOffDate = plan.repeats == .once ? Self.dateString(occurrence, calendar: calendar) : nil
         }
+    }
+
+    /// "YYYY-MM-DD" of `date` on `calendar`.
+    static func dateString(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
     }
 
     private var planID: UUID? {
@@ -81,18 +92,23 @@ struct CallPlanEditor: View {
                 Text(.callsPlanTitlePlaceholder)
             }
             .accessibilityIdentifier("calls.plan.title")
-            Picker(selection: $weekday) {
-                ForEach(0..<7, id: \.self) { day in
-                    Text(verbatim: Calendar.current.weekdaySymbols[day]).tag(day)
+            if oneOffDate == nil {
+                Picker(selection: $weekday) {
+                    ForEach(0..<7, id: \.self) { day in
+                        Text(verbatim: Calendar.current.weekdaySymbols[day]).tag(day)
+                    }
+                } label: {
+                    Text(.callsPlanWeekday)
                 }
-            } label: {
-                Text(.callsPlanWeekday)
             }
             DatePicker(selection: $time, displayedComponents: .hourAndMinute) {
                 Text(.callsPlanTime)
             }
         } footer: {
-            Text(.callsPlanFooter(partnerName))
+            // A one-off plan reminds at its time, not 10 minutes before.
+            if oneOffDate == nil {
+                Text(.callsPlanFooter(partnerName))
+            }
         }
     }
 
@@ -121,7 +137,8 @@ struct CallPlanEditor: View {
 
     private func save() {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        let draft = CallPlanDraft(title: title, weekday: weekday, hour: parts.hour ?? 20, minute: parts.minute ?? 0)
+        let day: CallPlanDraft.Day = oneOffDate.map { .once(date: $0) } ?? .weekly(weekday: weekday)
+        let draft = CallPlanDraft(title: title, day: day, hour: parts.hour ?? 20, minute: parts.minute ?? 0)
         let id = planID ?? UUID()
         run { gateway in try await gateway.save(draft, id: id, timeZone: .current) }
     }
