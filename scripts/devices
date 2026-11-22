@@ -20,7 +20,8 @@
 # worktrees can each drive one, and a session frees itself 10 minutes after its
 # last command. agent-device commands take points, the screenshot's pixels
 # divided by the screen's scale (3 on the iPhone, 2 on the iPad). `logs` needs
-# a USB cable and opens the macOS password dialog for `log collect`.
+# a USB cable and root for `log collect`: it uses `sudo -n`, and opens the macOS
+# password dialog only when sudo asks for a password.
 set -euo pipefail
 
 IPHONE_NAME="Cold Harbor"
@@ -194,7 +195,12 @@ cmd_logs() {
   local out
   out="${TMPDIR:-/tmp}/paeonia-device-logs/$device-$(date +%Y%m%d-%H%M%S).logarchive"
   mkdir -p "$(dirname "$out")"
-  osascript -e "do shell script \"/usr/bin/log collect --device-udid $udid --start '$start' --output '$out' && chown -R $(id -un) '$out'\" with administrator privileges" >/dev/null
+  if sudo -n true 2>/dev/null; then
+    sudo -n /usr/bin/log collect --device-udid "$udid" --start "$start" --output "$out" >/dev/null
+    sudo -n chown -R "$(id -un)" "$out"
+  else
+    osascript -e "do shell script \"/usr/bin/log collect --device-udid $udid --start '$start' --output '$out' && chown -R $(id -un) '$out'\" with administrator privileges" >/dev/null
+  fi
   echo "archive: $out" >&2
   local predicate='subsystem == "no.paeonia.app"'
   [[ -n "$category" ]] && predicate+=" AND category == \"$category\""
