@@ -338,7 +338,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
             LocationUpdateController.shared.resetUpdatesWhileClosed()
             LatestWidgetDrawing.shared.clear()
             CallQuickActions.clear()
-            TalkStatusOutbox.clear()
+            TalkStatusOutbox.appGroup.clear()
             if !PaeoniaApp.isHostingUnitTests, #available(iOS 27.3, *) {
                 PaeoniaChatShortcuts.updateAppShortcutParameters()
             }

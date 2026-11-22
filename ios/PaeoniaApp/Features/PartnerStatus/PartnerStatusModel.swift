@@ -20,6 +20,8 @@ final class PartnerStatusModel {
     private var isSavingSharesBattery = false
     private var coupleID: UUID?
     private let sendBattery: @MainActor (_ force: Bool) -> Void
+    private let outbox: TalkStatusOutbox
+    private let accountID: @MainActor () -> String?
 
     /// `sendBattery` reports this phone's battery. A run calls it as it ends, which is when the app
     /// goes to the background, so the partner sees the level the phone had as it closed. Saving
@@ -28,10 +30,14 @@ final class PartnerStatusModel {
         gateway: any MemberStatusGateway,
         sendBattery: @escaping @MainActor (_ force: Bool) -> Void = { force in
             Task { await MemberStatusReporter.shared.reportBattery(force: force) }
-        }
+        },
+        outbox: TalkStatusOutbox = .appGroup,
+        accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() }
     ) {
         self.gateway = gateway
         self.sendBattery = sendBattery
+        self.outbox = outbox
+        self.accountID = accountID
     }
 
     static func live() -> PartnerStatusModel {
@@ -46,7 +52,9 @@ final class PartnerStatusModel {
             reading = nil
         }
         // A Focus that changed while the app was closed may not have reached the server.
-        await TalkStatusOutbox.flush(using: gateway)
+        if let accountID = accountID() {
+            await outbox.flush(using: gateway, accountID: accountID)
+        }
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
             guard let next else { continue }
@@ -59,10 +67,13 @@ final class PartnerStatusModel {
     /// Shows this person as busy for `choice`, or free with nil. The change waits in
     /// `TalkStatusOutbox` until the server has it. False when it has not reached the server yet.
     func setBusy(_ choice: BusyChoice?, now: Date = .now) async -> Bool {
-        TalkStatusOutbox.save(TalkStatusChange(
-            busy: choice != nil, until: choice?.end(after: now, calendar: .current), source: .manual, setAt: now))
-        await TalkStatusOutbox.flush(using: gateway)
-        return TalkStatusOutbox.pending == nil
+        guard let accountID = accountID() else { return false }
+        outbox.save(
+            TalkStatusChange(
+                busy: choice != nil, until: choice?.end(after: now, calendar: .current), source: .manual, setAt: now),
+            for: accountID)
+        await outbox.flush(using: gateway, accountID: accountID)
+        return outbox.pending(for: accountID) == nil
     }
 
     /// Turns "Share my battery" on or off. The switch moves at once, one save runs at a time, and a

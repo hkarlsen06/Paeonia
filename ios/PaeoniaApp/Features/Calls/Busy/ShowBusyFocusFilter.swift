@@ -32,11 +32,14 @@ struct ShowBusyFocusFilter: SetFocusFilterIntent {
         DisplayRepresentation(title: Self.title)
     }
 
+    /// Saves the change for the signed-in account before it sends it, so it is never sent for
+    /// someone who signs in later. Signed out, it saves nothing.
     func perform() async throws -> some IntentResult {
-        TalkStatusOutbox.save(TalkStatusChange(busy: showsBusy == true, until: nil, source: .focus, setAt: .now))
-        if await PaeoniaClerk.loadedAccountID(timeout: .seconds(5)) != nil {
-            await TalkStatusOutbox.flush(using: LiveMemberStatusGateway.make())
-        }
+        let change = TalkStatusChange(busy: showsBusy == true, until: nil, source: .focus, setAt: .now)
+        guard let accountID = await PaeoniaClerk.loadedAccountID(timeout: .seconds(5)) else { return .result() }
+        let outbox = TalkStatusOutbox.appGroup
+        outbox.save(change, for: accountID)
+        await outbox.flush(using: LiveMemberStatusGateway.make(), accountID: accountID)
         return .result()
     }
 }

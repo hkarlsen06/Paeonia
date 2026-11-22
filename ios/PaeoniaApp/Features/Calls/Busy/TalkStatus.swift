@@ -54,36 +54,55 @@ nonisolated struct TalkStatusChange: Codable, Equatable, Sendable {
     let setAt: Date
 }
 
-/// The newest change the server has not confirmed, kept in the App Group. A Focus filter runs in the
-/// background with little time and maybe no connection, so it saves its change here first and
-/// then sends it, and the app sends anything left the next time it runs. A Focus that ended never
-/// leaves the person busy on the server.
-nonisolated enum TalkStatusOutbox {
-    private static let key = "talk-status.pending"
-
-    private static var defaults: UserDefaults? { UserDefaults(suiteName: PaeoniaAppGroup.identifier) }
-
-    static func save(_ change: TalkStatusChange) {
-        guard let data = try? JSONEncoder().encode(change) else { return }
-        defaults?.set(data, forKey: key)
+/// The newest change the server has not confirmed, kept in the App Group with the account that made
+/// it. A Focus filter runs in the background with little time and maybe no connection, so it saves
+/// its change here first and then sends it, and the app sends anything left the next time it runs.
+/// A Focus that ended never leaves the person busy on the server.
+nonisolated struct TalkStatusOutbox {
+    private struct Entry: Codable, Equatable {
+        let accountID: String
+        let change: TalkStatusChange
     }
 
-    static var pending: TalkStatusChange? {
-        defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(TalkStatusChange.self, from: $0) }
+    private static let key = "talk-status.pending"
+
+    static var appGroup: TalkStatusOutbox {
+        TalkStatusOutbox(defaults: UserDefaults(suiteName: PaeoniaAppGroup.identifier))
+    }
+
+    let defaults: UserDefaults?
+
+    func save(_ change: TalkStatusChange, for accountID: String) {
+        guard let data = try? JSONEncoder().encode(Entry(accountID: accountID, change: change)) else { return }
+        defaults?.set(data, forKey: Self.key)
+    }
+
+    /// The waiting change for `accountID`. One made by another account is never sent.
+    func pending(for accountID: String) -> TalkStatusChange? {
+        entry.flatMap { $0.accountID == accountID ? $0.change : nil }
+    }
+
+    private var entry: Entry? {
+        defaults?.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }
     }
 
     /// Signing out and leaving clear it, so a change never reaches another account.
-    static func clear() {
-        defaults?.removeObject(forKey: key)
+    func clear() {
+        defaults?.removeObject(forKey: Self.key)
     }
 
-    /// Sends the waiting change, and forgets it once the server took it, unless a newer one came
-    /// meanwhile. A change the server keeps refusing for good stays until the next one replaces it.
-    static func flush(using gateway: any MemberStatusGateway) async {
-        guard let change = pending else { return }
+    /// Sends the change `accountID` made, and forgets it once the server took it, unless a newer one
+    /// came meanwhile. A change another account made is dropped unsent. A change the server keeps
+    /// refusing for good stays until the next one replaces it.
+    func flush(using gateway: any MemberStatusGateway, accountID: String) async {
+        guard let stored = entry else { return }
+        guard stored.accountID == accountID else {
+            clear()
+            return
+        }
         do {
-            _ = try await gateway.setTalkStatus(change)
-            if pending == change { clear() }
+            _ = try await gateway.setTalkStatus(stored.change)
+            if entry == stored { clear() }
         } catch {
             // Sent again the next time the app runs.
         }
