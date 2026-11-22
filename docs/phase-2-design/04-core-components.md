@@ -12,6 +12,7 @@ Components are native, calm and slightly custom. They may use custom shapes, spa
 - Cards feel contained and private. Avoid dense borders and heavy shadows.
 - One main idea per card. A card that shows partner content makes ownership clear.
 - Feature cards compose `PaeoniaCard`. They do not make unrelated card styles.
+- A screen that explains something before asking, such as a permission, a consent or the widget photo screen, uses a card of short points instead of centred paragraphs. `PaeoniaPointsCard` (`ios/PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPointsCard.swift`) is the card and its row: a plain `paeoniaSurfacePrimary` fill with 20 pt corners and no border, and per point an accent symbol, a bold one-line claim and one line of detail. Its round badge heads the screen. The location question is the reference (`LocationSharingPrimerView`, scenario `location-primer`).
 
 ## Sheets
 

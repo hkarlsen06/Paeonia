@@ -267,6 +267,12 @@ extension HomeStoriesStrip {
         return arrange == nil ? max(accessibleWidth, accessibleRowMarkerWidth) : accessibleWidth
     }
 
+    /// Room above the partner's story pill: a row below the weather and battery bubbles while both show.
+    private func storyPillClearance(hasStory: Bool) -> CGFloat {
+        guard hasStory, partnerStatusHeight > 0 else { return actionClearance }
+        return actionClearance + partnerStatusHeight + PaeoniaSpacing.space8
+    }
+
     private var actionClearance: CGFloat {
         let decorations = avatarStyling?.decorations ?? CoupleAvatarDecorations()
         let outset = max(decorations.own.bottomOutset, decorations.partner.bottomOutset)
@@ -362,16 +368,19 @@ extension HomeStoriesStrip {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { partnerSize = $0 }
     }
 
-    /// The partner's weather and battery, centred on the bottom edge of their portrait so it stays on
-    /// screen when the portrait sits near the edge. It sits over the story button, not in it, so a tap
-    /// on it opens the partner's status and not their story.
+    /// The partner's weather and battery in the slot under their portrait, level with the add-story
+    /// pill, and centred so it stays on screen when the portrait sits near the edge. A story pill moves
+    /// one row down (`storyPillClearance`). It sits over the story button, not in it, so a tap on it
+    /// opens the partner's status and not their story.
     private var partnerStatusBadge: some View {
         let diameter = avatarSize + 2 * StoryRingAvatar.ringGap
         return Color.clear
             .frame(width: diameter, height: diameter)
             .overlay(alignment: .bottom) {
                 PartnerStatusBadge(partnerName: people.partnerName) { partnerStatusHeight = $0 }
-                    .alignmentGuide(VerticalAlignment.bottom) { $0[VerticalAlignment.center] }
+                    .alignmentGuide(VerticalAlignment.bottom) { badge in
+                        badge[VerticalAlignment.center] - partnerStatusHeight / 2 - actionClearance
+                    }
             }
     }
 
@@ -394,7 +403,7 @@ extension HomeStoriesStrip {
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight, alignment: .top)
-                .padding(.top, max(actionClearance, partnerStatusHeight / 2 + PaeoniaSpacing.space8))
+                .padding(.top, storyPillClearance(hasStory: ring != .noStory))
         }
         .frame(width: markerWidth(decoration))
         .contentShape(Rectangle())

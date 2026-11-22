@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The partner's weather and battery in a small capsule on the bottom edge of their avatar on the
-/// Us tab. A tap opens what the partner has right now (`PartnerStatusSheet`). Nothing shows while
-/// there is neither, or outside a couple's tabs, which own the status model.
+/// The partner's weather and battery as two glass bubbles under their portrait on the Us tab. A tap
+/// opens what the partner has right now (`PartnerStatusSheet`). Nothing shows while there is neither,
+/// or outside a couple's tabs, which own the status model.
 struct PartnerStatusBadge: View {
     let partnerName: String
-    /// The bubbles' height while they show, and 0 once they are gone, so the story pill under the
-    /// portrait can make room for them.
+    /// The bubbles' height, 0 while there are none, so the story pill under the portrait can make
+    /// room for them.
     var onBubbleHeight: (CGFloat) -> Void = { _ in }
 
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
@@ -20,6 +20,8 @@ struct PartnerStatusBadge: View {
                     button(summary, now: context.date)
                 }
             }
+            // The timeline lives as long as the badge, so it reports 0 when the bubbles go.
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onBubbleHeight($0) }
             .sheet(isPresented: $isShowingSheet) {
                 PartnerStatusSheet(status: status, partnerName: partnerName)
             }
@@ -51,10 +53,9 @@ struct PartnerStatusBadge: View {
                 }
             }
             .fixedSize()
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onBubbleHeight($0) }
-            .onDisappear { onBubbleHeight(0) }
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .contentShape(Rectangle())
+            // The layout takes the bubbles' own height, so the story pill can sit right under them.
+            // The tap area reaches past them to a comfortable size.
+            .contentShape(.rect.inset(by: -PaeoniaSpacing.space12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
