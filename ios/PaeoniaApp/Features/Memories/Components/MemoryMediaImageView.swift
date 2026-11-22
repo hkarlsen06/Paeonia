@@ -30,7 +30,6 @@ struct MemoryMediaImageView: View {
 
     @State private var load = ImageLoad<UUID?>.loading
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
-    @State private var videoViewerItem: PaeoniaVideoViewerItem?
     @State private var motionPlays = 0
 
     init(
@@ -80,7 +79,6 @@ struct MemoryMediaImageView: View {
                 }
             }
             .paeoniaImageViewer(selection: $imageViewerSelection)
-            .paeoniaVideoViewer(item: $videoViewerItem)
     }
 
     private var accessibilityLabel: Text {
@@ -200,12 +198,13 @@ struct MemoryMediaImageView: View {
         guard allowsViewing else { return }
 
         if isVideo, let mediaAssetID, image != nil {
-            videoViewerItem = PaeoniaVideoViewerItem(id: mediaAssetID.uuidString) {
+            let video = PaeoniaImageViewerItem(id: mediaAssetID.uuidString, accessibilityText: accessibilityText) {
                 guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
                 return PaeoniaVideoFile(
                     url: try await cache.fileURL(for: mediaAssetID, priority: .playback), mediaAssetID: mediaAssetID
                 )
             }
+            imageViewerSelection = PaeoniaImageViewerSelection(items: [video], initialItemID: video.id)
         } else if let mediaAssetID, let image {
             presentImageViewer(mediaAssetID: mediaAssetID, image: image)
         } else if didFail {

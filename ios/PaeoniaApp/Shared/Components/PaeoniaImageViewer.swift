@@ -2,108 +2,9 @@ import Photos
 import SwiftUI
 import UIKit
 
-struct PaeoniaImageViewerItem: Identifiable {
-    var accessibilityText: String?
-    let id: String
-    let image: UIImage?
-    let imageLoader: (@Sendable () async throws -> UIImage?)?
-    /// Returns the original file bytes when available, so Save writes the original
-    /// without re-encoding.
-    var saveDataLoader: (@Sendable () async throws -> Data?)?
-    /// Set for an animated GIF. Its page plays the bytes, and Save keeps them, so the
-    /// saved GIF still moves.
-    var animatedDataLoader: (@Sendable () async throws -> Data?)?
-
-    init(
-        id: String = UUID().uuidString,
-        image: UIImage,
-        accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
-    ) {
-        self.id = id
-        self.accessibilityText = accessibilityText
-        self.image = image
-        self.imageLoader = nil
-        self.saveDataLoader = saveDataLoader
-    }
-
-    init(
-        id: UUID,
-        image: UIImage,
-        accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
-    ) {
-        self.id = id.uuidString
-        self.accessibilityText = accessibilityText
-        self.image = image
-        self.imageLoader = nil
-        self.saveDataLoader = saveDataLoader
-    }
-
-    init(
-        id: String,
-        image: UIImage? = nil,
-        accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
-        imageLoader: @escaping @Sendable () async throws -> UIImage?
-    ) {
-        self.id = id
-        self.accessibilityText = accessibilityText
-        self.image = image
-        self.imageLoader = imageLoader
-        self.saveDataLoader = saveDataLoader
-    }
-
-    init(
-        id: UUID,
-        image: UIImage? = nil,
-        accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
-        imageLoader: @escaping @Sendable () async throws -> UIImage?
-    ) {
-        self.id = id.uuidString
-        self.accessibilityText = accessibilityText
-        self.image = image
-        self.imageLoader = imageLoader
-        self.saveDataLoader = saveDataLoader
-    }
-}
-
-extension PaeoniaImageViewerItem {
-    /// An animated GIF, played one frame at a time. It does not zoom.
-    init(
-        id: String,
-        accessibilityText: String? = nil,
-        animatedDataLoader: @escaping @Sendable () async throws -> Data?
-    ) {
-        self.id = id
-        self.accessibilityText = accessibilityText
-        self.image = nil
-        self.imageLoader = nil
-        self.animatedDataLoader = animatedDataLoader
-    }
-}
-
-struct PaeoniaImageViewerSelection: Identifiable {
-    let id = UUID()
-    let items: [PaeoniaImageViewerItem]
-    let initialItemID: String
-
-    init(items: [PaeoniaImageViewerItem], initialItemID: String) {
-        self.items = items
-        self.initialItemID = initialItemID
-    }
-
-    init(id: String = UUID().uuidString, image: UIImage) {
-        self.items = [PaeoniaImageViewerItem(id: id, image: image)]
-        self.initialItemID = id
-    }
-
-    init(id: UUID, image: UIImage) {
-        self.init(id: id.uuidString, image: image)
-    }
-}
-
+/// Photos, GIFs and videos fill the screen, and the buttons float over them. A tap hides
+/// the buttons and another brings them back, a pinch or a double tap zooms a photo or a
+/// video, and a swipe down closes the viewer.
 struct PaeoniaImageViewerOverlay: View {
     let items: [PaeoniaImageViewerItem]
     let onDismiss: () -> Void
@@ -114,12 +15,14 @@ struct PaeoniaImageViewerOverlay: View {
     @State private var selectedItemID: String
     @State private var savedItemIDs: Set<String> = []
     @State private var isSaving = false
-    @State private var isShowingSavePermissionAlert = false
+    @State private var savePermissionMessage: LocalizedStringResource?
     @State private var selectedPageIsZoomed = false
     @State private var failedItemIDs: Set<String> = []
     @State private var zoomControls = PaeoniaImageZoomController()
+    @State private var videoTransport = PaeoniaVideoTransport()
     @State private var controlsHeight: CGFloat = 200
     @State private var bannerCenter = PaeoniaBannerCenter()
+    @State private var chromeHidden = false
     @State private var dragOffset: CGFloat = 0
     @State private var isDismissing = false
     /// Resets to false when the drag ends or the system cancels it, so a cancelled
@@ -147,22 +50,21 @@ struct PaeoniaImageViewerOverlay: View {
                 Color.black
                     .opacity(1 - dragProgress)
                     .ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    topBar
-                        .padding(.horizontal, PaeoniaSpacing.space20)
-                        .padding(.top, PaeoniaSpacing.space20)
-                        .opacity(1 - dragProgress)
-                    if items.isEmpty {
-                        Color.clear.onAppear { onDismiss() }
-                    } else {
-                        pages
-                    }
-                    if showsControls {
-                        controls(maxHeight: geometry.size.height / 2)
-                            .opacity(1 - dragProgress)
-                    }
+                if items.isEmpty {
+                    Color.clear.onAppear { onDismiss() }
+                } else {
+                    pages.ignoresSafeArea()
                 }
+            }
+            .overlay(alignment: .top) {
+                topBar
+                    .padding(.horizontal, PaeoniaSpacing.space20)
+                    .padding(.top, PaeoniaSpacing.space20)
+                    .modifier(ViewerChrome(isShown: showsChrome, dragProgress: dragProgress))
+            }
+            .overlay(alignment: .bottom) {
+                bottomBar(maxHeight: geometry.size.height / 2)
+                    .modifier(ViewerChrome(isShown: showsChrome, dragProgress: dragProgress))
             }
         }
         .accessibilityAction(.escape) { onDismiss() }
@@ -172,9 +74,22 @@ struct PaeoniaImageViewerOverlay: View {
         .onChange(of: selectedItemID) { _, _ in
             selectedPageIsZoomed = false
         }
+        .task(id: ChromeTimer(
+            isPlaying: videoTransport.isPlaying, isHidden: chromeHidden, touches: videoTransport.touches
+        )) {
+            await hideChromeWhilePlaying()
+        }
+        .onChange(of: videoTransport.isPlaying) { _, isPlaying in
+            // A video that ends or stops brings the buttons back, as the system player does.
+            if !isPlaying, chromeHidden { withAnimation(PaeoniaMotion.stateChange) { chromeHidden = false } }
+        }
+        .onDisappear { videoTransport.stop() }
         .statusBarHidden()
         .paeoniaBanner(bannerCenter)
-        .alert(Text(.imageViewerSavePermissionTitle), isPresented: $isShowingSavePermissionAlert) {
+        .alert(Text(.imageViewerSavePermissionTitle), isPresented: Binding(
+            get: { savePermissionMessage != nil },
+            set: { if !$0 { savePermissionMessage = nil } }
+        )) {
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     openURL(url)
@@ -187,12 +102,48 @@ struct PaeoniaImageViewerOverlay: View {
                 Text(.commonCancel)
             }
         } message: {
-            Text(.imageViewerSavePermissionMessage)
+            Text(savePermissionMessage ?? .imageViewerSavePermissionMessage)
         }
     }
 
+    /// People who use assistive technology keep the buttons on screen.
+    private var showsChrome: Bool {
+        showsControls || !chromeHidden
+    }
+
+    private func toggleChrome() {
+        guard !showsControls else { return }
+        withAnimation(PaeoniaMotion.stateChange) { chromeHidden.toggle() }
+    }
+
+    /// A playing video hides the buttons after a few seconds, as the system player does.
+    private func hideChromeWhilePlaying() async {
+        guard videoTransport.isPlaying, !chromeHidden, !showsControls else { return }
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        withAnimation(PaeoniaMotion.stateChange) { chromeHidden = true }
+    }
+
+    private func bottomBar(maxHeight: CGFloat) -> some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            if videoTransport.isAvailable {
+                PaeoniaVideoTransportBar(transport: videoTransport)
+                    .padding(.horizontal, PaeoniaSpacing.space20)
+            }
+            if showsControls {
+                controls(maxHeight: maxHeight)
+                    .background(
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16)
+                            .fill(PaeoniaViewerStyle.controlBackground)
+                    )
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+            }
+        }
+        .padding(.bottom, PaeoniaSpacing.space8)
+    }
+
     /// At large text sizes or in a short window, controls scroll within their
-    /// own space while the fitted photo remains visible above them.
+    /// own space while the photo stays visible above them.
     private func controls(maxHeight: CGFloat) -> some View {
         ScrollView {
             PaeoniaImageViewerControls(
@@ -209,29 +160,8 @@ struct PaeoniaImageViewerOverlay: View {
     private var pages: some View {
         TabView(selection: $selectedItemID) {
             ForEach(items) { item in
-                Group {
-                    if let animatedDataLoader = item.animatedDataLoader {
-                        PaeoniaAnimatedImageViewerPage(
-                            item: item,
-                            loader: animatedDataLoader,
-                            isSelected: item.id == selectedItemID,
-                            onFailureChanged: { failed in pageFailureChanged(item.id, failed: failed) }
-                        )
-                    } else {
-                        PaeoniaImageViewerPage(
-                            item: item,
-                            isSelected: item.id == selectedItemID,
-                            zoomControls: zoomControls,
-                            onZoomStateChanged: { isZoomed in
-                                if item.id == selectedItemID {
-                                    selectedPageIsZoomed = isZoomed
-                                }
-                            },
-                            onFailureChanged: { failed in pageFailureChanged(item.id, failed: failed) }
-                        )
-                    }
-                }
-                .tag(item.id)
+                page(for: item)
+                    .tag(item.id)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -239,6 +169,34 @@ struct PaeoniaImageViewerOverlay: View {
         .simultaneousGesture(
             verticalDismissGesture, including: failedItemIDs.contains(selectedItemID) ? .subviews : .all
         )
+    }
+
+    @ViewBuilder
+    private func page(for item: PaeoniaImageViewerItem) -> some View {
+        let isSelected = item.id == selectedItemID
+        let onFailureChanged = { (failed: Bool) in pageFailureChanged(item.id, failed: failed) }
+        let onZoomStateChanged = { (isZoomed: Bool) in
+            if item.id == selectedItemID { selectedPageIsZoomed = isZoomed }
+        }
+        switch item.media {
+        case let .photo(image, load, _):
+            PaeoniaImageViewerPage(
+                item: item, initialImage: image, loader: load, isSelected: isSelected,
+                zoomControls: zoomControls, onZoomStateChanged: onZoomStateChanged,
+                onFailureChanged: onFailureChanged, onTap: toggleChrome
+            )
+        case let .animated(load):
+            PaeoniaAnimatedImageViewerPage(
+                item: item, loader: load, isSelected: isSelected,
+                onFailureChanged: onFailureChanged, onTap: toggleChrome
+            )
+        case let .video(load):
+            PaeoniaVideoViewerPage(
+                accessibilityText: item.accessibilityText, loadFile: load, isSelected: isSelected,
+                zoomControls: zoomControls, transport: videoTransport, onZoomStateChanged: onZoomStateChanged,
+                onFailureChanged: onFailureChanged, onTap: toggleChrome
+            )
+        }
     }
 
     private func pageFailureChanged(_ itemID: String, failed: Bool) {
@@ -253,7 +211,7 @@ struct PaeoniaImageViewerOverlay: View {
                 isSaved: savedItemIDs.contains(selectedItemID),
                 accessibilityIdentifier: "imageViewer.save"
             ) {
-                Task { await saveSelectedImage() }
+                Task { await saveSelectedItem() }
             }
             Spacer()
             if items.count > 1, let selectedIndex {
@@ -261,6 +219,9 @@ struct PaeoniaImageViewerOverlay: View {
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .monospacedDigit()
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(Capsule().fill(PaeoniaViewerStyle.controlBackground))
                     .accessibilityIdentifier("imageViewer.pageCounter")
                 Spacer()
             }
@@ -278,7 +239,9 @@ struct PaeoniaImageViewerOverlay: View {
     private var selectedIndex: Int? {
         items.firstIndex(where: { $0.id == selectedItemID })
     }
+}
 
+extension PaeoniaImageViewerOverlay {
     /// 0 at rest, 1 once the image has moved `fadeDistance` down.
     private var dragProgress: CGFloat {
         min(max(dragOffset, 0) / Self.fadeDistance, 1)
@@ -333,17 +296,20 @@ struct PaeoniaImageViewerOverlay: View {
         transaction.disablesAnimations = reduceMotion
         withTransaction(transaction) { onDismiss() }
     }
-
 }
 
 extension PaeoniaImageViewerOverlay {
-    private func saveSelectedImage() async {
+    private func saveSelectedItem() async {
         guard let item = items.first(where: { $0.id == selectedItemID }) else { return }
         isSaving = true
         defer { isSaving = false }
+        if case let .video(loadFile) = item.media {
+            await saveVideo(loadFile, itemID: item.id)
+            return
+        }
         let data: Data?
         do {
-            data = try await loadDataForSaving(item)
+            data = try await loadDataForSaving(item.media)
         } catch {
             guard !Task.isCancelled else { return }
             showSaveFailure(PaeoniaFailure(error))
@@ -354,23 +320,32 @@ extension PaeoniaImageViewerOverlay {
             showSaveFailure(.other)
             return
         }
-        handleSaveResult(await PhotoLibrarySaver().saveImage(data), itemID: item.id)
+        handleSaveResult(await PhotoLibrarySaver().saveImage(data), itemID: item.id, isVideo: false)
     }
 
-    private func loadDataForSaving(_ item: PaeoniaImageViewerItem) async throws -> Data? {
-        if let loader = item.animatedDataLoader, let raw = try await loader() {
-            return raw
+    private func saveVideo(_ loadFile: @Sendable () async throws -> PaeoniaVideoFile, itemID: String) async {
+        guard let fileURL = try? await loadFile().url else {
+            guard !Task.isCancelled else { return }
+            bannerCenter.show(.error(message: String(localized: .videoViewerSaveFailed)))
+            return
         }
-        if let loader = item.saveDataLoader, let raw = try await loader() {
-            return raw
+        handleSaveResult(await PhotoLibrarySaver().saveVideo(fileURL: fileURL), itemID: itemID, isVideo: true)
+    }
+
+    private func loadDataForSaving(_ media: PaeoniaImageViewerItem.Media) async throws -> Data? {
+        switch media {
+        case let .animated(load):
+            return try await load()
+        case let .photo(image, load, saveData):
+            if let saveData, let raw = try await saveData() {
+                return raw
+            }
+            let photo = if let image { image } else { try await load?() }
+            guard let photo else { return nil }
+            return await Self.encodeForPhotoLibrary(photo)
+        case .video:
+            return nil
         }
-        let image = if let existing = item.image {
-            existing
-        } else {
-            try await item.imageLoader?()
-        }
-        guard let image else { return nil }
-        return await Self.encodeForPhotoLibrary(image)
     }
 
     /// Encodes off the main actor, keeping PNG when the image has transparency and
@@ -396,7 +371,7 @@ extension PaeoniaImageViewerOverlay {
         }
     }
 
-    private func handleSaveResult(_ result: PhotoLibrarySaveResult, itemID: String) {
+    private func handleSaveResult(_ result: PhotoLibrarySaveResult, itemID: String, isVideo: Bool) {
         switch result {
         case .saved:
             savedItemIDs.insert(itemID)
@@ -404,27 +379,27 @@ extension PaeoniaImageViewerOverlay {
                 .info(message: String(localized: .imageViewerSaved), systemImage: "square.and.arrow.down")
             )
         case .permissionDenied:
-            showPhotoPermissionFailure()
+            switch PHPhotoLibrary.authorizationStatus(for: .addOnly) {
+            case .denied:
+                savePermissionMessage = isVideo
+                    ? .videoViewerSavePermissionMessage : .imageViewerSavePermissionMessage
+            case .restricted:
+                bannerCenter.show(.error(message: String(localized: .imageViewerSaveRestricted)))
+            default:
+                showSaveFailure(.other, isVideo: isVideo)
+            }
         case .failed:
-            showSaveFailure(.other)
+            showSaveFailure(.other, isVideo: isVideo)
         }
     }
 
-    private func showPhotoPermissionFailure() {
-        switch PHPhotoLibrary.authorizationStatus(for: .addOnly) {
-        case .denied:
-            isShowingSavePermissionAlert = true
-        case .restricted:
-            bannerCenter.show(.error(message: String(localized: .imageViewerSaveRestricted)))
-        default:
-            showSaveFailure(.other)
+    private func showSaveFailure(_ failure: PaeoniaFailure, isVideo: Bool = false) {
+        let message: LocalizedStringResource = if failure == .offline {
+            .imageViewerSaveOffline
+        } else {
+            isVideo ? .videoViewerSaveFailed : .imageViewerSaveFailed
         }
-    }
-
-    private func showSaveFailure(_ failure: PaeoniaFailure) {
-        bannerCenter.show(.error(message: String(localized:
-            failure == .offline ? .imageViewerSaveOffline : .imageViewerSaveFailed
-        )))
+        bannerCenter.show(.error(message: String(localized: message)))
     }
 }
 
@@ -443,56 +418,23 @@ extension View {
     }
 }
 
-/// A GIF's page. It plays one frame at a time and does not zoom.
-private struct PaeoniaAnimatedImageViewerPage: View {
-    let item: PaeoniaImageViewerItem
-    let loader: @Sendable () async throws -> Data?
-    let isSelected: Bool
-    let onFailureChanged: (Bool) -> Void
+/// Fades the viewer's buttons out while a tap has hidden them, and as a swipe down
+/// closes the viewer.
+private struct ViewerChrome: ViewModifier {
+    let isShown: Bool
+    let dragProgress: CGFloat
 
-    @State private var data: Data?
-    @State private var failure: PaeoniaFailure?
-    @State private var loadAttempt = 0
-
-    var body: some View {
-        ZStack {
-            if let data {
-                AnimatedImageView(
-                    id: item.id,
-                    data: data,
-                    accessibilityLabel: Text(verbatim: PhotoDescription.label(item.accessibilityText)),
-                    contentMode: .fit
-                )
-                .accessibilityIdentifier("imageViewer.photo")
-                .accessibilityIgnoresInvertColors()
-            } else if let failure {
-                PaeoniaImageViewerLoadFailure(
-                    failure: failure, description: item.accessibilityText,
-                    retry: { loadAttempt += 1 }
-                )
-            } else {
-                ProgressView()
-                    .tint(.white.opacity(0.8))
-                    .accessibilityLabel(Text(.imageViewerLoading))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityHidden(!isSelected)
-        .contentShape(Rectangle())
-        .task(id: loadAttempt) { await load() }
-        .onChange(of: failure, initial: true) { _, failure in onFailureChanged(failure != nil) }
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 - dragProgress : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
     }
+}
 
-    private func load() async {
-        guard data == nil else { return }
-        failure = nil
-        do {
-            let loaded = try await loader()
-            guard !Task.isCancelled else { return }
-            if let loaded { data = loaded } else { failure = .other }
-        } catch {
-            guard !Task.isCancelled else { return }
-            failure = PaeoniaFailure(error)
-        }
-    }
+/// Restarts the timer that hides the buttons while a video plays.
+private struct ChromeTimer: Hashable {
+    let isPlaying: Bool
+    let isHidden: Bool
+    let touches: Int
 }

@@ -24,7 +24,6 @@ struct MemoryEditorPhotosField: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isCameraPresented = false
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
-    @State private var videoViewerItem: PaeoniaVideoViewerItem?
 
     private let thumbnailSize: CGFloat = 104
 
@@ -58,7 +57,6 @@ struct MemoryEditorPhotosField: View {
                 .ignoresSafeArea()
         }
         .paeoniaImageViewer(selection: $imageViewerSelection)
-        .paeoniaVideoViewer(item: $videoViewerItem)
     }
 
     private func existingPhotoEditor(_ media: MemoryMediaSnapshot) -> some View {
@@ -262,7 +260,8 @@ struct MemoryEditorPhotosField: View {
             imageViewerSelection = PaeoniaImageViewerSelection(image: uiImage)
         case .video(let video):
             let fileURL = video.fileURL
-            videoViewerItem = PaeoniaVideoViewerItem(id: item.id.uuidString) { PaeoniaVideoFile(url: fileURL) }
+            let viewerItem = PaeoniaImageViewerItem(id: item.id.uuidString) { PaeoniaVideoFile(url: fileURL) }
+            imageViewerSelection = PaeoniaImageViewerSelection(items: [viewerItem], initialItemID: viewerItem.id)
         }
     }
 }

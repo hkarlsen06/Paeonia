@@ -51668,6 +51668,78 @@
         }
       }
     },
+    "videoViewer.pause" : {
+      "comment" : "VoiceOver label for the button that pauses the video in the full-screen viewer",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "videoViewer.play" : {
+      "comment" : "VoiceOver label for the button that plays the video in the full-screen viewer",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill av"
+          }
+        }
+      }
+    },
+    "videoViewer.position" : {
+      "comment" : "VoiceOver label for the slider that moves through the video in the full-screen viewer",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where you are in the video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvor du er i videoen"
+          }
+        }
+      }
+    },
+    "videoViewer.positionValue" : {
+      "comment" : "Time shown beside the video slider in the full-screen viewer. First value is how far the video has played, second is its length, e.g. 0:12 of 1:30",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ av %2$@"
+          }
+        }
+      }
+    },
     "videoViewer.saveFailed" : {
       "comment" : "Banner when saving a video to the Photos app failed",
       "extractionState" : "manual",
@@ -51700,24 +51772,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For å lagre videoer, slå på bildetilgang for Paeonia i Innstillinger."
-          }
-        }
-      }
-    },
-    "videoViewer.saveRestricted" : {
-      "comment" : "Banner when the device does not allow saving to the Photos app, for example because of parental controls",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saving to Photos is restricted on this device."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagring i Bilder er begrenset på denne enheten."
           }
         }
       }

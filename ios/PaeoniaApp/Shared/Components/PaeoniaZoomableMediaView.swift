@@ -1,18 +1,42 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Pinch and double-tap zoom for one photo in the full-screen viewer.
-struct PaeoniaZoomableImageView: UIViewRepresentable {
-    let image: UIImage
+/// What one page of the full-screen viewer zooms: a photo, or a video's picture at its
+/// display size.
+enum PaeoniaZoomableContent {
+    case image(UIImage)
+    case video(AVPlayer, size: CGSize)
+
+    fileprivate var identity: ObjectIdentifier {
+        switch self {
+        case let .image(image): ObjectIdentifier(image)
+        case let .video(player, _): ObjectIdentifier(player)
+        }
+    }
+
+    fileprivate var size: CGSize {
+        switch self {
+        case let .image(image): image.size
+        case let .video(_, size): size
+        }
+    }
+}
+
+/// Pinch and double-tap zoom for one photo or video in the full-screen viewer. A single
+/// tap, once it is clearly not a double tap, calls `onTap`.
+struct PaeoniaZoomableMediaView: UIViewRepresentable {
+    let content: PaeoniaZoomableContent
     let isActive: Bool
     let controls: PaeoniaImageZoomController
     let onZoomStateChanged: (Bool) -> Void
+    var onTap: () -> Void = {}
     /// Fades the photo in when it arrives after a spinner. The fade runs in UIKit,
     /// because a SwiftUI transition does not animate this view in the viewer's pages.
     var fadesIn = false
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(controls: controls, onZoomStateChanged: onZoomStateChanged)
+        Coordinator(content: content, controls: controls, onZoomStateChanged: onZoomStateChanged, onTap: onTap)
     }
 
     func makeUIView(context: Context) -> UIScrollView {
@@ -27,12 +51,7 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
         scrollView.panGestureRecognizer.isEnabled = false
-
-        let imageView = context.coordinator.imageView
-        imageView.image = image
-        imageView.contentMode = .scaleToFill
-        imageView.accessibilityIgnoresInvertColors = true
-        scrollView.addSubview(imageView)
+        scrollView.addSubview(context.coordinator.contentView)
 
         let doubleTapRecognizer = UITapGestureRecognizer(
             target: context.coordinator,
@@ -40,11 +59,17 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
         )
         doubleTapRecognizer.numberOfTapsRequired = 2
         scrollView.addGestureRecognizer(doubleTapRecognizer)
+        let tapRecognizer = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTap)
+        )
+        tapRecognizer.require(toFail: doubleTapRecognizer)
+        scrollView.addGestureRecognizer(tapRecognizer)
         scrollView.onLayout = { [weak coordinator = context.coordinator] scrollView in
             coordinator?.layoutIfNeeded(in: scrollView)
         }
         context.coordinator.isActive = isActive
-        context.coordinator.configure(image: image, in: scrollView, forceReset: true)
+        context.coordinator.configure(content: content, in: scrollView, forceReset: true)
         if fadesIn {
             scrollView.alpha = 0
             UIView.animate(
@@ -61,12 +86,13 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onZoomStateChanged = onZoomStateChanged
+        coordinator.onTap = onTap
 
         // Reset only when the page stops being the selected one. Resetting on every
         // parent update would redo the layout on each frame of a drag.
         let deactivated = coordinator.isActive && !isActive
         coordinator.isActive = isActive
-        coordinator.configure(image: image, in: scrollView, forceReset: deactivated)
+        coordinator.configure(content: content, in: scrollView, forceReset: deactivated)
     }
 
     static func dismantleUIView(_ scrollView: UIScrollView, coordinator: Coordinator) {
@@ -81,29 +107,55 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             onLayout?(self)
         }
     }
+}
 
+extension PaeoniaZoomableMediaView {
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        let imageView = UIImageView()
+        /// A `UIImageView` for a photo, a player layer for a video.
+        let contentView: UIView
         var onZoomStateChanged: (Bool) -> Void
+        var onTap: () -> Void
         var isActive = true
         let controls: PaeoniaImageZoomController
 
         private let minimumZoomEpsilon: CGFloat = 0.01
         private let minimumZoomSnapThreshold: CGFloat = 0.06
-        private var currentImageIdentifier: ObjectIdentifier?
+        private var currentContentIdentifier: ObjectIdentifier?
         private var lastBoundsSize: CGSize = .zero
-        private var fittedImageSize: CGSize = .zero
+        private var fittedContentSize: CGSize = .zero
         private var reportedIsZoomed = false
         private var isResettingZoom = false
-        private var pendingImage: UIImage?
+        private var pendingContent: PaeoniaZoomableContent?
 
-        init(controls: PaeoniaImageZoomController, onZoomStateChanged: @escaping (Bool) -> Void) {
+        init(
+            content: PaeoniaZoomableContent,
+            controls: PaeoniaImageZoomController,
+            onZoomStateChanged: @escaping (Bool) -> Void,
+            onTap: @escaping () -> Void
+        ) {
+            switch content {
+            case .image:
+                let imageView = UIImageView()
+                imageView.contentMode = .scaleToFill
+                contentView = imageView
+            case .video:
+                let playerView = StoryPlayerLayerView.PlayerView()
+                playerView.playerLayer.videoGravity = .resizeAspect
+                contentView = playerView
+            }
+            contentView.accessibilityIgnoresInvertColors = true
             self.controls = controls
             self.onZoomStateChanged = onZoomStateChanged
+            self.onTap = onTap
         }
 
         func viewForZooming(in _: UIScrollView) -> UIView? {
-            imageView
+            contentView
+        }
+
+        @objc
+        func handleTap() {
+            onTap()
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -111,7 +163,7 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             let isZoomed = isZoomed(scrollView)
             scrollView.isScrollEnabled = isZoomed
             scrollView.panGestureRecognizer.isEnabled = isZoomed
-            centerImage(in: scrollView)
+            centerContent(in: scrollView)
             guard !isResettingZoom else { return }
             setZoomState(isZoomed)
         }
@@ -129,7 +181,7 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             let isZoomed = scale > scrollView.minimumZoomScale + minimumZoomEpsilon
             scrollView.isScrollEnabled = isZoomed
             scrollView.panGestureRecognizer.isEnabled = isZoomed
-            centerImage(in: scrollView)
+            centerContent(in: scrollView)
             setZoomState(isZoomed)
         }
 
@@ -145,7 +197,7 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
 
             let zoomScale = min(scrollView.maximumZoomScale, 2)
             let zoomRect = zoomRect(
-                around: recognizer.location(in: imageView),
+                around: recognizer.location(in: contentView),
                 scale: zoomScale,
                 in: scrollView
             )
@@ -155,52 +207,63 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             setZoomState(true)
         }
 
-        func configure(image: UIImage, in scrollView: UIScrollView, forceReset: Bool) {
+        func configure(content: PaeoniaZoomableContent, in scrollView: UIScrollView, forceReset: Bool) {
             defer {
                 if isActive { controls.bind(scrollView, coordinator: self) }
                 else { controls.release(scrollView) }
             }
-            pendingImage = image
-            let imageIdentifier = ObjectIdentifier(image)
+            pendingContent = content
+            let contentIdentifier = content.identity
             let boundsSize = scrollView.bounds.size
 
             guard boundsSize.width > 0, boundsSize.height > 0 else {
-                imageView.image = image
+                show(content)
                 return
             }
 
-            let imageChanged = imageIdentifier != currentImageIdentifier
+            let contentChanged = contentIdentifier != currentContentIdentifier
             let boundsChanged = boundsSize != lastBoundsSize
 
-            guard imageChanged || boundsChanged || forceReset else {
-                centerImage(in: scrollView)
+            guard contentChanged || boundsChanged || forceReset else {
+                centerContent(in: scrollView)
                 return
             }
 
-            currentImageIdentifier = imageIdentifier
+            currentContentIdentifier = contentIdentifier
             lastBoundsSize = boundsSize
-            imageView.image = image
-            fittedImageSize = Self.fittedSize(for: image.size, in: boundsSize)
+            show(content)
+            fittedContentSize = Self.fittedSize(for: content.size, in: boundsSize)
 
-            if imageChanged || forceReset || !isZoomed(scrollView) {
+            if contentChanged || forceReset || !isZoomed(scrollView) {
                 resetZoom(in: scrollView)
                 return
             }
 
-            imageView.frame = CGRect(origin: .zero, size: fittedImageSize)
-            scrollView.contentSize = fittedImageSize
-            centerImage(in: scrollView)
+            contentView.frame = CGRect(origin: .zero, size: fittedContentSize)
+            scrollView.contentSize = fittedContentSize
+            centerContent(in: scrollView)
+        }
+
+        private func show(_ content: PaeoniaZoomableContent) {
+            switch content {
+            case let .image(image):
+                (contentView as? UIImageView)?.image = image
+            case let .video(player, _):
+                guard let playerLayer = (contentView as? StoryPlayerLayerView.PlayerView)?.playerLayer,
+                      playerLayer.player !== player else { return }
+                playerLayer.player = player
+            }
         }
 
         func layoutIfNeeded(in scrollView: UIScrollView) {
-            guard let pendingImage else { return }
-            configure(image: pendingImage, in: scrollView, forceReset: false)
+            guard let pendingContent else { return }
+            configure(content: pendingContent, in: scrollView, forceReset: false)
         }
 
         /// Returns to the fitted size. With `animated`, the zoom eases out and the
         /// scroll view delegate callbacks finish the reset once the scale reaches 1.
         func resetZoom(in scrollView: UIScrollView, animated: Bool = false) {
-            guard fittedImageSize.width > 0, fittedImageSize.height > 0 else { return }
+            guard fittedContentSize.width > 0, fittedContentSize.height > 0 else { return }
 
             if animated, isZoomed(scrollView) {
                 scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
@@ -215,10 +278,10 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             scrollView.minimumZoomScale = 1
             scrollView.maximumZoomScale = 4
             scrollView.zoomScale = scrollView.minimumZoomScale
-            imageView.transform = .identity
-            imageView.frame = CGRect(origin: .zero, size: fittedImageSize)
-            scrollView.contentSize = fittedImageSize
-            centerImage(in: scrollView)
+            contentView.transform = .identity
+            contentView.frame = CGRect(origin: .zero, size: fittedContentSize)
+            scrollView.contentSize = fittedContentSize
+            centerContent(in: scrollView)
             scrollView.isScrollEnabled = false
             scrollView.panGestureRecognizer.isEnabled = false
             setZoomState(false)
@@ -231,7 +294,7 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
                 resetZoom(in: scrollView, animated: !UIAccessibility.isReduceMotionEnabled)
                 return
             }
-            let center = imageView.convert(
+            let center = contentView.convert(
                 CGPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY), from: scrollView
             )
             scrollView.zoom(
@@ -240,18 +303,18 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             )
         }
 
-        /// A zoom target centered on `point` (in image view coordinates) that stays
-        /// inside the displayed image, so a tap in the empty bars around a photo
+        /// A zoom target centered on `point` (in content view coordinates) that stays
+        /// inside the displayed picture, so a tap in the empty bars around a photo
         /// still zooms into the photo.
         private func zoomRect(around point: CGPoint, scale: CGFloat, in scrollView: UIScrollView) -> CGRect {
-            let imageBounds = imageView.bounds
+            let contentBounds = contentView.bounds
             let size = CGSize(
                 width: scrollView.bounds.width / scale,
                 height: scrollView.bounds.height / scale
             )
             return CGRect(
-                x: Self.clampedOrigin(point.x - size.width / 2, length: size.width, limit: imageBounds.width),
-                y: Self.clampedOrigin(point.y - size.height / 2, length: size.height, limit: imageBounds.height),
+                x: Self.clampedOrigin(point.x - size.width / 2, length: size.width, limit: contentBounds.width),
+                y: Self.clampedOrigin(point.y - size.height / 2, length: size.height, limit: contentBounds.height),
                 width: size.width,
                 height: size.height
             )
@@ -262,10 +325,10 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             return min(max(origin, 0), limit - length)
         }
 
-        private func centerImage(in scrollView: UIScrollView) {
+        private func centerContent(in scrollView: UIScrollView) {
             let horizontalInset = max((scrollView.bounds.width - scrollView.contentSize.width) / 2, 0)
             let verticalInset = max((scrollView.bounds.height - scrollView.contentSize.height) / 2, 0)
-            imageView.center = CGPoint(
+            contentView.center = CGPoint(
                 x: scrollView.contentSize.width / 2 + horizontalInset,
                 y: scrollView.contentSize.height / 2 + verticalInset
             )
@@ -281,15 +344,15 @@ struct PaeoniaZoomableImageView: UIViewRepresentable {
             onZoomStateChanged(isZoomed)
         }
 
-        private static func fittedSize(for imageSize: CGSize, in boundsSize: CGSize) -> CGSize {
-            guard imageSize.width > 0, imageSize.height > 0,
+        private static func fittedSize(for contentSize: CGSize, in boundsSize: CGSize) -> CGSize {
+            guard contentSize.width > 0, contentSize.height > 0,
                   boundsSize.width > 0, boundsSize.height > 0
             else {
                 return boundsSize
             }
 
-            let scale = min(boundsSize.width / imageSize.width, boundsSize.height / imageSize.height)
-            return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+            let scale = min(boundsSize.width / contentSize.width, boundsSize.height / contentSize.height)
+            return CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
         }
     }
 }

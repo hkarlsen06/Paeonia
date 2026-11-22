@@ -1,20 +1,21 @@
 import Observation
 import UIKit
 
-/// The selected page's existing scroll view. Native controls and gestures use
-/// the same zoom and pan state; changing pages cannot operate the previous photo.
+/// The selected page's existing scroll view, for a photo or a video. Native controls
+/// and gestures use the same zoom and pan state; changing pages cannot operate the
+/// previous page.
 @Observable
 final class PaeoniaImageZoomController {
     private(set) var scale: CGFloat = 1
     private(set) var isAvailable = false
     private(set) var maximumScale: CGFloat = 4
     @ObservationIgnored private weak var scrollView: UIScrollView?
-    @ObservationIgnored private weak var coordinator: PaeoniaZoomableImageView.Coordinator?
+    @ObservationIgnored private weak var coordinator: PaeoniaZoomableMediaView.Coordinator?
 
     var canZoomIn: Bool { isAvailable && scale < maximumScale - 0.01 }
     var canZoomOut: Bool { isAvailable && scale > 1.01 }
 
-    func bind(_ scrollView: UIScrollView, coordinator: PaeoniaZoomableImageView.Coordinator) {
+    func bind(_ scrollView: UIScrollView, coordinator: PaeoniaZoomableMediaView.Coordinator) {
         self.scrollView = scrollView
         self.coordinator = coordinator
         // UIKit can lay out or reset while SwiftUI updates its adapter. Publish
@@ -24,7 +25,7 @@ final class PaeoniaImageZoomController {
             scale = scrollView.zoomScale
             maximumScale = scrollView.maximumZoomScale
             isAvailable = scrollView.bounds.width > 0 && scrollView.bounds.height > 0
-                && coordinator.imageView.bounds.width > 0
+                && coordinator.contentView.bounds.width > 0
         }
     }
 

@@ -44,8 +44,7 @@ struct ThreadChatView: View {
     @Environment(\.threadChatContext) private var chatContext
     @State private var isVisible = false
     @State var composerHeight: CGFloat = 0
-    @State private var photoViewer: PaeoniaImageViewerSelection?
-    @State private var videoViewer: PaeoniaVideoViewerItem?
+    @State private var mediaViewer: PaeoniaImageViewerSelection?
     @State private var projectionStore = ThreadChatProjectionStore()
     @State private var timestampReveal = ThreadChatTimestampReveal()
     @State private var highlightedRowID: String?
@@ -149,8 +148,7 @@ struct ThreadChatView: View {
         }
         .onChange(of: viewModel.hasLoadedRounds) { applyOpeningScroll() }
         .onChange(of: revealingRowID, initial: true) { finishRevealAfterItPlays() }
-        .paeoniaImageViewer(selection: $photoViewer)
-        .paeoniaVideoViewer(item: $videoViewer)
+        .paeoniaImageViewer(selection: $mediaViewer)
         .dailyChatDeleteConfirmation(viewModel: viewModel)
     }
 
@@ -419,33 +417,41 @@ extension ThreadChatView {
         }
     }
 
-    /// A video plays on its own. A photo or a GIF opens in the full-screen viewer with every
-    /// photo and GIF in the chat, at the tapped one, so a swipe goes through the rest. Like
-    /// Tidex's chat gallery.
+    /// Opens the full-screen viewer with every photo, GIF and video in the chat, at the tapped
+    /// one, so a swipe goes through the rest. Like Tidex's chat gallery.
     private func openAttachment(_ tapped: ThreadChatAttachment) {
         guard let initial = ThreadChatAttachmentLayout.cacheKey(for: tapped) else { return }
-        if tapped.kind == .video {
-            let message = viewModel.messages.first { $0.attachments?.contains(tapped) == true }
-            videoViewer = PaeoniaVideoViewerItem(id: initial) { [viewModel] in
+        var items = viewModel.messages.flatMap { message in
+            (message.attachments ?? []).compactMap { viewerItem($0, of: message) }
+        }
+        if !items.contains(where: { $0.id == initial }) {
+            items = [viewerItem(tapped, of: nil)].compactMap(\.self)
+        }
+        guard !items.isEmpty else { return }
+        mediaViewer = PaeoniaImageViewerSelection(items: items, initialItemID: initial)
+    }
+
+    private func viewerItem(
+        _ attachment: ThreadChatAttachment, of message: ThreadChatMessage?
+    ) -> PaeoniaImageViewerItem? {
+        guard let key = ThreadChatAttachmentLayout.cacheKey(for: attachment) else { return nil }
+        switch attachment.kind {
+        case .video:
+            return PaeoniaImageViewerItem(id: key, accessibilityText: attachment.accessibilityText) { [viewModel] in
                 // A send recorded while the viewer is open deletes the file it was tapped with,
                 // and gives the video the uploaded id it plays from after that.
-                var current = tapped
-                if let message { current = await viewModel.currentAttachment(tapped, of: message) }
+                var current = attachment
+                if let message { current = await viewModel.currentAttachment(attachment, of: message) }
                 return PaeoniaVideoFile(
                     url: try await ThreadChatAttachmentLayout.videoFile(of: current, priority: .playback),
                     mediaAssetID: current.mediaAssetID
                 )
             }
-            return
-        }
-        let pictures = viewModel.messages.flatMap { $0.attachments ?? [] }.filter { $0.kind != .video }
-        let items = pictures.compactMap { attachment -> PaeoniaImageViewerItem? in
-            guard let key = ThreadChatAttachmentLayout.cacheKey(for: attachment) else { return nil }
-            if attachment.kind == .gif {
-                return PaeoniaImageViewerItem(id: key, accessibilityText: attachment.accessibilityText) {
-                    await ThreadChatAttachmentLayout.imageData(of: attachment)
-                }
+        case .gif:
+            return PaeoniaImageViewerItem(id: key, accessibilityText: attachment.accessibilityText) {
+                await ThreadChatAttachmentLayout.imageData(of: attachment)
             }
+        case .photo:
             return PaeoniaImageViewerItem(
                 id: key,
                 image: nil,
@@ -453,8 +459,6 @@ extension ThreadChatView {
                 imageLoader: { await Self.fullImage(of: attachment) }
             )
         }
-        guard !items.isEmpty else { return }
-        photoViewer = PaeoniaImageViewerSelection(items: items, initialItemID: initial)
     }
 
     /// The whole photo for the viewer, from this phone's copy or the downloaded file.

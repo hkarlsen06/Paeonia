@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The round buttons at the top of the full-screen photo and video viewers.
-private let viewerControlBackground = Color.black.opacity(0.75)
+enum PaeoniaViewerStyle {
+    /// Behind the full-screen viewer's buttons, which float over the photo or video.
+    static let controlBackground = Color.black.opacity(0.75)
+}
 
 struct PaeoniaViewerCloseButton: View {
     let accessibilityIdentifier: String
@@ -13,7 +15,7 @@ struct PaeoniaViewerCloseButton: View {
                 .font(.system(size: 30))
                 .foregroundStyle(Color.white.opacity(0.88))
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(viewerControlBackground))
+                .background(Circle().fill(PaeoniaViewerStyle.controlBackground))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.commonClose))
@@ -44,7 +46,7 @@ struct PaeoniaViewerSaveButton: View {
                 }
             }
             .frame(width: 44, height: 44)
-            .background(Circle().fill(viewerControlBackground))
+            .background(Circle().fill(PaeoniaViewerStyle.controlBackground))
         }
         .buttonStyle(.plain)
         .disabled(isSaving || isSaved)
