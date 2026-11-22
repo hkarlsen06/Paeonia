@@ -21,8 +21,10 @@ extension EnvironmentValues {
 ///
 /// The screen stays for 60 seconds unless the person acts (`CallEngine.noAnswerLinger`). A
 /// recording keeps it open. A voice take that is still unsent when the screen goes, because a call
-/// started or rang, becomes the voice draft of "Just us". A video take stays in the camera, which
-/// shows it again the next time the person taps Video.
+/// started or rang, becomes the voice draft of "Just us". When "Just us" already has a voice draft,
+/// or the draft does not save, the take stays in the recorder, and Voice message shows it the next
+/// time instead of recording. A video take stays in the camera the same way, and shows again the
+/// next time the person taps Video.
 @MainActor
 @Observable
 final class CallFollowUpModel {
@@ -131,7 +133,7 @@ final class CallFollowUpModel {
     }
 
     /// The screen went away. A recording stops, and an unsent take becomes the voice draft of
-    /// "Just us".
+    /// "Just us" or stays for the next Voice message.
     func end() {
         guard callID != nil else { return }
         callID = nil
@@ -142,8 +144,9 @@ final class CallFollowUpModel {
         noticeClear?.cancel()
         noticeClear = nil
         recorder.finishForDisappear()
-        keepTakeAsDraft()
-        recorder.reset()
+        if recorder.phase != .recorded || keepTakeAsDraft() {
+            recorder.reset()
+        }
         video?.suspend()
         if video?.holdsTake != true { video = nil }
         isVideoOpen = false
@@ -161,7 +164,8 @@ final class CallFollowUpModel {
         guard callID != nil else { return }
         recorder.finishForDisappear()
         // The system stops a video that records when the app leaves, and keeps it.
-        if recorder.phase != .recorded, !isVideoOpen {
+        // A take kept from an earlier screen does not show on this one, so it keeps nothing open.
+        if stage != .review, !isVideoOpen {
             closeScreen()
         }
     }
@@ -189,6 +193,7 @@ final class CallFollowUpModel {
             // The screen now stays for as long as the recording and its take need it.
             center.engine.holdEnded()
             isVoiceOpen = true
+            guard !reviewKeptTake() else { return }
             await recorder.startRecording()
             guard self.callID == callID else { return }
             switch recorder.setback {
@@ -331,21 +336,37 @@ extension CallFollowUpModel {
         if notice == .videoSent { show(notice, clears: false) }
     }
 
+    /// Shows the take an earlier screen could not save as the voice draft. False when none
+    /// waits, or a privacy purge removed its file since.
+    fileprivate func reviewKeptTake() -> Bool {
+        guard recorder.phase == .recorded else { return false }
+        guard let url = recorder.recordedURL, FileManager.default.fileExists(atPath: url.path) else {
+            recorder.reset()
+            return false
+        }
+        recorderChanged()
+        return true
+    }
+
     /// Saves an unsent take as the voice draft of "Just us", where the chat's composer shows it.
-    /// A draft that already waits there stays.
-    fileprivate func keepTakeAsDraft() {
+    /// A draft that already waits there, or one that cannot be read, stays. Returns whether the
+    /// take is saved, and only then may the recorder let go of it.
+    fileprivate func keepTakeAsDraft() -> Bool {
         guard let account, recorder.phase == .recorded, let url = recorder.recordedURL,
               let durationMs = recorder.recordedDurationMs,
               let audio = takeAudio ?? (try? Data(contentsOf: url))
-        else { return }
+        else { return false }
         let store = FileThreadChatVoiceDraftStore.shared
         let generation = store.generation
         let key = ThreadChatVoiceDraftKey(ownerUserID: account.userID, coupleID: account.coupleID, subject: .couple)
-        guard (try? store.read(key, generation: generation)) == nil,
-              let writerID = store.beginEditing(key, generation: generation)
-        else { return }
-        _ = try? store.save(
-            ThreadChatVoiceDraft(audio: audio, durationMs: durationMs, transcript: ""),
-            for: key, generation: generation, writerID: writerID)
+        let existing: ThreadChatVoiceDraft?
+        do {
+            existing = try store.read(key, generation: generation)
+        } catch {
+            return false
+        }
+        guard existing == nil, let writerID = store.beginEditing(key, generation: generation) else { return false }
+        let draft = ThreadChatVoiceDraft(audio: audio, durationMs: durationMs, transcript: "")
+        return (try? store.save(draft, for: key, generation: generation, writerID: writerID)) == true
     }
 }
