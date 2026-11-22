@@ -30,7 +30,7 @@
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored,
       memoriesEmpty, memoriesPopulated, memoriesCards, memoryEditor, memoryDetail, memoryCelebration, memoryLivePhoto,
-      countdownMissing, countdownUpcoming, countdownToday,
+      countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
       homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapShareLocation,
       homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone,
@@ -335,6 +335,17 @@
     static let countdownToday = relationship(
       "countdown-today", "Countdown · milestone today", "Milestone-day celebration treatment"
     )
+    static let countdownEditor = DeveloperScenario(
+      "countdown-editor", "Countdown · editor", "Adding a new countdown, with the keyboard up", .relationship
+    ) { _ in CountdownEditorView(countdown: nil) { _, _, _ in false } }
+    static let countdownEditorRepeating = DeveloperScenario(
+      "countdown-editor-repeating", "Countdown · editor, repeating", "Editing a countdown that comes back every year",
+      .relationship
+    ) { _ in
+      CountdownEditorView(
+        countdown: CustomCountdown(id: UUID(), title: "The day we met", targetDate: "2023-06-12", repeatsYearly: true)
+      ) { _, _, _ in false }
+    }
     static let locationNotSharing = relationship(
       "location-not-sharing", "Location · partner not sharing", "Partner has not enabled location sharing"
     )
