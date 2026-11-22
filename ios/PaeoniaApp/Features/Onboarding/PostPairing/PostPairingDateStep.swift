@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// When the couple got together. The person who started the couple picks the date
-/// or skips. The person who joined sees the date their partner set and confirms it or
-/// changes it, and waits for it while the partner is still picking. A confirmed or
-/// saved date then counts up the days together.
+/// or skips. The person who joined sees the date their partner set and confirms it, or
+/// changes it on the same calendar with the partner's date picked, and waits for it while
+/// the partner is still picking. A confirmed or saved date then counts up the days together.
 struct PostPairingDateStep: View {
     private enum Phase: Equatable {
         case waiting
@@ -19,8 +19,6 @@ struct PostPairingDateStep: View {
     @State private var phase: Phase
     @State private var milestone: RelationshipMilestoneViewModel
     @State private var pickedDate = Date()
-    @State private var isEditorPresented = false
-    @State private var editorDate = Date()
     @State private var isRevealDone = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 52
@@ -80,14 +78,6 @@ struct PostPairingDateStep: View {
             bannerCenter.show(.error(message: error.message))
             milestone.clearError()
         }
-        .sheet(isPresented: $isEditorPresented) {
-            RelationshipDateEditorView(
-                selectedDate: $editorDate,
-                isEditing: true,
-                isSaving: milestone.isSaving,
-                onSave: save
-            )
-        }
     }
 
     private var phaseID: Int {
@@ -139,8 +129,8 @@ struct PostPairingDateStep: View {
                 phase = .reveal(startedOn)
             },
             secondary: OnboardingStepAction(title: .onboardingFirstDayDateChangeButton) {
-                editorDate = Self.date(startedOn) ?? Date()
-                isEditorPresented = true
+                pickedDate = Self.date(startedOn) ?? Date()
+                phase = .ask
             }
         ) {
             calendarArt("calendar.badge.checkmark")
@@ -206,13 +196,12 @@ struct PostPairingDateStep: View {
 
     // MARK: Actions
 
-    /// Saves the date and counts up from it. Returns whether it saved, for the editor.
-    private func save(_ date: Date) async -> Bool {
+    /// Saves the date and counts up from it.
+    private func save(_ date: Date) async {
         guard await milestone.save(startedOn: date), let startedOn = milestone.startedOn else {
-            return false
+            return
         }
         phase = .reveal(startedOn)
-        return true
     }
 
     // MARK: Dates
