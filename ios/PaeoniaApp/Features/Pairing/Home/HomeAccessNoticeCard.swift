@@ -13,7 +13,7 @@ struct HomeAccessNoticeCard: View {
     var body: some View {
         PaeoniaCard {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
+                HStack(alignment: .noticeTitle, spacing: PaeoniaSpacing.space12) {
                     text
                     closeButton
                 }
@@ -39,6 +39,7 @@ struct HomeAccessNoticeCard: View {
                 Text(title)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .alignmentGuide(.noticeTitle) { $0[VerticalAlignment.center] }
                 if let message {
                     Text(message)
                         .font(PaeoniaTypography.body)
@@ -103,4 +104,14 @@ struct HomeAccessNoticeCard: View {
         case .running: .homeAccessNoticeRunningButton
         }
     }
+}
+
+private extension VerticalAlignment {
+    /// The middle of the notice's title, so the close button sits level with the title
+    /// line, and a notice that is only a title sits in the middle of its card.
+    enum NoticeTitle: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.center] }
+    }
+
+    static let noticeTitle = VerticalAlignment(NoticeTitle.self)
 }
