@@ -1,4 +1,5 @@
 import Contacts
+import CryptoKit
 import Foundation
 import OSLog
 
@@ -15,8 +16,14 @@ nonisolated enum PartnerContactCard {
 
     private static var keys: [CNKeyDescriptor] {
         [
-            CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactImageDataKey,
-            CNContactEmailAddressesKey, CNContactSocialProfilesKey,
+            CNContactGivenNameKey, CNContactFamilyNameKey, CNContactMiddleNameKey, CNContactNamePrefixKey,
+            CNContactNameSuffixKey, CNContactNicknameKey, CNContactOrganizationNameKey, CNContactDepartmentNameKey,
+            CNContactJobTitleKey, CNContactPhoneNumbersKey, CNContactImageDataKey, CNContactEmailAddressesKey,
+            CNContactSocialProfilesKey, CNContactPostalAddressesKey, CNContactUrlAddressesKey,
+            CNContactInstantMessageAddressesKey, CNContactBirthdayKey, CNContactDatesKey, CNContactRelationsKey,
+            CNContactPreviousFamilyNameKey, CNContactPhoneticGivenNameKey, CNContactPhoneticMiddleNameKey,
+            CNContactPhoneticFamilyNameKey, CNContactPhoneticOrganizationNameKey, CNContactNonGregorianBirthdayKey,
+            CNContactTypeKey,
         ] as [CNKeyDescriptor]
     }
 
@@ -81,11 +88,30 @@ nonisolated enum PartnerContactCard {
         }
     }
 
-    /// The card, or nil when it no longer exists or the app may not see it.
+    nonisolated enum Lookup: @unchecked Sendable {
+        case found(CNMutableContact)
+        /// iOS says the card does not exist.
+        case missing
+        /// The app could not read it, so it may still exist.
+        case unreadable
+    }
+
+    @concurrent
+    static func lookUp(_ identifier: String) async -> Lookup {
+        do {
+            let contact = try CNContactStore().unifiedContact(withIdentifier: identifier, keysToFetch: keys)
+            return (contact.mutableCopy() as? CNMutableContact).map(Lookup.found) ?? .unreadable
+        } catch CNError.recordDoesNotExist {
+            return .missing
+        } catch {
+            return .unreadable
+        }
+    }
+
+    /// The card, or nil when it does not exist or the app may not read it.
     @concurrent
     static func card(_ identifier: String) async -> CNMutableContact? {
-        let contact = try? CNContactStore().unifiedContact(withIdentifier: identifier, keysToFetch: keys)
-        return contact?.mutableCopy() as? CNMutableContact
+        if case let .found(contact) = await lookUp(identifier) { contact } else { nil }
     }
 
     /// A contact the app may see, as the finder lists it.
@@ -107,20 +133,51 @@ nonisolated enum PartnerContactCard {
         }
     }
 
+    nonisolated enum AddressSearch: Sendable {
+        case found(String)
+        case none
+        /// Contacts could not be searched, so a card with the address may exist.
+        case failed
+    }
+
     /// The card that has Paeonia's address, such as the one left after the person merged
     /// Paeonia's card with their own.
     @concurrent
-    static func cardID(withAddressOf userID: UUID) async -> String? {
+    static func card(withAddressOf userID: UUID) async -> AddressSearch {
         let predicate = CNContact.predicateForContacts(matchingEmailAddress: PartnerContact.address(for: userID))
         let keys = [CNContactIdentifierKey as CNKeyDescriptor]
-        return (try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys))?.first?.identifier
+        guard let contacts = try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys) else {
+            return .failed
+        }
+        return contacts.first.map { .found($0.identifier) } ?? .none
     }
 
-    /// Whether a card Paeonia made no longer looks like it: the person renamed it, gave it a last
-    /// name or a phone number, or merged it with their own card, which can keep Paeonia's
-    /// identifier. Paeonia then keeps to its rows, so the name and photo the person chose stay.
-    static func isTakenOver(_ contact: CNContact, from name: String) -> Bool {
-        contact.givenName != name || !contact.familyName.isEmpty || !contact.phoneNumbers.isEmpty
+    /// Whether a card Paeonia made holds anything Paeonia did not write: another name or photo,
+    /// any other field `CNContact` lets an app read (all but the note, which needs an entitlement),
+    /// or rows other than Paeonia's two, such as after the person edited it or
+    /// merged it with their own card, which can keep Paeonia's identifier. Paeonia then keeps to
+    /// its rows and never deletes or rewrites the card, so what the person added stays.
+    static func isTakenOver(_ contact: CNContact, from record: PartnerContact.Record) -> Bool {
+        let userID = record.partnerUserID
+        let names = [
+            contact.familyName, contact.middleName, contact.namePrefix, contact.nameSuffix, contact.nickname,
+            contact.organizationName, contact.departmentName, contact.jobTitle, contact.previousFamilyName,
+            contact.phoneticGivenName, contact.phoneticMiddleName, contact.phoneticFamilyName,
+            contact.phoneticOrganizationName,
+        ]
+        let onlyPaeoniasRows = contact.emailAddresses.allSatisfy { isAddress($0, of: userID) }
+            && contact.socialProfiles.allSatisfy { isProfile($0, of: userID) }
+        let noOtherFields = names.allSatisfy(\.isEmpty) && contact.phoneNumbers.isEmpty
+            && contact.postalAddresses.isEmpty && contact.urlAddresses.isEmpty
+            && contact.instantMessageAddresses.isEmpty && contact.birthday == nil && contact.dates.isEmpty
+            && contact.contactRelations.isEmpty && contact.nonGregorianBirthday == nil && contact.contactType == .person
+        return contact.givenName != record.name || photoDigest(contact.imageData) != record.photoDigest
+            || !onlyPaeoniasRows || !noOtherFields
+    }
+
+    /// A short fingerprint of a photo, so the app can tell the one it wrote from one the person set.
+    static func photoDigest(_ data: Data?) -> String? {
+        data.map { SHA256.hash(data: $0).prefix(16).map { String(format: "%02x", $0) }.joined() }
     }
 
     static func hasRows(for userID: UUID, on contact: CNContact) -> Bool {
@@ -136,9 +193,20 @@ nonisolated enum PartnerContactCard {
         case remove
     }
 
-    /// Changes only the name and the photo of a card Paeonia made, so anything the person added stays.
+    nonisolated enum UpdateResult: Sendable {
+        case updated
+        /// The person made the card theirs since the app last looked, so nothing was written.
+        case takenOver
+        case failed
+    }
+
+    /// Writes the name and the photo of a card Paeonia made, after checking the card as it is now.
     @concurrent
-    static func update(_ contact: CNMutableContact, name: String, photo: PhotoChange) async -> Bool {
+    static func update(
+        _ record: PartnerContact.Record, name: String, photo: PhotoChange
+    ) async -> UpdateResult {
+        guard let contact = await card(record.contactID) else { return .failed }
+        guard !isTakenOver(contact, from: record) else { return .takenOver }
         contact.givenName = name
         switch photo {
         case .keep: break
@@ -147,25 +215,69 @@ nonisolated enum PartnerContactCard {
         }
         let request = CNSaveRequest()
         request.update(contact)
-        return execute(request, doing: "updating the partner's contact")
+        return execute(request, doing: "updating the partner's contact") ? .updated : .failed
     }
 
-    /// Deletes a card Paeonia made, or takes Paeonia's rows off the person's own card. Whether
-    /// they are gone. Without access the app cannot tell, so they count as still there.
+    /// Deletes a card Paeonia made that still shows only what Paeonia wrote, and takes Paeonia's
+    /// rows off any other card, so a card the person has made theirs is never deleted. A card
+    /// whose identifier is gone is looked for by its address, which a merge keeps. Whether the
+    /// rows are gone. A card the app cannot read counts as still there.
     @concurrent
     @discardableResult
-    static func remove(_ identifier: String, ownsCard: Bool, for userID: UUID) async -> Bool {
+    static func remove(_ record: PartnerContact.Record) async -> Bool {
         guard accessIsGranted else { return false }
-        guard let contact = await card(identifier) else { return true }
+        let contact: CNMutableContact
+        switch await locate(record) {
+        case .found(let found): contact = found
+        case .missing: return true
+        case .unreadable: return false
+        }
         let request = CNSaveRequest()
-        if ownsCard {
+        let deletes = record.ownsCard && contact.identifier == record.contactID && !isTakenOver(contact, from: record)
+        if deletes {
             request.delete(contact)
         } else {
-            contact.emailAddresses.removeAll { isAddress($0, of: userID) }
-            contact.socialProfiles.removeAll { isProfile($0, of: userID) }
+            contact.emailAddresses.removeAll { isAddress($0, of: record.partnerUserID) }
+            contact.socialProfiles.removeAll { isProfile($0, of: record.partnerUserID) }
             request.update(contact)
         }
-        return execute(request, doing: ownsCard ? "deleting the partner's contact" : "taking Paeonia off a contact")
+        return execute(request, doing: deletes ? "deleting the partner's contact" : "taking Paeonia off a contact")
+    }
+
+    /// The card the record names, or the one with its address after a merge gave it a new identifier.
+    @concurrent
+    private static func locate(_ record: PartnerContact.Record) async -> Lookup {
+        let byIdentifier = await lookUp(record.contactID)
+        guard case .missing = byIdentifier else { return byIdentifier }
+        switch await card(withAddressOf: record.partnerUserID) {
+        case .failed: return .unreadable
+        case .found(let merged): return await lookUp(merged)
+        case .none:
+            // The person may have taken the address off a merged card and left the profile.
+            switch await card(withProfileOf: record.partnerUserID) {
+            case .failed: return .unreadable
+            case .found(let merged): return await lookUp(merged)
+            case .none: return .missing
+            }
+        }
+    }
+
+    /// The card that has Paeonia's social profile. Contacts can search by email address but not by
+    /// profile, so this reads every card the app may see, which only a rare cleanup needs.
+    @concurrent
+    private static func card(withProfileOf userID: UUID) async -> AddressSearch {
+        let request = CNContactFetchRequest(keysToFetch: [CNContactSocialProfilesKey as CNKeyDescriptor])
+        var match: String?
+        do {
+            try CNContactStore().enumerateContacts(with: request) { contact, stop in
+                guard contact.socialProfiles.contains(where: { isProfile($0, of: userID) }) else { return }
+                match = contact.identifier
+                stop.pointee = true
+            }
+        } catch {
+            return .failed
+        }
+        return match.map(AddressSearch.found) ?? .none
     }
 
     // MARK: Paeonia's rows

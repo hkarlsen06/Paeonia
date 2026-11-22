@@ -1,3 +1,4 @@
+import Contacts
 import Foundation
 import OSLog
 import UIKit
@@ -31,6 +32,15 @@ final class PartnerContact {
         let name: String
         /// Which photo a card Paeonia made has, so a new one is written once.
         let photoKey: String
+        /// A fingerprint of the photo Paeonia wrote, so a photo the person set shows the card is theirs.
+        let photoDigest: String?
+
+        /// The same card, which the person has made theirs, so Paeonia keeps to its rows on it.
+        func releasing(to contactID: String? = nil) -> Record {
+            Record(
+                partnerUserID: partnerUserID, contactID: contactID ?? self.contactID, ownsCard: false, name: name,
+                photoKey: photoKey, photoDigest: photoDigest)
+        }
     }
 
     /// The partner as the card shows them.
@@ -113,7 +123,7 @@ final class PartnerContact {
         return await keep(
             Record(
                 partnerUserID: partner.userID, contactID: contactID, ownsCard: true, name: partner.name,
-                photoKey: photoKey),
+                photoKey: photoKey, photoDigest: PartnerContactCard.photoDigest(photo)),
             madeIn: generation)
     }
 
@@ -130,7 +140,7 @@ final class PartnerContact {
         return await keep(
             Record(
                 partnerUserID: partner.userID, contactID: contactID, ownsCard: false, name: partner.name,
-                photoKey: partner.photoKey),
+                photoKey: partner.photoKey, photoDigest: nil),
             madeIn: generation)
     }
 
@@ -138,7 +148,7 @@ final class PartnerContact {
     /// case the card must not stay.
     private func keep(_ record: Record, madeIn generation: Int) async -> LinkResult {
         guard generation == forgetGeneration else {
-            await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
+            await PartnerContactCard.remove(record)
             return .failed
         }
         save(record)
@@ -146,8 +156,8 @@ final class PartnerContact {
         return .linked
     }
 
-    /// Brings the card in line with the partner. Forgets a card the person deleted or took the
-    /// address off, and removes one made for an earlier partner. While iOS lets the app see no
+    /// Brings the card in line with the partner. Follows a card the person merged, forgets one
+    /// they deleted, and removes one made for an earlier partner. While iOS lets the app read no
     /// contacts, the card may still exist, so the record stays and leaving can still remove the
     /// card once access is back.
     func sync(_ partner: Partner) async {
@@ -156,44 +166,66 @@ final class PartnerContact {
             await unlink()
             return
         }
-        guard let contact = await PartnerContactCard.card(record.contactID),
-              PartnerContactCard.hasRows(for: partner.userID, on: contact)
-        else {
-            await follow(record, of: partner)
+        let contact: CNMutableContact
+        switch await PartnerContactCard.lookUp(record.contactID) {
+        case .unreadable:
+            return
+        case .found(let found) where PartnerContactCard.hasRows(for: partner.userID, on: found):
+            contact = found
+        case .found, .missing:
+            await follow(record)
             return
         }
         guard record.ownsCard else { return }
-        guard !PartnerContactCard.isTakenOver(contact, from: record.name) else {
+        guard !PartnerContactCard.isTakenOver(contact, from: record) else {
             PartnerContactCard.log.notice("the person made the partner's contact theirs, so Paeonia keeps to its rows")
-            save(Record(
-                partnerUserID: record.partnerUserID, contactID: record.contactID, ownsCard: false, name: record.name,
-                photoKey: record.photoKey))
+            save(record.releasing())
             return
         }
         guard record.name != partner.name || record.photoKey != partner.photoKey else { return }
+        await write(partner, over: record)
+    }
+
+    /// Writes a new nickname or photo to a card Paeonia made.
+    private func write(_ partner: Partner, over record: Record) async {
         let change = await Self.photoChange(from: record, to: partner)
-        guard await PartnerContactCard.update(contact, name: partner.name, photo: change) else { return }
+        switch await PartnerContactCard.update(record, name: partner.name, photo: change) {
+        case .updated: break
+        case .takenOver:
+            save(record.releasing())
+            return
+        case .failed: return
+        }
         // A photo that is not on this phone yet keeps the old key, so the next sync tries again.
-        let photoKey = if case .keep = change { record.photoKey } else { partner.photoKey }
+        let (photoKey, photoDigest) = switch change {
+        case .keep: (record.photoKey, record.photoDigest)
+        case .set(let data): (partner.photoKey, PartnerContactCard.photoDigest(data))
+        case .remove: (partner.photoKey, String?.none)
+        }
         save(Record(
             partnerUserID: partner.userID, contactID: record.contactID, ownsCard: true, name: partner.name,
-            photoKey: photoKey))
+            photoKey: photoKey, photoDigest: photoDigest))
         PartnerContactCard.log.notice("updated the partner's contact")
     }
 
     /// Follows the address to the card that has it now, which a merge in Contacts leaves. The person
     /// merged it into their own, so Paeonia keeps to its rows there. Without such a card, the person
-    /// deleted it, and calls show the name again.
-    private func follow(_ record: Record, of partner: Partner) async {
-        guard let merged = await PartnerContactCard.cardID(withAddressOf: partner.userID) else {
-            PartnerContactCard.log.notice("the partner's contact is gone, so calls show the name again")
-            save(nil)
+    /// deleted the card or took the address off it. Paeonia then takes its other row off too, and
+    /// calls show the name again.
+    private func follow(_ record: Record) async {
+        switch await PartnerContactCard.card(withAddressOf: record.partnerUserID) {
+        case .failed:
             return
+        case .found(let merged) where merged != record.contactID:
+            PartnerContactCard.log.notice("the partner's contact was merged into another, which Paeonia follows")
+            save(record.releasing(to: merged))
+            return
+        case .found, .none:
+            break
         }
-        PartnerContactCard.log.notice("the partner's contact was merged into another, which Paeonia follows")
-        save(Record(
-            partnerUserID: partner.userID, contactID: merged, ownsCard: false, name: partner.name,
-            photoKey: partner.photoKey))
+        guard await PartnerContactCard.remove(record.releasing()) else { return }
+        PartnerContactCard.log.notice("the partner's contact is gone, so calls show the name again")
+        save(nil)
     }
 
     /// What the card's photo needs. A photo that is not on this phone yet stays as it is.
@@ -210,8 +242,7 @@ final class PartnerContact {
     @discardableResult
     func unlink() async -> Bool {
         guard let record else { return true }
-        guard await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
-        else { return false }
+        guard await PartnerContactCard.remove(record) else { return false }
         save(nil)
         return true
     }
@@ -224,9 +255,7 @@ final class PartnerContact {
             shared.offerIsDue = false
         }
         UserDefaults.standard.removeObject(forKey: Key.offerAnswered)
-        guard let record = storedRecord(),
-              await PartnerContactCard.remove(record.contactID, ownsCard: record.ownsCard, for: record.partnerUserID)
-        else { return }
+        guard let record = storedRecord(), await PartnerContactCard.remove(record) else { return }
         UserDefaults.standard.removeObject(forKey: Key.record)
         await MainActor.run { shared.record = nil }
     }
