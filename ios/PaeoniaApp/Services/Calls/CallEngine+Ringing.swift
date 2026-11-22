@@ -1,6 +1,7 @@
 import AVFAudio
 import Foundation
 @preconcurrency import LiveCommunicationKit
+import OSLog
 import UIKit
 
 /// Starting a call, and ringing for the partner's call from a VoIP push or the live query.
@@ -22,6 +23,8 @@ extension CallEngine {
             partner?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) == true
         }
         guard let partner, answersCallBack ?? true else {
+            CallStartRequests.log.notice(
+                "start refused: has partner=\(partner != nil), names them=\(answersCallBack ?? true)")
             showEnded(.failed(.notPartner))
             return
         }
@@ -41,6 +44,7 @@ extension CallEngine {
             CallRun(machine: machine, conversationID: callID), effects: effects, isVideo: isVideo, isCameraOn: isVideo)
         run.isStillWanted = isStillWanted
         updateCameraOffSuggestion(in: run)
+        CallStartRequests.log.notice("call starts: video=\(isVideo), call back=\(requestedHandle != nil)")
         do {
             // The system hands the request back to `handleStart`, which calls the server.
             try await system.startOutgoing(callID, to: partner.handle, isVideo: isVideo)
@@ -130,6 +134,18 @@ extension CallEngine {
                 }
             }
         }
+    }
+
+    /// A start the system asks for by itself, with a call id of its own. No tap in Recents sent one
+    /// on iOS 27, where a call back arrives as a user activity (`CallBack`). The system's call would
+    /// ring at once, so it fails, and the same call goes through the start path as a call back,
+    /// with the night question and every other check.
+    func handleStartFromSystem(_ request: CallSystemRequest, handle: String?, isVideo: Bool) {
+        request.fail()
+        CallStartRequests.log.notice(
+            "the system asked to start a call: video=\(isVideo), has handle=\(handle != nil), idle=\(self.isIdle)")
+        guard isIdle else { return }
+        center?.leaveCallBack(video: isVideo, handle: handle)
     }
 
     // MARK: Incoming

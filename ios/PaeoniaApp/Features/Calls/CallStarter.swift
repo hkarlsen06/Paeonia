@@ -1,4 +1,5 @@
 import Observation
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -221,6 +222,7 @@ final class CallStarter {
     /// a button that does nothing.
     private func closeQuestionAtDeadline(of request: CallStartRequest?) {
         guard let request, let deadline = request.deadline else { return }
+        CallStartRequests.log.notice("start request waits for the busy or night question")
         Task {
             try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             if self.request?.id == request.id, asked.request?.id == request.id {
@@ -237,7 +239,12 @@ final class CallStarter {
     }
 
     private func call(_ start: Start) {
-        guard !center.isInCall, stands(start) else { return }
+        guard !center.isInCall, stands(start) else {
+            if start.request != nil {
+                CallStartRequests.log.notice("start request stopped: in a call=\(self.center.isInCall)")
+            }
+            return
+        }
         center.engine.startCall(video: start.video, requestedHandle: start.request?.requestedHandle) { [weak self] in
             self?.stands(start) ?? false
         }

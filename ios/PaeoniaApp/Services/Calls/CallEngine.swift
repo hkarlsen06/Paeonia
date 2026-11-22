@@ -5,9 +5,6 @@ import OSLog
 import UIKit
 
 extension CallCenter {
-    /// Start requests from outside the app's screens, at `.notice` so a phone keeps them.
-    nonisolated static let startLog = Logger(subsystem: "no.paeonia.app", category: "CallStart")
-
     /// The app's one call center. The app delegate creates it at launch, so PushKit and the system
     /// call UI are ready before any screen exists, even when signed out.
     static let shared: CallCenter = {
@@ -24,19 +21,26 @@ extension CallCenter {
         return center
     }()
 
-    /// A call back from the Phone app's Recents, or a call asked of Siri. It leaves a start
-    /// request, so it goes through `CallStarter` like the phone buttons, night question included.
-    /// The handle is the name the call showed.
+    /// A call back from the Phone app's Recents, or a call asked of Siri, which iOS hands over as
+    /// a user activity (`CallBack`). It leaves a start request, so it goes through `CallStarter`
+    /// like the phone buttons, night question included. Any other activity does nothing.
     func continueCall(from activity: NSUserActivity) {
-        let intent = activity.interaction?.intent as? INStartCallIntent
-        let isVideo = intent?.callCapability == .videoCall
-        let hasHandle = intent?.contacts?.first?.personHandle?.value != nil
-        Self.startLog.notice("call back from Recents or Siri: video=\(isVideo), has handle=\(hasHandle)")
-        CallStartRequests.shared.leave(CallStartRequest(
-            video: intent?.callCapability == .videoCall,
-            source: .recents,
-            requestedHandle: intent?.contacts?.first?.personHandle?.value ?? ""
-        ))
+        guard let callBack = CallBack(activityType: activity.activityType, intent: activity.interaction?.intent)
+        else { return }
+        let type = activity.activityType
+        let state = UIApplication.shared.applicationState.rawValue
+        CallStartRequests.log.notice(
+            """
+            call back from Recents or Siri: type=\(type, privacy: .public), video=\(callBack.video), \
+            has handle=\(callBack.handle != nil), app state=\(state)
+            """)
+        leaveCallBack(video: callBack.video, handle: callBack.handle)
+    }
+
+    /// The handle is the name the call showed. A call back without one names nobody, so the start
+    /// path refuses it.
+    func leaveCallBack(video: Bool, handle: String?) {
+        CallStartRequests.shared.leave(CallStartRequest(video: video, source: .recents, requestedHandle: handle ?? ""))
     }
 
     /// Ends the call on this phone and on the server before sign-out, account deletion or the end

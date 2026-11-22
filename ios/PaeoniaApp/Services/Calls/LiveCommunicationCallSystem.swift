@@ -10,6 +10,8 @@ final class LiveCommunicationCallSystem: CallSystem {
     /// `Sendable`, and its async methods leave the main actor.
     nonisolated(unsafe) private let manager: ConversationManager
     private let managerDelegate = ConversationDelegate()
+    /// The calls the app asked the system to start. A start for any other call is the system's own.
+    private var startsAsked: Set<UUID> = []
 
     init() {
         manager = ConversationManager(configuration: ConversationManager.Configuration(
@@ -44,6 +46,7 @@ final class LiveCommunicationCallSystem: CallSystem {
     }
 
     func startOutgoing(_ conversationID: UUID, to handle: Handle, isVideo: Bool) async throws {
+        startsAsked.insert(conversationID)
         try await manager.perform([
             StartConversationAction(conversationUUID: conversationID, handles: [handle], isVideo: isVideo),
         ])
@@ -121,7 +124,7 @@ final class LiveCommunicationCallSystem: CallSystem {
     // MARK: The manager's callbacks
 
     fileprivate func perform(_ action: ConversationAction) {
-        guard let request = Self.request(for: action) else {
+        guard let request = request(for: action) else {
             // Paeonia calls cannot pause, merge, play tones or translate.
             action.fail()
             return
@@ -130,17 +133,21 @@ final class LiveCommunicationCallSystem: CallSystem {
     }
 
     fileprivate func timedOut(_ action: ConversationAction) {
-        if let request = Self.request(for: action) {
+        if let request = request(for: action) {
             delegate?.handleTimeout(request)
         }
     }
 
-    private static func request(for action: ConversationAction) -> CallSystemRequest? {
+    private func request(for action: ConversationAction) -> CallSystemRequest? {
         let kind: CallSystemAction
         let fulfill: () -> Void
         switch action {
         case let action as StartConversationAction:
-            kind = .start
+            kind = if startsAsked.contains(action.conversationUUID) {
+                .start
+            } else {
+                .startFromSystem(handle: action.handles.first?.value, isVideo: action.isVideo)
+            }
             fulfill = { action.fulfill(dateStarted: .now) }
         case let action as JoinConversationAction:
             kind = .join

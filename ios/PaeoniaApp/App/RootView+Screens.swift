@@ -45,11 +45,11 @@ extension RootView {
             DataExportScreen()
         }
         .onChange(of: CallStartRequests.shared.waiting != nil && meetsScreenWithoutCalls, initial: true) { _, drops in
-            if drops { CallStartRequests.shared.drop() }
+            if drops { CallStartRequests.shared.drop(because: "the app shows a screen without calls") }
         }
         // A call start request that still waits must not ring when the app comes back.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { CallStartRequests.shared.drop() }
+            if phase == .background { CallStartRequests.shared.drop(because: "the app went to the background") }
         }
     }
 

@@ -7,6 +7,8 @@ extension CallEngine: CallSystemDelegate {
         switch request.action {
         case .start:
             handleStart(request)
+        case let .startFromSystem(handle, isVideo):
+            handleStartFromSystem(request, handle: handle, isVideo: isVideo)
         case .join:
             handleJoin(request)
         case .end:

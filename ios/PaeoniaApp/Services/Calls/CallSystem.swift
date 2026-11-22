@@ -42,7 +42,10 @@ protocol CallSystemDelegate: AnyObject {
 }
 
 nonisolated enum CallSystemAction: Equatable, Sendable {
+    /// The start the app asked for with `startOutgoing`.
     case start
+    /// A start the system asks for by itself. `handle` is the value of the handle to call.
+    case startFromSystem(handle: String?, isVideo: Bool)
     case join
     case end
     case mute(Bool)

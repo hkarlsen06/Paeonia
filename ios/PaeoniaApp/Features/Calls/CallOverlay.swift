@@ -166,8 +166,8 @@ private struct CallOverlayHost: ViewModifier {
                 }
                 if !closes { starter.cancelRequest() }
                 let source = String(describing: request.source)
-                CallCenter.startLog.notice(
-                    "start request taken: source=\(source), video=\(request.video), sheets closed=\(closes)")
+                CallStartRequests.log.notice(
+                    "start request taken: source=\(source, privacy: .public), sheets closed=\(closes)")
             }
             .onChange(
                 of: StartRequestGate(

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 /// A request to call the partner that was made outside the app's screens, such as a call back from
 /// the Phone app's Recents. It can be left before any screen exists, and `CallOverlayHost` takes it
@@ -66,11 +67,16 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
 @Observable
 final class CallStartRequests {
     static let shared = CallStartRequests()
+    /// Each step of a start from outside the app's screens, at `.notice` so a phone keeps the
+    /// lines: `log show --predicate 'subsystem == "no.paeonia.app" AND category == "CallStart"'`.
+    nonisolated static let log = Logger(subsystem: "no.paeonia.app", category: "CallStart")
 
     /// A newer request replaces the one that waits.
     private(set) var waiting: CallStartRequest?
 
     func leave(_ request: CallStartRequest) {
+        let source = String(describing: request.source)
+        Self.log.notice("start request left: source=\(source, privacy: .public), video=\(request.video)")
         waiting = request
     }
 
@@ -79,12 +85,18 @@ final class CallStartRequests {
     func take(now: Date = .now) -> CallStartRequest? {
         guard let request = waiting else { return nil }
         waiting = nil
-        return request.taken(at: now)
+        guard let taken = request.taken(at: now) else {
+            Self.log.notice("start request dropped: it waited more than \(Int(CallStartRequest.hardLifetime)) s")
+            return nil
+        }
+        return taken
     }
 
     /// Forgets the waiting request, such as when the app shows sign-in, pairing or the paywall, or
-    /// goes to the background, so a call never rings later by surprise.
-    func drop() {
+    /// goes to the background, so a call never rings later by surprise. `reason` is for the log.
+    func drop(because reason: String) {
+        guard waiting != nil else { return }
+        Self.log.notice("start request dropped: \(reason, privacy: .public)")
         waiting = nil
     }
 }
