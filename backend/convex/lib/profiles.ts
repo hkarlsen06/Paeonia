@@ -10,7 +10,7 @@ import schema from "../schema";
 
 type ProfileColumns = Omit<Doc<"profiles">, "_id" | "_creationTime" | "user_id" | "revision" | "created_at" | "updated_at">;
 
-/** Columns a patch may change. A key set to `undefined` clears the column. */
+/** Convex's `patch` removes a field set to `undefined`, so such a key clears the column. */
 export type ProfilePatch = Partial<ProfileColumns>;
 
 const PHOTO_COLUMNS = [
@@ -20,10 +20,6 @@ const PHOTO_COLUMNS = [
   "deleted_at",
 ] as const;
 
-/**
- * The columns a profile keeps from its account's deletion request until the row goes with the account.
- * They say only that the row exists and is hidden, so the partner sees nothing about the person.
- */
 const KEPT_WHILE_ACCOUNT_DELETES: readonly (keyof Doc<"profiles">)[] = [
   "user_id",
   "revision",
@@ -36,7 +32,6 @@ const KEPT_WHILE_ACCOUNT_DELETES: readonly (keyof Doc<"profiles">)[] = [
   "moderation_report_id",
 ];
 
-/** Clears every column of `profiles` but KEPT_WHILE_ACCOUNT_DELETES, so a new column is cleared too. */
 export function clearedForAccountDeletion(): ProfilePatch {
   return Object.fromEntries(
     Object.keys(schema.tables.profiles.validator.fields)
@@ -45,7 +40,6 @@ export function clearedForAccountDeletion(): ProfilePatch {
   );
 }
 
-/** The profile columns an app user could read through column grants, with SQL nulls. */
 export function profileRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
@@ -64,7 +58,6 @@ export function profileRow(profile: Doc<"profiles">) {
   };
 }
 
-/** The eight columns `update_own_profile` and `set_own_provider_profile_photo` returned. */
 export function profileSummaryRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
@@ -85,10 +78,6 @@ export async function findProfile(ctx: ReaderCtx, userId: string): Promise<Doc<"
     .unique();
 }
 
-/**
- * Port of the `assert_profile_photo_asset_owner` trigger. Returns the patch with
- * the photo columns cleared when the profile is being deleted.
- */
 async function assertProfilePhotoAssetOwner(
   ctx: WriterCtx,
   next: Doc<"profiles">,
@@ -122,12 +111,6 @@ async function assertProfilePhotoAssetOwner(
   return { clear: false };
 }
 
-/**
- * Write helper for every `profiles` patch. Replaces the profile triggers:
- * `touch_updated_at_and_revision`, `assert_profile_photo_asset_owner`, the
- * orphaned profile photo queueing, and
- * `refresh_streak_after_profile_time_zone_change`. Returns the updated row.
- */
 export async function updateProfile(
   ctx: WriterCtx,
   profile: Doc<"profiles">,
@@ -167,7 +150,6 @@ export async function updateProfile(
     await queueOldMediaAssetIfOrphaned(ctx, ...oldIds);
   }
   await refreshStreakAfterProfileTimeZoneChange(ctx, updated.user_id, profile.time_zone_id, updated.time_zone_id);
-  // The partner's Lock Screen widget shows this person's name and local time.
   if (profile.time_zone_id !== updated.time_zone_id || profile.display_name !== updated.display_name) {
     const couple = await findCurrentCouple(ctx, updated.user_id);
     if (couple) {

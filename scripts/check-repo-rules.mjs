@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Checks rules that span the backend, the relay, the iOS app and the marketing site, so no
-// single compiler sees them. Run from anywhere: `node scripts/check-repo-rules.mjs`.
-// `--staged` checks the files as staged, which the pre-commit hook uses so that another
-// agent's unstaged edits in the same checkout don't decide this commit.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -59,8 +55,6 @@ function sameSet(name, expected, actual) {
   }
 }
 
-// Every public mutation is declared with `mutation` from `lib/functions.ts`, which takes one
-// from the caller's `anyMutation` bucket first. The generated `mutation` has no such ceiling.
 for (const path of userVisible.filter((path) => path.startsWith("backend/convex/") && path !== "backend/convex/lib/functions.ts")) {
   const generated = read(path).match(/import\s*\{([^}]*)\}\s*from\s*"(?:\.\.?\/)+_generated\/server"/g) ?? [];
   if (generated.some((line) => /[{,\s]mutation[,\s}]/.test(line))) {
@@ -68,8 +62,6 @@ for (const path of userVisible.filter((path) => path.startsWith("backend/convex/
   }
 }
 
-// Every game kind exists on all three sides. The relay refuses a ticket for a channel it does
-// not list, and the app cannot decode a kind it has no case for.
 const gameKinds = quotedList(GAME_KINDS_FILE, /export const GAME_KINDS = \[([^\]]*)\]/);
 const relayChannels = quotedList(RELAY_TICKET_FILE, /export const ALLOWED_CHANNELS[^=]*= \[([^\]]*)\]/);
 const swiftKinds = [...read(SWIFT_GAME_KIND_FILE).matchAll(/^\s*case \w+ = "([a-z_]+)"/gm)].map(
@@ -79,9 +71,7 @@ sameSet("ALLOWED_CHANNELS in relay/src/ticket.ts (without `call`)", gameKinds, r
 if (!relayChannels.includes("call")) fail("ALLOWED_CHANNELS in relay/src/ticket.ts must list `call`.");
 sameSet("GameKind in ios/PaeoniaApp/Features/Games/Models/GameKind.swift", gameKinds, swiftKinds);
 
-// "Connect Four" is a Hasbro trademark, so no text a person reads may use it. The game is
-// "Four in a Row" ("Fire på rad"). The internal names `connect_four`, `connectFour` and
-// `connect-four` stay. Comments and tests may name the original game.
+// "Connect Four" is a Hasbro trademark, so no text a person reads may use it.
 const trademark = /connect\s+(four|4)\b/i;
 for (const path of userVisible) {
   read(path)
@@ -92,9 +82,6 @@ for (const path of userVisible) {
     });
 }
 
-// Only a phone without a connection is told it is offline or to check its connection, because a
-// server error or a refusal happens on a working one (PaeoniaFailure.swift). Copy that blames the
-// connection sits in an offline branch: `offline` appears on its line or one of the two before.
 const BLAMES_CONNECTION =
   /check your connection|you'?re offline|you are offline|^offline\b|connect to the internet|when you'?re (back )?(online|connected)|once you'?re (back )?(online|connected)|needs? a connection|waiting for a connection|connection lost|when you have a connection/i;
 const connectionCopy = new Map();
@@ -117,7 +104,6 @@ for (const path of appSwift) {
   });
 }
 
-// The paywall promises a reminder this many days before the trial ends, and the backend sends it.
 const swiftTrialDays = read(SWIFT_TRIAL_FILE).match(
   /static let reminderDaysBeforeEnd = (\d+)/,
 )?.[1];
@@ -130,7 +116,6 @@ if (!swiftTrialDays || !backendTrialDays) {
   );
 }
 
-// A new account stores TERMS_VERSION as the terms it agreed to, so it must be the date on the terms.
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const termsVersion = read(TERMS_VERSION_FILE).match(/export const TERMS_VERSION = "(\d{4}-\d{2}-\d{2})"/)?.[1];
 const termsUpdated = read(TERMS_TEXT_FILE).match(/\n  terms: \{[\s\S]*?\n    updated: 'Last updated (\d{1,2}) (\w+) (\d{4})'/);
@@ -144,7 +129,6 @@ if (!termsVersion || !termsUpdated || !MONTHS.includes(termsUpdated[2])) {
   }
 }
 
-// The Licences screen lists every Swift package the app links, at the version it links.
 const licenceHeadings = read(PACKAGE_LICENCES_FILE)
   .split("\n\f\n")
   .map((entry) => entry.split("\n", 1)[0]);

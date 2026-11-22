@@ -6,7 +6,7 @@ import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { newestGame as newestMindMeldGame } from "./mindMeld";
 import { nameAndSourceForViewer } from "./partnerNames";
-import { isSharingNow, locationPreference, shownPartnerTimeZone } from "./locationPause";
+import { isSharingUnpaused, locationPreference, shownPartnerTimeZone } from "./locationPause";
 import { partnerStatusFor } from "./memberStatus";
 import { findProfile } from "./profiles";
 import { getCoupleStreakParticipationForDay, readCoupleStreak } from "./streaks";
@@ -65,7 +65,7 @@ async function distanceBetween(ctx: ReaderCtx, coupleId: string, userId: string,
   const locations: Doc<"latest_partner_locations">[] = [];
   for (const id of [userId, partnerId]) {
     const preference = await locationPreference(ctx, coupleId, id);
-    const shares = id === userId ? isSharingNow(preference) : preference?.is_enabled === true;
+    const shares = id === userId ? isSharingUnpaused(preference) : preference?.is_enabled === true;
     if (!shares) return null;
     const location = await ctx.db
       .query("latest_partner_locations")

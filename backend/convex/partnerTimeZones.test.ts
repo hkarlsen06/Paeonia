@@ -1,8 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-// A time zone says roughly where a person is, so the partner gets it only while that person shares
-// their location. Three screens sent it anyway by reading the stored zone themselves: the status
-// sheet (43268e7b1), the Their time widget (0d7dee75a) and the letter composer (9ea9f9529).
 const MAY_READ_TIME_ZONE: Record<string, string> = {
   "./lib/locationPause.ts": "shownPartnerTimeZone, the one way to the partner's zone",
   "./lib/streakDeadlines.ts": "knownMemberTimeZone, and streak deadlines that nobody sees",
@@ -14,7 +11,7 @@ const MAY_READ_TIME_ZONE: Record<string, string> = {
   "./lib/reviewAccess.ts": "creates the App Review demo partner",
   "./lib/callPlans.ts": "a call plan's own zone, for its next time",
   "./callPlans.ts": "a plan's zone, which the partner gets only with shownPartnerTimeZone",
-  "./letters.ts": "delivery on the recipient's clock, and the composer's zone behind sharesLocation so a pause stays hidden",
+  "./letters.ts": "delivery on the recipient's clock, and the composer's zone behind sharesLocationAsPartnerSees so a pause stays hidden",
   "./pairingReminders.ts": "the person's own quiet night",
   "./talk.ts": "the person's own clock for a plan they make",
   "./questionTime.ts": "when the person's own question time is due",

@@ -27,7 +27,7 @@ Research ran on 2026-11-21: seven read-only agents searched Apple's documentatio
 These are fixed first, because later parts build on them.
 
 1. A call back from Recents or Siri skips the night question and ignores video. `PaeoniaApp.onContinueUserActivity` sends `INStartCallIntent` to `CallEngine.startCall(from:)`, which calls `startOutgoing` directly and never reaches `CallStarter`. The calling plan says a call back "goes through the same start path as the in-app buttons", which held only at the engine. Fixed on 2026-11-21 with the shared base in section 1.
-2. The "Their time" Lock Screen widget shows the partner's time zone while they do not share their location. `readLockScreenState` sends `time_zone_id` always (`backend/convex/lib/lockScreenState.ts:175`), while `calls:get_call_context` hides it unless `isSharingNow` (`calls.ts:261`). The calling plan's rule is that the zone tells roughly where they are.
+2. The "Their time" Lock Screen widget shows the partner's time zone while they do not share their location. `readLockScreenState` sends `time_zone_id` always (`backend/convex/lib/lockScreenState.ts:175`), while `calls:get_call_context` hides it unless `isSharingUnpaused` (`calls.ts:261`). The calling plan's rule is that the zone tells roughly where they are.
 3. Replying to a missed call from the notification fails with "reply not sent". The missed-call push uses the `message` category, which offers Reply and Heart, and `NotificationQuickActionHandler.reply` refuses every type but `thread_message_sent`.
 
 Bugs 2 and 3 are fixed (e96ad6f4b and 0809bf2c0).

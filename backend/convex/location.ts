@@ -11,7 +11,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
-import { isSharingNow, MAX_LOCATION_PAUSE_MS, sharesLocation } from "./lib/locationPause";
+import { isSharingUnpaused, MAX_LOCATION_PAUSE_MS, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import { clearMemberStatusPart } from "./lib/memberStatus";
 import {
   enqueueLockScreenRefreshForPartner,
@@ -203,8 +203,8 @@ export const update_latest_partner_location = mutation({
         .query("location_sharing_preferences")
         .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", member.user_id))
         .unique();
-      if (isSharingNow(partnerPreference)) partnerShares = true;
-      if (sharesLocation(partnerPreference)) partnerSharesSeen = true;
+      if (isSharingUnpaused(partnerPreference)) partnerShares = true;
+      if (sharesLocationAsPartnerSees(partnerPreference)) partnerSharesSeen = true;
     }
     const partner = members.find((member) => member.user_id !== userId);
     // A paused partner's last fix still counts, as the map still shows it, so a pause changes
@@ -351,7 +351,7 @@ export const update_location_sharing_preference = mutation({
         }
         // The weather tells where the person is, so it goes with a pause too. A refresh already
         // waiting on the status lane takes it off the partner's widgets with the rest.
-        if (!isSharingNow(row) && (await clearMemberStatusPart(ctx, coupleId, userId, "weather"))) {
+        if (!isSharingUnpaused(row) && (await clearMemberStatusPart(ctx, coupleId, userId, "weather"))) {
           await enqueueLockScreenRefreshForPartner(ctx, {
             couple_id: coupleId,
             actor_user_id: userId,
@@ -368,7 +368,7 @@ export const update_location_sharing_preference = mutation({
             delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
           });
         }
-        if (isSharingNow(existing) !== isSharingNow(row)) {
+        if (isSharingUnpaused(existing) !== isSharingUnpaused(row)) {
           await enqueueLockScreenRefreshForUser(ctx, {
             couple_id: coupleId,
             user_id: userId,

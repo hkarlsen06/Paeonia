@@ -8,7 +8,7 @@ import type { ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
-import { isSharingNow, shownPartnerTimeZone } from "./lib/locationPause";
+import { isSharingUnpaused, shownPartnerTimeZone } from "./lib/locationPause";
 import { MAX_BUSY_MS, talkStatusView } from "./lib/talkStatus";
 import {
   batteryChangeIsVisible,
@@ -157,7 +157,7 @@ export const report_weather = mutation({
     };
     await writeMemberStatus(ctx, coupleId, userId, existing, { weather });
     // The partner sees the weather only while they share too.
-    if (weatherChangeIsVisible(existing?.weather, weather) && isSharingNow(await preferenceOf(partnerId))) {
+    if (weatherChangeIsVisible(existing?.weather, weather) && isSharingUnpaused(await preferenceOf(partnerId))) {
       await enqueueLockScreenRefreshForPartner(ctx, {
         couple_id: coupleId,
         actor_user_id: userId,

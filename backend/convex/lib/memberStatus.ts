@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
-import { isSharingNow } from "./locationPause";
+import { isSharingUnpaused } from "./locationPause";
 import { findProfile } from "./profiles";
 
 // The battery and weather each person shares with their partner (`memberStatus.ts`). One row per
@@ -53,8 +53,8 @@ export async function partnerStatusFor(
   let weather: WeatherStatus | null = null;
   if (
     row?.weather !== undefined &&
-    isSharingNow(await locationPreference(ctx, coupleId, userId)) &&
-    isSharingNow(await locationPreference(ctx, coupleId, partnerId))
+    isSharingUnpaused(await locationPreference(ctx, coupleId, userId)) &&
+    isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))
   ) {
     weather = row.weather;
   }

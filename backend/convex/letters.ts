@@ -11,7 +11,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
-import { sharesLocation } from "./lib/locationPause";
+import { sharesLocationAsPartnerSees } from "./lib/locationPause";
 import {
   deliverAtFor,
   DUE_LETTER_PAGE,
@@ -189,7 +189,7 @@ async function meetingOptions(ctx: ReaderCtx, coupleId: string, recipientId: str
     together_now: await isCoupleTogetherAt(ctx, coupleId, now),
     next_visit_start_date: counts ? next.start_date : null,
     next_visit_too_soon: next !== null && !counts,
-    both_share_location: members.length === 2 && sharing.every(sharesLocation),
+    both_share_location: members.length === 2 && sharing.every(sharesLocationAsPartnerSees),
   };
 }
 
@@ -202,7 +202,7 @@ const offersMeetingLetter = (options: Awaited<ReturnType<typeof meetingOptions>>
  * `partner_time_zone_id` is the zone the partner's morning letters follow, null without a
  * partner and while the partner does not share their location, since a time zone says roughly
  * where they are. A pause keeps it, because the author must not learn of the pause
- * (`sharesLocation`). `send_letter` works the time out again when the letter goes. `partner_birthday`
+ * (`sharesLocationAsPartnerSees`). `send_letter` works the time out again when the letter goes. `partner_birthday`
  * (`YYYY-MM-DD`) is the partner's birthday from Settings, which a birthday card is set to arrive
  * on, null when nobody saved it. `together_now`,
  * `next_visit_start_date`, `next_visit_too_soon` and `both_share_location` say whether a letter
@@ -225,7 +225,7 @@ export const get_letter_delivery_options = query({
             .unique();
     return {
       partner_time_zone_id:
-        partner !== undefined && sharesLocation(partnerSharing) ? await resolveMemberStreakTimeZone(ctx, partner.user_id) : null,
+        partner !== undefined && sharesLocationAsPartnerSees(partnerSharing) ? await resolveMemberStreakTimeZone(ctx, partner.user_id) : null,
       partner_birthday: partner?.birthday ?? null,
       ...(await meetingOptions(ctx, coupleId, partner?.user_id ?? null, now)),
     };
