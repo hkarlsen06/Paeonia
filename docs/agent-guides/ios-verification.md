@@ -128,6 +128,10 @@ Limits:
 - The simulator's frame gaps do not show how a phone performs. Measure dropped frames on a device, as [Launch performance and colour](#launch-performance-and-colour) describes.
 - `recordVideo` writes a frame only when the screen changes. If you analyse `recording.mp4` yourself, use the real frame times (`ffprobe -show_entries frame=pts_time`), because `fps=` resampling invents timing. Grey rectangles on a still view are recorder artifacts.
 
+### Checking alignment
+
+The `gridlines` skill's alignment pass runs on the app through `scripts/scenario-gridlines [<scenario-id>...]`. Without ids it captures every developer scenario, which takes about an hour, so pass the ids your change shows. An id such as `settings@Notifications` opens the scenario and taps the element whose label starts with Notifications before the capture. For each screen it saves the screenshot, the accessibility frames and `guides.png` with the lines drawn, in `.gridlines/<id>/`, and prints the lines it found and each MISS, an item 2 to 6 points off a line that at least three rows share. It measures ink, not frames, so check a miss in `guides.png` before acting on it. It cannot see a card that only its pixels show, and it skips a scenario that never stops animating. `--no-capture` measures the last capture again.
+
 ### Launch performance and colour
 
 - Simulator launch traces overstate CPU cost. dyld_sim adds about 1.5 s, and Swift conformance scans look expensive. Judge launch speed only from a device run the developer asked for: a Release build, temporary `os_signpost` points of interest that you don't commit, and `xcrun xctrace record --template "App Launch" --instrument "Points of Interest" --device <udid> --launch -- no.paeonia.app`. Adding the HTTP Traffic instrument hangs the recording. To see dropped frames in the launch intro, record the same way with `--template "Animation Hitches"` and read its `hitches` table.

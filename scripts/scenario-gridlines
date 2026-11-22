@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Draws the gridlines skill's alignment guides on developer scenarios and lists
+# every item that misses its line.
+#
+#   scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [<scenario-id>...]
+#
+# Without ids it takes every scenario declared in
+# ios/PaeoniaApp/App/DeveloperScenarios. An id can name taps after the launch:
+# settings@Notifications opens the settings scenario, taps the element whose
+# label starts with Notifications (scrolling to it) and captures what opens.
+# The GridlinesCapture UI test launches each one on a shared simulator through
+# scripts/xcode-test-agent.sh, waits for the screen to settle and saves the
+# screenshot and the accessibility tree's frames to <dir>/<id>/. --batch sets
+# how many scenarios one test run takes (default 50), so no run holds a
+# simulator for long. A scenario that never stops animating is skipped. Then
+# scripts/lib/gridlines.swift measures where each label, icon and button's ink
+# starts and ends, finds the lines most rows share, writes guides.png beside
+# each screenshot and prints a summary per scenario with each MISS. A miss is
+# an item 2 to 6 points off a line that at least three items share. Read the
+# capture before acting on one. --no-capture measures the last capture again.
+#
+# Output goes to .gridlines/ in the worktree unless --out says otherwise.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+out=$root/.gridlines
+capture=1
+batch=50
+ids=()
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --out) out=$2; shift 2 ;;
+    --no-capture) capture=0; shift ;;
+    --batch) batch=$2; shift 2 ;;
+    -*) echo "usage: scripts/scenario-gridlines [--out <dir>] [--no-capture] [--batch <n>] [<scenario-id>...]" >&2; exit 64 ;;
+    *) ids+=("$1"); shift ;;
+  esac
+done
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+if [[ ${#ids[@]} == 0 ]]; then
+  while IFS= read -r id; do ids+=("$id"); done < <(
+    rg -U --pcre2 --no-filename -o \
+      'static (let|func) \w+[^=\n]*=\s*\w+(\.\w+)?\(\s*"([a-z0-9-]+)"' -r '$3' \
+      "$root/ios/PaeoniaApp/App/DeveloperScenarios" | sort -u
+  )
+fi
+
+if [[ $capture == 1 ]]; then
+  for ((start = 0; start < ${#ids[@]}; start += batch)); do
+    chunk=("${ids[@]:start:batch}")
+    list=$(IFS=,; echo "${chunk[*]}")
+    echo "[scenario-gridlines] capturing $((start + 1))-$((start + ${#chunk[@]})) of ${#ids[@]}" >&2
+    if ! TEST_RUNNER_PAEONIA_GRIDLINES_OUT=$out TEST_RUNNER_PAEONIA_GRIDLINES_SCENARIOS=$list \
+      "$root/scripts/xcode-test-agent.sh" -only-testing:PaeoniaAppUITests/GridlinesCapture/testCapture \
+      >"$out/capture-$start.log" 2>&1; then
+      grep -A3 '^ERRORS:' "$out/capture-$start.log" >&2 || tail -5 "$out/capture-$start.log" >&2
+      echo "[scenario-gridlines] that batch failed, so the rest of it is missing. Full log: $out/capture-$start.log" >&2
+    fi
+  done
+fi
+
+folders=()
+for id in "${ids[@]}"; do
+  if [[ -f $out/$id/tree.json ]]; then
+    folders+=("$out/$id")
+  else
+    echo "[scenario-gridlines] not captured: $id $(cat "$out/$id/skipped.txt" 2>/dev/null || true)" >&2
+  fi
+done
+# Compiled, because it reads every pixel of hundreds of screenshots.
+swiftc -O -o "$out/analyzer" "$root/scripts/lib/gridlines.swift"
+exec "$out/analyzer" "${folders[@]}"
