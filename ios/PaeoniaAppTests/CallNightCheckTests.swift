@@ -41,4 +41,38 @@ struct CallNightCheckTests {
         // The day before, the same moment is 06:30, still night.
         #expect(CallNightCheck.isNight(at: try utc(month: 3, day: 28, 5, 30), in: oslo))
     }
+
+    @Test func theNextSharedDaytimeIsWhenThePartnersMorningStarts() throws {
+        // 23:00 in Oslo is 07:00 in Tokyo. At 22:30 Oslo time Robin in Tokyo is still asleep, and
+        // the shared day starts when Tokyo's does, at 07:00 there.
+        let oslo = try zone("Europe/Oslo")
+        let tokyo = try zone("Asia/Tokyo")
+        let next = CallNightCheck.nextSharedDaytime(after: try utc(21, 30), mine: oslo, partner: tokyo)
+        // Tokyo's 07:00 is 22:00 UTC, 23:00 in Oslo, which is night in Oslo. Oslo's own 07:00 is
+        // 06:00 UTC, 15:00 in Tokyo, which both share.
+        #expect(next == (try utc(day: 15, 6)))
+    }
+
+    @Test func theNextSharedDaytimeWaitsForThePartnerWhenTheCallerIsAwake() throws {
+        // 06:00 in New York is night there, and 12:00 in Oslo. New York's day starts at 12:00 UTC.
+        let oslo = try zone("Europe/Oslo")
+        let newYork = try zone("America/New_York")
+        let next = CallNightCheck.nextSharedDaytime(after: try utc(11), mine: oslo, partner: newYork)
+        #expect(next == (try utc(12)))
+    }
+
+    @Test func aMomentInTheSharedDaytimeIsItsOwnAnswer() throws {
+        let oslo = try zone("Europe/Oslo")
+        let moment = try utc(12)
+        #expect(CallNightCheck.nextSharedDaytime(after: moment, mine: oslo, partner: oslo) == moment)
+    }
+
+    @Test func theNextSharedDaytimeFollowsDaylightSavingTime() throws {
+        // On 29 March 2026 Oslo's clocks go forward at 01:00 UTC, so its 07:00 is 05:00 UTC, an hour
+        // earlier than the day before. London goes forward too, and its 07:00 is 06:00 UTC.
+        let oslo = try zone("Europe/Oslo")
+        let london = try zone("Europe/London")
+        let next = CallNightCheck.nextSharedDaytime(after: try utc(month: 3, day: 29, 0), mine: oslo, partner: london)
+        #expect(next == (try utc(month: 3, day: 29, 6)))
+    }
 }

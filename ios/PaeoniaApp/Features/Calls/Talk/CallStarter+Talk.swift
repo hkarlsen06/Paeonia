@@ -9,12 +9,12 @@ extension CallStarter {
         case failed(PaeoniaFailure)
     }
 
-    /// Asks the partner to talk. An ask that is still open comes back instead of a new one, so a
-    /// second tap sends no second alert.
-    func askToTalk(partnerName: String) {
+    /// Asks the partner to talk, with the alert at `deliverAt` when given. An ask that is still open
+    /// comes back instead of a new one, so a second tap sends no second alert.
+    func askToTalk(partnerName: String, at deliverAt: Date? = nil) {
         Task {
             do {
-                try await talk.ask(messageID: UUID())
+                try await talk.ask(messageID: UUID(), deliverAt: deliverAt)
                 talkNotice = .asked(partnerName: partnerName)
             } catch {
                 talkNotice = .failed(PaeoniaFailure(error))

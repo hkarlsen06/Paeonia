@@ -19,7 +19,7 @@ Paeonia does no profiling, makes no automated decisions, shows no advertising, a
 
 Paeonia is an iOS app for two people in a relationship. One invites the other with a code, and the two get a private space. There are no public profiles, no search for other people and no content that anyone outside the pair can see.
 
-It processes the account, what the couple shares (answers, messages, photos, videos, voice messages, memories, letters, drawings, game moves), the latest location of each partner who turned sharing on, call history with a short technical report, whether a partner has the app open, purchases, usage statistics after the person says yes, and reports and blocks. The purpose is to let the two people keep in touch, and the data is used for nothing else.
+It processes the account, what the couple shares (answers, messages, photos, videos, voice messages, memories, letters, drawings, game moves), the latest location of each partner who turned sharing on, call history with a short technical report, asks to talk and planned calls, whether a person shows as busy to their partner, whether a partner has the app open, purchases, usage statistics after the person says yes, and reports and blocks. The purpose is to let the two people keep in touch, and the data is used for nothing else.
 
 The database and the application run on a virtual server rented from one.com, in a data centre in Leipzig. Files are in Cloudflare R2 buckets in the EU jurisdiction (`backend/AGENTS.md`, "Hosted deployment"). Clerk handles sign-in and keeps identity data in the USA. PostHog stores usage statistics in Frankfurt. Live drawing and call setup pass through a Cloudflare Worker that stores nothing. Apple delivers pushes. The controller is the only operator.
 

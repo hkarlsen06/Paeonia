@@ -9,10 +9,36 @@ import UIKit
 @MainActor
 @Observable
 final class CallStarter {
-    /// "It's 02:14 for Robin. Call anyway?"
+    /// "It's 02:14 for Robin. Call anyway?", with the next good time for both of them.
     nonisolated struct NightPrompt: Equatable, Sendable {
         let partnerName: String
         let localTime: String
+        var nextGoodTime: NextGoodTime?
+    }
+
+    /// "Robin's morning starts at 07:00 (15:00 for you)" under the night question, which "Ask to
+    /// talk then" asks for (`CallNightCheck.nextSharedDaytime`).
+    nonisolated struct NextGoodTime: Equatable, Sendable {
+        let at: Date
+        let line: String
+
+        /// The next good time after `date`, worded for the person, with times on both clocks.
+        init(after date: Date, partnerName: String, partner: TimeZone, mine: TimeZone = .current) {
+            at = CallNightCheck.nextSharedDaytime(after: date, mine: mine, partner: partner)
+            let partnerTime = CallNightCheck.localTime(at: at, in: partner)
+            let myTime = CallNightCheck.localTime(at: at, in: mine)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = partner
+            let parts = calendar.dateComponents([.hour, .minute], from: at)
+            line = parts.hour == CallNightCheck.endHour && parts.minute == 0
+                ? String(localized: .callsNightPartnerMorning(partnerName, partnerTime, myTime))
+                : String(localized: .callsNightSharedTime(myTime, partnerTime, partnerName))
+        }
+
+        init(at: Date, line: String) {
+            self.at = at
+            self.line = line
+        }
     }
 
     /// "Robin is busy until 15:00. Call anyway?", or without a time while busy until turned off.
@@ -102,6 +128,14 @@ final class CallStarter {
         call(asked)
     }
 
+    /// Ask to talk then, from the night question: the ask waits to alert the partner until the next
+    /// good time.
+    func askToTalkThen() {
+        guard let prompt = nightPrompt else { return }
+        nightPrompt = nil
+        askToTalk(partnerName: prompt.partnerName, at: prompt.nextGoodTime?.at)
+    }
+
     /// Call anyway, from the question before calling a busy partner. It asks nothing more.
     func callWhileBusy() {
         busyPrompt = nil
@@ -175,7 +209,8 @@ final class CallStarter {
         if let timeZone, CallNightCheck.isNight(at: date, in: timeZone) {
             asked = start
             nightPrompt = NightPrompt(
-                partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone))
+                partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone),
+                nextGoodTime: NextGoodTime(after: date, partnerName: partnerName, partner: timeZone))
             closeQuestionAtDeadline(of: start.request)
         } else {
             call(start)
@@ -275,10 +310,21 @@ extension View {
             } label: {
                 Text(.callsNightCall)
             }
+            if starter?.nightPrompt?.nextGoodTime != nil {
+                Button {
+                    starter?.askToTalkThen()
+                } label: {
+                    Text(.callsNightAskThen)
+                }
+            }
             Button(role: .cancel) {
                 starter?.nightPrompt = nil
             } label: {
                 Text(.commonCancel)
+            }
+        } message: {
+            if let line = starter?.nightPrompt?.nextGoodTime?.line {
+                Text(verbatim: line)
             }
         }
     }

@@ -1,13 +1,18 @@
 #if DEBUG
   import SwiftUI
 
-  /// Knowing when to call: planned calls on Us, the plan editor and the question before calling a
-  /// busy partner. The asks to talk in "Just us" are `call-just-us-talk` in
+  /// Knowing when to call: planned calls on Us, the plan editor, the question before calling a busy
+  /// partner and the night question with the next good time. The asks to talk in "Just us" are `call-just-us-talk` in
   /// `DeveloperCallScenarios.swift`, and the busy dot on Us is `home-partner-busy`.
   nonisolated extension DeveloperScenario {
     static let knowingWhenToCall: [DeveloperScenario] = [
-      callPlanUsTab, callPlanUsTabTalked, callPlanEditor, callBusyCheck,
+      callPlanUsTab, callPlanUsTabTalked, callPlanEditor, callBusyCheck, callNightNextTime,
     ]
+
+    static let callNightNextTime = DeveloperScenario(
+      "call-night-next-time", "Call · night check with the next good time",
+      "It's 02:14 for Robin. Robin's morning starts at 07:00 (15:00 for you), with Ask to talk then", .calls
+    ) { _ in DeveloperCallLocalFlow(game: true, nightPrompt: DeveloperCallPlanFixture.nightPromptWithNextTime) }
 
     static let callBusyCheck = DeveloperScenario(
       "call-busy-check", "Call · partner busy", "Robin is busy until 15:00. Call anyway? With Ask to talk instead",
@@ -46,6 +51,20 @@
         talkedSeconds: talked ? 42 * 60 : nil, fromAsk: false, savedByMe: true, localTime: "20:00",
         weekday: calendar.component(.weekday, from: next) - 1, timeZoneID: calendar.timeZone.identifier, revision: 1)
       return CallPlansReading(plans: [plan], partnerTimeZoneID: "Europe/Oslo")
+    }
+  }
+
+  nonisolated extension DeveloperCallPlanFixture {
+    /// 02:14 for Robin in Oslo, with this person in Tokyo, where Robin's 07:00 is 15:00.
+    static var nightPromptWithNextTime: CallStarter.NightPrompt {
+      let oslo = TimeZone(identifier: "Europe/Oslo") ?? .gmt
+      let tokyo = TimeZone(identifier: "Asia/Tokyo") ?? .gmt
+      var components = DateComponents(year: 2_026, month: 11, day: 14, hour: 1, minute: 14)
+      components.timeZone = TimeZone(identifier: "UTC")
+      let date = Calendar(identifier: .gregorian).date(from: components) ?? .now
+      return CallStarter.NightPrompt(
+        partnerName: "Robin", localTime: CallNightCheck.localTime(at: date, in: oslo),
+        nextGoodTime: CallStarter.NextGoodTime(after: date, partnerName: "Robin", partner: oslo, mine: tokyo))
     }
   }
 

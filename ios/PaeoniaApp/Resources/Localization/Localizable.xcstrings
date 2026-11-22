@@ -5977,6 +5977,24 @@
         }
       }
     },
+    "calls.night.askThen" : {
+      "comment" : "Button in the night question that asks the partner to talk, with the alert at the next good time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to talk then"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør om å prate da"
+          }
+        }
+      }
+    },
     "calls.night.call" : {
       "comment" : "Button in the night alert that rings the partner anyway.",
       "extractionState" : "manual",
@@ -5991,6 +6009,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ring"
+          }
+        }
+      }
+    },
+    "calls.night.partnerMorning" : {
+      "comment" : "Line under the night question. %1$@ is the partner's name, %2$@ the time their morning starts on their clock (07:00), %3$@ the same time on the caller's clock.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@'s morning starts at %2$@ (%3$@ for you)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morgenen til %1$@ starter klokka %2$@ (%3$@ hos deg)."
+          }
+        }
+      }
+    },
+    "calls.night.sharedTime" : {
+      "comment" : "Line under the night question when the next good time is the caller's own morning. %1$@ is the time on the caller's clock, %2$@ the same time on the partner's clock, %3$@ the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A good time for you both is %1$@ (%2$@ for %3$@)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et godt tidspunkt for dere begge er %1$@ (%2$@ hos %3$@)."
           }
         }
       }

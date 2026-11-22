@@ -2,9 +2,10 @@ import Foundation
 
 /// The server calls behind "Want to talk?" (`backend/convex/talk.ts`).
 nonisolated protocol TalkGateway: Sendable {
-    /// Asks the partner to talk. Sending the same id again changes nothing, and an ask that is
-    /// still open comes back instead of a new one.
-    func ask(messageID: UUID) async throws
+    /// Asks the partner to talk, with the alert at `deliverAt` when given, such as the partner's
+    /// morning. Sending the same id again changes nothing, and an ask that is still open comes back
+    /// instead of a new one.
+    func ask(messageID: UUID, deliverAt: Date?) async throws
     /// Answers the partner's open ask with a time.
     func answer(messageID: UUID, with answer: TalkAnswer) async throws
 }
@@ -25,9 +26,10 @@ nonisolated struct LiveTalkGateway: TalkGateway {
         self.client = client
     }
 
-    func ask(messageID: UUID) async throws {
+    func ask(messageID: UUID, deliverAt: Date?) async throws {
         let client = try client ?? PaeoniaConvexClientProvider.shared.client()
-        try await client.mutation("talk:ask_to_talk", args: AskRequest(messageID: messageID.uuidString.lowercased()))
+        try await client.mutation("talk:ask_to_talk", args: AskRequest(
+            messageID: messageID.uuidString.lowercased(), deliverAt: deliverAt?.formatted(.iso8601)))
     }
 
     func answer(messageID: UUID, with answer: TalkAnswer) async throws {
@@ -46,9 +48,11 @@ nonisolated struct LiveTalkGateway: TalkGateway {
 
 nonisolated private struct AskRequest: Encodable {
     let messageID: String
+    let deliverAt: String?
 
     enum CodingKeys: String, CodingKey {
         case messageID = "p_message_id"
+        case deliverAt = "p_deliver_at"
     }
 }
 
