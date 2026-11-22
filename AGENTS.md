@@ -148,6 +148,25 @@ There is no hard line limit, but a large Swift file is a design signal. Before a
 - When Xcode shows errors that a clean build of the same commit does not, such as "Cannot find X in scope" for a type in the same module, the cache is stale. Check that no `xcodebuild` is running, delete `~/Library/Developer/Xcode/DerivedData/Paeonia-*` (and `ModuleCache.noindex` if needed) yourself, and say so. Do not hand the developer a Clean Build Folder step.
 - When a change needs external setup, make a script or `scripts/deploy-backend` do it idempotently, as `scripts/ensure-clerk-jwt-template` does for the Clerk JWT template. Do not add a step the developer must remember to the checklist or the handoff. Leave a manual step only when it needs the developer, such as DNS, credentials or a purchase, and say why.
 
+## Rules a check enforces
+
+Each rule below fails a command when broken, so it needs no reminder. When the developer corrects the same mistake twice, add a row here with the check that catches it: a structure that makes it impossible first, then a type, then a check whose error names the fix, and prose only for a judgment call. Prove the check fails on the past mistake before you add the row.
+
+| Rule | Enforced by |
+|---|---|
+| A public mutation comes from `lib/functions.ts`, which rate limits it | `scripts/check-repo-rules.mjs` |
+| Every game kind exists in the backend, the relay and the app | `scripts/check-repo-rules.mjs` |
+| No text a person reads says "Connect Four" | `scripts/check-repo-rules.mjs` |
+| Copy that blames the connection shows only for `PaeoniaFailure.offline` | `scripts/check-repo-rules.mjs` |
+| The paywall's trial reminder day, `TERMS_VERSION` and the Licences screen match their sources | `scripts/check-repo-rules.mjs` |
+| Every table is exported or excluded with a reason in "Download my data" | `TABLE_EXPORTS`'s type and `backend/convex/lib/dataExportRegistry.test.ts` |
+| Account deletion clears every profile column but the tombstone's | `clearedForAccountDeletion` in `backend/convex/lib/profiles.ts` reads the columns from `schema.ts` |
+| A partner's name reaches a viewer through `nameForViewer` | `backend/convex/partnerNames.test.ts` |
+| A partner's time zone reaches a viewer through `shownPartnerTimeZone` | `backend/convex/partnerTimeZones.test.ts` |
+| No sync run writes during a privacy purge, and no write waits once the phone is online and idle | `scripts/models/sync-scheduler.mjs` in CI, kept true to the Swift by the `sync-scheduler-model` skill |
+
+The pre-commit hook runs `check-repo-rules`. CI's Smoke workflow runs it and the sync scheduler model, and the Backend workflow runs the backend tests.
+
 ## Testing
 
 Most of the test weight sits on integration and end-to-end tests. Unit tests are a thin layer for pure logic. A test an agent writes for its own change mostly restates the agent's reading of the task, so it costs review time and rarely catches a real bug.
