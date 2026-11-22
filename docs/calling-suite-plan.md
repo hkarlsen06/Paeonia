@@ -18,7 +18,7 @@ Research ran on 2026-11-21: seven read-only agents searched Apple's documentatio
 - Flip moves to a button on the own preview, and a double-tap flips only the big own camera, because a double-tap on a preview would delay every swap (section 6).
 - The deep link asks before it rings, because any app can open it (section 1).
 - The partner answers a video call with their camera off, and "Answer with video" turns it on (section 1).
-- Sleep mode lets the phone lock, and does not suggest Voice Isolation (section 4).
+- Sleep mode keeps the screen on with a dim clock, so the clock, presence and a camera last the night, and the person locks the phone themselves if they want it dark (the developer's choice, 2026-11-22). It does not suggest Voice Isolation (section 4).
 - Streaming apps probably show black in a shared screen. A synced countdown is the way to watch together, after launch (section 2).
 - The Apple Watch and a CarPlay app are not built now, and the Mac is switched off for release (section 8).
 
@@ -186,7 +186,7 @@ Three power trims are candidates: capping the audio sender at 16 kbps (`maxBitra
 
 None of these has run. Read the logs with `scripts/devices logs <device> "<start>" CallStats` and `CallAudio`.
 
-- Lock: with sleep mode on and Auto-Lock at 30 seconds, the phone dims and locks, the call goes on, and the sleep screen is there after unlock. The partner's phone says "Robin turned on sleep mode".
+- Screen: with sleep mode on and Auto-Lock at 30 seconds, the screen stays on all night. Locked with the side button, the call goes on, and the sleep screen is there after unlock. The partner's phone says "Robin turned on sleep mode".
 - Silence: every end in sleep mode is silent on both phones and in the system call UI: End on either phone, the timer, Airplane Mode on one phone until the call gives up, and the partner's app swiped away. A heart makes no sound and no taps on a locked and an unlocked phone. "Just us" says "ended while you slept" after the timer and the drop, and not after End.
 - Timer: 30 minutes set on one phone shows the same "Ends at" on both, and ends the call on two locked phones.
 - Power: three 2-hour runs, unplugged on Wi-Fi: locked, the sleep screen with Auto-Lock off, and locked with a fan running. Battery per hour from the "sleep mode" and "sleep minute" lines, audio kbps and packets a second from the 10 second stats line. Silence should be about 2.5 packets a second.

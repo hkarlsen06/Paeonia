@@ -116,14 +116,15 @@ final class CallCenter {
         return true
     }
 
-    /// Video or a shared screen is watched without touching the phone, so it must not dim. A voice
-    /// call leaves the screen to the proximity sensor and the idle timer. So does sleep mode,
-    /// whatever either camera does, because a locked phone uses the least power and takes no
-    /// touches in bed. iOS stops a locked phone's camera, so the partner then sees it as paused.
+    /// Video or a shared screen is watched without touching the phone, so it must not dim. So is
+    /// sleep mode, which people turn on to keep the clock and each other on screen through the
+    /// night, and a lit screen also keeps a camera sending, since iOS stops a locked phone's camera.
+    /// The sleep screen is black with a dim clock, and the person can lock the phone themselves. A
+    /// voice call leaves the screen to the proximity sensor and the idle timer.
     private static func keepsScreenAwake(_ session: CallSession) -> Bool {
         let showsPicture = session.isCameraOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
-        guard showsPicture, !session.sleep.isOn else {
+        guard showsPicture || session.sleep.isOn else {
             return false
         }
         return switch session.phase {

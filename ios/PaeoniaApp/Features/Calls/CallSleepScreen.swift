@@ -7,9 +7,9 @@ import SwiftUI
 /// shows Mute, Camera, Timer, Wake up and End for 4 seconds, with the chevron that shrinks the call
 /// and, while this person's camera is on, what it sends. Someone who uses VoiceOver, Switch Control
 /// or the Extra controls setting keeps them on screen. The clock moves a few points each minute, for
-/// a phone whose Auto-Lock is off. The phone dims and locks as in any voice call
-/// (`CallCenter.keepsScreenAwake`), and the app never changes the screen's brightness, because that
-/// change would outlive the call until the phone locks.
+/// a screen that stays on all night: sleep mode keeps it awake (`CallCenter.keepsScreenAwake`), and
+/// the person can lock the phone themselves. The app never changes the screen's brightness, because
+/// that change would outlive the call until the phone locks.
 struct CallSleepScreen: View {
     let session: CallSession
     let engine: any CallEngineActions
