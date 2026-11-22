@@ -132,8 +132,8 @@ extension CallEngine: CallEngineActions {
         return anchor
     }
 
-    func setPictureInPicturePlace(_ place: PresencePlace?) {
-        pictureInPicture.setPlace(place)
+    func setPictureInPicturePresence(_ presence: CallPictureInPicturePresence) {
+        pictureInPicture.setPresence(presence)
     }
 
     /// Asks the system to do something to the call, so its call UI stays in step. The system

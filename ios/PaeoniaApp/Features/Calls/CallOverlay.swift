@@ -91,7 +91,7 @@ private struct CallOverlayHost: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        showingThePlaceInPictureInPicture(takingStartRequests(followingTheCall(content)))
+        showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(starter)
             .callNightCheck(starter)
             .callBusyCheck(starter)
@@ -129,19 +129,24 @@ private struct CallOverlayHost: ViewModifier {
             .task { center.engine.refreshCallContext() }
     }
 
-    /// Picture in Picture shows where the partner is, and its button back to the app goes there,
-    /// with the call in its bubble. It shows in the background, where no view draws, so it hears
-    /// the place from the model and not from a view's change.
-    private func showingThePlaceInPictureInPicture(_ content: some View) -> some View {
+    /// Picture in Picture shows where the partner is and what they do there. Its button back to the
+    /// app opens what the partner opened from Together while the window says it, or else where they
+    /// are, with the call in its bubble. It shows in the background, where no view draws, so it hears
+    /// the partner from the model and not from a view's change.
+    private func showingThePartnerInPictureInPicture(_ content: some View) -> some View {
         content
             .task {
-                for await place in Observations({ [model] in model.presence.status?.place }) {
-                    center.engine.setPictureInPicturePlace(place)
+                for await presence in Observations({ [model] in model.presence.pictureInPicture }) {
+                    center.engine.setPictureInPicturePresence(presence)
                 }
             }
             .onAppear {
-                center.returnedFromPictureInPicture = { [model] in
-                    if let target = model.presence.placeTarget { model.openPartnerPlace(target) }
+                center.returnedFromPictureInPicture = { [model] callout in
+                    if case let .together(notice) = callout {
+                        model.openCallout(.link(notice.link))
+                    } else if let target = model.presence.placeTarget {
+                        model.openPartnerPlace(target)
+                    }
                 }
             }
             .onDisappear { center.returnedFromPictureInPicture = nil }

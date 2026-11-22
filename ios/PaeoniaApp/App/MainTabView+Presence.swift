@@ -146,7 +146,9 @@ extension MainTabView {
 /// Tells the partner during a call which topic or memory this person opens, and says on the call what
 /// the partner opened from Together (`CallTogether`). The call's window has no app environment, so
 /// the app says it as the topic or the memory opens. Today's question says it from the Together sheet.
-/// A private topic is never named outside it, so its callout says only that a topic opened.
+/// A private topic is never named outside it, so its callout says only that a topic opened. The
+/// partner's news comes from the call and not from a view's change, so it arrives with the app in the
+/// background too, for Picture in Picture.
 struct CallTogetherSharing: ViewModifier {
     let openTopic: String?
     let openMemory: UUID?
@@ -163,10 +165,16 @@ struct CallTogetherSharing: ViewModifier {
             .onChange(of: openMemory) { _, id in
                 if let id { callCenter?.engine.shareTogether(.memory(id: id)) }
             }
-            .onChange(of: callCenter?.session?.partnerTogether) { _, news in
-                guard let news else { return }
-                presence.partnerOpenedTogether(notice(for: news.together))
-            }
+            .task { await followPartnerTogether() }
+    }
+
+    private func followPartnerTogether() async {
+        guard let callCenter else { return }
+        var last = callCenter.session?.partnerTogether
+        for await news in Observations({ callCenter.session?.partnerTogether }) where news != last {
+            last = news
+            if let news { presence.partnerOpenedTogether(notice(for: news.together)) }
+        }
     }
 
     private func notice(for together: CallTogether) -> CallTogetherNotice {

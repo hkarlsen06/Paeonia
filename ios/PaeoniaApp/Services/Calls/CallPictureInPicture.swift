@@ -8,7 +8,8 @@ import UIKit
 /// video, the window shows their photo, as FaceTime does, so a voice call has a window too and a
 /// camera the partner turns on shows at once. iOS lets an iPhone's camera run outside the app only
 /// while the app is in Picture in Picture. Every content wears the partner's place badge, the way
-/// the bubble does. Inside the app the floating bubble shows the call instead.
+/// the bubble does, and says in words where they are, that they type, or what they opened from
+/// Together. Inside the app the floating bubble shows the call instead.
 final class CallPictureInPicture {
     /// What the window shows.
     enum Content {
@@ -44,9 +45,14 @@ final class CallPictureInPicture {
     private var activeObserver: (any NSObjectProtocol)?
     private let restoreDelegate: RestoreDelegate
 
-    /// `restored` runs when the person goes back to the app with Picture in Picture's own button.
-    init(partner: CallVideoFeed, partnerScreen: CallVideoFeed, restored: @escaping @MainActor () -> Void) {
-        restoreDelegate = RestoreDelegate(restored: restored)
+    /// `restored` runs when the person goes back to the app with Picture in Picture's own button,
+    /// with what the window last said in words.
+    init(
+        partner: CallVideoFeed, partnerScreen: CallVideoFeed,
+        restored: @escaping @MainActor (PresenceCallout?) -> Void
+    ) {
+        let overlay = overlay
+        restoreDelegate = RestoreDelegate { restored(overlay.rootView.callout) }
         cameraView = partner.makeView()
         screenView = partnerScreen.makeView()
         screenView.isHidden = true
@@ -152,9 +158,9 @@ final class CallPictureInPicture {
         anchor.onWindowChange = { [weak self] in self?.update() }
     }
 
-    /// Where the partner is in the app, or nil while presence does not say.
-    func setPlace(_ place: PresencePlace?) {
-        updateOverlay { $0.place = place }
+    /// Where the partner is in the app and what they do there.
+    func setPresence(_ presence: CallPictureInPicturePresence) {
+        updateOverlay { $0.follow(presence) }
     }
 
     /// The engine tells it on every change to the call, so only a change draws it again.
@@ -251,7 +257,7 @@ final class CallPictureInPicture {
     private final class RestoreDelegate: NSObject, AVPictureInPictureControllerDelegate {
         let restored: @MainActor () -> Void
 
-        init(restored: @escaping @MainActor () -> Void) {
+        init(_ restored: @escaping @MainActor () -> Void) {
             self.restored = restored
         }
 
@@ -286,17 +292,27 @@ final class CallPictureInPictureAnchor: UIView {
     }
 }
 
+/// What Picture in Picture says about the partner: where they are in the app, the chat they type
+/// in, and what they last opened from Together during the call. Nil fields say nothing.
+nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
+    var place: PresencePlace?
+    var typing: ThreadChatSubject?
+    var together: CallTogetherNotice?
+}
+
 /// What Picture in Picture draws over the video: the partner's photo on the call screen's colors
-/// while they show no video, with a camera-off symbol in a call with video, and where they are in
-/// the app. Over the photo the badge sits on its corner with the place written under it. Over a
-/// video it is a badge in the corner that opens to say the place, and closes again
-/// (`CallPictureInPicturePlace`).
+/// while they show no video, with a camera-off symbol in a call with video, and what it says about
+/// the partner. Over the photo the badge sits on its corner with the words under it. Over a video it
+/// is a badge in the corner that opens to say them, and closes again (`CallPictureInPicturePlace`).
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
     var name = ""
     var showsPhoto = false
     var showsCameraOff = false
-    var place: PresencePlace?
+    private var presence = CallPictureInPicturePresence()
+    /// What the partner opened from Together is newer than where they are. Moving somewhere else
+    /// makes the place the news again.
+    private var saysTogether = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -306,13 +322,39 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     .padding(.horizontal, side * 0.08)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { background }
-            } else if let place, place != .here {
-                CallPictureInPicturePlace(place: place, badgeScale: min(Self.badgeScale(side / 120), 1.3))
-                    .padding(PaeoniaSpacing.space8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            } else if let caption {
+                CallPictureInPicturePlace(
+                    caption: caption, staysOpen: presence.typing != nil, place: presence.place,
+                    badgeScale: min(Self.badgeScale(side / 120), 1.3)
+                )
+                .padding(PaeoniaSpacing.space8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The newest of what the partner does, which the window says instead of the place: typing for
+    /// as long as it lasts, or what they opened from Together until they move.
+    var callout: PresenceCallout? {
+        if let chat = presence.typing { return .typing(chat) }
+        return saysTogether ? presence.together.map(PresenceCallout.together) : nil
+    }
+
+    /// The callout, or else where the partner is. Nil while they are only here.
+    private var caption: String? {
+        if let callout { return callout.title }
+        guard let place = presence.place, place != .here else { return nil }
+        return String(localized: place.title)
+    }
+
+    mutating func follow(_ next: CallPictureInPicturePresence) {
+        if next.together != presence.together {
+            saysTogether = next.together != nil
+        } else if next.place != presence.place {
+            saysTogether = false
+        }
+        presence = next
     }
 
     /// The badge grows with the window, never smaller than on the partner's avatar.
@@ -324,13 +366,13 @@ struct CallPictureInPictureOverlay: View, Equatable {
         VStack(spacing: size * 0.14) {
             PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartnerTwo, size: size)
                 .overlay(alignment: .bottomTrailing) {
-                    if let place {
+                    if let place = presence.place {
                         let scale = Self.badgeScale(size / 50)
                         PresencePlaceBadge(place: place, scale: scale).offset(x: 4 * scale, y: 4 * scale)
                     }
                 }
-            if let place, place != .here {
-                Text(place.title)
+            if let caption {
+                Text(caption)
                     .font(.system(size: max(12, size * 0.17), weight: .semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
@@ -359,11 +401,14 @@ struct CallPictureInPictureOverlay: View, Equatable {
     }
 }
 
-/// The partner's place badge over their video, which opens toward the middle to say where they are,
-/// such as "Playing Mind Meld", as the avatar's notice does, and closes to the badge after a few
-/// seconds. It opens when Picture in Picture shows and each time the place changes.
+/// The partner's place badge over their video, which opens toward the middle to say what the window
+/// says, such as "Playing Mind Meld", as the avatar's notice does, and closes to the badge after a few
+/// seconds. It opens when Picture in Picture shows and each time the words change, and stays open
+/// while `staysOpen`, as the avatar does while the partner types.
 private struct CallPictureInPicturePlace: View {
-    let place: PresencePlace
+    let caption: String
+    let staysOpen: Bool
+    let place: PresencePlace?
     let badgeScale: CGFloat
 
     @State private var isOpen = false
@@ -374,24 +419,33 @@ private struct CallPictureInPicturePlace: View {
             if isOpen {
                 // The window can be narrower than a game's name, so the words keep a small size
                 // whatever the window's, and wrap instead of cutting off.
-                Text(place.title)
+                Text(caption)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, PaeoniaSpacing.space8)
+                    .padding(.trailing, hasBadge ? 0 : PaeoniaSpacing.space8)
                     .padding(.vertical, PaeoniaSpacing.space4)
                     .transition(.opacity)
             }
-            PresencePlaceBadge(place: place, scale: badgeScale)
+            if let place, hasBadge {
+                PresencePlaceBadge(place: place, scale: badgeScale)
+            }
         }
         .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * badgeScale))
-        .task(id: place) {
+        .task(id: caption) {
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
+            guard !staysOpen else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = false }
         }
+    }
+
+    /// "Here now" has no badge, so the words close to nothing.
+    private var hasBadge: Bool {
+        place.map { $0 != .here } ?? false
     }
 }

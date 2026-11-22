@@ -66,8 +66,8 @@ protocol CallEngineActions: AnyObject {
     /// A clear view to put behind the partner's photo, which Picture in Picture grows out of while
     /// the partner shows no video.
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView
-    /// Where the partner is in the app, which Picture in Picture shows as a badge, or nil.
-    func setPictureInPicturePlace(_ place: PresencePlace?)
+    /// Where the partner is in the app and what they do there, which Picture in Picture shows.
+    func setPictureInPicturePresence(_ presence: CallPictureInPicturePresence)
 }
 
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from
@@ -99,10 +99,10 @@ final class CallCenter {
     /// signed-in person's on the phone, the same memory for every photo of the call, and returns
     /// the memory's id, or nil when it did not save. The app sets it while someone is signed in.
     /// Without it a photo fails.
-    /// Runs when the person goes back to the app with Picture in Picture's own button. The call
-    /// overlay sets it to open where the partner is.
-    @ObservationIgnored var returnedFromPictureInPicture: (@MainActor () -> Void)?
     @ObservationIgnored var keepPhoto: (@MainActor (Data, _ motion: PreparedVideo?, _ callID: UUID) async -> UUID?)?
+    /// Runs when the person goes back to the app with Picture in Picture's own button, with what its
+    /// window last said in words. The call overlay sets it to open that, or where the partner is.
+    @ObservationIgnored var returnedFromPictureInPicture: (@MainActor (PresenceCallout?) -> Void)?
     @ObservationIgnored let engine: any CallEngineActions
 
     init(engine: any CallEngineActions, session: CallSession? = nil) {

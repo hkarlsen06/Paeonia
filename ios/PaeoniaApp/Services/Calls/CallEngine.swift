@@ -88,7 +88,7 @@ final class CallEngine {
     let sounds = CallSoundPlayer()
     private(set) lazy var pictureInPicture = CallPictureInPicture(
         partner: partnerVideo, partnerScreen: partnerScreen,
-        restored: { [weak self] in self?.center?.returnedFromPictureInPicture?() })
+        restored: { [weak self] in self?.center?.returnedFromPictureInPicture?($0) })
     var run: CallRun?
     /// Calls that rang on this phone in this run of the app. The push and the live query can both
     /// announce one call, and only the first counts.

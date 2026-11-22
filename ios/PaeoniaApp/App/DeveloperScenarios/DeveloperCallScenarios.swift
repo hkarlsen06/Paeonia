@@ -632,7 +632,7 @@
       UIView()
     }
 
-    func setPictureInPicturePlace(_: PresencePlace?) {}
+    func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
   }
 
   /// The full call screen over a plain background. A ringing call plays the ringback, or the ring

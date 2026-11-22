@@ -105,6 +105,14 @@ final class PartnerPresenceModel {
         feed.partner.map { PresencePillStatus(partner: $0, notice: mode.shownNotice, viewer: viewer) }
     }
 
+    /// What Picture in Picture says about the partner. It shows only with the app in the background,
+    /// where no chat is on screen, so typing in any chat counts.
+    var pictureInPicture: CallPictureInPicturePresence {
+        let together: CallTogetherNotice? = if case let .together(notice) = callNotice { notice } else { nil }
+        return CallPictureInPicturePresence(
+            place: feed.partner.map(PresencePlace.init), typing: feed.partner?.typing, together: together)
+    }
+
     /// What Join opens: the partner's game while it is not the one this person has open, or else
     /// the drawing while the partner draws and this person does not.
     var joinTarget: PresenceDestination? {

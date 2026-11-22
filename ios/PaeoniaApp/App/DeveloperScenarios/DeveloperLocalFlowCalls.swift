@@ -231,7 +231,7 @@
       UIView()
     }
 
-    func setPictureInPicturePlace(_: PresencePlace?) {}
+    func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
   }
 
   /// Puts a local flow's call center in the environment. Without one, a call center from outside
