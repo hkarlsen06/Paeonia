@@ -145,7 +145,7 @@ final class CallFollowUpModel {
         keepTakeAsDraft()
         recorder.reset()
         video?.suspend()
-        if video?.hasTake != true { video = nil }
+        if video?.holdsTake != true { video = nil }
         isVideoOpen = false
         isPreparingVideo = false
         isVoiceOpen = false

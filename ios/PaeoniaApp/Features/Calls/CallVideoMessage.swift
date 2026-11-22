@@ -30,6 +30,8 @@ final class CallVideoMessage {
     /// The last send did not save, and the take is still here.
     private(set) var didFailToSend = false
     @ObservationIgnored private var take: URL?
+    /// The screen went. A recording that finishes now becomes the take without playing.
+    @ObservationIgnored private var isSuspended = false
     /// Taken when the recording starts, so a privacy purge since then drops the take.
     @ObservationIgnored private var ticket = VideoPreparation.ticket()
     @ObservationIgnored private var clock: Task<Void, Never>?
@@ -38,8 +40,9 @@ final class CallVideoMessage {
         preview = StoryCameraPreview.PreviewView(camera: camera)
     }
 
-    var hasTake: Bool {
-        take != nil
+    /// A take waits, or a recording that a new call stopped is still being written into one.
+    var holdsTake: Bool {
+        take != nil || phase == .recording
     }
 
     private static var directory: URL {
@@ -48,6 +51,9 @@ final class CallVideoMessage {
 
     /// Shows the take that waits, or starts the camera.
     func open() async {
+        isSuspended = false
+        // The recording a new call stopped plays once it is written.
+        guard phase != .recording else { return }
         if let take {
             phase = .review
             player.play(take)
@@ -93,10 +99,11 @@ final class CallVideoMessage {
                 phase = .ready
                 return
             }
-            PaeoniaHaptics.selection()
             take = file
             camera.stop()
             phase = .review
+            guard !isSuspended else { return }
+            PaeoniaHaptics.selection()
             player.play(file)
         }
     }
@@ -128,7 +135,7 @@ final class CallVideoMessage {
             didFailToSend = true
             phase = .review
             if FileManager.default.fileExists(atPath: take.path) {
-                player.play(take)
+                if !isSuspended { player.play(take) }
             } else {
                 // A video the phone cannot read, or one a privacy purge removed, is gone.
                 self.take = nil
@@ -140,8 +147,10 @@ final class CallVideoMessage {
         return true
     }
 
-    /// The screen went away. The camera stops, and a take stays for the next time.
+    /// The screen went away. The camera stops, and a take stays for the next time, as does a
+    /// recording that is still being written.
     func suspend() {
+        isSuspended = true
         clock?.cancel()
         camera.stopRecording()
         camera.stop()
