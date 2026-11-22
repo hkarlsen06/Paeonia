@@ -57,6 +57,10 @@ export type DailyQuestionRow = {
   chat_available?: boolean;
   /** The topic a topic question belongs to. Null for daily questions. */
   topic_key: string | null;
+  /** The partner has unsent work on this question on their phone, so it cannot be skipped. Today's rows only. */
+  partner_has_draft: boolean;
+  /** The question the partner skipped to get this one. Today's rows only, null when the viewer skipped or nobody did. */
+  partner_skipped_instance_id: string | null;
 };
 
 export function isVisibleAnswer(answer: Doc<"daily_question_answers"> | null | undefined): answer is Doc<"daily_question_answers"> {
@@ -166,6 +170,8 @@ export function questionRow(
     can_view_partner_answer: canViewPartnerAnswer,
     is_current_day: isCurrentDay,
     topic_key: null,
+    partner_has_draft: false,
+    partner_skipped_instance_id: null,
   };
 }
 

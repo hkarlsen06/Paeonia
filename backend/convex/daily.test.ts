@@ -687,6 +687,41 @@ describe("shuffle", () => {
   });
 });
 
+describe("skipping while a partner is writing", () => {
+  const setDraft = (user: TestUser, instanceId: string, hasDraft: boolean) =>
+    user.as.mutation(api.daily.set_daily_draft, { p_instance_id: instanceId, p_has_draft: hasDraft });
+
+  test("only the couple can report a draft on its question", async () => {
+    const { t, question } = await readyCouple();
+    const outsider = await createCouple(t);
+    await expect(setDraft(outsider.first, question.id, true)).rejects.toThrow(/42501.*active entitled couple access is required/);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a partner's draft shows in the other's snapshot and blocks both skips until it is cleared", async () => {
+    const { t, a, b, question } = await readyCouple();
+    await setDraft(b, question.id, true);
+    expect(currentOf(await today(a)).partner_has_draft).toBe(true);
+    expect(currentOf(await today(b)).partner_has_draft).toBe(false);
+    await expect(shuffle(a)).rejects.toThrow(/23514.*partner is answering this daily question/);
+
+    await setDraft(b, question.id, false);
+    expect(currentOf(await today(a)).partner_has_draft).toBe(false);
+    expect(currentOf(await shuffle(a)).instance_id).not.toBe(question.id);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the partner's snapshot names the question the other skipped, and the skipper's own does not", async () => {
+    const { a, b, question } = await readyCouple();
+    const replaced = currentOf(await shuffle(a));
+    expect(replaced.partner_skipped_instance_id).toBeNull();
+    expect(currentOf(await today(b))).toMatchObject({
+      instance_id: replaced.instance_id,
+      partner_skipped_instance_id: question.id,
+    });
+  });
+});
+
 describe("time zones and day boundaries", () => {
   test("the couple day follows the westmost partner and bounds a first answer", async () => {
     const t = newTest();

@@ -16,7 +16,9 @@ import {
 } from "./lib/dailyAnswers";
 import {
   activeInstanceOfDay,
+  type DailyQuestionRow,
   ensureDailyQuestion,
+  isTopicInstance,
   getDailyQuestionsHistory,
   readDailyQuestionsForFrame,
   insertDailyQuestionInstance,
@@ -32,6 +34,7 @@ import {
   readCoupleStreak,
   type CoupleStreak,
 } from "./lib/streaks";
+import { dailyDraftRoom, onlineUserIds, setPresent } from "./lib/presence";
 import { addDaysToInstant, localDateOf, nowIso } from "./lib/time";
 
 /**
@@ -51,6 +54,12 @@ const clientOperationArgs = {
 
 const DAILY_SHUFFLE_LIMIT = 30;
 const SHUFFLE_EXCLUDE_DAYS = 14;
+
+/**
+ * A draft report ends this long after the last one. A couple day is over by then, and the phone
+ * reports again whenever it loads the question, so this only matters when the phone went quiet.
+ */
+const DAILY_DRAFT_TIMEOUT_MS = 26 * 60 * 60 * 1000;
 
 type OperationArgs = {
   p_client_operation_id: string;
@@ -135,6 +144,12 @@ async function shuffleQuestion(ctx: MutationCtx, userId: string, args: Operation
       if ((await visibleAnswersOf(ctx, active.id)).length > 0) {
         fail("23514", "answered daily questions cannot be shuffled");
       }
+      const draftRoom = dailyDraftRoom(coupleId, active.id);
+      if ((await onlineUserIds(ctx, draftRoom)).some((id) => id !== userId)) {
+        fail("23514", "partner is answering this daily question");
+      }
+      // Nobody can join the room of a skipped question, so the caller's own entry would only wait out its timeout.
+      await setPresent(ctx, draftRoom, userId, false, DAILY_DRAFT_TIMEOUT_MS);
 
       const skippedQuestionId = active.question_id;
       const pickedVersionId = await pickDailyQuestionVersion(ctx, coupleId, coupleDayId, skippedQuestionId);
@@ -161,6 +176,19 @@ async function shuffleQuestion(ctx: MutationCtx, userId: string, args: Operation
     },
   );
   return stored.couple_day_id;
+}
+
+/** Fills in, for each of today's questions, whether the partner has unsent work on it and which question they skipped to get it. */
+async function addPartnerDraftAndSkip(ctx: ReaderCtx, userId: string, coupleId: string, rows: DailyQuestionRow[]) {
+  for (const row of rows) {
+    if (!row.is_current_day) continue;
+    row.partner_has_draft = (await onlineUserIds(ctx, dailyDraftRoom(coupleId, row.instance_id))).some((id) => id !== userId);
+    const shuffle = await ctx.db
+      .query("daily_question_shuffles")
+      .withIndex("by_replacement_instance_id", (q) => q.eq("replacement_instance_id", row.instance_id))
+      .first();
+    row.partner_skipped_instance_id = shuffle && shuffle.user_id !== userId ? shuffle.skipped_instance_id : null;
+  }
 }
 
 function byString(a: string, b: string): number {
@@ -190,6 +218,7 @@ async function snapshotRow(
     currentDay: day,
   });
   await addRoundInfo(ctx, userId, coupleId, questions, loaded);
+  await addPartnerDraftAndSkip(ctx, userId, coupleId, questions);
   const answerDetails = await getDailyAnswerDetailsForContext(
     ctx,
     questions.map((row) => row.couple_day_id),
@@ -292,6 +321,29 @@ export const shuffle_daily_question_snapshot = mutation({
     const userId = await requireUserId(ctx);
     const coupleDayId = await shuffleQuestion(ctx, userId, args);
     return await snapshotAfterOperation(ctx, userId, coupleDayId);
+  },
+});
+
+/**
+ * Says whether the caller has unsent work on a daily question on their phone: something typed,
+ * picked or staged, a recording in progress, or an answer not yet sent. While one partner has
+ * some, the other cannot skip the question. `false` clears it.
+ */
+export const set_daily_draft = mutation({
+  args: { p_instance_id: v.string(), p_has_draft: v.boolean() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const instance = await getByUuid(ctx, "daily_question_instances", uuidArg(args.p_instance_id));
+    if (
+      !instance ||
+      instance.status === "shuffled" ||
+      isTopicInstance(instance) ||
+      !(await canAccessCoupleContent(ctx, userId, instance.couple_id))
+    ) {
+      return fail("42501", "active entitled couple access is required");
+    }
+    await setPresent(ctx, dailyDraftRoom(instance.couple_id, instance.id), userId, args.p_has_draft, DAILY_DRAFT_TIMEOUT_MS);
+    return null;
   },
 });
 

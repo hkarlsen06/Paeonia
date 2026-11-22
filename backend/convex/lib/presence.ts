@@ -7,7 +7,7 @@ import type { ChatPlace } from "./threadSubjects";
 import { GAME_KINDS } from "./validators";
 
 // Who has the app open, who has a game screen open, who has a chat open and who is typing in
-// it, kept by the @convex-dev/presence component. The component marks a user offline on its
+// it, and who has unsent work on a daily question, kept by the @convex-dev/presence component. The component marks a user offline on its
 // own once heartbeats stop, so no cron and no clock read in a query decides it.
 //
 // Only server code calls the component. The caller checks couple access first and passes
@@ -31,6 +31,11 @@ export function appRoom(coupleId: string): string {
 /** The couple's widget drawing screen open on either partner's phone, one room per couple. */
 export function drawingRoom(coupleId: string): string {
   return `${coupleId}:drawing`;
+}
+
+/** Unsent work on one daily question on a partner's phone, one room per couple and question instance. */
+export function dailyDraftRoom(coupleId: string, instanceId: string): string {
+  return `${coupleId}:daily-draft:${instanceId}`;
 }
 
 /** Typing in one chat, named by its place, so a reader can tell which chat it is. */
