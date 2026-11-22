@@ -153,6 +153,7 @@ import type * as lib_streaks from "../lib/streaks.js";
 import type * as lib_subscriptionNotices from "../lib/subscriptionNotices.js";
 import type * as lib_syncEvents from "../lib/syncEvents.js";
 import type * as lib_talk from "../lib/talk.js";
+import type * as lib_talkStatus from "../lib/talkStatus.js";
 import type * as lib_terms from "../lib/terms.js";
 import type * as lib_text from "../lib/text.js";
 import type * as lib_threadMessageProjection from "../lib/threadMessageProjection.js";
@@ -356,6 +357,7 @@ declare const fullApi: ApiFromModules<{
   "lib/subscriptionNotices": typeof lib_subscriptionNotices;
   "lib/syncEvents": typeof lib_syncEvents;
   "lib/talk": typeof lib_talk;
+  "lib/talkStatus": typeof lib_talkStatus;
   "lib/terms": typeof lib_terms;
   "lib/text": typeof lib_text;
   "lib/threadMessageProjection": typeof lib_threadMessageProjection;

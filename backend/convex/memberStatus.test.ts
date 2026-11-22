@@ -38,6 +38,8 @@ const weather = (user: TestUser, temperature = 12.34, reportedAt = "2026-11-21T1
   });
 const setShares = (user: TestUser, shares: boolean) =>
   user.as.mutation(api.memberStatus.set_shares_battery, { p_shares: shares });
+const setBusy = (user: TestUser, busy: boolean, until: string | null = null, setAt = NOW, source: "manual" | "focus" = "manual") =>
+  user.as.mutation(api.memberStatus.set_talk_status, { p_busy: busy, p_until: until, p_source: source, p_set_at: setAt });
 const statusOf = (user: TestUser) => user.as.query(api.memberStatus.get_partner_status, {});
 const lockScreenOf = (user: TestUser) => user.as.query(api.widget.get_lock_screen_state, { p_now: NOW });
 
@@ -76,6 +78,7 @@ describe("access", () => {
       expect((await failure(weather(user))).code).toBe("42501");
       expect((await failure(setShares(user, false))).code).toBe("42501");
       expect((await failure(statusOf(user))).code).toBe("42501");
+      expect((await failure(setBusy(user, true, "2026-11-21T13:00:00.000Z"))).code).toBe("42501");
     }
     expect(await storedRows(t)).toEqual([]);
   });
@@ -85,7 +88,7 @@ describe("access", () => {
     const couple = await sharingCouple(t);
     const other = await createCouple(t);
     await battery(couple.first);
-    expect(await statusOf(other.second)).toEqual({ shares_battery: true, partner: { battery: null, weather: null, time_zone_id: null } });
+    expect(await statusOf(other.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null } } });
   });
 });
 
@@ -93,7 +96,7 @@ describe("battery", () => {
   test("the partner sees the newest report, and an older one changes nothing", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    expect(await statusOf(couple.second)).toEqual({ shares_battery: true, partner: { battery: null, weather: null, time_zone_id: null } });
+    expect(await statusOf(couple.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null } } });
 
     expect(await battery(couple.first, 80)).toEqual({ stored: true });
     expect(await battery(couple.first, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false });
@@ -152,6 +155,38 @@ describe("battery", () => {
     await battery(couple.first, 42, "2026-11-21T11:59:40.000Z");
     expect((await statusOf(couple.second)).partner?.battery?.level).toBe(42);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+});
+
+describe("free or busy", () => {
+  test("the partner sees busy until it ends, and the time it ends clears it", async () => {
+    // The end is a scheduled job, which waits on every faked timer.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW));
+    const t = newTest();
+    const couple = await createCouple(t);
+    expect(await setBusy(couple.first, true, "2026-11-21T13:00:00.000Z")).toEqual({
+      busy: true,
+      busy_until: "2026-11-21T13:00:00.000Z",
+      source: "manual",
+    });
+    expect((await statusOf(couple.second)).partner?.talk_status).toMatchObject({ busy: true, busy_until: "2026-11-21T13:00:00.000Z" });
+    expect((await statusOf(couple.first)).talk_status.busy).toBe(true);
+    vi.setSystemTime(new Date("2026-11-21T13:00:00.000Z"));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
+  });
+
+  test("a change made earlier on the phone than the stored one changes nothing", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await setBusy(couple.first, true, null, "2026-11-21T11:58:00.000Z", "focus");
+    // The Focus ended at 11:50 but the phone sent it only now.
+    expect(await setBusy(couple.first, false, null, "2026-11-21T11:50:00.000Z", "focus")).toMatchObject({ busy: true });
+    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: false });
+    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
+    expect((await failure(setBusy(couple.first, true, "2026-11-21T11:00:00.000Z"))).code).toBe("23514");
+    expect((await failure(setBusy(couple.first, true, "2026-11-24T11:00:00.000Z"))).code).toBe("23514");
   });
 });
 

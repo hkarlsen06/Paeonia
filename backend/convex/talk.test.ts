@@ -76,6 +76,23 @@ describe("asking", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("reaches a partner who shows as busy without a sound, and one who is free time-sensitive", async () => {
+    const { t, couple } = await setup();
+    await couple.second.as.mutation(api.memberStatus.set_talk_status, {
+      p_busy: true, p_until: null, p_source: "focus", p_set_at: new Date().toISOString(),
+    });
+    await ask(couple.first);
+    const [busy] = await deliverDuePushes(t);
+    expect(busy.deliver_quietly).toBe(true);
+    await couple.second.as.mutation(api.memberStatus.set_talk_status, {
+      p_busy: false, p_source: "focus", p_set_at: new Date().toISOString(),
+    });
+    await ask(couple.second);
+    const [free] = await deliverDuePushes(t);
+    expect(free.deliver_quietly).toBe(false);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("cannot be deleted", async () => {
     const { t, couple } = await setup();
     const asked = await ask(couple.first);

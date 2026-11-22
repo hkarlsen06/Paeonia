@@ -31,6 +31,7 @@ import { nameAndSourceForViewer } from "./lib/partnerNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
 import { pushStatus } from "./lib/pushStatus";
+import { isBusyNow } from "./lib/talkStatus";
 
 // The database side of one APNs send. Each outbox row is one pushWorkpool work item
 // (`enqueuePush` in lib/notifications.ts). `push:send_push` asks `prepare_*` whether the row
@@ -135,12 +136,16 @@ async function sendBadge(ctx: WriterCtx, row: Doc<"notification_outbox">, userId
   return row.kind === "badge_update" || count > 0 ? count : null;
 }
 
+/** Alerts that break through a Focus, which land quietly while the person shows as busy. */
+const PASSIVE_WHILE_BUSY_KINDS: readonly string[] = ["talk_asked", "call_plan_reminder"];
+
 /** The user picked the time of these alerts, so they keep their sound at night. */
 const LOUD_AT_NIGHT_KINDS: readonly string[] = ["question_time_reminder", "call_plan_reminder"];
 
 /**
  * Whether an alert should land quietly: when the phone had too many loud ones (`quiet`, set by
- * `insertNotificationOutbox`), when it is night where the phone is, or when it is a daily
+ * `insertNotificationOutbox`), when the person shows as busy and the alert would break through a
+ * Focus, when it is night where the phone is, or when it is a daily
  * lane update that replaces a push this phone showed a moment ago (lib/dailyPartnerPush.ts). Night
  * uses the device's zone, else the profile zone. With neither, the alert keeps its sound rather than guess.
  */
@@ -151,6 +156,7 @@ async function deliverQuietly(
 ): Promise<boolean> {
   if (row.apns_push_type !== "alert") return false;
   if (row.quiet) return true;
+  if (PASSIVE_WHILE_BUSY_KINDS.includes(row.kind) && (await isBusyNow(ctx, device.user_id, nowIso()))) return true;
   if (LOUD_AT_NIGHT_KINDS.includes(row.kind)) return false;
   if (isDailyPartnerPushKind(row.kind) && (await dailyPartnerPushFollowsUp(ctx, row))) return true;
   return await isNightFor(ctx, device.user_id, device.time_zone_id);

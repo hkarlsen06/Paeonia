@@ -1586,6 +1586,14 @@ export default defineSchema({
     // take it back, which also deletes their answers there.
     private_topics_consent_at: optTs,
     private_topics_consent_notice: optString,
+    // Set while the person shows as busy to their partner (`memberStatus:set_talk_status`), by hand
+    // or from a Focus. Without `busy_until` it lasts until they turn it off. `set_at` is the phone's
+    // time of the change, so a change sent late never replaces a newer one.
+    talk_status: v.optional(v.object({
+      busy_until: optTs,
+      source: literals("manual", "focus"),
+      set_at: ts,
+    })),
   })
     .index("by_user_id", ["user_id"])
     .index("by_moderation_report_id", ["moderation_report_id"])

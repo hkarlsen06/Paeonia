@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, query } from "./_generated/server";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -8,6 +9,7 @@ import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
 import { isSharingNow, shownPartnerTimeZone } from "./lib/locationPause";
+import { MAX_BUSY_MS, talkStatusView } from "./lib/talkStatus";
 import {
   batteryChangeIsVisible,
   clearMemberStatusPart,
@@ -193,25 +195,86 @@ export const set_shares_battery = mutation({
 });
 
 /**
+ * Shows the caller as busy to their partner, or free again. By hand it lasts an hour, until 07:00 or
+ * until turned off (no `p_until`), and a Focus filter sets it while its Focus runs. `p_set_at` is
+ * the phone's time of the change: a Focus that ended while the phone was offline sends its change
+ * later, and a change older than the stored one changes nothing. A busy time ends by itself at
+ * `p_until` (`expire_talk_status`). Returns the caller's status as stored.
+ */
+export const set_talk_status = mutation({
+  args: {
+    p_busy: v.boolean(),
+    p_until: v.optional(v.union(v.null(), v.string())),
+    p_source: v.union(v.literal("manual"), v.literal("focus")),
+    p_set_at: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    await assertNoPendingAccountDeletion(ctx, userId);
+    await getCurrentEntitledCoupleId(ctx, userId);
+    const profile = await findProfile(ctx, userId);
+    if (!profile || profile.deleted_at !== undefined) {
+      return fail("P0002", "active profile was not found");
+    }
+    const setAt = reportedAtArg(args.p_set_at);
+    if (profile.talk_status !== undefined && profile.talk_status.set_at > setAt) {
+      return talkStatusView(profile.talk_status);
+    }
+    const until = args.p_until == null ? undefined : timestampArg(args.p_until);
+    if (args.p_busy && until !== undefined && (until <= nowIso() || until > addMs(nowIso(), MAX_BUSY_MS))) {
+      return fail("23514", "busy time is out of range");
+    }
+    // Free stores no row, so a person who never set a status and one who turned it off read alike.
+    const status = args.p_busy ? { busy_until: until, source: args.p_source, set_at: setAt } : undefined;
+    await updateProfile(ctx, profile, { talk_status: status });
+    if (status?.busy_until !== undefined) {
+      await ctx.scheduler.runAt(Date.parse(status.busy_until), internal.memberStatus.expire_talk_status, {
+        user_id: userId,
+        set_at: setAt,
+      });
+    }
+    return talkStatusView(status);
+  },
+});
+
+/** Ends a busy time at its `busy_until`, unless the person changed their status since. */
+export const expire_talk_status = internalMutation({
+  args: { user_id: v.string(), set_at: v.string() },
+  handler: async (ctx, args) => {
+    const profile = await findProfile(ctx, args.user_id);
+    if (profile?.talk_status?.set_at === args.set_at) await updateProfile(ctx, profile, { talk_status: undefined });
+    return null;
+  },
+});
+
+/**
  * The caller's own "Share my battery", and the partner's battery and weather as `partnerStatusFor`
  * allows, with the partner's time zone for their local time while they share their location
- * (`shownPartnerTimeZone`). `partner` is null without an active partner. It reads no clock. The app
- * judges how old a reading is from its `reported_at`.
+ * (`shownPartnerTimeZone`), and both people's free or busy (`talk_status`). `partner` is null
+ * without an active partner. It reads no clock. The app judges how old a reading is from its
+ * `reported_at`.
  */
 export const get_partner_status = query({
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const shares = sharesBattery(await findProfile(ctx, userId));
+    const own = await findProfile(ctx, userId);
+    const shares = sharesBattery(own);
+    const talkStatus = talkStatusView(own?.talk_status);
     const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id;
     if (partnerId === undefined) {
-      return { shares_battery: shares, partner: null };
+      return { shares_battery: shares, talk_status: talkStatus, partner: null };
     }
     const status = await partnerStatusFor(ctx, coupleId, userId, partnerId);
     return {
       shares_battery: shares,
-      partner: { ...status, time_zone_id: await shownPartnerTimeZone(ctx, coupleId, partnerId) },
+      talk_status: talkStatus,
+      partner: {
+        ...status,
+        time_zone_id: await shownPartnerTimeZone(ctx, coupleId, partnerId),
+        talk_status: talkStatusView((await findProfile(ctx, partnerId))?.talk_status),
+      },
     };
   },
 });
