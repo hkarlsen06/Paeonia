@@ -188,7 +188,7 @@ nonisolated struct CallStageLayout {
     /// The big camera's size on a stage of size `stage`. It fills the stage, cropped at the edges, while
     /// its picture is held the same way as the screen. Held the other way, such as an upright phone's
     /// picture on an iPad on its side, filling showed only a band across the face, so it shows whole.
-    private static func camera(_ aspectRatio: CGFloat?, on stage: CGSize) -> CGSize {
+    static func camera(_ aspectRatio: CGFloat?, on stage: CGSize) -> CGSize {
         guard let aspectRatio, (aspectRatio > 1) != (stage.width > stage.height) else { return stage }
         return fit(aspectRatio, in: stage)
     }

@@ -190,9 +190,40 @@
         },
         pins: CallScreenPins(sleepControlsShown: true))
     }
+    static let callSleepVideo = screen(
+      "call-sleep-video", "Call · sleep mode with Robin's camera on",
+      "Robin's video shows dimmed behind the clock. A tap shows the buttons, and Camera turns yours on",
+      phase: DeveloperCallFixture.active
+    ) {
+      $0.sleep.set(isOn: true, endsAt: nil)
+      $0.partnerCamera = .on
+      $0.partnerVideoAspectRatio = 9.0 / 16
+    }
+    static let callSleepVideoControls = DeveloperScenario(
+      "call-sleep-video-controls", "Call · sleep mode's buttons with both cameras on",
+      "The sleep screen after a tap, held still: Robin's video dimmed, your camera top right with Flip, Camera on",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          $0.sleep.set(isOn: true, endsAt: nil)
+          DeveloperCallFixture.bothCameras(&$0)
+        },
+        pins: CallScreenPins(sleepControlsShown: true))
+    }
+    static let callSleepVideoPaused = screen(
+      "call-sleep-video-paused", "Call · sleep mode with Robin's camera paused",
+      "Robin's phone locked, so the screen is black again and says Robin's camera is paused. Your camera is on",
+      phase: DeveloperCallFixture.active
+    ) {
+      $0.sleep.set(isOn: true, endsAt: nil)
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.partnerCamera = .paused
+    }
     static let callSleepToggle = screen(
       "call-sleep-toggle", "Call · the moon that turns on sleep mode",
-      "A voice call with the moon left of Share. A tap on it shows the sleep screen, and Wake up brings this back",
+      "A voice call with the moon left of Share. A tap on it shows the sleep screen, and Wake up brings this back. "
+        + "In `call-active-video` the same tap keeps both cameras, so Robin's video shows dimmed",
       phase: DeveloperCallFixture.active)
     static let callSleepTurnedOff = screen(
       "call-sleep-turned-off", "Call · Robin turned off sleep mode",

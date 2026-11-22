@@ -27,6 +27,7 @@
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
+      callSleepVideo, callSleepVideoControls, callSleepVideoPaused,
     ]
 
     // MARK: The call screen
@@ -559,8 +560,9 @@
     }
   }
 
-  /// A call engine that does nothing but zoom and turn the flashlight on and off. Its video is a
-  /// still photo of each person, so the tiles look like a call, and Robin is in Oslo.
+  /// A call engine that does nothing but zoom, turn the flashlight and your camera on and off, and
+  /// change sleep mode. Its video is a still photo of each person, so the tiles look like a call,
+  /// and Robin is in Oslo.
   @MainActor
   final class DeveloperCallEngine: CallEngineActions {
     weak var center: CallCenter?
@@ -571,7 +573,7 @@
     func end() {}
     func setMuted(_: Bool) {}
     func toggleSpeaker() {}
-    func setCameraOn(_: Bool) {}
+    func setCameraOn(_ isOn: Bool) { center?.session?.isCameraOn = isOn }
     func flipCamera() {}
     func refreshCallContext() {}
     func holdEnded() {}

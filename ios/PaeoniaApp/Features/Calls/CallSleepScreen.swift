@@ -2,12 +2,14 @@ import SwiftUI
 
 /// The call screen in sleep mode, over the full call screen while the call is under way. True
 /// black, with this phone's time, the partner's name and their time while their time zone is known,
-/// and when the call ends by itself, all in a dim warm color that barely lights a dark room. A tap
-/// shows Mute, Timer, Wake up and End for 4 seconds, with the chevron that shrinks the call. Someone
-/// who uses VoiceOver, Switch Control or the Extra controls setting keeps them on screen. The clock
-/// moves a few points each minute, for a phone whose Auto-Lock is off. The phone dims and locks as
-/// in any voice call (`CallCenter.keepsScreenAwake`), and the app never changes the screen's
-/// brightness, because that change would outlive the call until the phone locks.
+/// and when the call ends by itself, all in a dim warm color that barely lights a dark room. While
+/// the partner's camera sends, their video shows behind the clock under black at `videoDim`. A tap
+/// shows Mute, Camera, Timer, Wake up and End for 4 seconds, with the chevron that shrinks the call
+/// and, while this person's camera is on, what it sends. Someone who uses VoiceOver, Switch Control
+/// or the Extra controls setting keeps them on screen. The clock moves a few points each minute, for
+/// a phone whose Auto-Lock is off. The phone dims and locks as in any voice call
+/// (`CallCenter.keepsScreenAwake`), and the app never changes the screen's brightness, because that
+/// change would outlive the call until the phone locks.
 struct CallSleepScreen: View {
     let session: CallSession
     let engine: any CallEngineActions
@@ -29,11 +31,27 @@ struct CallSleepScreen: View {
 
     private static let controlsDelay = Duration.seconds(4)
     private static let hintDelay = Duration.seconds(6)
-    private static let ink = Color.paeoniaInkGold.opacity(0.55)
-    private static let quietInk = Color.paeoniaInkGold.opacity(0.35)
+    /// How much black covers the partner's video, so it lights a dark room little more than the
+    /// clock does.
+    private static let videoDim = 0.7
 
     private var showsControls: Bool {
         controlsTapped || keepsControls || controlsPinned
+    }
+
+    /// The partner's video shows only while its pictures come. A paused or late one would stand
+    /// still, so the screen goes back to black.
+    private var showsPartnerVideo: Bool {
+        session.partnerCamera == .on && session.partnerVideoAspectRatio != nil && !session.isPartnerVideoStalled
+    }
+
+    /// Stronger over the partner's video, which is lighter than black.
+    private var ink: Color {
+        .paeoniaInkGold.opacity(showsPartnerVideo ? 0.8 : 0.55)
+    }
+
+    private var quietInk: Color {
+        .paeoniaInkGold.opacity(showsPartnerVideo ? 0.6 : 0.35)
     }
 
     var body: some View {
@@ -44,8 +62,20 @@ struct CallSleepScreen: View {
             ConcentricRectangle(corners: .concentric, isUniform: true)
                 .fill(.black)
                 .ignoresSafeArea()
+            if session.isPartnerCameraOn {
+                partnerVideo
+                    .opacity(showsPartnerVideo ? 1 : 0)
+                    .accessibilityHidden(!showsPartnerVideo)
+            }
             TimelineView(.everyMinute) { context in
                 clock(at: context.date)
+                    // Black behind the words, which only shows over the partner's video.
+                    .background {
+                        Ellipse()
+                            .fill(.black.opacity(0.5))
+                            .padding(-PaeoniaSpacing.space32)
+                            .blur(radius: 32)
+                    }
                     .offset(Self.drift(at: context.date))
             }
             quietLines
@@ -97,20 +127,39 @@ struct CallSleepScreen: View {
         return CGSize(width: steps[minute % 5], height: steps[(minute / 5) % 5] * 3)
     }
 
+    // MARK: - The partner's video
+
+    /// The partner's camera behind the clock. It fills the screen or shows whole by the call
+    /// screen's rule for a big camera.
+    private var partnerVideo: some View {
+        GeometryReader { proxy in
+            let size = CallStageLayout.camera(session.partnerVideoAspectRatio, on: proxy.size)
+            CallVideoView(engine: engine, source: .partner)
+                .frame(width: size.width, height: size.height)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .overlay { Color.black.opacity(Self.videoDim) }
+        .clipShape(ConcentricRectangle(corners: .concentric, isUniform: true))
+        .ignoresSafeArea()
+        .accessibilityElement()
+        .accessibilityLabel(CallVideoSource.partner.accessibilityLabel(partnerName: partnerName))
+        .accessibilityIdentifier("calls.sleep.video.partner")
+    }
+
     // MARK: - The clock
 
     private func clock(at date: Date) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "moon.fill")
                 .font(.title3)
-                .foregroundStyle(Self.quietInk)
+                .foregroundStyle(quietInk)
                 .accessibilityHidden(true)
             Text(date, format: .dateTime.hour().minute())
                 .font(.system(size: clockSize, weight: .light, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(Self.ink)
+                .foregroundStyle(ink)
             Group {
                 partnerLine(at: date)
                 if let endsAt = session.sleep.endsAt {
@@ -119,20 +168,37 @@ struct CallSleepScreen: View {
                 if case .reconnecting = session.phase {
                     Text(.callsStatusReconnecting)
                 }
-                if session.isMuted {
-                    Label {
-                        Text(.callsSleepMuted)
-                    } icon: {
-                        Image(systemName: "mic.slash.fill")
-                    }
-                }
+                deviceLines
             }
             .font(PaeoniaTypography.body)
-            .foregroundStyle(Self.ink)
+            .foregroundStyle(ink)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, PaeoniaSpacing.space32)
         .accessibilityElement(children: .combine)
+    }
+
+    /// What the microphones and cameras do that a person in the dark cannot see: the partner's
+    /// camera paused, such as when their phone locked, this person's microphone off, and this
+    /// person's camera on.
+    @ViewBuilder private var deviceLines: some View {
+        if session.partnerCamera == .paused {
+            Text(.callsPartnerCameraPaused(partnerName))
+        }
+        if session.isMuted {
+            Label {
+                Text(.callsSleepMuted)
+            } icon: {
+                Image(systemName: "mic.slash.fill")
+            }
+        }
+        if session.isCameraOn {
+            Label {
+                Text(.callsSleepCameraOn)
+            } icon: {
+                Image(systemName: "video.fill")
+            }
+        }
     }
 
     @ViewBuilder
@@ -161,7 +227,7 @@ struct CallSleepScreen: View {
             }
         }
         .font(PaeoniaTypography.caption)
-        .foregroundStyle(Self.quietInk)
+        .foregroundStyle(quietInk)
         .multilineTextAlignment(.center)
         .padding(.horizontal, PaeoniaSpacing.space32)
         .padding(.bottom, PaeoniaSpacing.space32)
@@ -172,7 +238,7 @@ struct CallSleepScreen: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(alignment: .top) {
                 Button(action: minimize) {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 17, weight: .semibold))
@@ -181,6 +247,10 @@ struct CallSleepScreen: View {
                 .accessibilityLabel(Text(.callsMinimize))
                 .accessibilityIdentifier("calls.sleep.minimize")
                 Spacer(minLength: 0)
+                if session.isCameraOn {
+                    ownCamera
+                        .transition(.opacity)
+                }
             }
             .padding(.top, PaeoniaSpacing.space8)
             Spacer(minLength: 0)
@@ -192,12 +262,36 @@ struct CallSleepScreen: View {
         .padding(.bottom, PaeoniaSpacing.space24)
     }
 
+    /// What this person's camera sends, with the buttons, so they can see it and flip it before
+    /// they sleep. It hides with them, because it would light the room.
+    private var ownCamera: some View {
+        let size = CallVideoSource.local.previewSize(in: session, sideways: false)
+        return CallVideoView(engine: engine, source: .local)
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .bottomTrailing) {
+                CallFlipButton { engine.flipCamera() }
+            }
+            .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
+            .simultaneousGesture(TapGesture().onEnded { touches += 1 })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(CallVideoSource.local.accessibilityLabel(partnerName: partnerName))
+            .accessibilityActions {
+                Button { engine.flipCamera() } label: { Text(.callsFlipCamera) }
+            }
+            .accessibilityIdentifier("calls.sleep.video.local")
+    }
+
     private var buttons: some View {
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(
                 systemImage: session.isMuted ? "mic.slash.fill" : "mic.fill",
                 title: .callsControlMute, isOn: session.isMuted, identifier: "calls.sleep.mute"
             ) { engine.setMuted(!session.isMuted) }
+
+            CallControlButton(
+                systemImage: session.isCameraOn ? "video.fill" : "video.slash.fill",
+                title: .callsControlCamera, isOn: session.isCameraOn, identifier: "calls.sleep.camera"
+            ) { engine.setCameraOn(!session.isCameraOn) }
 
             CallControlButton(
                 systemImage: "timer", title: .callsSleepTimer, isOn: session.sleep.endsAt != nil,

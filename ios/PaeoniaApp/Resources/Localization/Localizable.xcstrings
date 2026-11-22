@@ -7471,6 +7471,24 @@
         }
       }
     },
+    "calls.sleep.cameraOn" : {
+      "comment" : "Small line on the dark sleep screen of a call while the person's own camera is on, so they know their partner can see them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your camera is on"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet ditt er på"
+          }
+        }
+      }
+    },
     "calls.sleep.endsAt" : {
       "comment" : "Line on the dark sleep screen of a call when the couple set a timer. %@ is the time at which the call ends by itself, such as 01:30.",
       "extractionState" : "manual",

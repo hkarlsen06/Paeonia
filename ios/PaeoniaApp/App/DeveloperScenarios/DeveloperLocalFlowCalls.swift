@@ -380,17 +380,14 @@
       backCamera?.isTorchOn = isOn
     }
 
-    /// Sleep mode for the developer engines, on this phone alone. It turns the cameras off, as both
-    /// phones do in a real call.
+    /// Sleep mode for the developer engines, on this phone alone. It stops your share and leaves the
+    /// cameras as they are, as both phones do in a real call.
     func developerSleepMode(_ isOn: Bool) {
       guard var sleep = session?.sleep, sleep.isOn != isOn else { return }
       sleep.set(isOn: isOn, endsAt: nil)
       session?.sleep = sleep
       if isOn {
-        session?.isCameraOn = false
-        session?.partnerCamera = .off
         session?.screenShare = .off
-        backCamera = nil
       }
     }
 
