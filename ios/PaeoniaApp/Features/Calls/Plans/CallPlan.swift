@@ -83,14 +83,16 @@ nonisolated struct CallPlanLine: Equatable, Sendable {
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.timeZone = calendar.timeZone
         let time = occurrence.formatted(style)
-        let partnerTime = partnerTimeZone.map { zone in
+        // The partner's clock shows only when it says something else than the person's own.
+        let partnerTime = partnerTimeZone.flatMap { zone -> String? in
             var partnerStyle = Date.FormatStyle(date: .omitted, time: .shortened)
             partnerStyle.timeZone = zone
-            return String(localized: .callsPlanPartnerTime(occurrence.formatted(partnerStyle), partnerName))
+            let partnerClock = occurrence.formatted(partnerStyle)
+            return partnerClock == time ? nil : String(localized: .callsPlanPartnerTime(partnerClock, partnerName))
         }
         return CallPlanLine(
             title: title, detail: "\(when(occurrence, now: now, calendar: calendar)) · \(time)",
-            partnerTime: partnerTime == time ? nil : partnerTime, occurrence: occurrence)
+            partnerTime: partnerTime, occurrence: occurrence)
     }
 
     /// "today", "tomorrow" or "in 2 days" on the person's own calendar.

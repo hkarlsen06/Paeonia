@@ -1,0 +1,39 @@
+import Foundation
+@testable import PaeoniaApp
+import Testing
+
+struct CallPlanLineTests {
+    private let oslo = TimeZone(identifier: "Europe/Oslo") ?? .current
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = oslo
+        return calendar
+    }
+
+    /// Tuesday 25 November 2026, 20:00 in Oslo.
+    private var nextAt: Date {
+        calendar.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 20)) ?? .now
+    }
+
+    private func line(partnerZone: String) -> CallPlanLine? {
+        let plan = CallPlan(
+            id: UUID(), title: nil, repeats: .weekly, nextAt: nextAt, lastOccurrenceAt: nil,
+            talkedOccurrenceAt: nil, talkedSeconds: nil, fromAsk: false, savedByMe: true, localTime: "20:00",
+            weekday: 2, timeZoneID: oslo.identifier, revision: 1)
+        return CallPlanLine.make(
+            plan, now: nextAt.addingTimeInterval(-2 * 86_400), calendar: calendar,
+            partnerTimeZone: TimeZone(identifier: partnerZone), partnerName: "Robin")
+    }
+
+    @Test func thePartnersClockShowsOnlyWhenItReadsDifferently() {
+        // Same zone, so Robin's clock says what this person's says.
+        #expect(line(partnerZone: "Europe/Oslo")?.partnerTime == nil)
+        // Another zone with the same offset that day also reads 20:00.
+        #expect(line(partnerZone: "Europe/Stockholm")?.partnerTime == nil)
+        // New York is six hours behind.
+        let newYork = line(partnerZone: "America/New_York")?.partnerTime
+        #expect(newYork != nil)
+        #expect(newYork?.contains("Robin") == true)
+    }
+}
