@@ -120,6 +120,28 @@ nonisolated enum AvatarDecoration: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Rounded up from the artwork's top alpha bounds, relative to the photo diameter. `outset` is the
+    /// widest reach on any side, so it can be more than the artwork reaches upward.
+    var topOutset: CGFloat {
+        switch self {
+        case .none: 0
+        case .silver: 0.03
+        case .candy: 0.07
+        case .halloween: 0.08
+        case .peony: 0.09
+        case .jelly: 0.11
+        case .mischief, .moon, .racing, .ribbon: 0.12
+        case .cosy, .newyear, .winter: 0.13
+        case .woodland: 0.14
+        case .easter, .hearts, .norway: 0.15
+        case .rose: 0.17
+        case .paint: 0.18
+        case .christmas, .pride: 0.19
+        case .wildflowers: 0.25
+        case .flame: 0.27
+        }
+    }
+
     /// Rounded up from the artwork's bottom alpha bounds, relative to the photo diameter.
     var bottomOutset: CGFloat {
         switch self {
