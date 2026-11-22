@@ -24,6 +24,13 @@ CONFIGURATION="${XCODE_BUILD_AGENT_CONFIGURATION:-Debug}"
 DESTINATION="${XCODE_BUILD_AGENT_DESTINATION:-generic/platform=iOS Simulator}"
 # build-for-testing also compiles the test targets.
 ACTION="${XCODE_BUILD_AGENT_ACTION:-build}"
+# A build for a phone is signed. Automatic signing needs a profile from Apple for each new
+# extension or capability, and xcodebuild asks for one only with this flag. Once the profile is
+# on this Mac, every later build finds it. A simulator build is not signed.
+PROVISIONING="-allowProvisioningUpdates"
+case "$DESTINATION" in
+  *Simulator*) PROVISIONING="" ;;
+esac
 RESULT_BUNDLE="${TMPDIR:-/tmp}/Paeonia-build-$(date +%s)-$$.xcresult"
 LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-build-log.XXXXXX")"
 JSON_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-build-json.XXXXXX")"
@@ -61,6 +68,7 @@ QUEUE_START="$(date +%s)"
   -scheme App \
   -configuration "$CONFIGURATION" \
   -destination "$DESTINATION" \
+  ${PROVISIONING:+"$PROVISIONING"} \
   "$ACTION" >"$LOG_FILE" 2>&1 &
 XCODEBUILD_PID=$!
 xa_start_heartbeat build

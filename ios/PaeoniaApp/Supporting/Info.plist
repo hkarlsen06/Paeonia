@@ -53,6 +53,8 @@
 	<string>Paeonia uses your microphone so you can talk to your partner on calls, record voice answers and voice messages, and record sound in story videos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Paeonia saves a picture or video to your photo library when you tap Save to Photos.</string>
+	<key>NSSiriUsageDescription</key>
+	<string>Paeonia uses Siri so you can ask it to call your partner.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSScreenCaptureUsageDescription</key>
@@ -60,7 +62,9 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
+		<string>INStartAudioCallIntent</string>
 		<string>INStartCallIntent</string>
+		<string>INStartVideoCallIntent</string>
 	</array>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>Paeonia tells you when your partner answers, sends a message, or takes a turn in a game, and reminds you about the daily question.</string>

@@ -168,6 +168,24 @@
         }
       }
     },
+    "NSSiriUsageDescription" : {
+      "comment" : "Privacy - Siri Usage Description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia uses Siri so you can ask it to call your partner."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia bruker Siri så du kan be den ringe partneren din."
+          }
+        }
+      }
+    },
     "NSUserNotificationsUsageDescription" : {
       "comment" : "iOS notification permission prompt shown before enabling alerts for partner activity and relationship reminders.",
       "extractionState" : "manual",

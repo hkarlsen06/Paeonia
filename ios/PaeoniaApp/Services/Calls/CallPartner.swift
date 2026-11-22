@@ -78,34 +78,29 @@ nonisolated extension CallPartner {
 /// The partner as this phone last knew them, so a call can ring with their name on a locked
 /// phone. Every unlocked read of the store writes it (`current()`), and so does every save of
 /// the access snapshot (`SwiftDataAccessSyncSnapshotRepository.save`), so a nickname saved on
-/// this phone is here at once. A ring's push updates the name (`handle(for:)`). UserDefaults
-/// stays readable after the first unlock. The privacy purge clears it.
+/// this phone is here at once. A ring's push updates the name (`handle(for:)`). It lives in the
+/// App Group's defaults (`CallPartnerCache`), where the Siri call handler reads it too. The
+/// privacy purge clears it.
 ///
 /// `lastRing` is the partner as the last ring named them, which Recents hands back for a call
 /// back. Only a ring writes it, so a read of a store that has not synced the new nickname yet
 /// cannot replace it. Clearing the cache clears it too.
 nonisolated extension CallPartner {
-    private static let cacheKey = "paeonia.calls.partner"
-    private static let lastRingKey = "paeonia.calls.lastRing"
-    private static let userIDKey = "user_id"
-    private static let nameKey = "name"
-
     static var cached: CallPartner? {
-        stored(forKey: cacheKey)
+        CallPartner(CallPartnerCache.read(.partner))
     }
 
     static var lastRing: CallPartner? {
-        stored(forKey: lastRingKey)
+        CallPartner(CallPartnerCache.read(.lastRing))
     }
 
-    private static func stored(forKey key: String) -> CallPartner? {
-        guard let stored = UserDefaults.standard.dictionary(forKey: key),
-              let userID = (stored[userIDKey] as? String).flatMap(UUID.init(uuidString:)),
-              let name = stored[nameKey] as? String
-        else {
-            return nil
-        }
-        return CallPartner(userID: userID, name: name)
+    private init?(_ entry: CallPartnerCache.Entry?) {
+        guard let entry else { return nil }
+        self.init(userID: entry.userID, name: entry.name)
+    }
+
+    private var cacheEntry: CallPartnerCache.Entry {
+        CallPartnerCache.Entry(userID: userID, name: name)
     }
 
     static func cache(_ partner: CallPartner?) {
@@ -113,19 +108,14 @@ nonisolated extension CallPartner {
             clearCache()
             return
         }
-        store(partner, forKey: cacheKey)
+        CallPartnerCache.write(partner.cacheEntry, to: .partner)
     }
 
     private static func rememberRing(_ partner: CallPartner) {
-        store(partner, forKey: lastRingKey)
-    }
-
-    private static func store(_ partner: CallPartner, forKey key: String) {
-        UserDefaults.standard.set([userIDKey: partner.userID.uuidString, nameKey: partner.name], forKey: key)
+        CallPartnerCache.write(partner.cacheEntry, to: .lastRing)
     }
 
     static func clearCache() {
-        UserDefaults.standard.removeObject(forKey: cacheKey)
-        UserDefaults.standard.removeObject(forKey: lastRingKey)
+        CallPartnerCache.clear()
     }
 }
