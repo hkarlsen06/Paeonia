@@ -143,27 +143,18 @@ Each case lists what to do, what proves it and what failure to look for. The pro
 
 ## 3. Missed and declined calls
 
-### Call again, a voice note or a video
+Built on 2026-11-22. The decisions are in [the calling plan](calling-plan.md), under the no-answer screen, the call that lets go of its audio when it ends, declining with a message, and the notification after a decline in the system's call UI. The call states' Decline row has the server's part. Scenarios: `call-ended-no-answer`, `call-no-answer-reply`, `call-no-answer-recording`, and `call-incoming` for Message above Decline.
 
-`CallScreen.endedActions` shows nothing for `.noAnswer`, and the ended screen clears after 2 seconds (`endedLinger`). For an outgoing call that ended unanswered, the screen stays until the person acts, swipes it down, the app leaves the foreground, or 60 seconds pass. It offers Call again (through `CallStarter`, so the night question applies), Voice message and Video.
+It differs from the first plan in these places:
 
-Today `scheduleClear` removes the run, clears the session and gives the app its audio back together, after `endedLinger`. These split: the call's run and audio are released as soon as the call ends, and only the ended screen stays. The recorders must not start while the call still holds the audio, because `DailyVoiceAudioSession.configureForRecording()` throws while `isCallActive`, `StoryCamera` drops the sound while it is set, and audio started before the system lets go is the calling plan's "No sound after answering" mistake. So `CallEngine` gets `releaseAudio(of callID:) async -> Bool`, true once that call's run is removed, `CallAudio.queue` has drained and the system has deactivated that call's audio. When the system never activated that call's audio (an outgoing call that ended early, or the simulator's call system), it returns true without waiting. `CallAudio` tracks the system's activation apart from its own engine, because `stopEngine()` clears `hasSystemActivation` before `didDeactivate` arrives. It never releases a newer call. The buttons show a spinner until then, usually under half a second. After 3 seconds without the system's deactivation, Voice message and Video say "Still finishing the call. Try again in a moment." and record nothing.
+- The ring pill's Decline gets no menu. Only the full ringing screen has Message, because the full screen is one tap away and the pill stays two buttons.
+- The reply's message id is the outbox operation's id, and that is what makes a retry safe. The mutation writes no `client_operations` row, so the reply needs only `p_reply` and `p_client_operation_id`.
+- `decline_call` returns the reply's message id and the chat's thread id, so the phone can replace the message it shows as sending.
+- A voice message that is still unsent when the no-answer screen goes becomes the voice draft of "Just us". A video stays in its camera, because the chat has no place for a recorded video draft.
+- The no-answer screen shows the partner's first text message in "Just us" after the call's row. A decline reply has no mark of its own, and a message the partner types in the chat in those 60 seconds answers the call as well.
+- The notification after a decline in the system's call UI shows only while Paeonia is not in front, because the app drops every notification that arrives while it is open.
 
-If a call starts or rings while a voice note or video records, the recording stops and stays as a draft in the recorder, and the call takes the audio.
-
-- Voice message: inline on the ended screen, reusing `DailyVoiceRecorder` and the composer's recording bar, sent with `ThreadChatService.queueVoiceMessage(subject: .couple, …)` followed by an outbox flush, as `NotificationQuickActionHandler.replyInChat` does without a view model (`NotificationQuickActions.swift:143-190`). The call's window does not get the app's environment, so nothing here uses `ThreadChatViewModel`.
-- Video: a full-screen recorder on `StoryCamera`, front camera first, at most 30 seconds, sent as a `.video` attachment through the chat's media path. Built after the voice message.
-- The missed-call row is written when the call ends, so what the caller sends lands right below it. No link is stored.
-
-The caller keeps seeing "No answer" for a decline, as FaceTime and WhatsApp do. A reply is the partner's choice to say more.
-
-### Decline with a reply
-
-- In the app: the full ringing screen gets Message above Decline, as FaceTime has, and the ring pill's Decline gets a menu, "Decline and reply". Both show "I'll call you in 10 min", "Can't talk right now, text me" and "Write…".
-- The reply is saved first. The phone saves a `declineCallWithReply` operation of its own kind in the outbox before anything goes to the server, so it survives a lost connection, a crash and a race with the ring. Its handler calls only `decline_call` with the reply and the operation's id, because the same client operation id on `send_thread_message` would fail the replay hash check (`clientOperations.ts:50`). `decline_call` creates the couple's chat thread if it does not exist yet, checks access as `insertThreadMessage` does for the reply, and ends a ringing call even when access has lapsed. One mutation ends the call if it still rings, writes the missed row, and writes the reply 1 ms after it, so the order in "Just us" is right. When the call no longer rings, because it ran out, was answered elsewhere or the caller hung up, the same mutation still writes the reply. The outbox retries with the same id, so a lost response never sends it twice.
-- The caller's no-answer screen shows the saved reply from "Just us" ("Robin: I'll call you in 10 min") with Call again. No relay message carries it, so the caller never sees a reply that was not saved.
-- The system's call UI has no reply action for apps: LiveCommunicationKit's actions are start, join, end, mute, pause, merge, unmerge, tones and translating (iOS 27.3 SDK). After a decline there, the app posts a passive local notification "Reply to Robin?" with the presets and a text reply (`UNTextInputNotificationAction`). Its category is registered in `PaeoniaNotificationCategory`, every action has `.authenticationRequired`, and it follows the person's Lock Screen detail setting. It goes away when "Just us" opens or after 10 minutes, and never follows a timeout or an answer on another device. A decline that reaches a phone woken only for the push runs inside `beginBackgroundTask` and posts the notification before the network call.
-- Bug 3 is fixed in the same change: the missed-call push gets its own category with Reply only, and `reply()` accepts it.
+Still to check on the phones: Voice message and Video right after an unanswered call, where the system must first deactivate the call's audio, the partner calling back during a recording, "Reply to Robin?" after a decline on the Lock Screen and from the banner, with the phone locked and unlocked, and with the Lock Screen detail setting on and off.
 
 ## 4. Sleep call mode
 
@@ -285,7 +276,7 @@ Every later step's phone test reads the new report fields, so they come first, a
 2. A baseline on both phones: the real-phone runs in section 2, the alarm test from section 4, and Netflix in a shared screen.
 3. The shared start base and video from the start (section 1). It ends with a check on the phones of what answering a video call from the Lock Screen does, before any control or widget starts video calls.
 4. Deep link, quick action, control and App Shortcut. The widget button test, then the widgets.
-5. Missed and declined calls (section 3).
+5. Missed and declined calls (section 3, built).
 6. Inside the call: Together, flip, zoom, heart (section 6).
 7. Sleep call mode without the automatic end, then overnight logs, then the automatic end (section 4).
 8. The call card, streak and recap (section 7).
