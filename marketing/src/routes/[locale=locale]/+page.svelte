@@ -21,7 +21,7 @@
     'bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_srgb,var(--color-brand-pink)_22%,transparent),transparent_60%),linear-gradient(180deg,#3a1030,#2a0b24)]',
     'bg-[radial-gradient(120%_90%_at_0%_0%,rgba(167,139,250,0.22),transparent_60%),linear-gradient(180deg,#2f1238,#240b2a)]',
   ];
-  const extraArt = ['calendar', 'pencil', 'wax-seal', 'heart', 'peony-bud', 'peony-pair'];
+  const extraArt = ['calendar', 'pencil', 'wax-seal', 'peony-pair'];
   // Petals that drift down behind the hero: [left, size, duration, delay, sway, image].
   const petals: [string, number, number, number, number, string][] = [
     ['6%', 34, 17, -3, 50, 'petal-pink'],
@@ -353,7 +353,7 @@
     <section aria-labelledby="extras-heading" class="px-5 sm:px-8">
       <div class="mx-auto max-w-6xl py-16 sm:py-24">
         <h2 id="extras-heading" class="reveal text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{extras.heading}</h2>
-        <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="mt-10 grid gap-4 sm:grid-cols-2">
           {#each extras.items as item, index (item.title)}
             <div
               class="reveal group rounded-3xl bg-surface-primary/70 p-6 ring-1 ring-white/8 transition-transform duration-300 hover:-translate-y-1.5"

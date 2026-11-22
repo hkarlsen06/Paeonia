@@ -52,52 +52,52 @@ export const legalEn = {
   support: {
     meta: {
       title: 'Support',
-      description: 'Get help with Paeonia, your subscription, your account, or a partner invite.',
+      description: 'Get help with Paeonia, subscriptions, your account, or a partner invite.',
     },
     title: 'Support',
-    description: 'Email us if you need help with Paeonia, your account, a subscription, or a partner invite.',
+    description: 'Write to us if you need help with Paeonia, your subscription, your account, or a partner invite.',
     emailLabel: 'Email',
     back: 'Back to Paeonia',
     sections: [
       {
         heading: 'Contact us',
         paragraphs: [
-          'For help with the app, email support@paeonia.no. For privacy questions and data requests, email contact@paeonia.no. Tell us what happened and which iPhone and iOS version you use. Never send your password.',
+          'For help with the app, email support@paeonia.no. For privacy questions and data requests, email contact@paeonia.no. Include what happened, your device, and your iOS or iPadOS version. Never send sign-in codes or private conversations.',
         ],
       },
       {
         heading: 'Subscription, billing, and refunds',
         paragraphs: [
-          'Paeonia has no free version. One subscription covers both of you, and the partner who joins with an invite code does not pay.',
-          'Apple handles all payments. To change or cancel, open Settings on your iPhone, tap your name, then tap Subscriptions. You can also tap Manage subscription in the More tab of Paeonia. Cancelling stops the next renewal, and you keep access until the paid period ends. Deleting the app or your account does not cancel a subscription.',
-          'Refunds go through Apple, which takes the payment. Ask at reportaproblem.apple.com. You have 14 days after buying to change your mind. If you change your mind in that time and Apple says no, write to support@paeonia.no and we pay you back ourselves. If something in Paeonia does not work, write to us so we can fix it.',
-          'If you paid and Paeonia is still locked, tap Restore purchases on the subscription screen. If your partner pays, ask them to tap Restore purchases on their phone.',
+          'Paeonia has no free tier. One subscription covers both partners, and the partner who joins with an invite does not pay.',
+          'Apple handles all payments. To change or cancel a plan, open Settings on your device, tap your name, then tap Subscriptions. You can also open the More tab in Paeonia, tap Subscription, then tap Manage subscription. Cancelling stops the next renewal, and access continues until the paid period ends. Deleting the app or your account does not cancel an Apple subscription.',
+          'Request refunds through Apple at reportaproblem.apple.com. You have 14 days after buying to change your mind. If Apple refuses a refund within those 14 days, email support@paeonia.no and we will refund you directly. If something in Paeonia is broken, write to us so we can fix it.',
+          'If you paid and Paeonia stays locked, tap Restore purchases on the subscription screen, or open More, then Subscription. If your partner pays, ask them to tap Restore purchases on their device.',
         ],
       },
       {
         heading: 'Delete your account',
         paragraphs: [
-          'Open the More tab, tap Your profile, scroll to Account, tap Delete account, and confirm. You can also delete it from the subscription screen. If you are paired, this ends your relationship. Shared content is hidden right away and deleted after about 30 days. If you cannot open the app, email contact@paeonia.no from the address on your account.',
-          'Deleting your account does not cancel a subscription. Cancel it in your Apple Account settings.',
+          'Open the More tab, tap Your profile, scroll to Account, tap Delete account, and confirm. You can also delete your account from the subscription screen. If you are paired, this ends the relationship, hides shared content right away, and deletes it after about 30 days. If you cannot open the app, email contact@paeonia.no from the address on your account.',
+          'Deleting your account does not cancel an App Store subscription. Cancel it in your Apple Account settings.',
         ],
       },
       {
-        heading: 'See, copy, or fix your data',
+        heading: 'Your data',
         paragraphs: [
-          'Open the More tab, then Privacy and safety. Tap Download my data to get a copy of everything you added. It is usually ready within minutes and needs no subscription. Tap Ask for a correction to have something fixed. We reply by email, normally within a month. For anything else, email contact@paeonia.no.',
+          'Open the More tab, tap Privacy and safety, and tap Download my data to request a copy of what you added. You do not need an active subscription. Tap Ask for a correction to fix wrong account details. We reply by email, normally within a month. For anything else, email contact@paeonia.no.',
         ],
       },
       {
         heading: 'Safety and reports',
         paragraphs: [
-          'If something in your relationship feels unsafe, open the More tab, then Privacy and safety, and tap Report and leave. We never show your report to the other person. We review every report within three working days. You can also email support@paeonia.no. If you are in danger, call your local emergency number first.',
+          'If something in your relationship feels unsafe, open the More tab, tap Privacy and safety, and tap Report and leave. We never show your report to the other person, and we review every report within three working days. You can also email support@paeonia.no. If you are in danger, call your local emergency number first.',
         ],
       },
       {
         heading: 'Invites and sign-in',
         paragraphs: [
-          'An invite code has 6 characters. Type or paste it in Paeonia, or open the invite link on the iPhone that has Paeonia installed. If the link opens this website instead of the app, tap Open Paeonia on the page. If the code does not work, ask your partner for a new one.',
-          'You sign in with Apple, with Google, or with a 6-digit code we send to your email address. Paeonia has no passwords.',
+          'An invite code has 6 characters. Type or paste it in Paeonia, or open the invite link on a device with Paeonia installed. If the link opens this website instead of the app, tap Open Paeonia. If a code stops working, ask your partner for a new one.',
+          'Sign in with Apple, with Google, or with a 6-digit code sent to your email address. Paeonia uses no passwords.',
         ],
       },
     ],

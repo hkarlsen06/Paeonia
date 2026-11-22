@@ -52,52 +52,52 @@ export const legalNo = {
   support: {
     meta: {
       title: 'Hjelp',
-      description: 'Få hjelp med Paeonia, abonnementet, kontoen eller en partnerinvitasjon.',
+      description: 'Få hjelp med Paeonia, abonnement, kontoen din eller en partnerinvitasjon.',
     },
     title: 'Hjelp',
-    description: 'Send oss en e-post hvis du trenger hjelp med Paeonia, kontoen, et abonnement eller en partnerinvitasjon.',
+    description: 'Skriv til oss hvis du trenger hjelp med Paeonia, abonnementet, kontoen eller en partnerinvitasjon.',
     emailLabel: 'E-post',
     back: 'Tilbake til Paeonia',
     sections: [
       {
         heading: 'Kontakt oss',
         paragraphs: [
-          'Trenger du hjelp med appen, kan du sende e-post til support@paeonia.no. Har du spørsmål om personvern eller vil be om opplysninger, kan du skrive til contact@paeonia.no. Fortell hva som skjedde og hvilken iPhone og iOS-versjon du bruker. Send aldri passordet ditt.',
+          'For hjelp med appen kan du sende e-post til support@paeonia.no. For personvernspørsmål og innsyn skriver du til contact@paeonia.no. Fortell hva som skjedde, hvilken enhet du har, og hvilken versjon av iOS eller iPadOS du bruker. Send aldri innloggingskoder eller private samtaler.',
         ],
       },
       {
         heading: 'Abonnement, betaling og refusjon',
         paragraphs: [
-          'Paeonia har ingen gratisversjon. Ett abonnement gjelder for dere begge, og partneren som blir med via en invitasjonskode, betaler ikke.',
-          'Apple håndterer all betaling. For å endre eller si opp åpner du Innstillinger på iPhone, trykker på navnet ditt og velger Abonnementer. Du kan også trykke Administrer abonnement i Mer-fanen i Paeonia. Når du sier opp, stopper neste fornyelse, og du beholder tilgangen til den betalte perioden er over. Sletter du appen eller kontoen, sies ikke abonnementet opp.',
-          'Refusjon går gjennom Apple, som tar imot betalingen. Be om det på reportaproblem.apple.com. Du har 14 dagers angrerett etter kjøpet. Angrer du innen den tiden og Apple sier nei, skriver du til support@paeonia.no, så betaler vi deg tilbake selv. Hvis noe i Paeonia ikke virker, skriver du til oss, så retter vi det.',
-          'Har du betalt og Paeonia fortsatt er låst, trykker du Gjenopprett kjøp på abonnementsskjermen. Hvis partneren din betaler, ber du vedkommende trykke Gjenopprett kjøp på sin telefon.',
+          'Paeonia har ingen gratisversjon. Ett abonnement dekker dere begge, og partneren som blir med via en invitasjon, betaler ikke.',
+          'Apple håndterer all betaling. For å endre eller si opp åpner du Innstillinger på enheten din, trykker på navnet ditt og velger Abonnementer. Du kan også åpne Mer-fanen i Paeonia, trykke Abonnement og velge Administrer abonnement. Når du sier opp, stopper neste fornyelse, og tilgangen varer til den betalte perioden er over. Sletter du appen eller kontoen, avsluttes ikke Apple-abonnementet.',
+          'Be om refusjon gjennom Apple på reportaproblem.apple.com. Du har 14 dagers angrerett etter kjøpet. Sier Apple nei innen de 14 dagene, skriver du til support@paeonia.no, så betaler vi deg tilbake selv. Hvis noe i Paeonia ikke virker, gi oss beskjed så vi kan rette det.',
+          'Har du betalt og Paeonia fortsatt er låst, trykker du Gjenopprett kjøp på abonnementsskjermen eller under Mer og så Abonnement. Hvis partneren din betaler, ber du partneren trykke Gjenopprett kjøp på sin enhet.',
         ],
       },
       {
         heading: 'Slett kontoen din',
         paragraphs: [
-          'Åpne Mer-fanen, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis dere er koblet sammen, avsluttes forholdet. Delt innhold skjules med en gang og slettes etter omtrent 30 dager. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen.',
-          'Når du sletter kontoen, sies ikke abonnementet opp. Si det opp i Apple-kontoinnstillingene.',
+          'Åpne Mer-fanen, trykk Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette kontoen fra abonnementsskjermen. Hvis dere er koblet sammen, avsluttes forholdet, delt innhold skjules med en gang og slettes etter omtrent 30 dager. Får du ikke åpnet appen, sender du e-post til contact@paeonia.no fra adressen på kontoen din.',
+          'Når du sletter kontoen, avsluttes ikke App Store-abonnementet. Si det opp i Apple-kontoinnstillingene.',
         ],
       },
       {
-        heading: 'Se, kopier eller rett opplysningene dine',
+        heading: 'Opplysningene dine',
         paragraphs: [
-          'Åpne Mer-fanen og deretter Personvern og trygghet. Trykk Last ned dataene mine for å få en kopi av alt du har lagt inn. Den er vanligvis klar i løpet av noen minutter og krever ikke abonnement. Trykk Be om retting hvis noe må rettes. Vi svarer på e-post, vanligvis innen en måned. For alt annet kan du skrive til contact@paeonia.no.',
+          'Åpne Mer-fanen, trykk Personvern og trygghet og velg Last ned dataene mine for å be om en kopi av det du har lagt inn. Det krever ikke abonnement. Trykk Be om retting hvis noe i kontoopplysningene er feil. Vi svarer på e-post, vanligvis innen en måned. For alt annet skriver du til contact@paeonia.no.',
         ],
       },
       {
         heading: 'Trygghet og rapporter',
         paragraphs: [
-          'Hvis noe i forholdet ditt føles utrygt, åpner du Mer-fanen, så Personvern og trygghet, og trykker Rapporter og forlat forholdet. Vi viser aldri rapporten din til den andre. Vi går gjennom hver rapport innen tre virkedager. Du kan også sende e-post til support@paeonia.no. Er du i fare, ring nødnummeret der du bor først.',
+          'Hvis noe i forholdet føles utrygt, åpner du Mer-fanen, trykker Personvern og trygghet og velger Rapporter og forlat forholdet. Vi viser aldri rapporten til den andre, og vi går gjennom hver rapport innen tre virkedager. Du kan også skrive til support@paeonia.no. Er du i fare, ring 113 eller 112 først.',
         ],
       },
       {
         heading: 'Invitasjoner og innlogging',
         paragraphs: [
-          'En invitasjonskode har 6 tegn. Skriv eller lim den inn i Paeonia, eller åpne invitasjonslenken på iPhonen der Paeonia er installert. Hvis lenken åpner denne nettsiden i stedet for appen, trykker du Åpne Paeonia på siden. Fungerer ikke koden, ber du partneren din om en ny.',
-          'Du logger inn med Apple, med Google eller med en sekssifret kode vi sender til e-postadressen din. Paeonia har ikke passord.',
+          'En invitasjonskode har 6 tegn. Skriv eller lim den inn i Paeonia, eller åpne invitasjonslenken på en enhet med Paeonia installert. Åpner lenken denne nettsiden i stedet for appen, trykker du Åpne Paeonia. Virker ikke koden lenger, ber du partneren din om en ny.',
+          'Du logger inn med Apple, med Google eller med en sekssifret kode sendt til e-postadressen din. Paeonia bruker ikke passord.',
         ],
       },
     ],
