@@ -273,11 +273,12 @@ struct PresenceActions: View {
     }
 
     /// The avatar's own VoiceOver label already says where the partner is, and its actions go there.
+    /// A place this person has open too has nowhere to go, so it says the partner is here with them.
     @ViewBuilder
     private var placeCaption: some View {
         if let place, place != .here {
             WidthCap(Self.placeWidthCap) {
-                Text(place.title)
+                Text(placeTarget == nil ? .presenceStatusWithYou : place.title)
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
                     .lineLimit(2)

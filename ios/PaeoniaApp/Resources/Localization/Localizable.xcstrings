@@ -41285,6 +41285,24 @@
         }
       }
     },
+    "presence.status.withYou" : {
+      "comment" : "In the partner's avatar toolbar, beside their picture, while the partner has the same chat, game or drawing open as this person.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here with you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her med deg"
+          }
+        }
+      }
+    },
     "presence.tab.accessibilityLabel" : {
       "comment" : "VoiceOver label of the small tab at the edge of the screen that brings back the partner's floating picture. %@ is the partner's name.",
       "extractionState" : "manual",

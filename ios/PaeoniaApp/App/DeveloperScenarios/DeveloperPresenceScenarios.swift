@@ -52,9 +52,12 @@
     }
 
     static let presenceInChat = DeveloperScenario(
-      "presence-in-chat", "Presence · in Just us", "Just us is open, and Robin's picture keeps clear of the composer",
-      .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(chat: .couple), launchLink: "paeonia://chat") }
+      "presence-in-chat", "Presence · in Just us",
+      "Robin is in Just us too, and the open toolbar keeps clear of the composer", .presence
+    ) { _ in
+      DeveloperPresenceFlow(
+        partner: PartnerPresence(chat: .couple), mode: .expanded(pending: nil), launchLink: "paeonia://chat")
+    }
 
     static let presenceLetter = DeveloperScenario(
       "presence-letter", "Presence · Robin's letter",
