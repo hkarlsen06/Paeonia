@@ -29,7 +29,7 @@ struct WidgetPhotoView: View {
                 }
             } else {
                 ScrollView {
-                    VStack(spacing: PaeoniaSpacing.space32) {
+                    VStack(spacing: PaeoniaSpacing.space20) {
                         mineSection
                         theirsSection
                     }
@@ -77,29 +77,14 @@ struct WidgetPhotoView: View {
     // MARK: The photo on the partner's widget
 
     private var mineSection: some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            sectionTitle(Text(.widgetPhotoMineHeader(partnerName)))
+        WidgetPhotoCard(title: Text(.widgetPhotoMineHeader(partnerName))) {
             if let choice = viewModel.choice {
                 chosenPhoto(choice)
             } else if let mine = viewModel.photos?.fromMe {
-                WidgetPhotoAssetImage(
-                    mediaAssetID: mine.mediaAssetID,
-                    sentImage: viewModel.sentImages[mine.mediaAssetID]
-                )
-                    .accessibilityElement()
-                    .accessibilityLabel(Text(.widgetPhotoMineAccessibility(partnerName)))
-                    .accessibilityAddTraits(.isImage)
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    pickMenu(title: .widgetPhotoChange)
-                    Button(String(localized: .widgetPhotoRemove)) { isRemoveConfirmationPresented = true }
-                        .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.activity == .removing))
-                        .disabled(viewModel.isBusy)
-                        .accessibilityIdentifier("widgetPhoto.remove")
-                }
-                if let failure = viewModel.removeFailure {
-                    WidgetPhotoNote(text: Text(Self.removeFailureText(failure)), isProblem: true)
-                }
+                minePhoto(mine)
             } else {
+                WidgetPhotoPlaceholder(systemImage: "photo.badge.plus")
+                    .frame(maxWidth: .infinity)
                 WidgetPhotoNote(text: Text(.widgetPhotoMineEmpty(partnerName)))
                 pickMenu(title: .widgetPhotoChoose)
             }
@@ -109,24 +94,48 @@ struct WidgetPhotoView: View {
         }
     }
 
-    /// The chosen photo in the widget's shape, with Send. A failed send keeps it here.
-    private func chosenPhoto(_ choice: WidgetPhotoViewModel.Choice) -> some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            WidgetPhotoFrame(image: choice.image)
-            WidgetPhotoNote(text: Text(.widgetPhotoPreviewCaption(partnerName)))
-            if let failure = viewModel.sendFailure {
-                WidgetPhotoNote(text: Text(Self.sendFailureText(failure)), isProblem: true)
-            }
-            Button(String(localized: Self.sendTitle(afterFailure: viewModel.sendFailure != nil))) {
-                Task { await viewModel.send() }
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.activity == .sending))
-            .disabled(viewModel.isBusy)
-            .accessibilityIdentifier("widgetPhoto.send")
-            Button(String(localized: .commonCancel)) { viewModel.cancelChoice() }
-                .buttonStyle(PaeoniaQuietButtonStyle())
+    /// The photo this person put on the partner's widget, with Change and Take off.
+    @ViewBuilder
+    private func minePhoto(_ mine: RemoteWidgetPhoto) -> some View {
+        WidgetPhotoAssetImage(
+            mediaAssetID: mine.mediaAssetID,
+            sentImage: viewModel.sentImages[mine.mediaAssetID]
+        )
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel(Text(.widgetPhotoMineAccessibility(partnerName)))
+        .accessibilityAddTraits(.isImage)
+        HStack(spacing: PaeoniaSpacing.space12) {
+            pickMenu(title: .widgetPhotoChange)
+            Button(String(localized: .widgetPhotoRemove)) { isRemoveConfirmationPresented = true }
+                .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.activity == .removing))
                 .disabled(viewModel.isBusy)
+                .accessibilityIdentifier("widgetPhoto.remove")
         }
+        if let failure = viewModel.removeFailure {
+            WidgetPhotoNote(text: Text(Self.removeFailureText(failure)), isProblem: true)
+        }
+    }
+
+    /// The chosen photo in the widget's shape, with Send. A failed send keeps it here.
+    @ViewBuilder
+    private func chosenPhoto(_ choice: WidgetPhotoViewModel.Choice) -> some View {
+        WidgetPhotoFrame(image: choice.image)
+            .frame(maxWidth: .infinity)
+        WidgetPhotoNote(text: Text(.widgetPhotoPreviewCaption(partnerName)))
+        if let failure = viewModel.sendFailure {
+            WidgetPhotoNote(text: Text(Self.sendFailureText(failure)), isProblem: true)
+        }
+        Button(String(localized: Self.sendTitle(afterFailure: viewModel.sendFailure != nil))) {
+            Task { await viewModel.send() }
+        }
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.activity == .sending))
+        .disabled(viewModel.isBusy)
+        .accessibilityIdentifier("widgetPhoto.send")
+        Button(String(localized: .commonCancel)) { viewModel.cancelChoice() }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .disabled(viewModel.isBusy)
+            .frame(maxWidth: .infinity)
     }
 
     /// Choose from the library, or take one with the camera where the phone has one.
@@ -157,45 +166,53 @@ struct WidgetPhotoView: View {
     // MARK: The photo on this person's widget
 
     private var theirsSection: some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            sectionTitle(Text(.widgetPhotoTheirsHeader))
+        WidgetPhotoCard(title: Text(.widgetPhotoTheirsHeader)) {
             if let theirs = viewModel.photos?.fromPartner {
-                WidgetPhotoAssetImage(mediaAssetID: theirs.mediaAssetID) { partnerImage = $0 }
-                    .accessibilityElement()
-                    .accessibilityLabel(Text(.widgetPhotoTheirsAccessibility(theirs.senderName ?? partnerName)))
-                    .accessibilityAddTraits(.isImage)
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    if let partnerImage {
-                        // The images here are the shared item and its preview, not something on screen.
-                        // swiftlint:disable accessibility_label_for_image
-                        ShareLink(
-                            item: Image(uiImage: partnerImage),
-                            preview: SharePreview(Text(.widgetPhotoTitle), image: Image(uiImage: partnerImage))
-                        ) {
-                        // swiftlint:enable accessibility_label_for_image
-                            Text(.widgetPhotoSave)
-                        }
-                        .buttonStyle(PaeoniaSecondaryButtonStyle())
-                    }
-                    Button(String(localized: .widgetPhotoReport)) {
-                        reportTarget = .mediaAsset(assetID: theirs.mediaAssetID)
-                    }
-                    .buttonStyle(PaeoniaQuietButtonStyle())
-                    .disabled(partnerUserID == nil)
-                }
+                theirPhoto(theirs)
             } else {
-                WidgetPhotoNote(text: Text(.widgetPhotoTheirsEmpty(partnerName)))
+                HStack(spacing: PaeoniaSpacing.space16) {
+                    WidgetPhotoPlaceholder(systemImage: "photo", isCompact: true)
+                    WidgetPhotoNote(text: Text(.widgetPhotoTheirsEmpty(partnerName)))
+                }
             }
-            WidgetPhotoNote(text: Text(.widgetPhotoAddWidgetHint))
+            Divider()
+                .overlay(.paeoniaBorder)
+            PaeoniaPointRow(point: PaeoniaPoint(
+                symbol: "apps.iphone.badge.plus",
+                title: .widgetPhotoAddWidgetTitle,
+                detail: .widgetPhotoAddWidgetDetail
+            ))
         }
     }
 
-    private func sectionTitle(_ text: Text) -> some View {
-        text
-            .font(PaeoniaTypography.sectionTitle)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+    /// The photo the partner put on this person's widget, with Save and Report.
+    @ViewBuilder
+    private func theirPhoto(_ theirs: RemoteWidgetPhoto) -> some View {
+        WidgetPhotoAssetImage(mediaAssetID: theirs.mediaAssetID) { partnerImage = $0 }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement()
+            .accessibilityLabel(Text(.widgetPhotoTheirsAccessibility(theirs.senderName ?? partnerName)))
+            .accessibilityAddTraits(.isImage)
+        HStack(spacing: PaeoniaSpacing.space12) {
+            if let partnerImage {
+                // The images here are the shared item and its preview, not something on screen.
+                // swiftlint:disable accessibility_label_for_image
+                ShareLink(
+                    item: Image(uiImage: partnerImage),
+                    preview: SharePreview(Text(.widgetPhotoTitle), image: Image(uiImage: partnerImage))
+                ) {
+                // swiftlint:enable accessibility_label_for_image
+                    Text(.widgetPhotoSave)
+                }
+                .buttonStyle(PaeoniaSecondaryButtonStyle())
+            }
+            Button(String(localized: .widgetPhotoReport)) {
+                reportTarget = .mediaAsset(assetID: theirs.mediaAssetID)
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .disabled(partnerUserID == nil)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // Offline copy only for a phone without a connection (`PaeoniaFailure`).

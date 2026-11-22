@@ -1,6 +1,9 @@
 import SwiftUI
 import UIKit
 
+/// The width of the widget-shaped photo, close to a small widget on an iPhone Home Screen.
+private let widgetPhotoWidth: CGFloat = 200
+
 /// A photo in the shape of a small Home Screen widget, the way the partner sees it.
 struct WidgetPhotoFrame: View {
     let image: UIImage?
@@ -8,7 +11,7 @@ struct WidgetPhotoFrame: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
-            .fill(.paeoniaSurfacePrimary)
+            .fill(.paeoniaSurfaceSecondary)
             .overlay {
                 if let image {
                     Image(uiImage: image)
@@ -26,8 +29,61 @@ struct WidgetPhotoFrame: View {
                     .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: 260)
+            .frame(maxWidth: widgetPhotoWidth)
             .accessibilityHidden(true)
+    }
+}
+
+/// An empty widget, drawn where a photo will go, so the person sees what they fill.
+/// A compact one sits beside a line of text, for a photo only the partner can add.
+struct WidgetPhotoPlaceholder: View {
+    let systemImage: String
+    var isCompact = false
+
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .title3) private var compactIconSize: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var compactWidth: CGFloat = 76
+
+    var body: some View {
+        let shape = RoundedRectangle(
+            cornerRadius: isCompact ? PaeoniaRadius.radius16 : PaeoniaRadius.radius24,
+            style: .continuous
+        )
+        shape
+            .fill(.paeoniaAccentPrimary.opacity(0.08))
+            .overlay {
+                shape.strokeBorder(
+                    .paeoniaAccentPrimary.opacity(0.45),
+                    style: StrokeStyle(lineWidth: PaeoniaRadius.strokeEmphasis, dash: isCompact ? [4, 4] : [6, 6])
+                )
+            }
+            .overlay {
+                Image(systemName: systemImage)
+                    .font(.system(size: isCompact ? compactIconSize : iconSize, weight: .semibold))
+                    .foregroundStyle(.paeoniaAccentPrimary)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: isCompact ? compactWidth : widgetPhotoWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+/// One of the two widgets on the screen, as a card with its title on top.
+struct WidgetPhotoCard<Content: View>: View {
+    let title: Text
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+            title
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
+        .padding(PaeoniaSpacing.space20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
     }
 }
 
@@ -65,16 +121,22 @@ struct WidgetPhotoAssetImage: View {
     }
 }
 
-/// A plain line under a section, in the error color when it reports a problem.
+/// A line of text in a card. A problem shows in the error color with a warning symbol.
 struct WidgetPhotoNote: View {
     let text: Text
     var isProblem = false
 
     var body: some View {
-        text
-            .font(.subheadline)
-            .foregroundStyle(isProblem ? Color.paeoniaErrorText : Color.paeoniaTextSecondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+            if isProblem {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .accessibilityHidden(true)
+            }
+            text
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(isProblem ? Color.paeoniaErrorText : Color.paeoniaTextSecondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

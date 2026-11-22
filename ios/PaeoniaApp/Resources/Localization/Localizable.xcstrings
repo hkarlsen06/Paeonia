@@ -53507,20 +53507,38 @@
         }
       }
     },
-    "widgetPhoto.addWidgetHint" : {
-      "comment" : "Hint on the photo screen about adding the photo widget.",
+    "widgetPhoto.addWidget.detail" : {
+      "comment" : "Tip detail under 'See it on your Home Screen' on the widget photo screen. Partner's photo is the widget's name in the widget gallery.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see it on your Home Screen, add Paeonia's Partner's photo widget."
+            "value" : "Add Paeonia's Partner's photo widget."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legg til widgeten Partnerens bilde fra Paeonia for å se det på Hjem-skjermen."
+            "value" : "Legg til widgeten Partnerens bilde fra Paeonia."
+          }
+        }
+      }
+    },
+    "widgetPhoto.addWidget.title" : {
+      "comment" : "Tip title at the bottom of the widget photo screen, about adding the widget that shows the partner's photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See it on your Home Screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se det på Hjem-skjermen"
           }
         }
       }
