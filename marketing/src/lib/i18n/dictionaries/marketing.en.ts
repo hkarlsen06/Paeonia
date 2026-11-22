@@ -105,11 +105,11 @@ export const marketingEn = {
       },
       {
         title: 'Moves and strokes in real time',
-        description: 'Watch the die roll, a drawing appear line by line, and a story get typed.',
+        description: 'Watch the die roll and a drawing appear line by line.',
       },
       {
         title: 'Call from anywhere',
-        description: 'Start a voice or video call from a game, Just us, or the Us tab. Keep playing, share your screen, or take a photo for Memories.',
+        description: 'Start a voice or video call from a game, your chat, or the Us tab. Keep playing, share your screen, or take a photo for Memories.',
       },
       {
         title: 'Catch up later',
@@ -125,13 +125,13 @@ export const marketingEn = {
           "Every day you both get the same question. Answer with text, a photo, or a voice note. Your partner's answer opens once you send yours.",
         points: [
           'Every question opens its own chat once you have both answered',
-          'Browse Topics when you want extra questions to answer together',
-          'Swipe in from the right edge to open Just us, your own chat',
+          'Pick a topic when you want more questions to answer together',
+          'Your own chat, called Just us, opens with a swipe from the right edge',
         ],
         screens: [
           {
             src: 'questions',
-            alt: "The Chats tab with Just us pinned at the top, a Waiting for you card showing Elena answered today's question about your first meal together, and the Topics card below.",
+            alt: "The Chats tab with your couple chat, Just us, pinned at the top, a Waiting for you card showing Elena answered today's question about your first meal together, and the card for extra question topics below.",
           },
           {
             src: 'question-chat',

@@ -105,11 +105,11 @@ export const marketingNo = {
       },
       {
         title: 'Trekk og streker i sanntid',
-        description: 'Se terningen rulle, en tegning komme fram strek for strek og en historie bli skrevet.',
+        description: 'Se terningen rulle og en tegning komme fram strek for strek.',
       },
       {
         title: 'Ring fra hvor som helst',
-        description: 'Start en lyd- eller videosamtale fra et spill, Bare oss eller Oss-fanen. Spill videre, del skjermen eller ta et bilde til Minner.',
+        description: 'Start en lyd- eller videosamtale fra et spill, chatten deres eller Oss-fanen. Spill videre, del skjermen eller ta et bilde til Minner.',
       },
       {
         title: 'Ta igjen det du gikk glipp av',
@@ -125,13 +125,13 @@ export const marketingNo = {
           'Hver dag får dere det samme spørsmålet. Svar med tekst, bilde eller talemelding. Svaret til partneren din åpnes når du har sendt ditt.',
         points: [
           'Hvert spørsmål får en egen chat når begge har svart',
-          'Bla i Temaer når dere vil svare på flere spørsmål sammen',
-          'Sveip inn fra høyre kant for å åpne Bare oss, deres egen chat',
+          'Velg et tema når dere vil svare på flere spørsmål sammen',
+          'Deres egen chat, Bare oss, åpnes med et sveip fra høyre kant',
         ],
         screens: [
           {
             src: 'questions',
-            alt: 'Samtaler-fanen med Bare oss festet øverst, et kort under Venter på deg som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og Temaer-kortet under.',
+            alt: 'Samtaler-fanen med parchatten deres, Bare oss, festet øverst, et kort under Venter på deg som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og kortet med flere spørsmål etter tema under.',
           },
           {
             src: 'question-chat',
