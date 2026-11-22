@@ -1,7 +1,7 @@
 import SwiftUI
 import WeatherKit
 
-/// What the partner has right now: their local time, the weather where they are and their battery,
+/// What the partner has right now: their local time, their battery and the weather where they are,
 /// with how old each is. Apple asks for its Weather mark and a link to its data sources wherever
 /// WeatherKit's weather shows, so the sheet carries both.
 struct PartnerStatusSheet: View {
@@ -15,26 +15,7 @@ struct PartnerStatusSheet: View {
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { context in
-                let summary = PartnerStatusSummary(status.reading, now: context.date)
-                Form {
-                    if let clock = summary.clock {
-                        Section {
-                            LabeledContent {
-                                Text(verbatim: clock.timeText(at: context.date))
-                            } label: {
-                                Label { Text(.homePartnerStatusLocalTime) } icon: { Image(systemName: "clock") }
-                            }
-                        }
-                    }
-                    Section {
-                        weatherRow(summary.weather, now: context.date)
-                    } footer: {
-                        attributionFooter
-                    }
-                    Section {
-                        batteryRow(summary.battery, now: context.date)
-                    }
-                }
+                form(PartnerStatusSummary(status.reading, now: context.date), now: context.date)
             }
             .paeoniaGroupedList()
             .navigationTitle(Text(.homePartnerStatusTitle(partnerName)))
@@ -47,6 +28,31 @@ struct PartnerStatusSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task { attribution = try? await WeatherService.shared.attribution }
+    }
+
+    private func form(_ summary: PartnerStatusSummary, now: Date) -> some View {
+        Form {
+            if let clock = summary.clock {
+                Section {
+                    LabeledContent {
+                        Text(verbatim: clock.timeText(at: now))
+                            .foregroundStyle(.paeoniaTextPrimary)
+                    } label: {
+                        Label { Text(.homePartnerStatusLocalTime) } icon: { Image(systemName: "clock") }
+                    }
+                }
+            }
+            Section {
+                batteryRow(summary.battery, now: now)
+            }
+            // Last, so Apple's mark and link close the sheet instead of sitting between rows.
+            Section {
+                weatherRow(summary.weather, now: now)
+            } footer: {
+                attributionFooter
+            }
+        }
+        .listSectionSpacing(PaeoniaSpacing.space12)
     }
 
     @ViewBuilder
