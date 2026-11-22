@@ -73,14 +73,7 @@
       _startedOn = State(initialValue: dateSetup == .set ? Self.partnerStartedOn : nil)
       _isCelebrating = State(initialValue: !startsAtLocation)
       let operationProvider = DeveloperScenarioOperationProvider()
-      let store = DeveloperLocalFlowCelebrationStore()
-      if startsAtLocation {
-        store.markCelebrationSeen(forCoupleID: Self.context.coupleID)
-        store.savePostPairingProgress(
-          PostPairingProgress(finishedSteps: [.gift, .widget, .date, .questionTime]),
-          forCoupleID: Self.context.coupleID
-        )
-      }
+      let store = Self.makeStore(startsAtLocation: startsAtLocation)
       _store = State(initialValue: store)
       _model = State(
         initialValue: PostPairingFlowModel(
@@ -135,19 +128,8 @@
           finished(outcome)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
-          PostPairingFlowView(
-            model: model,
-            partnerName: "Robin",
-            currentDisplayName: "Alex",
-            startedOn: startedOn,
-            acceptedInvite: acceptedInvite,
-            // A first run has not asked about location yet. Neither answer
-            // changes anything here.
-            locationQuestionDue: true,
-            syncAfterLocalChange: {},
-            onFinish: { outcome = $0 }
-          )
-          .transition(.opacity)
+          flow
+            .transition(.opacity)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -167,6 +149,35 @@
         try? await Task.sleep(for: .seconds(4))
         startedOn = Self.partnerStartedOn
       }
+    }
+
+    private var flow: some View {
+      PostPairingFlowView(
+        model: model,
+        partnerName: "Robin",
+        currentDisplayName: "Alex",
+        startedOn: startedOn,
+        acceptedInvite: acceptedInvite,
+        // A first run has not asked about location yet. Neither answer
+        // changes anything here.
+        locationQuestionDue: true,
+        syncAfterLocalChange: {},
+        onFinish: { outcome = $0 }
+      )
+    }
+
+    /// With `startsAtLocation`, past the celebration and every step before the
+    /// location question.
+    private static func makeStore(startsAtLocation: Bool) -> DeveloperLocalFlowCelebrationStore {
+      let store = DeveloperLocalFlowCelebrationStore()
+      if startsAtLocation {
+        store.markCelebrationSeen(forCoupleID: context.coupleID)
+        store.savePostPairingProgress(
+          PostPairingProgress(finishedSteps: [.gift, .widget, .date, .questionTime]),
+          forCoupleID: context.coupleID
+        )
+      }
+      return store
     }
 
     /// What the root does on dismiss: the progress starts.
