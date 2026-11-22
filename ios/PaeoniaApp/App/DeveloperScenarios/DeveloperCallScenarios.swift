@@ -253,7 +253,10 @@
     static let active = CallPhase.active(since: startedAt)
     static let callID = UUID(uuidString: "ca11ca11-0000-4000-8000-000000000001") ?? UUID()
     /// The back camera as `CallCamera` starts it: at 1×, with the flashlight off.
-    static let backCamera = CallBackCamera(zoom: CallCameraZoom(range: 0.5...10, factor: 1), isTorchOn: false)
+    static let backCamera = CallBackCamera(
+      zoom: CallCameraZoom(range: 0.5...10, stops: [1, 2, 5], factor: 1),
+      isTorchOn: false
+    )
 
     static let participants = DailyChallengeParticipants(
       currentUserID: DeveloperScenarioFixture.currentUserID,

@@ -102,9 +102,11 @@ nonisolated struct CallBackCamera: Equatable, Sendable {
 }
 
 /// The back camera's zoom, counted the way the Camera app counts it, where 1 is the main lens and
-/// 0.5 the ultra wide.
+/// 0.5 the ultra wide. `stops` are the zooms inside the range where the Camera app has a button,
+/// such as 1×, 2× and the telephoto lens, and the slider taps the phone as it passes one.
 nonisolated struct CallCameraZoom: Equatable, Sendable {
     let range: ClosedRange<Double>
+    let stops: [Double]
     var factor: Double
 }
 

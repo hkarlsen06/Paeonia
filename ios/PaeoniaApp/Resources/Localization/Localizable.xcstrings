@@ -6427,6 +6427,24 @@
         }
       }
     },
+    "calls.zoom.reset" : {
+      "comment" : "VoiceOver action on the call screen's zoom slider that zooms the back camera back to 1×, the normal zoom.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom to 1×"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom til 1×"
+          }
+        }
+      }
+    },
     "chat.attachmentDraft.videoMissing.message" : {
       "comment" : "Banner message when a saved chat draft lost a GIF or a video because its file is no longer on the phone.",
       "extractionState" : "manual",

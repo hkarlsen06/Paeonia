@@ -179,7 +179,7 @@ final class CallCamera {
 
     private func zoomToMainLens() -> CallCameraZoom? {
         guard let backCamera, let range = Self.zoomRange(of: backCamera), let factor = setZoom(1) else { return nil }
-        return CallCameraZoom(range: range, factor: factor)
+        return CallCameraZoom(range: range, stops: Self.zoomStops(of: backCamera, in: range), factor: factor)
     }
 
     /// The front camera, or the back camera that joins the most lenses, so zooming out reaches the
@@ -211,6 +211,19 @@ final class CallCamera {
         let lower = Double(device.minAvailableVideoZoomFactor * multiplier)
         let upper = min(Double(device.maxAvailableVideoZoomFactor * multiplier), maxZoom)
         return lower < upper ? lower...upper : nil
+    }
+
+    /// The main lens at 1×, its 2× crop, which every Camera app since the iPhone 14 Pro offers, and
+    /// each lens the camera switches to as it zooms, inside the ends of `range`.
+    private static func zoomStops(of device: AVCaptureDevice, in range: ClosedRange<Double>) -> [Double] {
+        let multiplier = Double(device.displayVideoZoomFactorMultiplier)
+        // Rounded, so a lens at 0.999× counts as the 1× stop.
+        let lenses = device.virtualDeviceSwitchOverVideoZoomFactors.map {
+            ($0.doubleValue * multiplier * 100).rounded() / 100
+        }
+        return Set([1, 2] + lenses)
+            .filter { range.lowerBound < $0 && $0 < range.upperBound }
+            .sorted()
     }
 
     /// The format nearest 1080p, or beside a shared screen the one nearest 640x480 in that

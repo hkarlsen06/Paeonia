@@ -1,36 +1,56 @@
 import SwiftUI
 
 /// Zooms the back camera during a video call, counted as the Camera app counts it. The slider
-/// moves on a log scale, so 0.5× to 1× takes as much room as 1× to 2×.
+/// moves on a log scale, so 0.5× to 1× takes as much room as 1× to 2×. The phone taps as the
+/// slider passes one of the camera's stops, such as 1× and 2×, and tapping the number zooms
+/// back to 1×.
 struct CallZoomSlider: View {
     let zoom: CallCameraZoom
     let setZoom: (Double) -> Void
     let onEditingChanged: (Bool) -> Void
 
+    /// Counts the stops reached, so each one plays the haptic.
+    @State private var stopsReached = 0
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            // As wide as the widest value, so the slider never moves while the number changes.
-            Text(verbatim: Self.label(8.8))
-                .hidden()
-                .overlay { Text(verbatim: Self.label(zoom.factor)).callTurned() }
-                .font(PaeoniaTypography.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.white)
-                .accessibilityHidden(true)
+            Button { changeZoom(to: 1) } label: {
+                // As wide as the widest value, so the slider never moves while the number changes.
+                Text(verbatim: Self.label(8.8))
+                    .hidden()
+                    .overlay { Text(verbatim: Self.label(zoom.factor)).callTurned() }
+                    .font(PaeoniaTypography.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
             Slider(
-                value: Binding(get: { log(zoom.factor) }, set: { setZoom(exp($0)) }),
+                value: Binding(get: { log(zoom.factor) }, set: { changeZoom(to: exp($0)) }),
                 in: log(zoom.range.lowerBound)...log(zoom.range.upperBound),
                 onEditingChanged: onEditingChanged
             )
             .tint(.white)
             .accessibilityLabel(Text(.callsZoom))
             .accessibilityValue(Text(verbatim: Self.label(zoom.factor)))
+            .accessibilityAction(named: Text(.callsZoomReset)) { changeZoom(to: 1) }
             .accessibilityIdentifier("calls.zoom")
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .glassEffect(.regular, in: Capsule())
+        .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
         // Flipping to the front camera mid-drag removes the slider before the drag can end.
         .onDisappear { onEditingChanged(false) }
+    }
+
+    /// A stop counts when the zoom passes it or lands on it, not when it leaves one it sat on.
+    private func changeZoom(to factor: Double) {
+        let old = zoom.factor
+        if zoom.stops.contains(where: { (old < $0 && $0 <= factor) || (factor <= $0 && $0 < old) }) {
+            stopsReached += 1
+        }
+        setZoom(factor)
     }
 
     private static func label(_ factor: Double) -> String {
