@@ -31,6 +31,16 @@ with tempfile.TemporaryDirectory(prefix="paeonia-staged-audio-") as snapshot:
 PY
 fi
 
+if printf '%s\n' "$STAGED_PATHS" | grep -E '^(backend/questions/|scripts/sync-question-catalog$)' >/dev/null; then
+  echo "[pre-commit] Checking the question catalog"
+  QUESTIONS_SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/paeonia-staged-questions-XXXXXX")"
+  trap 'rm -rf "$QUESTIONS_SNAPSHOT"' EXIT
+  git ls-files -z -- backend/questions scripts/sync-question-catalog |
+    git checkout-index -z --stdin --prefix="$QUESTIONS_SNAPSHOT/"
+  python3 "$QUESTIONS_SNAPSHOT/scripts/sync-question-catalog" --check \
+    --catalog-root "$QUESTIONS_SNAPSHOT/backend/questions"
+fi
+
 echo "[pre-commit] Checking rules that span the backend, relay, app and site"
 node scripts/check-repo-rules.mjs --staged
 

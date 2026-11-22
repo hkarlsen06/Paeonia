@@ -3,21 +3,19 @@
 Sync source-controlled question catalog content to Convex.
 
 The script treats backend/questions as the source of truth for question keys and
-version folders. It parses and validates the markdown, then runs the internal
-mutation `catalog:sync_catalog` with `npx convex run` from backend/. Existing
-version prompt/answer contracts are immutable: if a version already exists in
-the deployment with different localizations or answer kinds, create a new vNNN
-folder instead of editing the old one.
+version folders. It parses, validates and lints the markdown, then runs the
+internal mutation `catalog:sync_catalog` with `npx convex run` from backend/.
 
-The target deployment comes from backend/.env.local (dev) or from
-CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY in the shell (production).
-Without --apply the script only reports what would change.
+The target deployment comes from backend/.env.local (dev), or is api.paeonia.no
+with --hosted. Without --apply the script only reports what would change.
+--check, --list and --emit-json contact no deployment.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -38,6 +36,23 @@ VERSION_STATUSES = {"draft", "active", "retired"}
 ANSWER_KINDS = {"text", "photo", "voice", "partner_choice", "either_or"}
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{2,120}$")
 VERSION_DIR_RE = re.compile(r"^v(\d{3})$")
+HOSTED_URL = "https://api.paeonia.no"
+HOSTED_ADMIN_KEY_COMMAND = ["ssh", "one-s", "cat", "/srv/paeonia/convex/admin-key"]
+
+# Lint rules from the writing style in AGENTS.md and from .agents/skills/paeonia-questions/writing.md.
+# Each pattern matches what its rule forbids.
+DASH_RE = re.compile(r"[\u2013\u2014]")
+CURLY_QUOTE_RE = re.compile(r"[\u201c\u201d\u2018\u2019]")
+# The partner must never seem to be the one asking.
+VOICE_RE = {
+    "en": re.compile(r"\bI\b|\b(?i:me|my|mine|we|us|our|ours)\b"),
+    "nb": re.compile(r"\b(?:jeg|meg|min|mitt|mine|vi|oss|vår|vårt|våre)\b", re.IGNORECASE),
+}
+# Bokmål words that lost æ, ø or å. None of these is a Bokmål word on its own. A lone lowercase
+# "a" is a stripped "å", while "A-menneske" is a word.
+STRIPPED_NB_RE = re.compile(
+    r"\b(?i:pa|na|nar|ogsa|sma|fa|ma|ar|gar|naer|kjaere|kjaereste|vaere|gjore|forste)\b|(?<![\w-])a(?![\w-])"
+)
 
 
 @dataclass(frozen=True)
@@ -292,6 +307,9 @@ def parse_version(version_dir: Path) -> Version:
     either_or = "either_or" in answer_kinds
     if either_or and not set(answer_kinds) <= {"either_or", "text"}:
         fail(f"{version_path} can combine either_or only with text")
+    # The app tells a photo reveal from a voice reveal by the version's answer kinds.
+    if {"photo", "voice"} <= set(answer_kinds):
+        fail(f"{version_path} cannot combine photo and voice")
 
     locales_dir = version_dir / "locales"
     localizations: dict[str, Localization] = {}
@@ -332,6 +350,78 @@ def parse_version(version_dir: Path) -> Version:
         localizations=localizations,
         path=version_dir,
     )
+
+
+def lint_text(locale: str, text: str) -> list[str]:
+    problems = [f"has a long dash in {match.group()!r}" for match in DASH_RE.finditer(text)]
+    problems += [f"has a curly quote {match.group()!r}" for match in CURLY_QUOTE_RE.finditer(text)]
+    if "  " in text:
+        problems.append("has a double space")
+    problems += [f"speaks as the partner with {match.group()!r}" for match in VOICE_RE[locale].finditer(text)]
+    if locale == "nb":
+        problems += [f"has {match.group()!r}, which lost its æ, ø or å" for match in STRIPPED_NB_RE.finditer(text)]
+    return problems
+
+
+def lint_catalog(questions: list[Question]) -> list[str]:
+    """Every writing-rule problem in active and draft versions. Retired versions are history."""
+    problems: list[str] = []
+    for question in questions:
+        for version in question.versions:
+            if version.status == "retired":
+                continue
+            if question.topic == "flirt" and "photo" in version.answer_kinds:
+                problems.append(f"{version.path / 'version.md'}: a flirt question never takes a photo answer")
+            for locale, localization in version.localizations.items():
+                path = version.path / "locales" / f"{locale}.md"
+                for field in ("prompt", "short_prompt", "option_a", "option_b"):
+                    text = getattr(localization, field)
+                    if text is None:
+                        continue
+                    for problem in lint_text(locale, text):
+                        problems.append(f"{path}: {field} {problem}: {text}")
+    return problems
+
+
+def print_list(questions: list[Question], collection: str | None, status: str | None) -> None:
+    for question in questions:
+        if collection and question.collection != collection or status and question.status != status:
+            continue
+        active = [version for version in question.versions if version.status == "active"]
+        version = active[0] if active else max(question.versions, key=lambda item: item.number)
+        name = f"topic/{question.topic}/{question.key}" if question.topic else f"{question.collection}/{question.key}"
+        print(f"{name}  {question.status}  v{version.number:03d} {version.status}  {', '.join(version.answer_kinds)}")
+        for locale, localization in version.localizations.items():
+            print(f"  {locale}: {localization.prompt}")
+            print(f"      short: {localization.short_prompt}")
+            if localization.option_a is not None:
+                print(f"      options: {localization.option_a} / {localization.option_b}")
+        print()
+
+
+def hosted_env(root: Path, *, apply: bool) -> dict[str, str]:
+    """The environment for `npx convex run` against api.paeonia.no. The admin key lives only in this dict."""
+    if apply:
+        def git(*args: str) -> str:
+            completed = subprocess.run(["git", "-C", str(root), *args], text=True, capture_output=True)
+            if completed.returncode != 0:
+                fail(f"--hosted --apply needs the catalog in a git checkout: {completed.stderr.strip()}")
+            return completed.stdout.strip()
+
+        if git("status", "--porcelain", "--", ".") != "":
+            fail(f"{root} has uncommitted changes. Commit them on main before a hosted --apply.")
+        if git("rev-parse", "HEAD") != git("rev-parse", "main"):
+            fail("HEAD is not local main. Merge into main and run the hosted --apply from there.")
+    key = subprocess.run(HOSTED_ADMIN_KEY_COMMAND, text=True, capture_output=True)
+    if key.returncode != 0 or not key.stdout.strip():
+        fail(f"could not read the admin key from one-s: {key.stderr.strip()}")
+    # backend/.env.local sets CONVEX_DEPLOYMENT, which the CLI refuses next to the self-hosted URL.
+    return {
+        **os.environ,
+        "CONVEX_DEPLOYMENT": "",
+        "CONVEX_SELF_HOSTED_URL": HOSTED_URL,
+        "CONVEX_SELF_HOSTED_ADMIN_KEY": key.stdout.strip(),
+    }
 
 
 def build_topic_payload(topics: list[Topic]) -> list[dict[str, Any]]:
@@ -386,7 +476,9 @@ def build_payload(questions: list[Question]) -> list[dict[str, Any]]:
     ]
 
 
-def run_sync(questions: list[dict[str, Any]], topics: list[dict[str, Any]], *, apply: bool) -> dict[str, Any]:
+def run_sync(
+    questions: list[dict[str, Any]], topics: list[dict[str, Any]], *, apply: bool, env: dict[str, str] | None
+) -> dict[str, Any]:
     """Runs catalog:sync_catalog for one chunk of questions (and their topics) and returns its result."""
     args = json.dumps(
         {"questions": questions, "topics": topics, "apply": apply}, ensure_ascii=False, separators=(",", ":")
@@ -397,6 +489,7 @@ def run_sync(questions: list[dict[str, Any]], topics: list[dict[str, Any]], *, a
         text=True,
         capture_output=True,
         cwd=BACKEND,
+        env=env,
     )
     if completed.returncode != 0:
         sys.stderr.write(completed.stderr)
@@ -426,17 +519,42 @@ def main() -> None:
         default=DEFAULT_CATALOG_ROOT,
         help="Path to the question catalog tree.",
     )
-    parser.add_argument("--apply", action="store_true", help="Apply pending changes. Without it the script is a dry run.")
-    parser.add_argument("--emit-json", action="store_true", help="Print the sync payload as JSON and exit.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="Apply pending changes. Without it the script is a dry run.")
+    mode.add_argument("--check", action="store_true", help="Parse and lint the catalog only.")
+    mode.add_argument("--list", action="store_true", help="Print each question's shown version.")
+    mode.add_argument("--emit-json", action="store_true", help="Print the sync payload as JSON and exit.")
+    parser.add_argument("--collection", choices=sorted(COLLECTION_KINDS), help="With --list, only this collection.")
+    parser.add_argument("--status", choices=sorted(STATUSES), help="With --list, only questions with this status.")
+    parser.add_argument("--hosted", action="store_true", help="Target api.paeonia.no. --apply needs a clean local main.")
     args = parser.parse_args()
+    if (args.collection or args.status) and not args.list:
+        parser.error("--collection and --status work only with --list")
 
     questions, topics = parse_catalog(args.catalog_root)
+    if args.list:
+        print_list(questions, args.collection, args.status)
+        return
+
+    problems = lint_catalog(questions)
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        fail(f"{len(problems)} writing rule problems in the question catalog")
+
+    if args.check:
+        print(f"question catalog ok: {len(questions)} questions, {len(topics)} topics")
+        return
+
     payload = build_payload(questions)
     topic_payload = build_topic_payload(topics)
 
     if args.emit_json:
         print(json.dumps({"questions": payload, "topics": topic_payload}, ensure_ascii=False, indent=2))
         return
+
+    env = hosted_env(args.catalog_root.resolve(), apply=args.apply) if args.hosted else None
+    subprocess.run([str(ROOT / "scripts" / "ensure-deps"), str(BACKEND)], check=True)
 
     # Each chunk carries the topics its questions belong to, so a topic is written before its
     # questions. Topics without questions ride along with the first chunk.
@@ -459,7 +577,7 @@ def main() -> None:
     changes: list[str] = []
     errors: list[str] = []
     for chunk, chunk_topics in chunks:
-        result = run_sync(chunk, chunk_topics, apply=False)
+        result = run_sync(chunk, chunk_topics, apply=False, env=env)
         changes.extend(result["changes"])
         errors.extend(result["errors"])
     if errors:
@@ -480,7 +598,7 @@ def main() -> None:
         return
 
     for chunk, chunk_topics in chunks:
-        result = run_sync(chunk, chunk_topics, apply=True)
+        result = run_sync(chunk, chunk_topics, apply=True, env=env)
         if result["errors"]:
             for error in result["errors"]:
                 print(f"error: {error}", file=sys.stderr)

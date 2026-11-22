@@ -11,7 +11,7 @@ Before you write or change any prompt text, read [writing.md](writing.md). It ho
 
 ## 1. Check for duplicates
 
-Search `backend/questions/system/` and `backend/questions/topic/` for the same intent, not only the same words: compare keys, prompts, short prompts and answer kinds. If the intent exists, skip the new question or edit the existing one (step 4). A topic question must not repeat a daily question's intent, or the other way round.
+Look for the same intent, not only the same words. `scripts/sync-question-catalog --list` prints every question's key, status, answer kinds and both locales' prompts, and `--collection system` or `--collection topic` and `--status active` narrow it. Compare keys, prompts, short prompts and answer kinds. If the intent exists, skip the new question or edit the existing one (step 4). A topic question must not repeat a daily question's intent, or the other way round.
 
 ## 2. Write the files
 
@@ -28,13 +28,13 @@ backend/questions/
     `-- <question_key>/                 same layout as a system question
 ```
 
-Each file is YAML front matter only. Copy a neighbouring question for the exact shape (prompts use the `>-` block style). The dry run validates the fields. Limits to know: `prompt` 3-500 characters, `short_prompt` 3-160, topic `title` 1-60, topic `subtitle` at most 160, and `private: true` on `topic.md` for Flirt, so its chat pushes name only the sender. An `either_or` version adds `option_a` and `option_b` to each locale.
+Each file is YAML front matter only. Copy a neighbouring question for the exact shape (prompts use the `>-` block style). `scripts/sync-question-catalog --check` validates the fields and lints the text, and the pre-commit hook runs it on a commit that touches `backend/questions/`. Limits to know: `prompt` 3-500 characters, `short_prompt` 3-160, topic `title` 1-60, topic `subtitle` at most 160, and `private: true` on `topic.md` for Flirt, so its chat pushes name only the sender. An `either_or` version adds `option_a` and `option_b` to each locale.
 
 Rules:
 
 - `<question_key>` is stable lowercase snake case naming the lasting intent. It ties together answer history, resurfacing and suppression.
 - Both `en` and `nb` locales are required.
-- New questions start with `status: draft` on the question and the version. Switch both to `active` after a clean dry run.
+- New questions start with `status: draft` on the question and the version. Switch both to `active` after a clean `--check` and dry run.
 - Daily questions: `resurfaceable: true` with `resurface_after_months: 6` for evergreen prompts, `resurfaceable: false` for one-time prompts that would feel stale if repeated.
 - Topic questions: `resurfaceable: false`, `resurface_after_months: null`, and `sort_order` with the easiest questions first. A topic with `status: draft` stays hidden even when its questions are active.
 
@@ -48,7 +48,7 @@ A version has one or two answer kinds. The app shows the composer for exactly th
 - `partner_choice`: the answer is one member of the couple.
 - `either_or`: the prompt offers exactly two options ("Would you rather spend a week by the sea or in the mountains?").
 
-`text` + `photo`, `text` + `voice` and `text` + `partner_choice` show both inputs at once. The person can send either part or both, and the prompt invites both without demanding either: "Show or describe...", "Write it or say it", "Pick or describe...". Other two-kind pairings show a picker and send one mode.
+`text` + `photo`, `text` + `voice` and `text` + `partner_choice` show both inputs at once. The person can send either part or both, and the prompt invites both without demanding either: "Show or describe...", "Write it or say it", "Pick or describe...". Other two-kind pairings show a picker and send one mode. `photo` and `voice` never go together, because the app reads which kind a reveal shows from the version's answer kinds.
 
 `either_or` stands alone or pairs with `text`, which adds an optional "why" line under the two options. Each locale then carries `option_a` and `option_b` in the order the prompt names them, at most 40 characters, written as plain options ("By the sea", never "I'd pick the sea"). They must read well in "You picked X. Robin picked Y." and "You both picked X".
 
@@ -60,32 +60,26 @@ Until launch, edit the active version's locale files and `version.md` in place a
 
 At launch, synced versions become immutable again (`docs/mvp-release-checklist.md`), and a changed wording or answer kind then needs a new `versions/vNNN/` with the old version retired.
 
-To stop a question from being picked, retire it. Keep the files of any question that has answers.
+To stop a question from being picked, retire it. A retired version gets `status: retired` and `retired_at` set to the current UTC time (`"2026-10-28 01:19:06+00"`). Keep the files of any question that has answers.
 
 ## 5. Sync
 
 From the repository root:
 
 ```bash
-scripts/sync-question-catalog            # dry run: validates files, lists pending changes
-scripts/sync-question-catalog --apply    # uploads, after a dry run of every chunk passes
+scripts/sync-question-catalog --check      # parses and lints, contacts no deployment
+scripts/sync-question-catalog              # dry run: also lists pending changes
+scripts/sync-question-catalog --apply      # uploads, after a dry run of every chunk passes
 scripts/sync-question-catalog --emit-json  # prints the payload, contacts no deployment
 ```
 
-It targets the dev deployment in `backend/.env.local`. For `api.paeonia.no`, sync from local `main` with:
-
-```bash
-CONVEX_DEPLOYMENT= CONVEX_SELF_HOSTED_URL=https://api.paeonia.no \
-CONVEX_SELF_HOSTED_ADMIN_KEY="$(ssh one-s cat /srv/paeonia/convex/admin-key)" \
-scripts/sync-question-catalog
-```
-
-`CONVEX_DEPLOYMENT=` must be set to empty, or the CLI also reads the dev deployment from `.env.local` and refuses to run. Never write the admin key to a file.
+It targets the dev deployment in `backend/.env.local`. Add `--hosted` to target `api.paeonia.no`. It reads the admin key from `one-s` over ssh and passes it only to the Convex CLI. A hosted dry run works from any branch, and `--hosted --apply` runs only from a clean local `main`.
 
 The sync rebuilds `topic_catalog`, the copy the topic screens read. Change catalog rows only through the sync, and never insert daily question instances by hand: the backend picks active questions and creates them.
 
 ## Done when
 
+- `scripts/sync-question-catalog --check` passes. The pre-commit hook runs it on every commit that touches `backend/questions/`.
 - The dry run lists only the changes you meant, and after `--apply` a second dry run prints "No catalog changes found."
 - Every new or changed prompt passes each rule in [writing.md](writing.md), in both `en` and `nb`.
 - Every prompt's answer kinds match what it asks the person to do.
