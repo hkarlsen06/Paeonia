@@ -1054,6 +1054,24 @@
         }
       }
     },
+    "widget.lockScreen.daysTogether.counterTitle" : {
+      "comment" : "Heading of the wide Lock Screen widget that counts the days, hours, minutes and seconds the couple has been together.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammen"
+          }
+        }
+      }
+    },
     "widget.lockScreen.daysTogether.description" : {
       "comment" : "Gallery description of the days together Lock Screen widget.",
       "extractionState" : "manual",

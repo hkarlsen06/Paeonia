@@ -18,7 +18,7 @@ struct DaysTogetherLockScreenWidget: Widget {
         }
         .configurationDisplayName(String(localized: .widgetLockScreenDaysTogetherName))
         .description(String(localized: .widgetLockScreenDaysTogetherDescription))
-        .supportedFamilies([.accessoryCircular, .accessoryInline])
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
         .pushHandler(PaeoniaWidgetPushHandler.self)
     }
 }
@@ -166,6 +166,13 @@ private extension LockScreenEntry {
 }
 
 #Preview("Days together", as: .accessoryCircular) {
+    DaysTogetherLockScreenWidget()
+} timeline: {
+    LockScreenEntry.sample
+    LockScreenEntry.empty
+}
+
+#Preview("Days together counter", as: .accessoryRectangular) {
     DaysTogetherLockScreenWidget()
 } timeline: {
     LockScreenEntry.sample
