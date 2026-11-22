@@ -12,6 +12,9 @@ nonisolated enum PostPairingStep: String, Codable, CaseIterable, Sendable {
     case date
     /// Pick when the daily questions arrive.
     case questionTime
+    /// Whether to share the location, the last setup step, so the question is not
+    /// left for a sheet over Home a moment later.
+    case location
     /// The partner answered questions that wait for this person.
     case answerInvite
 }
@@ -40,6 +43,9 @@ nonisolated struct PostPairingFacts: Equatable, Sendable {
     /// their Home Screen.
     var ownDrawingNeedsWidget = false
     var questionTimeIsOn: Bool?
+    /// This person has not answered the location question for this couple, and iOS
+    /// has not refused Paeonia location access.
+    var locationQuestionDue = false
     var partnerAnswersWaiting = false
 }
 
@@ -63,6 +69,8 @@ nonisolated enum PostPairingPlan {
             facts.startedOn == nil || facts.acceptedInvite
         case .questionTime:
             facts.questionTimeIsOn == false
+        case .location:
+            facts.locationQuestionDue
         case .answerInvite:
             facts.partnerAnswersWaiting
         }

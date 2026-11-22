@@ -176,6 +176,22 @@ final class RootPairingPermissionPrimerCoordinator {
         )
     }
 
+    /// Whether the first day sequence should ask about location: this person has not
+    /// answered for this couple, and iOS has not refused access, which would leave
+    /// Share with nothing to ask.
+    func locationQuestionIsDue(
+        identity: LocationIdentity,
+        authorizationState: ForegroundLocationAuthorizationState
+    ) -> Bool {
+        guard let ownerUserID = identity.currentUserID,
+              let coupleID = identity.coupleID,
+              authorizationState != .denied
+        else {
+            return false
+        }
+        return !locationPrimerStore.hasResponded(ownerUserID: ownerUserID, coupleID: coupleID)
+    }
+
     func markLocationResponded(identity: LocationIdentity) {
         guard let ownerUserID = identity.currentUserID,
               let coupleID = identity.coupleID

@@ -21,6 +21,7 @@
       pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
       pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedWaiting, firstDayInvited,
       firstDayInvitedNoDate,
+      firstDayLocation,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
       pairedHome, pairedHomeTodayOpens, homeUnreadChats, questions, chatsAttention, chatsAttentionAnswered,
@@ -187,6 +188,10 @@
       "first-day-joined-waiting", "First day · joined, date still coming",
       "The date step waits for Robin to pick the date, then asks to confirm it", .pairing
     ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true, dateSetup: .partnerPicksLater) }
+    static let firstDayLocation = DeveloperScenario(
+      "first-day-location", "First day · location",
+      "The location question, the last step before the answer invitation", .pairing
+    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true, startsAtLocation: true) }
     static let firstDayInvitedNoDate = DeveloperScenario(
       "first-day-invited-no-date", "First day · inviter without a date",
       "The inviter skipped the date before sign-in, so the date step asks for it", .pairing

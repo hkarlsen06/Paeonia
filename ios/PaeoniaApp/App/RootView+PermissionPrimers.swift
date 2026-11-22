@@ -142,6 +142,20 @@ extension RootView {
         }
     }
 
+    /// The location step of the first day sequence. Home is not up yet, so the
+    /// location model is set up for the couple before Share asks iOS.
+    func answerFirstDayLocationQuestion(share: Bool) {
+        let identity = locationIdentity
+        permissionPrimerCoordinator.markLocationResponded(identity: identity)
+        guard share else {
+            return
+        }
+        Task { @MainActor in
+            await locationViewModel.configure(identity: identity)
+            await shareLocation()
+        }
+    }
+
     private func enableLocationSharing() {
         permissionPrimerCoordinator.markLocationResponded(identity: locationIdentity)
         permissionPrimerCoordinator.dismiss()

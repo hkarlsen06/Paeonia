@@ -33,6 +33,7 @@ final class PostPairingFlowModel {
         case widgetNudge
         case date
         case questionTime
+        case location
         case answerInvite
     }
 
@@ -218,7 +219,7 @@ final class PostPairingFlowModel {
 
     /// Decides the steps and shows the first one, or ends the sequence when none
     /// apply. Waits up to `loadTimeout` for loads that are still running.
-    func start(startedOn: String?, acceptedInvite: Bool) async {
+    func start(startedOn: String?, acceptedInvite: Bool, locationQuestionDue: Bool = false) async {
         guard !hasStarted, let context else {
             return
         }
@@ -231,6 +232,7 @@ final class PostPairingFlowModel {
         let progress = store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
         facts.startedOn = startedOn
         facts.acceptedInvite = acceptedInvite
+        facts.locationQuestionDue = locationQuestionDue
         queue = PostPairingPlan.steps(for: facts, finished: progress.finishedSteps)
         if !progress.finishedSteps.contains(.gift) {
             giftFailure = pendingGiftFailure
@@ -309,6 +311,7 @@ final class PostPairingFlowModel {
         case .widget: .widgetNudge
         case .date: .date
         case .questionTime: .questionTime
+        case .location: .location
         case .answerInvite: .answerInvite
         }
     }
@@ -404,6 +407,13 @@ extension PostPairingFlowModel {
 
     func questionTimeFinished() {
         complete(.questionTime)
+        advance()
+    }
+
+    /// Either answer moves on. The root has already saved the answer and, for Share,
+    /// started the iOS location question.
+    func locationFinished() {
+        complete(.location)
         advance()
     }
 

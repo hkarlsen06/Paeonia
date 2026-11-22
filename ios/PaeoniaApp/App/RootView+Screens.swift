@@ -341,9 +341,15 @@ extension RootView {
             currentDisplayName: viewModel.currentSession?.displayName,
             startedOn: viewModel.currentRelationshipStartedOn,
             acceptedInvite: viewModel.currentRelationshipAcceptedInvite,
+            locationQuestionDue: permissionPrimerCoordinator.locationQuestionIsDue(
+                identity: locationIdentity,
+                authorizationState: locationViewModel.authorizationState
+            ),
             syncAfterLocalChange: { await viewModel.syncAfterLocalChange() },
+            onLocationAnswer: answerFirstDayLocationQuestion,
             onFinish: finishFirstDay
         )
+        .onAppear { locationViewModel.refreshAuthorizationState() }
     }
 
     private var mainTabs: some View {

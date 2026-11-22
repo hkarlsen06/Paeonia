@@ -13,7 +13,11 @@ struct PostPairingFlowView: View {
     let startedOn: String?
     /// This person joined with the partner's code.
     let acceptedInvite: Bool
+    /// Whether the location question is still to come for this person and couple.
+    var locationQuestionDue = false
     let syncAfterLocalChange: @MainActor () async -> Void
+    /// The answer to the location question: true for Share.
+    var onLocationAnswer: (Bool) -> Void = { _ in }
     let onFinish: (PostPairingOutcome) -> Void
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -66,7 +70,11 @@ struct PostPairingFlowView: View {
             guard hasFullWidth else {
                 return
             }
-            await model.start(startedOn: startedOn, acceptedInvite: acceptedInvite)
+            await model.start(
+                startedOn: startedOn,
+                acceptedInvite: acceptedInvite,
+                locationQuestionDue: locationQuestionDue
+            )
         }
         .onChange(of: model.outcome) { _, outcome in
             if let outcome {
@@ -139,6 +147,12 @@ struct PostPairingFlowView: View {
                 model: model.makeQuestionTimeModel(),
                 onFinish: { _ in model.questionTimeFinished() }
             )
+        case .location:
+            LocationSharingPrimerView(
+                partnerName: partnerName,
+                onShare: { answerLocation(share: true) },
+                onNotNow: { answerLocation(share: false) }
+            )
         case .answerInvite:
             PostPairingAnswerInviteStep(partnerName: partnerName) { answerNow in
                 model.answerInviteFinished(answerNow: answerNow)
@@ -159,6 +173,11 @@ struct PostPairingFlowView: View {
                 onFinish: { model.dateFinished() }
             )
         }
+    }
+
+    private func answerLocation(share: Bool) {
+        onLocationAnswer(share)
+        model.locationFinished()
     }
 
     /// Open while the drawing screen is. Going back without sending moves on.

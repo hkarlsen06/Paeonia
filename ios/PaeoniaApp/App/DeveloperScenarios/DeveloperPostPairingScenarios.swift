@@ -23,11 +23,18 @@
 
     let acceptedInvite: Bool
     var dateSetup = DateSetup.set
+    /// Skips the celebration and every step before the location question.
+    var startsAtLocation = false
     @State private var run = 0
 
     var body: some View {
-      DeveloperPostPairingRun(acceptedInvite: acceptedInvite, dateSetup: dateSetup, onRestart: { run += 1 })
-        .id(run)
+      DeveloperPostPairingRun(
+        acceptedInvite: acceptedInvite,
+        dateSetup: dateSetup,
+        startsAtLocation: startsAtLocation,
+        onRestart: { run += 1 }
+      )
+      .id(run)
     }
   }
 
@@ -35,6 +42,7 @@
   private struct DeveloperPostPairingRun: View {
     let acceptedInvite: Bool
     let dateSetup: DeveloperPostPairingScenarioView.DateSetup
+    let startsAtLocation: Bool
     let onRestart: () -> Void
 
     @State private var startedOn: String?
@@ -55,14 +63,24 @@
     init(
       acceptedInvite: Bool,
       dateSetup: DeveloperPostPairingScenarioView.DateSetup,
+      startsAtLocation: Bool,
       onRestart: @escaping () -> Void
     ) {
       self.acceptedInvite = acceptedInvite
       self.dateSetup = dateSetup
+      self.startsAtLocation = startsAtLocation
       self.onRestart = onRestart
       _startedOn = State(initialValue: dateSetup == .set ? Self.partnerStartedOn : nil)
+      _isCelebrating = State(initialValue: !startsAtLocation)
       let operationProvider = DeveloperScenarioOperationProvider()
       let store = DeveloperLocalFlowCelebrationStore()
+      if startsAtLocation {
+        store.markCelebrationSeen(forCoupleID: Self.context.coupleID)
+        store.savePostPairingProgress(
+          PostPairingProgress(finishedSteps: [.gift, .widget, .date, .questionTime]),
+          forCoupleID: Self.context.coupleID
+        )
+      }
       _store = State(initialValue: store)
       _model = State(
         initialValue: PostPairingFlowModel(
@@ -123,6 +141,9 @@
             currentDisplayName: "Alex",
             startedOn: startedOn,
             acceptedInvite: acceptedInvite,
+            // A first run has not asked about location yet. Neither answer
+            // changes anything here.
+            locationQuestionDue: true,
             syncAfterLocalChange: {},
             onFinish: { outcome = $0 }
           )

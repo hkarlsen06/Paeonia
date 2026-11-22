@@ -58,6 +58,22 @@ struct PostPairingPlanTests {
         #expect(PostPairingPlan.steps(for: facts, finished: []) == [.date])
     }
 
+    /// The location question is the last setup step, before the answer invitation
+    /// that hands over to today's question.
+    @Test func locationQuestionComesLastBeforeTheAnswerInvitation() {
+        var facts = PostPairingFacts(
+            startedOn: "2024-03-03",
+            acceptedInvite: true,
+            questionTimeIsOn: false,
+            locationQuestionDue: true,
+            partnerAnswersWaiting: true
+        )
+
+        #expect(PostPairingPlan.steps(for: facts, finished: []) == [.date, .questionTime, .location, .answerInvite])
+        facts.locationQuestionDue = false
+        #expect(!PostPairingPlan.steps(for: facts, finished: []).contains(.location))
+    }
+
     @Test func questionTimeThatDidNotLoadIsSkipped() {
         let facts = PostPairingFacts(startedOn: "2024-03-03", questionTimeIsOn: nil)
 
