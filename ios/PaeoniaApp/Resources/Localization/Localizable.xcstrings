@@ -5401,6 +5401,222 @@
         }
       }
     },
+    "calls.contactAdded" : {
+      "comment" : "Banner after the partner was added to Contacts. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is in Contacts now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ligger nå i Kontakter."
+          }
+        }
+      }
+    },
+    "calls.contactNoAccess" : {
+      "comment" : "Banner when iOS does not let Paeonia add contacts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia can't add contacts. Allow Contacts for Paeonia in the Settings app, then try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia får ikke legge til kontakter. Gi Paeonia tilgang til Kontakter i Innstillinger-appen, og prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.add" : {
+      "comment" : "Button on the Contacts sheet that adds the partner to Contacts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Contacts"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til i Kontakter"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.callDetail" : {
+      "comment" : "Detail under the call point on the Contacts sheet. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap %1$@ there and pick Paeonia to call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på %1$@ der og velg Paeonia for å ringe."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.callTitle" : {
+      "comment" : "Point on the Contacts sheet: the person can start a Paeonia call from the Phone app's Recents and from Contacts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call from Recents and Contacts"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring fra Nylige og Kontakter"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.footnote" : {
+      "comment" : "Small print on the Contacts sheet. The contact holds an address that only Paeonia calls use, and iOS then asks which contacts to share, where sharing none is fine.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia adds one contact with a Paeonia address that only works for calls. When iOS asks about your contacts, you don't have to share any."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia legger til én kontakt med en Paeonia-adresse som bare brukes til samtaler. Når iOS spør om kontaktene dine, trenger du ikke dele noen."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.notNow" : {
+      "comment" : "Button on the Contacts sheet that closes it without adding the contact.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke nå"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.photoDetail" : {
+      "comment" : "Detail under the photo point on the Contacts sheet. Recents is the Phone app's list of calls (Nylige in Norwegian). %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %1$@ calls, the Lock Screen and Recents show their Paeonia photo and name."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %1$@ ringer, viser låseskjermen og Nylige Paeonia-bildet og navnet."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.photoTitle" : {
+      "comment" : "Point on the Contacts sheet: calls show the partner's photo and name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo and name on calls"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilde og navn på samtaler"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.title" : {
+      "comment" : "Title of the sheet that offers to add the partner to the iPhone's Contacts app, so calls show their photo. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %1$@ on calls"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis %1$@ på samtaler"
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.updatesDetail" : {
+      "comment" : "Detail under the up to date point on the Contacts sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new nickname or photo changes the contact too."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et nytt kallenavn eller bilde endrer kontakten også."
+          }
+        }
+      }
+    },
+    "calls.contactPrimer.updatesTitle" : {
+      "comment" : "Point on the Contacts sheet: the contact changes when the nickname or photo does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always up to date"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alltid oppdatert"
+          }
+        }
+      }
+    },
     "calls.control.answer" : {
       "comment" : "Call button that answers the partner's incoming call.",
       "extractionState" : "manual",
@@ -45727,6 +45943,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tegninger og widgetbilder"
+          }
+        }
+      }
+    },
+    "settings.partnerContact.footer" : {
+      "comment" : "Footer under the Show in Contacts switch. Recents is the Phone app's list of calls (Nylige in Norwegian). %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %1$@ calls, their Paeonia photo and name show on the Lock Screen and in Recents. Turning this off deletes the contact Paeonia added."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %1$@ ringer, vises Paeonia-bildet og navnet på låseskjermen og i Nylige. Slår du dette av, slettes kontakten Paeonia la til."
+          }
+        }
+      }
+    },
+    "settings.partnerContact.title" : {
+      "comment" : "More tab row in the Relationship section, the title of the screen it opens, and its switch. On, the partner is a contact in the iPhone's Contacts app, so their calls show their photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Contacts"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis i Kontakter"
           }
         }
       }

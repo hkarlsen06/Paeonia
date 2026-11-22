@@ -11,8 +11,11 @@ nonisolated struct CallPartner: Equatable, Sendable {
     let userID: UUID
     let name: String
 
+    /// The partner's address while their card is in Contacts, so iOS shows the card's photo and
+    /// name (`PartnerContact`). Their name otherwise.
     var handle: Handle {
-        Self.handle(name: name)
+        guard PartnerContact.linkedPartnerID() == userID else { return Self.handle(name: name) }
+        return Handle(type: .emailAddress, value: PartnerContact.address(for: userID), displayName: name)
     }
 
     /// The system call UI shows a handle's value and ignores its display name (FB24933340), so
@@ -21,12 +24,14 @@ nonisolated struct CallPartner: Equatable, Sendable {
         Handle(type: .generic, value: name, displayName: name)
     }
 
-    /// Whether a call back from Recents or Siri, which hands back the name a call showed, calls
-    /// this partner. Their current name does. So does the name the last ring showed for the same
+    /// Whether a call back from Recents, Siri or the partner's card in Contacts, which hands back
+    /// the handle a call showed, calls this partner. Their address does, whether or not the card
+    /// still exists. So does their current name, and the name the last ring showed for the same
     /// person (`lastRing`), because a ring shows the name its push brought, which can be a
-    /// nickname the store has not heard of yet. No other name does.
+    /// nickname the store has not heard of yet. No other value does.
     func answersCallBack(to handleValue: String, lastRing: CallPartner?) -> Bool {
-        handleValue == name || (lastRing?.userID == userID && lastRing?.name == handleValue)
+        handleValue == PartnerContact.address(for: userID) || handleValue == name
+            || (lastRing?.userID == userID && lastRing?.name == handleValue)
     }
 
     /// The handle for a ring. The caller is named only when they are the cached partner, because

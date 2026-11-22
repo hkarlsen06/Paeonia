@@ -311,7 +311,12 @@ extension SettingsView {
             partnerBirthdayRow: birthdayRow(for: partnerUserID),
             locationViewModel: locationViewModel,
             partnerName: partnerName,
-            widgetPhotoRow: widgetPhotoRow
+            widgetPhotoRow: widgetPhotoRow,
+            contactRow: partnerUserID.map {
+                PartnerContactSettingsRow(
+                    partner: PartnerContact.Partner(
+                        userID: $0, name: partnerName, photoAssetID: partnerProfilePhotoAssetID))
+            }
         )
     }
 

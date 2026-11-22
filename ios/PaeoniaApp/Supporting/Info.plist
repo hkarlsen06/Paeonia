@@ -41,6 +41,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Paeonia uses your camera so you can take photos for your answers, messages, memories, and stories, record story videos, and so your partner can see you on video calls.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Paeonia saves your partner as a contact with their photo, so calls from them show their name and picture.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Paeonia uses Face ID to unlock the app when you turn on the app lock.</string>
 	<key>NSLocalNetworkUsageDescription</key>

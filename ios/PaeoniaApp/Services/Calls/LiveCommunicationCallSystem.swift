@@ -21,7 +21,10 @@ final class LiveCommunicationCallSystem: CallSystem {
             maximumConversationsPerConversationGroup: 1,
             includesConversationInRecents: true,
             supportsVideo: true,
-            supportedHandleTypes: [.generic]
+            // Email for the partner's card in Contacts, whose call buttons and Recents rows
+            // hand back its address (`PartnerContact`). It also lists Paeonia under every
+            // contact's email, and the start path refuses anyone but the partner.
+            supportedHandleTypes: [.generic, .emailAddress]
         ))
     }
 

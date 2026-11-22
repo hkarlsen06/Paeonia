@@ -21,6 +21,12 @@ struct CallPartnerTests {
         #expect(!robin.answersCallBack(to: "", lastRing: nil))
     }
 
+    @Test func aCallBackToThePartnersContactAddressCallsThem() {
+        // Recents and the partner's card in Contacts hand back the card's address.
+        #expect(robin.answersCallBack(to: PartnerContact.address(for: robin.userID), lastRing: nil))
+        #expect(!robin.answersCallBack(to: PartnerContact.address(for: UUID()), lastRing: nil))
+    }
+
     @Test func aCallBackToTheNameARingShowedCallsThePartnerBeforeTheStoreHearsOfIt() {
         // A ring showed the new nickname the server sent, while the store still has the old name.
         let rung = CallPartner(userID: robin.userID, name: "Bunny")

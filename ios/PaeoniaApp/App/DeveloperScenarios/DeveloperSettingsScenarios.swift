@@ -18,6 +18,8 @@
         )
       case .locationPrimer:
         LocationSharingPrimerView(partnerName: "Robin", onShare: {}, onNotNow: {})
+      case .contactPrimer:
+        PartnerContactPrimerView(partnerName: "Robin", onAdd: {}, onNotNow: {})
       case .privacySafety:
         NavigationStack {
           PrivacySafetyView(

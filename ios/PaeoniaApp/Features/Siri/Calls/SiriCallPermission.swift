@@ -1,7 +1,8 @@
 import Intents
 import UIKit
 
-/// Asks iOS once whether Paeonia may answer Siri, after the person's first call that went ends.
+/// Asks iOS once whether Paeonia may answer Siri, after a call that went ends and the question
+/// about the partner's card in Contacts has had its turn after an earlier call.
 /// iOS keeps "Use with Siri requests" off for every app until the app asks, and while it is off
 /// "Call Robin in Paeonia" goes to Siri's own contact lookup and never reaches the call handler
 /// (`PaeoniaSiriCalls`). Right after a call the question makes sense to the person (the

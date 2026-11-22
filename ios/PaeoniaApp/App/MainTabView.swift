@@ -318,9 +318,16 @@ struct MainTabView: View {
             )
     }
 
+    /// The partner as their card in Contacts shows them. Nil until their name has loaded.
+    private var contactPartner: PartnerContact.Partner? {
+        guard let userID = identity.partnerUserID, let name = identity.partnerDisplayName else { return nil }
+        return PartnerContact.Partner(userID: userID, name: name, photoAssetID: identity.partnerProfilePhotoAssetID)
+    }
+
     private var tabContent: some View {
         tabsUnderOverlays
         .tint(.paeoniaAccentPrimary)
+        .modifier(PartnerContactFollowing(partner: contactPartner))
         // Key the load on the signed-in user alone. The partner id, display names,
         // and profile photos all populate/refresh shortly after launch; if they were
         // in this id, every one of those changes would cancel and restart the task,

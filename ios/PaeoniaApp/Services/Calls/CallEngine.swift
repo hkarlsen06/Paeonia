@@ -326,8 +326,9 @@ final class CallEngine {
         }
         scheduleClear(of: run)
         refreshCallContext()
-        // Only a call the two of them talked on ends as hung up.
-        if reason == .hungUp { SiriCallPermission.askAfterCall() }
+        // Only a call the two of them talked on ends as hung up. It asks one question at most,
+        // the partner's card in Contacts first and then Siri.
+        if reason == .hungUp, !PartnerContact.shared.offerAfterCall() { SiriCallPermission.askAfterCall() }
     }
 }
 

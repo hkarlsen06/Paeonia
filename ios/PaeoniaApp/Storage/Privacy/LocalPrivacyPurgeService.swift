@@ -314,6 +314,8 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
 
         WidgetSyncIdentityStore.shared.clear()
         CallPartner.clearCache()
+        // The partner's card in Contacts holds their name and photo.
+        await PartnerContact.forget()
         // The call controls show the partner's name, and the purge deleted the snapshot it came from.
         LockScreenWidgetReloader.reloadControls()
         WidgetCanvasSyncService.clearPersistedState()
