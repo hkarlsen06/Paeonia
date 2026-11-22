@@ -29,7 +29,7 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case together(CallTogether)
         /// Sleep mode as the sender has it. Either phone changes it, and the newest change wins
         /// (`CallSleep.receive`).
-        case sleep(CallSleepMode)
+        case sleep(CallSleepWire)
         /// Whether the sender's person seems to sleep, with the sender's own counter (`CallSleep`).
         case rest(CallRest, counter: Int)
         /// From the answering phone: its connection dropped, so the caller should offer again.
@@ -91,7 +91,7 @@ nonisolated extension CallSignal: Codable {
         case topic
         case memoryID = "memory_id"
         case isOn = "on"
-        case endsAt = "ends_at"
+        case endsIn = "ends_in"
         case version
         case rest
         case counter
@@ -176,8 +176,8 @@ nonisolated extension CallSignal: Codable {
         case let .together(together):
             try container.encode("together", forKey: .type)
             try Self.encode(together, to: &container)
-        case let .sleep(mode):
-            try Self.encode(mode, to: &container)
+        case let .sleep(wire):
+            try Self.encode(wire, to: &container)
         case let .rest(rest, counter):
             try Self.encode(rest, counter: counter, to: &container)
         case .restart:
@@ -225,26 +225,29 @@ nonisolated extension CallSignal {
     }
 }
 
-/// A `sleep` message: `{"type": "sleep", "on": true, "ends_at": 1795300200, "version": 3}`, where
-/// `ends_at` is the Unix time in seconds at which the call ends by itself, left out without a timer.
+/// A `sleep` message: `{"type": "sleep", "on": true, "ends_in": 1800, "version": 3}`, where `ends_in`
+/// is how many seconds the call has left on the sender's clock, left out without a timer. A version
+/// or a time out of range is refused (`CallSleepWire`).
 /// A `rest` message: `{"type": "rest", "rest": "resting", "counter": 4}`, with `"awake"` or
 /// `"unknown"` for the other two.
 nonisolated extension CallSignal {
-    private static func decodeSleep(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallSleepMode {
-        let isOn = try container.decode(Bool.self, forKey: .isOn)
-        let endsAt = try container.decodeIfPresent(Int.self, forKey: .endsAt)
-        return try CallSleepMode(
-            isOn: isOn,
-            endsAt: isOn ? endsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil,
+    private static func decodeSleep(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallSleepWire {
+        guard let wire = try CallSleepWire(
+            isOn: container.decode(Bool.self, forKey: .isOn),
+            secondsLeft: container.decodeIfPresent(Int.self, forKey: .endsIn),
             version: container.decode(Int.self, forKey: .version)
-        )
+        ) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .version, in: container, debugDescription: "Sleep version or time out of range")
+        }
+        return wire
     }
 
-    private static func encode(_ mode: CallSleepMode, to container: inout KeyedEncodingContainer<CodingKeys>) throws {
+    private static func encode(_ wire: CallSleepWire, to container: inout KeyedEncodingContainer<CodingKeys>) throws {
         try container.encode("sleep", forKey: .type)
-        try container.encode(mode.isOn, forKey: .isOn)
-        try container.encodeIfPresent(mode.endsAt.map { Int($0.timeIntervalSince1970) }, forKey: .endsAt)
-        try container.encode(mode.version, forKey: .version)
+        try container.encode(wire.isOn, forKey: .isOn)
+        try container.encodeIfPresent(wire.secondsLeft, forKey: .endsIn)
+        try container.encode(wire.version, forKey: .version)
     }
 
     private static func encode(

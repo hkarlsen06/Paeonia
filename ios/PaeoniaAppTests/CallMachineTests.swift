@@ -472,7 +472,7 @@ struct CallMachineTests {
         #expect(untimed.reduce(.sleepChanged(isOn: true, endsAt: nil), now: start + 20) == [.cancelTimer(.sleep)])
         #expect(untimed.reduce(.timerFired(.sleep), now: endsAt).isEmpty)
 
-        // A time that has already passed, from a partner's phone whose clock is ahead, ends nothing here.
+        // A time that has already passed, from a partner's phone whose own timer just ran out, ends nothing here.
         var skewed = talkingCall()
         #expect(skewed.reduce(.sleepChanged(isOn: true, endsAt: start - 60), now: start + 10) == [.cancelTimer(.sleep)])
         #expect(skewed.reduce(.timerFired(.sleep), now: start + 11).isEmpty)

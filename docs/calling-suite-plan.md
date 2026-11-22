@@ -168,7 +168,7 @@ It differs from the first plan in these places:
 - The timer is picked from Timer on the sleep screen, after the moon turned sleep mode on with no timer.
 - The partner's rest also becomes unknown when this phone's own relay socket drops, because nothing the partner's phone says arrives then.
 - `p_asleep` marks every end nobody tapped for while sleep mode is on: the timer, a connection that did not come back and lost audio. The automatic end will use the same path. The server's own ends, the 12 hour limit and the sweep, write a plain row.
-- A timer whose time has already passed when it arrives arms nothing on that phone, so a partner's phone with a wrong clock cannot end the call on this one at once.
+- The timer travels as the seconds left, and each phone sets its end on its own clock, so a phone with a wrong clock ends the call neither early nor late.
 - The phones work out and send their rest already, with a first guess of −50 dBFS for loud, so the overnight logs show whether the measurement works. Nothing acts on it.
 - Nothing in the app can make an alarm sound or sound louder during a call. The code logs the interruption and whether the microphone records again 2 seconds after the audio may resume, and the alarm check below decides the timer's default.
 

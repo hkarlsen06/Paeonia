@@ -339,8 +339,8 @@ final class CallMediaSession {
             onPartnerHeart?()
         case let .together(together) where !isHeld:
             onPartnerTogether?(together)
-        case let .sleep(mode) where !isHeld:
-            onPartnerSleep?(mode)
+        case let .sleep(wire) where !isHeld:
+            onPartnerSleep?(wire.mode(receivedAt: .now))
         case let .rest(rest, counter) where !isHeld:
             onPartnerRest?(rest, counter)
         case .restart where role == .offerer:
@@ -784,7 +784,7 @@ extension CallMediaSession {
     /// minutes changes neither phone's state, so each only says its own again.
     fileprivate func sendSleepState() {
         guard sleep.mode.version > 0 else { return }
-        send(.sleep(sleep.mode))
+        send(.sleep(CallSleepWire(sleep.mode, at: .now)))
         if sleep.isOn {
             send(.rest(sleep.rest, counter: sleep.restCounter))
         }

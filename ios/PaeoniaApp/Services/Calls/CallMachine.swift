@@ -265,8 +265,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
         return [.startTimer(.audioActivation, fireAt: now + Self.audioActivationTimeout)]
     }
 
-    /// A time that has already passed here arms no timer. It comes from a partner's phone whose
-    /// clock is ahead, and that phone ends the call at the time its person picked.
+    /// `endsAt` is on this phone's clock (`CallSleepWire`). A time that has already passed arms no
+    /// timer. It comes from a partner's phone whose own timer ran out as it said its mode again,
+    /// and that phone ends the call.
     private mutating func changeSleep(isOn: Bool, endsAt: Date?, now: Date) -> [CallEffect] {
         isSleeping = isOn
         sleepEndsAt = isOn ? endsAt.flatMap { $0 > now ? $0 : nil } : nil

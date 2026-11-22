@@ -25,12 +25,9 @@ nonisolated struct CallSleep: Equatable, Sendable {
         mode.endsAt
     }
 
-    /// This person turned sleep mode on or off, or set its timer. The time is kept in whole
-    /// seconds, as it travels.
+    /// This person turned sleep mode on or off, or set its timer, on this phone's clock.
     mutating func set(isOn: Bool, endsAt: Date?) {
-        let seconds = isOn ? endsAt.map { $0.timeIntervalSince1970.rounded() } : nil
-        mode = CallSleepMode(
-            isOn: isOn, endsAt: seconds.map(Date.init(timeIntervalSince1970:)), version: mode.version + 1)
+        mode = CallSleepMode(isOn: isOn, endsAt: isOn ? endsAt : nil, version: mode.version + 1)
         if !isOn {
             forgetRest()
         }
@@ -38,10 +35,11 @@ nonisolated struct CallSleep: Equatable, Sendable {
 
     /// Takes the mode the partner's phone sent when it is newer, and says whether anything changed.
     /// The higher version wins. Equal versions mean both changed it before either heard the
-    /// other, and then the caller's stays, as with `CallShareTurns`.
+    /// other, and then the caller's stays, as with `CallShareTurns`. A mode said again changes
+    /// nothing, though its end moved by the time the message took (`CallSleepWire`).
     mutating func receive(_ partners: CallSleepMode, isCaller: Bool) -> Bool {
         guard partners.version > mode.version || (partners.version == mode.version && !isCaller),
-              partners != mode
+              !partners.matches(mode)
         else { return false }
         mode = partners
         if !mode.isOn {
@@ -87,13 +85,66 @@ nonisolated struct CallSleep: Equatable, Sendable {
     }
 }
 
-/// Sleep mode as the two phones share it, in a `sleep` relay message.
+/// Sleep mode as the two phones share it, with its end on this phone's clock.
 nonisolated struct CallSleepMode: Equatable, Sendable {
+    /// Two ends this close are the same timer, said again after a trip through the relay.
+    static let arrivalSlack: TimeInterval = 60
+
     var isOn = false
-    /// When the call ends by itself. Nil without a timer, and while sleep mode is off.
+    /// When the call ends by itself, on this phone's clock. Nil without a timer, and while sleep
+    /// mode is off.
     var endsAt: Date?
     /// Goes up by one with each change either phone makes.
     var version = 0
+
+    /// The same change, with an end that moved only by the time the message took.
+    func matches(_ other: CallSleepMode) -> Bool {
+        guard isOn == other.isOn, version == other.version else { return false }
+        switch (endsAt, other.endsAt) {
+        case (nil, nil): return true
+        case let (mine?, theirs?): return abs(mine.timeIntervalSince(theirs)) < Self.arrivalSlack
+        default: return false
+        }
+    }
+}
+
+/// Sleep mode as a `sleep` relay message carries it. The timer travels as the seconds left on the
+/// sender's clock, and the phone that hears it ends the call that many seconds after it arrived on
+/// its own clock. So a phone whose clock is wrong ends the call neither early nor late.
+nonisolated struct CallSleepWire: Equatable, Sendable {
+    /// The highest version a phone takes. A call changes sleep mode a few times a night, and a
+    /// version above this comes from a broken or hostile sender.
+    static let maxVersion = 100_000
+    /// The longest timer (`CallSleepTimer`). More seconds left than this is refused.
+    static let maxSecondsLeft = Int(CallSleepTimer.allCases.compactMap(\.length).max() ?? 0)
+
+    let isOn: Bool
+    /// Nil without a timer.
+    let secondsLeft: Int?
+    let version: Int
+
+    init?(isOn: Bool, secondsLeft: Int?, version: Int) {
+        guard (0 ... Self.maxVersion).contains(version),
+              secondsLeft.map({ (0 ... Self.maxSecondsLeft).contains($0) }) ?? true
+        else { return nil }
+        self.isOn = isOn
+        self.secondsLeft = isOn ? secondsLeft : nil
+        self.version = version
+    }
+
+    /// `mode` as this phone sends it at `now`. A timer that has run out sends 0.
+    init(_ mode: CallSleepMode, at now: Date) {
+        isOn = mode.isOn
+        secondsLeft = mode.isOn
+            ? mode.endsAt.map { min(Self.maxSecondsLeft, max(0, Int($0.timeIntervalSince(now).rounded()))) }
+            : nil
+        version = mode.version
+    }
+
+    /// The mode on the clock of the phone that heard it at `now`.
+    func mode(receivedAt now: Date) -> CallSleepMode {
+        CallSleepMode(isOn: isOn, endsAt: secondsLeft.map { now + TimeInterval($0) }, version: version)
+    }
 }
 
 /// Whether a phone's person seems to sleep, in a `rest` relay message.

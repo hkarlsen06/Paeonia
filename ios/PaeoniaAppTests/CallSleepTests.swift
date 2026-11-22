@@ -50,6 +50,30 @@ struct CallSleepTests {
         #expect(call.called.endsAt == start + 3_600)
     }
 
+    @Test func eachPhoneEndsTheCallOnItsOwnClock() throws {
+        // The caller's clock is 10 minutes behind the called phone's, and the message takes 2 seconds.
+        let callerNow = start
+        let calledNow = start + 600
+        var caller = CallSleep()
+        var called = CallSleep()
+        caller.set(isOn: true, endsAt: callerNow + 1_800)
+
+        let sent = CallSleepWire(caller.mode, at: callerNow)
+        #expect(sent.secondsLeft == 1_800)
+        #expect(called.receive(sent.mode(receivedAt: calledNow + 2), isCaller: false) == true)
+        #expect(called.endsAt == calledNow + 1_802)
+
+        // Ten minutes later the relay reconnects and the caller says its mode again.
+        let again = CallSleepWire(caller.mode, at: callerNow + 600)
+        #expect(again.secondsLeft == 1_200)
+        #expect(called.receive(again.mode(receivedAt: calledNow + 603), isCaller: false) == false)
+        #expect(called.endsAt == calledNow + 1_802)
+
+        // A timer that ran out as it was said again arms nothing on the phone that hears it.
+        let late = CallSleepWire(caller.mode, at: callerNow + 2_000)
+        #expect(late.secondsLeft == 0)
+    }
+
     @Test func aPhoneThatComesBackTakesTheModeTheCallHas() {
         var call = Call()
         call.called.set(isOn: true, endsAt: nil)
@@ -100,9 +124,9 @@ struct CallSleepTests {
     @Test func sleepAndRestMessagesSurviveTheRelay() throws {
         let callID = UUID()
         let messages: [CallSignal.Message] = [
-            .sleep(CallSleepMode(isOn: true, endsAt: start + 1_800, version: 3)),
-            .sleep(CallSleepMode(isOn: true, endsAt: nil, version: 4)),
-            .sleep(CallSleepMode(isOn: false, endsAt: nil, version: 5)),
+            .sleep(try #require(CallSleepWire(isOn: true, secondsLeft: 1_800, version: 3))),
+            .sleep(try #require(CallSleepWire(isOn: true, secondsLeft: nil, version: 4))),
+            .sleep(try #require(CallSleepWire(isOn: false, secondsLeft: nil, version: 5))),
             .rest(.resting, counter: 7),
             .rest(.unknown, counter: 8),
         ]
@@ -113,6 +137,18 @@ struct CallSleepTests {
         let unknownRest = Data(
             #"{"call_id":"\#(callID)","devices_version":2,"type":"rest","rest":"dreaming","counter":1}"#.utf8)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: unknownRest) }
+
+        // A version that would overflow when this phone changes the mode next, or a time beyond the
+        // longest timer, is refused.
+        for fields in [
+            #""on":true,"version":\#(Int.max)"#,
+            #""on":true,"version":-1"#,
+            #""on":true,"ends_in":-5,"version":2"#,
+            #""on":true,"ends_in":\#(CallSleepWire.maxSecondsLeft + 1),"version":2"#,
+        ] {
+            let data = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"sleep",\#(fields)}"#.utf8)
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: data) }
+        }
     }
 }
 
