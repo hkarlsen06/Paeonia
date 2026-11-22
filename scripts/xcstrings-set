@@ -5,6 +5,7 @@ import ctypes
 import ctypes.util
 import fcntl
 import functools
+import hashlib
 import json
 import shutil
 import subprocess
@@ -316,9 +317,13 @@ def serialize_catalog(catalog: dict) -> str:
 
 @contextmanager
 def exclusive_catalog_lock(path: Path):
-    """Serializes edits, so two agents adding keys at once can't overwrite each other."""
-    lock_path = Path(f"{path}.lock")
-    with lock_path.open("a+", encoding="utf-8") as lock_file:
+    """Serializes edits, so two agents adding keys at once can't overwrite each other. The lock file
+    lives in the temp folder, because Xcode bundles every file next to the catalog and a second
+    `Localizable.xcstrings.lock` in the app fails the build."""
+    key = hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:16]
+    lock_dir = Path(tempfile.gettempdir()) / "xcstrings-set-locks"
+    lock_dir.mkdir(exist_ok=True)
+    with (lock_dir / f"{key}.lock").open("a+", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             yield

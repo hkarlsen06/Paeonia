@@ -44,7 +44,6 @@ design/brand/previews/
 *.xcuserstate
 *.xcuserdata/
 xcuserdata/
-*.xcstrings.lock
 
 # secrets/certificates
 *.pem
