@@ -40,31 +40,38 @@ struct RelationshipTimelineView: View {
     /// The instant every day count is measured from. Refreshed when the calendar
     /// day changes so a sheet left open overnight moves to the new day.
     @State private var now = Date()
+    @State private var scrollPosition = ScrollPosition(
+        id: RelationshipTimelineView.heroID,
+        anchor: RelationshipTimelineView.focalUnitPoint
+    )
 
     private static let pastLimit = 4
     private static let upcomingLimit = 8
     /// Where the focal line sits in the viewport on open — a little above center,
     /// with any history peeking out blurred above it.
-    private static let focalAnchor: CGFloat = 0.3
+    private static let focalUnitPoint = UnitPoint(x: 0, y: 0.3)
     private static let heroID = "timeline.hero"
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    timelineContent
-                }
-                .onAppear {
-                    proxy.scrollTo(Self.heroID, anchor: UnitPoint(x: 0, y: Self.focalAnchor))
-                }
-                .closesOnSwipeRight { dismiss() }
-                .onScrollPhaseChange { _, newPhase in
-                    // Only the user's own touch lifts the veil — the programmatic
-                    // scroll that positions the focal line on open must not.
-                    guard newPhase == .tracking || newPhase == .interacting, !isVeilLifted else { return }
-                    withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) {
-                        isVeilLifted = true
-                    }
+            ScrollView {
+                timelineContent
+            }
+            .scrollPosition($scrollPosition)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                // The rows arrive after the sheet first lays out, above the focal line
+                // as well as below it. Until the user touches the list, keep the focal
+                // line where it opened instead of letting new rows push it down.
+                guard !isVeilLifted else { return }
+                scrollPosition.scrollTo(id: Self.heroID, anchor: Self.focalUnitPoint)
+            }
+            .closesOnSwipeRight { dismiss() }
+            .onScrollPhaseChange { _, newPhase in
+                // Only the user's own touch lifts the veil, not the sheet opening
+                // at the focal line.
+                guard newPhase == .tracking || newPhase == .interacting, !isVeilLifted else { return }
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) {
+                    isVeilLifted = true
                 }
             }
             .background(.paeoniaSurfacePrimary)
