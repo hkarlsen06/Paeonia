@@ -32,25 +32,30 @@ struct DaysTogetherLockScreenView: View {
     /// iOS ticks every second without a reload. The midnight entry moves the days on and starts the
     /// clock again, so the two together are the time since the start day began.
     private func counter(_ model: LockScreenDaysTogether) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Label {
-                Text(.widgetLockScreenDaysTogetherCounterTitle)
-            } icon: {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 3) {
                 Image(systemName: "heart.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(.widgetLockScreenDaysTogetherCounterTitle)
             }
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .widgetAccentable()
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(model.days.formatted())
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.6)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
                 Text(.widgetLockScreenDaysTogetherUnit(count: model.days))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
             }
             .lineLimit(1)
+            // A timer text asks for far more width than it shows. Unbounded, it widens the stack past
+            // the widget, which then centres it and cuts off both edges.
             Text(Calendar.current.startOfDay(for: entry.date), style: .timer)
-                .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                .font(.system(size: 15, weight: .medium, design: .rounded).monospacedDigit())
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
