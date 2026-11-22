@@ -40,7 +40,7 @@
       "prefix": "CallSound",
       "sounds": [
         {"name": "Ring", "sound": "logo/motif", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 2.5, "length": 2.5},
-        {"name": "Ringback", "sound": "notify/pair", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 1.4, "length": 3.0},
+        {"name": "Ringback", "sound": "notify/pair", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 1.4, "length": 2.5},
         {"name": "Connected", "sound": "success/triad", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 1.6},
         {"name": "Ended", "sound": "shutdown/fall", "voices": ["felt_piano", "harp"], "pitch": "F5", "tail": 0.9}
       ]
