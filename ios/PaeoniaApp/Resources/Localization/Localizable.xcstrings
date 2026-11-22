@@ -5203,6 +5203,60 @@
         }
       }
     },
+    "calls.card.openGame" : {
+      "comment" : "Accessibility label for a game chip on a call card in Just us. %@ is the game's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne %@"
+          }
+        }
+      }
+    },
+    "calls.card.openPhotos" : {
+      "comment" : "Accessibility label on the stacked call photo thumbnails in Just us that open the call's memory",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open call photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne bilder fra samtalen"
+          }
+        }
+      }
+    },
+    "calls.card.openQuestion" : {
+      "comment" : "Accessibility label for the daily question chip on a call card in Just us. %@ is the short question prompt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily question: %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dagens spørsmål: %@"
+          }
+        }
+      }
+    },
     "calls.control.answer" : {
       "comment" : "Call button that answers the partner's incoming call.",
       "extractionState" : "manual",
@@ -41569,6 +41623,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "spørsmål dere begge svarte på"
+          }
+        }
+      }
+    },
+    "recap.number.calls" : {
+      "comment" : "Follows a large number on a recap page. Voice and video calls the couple had together",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "calls together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "samtaler sammen"
+          }
+        }
+      }
+    },
+    "recap.number.calls.hours" : {
+      "comment" : "Line under the calls number in a recap when total talking time is 2 hours or more. %@ is the number of hours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hours talking"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ timer med prat"
+          }
+        }
+      }
+    },
+    "recap.number.calls.hoursOne" : {
+      "comment" : "Line under the calls number in a recap when total talking time is 1 hour",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hour talking"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 time med prat"
+          }
+        }
+      }
+    },
+    "recap.number.callsOne" : {
+      "comment" : "Follows the number 1 on a recap page. One voice or video call the couple had together",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "call together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "samtale sammen"
           }
         }
       }

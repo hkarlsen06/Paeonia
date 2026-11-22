@@ -426,6 +426,28 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case left
     }
 
+    /// A daily question answered during this call, shown as a chip on the call card.
+    nonisolated struct DailyQuestion: Codable, Equatable, Hashable, Sendable {
+        let instanceID: UUID
+        let questionID: UUID
+        let shortPromptEN: String
+        let shortPromptNB: String
+        let bothAnswered: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case instanceID = "instance_id"
+            case questionID = "question_id"
+            case shortPromptEN = "short_prompt_en"
+            case shortPromptNB = "short_prompt_nb"
+            case bothAnswered = "both_answered"
+        }
+
+        func shortPrompt(for locale: Locale) -> String {
+            let code = locale.language.languageCode?.identifier
+            return code == "nb" || code == "no" ? shortPromptNB : shortPromptEN
+        }
+    }
+
     let outcome: Outcome
     /// How long a completed call lasted.
     let durationSeconds: Int?
@@ -433,12 +455,33 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
     var end: End?
     /// The call started as a video call.
     let isVideo: Bool
+    /// The memory holding photos taken during this call. Only set by `get_thread_messages`.
+    let memoryID: UUID?
+    /// Up to three usable photo asset ids taken during this call.
+    let photoMediaAssetIDs: [UUID]
+    /// Games played during this call, in the order they were played.
+    let games: [GameKind]
+    /// The daily question answered during this call, if any.
+    let dailyQuestion: DailyQuestion?
 
-    init(outcome: Outcome, durationSeconds: Int?, end: End? = nil, isVideo: Bool = false) {
+    init(
+        outcome: Outcome,
+        durationSeconds: Int?,
+        end: End? = nil,
+        isVideo: Bool = false,
+        memoryID: UUID? = nil,
+        photoMediaAssetIDs: [UUID] = [],
+        games: [GameKind] = [],
+        dailyQuestion: DailyQuestion? = nil
+    ) {
         self.outcome = outcome
         self.durationSeconds = durationSeconds
         self.end = end
         self.isVideo = isVideo
+        self.memoryID = memoryID
+        self.photoMediaAssetIDs = photoMediaAssetIDs
+        self.games = games
+        self.dailyQuestion = dailyQuestion
     }
 
     enum CodingKeys: String, CodingKey {
@@ -446,6 +489,10 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case durationSeconds = "duration_seconds"
         case end
         case isVideo = "is_video"
+        case memoryID = "memory_id"
+        case photoMediaAssetIDs = "photo_media_asset_ids"
+        case games
+        case dailyQuestion = "daily_question"
     }
 
     init(from decoder: any Decoder) throws {
@@ -456,6 +503,16 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         // The chat cache on the phone holds calls saved without the key, next to messages that
         // still wait to send, and a failed decode would lose them.
         isVideo = try container.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
+        memoryID = try container.decodeIfPresent(UUID.self, forKey: .memoryID)
+        photoMediaAssetIDs = try container.decodeIfPresent([UUID].self, forKey: .photoMediaAssetIDs) ?? []
+        let rawGames = try container.decodeIfPresent([String].self, forKey: .games) ?? []
+        games = rawGames.compactMap(GameKind.init(rawValue:))
+        dailyQuestion = try container.decodeIfPresent(DailyQuestion.self, forKey: .dailyQuestion)
+    }
+
+    /// Whether the call row grows into a card with photos, games or a daily question.
+    var hasCardContent: Bool {
+        outcome == .completed && (!photoMediaAssetIDs.isEmpty || !games.isEmpty || dailyQuestion != nil)
     }
 
     /// The person reading the row declined this call themselves.

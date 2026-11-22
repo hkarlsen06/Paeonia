@@ -46,7 +46,7 @@ struct RecapViewModelTests {
             sinceJoined: false, countedOn: "2026-11-11",
             counts: .init(
                 answeredTogether: 3, drawings: 0, memories: 0, memoryPhotos: 0, stories: 0, letters: 0, visits: 0,
-                visitDays: 0, gameDays: 0, heartsAllTime: 0, longestStreakAllTime: 0
+                visitDays: 0, gameDays: 0, calls: 0, callSeconds: 0, heartsAllTime: 0, longestStreakAllTime: 0
             )
         )
     }

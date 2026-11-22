@@ -282,7 +282,7 @@
     private let game: Bool
     private let partnerMoves: Bool
     private let partnerPlays: Bool
-    private let coupleCalls: Bool
+    private let coupleCalls: DeveloperCallFixture.CoupleChatKind?
     private let presentation: CallPresentation
     private let partnerDoes: PresenceNotice?
     private let partnerOpensTogether: CallTogether?
@@ -290,7 +290,8 @@
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
       backCamera: CallBackCamera? = nil, game: Bool = false,
-      partnerMoves: Bool = false, partnerPlays: Bool = false, coupleCalls: Bool = false,
+      partnerMoves: Bool = false, partnerPlays: Bool = false,
+      coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
       callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil
     ) {
@@ -325,10 +326,10 @@
           DeveloperLocalFlowHost(
             seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games/connect-four",
             avatarStories: .noStory, presence: presence, partnerMovesAfter: partnerMoves ? .seconds(5) : nil)
-        } else if coupleCalls {
+        } else if let coupleCalls {
           DeveloperLocalFlowHost(
-            seed: .paired, gameConversation: .mindMeldWrite, coupleCalls: true, launchLink: "paeonia://chat",
-            avatarStories: .noStory)
+            seed: .paired, gameConversation: coupleCalls == .card ? .connectFourPartnerTurn : .mindMeldWrite,
+            coupleCalls: coupleCalls, launchLink: "paeonia://chat", avatarStories: .noStory)
         } else {
           DeveloperLocalFlowHost(
             seed: .paired, gameConversation: conversation, avatarStories: .noStory, presence: presence)

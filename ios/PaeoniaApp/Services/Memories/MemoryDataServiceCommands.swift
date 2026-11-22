@@ -262,6 +262,7 @@ extension MemoryDataService {
         memoryID: UUID,
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload] = [],
+        callID: UUID? = nil,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord {
         guard !optimisticMedia.isEmpty else {
@@ -275,6 +276,7 @@ extension MemoryDataService {
             memoryID: memoryID,
             mediaAssetIDs: optimisticMedia.map(\.mediaAssetID),
             optimisticMedia: optimisticMedia,
+            callID: callID,
             uploads: uploads
         )
         let mergedMedia = (existing.snapshot.media + optimisticMedia)

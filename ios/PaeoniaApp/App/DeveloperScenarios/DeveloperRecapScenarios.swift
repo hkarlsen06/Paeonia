@@ -2,7 +2,9 @@
   import SwiftUI
 
   nonisolated extension DeveloperScenario {
-    static let recap: [DeveloperScenario] = [homeRecap, homeRecapLater, recapYear, recapFirstMonths, recapLeapDay]
+    static let recap: [DeveloperScenario] = [
+      homeRecap, homeRecapLater, recapYear, recapCalls, recapFirstMonths, recapLeapDay,
+    ]
 
     static let homeRecap = DeveloperScenario(
       "home-recap", "Recap · Us tab on the anniversary", "The recap card on the first anniversary", .memories
@@ -13,6 +15,9 @@
     static let recapYear = DeveloperScenario(
       "recap-year", "Recap · a full year", "Every page of a third-anniversary recap with two moments", .memories
     ) { _ in DeveloperRecapScenarioView(recap: DeveloperRecapFixture.fullYear) }
+    static let recapCalls = DeveloperScenario(
+      "recap-calls", "Recap · calls page", "The calls page of a full-year recap with hours talking", .memories
+    ) { _ in DeveloperRecapScenarioView(recap: DeveloperRecapFixture.fullYear, initialPage: .number("calls")) }
     static let recapFirstMonths = DeveloperScenario(
       "recap-first-months", "Recap · joined three months ago",
       "A recap that covers the time since the couple joined Paeonia", .memories
@@ -76,7 +81,8 @@
       countedOn: day(0),
       counts: .init(
         answeredTogether: 61, drawings: 12, memories: 3, memoryPhotos: 9, stories: 7, letters: 1, visits: 1,
-        visitDays: 4, gameDays: 15, heartsAllTime: 240, longestStreakAllTime: 33
+        visitDays: 4, gameDays: 15, calls: 14, callSeconds: 6 * 3_600 + 25 * 60, heartsAllTime: 240,
+        longestStreakAllTime: 33
       )
     )
 
@@ -86,7 +92,8 @@
         sinceJoined: sinceJoined, countedOn: anniversary,
         counts: .init(
           answeredTogether: 287, drawings: 54, memories: 18, memoryPhotos: 112, stories: 41, letters: 9,
-          visits: 5, visitDays: 31, gameDays: 64, heartsAllTime: 1_204, longestStreakAllTime: 96
+          visits: 5, visitDays: 31, gameDays: 64, calls: 62, callSeconds: 41 * 3_600 + 18 * 60,
+          heartsAllTime: 1_204, longestStreakAllTime: 96
         )
       )
     }
@@ -118,15 +125,17 @@
 
   private struct DeveloperRecapScenarioView: View {
     let recap: AnniversaryRecap
+    let initialPage: RecapPage
     @State private var model: RecapViewModel
 
-    init(recap: AnniversaryRecap) {
+    init(recap: AnniversaryRecap, initialPage: RecapPage = .intro) {
       self.recap = recap
+      self.initialPage = initialPage
       _model = State(initialValue: DeveloperRecapFixture.model(recaps: [recap]))
     }
 
     var body: some View {
-      RecapView(model: model, recap: recap)
+      RecapView(model: model, recap: recap, initialPage: initialPage)
         .preferredColorScheme(.dark)
     }
   }

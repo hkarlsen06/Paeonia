@@ -104,6 +104,7 @@ extension MemoriesViewModel {
                 memoryID: memory.snapshot.memoryID,
                 optimisticMedia: prepared.snapshots,
                 uploads: prepared.uploads,
+                callID: callID,
                 operation: operationProvider.makeOperation()
             )
             return memory.snapshot.memoryID

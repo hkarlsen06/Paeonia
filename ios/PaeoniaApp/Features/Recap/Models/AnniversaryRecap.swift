@@ -11,6 +11,8 @@ nonisolated struct AnniversaryRecap: Codable, Equatable, Identifiable, Sendable 
         let visits: Int
         let visitDays: Int
         let gameDays: Int
+        let calls: Int
+        let callSeconds: Int
         let heartsAllTime: Int
         let longestStreakAllTime: Int
 
@@ -24,6 +26,8 @@ nonisolated struct AnniversaryRecap: Codable, Equatable, Identifiable, Sendable 
             case visits
             case visitDays = "visit_days"
             case gameDays = "game_days"
+            case calls
+            case callSeconds = "call_seconds"
             case heartsAllTime = "hearts_all_time"
             case longestStreakAllTime = "longest_streak_all_time"
         }

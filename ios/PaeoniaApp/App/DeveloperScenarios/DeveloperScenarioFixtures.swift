@@ -336,13 +336,14 @@
         ownerUserID: ownerUserID, memoryID: memoryID, expectedRevision: expectedRevision,
         body: body, operation: operation)
     }
+    // swiftlint:disable:next function_parameter_count
     func attachMemoryMedia(
       ownerUserID: UUID, memoryID: UUID, optimisticMedia: [MemoryMediaSnapshot],
-      uploads: [MemoryQueuedUpload], operation: SyncClientOperation
+      uploads: [MemoryQueuedUpload], callID: UUID?, operation: SyncClientOperation
     ) async throws -> MemoryRecord {
       try await service.attachMemoryMedia(
         ownerUserID: ownerUserID, memoryID: memoryID, optimisticMedia: optimisticMedia,
-        uploads: uploads, operation: operation)
+        uploads: uploads, callID: callID, operation: operation)
     }
     func removeMemoryMedia(
       ownerUserID: UUID, memoryID: UUID, memoryMediaID: UUID, operation: SyncClientOperation

@@ -263,6 +263,48 @@ struct ThreadChatReadMarkTests {
         #expect(call.isUnread(by: me, readThrough: nil))
     }
 
+    @Test func aCallCardDecodesPhotosGamesAndDailyQuestionAndIgnoresUnknownGames() throws {
+        let memoryID = UUID()
+        let photoID = UUID()
+        let instanceID = UUID()
+        let questionID = UUID()
+        let data = Data("""
+        {
+            "outcome": "completed",
+            "duration_seconds": 2520,
+            "is_video": true,
+            "memory_id": "\(memoryID.uuidString)",
+            "photo_media_asset_ids": ["\(photoID.uuidString)"],
+            "games": ["connect_four", "future_game_kind"],
+            "daily_question": {
+                "instance_id": "\(instanceID.uuidString)",
+                "question_id": "\(questionID.uuidString)",
+                "short_prompt_en": "A small moment today",
+                "short_prompt_nb": "Et lite øyeblikk i dag",
+                "both_answered": true
+            }
+        }
+        """.utf8)
+
+        let decoded = try JSONDecoder().decode(ThreadChatCall.self, from: data)
+        #expect(decoded.hasCardContent)
+        #expect(decoded.memoryID == memoryID)
+        #expect(decoded.photoMediaAssetIDs == [photoID])
+        #expect(decoded.games == [.connectFour])
+        #expect(decoded.dailyQuestion?.instanceID == instanceID)
+        #expect(decoded.dailyQuestion?.questionID == questionID)
+        #expect(decoded.dailyQuestion?.bothAnswered == true)
+        #expect(decoded.dailyQuestion?.shortPrompt(for: Locale(identifier: "nb")) == "Et lite øyeblikk i dag")
+        #expect(decoded.dailyQuestion?.shortPrompt(for: Locale(identifier: "en")) == "A small moment today")
+
+        let plainData = Data(#"{"outcome":"completed","duration_seconds":120,"is_video":false}"#.utf8)
+        let plain = try JSONDecoder().decode(ThreadChatCall.self, from: plainData)
+        #expect(!plain.hasCardContent)
+        #expect(plain.photoMediaAssetIDs.isEmpty)
+        #expect(plain.games.isEmpty)
+        #expect(plain.dailyQuestion == nil)
+    }
+
     @Test func theFileCacheKeepsSeenPartnerAnswersUntilAPurge() async {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ChatReadMarks-\(UUID().uuidString)", isDirectory: true)

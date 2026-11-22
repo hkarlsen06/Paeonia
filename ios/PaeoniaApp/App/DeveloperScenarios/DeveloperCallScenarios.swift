@@ -17,7 +17,7 @@
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
-      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows,
+      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callCard,
       callVideoScreenShare, callVideoScreenShareWide, callVoiceScreenShare, callSharingScreen, callShareStarting,
       callShareFailed, callPhotoTaken, callPartnerTookPhoto,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
@@ -253,7 +253,7 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), presentation: .small,
-        coupleCalls: true)
+        coupleCalls: .rows)
     }
 
     static let callNightCheck = DeveloperScenario(
@@ -273,7 +273,12 @@
     static let callJustUsRows = DeveloperScenario(
       "call-just-us-rows", "Call · rows in Just us",
       "A finished call, your unanswered call, one you declined and a missed one", .calls
-    ) { _ in DeveloperCallLocalFlow(coupleCalls: true) }
+    ) { _ in DeveloperCallLocalFlow(coupleCalls: .rows) }
+
+    static let callCard = DeveloperScenario(
+      "call-card", "Call · card in Just us",
+      "A finished call with three photos, a game and a daily question, beside a plain call row", .calls
+    ) { _ in DeveloperCallLocalFlow(coupleCalls: .card) }
 
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
@@ -343,42 +348,110 @@
       return session
     }
 
-    /// "Just us" with a text, a finished video call yesterday, your call Robin did not answer,
-    /// Robin's call you declined, Robin's video call you missed, and Robin's call you missed, which
-    /// is the newest.
-    static func coupleChat() -> (summary: ThreadChatSummary, messages: [ThreadChatMessage]) {
+    nonisolated enum CoupleChatKind: Sendable {
+      case rows
+      case card
+    }
+
+    private static let cardPhotos: [(UUID, String)] = [
+      (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a1") ?? UUID(), "scenario-memory-oslo-opera"),
+      (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a2") ?? UUID(), "scenario-memory-oslo-cafe"),
+      (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a3") ?? UUID(), "scenario-memory-oslo-frogner"),
+    ]
+
+    /// "Just us" with either its plain call rows (`rows`) or a 42-minute call card with three
+    /// photos, Four in a Row, and today's question beside a plain call row (`card`).
+    static func coupleChat(
+      kind: CoupleChatKind = .rows
+    ) -> (summary: ThreadChatSummary, messages: [ThreadChatMessage]) {
       let threadID = UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000c0") ?? UUID()
-      let now = Date.now
-      func message(
-        _ index: Int, from sender: UUID, minutesAgo: Double, body: String = "", call: ThreadChatCall? = nil
-      ) -> ThreadChatMessage {
-        ThreadChatMessage(
-          id: UUID(uuidString: String(format: "ca11ca11-0000-4000-8000-%012d", index)) ?? UUID(),
-          threadID: threadID, subjectID: ThreadChatSubject.couple.id, senderUserID: sender, body: body,
-          createdAt: now.addingTimeInterval(-minutesAgo * 60), clientOperationID: nil, delivery: .sent, call: call)
+      let messages = switch kind {
+      case .rows: coupleChatRows(threadID: threadID)
+      case .card: coupleChatCard(threadID: threadID)
       }
-      let alex = DeveloperScenarioFixture.currentUserID
-      let robin = DeveloperScenarioFixture.partnerUserID
-      let messages = [
-        message(1, from: robin, minutesAgo: 26 * 60, body: "Call me when you're home?"),
-        message(
-          2, from: alex, minutesAgo: 25 * 60,
-          call: ThreadChatCall(outcome: .completed, durationSeconds: 745, isVideo: true)),
-        message(3, from: alex, minutesAgo: 25 * 60 - 2, body: "That was nice ❤️"),
-        message(4, from: alex, minutesAgo: 95, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
-        message(
-          5, from: robin, minutesAgo: 40, call: ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)),
-        message(
-          6, from: robin, minutesAgo: 30, call: ThreadChatCall(outcome: .missed, durationSeconds: nil, isVideo: true)),
-        message(7, from: robin, minutesAgo: 12, call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
-      ]
       let newest = messages[messages.count - 1]
       let summary = ThreadChatSummary(
         threadID: threadID, coupleID: DeveloperScenarioFixture.coupleID, subject: .couple,
         createdAt: messages[0].createdAt, updatedAt: newest.createdAt, lastMessageID: newest.id,
-        lastMessageAt: newest.createdAt, lastMessageSenderUserID: newest.senderUserID, lastMessageBody: "",
+        lastMessageAt: newest.createdAt, lastMessageSenderUserID: newest.senderUserID, lastMessageBody: newest.body,
         lastMessageCall: newest.call)
       return (summary, messages)
+    }
+
+    private static func coupleChatMessage(
+      _ index: Int, threadID: UUID, from sender: UUID, minutesAgo: Double, body: String = "",
+      call: ThreadChatCall? = nil
+    ) -> ThreadChatMessage {
+      ThreadChatMessage(
+        id: UUID(uuidString: String(format: "ca11ca11-0000-4000-8000-%012d", index)) ?? UUID(),
+        threadID: threadID, subjectID: ThreadChatSubject.couple.id, senderUserID: sender, body: body,
+        createdAt: Date.now.addingTimeInterval(-minutesAgo * 60), clientOperationID: nil, delivery: .sent, call: call)
+    }
+
+    private static func coupleChatRows(threadID: UUID) -> [ThreadChatMessage] {
+      let alex = DeveloperScenarioFixture.currentUserID
+      let robin = DeveloperScenarioFixture.partnerUserID
+      return [
+        coupleChatMessage(1, threadID: threadID, from: robin, minutesAgo: 26 * 60, body: "Call me when you're home?"),
+        coupleChatMessage(
+          2, threadID: threadID, from: alex, minutesAgo: 25 * 60,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 745, isVideo: true)),
+        coupleChatMessage(3, threadID: threadID, from: alex, minutesAgo: 25 * 60 - 2, body: "That was nice ❤️"),
+        coupleChatMessage(
+          4, threadID: threadID, from: alex, minutesAgo: 95,
+          call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
+        coupleChatMessage(
+          5, threadID: threadID, from: robin, minutesAgo: 40,
+          call: ThreadChatCall(outcome: .missed, durationSeconds: nil, end: .declined)),
+        coupleChatMessage(
+          6, threadID: threadID, from: robin, minutesAgo: 30,
+          call: ThreadChatCall(outcome: .missed, durationSeconds: nil, isVideo: true)),
+        coupleChatMessage(
+          7, threadID: threadID, from: robin, minutesAgo: 12,
+          call: ThreadChatCall(outcome: .missed, durationSeconds: nil)),
+      ]
+    }
+
+    private static func coupleChatCard(threadID: UUID) -> [ThreadChatMessage] {
+      seedCallCardPhotos()
+      let alex = DeveloperScenarioFixture.currentUserID
+      let robin = DeveloperScenarioFixture.partnerUserID
+      let memoryID = UUID(uuidString: "aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa") ?? UUID()
+      let cardCall = ThreadChatCall(
+        outcome: .completed,
+        durationSeconds: 42 * 60,
+        isVideo: false,
+        memoryID: memoryID,
+        photoMediaAssetIDs: cardPhotos.map(\.0),
+        games: [.connectFour],
+        dailyQuestion: ThreadChatCall.DailyQuestion(
+          instanceID: DeveloperScenarioDailyFixture.questionID,
+          questionID: DeveloperScenarioDailyFixture.questionID,
+          shortPromptEN: "A small moment today",
+          shortPromptNB: "Et lite øyeblikk i dag",
+          bothAnswered: true
+        )
+      )
+      return [
+        coupleChatMessage(1, threadID: threadID, from: robin, minutesAgo: 3 * 60, body: "Quick check-in before lunch?"),
+        coupleChatMessage(
+          2, threadID: threadID, from: alex, minutesAgo: 2 * 60 + 50,
+          call: ThreadChatCall(outcome: .completed, durationSeconds: 245)),
+        coupleChatMessage(3, threadID: threadID, from: robin, minutesAgo: 55, body: "Free for a proper catch-up?"),
+        coupleChatMessage(4, threadID: threadID, from: alex, minutesAgo: 12, call: cardCall),
+        coupleChatMessage(5, threadID: threadID, from: robin, minutesAgo: 10, body: "Best hour of the week ❤️"),
+      ]
+    }
+
+    private static func seedCallCardPhotos() {
+      let maxPixelSize = MemoryImageDecoding.maxPixelSize(forHeight: ThreadChatCallRow.thumbnailSize)
+      let generation = MemoryImageDecoding.generation
+      for (assetID, resource) in cardPhotos {
+        if let url = Bundle.main.url(forResource: resource, withExtension: "jpg"),
+           let image = UIImage(contentsOfFile: url.path) {
+          MemoryImageDecoding.store(image, for: assetID, maxPixelSize: maxPixelSize, generation: generation)
+        }
+      }
     }
   }
 

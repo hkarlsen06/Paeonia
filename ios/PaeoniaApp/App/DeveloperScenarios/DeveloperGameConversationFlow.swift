@@ -16,7 +16,8 @@
     /// `coupleCalls` fills "Just us" with call rows (`DeveloperCallFixture.coupleChat`).
     init(
       pending: any PendingSyncOperationPersisting, games scenario: DeveloperScenario = .mindMeldWrite,
-      result: GameConversationResult? = nil, finishedGameRuns: Bool = false, coupleCalls: Bool = false
+      result: GameConversationResult? = nil, finishedGameRuns: Bool = false,
+      coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil
     ) {
       let gateway = DeveloperGameConversationGateway(
         result: result ?? Self.historicalResult(), finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls,
@@ -130,12 +131,13 @@
     private var references: [GameChatResultReference] = []
 
     init(
-      result: GameConversationResult?, finishedGameRuns: Bool, coupleCalls: Bool, presence: DeveloperChatPresenceFeed
+      result: GameConversationResult?, finishedGameRuns: Bool,
+      coupleCalls: DeveloperCallFixture.CoupleChatKind?, presence: DeveloperChatPresenceFeed
     ) {
       self.result = result
       self.presence = presence
-      if coupleCalls {
-        let chat = DeveloperCallFixture.coupleChat()
+      if let coupleCalls {
+        let chat = DeveloperCallFixture.coupleChat(kind: coupleCalls)
         threadIDs[.couple] = chat.summary.threadID
         messages = chat.messages
         summaries = [chat.summary]

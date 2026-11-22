@@ -59,6 +59,7 @@ nonisolated protocol MemoryDataServicing: Actor {
         memoryID: UUID,
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload],
+        callID: UUID?,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord
     func removeMemoryMedia(
@@ -71,6 +72,25 @@ nonisolated protocol MemoryDataServicing: Actor {
         -> MemoryRecord
 }
 // swiftlint:enable function_parameter_count
+
+extension MemoryDataServicing {
+    func attachMemoryMedia(
+        ownerUserID: UUID,
+        memoryID: UUID,
+        optimisticMedia: [MemoryMediaSnapshot],
+        uploads: [MemoryQueuedUpload] = [],
+        operation: SyncClientOperation
+    ) async throws -> MemoryRecord {
+        try await attachMemoryMedia(
+            ownerUserID: ownerUserID,
+            memoryID: memoryID,
+            optimisticMedia: optimisticMedia,
+            uploads: uploads,
+            callID: nil,
+            operation: operation
+        )
+    }
+}
 
 nonisolated enum MemoryDataServiceError: Error, Equatable, Sendable {
     case missingMemory

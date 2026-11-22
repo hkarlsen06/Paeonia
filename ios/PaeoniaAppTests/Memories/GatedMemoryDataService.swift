@@ -175,6 +175,7 @@ actor GatedMemoryDataService {
         memoryID: UUID,
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload],
+        callID: UUID?,
         operation: SyncClientOperation
     ) async throws -> MemoryRecord {
         if failsNextAttach {
@@ -186,6 +187,7 @@ actor GatedMemoryDataService {
             memoryID: memoryID,
             optimisticMedia: optimisticMedia,
             uploads: uploads,
+            callID: callID,
             operation: operation
         )
     }

@@ -5,10 +5,16 @@ struct RecapView: View {
     let recap: AnniversaryRecap
 
     @Environment(\.dismiss) private var dismiss
-    @State private var page = RecapPage.intro
+    @State private var page: RecapPage
 
     private static let pageIndicatorClearance: CGFloat = 48
     @State private var sharing: PaeoniaShareable?
+
+    init(model: RecapViewModel, recap: AnniversaryRecap, initialPage: RecapPage = .intro) {
+        self.model = model
+        self.recap = recap
+        _page = State(initialValue: initialPage)
+    }
 
     private var numbers: [RecapNumber] { RecapNumber.numbers(recap.counts) }
     private var moments: [LookBackItem] { model.moments[recap.anniversaryDate] ?? [] }
@@ -254,6 +260,8 @@ struct RecapNumberList: View {
                         if number.isAllTime {
                             let allTime = String(localized: .recapNumberAllTimeShort(RecapCopy.date(countedOn)))
                             Text(verbatim: "\(String(localized: number.label)) · \(allTime)")
+                        } else if let hoursTalking = number.hoursTalking {
+                            Text(verbatim: "\(String(localized: number.label)) · \(String(localized: hoursTalking))")
                         } else {
                             Text(number.label)
                         }

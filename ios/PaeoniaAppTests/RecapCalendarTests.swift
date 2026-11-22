@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PaeoniaApp
 
@@ -17,5 +18,18 @@ struct RecapCalendarTests {
         #expect(RecapCalendar.days(from: "2026-12-31", to: "2027-01-01") == 1)
         #expect(RecapCalendar.days(from: "2026-12-25", to: "2027-01-07") == 13)
         #expect(RecapCalendar.days(from: "2027-01-07", to: "2026-12-25") == -13)
+    }
+
+    @Test func callsTalkingHoursOnlyAppearFromOneHour() {
+        #expect(RecapNumber.calls(3, seconds: 3_599).hoursTalking == nil)
+        #expect(RecapNumber.calls(3, seconds: 3_599).detail(countedOn: "2026-11-11") == nil)
+        #expect(RecapNumber.calls(3, seconds: 3_600).hoursTalking != nil)
+        #expect(RecapNumber.calls(62, seconds: 41 * 3_600 + 1_200).detail(countedOn: "2026-11-11") != nil)
+
+        let countsWithoutCalls = AnniversaryRecap.Counts(
+            answeredTogether: 1, drawings: 0, memories: 0, memoryPhotos: 0, stories: 0, letters: 0, visits: 0,
+            visitDays: 0, gameDays: 0, calls: 0, callSeconds: 0, heartsAllTime: 0, longestStreakAllTime: 0
+        )
+        #expect(!RecapNumber.numbers(countsWithoutCalls).contains { $0.id == "calls" })
     }
 }

@@ -68,6 +68,8 @@ nonisolated struct AttachMemoryMediaOperationPayload: Codable, Equatable, Sendab
     let memoryID: UUID
     let mediaAssetIDs: [UUID]
     let optimisticMedia: [MemoryMediaSnapshot]
+    /// The call during which these photos were taken, if any.
+    var callID: UUID?
     /// The photos and videos saved on this phone, sent before they are attached.
     var uploads: [MemoryQueuedUpload] = []
 }

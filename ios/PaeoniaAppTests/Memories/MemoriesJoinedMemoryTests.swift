@@ -65,6 +65,7 @@ struct MemoriesJoinedMemoryTests {
             try JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: $0.requestData ?? Data())
         }
         #expect(attached.map(\.memoryID) == [earlierID])
+        #expect(attached.map(\.callID) == [callID])
     }
 
     @Test func aDeleteConfirmedAfterACallPhotoJoinedTakesOnlyItsPhotosOffAndKeepsTheirNote() async throws {

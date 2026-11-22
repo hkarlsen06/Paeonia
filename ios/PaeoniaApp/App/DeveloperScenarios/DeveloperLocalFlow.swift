@@ -24,7 +24,8 @@
     /// the games are first read, `partnerMovesAfter`, the partner moves in the scenario's board game.
     /// That long after the app is paired, `partnerAnswersAfter`, the partner answers today's question.
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming? = nil,
-         gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false, coupleCalls: Bool = false,
+         gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false,
+         coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
          callPartner: DeveloperCallPartner? = nil, launchLink: String? = nil,
          avatarStories: StoryRingState? = nil, mapTiles: DeveloperHomeMapTiles = .live,
          mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil,
@@ -166,7 +167,7 @@
     // This is the single Debug composition boundary for the full local app graph.
     // swiftlint:disable:next function_body_length
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming?, gameConversation: DeveloperScenario?,
-         finishedGameRuns: Bool, coupleCalls: Bool, callPartner: DeveloperCallPartner?,
+         finishedGameRuns: Bool, coupleCalls: DeveloperCallFixture.CoupleChatKind?, callPartner: DeveloperCallPartner?,
          avatarStories: StoryRingState?,
          mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?) {
       self.homeLaunch = homeLaunch

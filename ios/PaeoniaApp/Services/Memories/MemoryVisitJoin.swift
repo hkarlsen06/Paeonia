@@ -21,7 +21,7 @@ nonisolated struct VisitMemoryJoin: Sendable {
         case note(String, expectedRevision: Int)
         case deleteNote(expectedRevision: Int)
         case remove(UUID)
-        case attach([MemoryMediaSnapshot])
+        case attach([MemoryMediaSnapshot], callID: UUID?)
         case describe([MemoryPhotoDescription])
     }
 
@@ -69,7 +69,7 @@ nonisolated struct VisitMemoryJoin: Sendable {
         let addedWhileWaiting = kept.filter {
             !onJoinedIDs.contains($0.memoryMediaID) && !sentIDs.contains($0.memoryMediaID)
         }
-        writes += addedWhileWaiting.map { ("attach:\($0.memoryMediaID)", .attach([$0])) }
+        writes += addedWhileWaiting.map { ("attach:\($0.memoryMediaID)", .attach([$0], callID: sent.callID)) }
         let keptAssets = Set(kept.map(\.mediaAssetID))
         let latest = Dictionary(descriptions.map { ($0.mediaAssetID, $0) }, uniquingKeysWith: { $1 })
         let changed = latest.values.filter { keptAssets.contains($0.mediaAssetID) }
@@ -299,9 +299,9 @@ extension MemoryDataService {
                 .removeMemoryMedia, "memory-media:\(mediaID.uuidString.lowercased())",
                 RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: mediaID)
             )
-        case let .attach(media):
+        case let .attach(media, callID):
             try await queue(.attachMemoryMedia, "memory-media:\(scope)", AttachMemoryMediaOperationPayload(
-                memoryID: memoryID, mediaAssetIDs: media.map(\.mediaAssetID), optimisticMedia: media
+                memoryID: memoryID, mediaAssetIDs: media.map(\.mediaAssetID), optimisticMedia: media, callID: callID
             ))
         case let .describe(descriptions):
             try await queue(.updateMemory, "memory:\(scope)", UpdateMemoryOperationPayload(
@@ -335,7 +335,7 @@ extension MemoryDataService {
         case let .remove(mediaID):
             let media = snapshot.media.map { $0.memoryMediaID == mediaID ? $0.removed(at: at) : $0 }
             return self.record(record, media: media, operation)
-        case let .attach(media):
+        case let .attach(media, _):
             let merged = (snapshot.media + media).uniquedByMemoryMediaID().sortedForMemoryDisplay()
             return self.record(record, media: merged, operation)
         case let .describe(descriptions):
