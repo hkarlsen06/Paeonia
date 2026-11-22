@@ -16,9 +16,11 @@ extension DailyChallengeAnswerFlow {
         return currentQuestion.canBeSkipped && !viewModel.isSending(currentQuestion.id)
     }
 
-    var hasDraftForCurrent: Bool {
+    /// Skip stays in place but off while either partner has unsent work, so it doesn't
+    /// come and go as the partner types.
+    var isSkipBlockedForCurrent: Bool {
         guard let currentQuestion else { return false }
-        return viewModel.hasDraftContent(for: currentQuestion.id)
+        return viewModel.isSkipBlocked(currentQuestion)
     }
 
     var wasAnswerReturned: Bool {

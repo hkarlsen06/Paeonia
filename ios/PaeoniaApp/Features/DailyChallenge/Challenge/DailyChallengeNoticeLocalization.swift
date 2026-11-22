@@ -13,6 +13,8 @@ extension DailyChallengeViewModel.Notice {
             .dailyChallengeEmptyAnswerTitle
         case .shuffleLimitReached:
             .dailyChallengeShuffleLimitTitle
+        case .partnerIsAnswering:
+            .dailyChallengeShuffleBlockedTitle
         case .shuffleFailed:
             .dailyChallengeShuffleFailedTitle
         case .photoFailed:
@@ -37,6 +39,8 @@ extension DailyChallengeViewModel.Notice {
             .dailyChallengeEmptyAnswerMessage
         case .shuffleLimitReached:
             .dailyChallengeShuffleLimitMessage
+        case .partnerIsAnswering(let partnerName):
+            .dailyChallengeShuffleBlockedMessage(partnerName)
         case .shuffleFailed(let failure):
             failure == .offline ? .dailyChallengeShuffleFailedMessage : .commonActionFailedMessage
         case .photoFailed:

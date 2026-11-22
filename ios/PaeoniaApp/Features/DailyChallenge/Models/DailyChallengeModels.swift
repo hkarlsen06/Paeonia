@@ -349,6 +349,12 @@ nonisolated struct DailyChallengeQuestion: Identifiable, Equatable, Hashable, Se
     var topicKey: String?
     /// The two options of a pick-one-of-two question.
     var options: DailyAnswerOptions?
+    /// The partner has something typed, picked, recorded or still sending for this
+    /// question, so neither of them can skip it.
+    var partnerHasDraft = false
+    /// The question the partner skipped to get this one. Nil when this user skipped it
+    /// or nobody did.
+    var partnerSkippedInstanceID: UUID?
 
     var isTopicQuestion: Bool {
         topicKey != nil

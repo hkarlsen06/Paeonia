@@ -12475,6 +12475,42 @@
         }
       }
     },
+    "dailyChallenge.partnerSkipped.message" : {
+      "comment" : "Banner message under the title saying the partner skipped today's question. A new question is now shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here's a new one."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her er et nytt."
+          }
+        }
+      }
+    },
+    "dailyChallenge.partnerSkipped.title" : {
+      "comment" : "Banner title shown in the answer screen when the partner skipped today's question and a new one replaced it. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ skipped that question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hoppet over spørsmålet"
+          }
+        }
+      }
+    },
     "dailyChallenge.photo.change" : {
       "comment" : "Button to replace the chosen photo on a daily answer",
       "extractionState" : "manual",
@@ -12759,6 +12795,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se svaret ditt"
+          }
+        }
+      }
+    },
+    "dailyChallenge.shuffleBlocked.message" : {
+      "comment" : "Message shown when today's question can't be skipped because the partner is answering it or has answered it. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already answering it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ holder allerede på å svare."
+          }
+        }
+      }
+    },
+    "dailyChallenge.shuffleBlocked.title" : {
+      "comment" : "Title shown when today's question can't be skipped because the partner is answering it or has answered it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't skip this one"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan ikke hoppe over dette"
           }
         }
       }

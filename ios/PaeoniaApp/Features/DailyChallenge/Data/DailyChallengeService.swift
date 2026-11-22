@@ -16,6 +16,15 @@ protocol DailyChallengeServicing: Actor {
         currentUserID: UUID,
         operation: SyncClientOperation
     ) async throws -> DailyChallengeLoadResult
+    /// Tells the server whether this phone has unsent work on a daily question. While
+    /// one partner has some, the other can't skip it.
+    func reportDraft(instanceID: UUID, hasDraft: Bool) async throws
+}
+
+extension DailyChallengeServicing {
+    /// Services with no server behind them, such as previews and test doubles, have
+    /// no partner to tell.
+    func reportDraft(instanceID _: UUID, hasDraft _: Bool) {}
 }
 
 protocol DailyChallengeGateway: Actor {
@@ -40,9 +49,13 @@ protocol DailyChallengeGateway: Actor {
         payload: DailyAnswerPayload,
         operation: SyncClientOperation
     ) async throws
+    func setDailyDraft(instanceID: UUID, hasDraft: Bool) async throws
 }
 
 extension DailyChallengeGateway {
+    /// Test gateways have no partner to tell.
+    func setDailyDraft(instanceID _: UUID, hasDraft _: Bool) {}
+
     /// Gateways that only serve the daily questions, such as test doubles, never send
     /// topic answers.
     func submitTopicAnswer(
@@ -147,11 +160,16 @@ actor DailyChallengeService: DailyChallengeServicing {
         do {
             remote = try await gateway.shuffleQuestion(operation: operation)
         } catch {
-            // The backend caps each person at a few swaps per day. Translate that
-            // one specific case into a typed error so the UI can show a friendly,
-            // non-technical message instead of a generic failure.
-            if String(describing: error).contains("daily shuffle limit reached") {
+            // The backend caps each person at a few swaps per day, and refuses a
+            // question the partner is answering or has answered. Those get typed
+            // errors so the UI can say what happened instead of a generic failure.
+            let description = String(describing: error)
+            if description.contains("daily shuffle limit reached") {
                 throw DailyChallengeShuffleLimitError()
+            }
+            if description.contains("partner is answering this daily question")
+                || description.contains("answered daily questions cannot be shuffled") {
+                throw DailyChallengePartnerAnsweringError()
             }
             throw error
         }
@@ -164,6 +182,10 @@ actor DailyChallengeService: DailyChallengeServicing {
                 cache: cache
             )
         )
+    }
+
+    func reportDraft(instanceID: UUID, hasDraft: Bool) async throws {
+        try await gateway.setDailyDraft(instanceID: instanceID, hasDraft: hasDraft)
     }
 
     private func makeResult(
@@ -297,6 +319,13 @@ actor LiveDailyChallengeGateway: DailyChallengeGateway {
             args: ShuffleDailyQuestionRequest(operation: operation)
         )
     }
+
+    func setDailyDraft(instanceID: UUID, hasDraft: Bool) async throws {
+        try await client.mutation(
+            "daily:set_daily_draft",
+            args: SetDailyDraftRequest(instanceID: instanceID, hasDraft: hasDraft)
+        )
+    }
 }
 
 nonisolated enum DailyChallengeServiceFactory {
@@ -341,3 +370,7 @@ nonisolated struct DailyChallengeServiceUnavailableError: Error, Equatable, Send
 /// Raised when the backend rejects a question swap because the user has already
 /// used all of today's swaps. The view model maps this to a friendly message.
 nonisolated struct DailyChallengeShuffleLimitError: Error, Equatable, Sendable {}
+
+/// Raised when the backend refuses a skip because the partner is answering the
+/// question or has answered it.
+nonisolated struct DailyChallengePartnerAnsweringError: Error, Equatable, Sendable {}

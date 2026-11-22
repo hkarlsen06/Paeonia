@@ -192,11 +192,13 @@ extension DailyChallengeViewModel {
     }
 
     /// Swaps today's question for a fresh one, for both partners, while neither has
-    /// answered it. The backend caps the number of swaps per day; when that cap is hit
-    /// we show a calm, plain-language notice instead of a generic error.
+    /// answered it and the partner has no unsent work on it. The backend caps the
+    /// number of swaps per day; when that cap is hit we show a calm, plain-language
+    /// notice instead of a generic error.
     func shuffle(_ question: DailyChallengeQuestion) async {
         guard
             question.canBeSkipped,
+            !question.partnerHasDraft,
             !isSending(question.id),
             submittingQuestionID == nil,
             shufflingQuestionID == nil,
@@ -219,6 +221,8 @@ extension DailyChallengeViewModel {
             clearDraft(for: question.id)
         } catch is DailyChallengeShuffleLimitError {
             notice = .shuffleLimitReached
+        } catch is DailyChallengePartnerAnsweringError {
+            notice = .partnerIsAnswering(partnerName: participants.partnerName)
         } catch {
             if !error.isCancellation {
                 logFailure("Skipping (shuffling) a question failed", error)

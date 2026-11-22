@@ -34,7 +34,6 @@ struct DailyChallengeAnswerStep: View {
     var onSubmit: () -> Void = {}
 
     @State var isKeyboardPresented = false
-    @State var isRecording = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityPresentation(.media) var showsMediaAlternatives
@@ -102,6 +101,7 @@ struct DailyChallengeAnswerStep: View {
 
             composer
                 .fixedSize(horizontal: false, vertical: true)
+                .paeoniaBannerBottomEdge()
         }
     }
 
@@ -211,6 +211,10 @@ struct DailyChallengeAnswerStep: View {
                 onSend: onSubmit
             )
         }
+    }
+
+    var isRecording: Bool {
+        viewModel.recordingQuestionID == question.id
     }
 
     var composeKind: DailyChallengeAnswerKind? {

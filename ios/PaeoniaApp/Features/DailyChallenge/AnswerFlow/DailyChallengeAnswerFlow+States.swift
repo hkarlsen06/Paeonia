@@ -22,7 +22,7 @@ extension DailyChallengeAnswerFlow {
                 participants: viewModel.participants,
                 onClose: dismiss,
                 canSkip: canSkipCurrent,
-                isSkipDisabled: hasDraftForCurrent || isSubmittingCurrent,
+                isSkipDisabled: isSkipBlockedForCurrent || isSubmittingCurrent,
                 isSkipping: isShufflingCurrent,
                 onSkip: { Task { await skipCurrent() } }
             )

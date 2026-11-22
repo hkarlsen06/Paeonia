@@ -7,6 +7,7 @@
     @State private var selection: MainTab
     @State private var deepLink: PaeoniaDeepLink?
     @State private var dailyChallengeViewModel: DailyChallengeViewModel
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     /// Counts how often the standalone answer flow was closed, so it opens again.
     @State private var answerFlowOpenings = 0
     @State private var milestoneViewModel: RelationshipMilestoneViewModel
@@ -97,6 +98,7 @@
     /// Scenarios that show the answer flow on its own, for today's question.
     private static func opensAnswerFlow(_ scenario: DeveloperScenario) -> Bool {
       scenario == .questionAnswerFlow || scenario == .questionPartnerAnswersMeanwhile
+        || scenario == .questionPartnerWriting || scenario == .questionPartnerSkips
     }
 
     private static func makeDailyChallengeViewModel(
@@ -195,6 +197,7 @@
           DailyChallengeAnswerFlow(viewModel: dailyChallengeViewModel, onClose: { answerFlowOpenings += 1 })
             .id(answerFlowOpenings)
         }
+          .paeoniaBanner(bannerCenter)
           .task {
             await dailyChallengeViewModel.configure(
               participants: DailyChallengeParticipants(
@@ -211,6 +214,15 @@
               await dailyChallengeViewModel.stagePhoto(
                 DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioLake), for: question.id
               )
+            }
+            if scenario == .questionPartnerSkips,
+              let service = dailyChallengeViewModel.service as? DeveloperDailyChallengeService
+            {
+              try? await Task.sleep(for: .seconds(2))
+              let userID = DeveloperScenarioFixture.currentUserID
+              if let result = try? await service.partnerSkipsToday(currentUserID: userID) {
+                dailyChallengeViewModel.apply(result)
+              }
             }
           }
       } else {
@@ -367,7 +379,7 @@
       switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
         .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow,
-        .questionPartnerAnswersMeanwhile:
+        .questionPartnerAnswersMeanwhile, .questionPartnerWriting, .questionPartnerSkips:
         .questions
       case .memoriesEmpty, .memoriesPopulated, .memoriesCards, .memoriesMapTab:
         .memories

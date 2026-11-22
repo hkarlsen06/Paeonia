@@ -14,6 +14,8 @@
       /// Like `unanswered`, but the partner answers today's question just as the user's
       /// answer lands, so the phone hears of both at once.
       case partnerAnswersMeanwhile
+      /// Like `unanswered`, but the partner has unsent work on today's question, so Skip is off.
+      case partnerWriting
       /// Like `unanswered`, but the streak broke yesterday and today is its free save day.
       case streakSaveDay
       /// Like `unanswered`, but the partners are together today, so the streak rests.
@@ -26,6 +28,7 @@
         case .streakSaveHome: .streakSaveDay
         case .visitTogether: .together
         case .visitEndedYesterday: .dayAfterVisit
+        case .questionPartnerWriting: .partnerWriting
         default: questionsMode(for: scenario)
         }
       }
@@ -72,7 +75,7 @@
           snapshot: .empty(currentUserID: currentUserID),
           streak: .none
         )
-      case .unanswered, .homeLaunch, .partnerAnswersMeanwhile:
+      case .unanswered, .homeLaunch, .partnerAnswersMeanwhile, .partnerWriting:
         return try await todayLandingQueuedAnswers(currentUserID: currentUserID)
       case .streakSaveDay, .together, .dayAfterVisit:
         let loaded = try await todayLandingQueuedAnswers(currentUserID: currentUserID)
@@ -117,6 +120,7 @@
         questions[index] = questions[index].answered(with: ownDetail, partnerAnswer: partnerAnswer)
         try await pendingOperationStore.markSucceeded(clientOperationID: operation.operation.id, at: Date())
       }
+      if mode == .partnerWriting { questions = questions.map { $0.withPartnerWriting() } }
       let result = DailyChallengeLoadResult(
         snapshot: DailyChallengeSnapshot(
           currentUserID: currentUserID,
@@ -304,12 +308,27 @@
     {
       let loaded = try await loadToday(currentUserID: currentUserID)
       try await Task.sleep(for: .milliseconds(600))
+      return replacingToday(in: loaded, currentUserID: currentUserID, skippedByPartner: false)
+    }
+
+    /// The partner skips today's question, as the live feed would bring it: a new question
+    /// that names the one they skipped.
+    func partnerSkipsToday(currentUserID: UUID) async throws -> DailyChallengeLoadResult {
+      let loaded = try await loadToday(currentUserID: currentUserID)
+      return replacingToday(in: loaded, currentUserID: currentUserID, skippedByPartner: true)
+    }
+
+    private func replacingToday(
+      in loaded: DailyChallengeLoadResult, currentUserID: UUID, skippedByPartner: Bool
+    ) -> DailyChallengeLoadResult {
       let questions = loaded.snapshot.questions.map { question in
         guard question.isCurrentDay else { return question }
-        return previewDailyQuestion(
+        var replacement = previewDailyQuestion(
           coupleDayID: question.coupleDayID, localDate: question.localDate,
           prompt: "Which song would you put on for the two of you tonight?", short: "A song for tonight"
         )
+        if skippedByPartner { replacement.partnerSkippedInstanceID = question.id }
+        return replacement
       }
       let result = DailyChallengeLoadResult(
         snapshot: DailyChallengeSnapshot(
@@ -361,6 +380,14 @@
   }
 
   private nonisolated extension DailyChallengeQuestion {
+    /// Today's unanswered question, with the partner writing an answer to it.
+    func withPartnerWriting() -> DailyChallengeQuestion {
+      guard isCurrentDay, !hasOwnAnswer else { return self }
+      var question = self
+      question.partnerHasDraft = true
+      return question
+    }
+
     func withLockedPartnerAnswer(_ partnerAnswer: DailyQuestionAnswerSummary) -> DailyChallengeQuestion {
       DailyChallengeQuestion(
         id: id,

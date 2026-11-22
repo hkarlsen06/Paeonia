@@ -27,6 +27,7 @@
       pairedHome, pairedHomeTodayOpens, homeUnreadChats, questions, chatsAttention, chatsAttentionAnswered,
       questionsPartial, questionsRevealed, questionsEmpty, questionsLoading,
       questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionPartnerAnswersMeanwhile,
+      questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored,
       memoriesEmpty, memoriesPopulated, memoriesCards, memoryEditor, memoryDetail, memoryCelebration, memoryLivePhoto,
@@ -270,6 +271,14 @@
     static let questionPartnerAnswersMeanwhile = pairedApp(
       "question-partner-answers-meanwhile", "Questions · partner answers meanwhile",
       "Robin's answer lands right after yours, so the flow turns to the reveal", .questions
+    )
+    static let questionPartnerWriting = pairedApp(
+      "question-partner-writing", "Questions · partner writing",
+      "Robin is writing an answer, so Skip is off", .questions
+    )
+    static let questionPartnerSkips = pairedApp(
+      "question-partner-skips", "Questions · partner skips",
+      "Robin skips today's question while the answer flow is open", .questions
     )
 
     // MARK: Streak

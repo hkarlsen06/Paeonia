@@ -12,6 +12,8 @@ final class DailyChallengeViewModel {
         case submitFailed
         case emptyAnswer
         case shuffleLimitReached
+        /// The partner is answering the question or has answered it, so it can't be skipped.
+        case partnerIsAnswering(partnerName: String)
         case shuffleFailed(PaeoniaFailure)
         case photoFailed
         case voiceFailed
@@ -59,6 +61,16 @@ final class DailyChallengeViewModel {
     /// Typed text waiting for its delayed save, by question. See `scheduleDraftSave`.
     @ObservationIgnored var pendingDraftSaves: [UUID: Task<Void, Never>] = [:]
     static let draftSaveDelay: Duration = .milliseconds(500)
+    /// The question whose voice answer is recording now.
+    var recordingQuestionID: UUID?
+    /// Follows `draftReport` for the signed-in user. See `observeDraftReports`.
+    @ObservationIgnored var draftReportObservation: Task<Void, Never>?
+    /// The report waiting out `draftReportDelay`, and its timer.
+    @ObservationIgnored var scheduledDraftReport: DraftReport?
+    @ObservationIgnored var draftReportTimer: Task<Void, Never>?
+    /// What the server last heard about unsent work on today's question.
+    @ObservationIgnored var reportedDraft: DraftReport?
+    static let draftReportDelay: Duration = .seconds(1)
 
     private(set) var participants = DailyChallengeParticipants()
     var snapshot = DailyChallengeSnapshot.empty(currentUserID: nil)
@@ -175,6 +187,7 @@ final class DailyChallengeViewModel {
         guard let newUserID else { return }
 
         observeLiveUpdates(for: newUserID)
+        observeDraftReports()
         await seedFromLocalStore(for: newUserID)
         // Answers still queued from before a relaunch count as answered from the first
         // frame, instead of showing an empty composer until the network load settles.
@@ -196,6 +209,8 @@ final class DailyChallengeViewModel {
         liveUpdatesTask = nil
         dayEndTask?.cancel()
         dayEndTask = nil
+        stopDraftReports()
+        recordingQuestionID = nil
         photoStagingTokens = [:]
         isLoading = false
         // A new user hasn't resolved today's state yet, so the card returns to its
@@ -289,6 +304,7 @@ final class DailyChallengeViewModel {
             let result = try await service.loadToday(currentUserID: currentUserID)
             guard !Task.isCancelled, self.currentUserID == currentUserID else { return }
             apply(result)
+            reportDraftAgain()
         } catch {
             guard !Task.isCancelled, self.currentUserID == currentUserID else { return }
             if !error.isCancellation {

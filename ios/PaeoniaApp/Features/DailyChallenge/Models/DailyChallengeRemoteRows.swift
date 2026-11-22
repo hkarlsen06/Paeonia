@@ -65,6 +65,11 @@ nonisolated struct DailyQuestionRow: Codable, Equatable, Sendable {
     var optionBEN: String?
     var optionANB: String?
     var optionBNB: String?
+    /// The partner has unsent work on this question on their phone. Today's rows only.
+    var partnerHasDraft: Bool?
+    /// The question the partner skipped to get this one. Today's rows only, nil when
+    /// this user skipped or nobody did.
+    var partnerSkippedInstanceID: UUID?
 
     enum CodingKeys: String, CodingKey {
         case coupleDayID = "couple_day_id"
@@ -99,6 +104,8 @@ nonisolated struct DailyQuestionRow: Codable, Equatable, Sendable {
         case optionBEN = "option_b_en"
         case optionANB = "option_a_nb"
         case optionBNB = "option_b_nb"
+        case partnerHasDraft = "partner_has_draft"
+        case partnerSkippedInstanceID = "partner_skipped_instance_id"
     }
 
     func prompt(for locale: Locale) -> String {

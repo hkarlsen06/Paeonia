@@ -91,7 +91,7 @@ extension DailyChallengeAnswerStep {
                 isCompact: question.usesCombinedCompose,
                 onRecordingChange: { recording in
                     if recording { isFocused.wrappedValue = false }
-                    isRecording = recording
+                    viewModel.setRecording(recording, for: question.id)
                 }
             )
         }

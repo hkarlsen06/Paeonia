@@ -54,6 +54,24 @@ extension DailyChallengeAnswerFlow {
         await viewModel.shuffle(question)
     }
 
+    /// Says so when today's question changed under the open screen because the partner
+    /// skipped it. The server names the skipped question only for the partner who didn't
+    /// skip, so a person's own skip shows nothing.
+    func announcePartnerSkip(of previousID: UUID?) {
+        guard let previousID, let question = currentQuestion,
+              question.partnerSkippedInstanceID == previousID
+        else { return }
+        let partnerName = viewModel.participants.partnerName
+        bannerCenter.showNews(
+            .info(
+                title: String(localized: .dailyChallengePartnerSkippedTitle(partnerName)),
+                message: String(localized: .dailyChallengePartnerSkippedMessage),
+                imageData: PaeoniaAppGroup.partnerAvatarData(),
+                systemImage: "shuffle"
+            )
+        )
+    }
+
     func showBanner(for notice: DailyChallengeViewModel.Notice?) {
         guard let notice else { return }
         bannerCenter.show(

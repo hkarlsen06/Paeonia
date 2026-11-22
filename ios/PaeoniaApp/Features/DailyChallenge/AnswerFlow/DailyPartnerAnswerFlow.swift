@@ -106,7 +106,7 @@ struct DailyPartnerAnswerFlow: View {
                 onClose: dismiss,
                 canSkip: onSkip != nil,
                 skipTitle: .dailyChallengeSkipButton,
-                isSkipDisabled: isSubmitting || viewModel.hasDraftContent(for: question.id),
+                isSkipDisabled: isSubmitting || viewModel.hasUnsentWork(for: question.id),
                 onSkip: { onSkip?() },
                 sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
             )

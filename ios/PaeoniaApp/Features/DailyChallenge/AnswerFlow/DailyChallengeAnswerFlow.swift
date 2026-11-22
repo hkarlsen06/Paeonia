@@ -71,6 +71,7 @@ struct DailyChallengeAnswerFlow: View {
             }
         }
         .onChange(of: viewModel.notice) { _, notice in showBanner(for: notice) }
+        .onChange(of: currentQuestion?.id) { previousID, _ in announcePartnerSkip(of: previousID) }
     }
 
     private var answeringPresentation: some View {

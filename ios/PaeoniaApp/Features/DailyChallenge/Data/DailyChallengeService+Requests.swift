@@ -180,3 +180,14 @@ nonisolated struct ShuffleDailyQuestionRequest: Encodable {
         case localCreatedAt = "p_local_created_at"
     }
 }
+
+/// `daily:set_daily_draft`: whether this phone has unsent work on a daily question.
+nonisolated struct SetDailyDraftRequest: Encodable {
+    let instanceID: UUID
+    let hasDraft: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case instanceID = "p_instance_id"
+        case hasDraft = "p_has_draft"
+    }
+}

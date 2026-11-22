@@ -64,7 +64,9 @@ extension DailyChallengeQuestion {
             latestEarlierRoundLocalDate: row.latestEarlierRoundLocalDate,
             hasSharedRound: row.chatAvailable ?? false,
             topicKey: row.topicKey,
-            options: options
+            options: options,
+            partnerHasDraft: row.partnerHasDraft ?? false,
+            partnerSkippedInstanceID: row.partnerSkippedInstanceID
         )
     }
 }
