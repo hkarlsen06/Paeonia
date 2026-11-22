@@ -119,24 +119,31 @@ struct CountdownHomeView: View {
         .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// The title gets the column's full width. The date shows next to the days left only when
+    /// both fit, so with large text the row shows the days left instead of a cut-off date.
     private func row(_ item: LockScreenDateItem) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            VStack(alignment: .leading, spacing: 1) {
-                title(item)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.paeoniaWidgetTextPrimary)
-                    .lineLimit(1)
-                Text(dateText(item))
-                    .font(.caption2)
-                    .foregroundStyle(.paeoniaWidgetTextSecondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Text(item.remaining.text)
-                .font(.caption.weight(.semibold))
+        let remaining = Text(item.remaining.text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaWidgetTextPrimary)
+            .lineLimit(1)
+        return VStack(alignment: .leading, spacing: 1) {
+            title(item)
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.paeoniaWidgetTextPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(dateText(item))
+                        .font(.caption2)
+                        .foregroundStyle(.paeoniaWidgetTextSecondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    remaining
+                }
+                remaining
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 

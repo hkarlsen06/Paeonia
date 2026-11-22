@@ -24,26 +24,15 @@ struct RightNowHomeView: View {
     @ViewBuilder
     private func content(_ snapshot: LockScreenSnapshot) -> some View {
         let clock = LockScreenPartnerClock(timeZoneID: snapshot.partner?.timeZoneID)
-        let time = Text(verbatim: clock?.timeText(at: entry.date) ?? "–")
+        let timeText = clock?.timeText(at: entry.date) ?? "–"
         if family == .systemSmall {
-            VStack(alignment: .leading, spacing: 0) {
-                HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
-                Spacer(minLength: 0)
-                HomeWidgetHeroText(text: clock?.timeText(at: entry.date) ?? "–")
-                Spacer(minLength: 6)
-                HStack(spacing: 10) {
-                    weather(snapshot)
-                    battery(snapshot)
-                }
-                weatherMark(snapshot)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            smallContent(snapshot, time: timeText)
         } else {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
                     Spacer(minLength: 0)
-                    time
+                    Text(verbatim: timeText)
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                         .foregroundStyle(.paeoniaWidgetTextPrimary)
                         .lineLimit(1)
@@ -59,9 +48,28 @@ struct RightNowHomeView: View {
                     weatherMark(snapshot)
                     Spacer(minLength: 0)
                 }
+                .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func smallContent(_ snapshot: LockScreenSnapshot, time: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
+            Spacer(minLength: 0)
+            HomeWidgetHeroText(text: time)
+            Spacer(minLength: 6)
+            // Two values share a small widget's width, so they sit closer and use a smaller font.
+            HStack(spacing: 8) {
+                weather(snapshot)
+                battery(snapshot)
+            }
+            .font(.footnote.weight(.semibold))
+            .labelIconToTitleSpacing(4)
+            weatherMark(snapshot)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
@@ -123,7 +131,6 @@ struct RightNowHomeView: View {
                 .foregroundStyle(.paeoniaWidgetAccentPrimary)
                 .widgetAccentable()
         }
-        .font(.subheadline.weight(.semibold))
         .foregroundStyle(.paeoniaWidgetTextPrimary)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
@@ -136,7 +143,6 @@ struct RightNowHomeView: View {
             Image(systemName: symbol)
                 .foregroundStyle(.paeoniaWidgetTextSecondary)
         }
-        .font(.subheadline.weight(.semibold))
         .foregroundStyle(.paeoniaWidgetTextSecondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(reason))
