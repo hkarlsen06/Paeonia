@@ -10,21 +10,22 @@ description: Model check of the iOS sync scheduler (PaeoniaSyncService run lock,
 - **purgeExclusive.** No pending write is sent while a privacy purge deletes the couple's rows. Broken, a run writes old-couple data back mid-purge.
 - **noStrandedWrite.** Once nothing runs and the phone reaches the server, no write still waits. Broken, a message sent offline stays "sending" after the connection returns.
 
-Run it from the repository root. It needs only Node and takes about 15 seconds:
+Run it from the repository root. It needs only Node and takes about 40 seconds:
 
 ```sh
 node scripts/models/sync-scheduler.mjs              # every variant
 node scripts/models/sync-scheduler.mjs current      # one variant, with its counterexamples
 ```
 
-CI runs it in `.github/workflows/smoke.yml`. Each line reads `ok` when the variant behaves as expected: `current` keeps both promises, and each `before-<sha>` variant, the current code with that commit's fix taken out, breaks the promise its bug broke. A variant that stops breaking its promise means the model lost the power to see that bug.
+CI runs it in `.github/workflows/smoke.yml`. Each line reads `ok` when the variant behaves as expected: `current` keeps both promises, and each other variant, the current code with one fix taken out, breaks the promise its bug broke. A `before-<sha>` variant puts back a past commit's bug, and `runOnce-ignores-schedule-generation` the race a review of this model found. A variant that stops breaking its promise means the model lost the power to see that bug.
 
 ## Covered code
 
 | Swift | Model |
 |---|---|
-| `SyncRunLock`, `releaseRunLock`, `finishPrivacyPurgeQuiescence` | `lock`, `releaseRunLock`, the `purge:` steps |
-| `scheduleSync`, `requestFollowUp`, `drainSyncRuns`, `finishScheduledSync` | `scheduleSync`, `requestFollowUp`, the `drain(...)` steps, `finishDrain` |
+| `SyncRunLock` (`free`, `run`, `handover`, `privacyPurge`), `releaseRunLock`, `finishPrivacyPurgeQuiescence` | `lock` (`free`, `run`, `handover`, `purge`), `releaseRunLock`, the `purge:` steps |
+| `scheduleSync`, `requestFollowUp`, `drainSyncRuns`, `finishScheduledSync`, `runOnce` | `scheduleSync`, `requestFollowUp`, the `drain(...)` steps, `ownsRun`, `finishDrain`, `run once` |
+| `scheduledTask`, `activePipelineTasks` and what stop, configure and the purge cancel and await | `cancelSyncWork` |
 | `scheduleRetryIfNeeded`, `runPendingOperationRetry` | `scheduleRetryIfNeeded`, `retry timer fires` |
 | `configure(session:)`, `finishSessionTransition`, `start`, `stop` | `configure`, `handover: finish`, `start`, `stop` |
 | `quiesceActiveWorkForPrivacyPurge`, `purgeRelationshipAccess` | `purge: stop sync work`, `purge: delete the couple's rows` |
@@ -42,6 +43,6 @@ Last confirmed to describe the Swift at commit `dcb015c6e`. Before you trust a p
 
 ## Scope
 
-The search runs two scenarios (`SCENARIOS`), each with the events that can break one promise, because all events together exhaust memory. The model leaves out server failures (every failed write failed offline), the foreground interval skip, `runOnce` and `flushPendingWrites`, live feeds and stream contents.
+The search runs two scenarios (`SCENARIOS`), each with the events that can break one promise, because all events together exhaust memory. The model leaves out server failures (every failed write failed offline), the foreground interval skip, `flushPendingWrites`'s timeout, live feeds and stream contents. `runOnce` runs only in the purge scenario.
 
 It assumes Root configures a new sync session after every purge (`RootViewModel+AccessResolution`). A request that reaches `scheduleSync` while a purge holds the lock is dropped, and `finishPrivacyPurgeQuiescence` starts no run, so if Root kept the same session, a write saved during a purge would wait for the next trigger.

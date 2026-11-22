@@ -11,6 +11,10 @@ const VARIANTS = {
   "before-8c5bc6e17": { expect: "noStrandedWrite", offlineWritesWaitForRetry: true, reconnectRule: "none" },
   // Only a path going from offline to online started a run. An always-on VPN keeps it online.
   "before-5ef472cb2": { expect: "noStrandedWrite", reconnectRule: "offlineToOnline" },
+  // runOnce checked only the session generation. A purge does not cancel its caller, so after its
+  // cancelled pass it took a follow-up and started a pass the purge never waited for, and after
+  // stop() and start() it freed the lock of the run start() began. Found in review of this model.
+  "runOnce-ignores-schedule-generation": { expect: "purgeExclusive", runOnceIgnoresScheduleGeneration: true },
 };
 
 /**
@@ -18,8 +22,8 @@ const VARIANTS = {
  * past what a CI run affords, so each promise gets a search whose events can break it.
  */
 const SCENARIOS = {
-  network: { writes: 2, networkChanges: 3, foregrounds: 1, stops: 1, sessionChanges: 0, purges: 0 },
-  purge: { writes: 1, networkChanges: 1, foregrounds: 0, stops: 1, sessionChanges: 1, purges: 1 },
+  network: { writes: 2, networkChanges: 3, foregrounds: 1, stops: 1, sessionChanges: 0, purges: 0, runOnces: 0 },
+  purge: { writes: 1, networkChanges: 1, foregrounds: 0, stops: 1, sessionChanges: 1, purges: 1, runOnces: 1 },
 };
 
 /**
@@ -42,7 +46,7 @@ function initialState() {
     pathQueue: [], // path snapshots NWPathMonitor has yielded and the actor has not read
     previousPath: null, // `previous` in start()'s loop
     purge: "idle", // where purgeRelationshipAccess is
-    used: { writes: 0, networkChanges: 0, foregrounds: 0, stops: 0, sessionChanges: 0, purges: 0 },
+    used: { writes: 0, networkChanges: 0, foregrounds: 0, stops: 0, sessionChanges: 0, purges: 0, runOnces: 0 },
     violation: null,
   };
 }
@@ -52,7 +56,7 @@ const pendingWrites = (s) => s.writes.filter((write) => !write.sent);
 
 /** `releaseRunLock`. A purge keeps the lock, unless the variant predates 94befc2c7. */
 function releaseRunLock(s, v) {
-  if (s.lock === "run" || (v.releaseFreesPurgeLock && s.lock === "purge")) s.lock = "free";
+  if (s.lock === "run" || s.lock === "handover" || (v.releaseFreesPurgeLock && s.lock === "purge")) s.lock = "free";
 }
 
 /** `requestFollowUp(for:)`. */
@@ -76,9 +80,27 @@ function scheduleSync(s, reason) {
   s.lock = "run";
   s.followUp = null;
   bumpGenerations(s, { session: false });
-  for (const task of s.tasks) if (task.kind === "drain") task.cancelled = true; // scheduledTask?.cancel()
+  for (const task of s.tasks) if (task.caller === "scheduled") task.cancelled = true; // scheduledTask?.cancel()
   s.retryArmed = false;
-  s.tasks.push({ kind: "drain", reason, at: "loop", cancelled: false, scheduleCurrent: true, sessionCurrent: true, session: s.session, ran: false });
+  s.tasks.push(newDrain(s, "scheduled", reason));
+}
+
+function newDrain(s, caller, reason) {
+  return { kind: "drain", caller, reason, at: "loop", cancelled: false, pipelineCancelled: false, lastCancelled: false, scheduleCurrent: true, sessionCurrent: true, session: s.session, ran: false };
+}
+
+/**
+ * Cancels `scheduledTask` and every task in `activePipelineTasks`, and returns the tasks a caller
+ * then awaits. A runOnce caller's own task is not cancelled: only its pipeline, while one runs.
+ */
+function cancelSyncWork(s) {
+  const awaited = [];
+  for (const task of s.tasks) {
+    if (task.caller === "scheduled") task.cancelled = true;
+    if (task.caller === "runOnce" && task.at === "push") task.pipelineCancelled = true;
+    if (task.caller !== "runOnce" || task.at === "push") awaited.push(task);
+  }
+  return awaited;
 }
 
 /**
@@ -87,24 +109,30 @@ function scheduleSync(s, reason) {
  */
 function finishDrain(s, index, v) {
   const [me] = s.tasks.splice(index, 1);
-  const current = me.scheduleCurrent && me.sessionCurrent && me.session === s.session;
+  const current = ownsRun(me, s, v);
   if (current) releaseRunLock(s, v);
-  if (current && me.ran && !me.cancelled) scheduleRetryIfNeeded(s);
+  if (current && me.ran && !me.cancelled && !me.lastCancelled) scheduleRetryIfNeeded(s);
+}
+
+/** The generation checks in drainSyncRuns, runOnce and finishScheduledSync. */
+function ownsRun(task, s, v) {
+  const scheduleCurrent = task.scheduleCurrent || (task.caller === "runOnce" && v.runOnceIgnoresScheduleGeneration);
+  return scheduleCurrent && task.sessionCurrent && task.session === s.session;
 }
 
 /** `configure(session:)` with a session other than the current one. */
 function configure(s, session, v) {
   s.session = session;
   bumpGenerations(s, { session: true });
-  for (const task of s.tasks) if (task.kind === "drain") task.cancelled = true;
+  const awaited = cancelSyncWork(s);
   s.retryArmed = false;
   s.followUp = null;
-  if (!s.tasks.length && s.lock === "free") {
+  if (!awaited.length && s.lock === "free") {
     if (s.started) scheduleSync(s, "startup");
     return;
   }
-  if (s.lock === "free") s.lock = "run";
-  for (const task of s.tasks) task.awaitedByHandover = true;
+  if (s.lock !== "purge") s.lock = "handover";
+  for (const task of awaited) task.awaitedByHandover = true;
   s.tasks.push({ kind: "handover", scheduleCurrent: true, sessionCurrent: true, session });
 }
 
@@ -139,10 +167,10 @@ function successors(s, v, bounds) {
   s.tasks.forEach((task, index) => {
     if (task.kind === "drain") {
       if (task.at === "loop") {
-        // drainSyncRuns: the generation guard, then performRunWithTimeout up to the pending writes push.
+        // A new scheduledTask starts: drainSyncRuns' generation guard, then performRunWithTimeout.
         step(`drain(${task.reason}): start a run`, (t) => {
           const me = t.tasks[index];
-          if (!me.sessionCurrent || me.session !== t.session) finishDrain(t, index, v);
+          if (!ownsRun(me, t, v)) finishDrain(t, index, v);
           else me.at = "push";
         });
       } else {
@@ -151,7 +179,8 @@ function successors(s, v, bounds) {
         // the same actor without suspending, so finishScheduledSync runs in the same step.
         step(`drain(${task.reason}): push pending writes`, (t) => {
           const me = t.tasks[index];
-          if (!me.cancelled) {
+          me.lastCancelled = me.cancelled || me.pipelineCancelled;
+          if (!me.lastCancelled) {
             if (t.purge === "deleting") t.violation ??= "purgeExclusive";
             for (const write of pendingWrites(t)) {
               if (!sendsNow(write, me.reason, v)) continue;
@@ -160,9 +189,16 @@ function successors(s, v, bounds) {
             }
             me.ran = true;
           }
+          if (me.caller === "runOnce") {
+            me.pipelineCancelled = false;
+            delete me.awaitedByPurge;
+            delete me.awaitedByHandover;
+          }
           if (me.cancelled || t.followUp === null) return finishDrain(t, index, v);
-          Object.assign(me, { reason: t.followUp, at: "loop" });
+          // The loop's next pass registers its pipeline before it first suspends.
+          me.reason = t.followUp;
           t.followUp = null;
+          if (!ownsRun(me, t, v)) finishDrain(t, index, v);
         });
       }
     } else if (!s.tasks.some((other) => other.awaitedByHandover)) {
@@ -227,14 +263,29 @@ function successors(s, v, bounds) {
     });
   }
 
-  if (!s.started) {
-    // start(): a new connection loop reads the current path first.
+  if (!s.started || !s.listening) {
+    // start(): a new connection loop reads the current path first. runOnce may have marked the
+    // service started already, and then start() only begins listening.
     step("start", (t) => {
-      t.listening = true;
-      t.pathQueue = [clone(t.path)];
-      t.previousPath = null;
+      if (!t.listening) Object.assign(t, { listening: true, pathQueue: [clone(t.path)], previousPath: null });
+      if (t.started) return;
       t.started = true;
       if (t.session !== null) scheduleSync(t, "startup");
+    });
+  }
+
+  if (s.used.runOnces < bounds.runOnces) {
+    // runOnce(reason:), as Root calls it to send waiting writes. Its caller waits out a run that
+    // holds the lock and returns, so only the follow-up it asks for remains.
+    step("run once", (t) => {
+      t.used.runOnces += 1;
+      if (t.lock !== "free") return requestFollowUp(t, "localChange");
+      if (t.session === null) return;
+      t.started = true;
+      t.followUp = null;
+      t.lock = "run";
+      // runOnce reaches performRunWithTimeout without suspending, so its pipeline exists at once.
+      t.tasks.push({ ...newDrain(t, "runOnce", "localChange"), at: "push" });
     });
   }
 
@@ -242,7 +293,7 @@ function successors(s, v, bounds) {
     step("stop", (t) => {
       t.used.stops += 1;
       bumpGenerations(t, { session: false });
-      for (const task of t.tasks) if (task.kind === "drain") task.cancelled = true;
+      cancelSyncWork(t);
       t.retryArmed = false;
       t.listening = false;
       t.pathQueue = [];
@@ -264,10 +315,7 @@ function successors(s, v, bounds) {
     step("purge: stop sync work", (t) => {
       t.used.purges += 1;
       bumpGenerations(t, { session: false });
-      for (const task of t.tasks) {
-        if (task.kind === "drain") task.cancelled = true;
-        task.awaitedByPurge = true;
-      }
+      for (const task of cancelSyncWork(t)) task.awaitedByPurge = true;
       t.retryArmed = false;
       t.lock = "purge";
       t.followUp = null;

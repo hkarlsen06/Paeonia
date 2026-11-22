@@ -107,6 +107,40 @@ struct PaeoniaSyncServicePrivacyTests {
         )
     }
 
+    @Test func aRunOnceCallerStartsNoPassAfterAPurgeTakesTheLock() async {
+        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let privacyPurger = BlockingSyncPrivacyPurger()
+        let coordinator = PaeoniaSyncService(
+            streams: [stream],
+            stateStore: InMemorySyncStateRepository(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            localPrivacyPurger: privacyPurger
+        )
+        await coordinator.configure(session: .test())
+        let sync = Task { await coordinator.runOnce(reason: .manualRefresh) }
+        await stream.waitForFirstPull()
+
+        let purge = Task {
+            await coordinator.purgeRelationshipAccess(
+                ownerUserID: .testUserID,
+                permanently: true
+            )
+        }
+        await stream.waitForCancellationCount(1)
+        // A write saved during the purge asks for another run.
+        await coordinator.scheduleSync(reason: .localChange)
+        await stream.releaseFirstPull()
+        await privacyPurger.waitForPurgeToStart()
+        for _ in 0..<100 where await stream.pullCount == 1 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await stream.pullCount == 1, "no sync pass while the purge deletes rows")
+
+        await privacyPurger.releasePurge()
+        #expect(await purge.value == .completed)
+        _ = await sync.value
+    }
+
     @Test func stoppingDuringRelationshipPurgeKeepsSyncWaitingUntilThePurgeFinishes() async {
         let stream = RecordingSyncStream(streamKey: .relationship)
         let privacyPurger = BlockingSyncPrivacyPurger()

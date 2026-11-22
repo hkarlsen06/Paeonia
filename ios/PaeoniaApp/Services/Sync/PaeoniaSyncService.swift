@@ -1,14 +1,9 @@
 import Foundation
 
-/// Who holds the sync service's single run slot. A run, a session handover and a
-/// privacy purge each need every other run to wait.
 nonisolated enum SyncRunLock: Equatable, Sendable {
     case free
-    /// A sync run or a session handover.
     case run
-    /// Held from `quiesceActiveWorkForPrivacyPurge` until
-    /// `finishPrivacyPurgeQuiescence`. Stopping or changing the session in
-    /// between keeps it, so no run can write rows the purge is deleting.
+    case handover
     case privacyPurge
 }
 
@@ -26,7 +21,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
     var session: SyncSession?
     var hasStarted = false
     var runLock = SyncRunLock.free
-    /// The run to make once the one in progress ends (`requestFollowUp`).
     var followUpReason: SyncRequestReason?
     var activeRunWaiters: [CheckedContinuation<Void, Never>] = []
     var scheduledTask: Task<Void, Never>?
@@ -160,11 +154,8 @@ actor PaeoniaSyncService: PaeoniaSyncing {
             return
         }
 
-        // Keep the sync lock held across the boundary. A replacement session
-        // must not start until every task from the previous session has
-        // settled, even when a stream is slow to cooperate with cancellation.
-        if runLock == .free {
-            runLock = .run
+        if runLock != .privacyPurge {
+            runLock = .handover
         }
         scheduledTask = Task {
             for pipeline in runningPipelines {
@@ -183,7 +174,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
     }
 
     func start() {
-        // Before the guard, because `runOnce` also marks the service started.
         if connectionTask == nil {
             let paths = networkPaths()
             connectionTask = Task { [weak self] in
@@ -248,8 +238,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         ownerUserID: UUID,
         permanently: Bool
     ) async -> LocalPrivacyPurgeResult {
-        // Live feeds write to the same store. Stop them before the purge deletes
-        // rows, and accept new sessions again only after it finishes.
         await liveSync?.pause()
         await quiesceActiveWorkForPrivacyPurge()
         let result = await localPrivacyPurger.purge(

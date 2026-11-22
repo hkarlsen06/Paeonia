@@ -38,13 +38,17 @@ extension PaeoniaSyncService {
         followUpReason = nil
         runLock = .run
         let generation = sessionGeneration
+        let scheduleGeneration = self.scheduleGeneration
 
         let result = await drainSyncRuns(
             startingReason: reason,
             session: session,
-            sessionGeneration: generation
+            sessionGeneration: generation,
+            scheduleGeneration: scheduleGeneration
         )
-        guard generation == sessionGeneration, self.session == session else {
+        guard generation == sessionGeneration,
+              scheduleGeneration == self.scheduleGeneration,
+              self.session == session else {
             return result
         }
         releaseRunLock()
@@ -56,10 +60,6 @@ extension PaeoniaSyncService {
         return result
     }
 
-    /// The phone may have a connection again (`NetworkPathSnapshot.mayHaveReconnected`).
-    /// Writes that failed only because it had none go now instead of after their retry
-    /// delay. A run in progress takes it as a follow-up, so a burst of path changes makes
-    /// at most one more run.
     func connectionCameBack() {
         guard hasStarted else {
             return
@@ -67,13 +67,9 @@ extension PaeoniaSyncService {
         scheduleSync(reason: .reconnected)
     }
 
-    /// Asks for another run after the one in progress, which may already have passed
-    /// the waiting writes. Only a new write and a connection that came back need one.
-    /// Another refresh needs none, since the run in progress reads every stream.
     private func requestFollowUp(for reason: SyncRequestReason) {
         switch reason {
         case .reconnected:
-            // Its run also sends every write a `.localChange` run would.
             followUpReason = .reconnected
         case .localChange:
             followUpReason = followUpReason ?? .localChange
@@ -119,7 +115,8 @@ extension PaeoniaSyncService {
         let result = await drainSyncRuns(
             startingReason: reason,
             session: session,
-            sessionGeneration: sessionGeneration
+            sessionGeneration: sessionGeneration,
+            scheduleGeneration: scheduleGeneration
         )
         finishScheduledSync(
             session: session,
@@ -135,16 +132,20 @@ extension PaeoniaSyncService {
         }
     }
 
+    /// Stop, a session change and a privacy purge move `scheduleGeneration` on, which ends
+    /// the run's hold on the lock even when they cannot cancel its caller.
     func drainSyncRuns(
         startingReason: SyncRequestReason,
         session: SyncSession,
-        sessionGeneration: UInt64
+        sessionGeneration: UInt64,
+        scheduleGeneration: UInt64
     ) async -> SyncRunResult {
         var nextReason = startingReason
         var lastResult: SyncRunResult?
 
         while true {
             guard sessionGeneration == self.sessionGeneration,
+                  scheduleGeneration == self.scheduleGeneration,
                   session == self.session else {
                 return lastResult ?? SyncRunResult.cancelled()
             }
@@ -202,9 +203,6 @@ extension PaeoniaSyncService {
         }
     }
 
-    /// Relationship cleanup runs before Root commits the replacement access
-    /// route. Quiesce the current session here so an old-couple stream cannot
-    /// repopulate SwiftData after the privacy purge has deleted its records.
     func quiesceActiveWorkForPrivacyPurge() async {
         if runLock == .privacyPurge {
             await waitForActiveRunToFinish()
@@ -235,10 +233,8 @@ extension PaeoniaSyncService {
         resumeActiveRunWaiters()
     }
 
-    /// Ends a run or a session handover. A privacy purge keeps the lock, and only
-    /// `finishPrivacyPurgeQuiescence` gives it back.
     func releaseRunLock() {
-        guard runLock == .run else {
+        guard runLock == .run || runLock == .handover else {
             return
         }
         runLock = .free
