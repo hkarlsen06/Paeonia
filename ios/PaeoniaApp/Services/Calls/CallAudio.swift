@@ -4,9 +4,9 @@ import OSLog
 
 /// The call's side of the audio session and WebRTC's audio engine. The session's category and
 /// mode are set once, before the system reports the call, as Apple asks of call apps. During the
-/// call the app changes only the speaker option, when the person taps Speaker. The mode is
-/// `.default`: in `voiceChat` iOS plays every sound that skips
-/// voice processing far quieter, and the ringback was barely audible. The engine turns on voice
+/// call the app changes only the speaker option, when the person taps Speaker or holds a call on
+/// the speaker to their ear. The mode is `.default`: in `voiceChat` iOS plays every sound that
+/// skips voice processing far quieter, and the ringback was barely audible. The engine turns on voice
 /// processing itself, whatever the mode, and iOS then switches the mode to `voiceChat` on its own.
 /// The system activates the session, and the engine runs only inside that activation. Nothing
 /// here calls `setActive`.
@@ -43,10 +43,14 @@ enum CallAudio {
     /// The person's Speaker choice for the call, kept so the session can be set up again with it
     /// after the system's audio service restarts.
     private static var usesSpeaker = true
+    /// The proximity sensor moved the sound from the speaker to the earpiece, and moves it back
+    /// when the phone leaves the ear.
+    private static var isOnEarpieceForEar = false
 
     /// Sets the call's category before the system reports the call.
     static func prepareCategory() {
         usesSpeaker = true
+        isOnEarpieceForEar = false
         applyCallCategory(usesSpeaker: true)
     }
 
@@ -77,7 +81,7 @@ enum CallAudio {
         isInCall: Bool,
         onEngineBack: @escaping @MainActor @Sendable () -> Void
     ) {
-        let usesSpeaker = usesSpeaker
+        let usesSpeaker = usesSpeaker && !isOnEarpieceForEar
         queue.async {
             let wasAvailable = isEngineAvailable
             if wasAvailable {
@@ -382,6 +386,27 @@ extension CallAudio {
     /// car is connected. The override also takes the sound from AirPods to the speaker.
     static func useSpeaker(_ isOn: Bool) {
         usesSpeaker = isOn
+        isOnEarpieceForEar = false
+        routeToSpeaker(isOn)
+    }
+
+    /// A call on the speaker moves to the earpiece while the phone is held to the ear, and back to
+    /// the speaker when it leaves the ear. AirPods, a car, and a call the person put on the earpiece
+    /// stay where they are.
+    static func followProximity(isNearEar: Bool) {
+        let route = currentRoute()
+        if isNearEar, route == .speaker {
+            isOnEarpieceForEar = true
+            routeToSpeaker(false)
+        } else if !isNearEar, isOnEarpieceForEar {
+            isOnEarpieceForEar = false
+            if route == .receiver {
+                routeToSpeaker(true)
+            }
+        }
+    }
+
+    private static func routeToSpeaker(_ isOn: Bool) {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(
             .playAndRecord,

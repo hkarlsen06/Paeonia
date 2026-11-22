@@ -148,6 +148,20 @@ extension CallEngine: CallEngineActions {
         center?.session?.isMuted = isMuted
     }
 
+    func observeProximity() -> any NSObjectProtocol {
+        NotificationCenter.default.addObserver(
+            forName: UIDevice.proximityStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isIdle else { return }
+                CallAudio.followProximity(isNearEar: UIDevice.current.proximityState)
+                self.refreshAudioRoute()
+            }
+        }
+    }
+
     func refreshAudioRoute() {
         guard !isIdle, let center else { return }
         CallAudio.logState("route refresh")

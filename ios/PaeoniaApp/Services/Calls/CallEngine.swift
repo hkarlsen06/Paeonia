@@ -78,6 +78,7 @@ final class CallEngine {
     var partnerTimeZoneRefresh: Task<Void, Never>?
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
+    private var proximityObserver: (any NSObjectProtocol)?
     private var interruptionObservers: [any NSObjectProtocol] = []
     private var audioRestartObserver: (any NSObjectProtocol)?
     private var clearTask: Task<Void, Never>?
@@ -110,6 +111,7 @@ final class CallEngine {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshAudioRoute() }
         }
+        proximityObserver = observeProximity()
         interruptionObservers = observeAudioInterruptions()
         audioRestartObserver = rebuildAudioAfterServiceRestarts()
         watchLiveCalls()

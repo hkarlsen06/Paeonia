@@ -59,10 +59,12 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         partnerCamera != .off
     }
 
-    /// A voice call on the earpiece, which the person holds to their ear, so the screen turns off
-    /// and their cheek cannot press anything. An incoming ring is not held to the ear.
+    /// A voice call on the phone's own earpiece or speaker, which the person may hold to their ear.
+    /// The screen turns off there, so their cheek cannot press anything, and `CallEngine` moves the
+    /// speaker's sound to the earpiece. An incoming ring is not held to the ear.
     var usesProximitySensor: Bool {
-        guard audioRoute == .receiver, !isCameraOn, !isPartnerCameraOn, !isSharingScreen, !isPartnerSharingScreen
+        let isOnPhone = audioRoute == .receiver || audioRoute == .speaker
+        guard isOnPhone, !isCameraOn, !isPartnerCameraOn, !isSharingScreen, !isPartnerSharingScreen
         else { return false }
         return switch phase {
         case .ringing: direction == .outgoing
