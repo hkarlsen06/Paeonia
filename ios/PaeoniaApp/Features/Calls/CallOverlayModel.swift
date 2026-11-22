@@ -370,22 +370,25 @@ extension CallOverlayModel {
 
     /// Declines the partner's ringing call with a message for "Just us". The message is saved in
     /// the outbox first, then the call is declined, then the outbox sends. The server writes the
-    /// message even when the ring has stopped by then.
+    /// message even when the ring has stopped by then. A newer call that rings or shows by the
+    /// time the message is saved stays, and the message still goes with the call it answers.
     func decline(withReply text: String) {
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reply.isEmpty, let account, let session = center.session, session.direction == .incoming else {
             return
         }
-        let engine = center.engine
+        let center = center
         Task {
             do {
                 try await CallFollowUp.queueDeclineReply(reply, callID: session.id, from: account)
             } catch {
                 await NotificationQuickActionHandler.reportReplyNotSent(reply)
             }
-            engine.decline()
-            // A screen held for the message has nothing more to wait for.
-            engine.dismissEnded()
+            if center.session?.id == session.id {
+                center.engine.decline()
+                // A screen held for the message has nothing more to wait for.
+                center.engine.dismissEnded()
+            }
             await CallFollowUp.flush(from: account)
         }
     }
@@ -401,11 +404,13 @@ extension CallOverlayModel {
     /// that was held for it after the ring stopped.
     func setWritingReply(_ isWriting: Bool) {
         isWritingReply = isWriting
-        if !isWriting, center.session?.isEnded == true, center.session?.offersFollowUp != true {
-            // In a moment, so a message that is being sent closes the screen itself.
-            Task { [engine = center.engine] in
+        if !isWriting, let session = center.session, session.isEnded, !session.offersFollowUp {
+            // In a moment, so a message that is being sent closes the screen itself. A newer
+            // call's screen stays.
+            Task { [center] in
                 try? await Task.sleep(for: .milliseconds(300))
-                engine.dismissEnded()
+                guard center.session?.id == session.id else { return }
+                center.engine.dismissEnded()
             }
         }
     }
