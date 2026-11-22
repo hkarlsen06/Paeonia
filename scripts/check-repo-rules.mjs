@@ -23,6 +23,8 @@ const TERMS_VERSION_FILE = "backend/convex/lib/terms.ts";
 const TERMS_TEXT_FILE = "marketing/src/lib/i18n/dictionaries/legal.en.ts";
 const PACKAGE_PINS_FILE = "ios/Paeonia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved";
 const PACKAGE_LICENCES_FILE = "ios/PaeoniaApp/Resources/Licences/PackageLicences.txt";
+const APP_STRINGS_FILE = "ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings";
+const appSwift = tracked("ios/PaeoniaApp/*.swift");
 const userVisible = [
   ...tracked("*.xcstrings", "ios/app-store/metadata", "marketing/src", "marketing/static"),
   ...tracked("backend/convex/*.ts", "backend/convex/lib/*.ts").filter((path) => !/\.(test|testing|setup|fixtures)\.ts$|\/_generated\//.test(path)),
@@ -34,7 +36,7 @@ if (process.argv.includes("--staged")) {
   process.on("exit", () => rmSync(base, { recursive: true, force: true }));
   const inputs = new Set([
     GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
-    TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...userVisible,
+    TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...userVisible, ...appSwift,
   ]);
   execFileSync("git", ["checkout-index", "-z", "--stdin", `--prefix=${base}/`], { cwd: root, input: [...inputs].join("\0") });
 }
@@ -88,6 +90,31 @@ for (const path of userVisible) {
       if (path.endsWith(".ts") && /^\s*(\/\/|\/?\*)/.test(line)) return;
       if (trademark.test(line)) fail(`${path}:${index + 1} says "Connect Four". Use "Four in a Row".`);
     });
+}
+
+// Only a phone without a connection is told it is offline or to check its connection, because a
+// server error or a refusal happens on a working one (PaeoniaFailure.swift). Copy that blames the
+// connection sits in an offline branch: `offline` appears on its line or one of the two before.
+const BLAMES_CONNECTION =
+  /check your connection|you'?re offline|you are offline|^offline\b|connect to the internet|when you'?re (back )?(online|connected)|once you'?re (back )?(online|connected)|needs? a connection|waiting for a connection|connection lost|when you have a connection/i;
+const connectionCopy = new Map();
+for (const [key, entry] of Object.entries(JSON.parse(read(APP_STRINGS_FILE)).strings)) {
+  if (!BLAMES_CONNECTION.test(entry.localizations?.en?.stringUnit?.value ?? key)) continue;
+  const [first, ...rest] = key.split(/[^A-Za-z0-9]+/);
+  connectionCopy.set(first + rest.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(""), key);
+}
+for (const path of appSwift) {
+  const lines = read(path).split("\n");
+  lines.forEach((line, index) => {
+    if (/^\s*\/\//.test(line)) return;
+    for (const [, symbol] of line.matchAll(/\.([a-z][A-Za-z0-9]*)\b/g)) {
+      if (!connectionCopy.has(symbol) || /offline/i.test(lines.slice(Math.max(0, index - 2), index + 1).join("\n"))) continue;
+      fail(
+        `${path}:${index + 1} shows "${connectionCopy.get(symbol)}", which blames the connection, outside an offline branch. ` +
+          "Classify the error with PaeoniaFailure(error) and show it only for .offline. Other failures say something went wrong, such as .commonActionFailedMessage.",
+      );
+    }
+  });
 }
 
 // The paywall promises a reminder this many days before the trial ends, and the backend sends it.
