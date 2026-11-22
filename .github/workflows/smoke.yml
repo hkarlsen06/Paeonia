@@ -29,5 +29,8 @@ jobs:
       - name: Typecheck
         run: bun run lint
 
+      - name: Model check the sync scheduler
+        run: node scripts/models/sync-scheduler.mjs
+
       - name: Build
         run: bun run build
