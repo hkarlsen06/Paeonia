@@ -25695,6 +25695,42 @@
         }
       }
     },
+    "location.permissionPrimer.exact.detail" : {
+      "comment" : "Detail under the exact-location row in the location-sharing explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The latest one your phone sent, and how long ago that was."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den siste telefonen din sendte, og hvor lenge siden det var."
+          }
+        }
+      }
+    },
+    "location.permissionPrimer.exact.title" : {
+      "comment" : "Row title in the location-sharing explanation shown before iOS asks for access. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sees your exact location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ser den nøyaktige posisjonen din"
+          }
+        }
+      }
+    },
     "location.permissionPrimer.footnote" : {
       "comment" : "Small text at the bottom of the location-sharing explanation. More is the name of the last tab, and Location is a screen there.",
       "extractionState" : "manual",
@@ -25709,24 +25745,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kan sette delingen på pause eller slå den av når som helst under Mer → Posisjon."
-          }
-        }
-      }
-    },
-    "location.permissionPrimer.message" : {
-      "comment" : "Shown before iOS asks for location access. Says what sharing shows the partner. %1$@ is the partner's name and appears twice.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If you share, %1$@ sees your exact location. Paeonia shows the latest location your phone sent and how long ago that was."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hvis du deler, ser %1$@ den nøyaktige posisjonen din. Paeonia viser den siste posisjonen telefonen din sendte, og hvor lenge siden det var."
           }
         }
       }
@@ -25785,38 +25803,74 @@
         }
       }
     },
-    "location.permissionPrimer.together" : {
-      "comment" : "Shown before iOS asks for location access, under the main message. Says that days the partners spend close together are saved without the place.",
+    "location.permissionPrimer.together.detail" : {
+      "comment" : "Detail under the days-together row in the location-sharing explanation.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you're less than 1 km apart, Paeonia saves the date, but not where you were."
+            "value" : "When you're less than 1 km apart, Paeonia saves the date."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når dere er mindre enn 1 km fra hverandre, lagrer Paeonia datoen, men ikke hvor dere var."
+            "value" : "Når dere er mindre enn 1 km fra hverandre, lagrer Paeonia datoen."
           }
         }
       }
     },
-    "location.permissionPrimer.weather" : {
-      "comment" : "Shown before iOS asks for location access, under the main message. Says that sharing also shows the partner the weather, which the phone gets from Apple Weather. %1$@ is the partner's name.",
+    "location.permissionPrimer.together.title" : {
+      "comment" : "Row title in the location-sharing explanation. Days the partners spend close together are saved without the place.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While you share, %1$@ also sees the weather where you are. Your phone asks Apple Weather for it."
+            "value" : "Days together are saved, never the place"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mens du deler, ser %1$@ også været der du er. Telefonen din spør Apple Weather om det."
+            "value" : "Dager sammen lagres, aldri stedet"
+          }
+        }
+      }
+    },
+    "location.permissionPrimer.weather.detail" : {
+      "comment" : "Detail under the weather row in the location-sharing explanation. Apple Weather is Apple's product name and stays in English.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your phone asks Apple Weather for it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonen din spør Apple Weather om det."
+          }
+        }
+      }
+    },
+    "location.permissionPrimer.weather.title" : {
+      "comment" : "Row title in the location-sharing explanation. Sharing also shows the partner the weather. %1$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sees the weather where you are"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ser været der du er"
           }
         }
       }
