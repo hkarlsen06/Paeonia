@@ -307,8 +307,8 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { background }
             } else if let place, place != .here {
-                CallPictureInPicturePlace(place: place, scale: Self.badgeScale(side / 110))
-                    .padding(side * 0.07)
+                CallPictureInPicturePlace(place: place, badgeScale: min(Self.badgeScale(side / 120), 1.3))
+                    .padding(PaeoniaSpacing.space8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -364,28 +364,29 @@ struct CallPictureInPictureOverlay: View, Equatable {
 /// seconds. It opens when Picture in Picture shows and each time the place changes.
 private struct CallPictureInPicturePlace: View {
     let place: PresencePlace
-    let scale: CGFloat
+    let badgeScale: CGFloat
 
     @State private var isOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space4 * scale) {
+        HStack(spacing: PaeoniaSpacing.space4) {
             if isOpen {
-                // A game's name can be long for a small window, so it wraps to a second line.
+                // The window can be narrower than a game's name, so the words keep a small size
+                // whatever the window's, and wrap instead of cutting off.
                 Text(place.title)
-                    .font(.system(size: 12 * scale, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.9)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, PaeoniaSpacing.space8 * scale)
-                    .padding(.vertical, PaeoniaSpacing.space4 * scale)
+                    .padding(.leading, PaeoniaSpacing.space8)
+                    .padding(.vertical, PaeoniaSpacing.space4)
                     .transition(.opacity)
             }
-            PresencePlaceBadge(place: place, scale: scale)
+            PresencePlaceBadge(place: place, scale: badgeScale)
         }
-        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * scale))
+        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * badgeScale))
         .task(id: place) {
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
             try? await Task.sleep(for: .seconds(4))
