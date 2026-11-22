@@ -153,6 +153,7 @@ It differs from the first plan in these places:
 - A voice message that is still unsent when the no-answer screen goes becomes the voice draft of "Just us", unless "Just us" already has one. Then it stays on the no-answer screen, like a video. A video stays in its camera, because the chat has no place for a recorded video draft.
 - The no-answer screen shows the partner's first text message in "Just us" after the call's row. A decline reply has no mark of its own, and a message the partner types in the chat in those 60 seconds answers the call as well.
 - The notification after a decline in the system's call UI shows only while Paeonia is not in front, because the app drops every notification that arrives while it is open.
+- A decline's reply, the reply from the missed-call push and a voice or video message from the no-answer screen reply to the call's row, and "Just us" quotes the call above them as the reader sees it. Scenario `call-just-us-replies`.
 
 Still to check on the phones: Voice message and Video right after an unanswered call, where the system must first deactivate the call's audio, the partner calling back during a recording, "Reply to Robin?" after a decline on the Lock Screen and from the banner, with the phone locked and unlocked, and with the Lock Screen detail setting on and off.
 
