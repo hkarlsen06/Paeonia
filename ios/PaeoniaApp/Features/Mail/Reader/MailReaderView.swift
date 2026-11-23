@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One letter. A letter that waits to be opened shows as a sealed envelope. Tapping it folds
-/// the flap back, opens the letter on the server, and the letter rises out of the pocket.
+/// the flap back, opens the letter on the server, and the paper rises out of the pocket and
+/// grows into the letter page's card while the envelope drops away.
 struct MailReaderView: View {
     let mail: MailViewModel
     let people: MailPeople
@@ -10,10 +11,20 @@ struct MailReaderView: View {
     let onEdit: () -> Void
 
     private static let envelopeWidth: CGFloat = 260
+    /// The paper in the pocket, and how far its center sits above the envelope's once it is out.
+    private static let paperSize = CGSize(width: envelopeWidth * 0.55, height: envelopeWidth * 0.45)
+    private static let paperOutRise = envelopeWidth * 0.14
+    nonisolated private static let space = "mailReader"
 
     @State private var opening = DailyPromptEnvelopeOpening.closed
     /// The envelope stays up while it opens, so the letter rises out of it before the page shows.
     @State private var isOpeningEnvelope = false
+    /// The paper is growing from the envelope into the page's card. Set while the page is
+    /// still hidden, and cleared once the page covers it.
+    @State private var unfolding: (from: CGRect, to: CGRect)?
+    /// Where the envelope and the page's card sit, in `space`, so the paper knows where to grow.
+    @State private var envelopeFrame = CGRect.zero
+    @State private var cardFrame = CGRect.zero
     @State private var reportTarget: PrivacyReportTarget?
     @State private var isConfirmingUnsend = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,6 +38,7 @@ struct MailReaderView: View {
                         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
                         .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
                 }
+                .scrollDisabled(showsEnvelope(letter))
                 .toolbar {
                     if letter.recipientUserID == people.currentUserID, letter.state == .opened {
                         ToolbarItem(placement: .primaryAction) { reportMenu(letter) }
@@ -70,27 +82,51 @@ struct MailReaderView: View {
         }
     }
 
-    @ViewBuilder
+    private func showsEnvelope(_ letter: Letter) -> Bool {
+        letter.body == nil || isOpeningEnvelope
+    }
+
+    /// The page is laid out, hidden, under the envelope as soon as the letter has its words,
+    /// so the paper can grow into its card's place before it shows.
     private func content(_ letter: Letter) -> some View {
-        if letter.body == nil || isOpeningEnvelope {
-            sealed(letter)
-                .containerRelativeFrame(.vertical, alignment: .center)
-        } else {
-            VStack(spacing: PaeoniaSpacing.sectionSpacing) {
-                MailLetterPage(letter: letter, people: people)
-                if letter.recipientUserID == people.currentUserID {
-                    Button(action: onWriteBack) {
-                        Text(.mailReaderWriteBack)
+        let showsEnvelope = showsEnvelope(letter)
+        return ZStack(alignment: .top) {
+            if showsEnvelope || unfolding != nil {
+                sealed(letter)
+                    .frame(maxWidth: .infinity)
+                    .containerRelativeFrame(.vertical, alignment: .center)
+                    .overlay(alignment: .topLeading) {
+                        if let unfolding {
+                            Color.clear
+                                .transition(MailUnfoldingPaper.transition(from: unfolding.from, to: unfolding.to))
+                        }
                     }
-                    .buttonStyle(PaeoniaPrimaryButtonStyle())
-                    .accessibilityIdentifier("mail.reader.writeBack")
-                } else if letter.state == .sealed {
-                    sealedActions(letter)
-                }
             }
-            .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            if letter.body != nil {
+                page(letter)
+                    .opacity(showsEnvelope ? 0 : 1)
+                    .allowsHitTesting(!showsEnvelope)
+                    .accessibilityHidden(showsEnvelope)
+            }
         }
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private func page(_ letter: Letter) -> some View {
+        VStack(spacing: PaeoniaSpacing.sectionSpacing) {
+            MailLetterPage(letter: letter, people: people)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { cardFrame = $0 }
+            if letter.recipientUserID == people.currentUserID {
+                Button(action: onWriteBack) {
+                    Text(.mailReaderWriteBack)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .accessibilityIdentifier("mail.reader.writeBack")
+            } else if letter.state == .sealed {
+                sealedActions(letter)
+            }
+        }
+        .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
     }
 
     private func sealedActions(_ letter: Letter) -> some View {
@@ -154,6 +190,9 @@ struct MailReaderView: View {
             .disabled(mail.openingLetterID != nil)
             .accessibilityLabel(Text(.mailReaderOpenAction))
             .accessibilityIdentifier("mail.reader.envelope")
+            // Drops away while its paper grows into the page.
+            .offset(y: unfolding == nil ? 0 : Self.envelopeWidth * 0.2)
+            .opacity(unfolding == nil ? 1 : 0)
             sealedTitle
                 .hidden()
         }
@@ -168,8 +207,14 @@ struct MailReaderView: View {
 
     /// The seal comes off as the flap starts to fold back.
     private var envelope: some View {
-        DailyPromptEnvelope(width: Self.envelopeWidth, opening: opening)
-            .overlay(alignment: .topLeading) {
+        PaeoniaEnvelope(width: Self.envelopeWidth, isOpen: opening != .closed, isFlapBehind: opening == .letterOut) {
+            PaeoniaEnvelopeLetter(width: Self.paperSize.width, height: Self.paperSize.height)
+                .offset(y: opening == .letterOut ? -Self.paperOutRise : Self.envelopeWidth * 0.07)
+                // The growing paper takes its place.
+                .opacity(unfolding == nil ? 1 : 0)
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { envelopeFrame = $0 }
+        .overlay(alignment: .topLeading) {
                 Image(.homeWaxSealPink)
                     .resizable()
                     .accessibilityHidden(true)
@@ -200,9 +245,33 @@ struct MailReaderView: View {
             return
         }
         PaeoniaHaptics.giftUnwrapped()
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.5)) { opening = .letterOut }
-        if !reduceMotion { try? await Task.sleep(for: .milliseconds(700)) }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
+        guard !reduceMotion else {
+            opening = .letterOut
+            withAnimation(PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
+            return
+        }
+        withAnimation(.spring(duration: 0.5)) { opening = .letterOut }
+        try? await Task.sleep(for: .milliseconds(450))
+        await unfold()
+    }
+
+    /// The paper grows from the pocket into the page's card, and the page fades in on top of it.
+    private func unfold() async {
+        guard cardFrame != .zero else {
+            withAnimation(PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
+            return
+        }
+        let paper = CGRect(
+            x: envelopeFrame.midX - Self.paperSize.width / 2,
+            y: envelopeFrame.midY - Self.paperOutRise - Self.paperSize.height / 2,
+            width: Self.paperSize.width,
+            height: Self.paperSize.height
+        )
+        withAnimation(.spring(duration: 0.6, bounce: 0.1)) { unfolding = (paper, cardFrame) }
+        try? await Task.sleep(for: .milliseconds(380))
+        withAnimation(PaeoniaMotion.easeOut(duration: 0.25)) { isOpeningEnvelope = false }
+        try? await Task.sleep(for: .milliseconds(250))
+        unfolding = nil
     }
 }
 
@@ -282,106 +351,6 @@ struct MailLetterPage: View {
             String(localized: .mailStatusDelivered)
         case .opened:
             String(localized: .mailStatusOpened(people.partnerName))
-        }
-    }
-}
-
-/// Where a letter's photo is kept on this phone. It goes through the memory photo download
-/// cache, since it is stored the same way, and the decoded image is kept at `maxPixelSize`.
-nonisolated enum MailLetterPhotoCache {
-    static let maxPixelSize = 2_048
-
-    /// Removes the photos of letters that left this phone's lists.
-    static func evict(_ mediaAssetIDs: [UUID]) async {
-        await MemoryMediaImageService.shared?.evict(mediaAssetIDs: mediaAssetIDs)
-        for mediaAssetID in mediaAssetIDs {
-            MemoryImageDecoding.remove(mediaAssetID, maxPixelSize: maxPixelSize)
-        }
-    }
-}
-
-/// The photo in a letter. A tap opens it full screen, and a failed photo retries on tap.
-struct MailLetterPhoto: View {
-    let mediaAssetID: UUID
-    @State private var load = ImageLoad<UUID>.loading
-    @State private var viewerSelection: PaeoniaImageViewerSelection?
-
-    private static let maxPixelSize = MailLetterPhotoCache.maxPixelSize
-
-    var body: some View {
-        ZStack {
-            if let image = load.image(for: mediaAssetID) {
-                Button {
-                    showFullScreen(image)
-                } label: {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(.mailReaderPhoto))
-                .accessibilityIdentifier("mail.reader.photo")
-            } else if load.hasFailed(for: mediaAssetID) {
-                Button {
-                    Task { await loadPhoto() }
-                } label: {
-                    Label {
-                        Text(.storiesViewerPhotoFailed)
-                    } icon: {
-                        Image(systemName: "photo")
-                    }
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 160)
-                }
-                .buttonStyle(.plain)
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 160)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
-        .task(id: mediaAssetID) { await loadPhoto() }
-        .paeoniaImageViewer(selection: $viewerSelection)
-    }
-
-    /// The viewer loads the full photo itself, since `image` is decoded smaller and looks soft when zoomed.
-    private func showFullScreen(_ image: UIImage) {
-        let mediaAssetID = mediaAssetID
-        let description = String(localized: .mailReaderPhoto)
-        let item = if let provider = MemoryMediaImageProviderFactory.shared {
-            PaeoniaImageViewerItem(id: mediaAssetID, accessibilityText: description) {
-                guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
-                return await MemoryImageDecoding.downsample(
-                    data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
-                )
-            }
-        } else {
-            PaeoniaImageViewerItem(id: mediaAssetID, image: image, accessibilityText: description)
-        }
-        viewerSelection = PaeoniaImageViewerSelection(items: [item], initialItemID: mediaAssetID.uuidString)
-    }
-
-    private func loadPhoto() async {
-        if load.image(for: mediaAssetID) != nil { return }
-        if let cached = MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: Self.maxPixelSize) {
-            load = .loaded(mediaAssetID, cached)
-            return
-        }
-        load = .loading
-        let generation = MemoryImageDecoding.generation
-        var decoded: UIImage?
-        if let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID) {
-            decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)
-        }
-        guard !Task.isCancelled else { return }
-        if let decoded {
-            MemoryImageDecoding.store(
-                decoded, for: mediaAssetID, maxPixelSize: Self.maxPixelSize, generation: generation
-            )
-        }
-        withAnimation(PaeoniaMotion.stateChange) {
-            load = ImageLoad(decoded, for: mediaAssetID)
         }
     }
 }
