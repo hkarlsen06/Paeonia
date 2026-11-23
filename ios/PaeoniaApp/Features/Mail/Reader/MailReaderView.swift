@@ -12,8 +12,9 @@ struct MailReaderView: View {
 
     private static let envelopeWidth: CGFloat = 260
     /// The paper in the pocket, and how far its center sits above the envelope's once it is out.
+    /// That high, its lower corners clear the pocket's rim, so all of it shows before it grows.
     private static let paperSize = CGSize(width: envelopeWidth * 0.55, height: envelopeWidth * 0.45)
-    private static let paperOutRise = envelopeWidth * 0.14
+    private static let paperOutRise = envelopeWidth * 0.34
     nonisolated private static let space = "mailReader"
 
     @State private var opening = DailyPromptEnvelopeOpening.closed
@@ -103,10 +104,15 @@ struct MailReaderView: View {
                     }
             }
             if letter.body != nil {
-                page(letter)
-                    .opacity(showsEnvelope ? 0 : 1)
-                    .allowsHitTesting(!showsEnvelope)
-                    .accessibilityHidden(showsEnvelope)
+                // In the middle of the screen when it fits, like the envelope, and from the top when it is longer.
+                ZStack {
+                    Color.clear
+                        .containerRelativeFrame(.vertical)
+                    page(letter)
+                }
+                .opacity(showsEnvelope ? 0 : 1)
+                .allowsHitTesting(!showsEnvelope)
+                .accessibilityHidden(showsEnvelope)
             }
         }
         .coordinateSpace(.named(Self.space))
@@ -250,8 +256,10 @@ struct MailReaderView: View {
             withAnimation(PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
             return
         }
-        withAnimation(.spring(duration: 0.5)) { opening = .letterOut }
-        try? await Task.sleep(for: .milliseconds(450))
+        // The paper slides up out of the pocket, then grows into the page.
+        GameSound.slide.play()
+        withAnimation(PaeoniaMotion.standardCurve(duration: 0.45)) { opening = .letterOut }
+        try? await Task.sleep(for: .milliseconds(550))
         await unfold()
     }
 
@@ -268,7 +276,7 @@ struct MailReaderView: View {
             height: Self.paperSize.height
         )
         withAnimation(.spring(duration: 0.6, bounce: 0.1)) { unfolding = (paper, cardFrame) }
-        try? await Task.sleep(for: .milliseconds(380))
+        try? await Task.sleep(for: .milliseconds(300))
         withAnimation(PaeoniaMotion.easeOut(duration: 0.25)) { isOpeningEnvelope = false }
         try? await Task.sleep(for: .milliseconds(250))
         unfolding = nil
