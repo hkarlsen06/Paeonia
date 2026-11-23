@@ -423,8 +423,10 @@ extension PairedHomeView {
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
             visitCard: visits?.homeCard(at: visitNow, streak: dailyChallengeStreak),
-            waitingLetters: mail?.waiting.count ?? 0,
-            visitMemoryCard: visitMemoryPrompts
+            waitingLetters: mail?.waiting.count,
+            visitMemoryCard: visitMemoryPrompts,
+            hasCallPlan: callPlans.reading?.plans.isEmpty == false,
+            recap: recap?.homeRecap
         )
     }
 
@@ -459,8 +461,12 @@ private struct HomeCardChangeAnimations: ViewModifier {
     /// The visit card shows nothing until the cache is read, then a short question or a tall
     /// countdown. The question moves to the bottom when the person taps its X.
     let visitCard: HomeVisitCardState?
-    let waitingLetters: Int
+    /// Nil until the mail is read. Then the letters that wait, or the row that offers to write one.
+    let waitingLetters: Int?
     let visitMemoryCard: [VisitMemoryPrompt]
+    /// Planned calls come only from the server, so the row always arrives after the page shows.
+    let hasCallPlan: Bool
+    let recap: AnniversaryRecap?
 
     func body(content: Content) -> some View {
         content
@@ -476,6 +482,8 @@ private struct HomeCardChangeAnimations: ViewModifier {
             .animation(animation, value: visitCard)
             .animation(animation, value: waitingLetters)
             .animation(animation, value: visitMemoryCard)
+            .animation(animation, value: hasCallPlan)
+            .animation(animation, value: recap)
     }
 }
 
