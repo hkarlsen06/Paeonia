@@ -25,7 +25,6 @@ struct MailReaderView: View {
                 ScrollView {
                     content(letter)
                         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-                        .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
                         .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
                 }
                 .toolbar {
@@ -71,13 +70,14 @@ struct MailReaderView: View {
         }
     }
 
+    @ViewBuilder
     private func content(_ letter: Letter) -> some View {
-        VStack(spacing: PaeoniaSpacing.sectionSpacing) {
-            if letter.body == nil || isOpeningEnvelope {
-                sealed(letter)
-            } else {
+        if letter.body == nil || isOpeningEnvelope {
+            sealed(letter)
+                .containerRelativeFrame(.vertical, alignment: .center)
+        } else {
+            VStack(spacing: PaeoniaSpacing.sectionSpacing) {
                 MailLetterPage(letter: letter, people: people)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 if letter.recipientUserID == people.currentUserID {
                     Button(action: onWriteBack) {
                         Text(.mailReaderWriteBack)
@@ -88,6 +88,8 @@ struct MailReaderView: View {
                     sealedActions(letter)
                 }
             }
+            .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -135,25 +137,33 @@ struct MailReaderView: View {
         }
     }
 
+    /// The envelope sits in the middle of the screen with the name just above it. A hidden copy
+    /// of the name below keeps it there. The open flap folds back over the name, so the name
+    /// fades as the flap starts to move, and the letter page shows it again.
     private func sealed(_ letter: Letter) -> some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            Text(.mailReaderFrom(people.partnerName))
-                .font(PaeoniaTypography.title)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
+        VStack(spacing: PaeoniaSpacing.space16) {
+            sealedTitle
+                .opacity(opening == .closed ? 1 : 0)
             Button {
                 Task { await open(letter) }
             } label: {
                 envelope
-                    // The open flap reaches above the envelope, so it gets room to fold back without covering the name.
-                    .padding(.top, Self.envelopeWidth / PaeoniaEnvelopeLayer.aspect * 0.7)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(mail.openingLetterID != nil)
             .accessibilityLabel(Text(.mailReaderOpenAction))
             .accessibilityIdentifier("mail.reader.envelope")
+            sealedTitle
+                .hidden()
         }
+    }
+
+    private var sealedTitle: some View {
+        Text(.mailReaderFrom(people.partnerName))
+            .font(PaeoniaTypography.title)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
     }
 
     /// The seal comes off as the flap starts to fold back.
@@ -165,14 +175,20 @@ struct MailReaderView: View {
                     .accessibilityHidden(true)
                     .scaledToFit()
                     .frame(width: Self.envelopeWidth * 0.27)
-                    .position(
-                        x: Self.envelopeWidth * 0.495,
-                        y: Self.envelopeWidth / PaeoniaEnvelopeLayer.aspect * 0.614
-                    )
+                    .position(Self.sealCenter)
                     .scaleEffect(opening == .closed ? 1 : 1.3)
                     .opacity(opening == .closed ? 1 : 0)
             }
+            .modifier(MailEnvelopeTapHint(
+                isActive: opening == .closed && mail.openingLetterID == nil,
+                target: Self.sealCenter
+            ))
     }
+
+    private static let sealCenter = CGPoint(
+        x: envelopeWidth * 0.495,
+        y: envelopeWidth / PaeoniaEnvelopeLayer.aspect * 0.614
+    )
 
     private func open(_ letter: Letter) async {
         isOpeningEnvelope = true

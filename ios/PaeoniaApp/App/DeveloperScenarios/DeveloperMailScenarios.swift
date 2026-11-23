@@ -75,6 +75,14 @@ nonisolated extension DeveloperScenario {
             deliveryOptions: MailDeliveryOptions(partnerTimeZoneID: "Asia/Tokyo", nextVisitTooSoon: true)
         ))
     }
+    static let mailReaderSealed = DeveloperScenario(
+        "mail-reader-sealed", "Mail · letter to open", "A letter from Robin that waits to be opened", .localFlows
+    ) { _ in
+        DeveloperLocalFlowHost(
+            seed: .paired,
+            mail: .everyKind(showing: MailPresentation(path: [.reader(DeveloperMailFixture.waitingLetterID)]))
+        )
+    }
     static let mailReaderGone = DeveloperScenario(
         "mail-reader-gone", "Mail · letter gone", "A link to a letter its author deleted", .localFlows
     ) { _ in
