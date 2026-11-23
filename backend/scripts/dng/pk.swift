@@ -5,7 +5,7 @@
 //   /tmp/dng-pk make <strokes.json> <out.pkdrawing>
 // strokes.json: [{"color":"#RRGGBB","width":5,"points":[[x,y],...]}, ...] on the 320 point canonical canvas.
 // The canvas is plum (#380F27). Use the app's inks: blush #FBF3F7 (default), petal #F27EB2, pink #EF5094,
-// warm #E85D86, green #5BB98B, gold #F2B84B, blue #6FB1F0, lavender #B99CF2.
+// green #5BB98B, gold #F2B84B, blue #6FB1F0, lavender #B99CF2.
 import AppKit
 import Foundation
 import PencilKit
