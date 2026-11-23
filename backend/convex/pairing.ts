@@ -13,7 +13,7 @@ import { newUuid, optionalDateArg, optionalTimestampArg, timestampArg, uuidArg }
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { INVITE_CODE_PATTERN } from "./lib/inviteCodes";
-import { findActiveReviewAccessCode, redeemReviewAccess } from "./lib/reviewAccess";
+import { findActiveReviewAccessCode, redeemReviewAccess, REVIEW_DEMO_FIRST_DAY_GIFTS } from "./lib/reviewAccess";
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
@@ -276,7 +276,7 @@ export const preview_pairing_invite = mutation({
           has_safety_warning: false,
           can_restore: false,
           restore_requested: false,
-          first_day_gifts: [] as FirstDayGift[],
+          first_day_gifts: reviewCode.seeded_partner_user_id ? REVIEW_DEMO_FIRST_DAY_GIFTS : [],
         },
       ];
     }

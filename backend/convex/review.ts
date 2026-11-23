@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { fail, uniqueViolation } from "./lib/errors";
 import { optionalTimestampArg, uuidArg } from "./lib/ids";
+import { storageSha256Hex } from "./lib/mediaAssets";
 import {
   ensureReviewPartner,
   findActiveReviewAccessCode,
@@ -13,7 +14,8 @@ import {
   resetReviewDemo,
 } from "./lib/reviewAccess";
 import { addDaysToInstant, nowIso } from "./lib/time";
-import { reviewScenario } from "./lib/validators";
+import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS } from "./lib/reviewDemoMedia";
+import { reviewDemoStagedMedia, reviewScenario } from "./lib/validators";
 
 /** Port of `internal.issue_review_access_code`. Returns the new code id. */
 export const issue_review_access_code = internalMutation({
@@ -148,4 +150,54 @@ export const list_review_demo_partners = internalQuery({
 export const reset_review_demo = internalMutation({
   args: {},
   handler: async (ctx) => await resetReviewDemo(ctx),
+});
+
+/** Upload URLs for the mint script's demo files, `p_count` of them. Each takes one file. */
+export const generate_review_demo_upload_urls = internalMutation({
+  args: { p_count: v.number() },
+  handler: async (ctx, args) => {
+    if (!Number.isInteger(args.p_count) || args.p_count < 1 || args.p_count > REVIEW_DEMO_MEDIA_KEYS.length) {
+      return fail("23514", "upload url count is out of range");
+    }
+    const urls: string[] = [];
+    for (let index = 0; index < args.p_count; index++) urls.push(await ctx.storage.generateUploadUrl());
+    return urls;
+  },
+});
+
+/**
+ * Keeps the uploaded files of `lib/reviewDemoMedia.ts` for the next demo couple of the partner in
+ * `p_slot`, one stored file per key. Each file must have the size, type and SHA-256 its entry
+ * names, and belong to nothing else. Deletes the files staged for the partner before.
+ */
+export const stage_review_demo_media = internalMutation({
+  args: { p_slot: v.number(), p_media: reviewDemoStagedMedia },
+  handler: async (ctx, args) => {
+    const partner = await ctx.db
+      .query("review_demo_partners")
+      .withIndex("by_slot", (q) => q.eq("slot", args.p_slot))
+      .unique();
+    if (!partner) return fail("23503", `no review demo partner is registered in slot ${args.p_slot}`);
+    const storageIds = Object.values(args.p_media);
+    if (new Set(storageIds).size !== storageIds.length) fail("23514", "each staged file needs its own upload");
+    const others = (await ctx.db.query("review_demo_partners").collect()).filter((row) => row._id !== partner._id);
+    for (const key of REVIEW_DEMO_MEDIA_KEYS) {
+      const file = REVIEW_DEMO_MEDIA[key];
+      const storageId = args.p_media[key];
+      const blob = await ctx.db.system.get(storageId);
+      if (!blob) return fail("22023", `staged ${key} was not uploaded`);
+      if (blob.size !== file.bytes || storageSha256Hex(blob.sha256) !== file.sha256 || blob.contentType !== file.contentType) {
+        fail("23514", `staged ${key} is not ${file.path}`);
+      }
+      const taken =
+        (await ctx.db.query("media_assets").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
+        others.some((row) => row.staged_media && Object.values(row.staged_media).includes(storageId));
+      if (taken) fail("23505", `staged ${key} already belongs to something else`);
+    }
+    for (const storageId of Object.values(partner.staged_media ?? {})) {
+      if (!storageIds.includes(storageId) && (await ctx.db.system.get(storageId))) await ctx.storage.delete(storageId);
+    }
+    await ctx.db.patch(partner._id, { staged_media: args.p_media, updated_at: nowIso() });
+    return null;
+  },
 });

@@ -393,7 +393,8 @@ describe("preview_pairing_invite", () => {
         has_safety_warning: false,
         can_restore: false,
         restore_requested: false,
-        first_day_gifts: [],
+        // The demo couple starts with the partner's drawing and answer (reviewDemo.ts).
+        first_day_gifts: ["drawing", "answer"],
       },
     ]);
   });

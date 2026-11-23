@@ -1,4 +1,5 @@
-import { v, type VLiteral, type VUnion } from "convex/values";
+import { v, type GenericId, type VId, type VLiteral, type VUnion } from "convex/values";
+import { REVIEW_DEMO_MEDIA_KEYS, type ReviewDemoMediaKey } from "./reviewDemoMedia";
 
 /** `v.union(v.literal(...))` with the literal types preserved. */
 export function literals<const T extends readonly [string, string, ...string[]]>(
@@ -145,6 +146,14 @@ export const reviewScenario = literals(
   "pre_paired_entitled",
   "purchase_flow_unentitled",
   "pre_paired_paywalled",
+);
+
+/** One stored file for every file of the App Review demo couple (`lib/reviewDemoMedia.ts`), by its key. */
+export const reviewDemoStagedMedia = v.object(
+  Object.fromEntries(REVIEW_DEMO_MEDIA_KEYS.map((key) => [key, v.id("_storage")])) as Record<
+    ReviewDemoMediaKey,
+    VId<GenericId<"_storage">>
+  >,
 );
 
 /**

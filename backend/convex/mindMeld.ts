@@ -89,7 +89,7 @@ async function insertRound(ctx: WriterCtx, game: { id: string; couple_id: string
 }
 
 /** Starts game number `previous + 1` with an open round 1. Returns the game id. */
-async function insertGame(ctx: WriterCtx, coupleId: string, userId: string, previous: Game | null): Promise<string> {
+export async function insertGame(ctx: WriterCtx, coupleId: string, userId: string, previous: Game | null): Promise<string> {
   const id = newUuid();
   const now = nowIso();
   await ctx.db.insert("mind_meld_games", {

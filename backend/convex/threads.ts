@@ -99,7 +99,7 @@ async function assertThreadMessageMediaAllowed(ctx: ReaderCtx, messageId: string
 }
 
 /** Inserts a conversation_threads row after `assert_conversation_thread_allowed`. */
-async function insertConversationThread(
+export async function insertConversationThread(
   ctx: WriterCtx,
   row: { couple_id: string; kind: ThreadSubjectKind; created_by_user_id: string },
 ): Promise<string> {

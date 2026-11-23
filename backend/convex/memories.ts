@@ -123,9 +123,9 @@ export async function assertMemoryMediaAllowed(
 /**
  * Inserts a memories row. Runs `assert_memory_member_allowed` first and the
  * `enqueue_memory_created_notification` trigger after. A memory of a call sends no push, because
- * the partner was in the call and saw the photo being taken.
+ * the partner was in the call and saw the photo being taken, and neither does one with `notify` off.
  */
-async function insertMemory(
+export async function insertMemory(
   ctx: WriterCtx,
   row: {
     id: string;
@@ -138,6 +138,7 @@ async function insertMemory(
     created_by_user_id: string;
     last_edited_by_user_id: string;
   },
+  notify = true,
 ): Promise<Doc<"memories">> {
   await assertMemoryMemberAllowed(ctx, row.couple_id, row.created_by_user_id, row.last_edited_by_user_id);
   if (await getByUuid(ctx, "memories", row.id)) uniqueViolation("memories_pkey");
@@ -150,7 +151,7 @@ async function insertMemory(
     updated_at: now,
   });
   const memory = (await ctx.db.get(docId))!;
-  if (memory.call_id === undefined) await enqueueMemoryCreatedNotification(ctx, memory);
+  if (notify && memory.call_id === undefined) await enqueueMemoryCreatedNotification(ctx, memory);
   return memory;
 }
 
@@ -178,7 +179,7 @@ export async function touchMemoryForSync(ctx: WriterCtx, memoryId: string): Prom
   if (memory) await ctx.db.patch(memory._id, withUpdatedAt({}));
 }
 
-async function insertMemoryNote(
+export async function insertMemoryNote(
   ctx: WriterCtx,
   row: { memory_id: string; user_id: string; body: string },
 ): Promise<Doc<"memory_notes">> {
@@ -200,7 +201,7 @@ async function insertMemoryNote(
   return (await ctx.db.get(docId))!;
 }
 
-async function insertMemoryMedia(
+export async function insertMemoryMedia(
   ctx: WriterCtx,
   row: {
     id: string;

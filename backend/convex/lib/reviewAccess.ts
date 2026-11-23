@@ -1,11 +1,14 @@
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { getOrCreateRelationshipPair, hasRelationshipBlock } from "./access";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { fail, uniqueViolation } from "./errors";
+import type { FirstDayGift } from "./firstDay";
 import { newUuid } from "./ids";
 import { INVITE_CODE_PATTERN } from "./inviteCodes";
+import { releaseStoredMediaBytes } from "./mediaStorage";
 import { cleanupCoupleContent, purgeCoupleContent } from "./relationshipCleanup";
 import { deleteCoupleRecords } from "./relationshipRecords";
 import { updateProfile } from "./profiles";
@@ -16,6 +19,9 @@ import { addDaysToDate, addDaysToInstant, nowIso } from "./time";
 const DEMO_START_DAYS_AGO = 180;
 const DEMO_RESTORABLE_COUNT = 12;
 const DEMO_PARTNER_TIME_ZONE = "Europe/Oslo";
+
+/** What the join screen shows waits for a reviewer: the drawing and the answer `reviewDemo.ts` seeds. */
+export const REVIEW_DEMO_FIRST_DAY_GIFTS: FirstDayGift[] = ["drawing", "answer"];
 
 /** Port of `internal.hash_review_access_code`. The SQL returned bytea; this is its lowercase hex. */
 export function hashReviewAccessCode(code: string): Promise<string> {
@@ -88,8 +94,9 @@ async function hasActiveMembership(ctx: ReaderCtx, userId: string): Promise<bool
 /**
  * Port of `internal.redeem_review_access`. Pairs the reviewer with the seeded
  * demo partner in a fresh couple that has a map pin, a broken streak with a
- * restore window, and an expired partner subscription. Replays return the
- * reviewer's existing couple without consuming a redemption.
+ * restore window, an expired partner subscription, and the partner's content
+ * from `reviewDemo.ts`, made with the files the mint script staged. Replays
+ * return the reviewer's existing couple without consuming a redemption.
  */
 export async function redeemReviewAccess(
   ctx: WriterCtx,
@@ -146,6 +153,13 @@ export async function redeemReviewAccess(
   const pairId = await getOrCreateRelationshipPair(ctx, partnerId, reviewerUserId);
   if (await hasRelationshipBlock(ctx, pairId)) {
     return fail("42501", "review pair is blocked");
+  }
+  const demoPartner = await ctx.db
+    .query("review_demo_partners")
+    .withIndex("by_user_id", (q) => q.eq("user_id", partnerId))
+    .unique();
+  if (!demoPartner?.staged_media) {
+    return fail("55000", "review demo partner has no staged media; run ios/Scripts/mint-review-codes.mjs");
   }
 
   const now = nowIso();
@@ -241,6 +255,15 @@ export async function redeemReviewAccess(
     });
   }
 
+  await ctx.runMutation(internal.reviewDemo.seed_review_demo_couple, {
+    couple_id: coupleId,
+    partner_user_id: partnerId,
+    reviewer_user_id: reviewerUserId,
+    media: demoPartner.staged_media,
+  });
+  // The couple's media assets hold the files now.
+  await ctx.db.patch(demoPartner._id, { staged_media: undefined, updated_at: now });
+
   // Mirror real pairing so local-first clients refresh into the paired state.
   for (const userId of [partnerId, reviewerUserId]) {
     await createRelationshipSyncEvent(ctx, {
@@ -321,9 +344,9 @@ export async function issueReviewAccessCode(
 
 /**
  * Port of `internal.reset_review_demo`. Deletes every couple a demo partner
- * belongs to, with the rows that depended on it, and the partner's StoreKit
- * transactions. Returns the number of couples deleted. Media bytes are queued
- * for storage deletion by the normal cleanup.
+ * belongs to, with the rows and stored files that depended on it, the partner's
+ * StoreKit transactions, and the files staged for the partner's next couple.
+ * Returns the number of couples deleted.
  */
 export async function resetReviewDemo(ctx: WriterCtx): Promise<number> {
   const partners = await ctx.db.query("review_demo_partners").collect();
@@ -349,6 +372,12 @@ export async function resetReviewDemo(ctx: WriterCtx): Promise<number> {
     for (const transaction of transactions) {
       await deleteStorekitTransaction(ctx, transaction);
     }
+    if (partner.staged_media) {
+      for (const storageId of Object.values(partner.staged_media)) {
+        if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+      }
+      await ctx.db.patch(partner._id, { staged_media: undefined, updated_at: nowIso() });
+    }
   }
   return deletedCouples;
 }
@@ -370,6 +399,18 @@ async function deleteCoupleAndDependents(ctx: WriterCtx, couple: Doc<"couples">)
     for (const row of rows) {
       await ctx.db.delete(row._id);
     }
+  }
+  // The cleanup only queued the couple's files for the media cron, and the rows would outlive the
+  // couple. Nothing shows them any more, so they go now. A report snapshot stays with its report.
+  const assets = await ctx.db
+    .query("media_assets")
+    .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", couple.id))
+    .collect();
+  for (const asset of assets) {
+    if (asset.bucket === "report-snapshots") continue;
+    if (asset.storage_id && (await ctx.db.system.get(asset.storage_id))) await ctx.storage.delete(asset.storage_id);
+    await releaseStoredMediaBytes(ctx, asset);
+    await ctx.db.delete(asset._id);
   }
   await deleteCoupleRecords(ctx, couple);
 }

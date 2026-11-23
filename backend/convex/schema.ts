@@ -22,6 +22,7 @@ import {
   reactionTargetKind,
   relationshipEndReason,
   relationshipStatus,
+  reviewDemoStagedMedia,
   reviewScenario,
   storekitEnvironment,
   threadKind,
@@ -430,6 +431,9 @@ export default defineSchema({
     slot: v.number(),
     user_id: uuid,
     display_name: v.string(),
+    // The files the next demo couple of this partner shows, uploaded by the mint script before it
+    // issues a code. Redeeming a code hands them to the couple's media assets and clears this.
+    staged_media: v.optional(reviewDemoStagedMedia),
     created_at: ts,
     updated_at: ts,
   })

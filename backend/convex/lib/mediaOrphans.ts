@@ -107,8 +107,9 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
 }
 
 /**
- * True when a media asset, a report snapshot copy or a "Download my data" file holds the blob. Any
- * other blob is an upload nobody finalized, or a copy whose record failed.
+ * True when a media asset, a report snapshot copy, a "Download my data" file or a file staged for an
+ * App Review demo couple holds the blob. Any other blob is an upload nobody finalized, or a copy
+ * whose record failed.
  */
 export async function blobIsReferenced(ctx: ReaderCtx, storageId: Id<"_storage">): Promise<boolean> {
   return (
@@ -118,8 +119,15 @@ export async function blobIsReferenced(ctx: ReaderCtx, storageId: Id<"_storage">
       .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
       .first()) !== null ||
     (await ctx.db.query("data_export_parts").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
-    (await ctx.db.query("data_export_chunks").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null
+    (await ctx.db.query("data_export_chunks").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
+    (await isStagedReviewDemoBlob(ctx, storageId))
   );
+}
+
+/** The demo partners are a few rows, so this reads them all instead of keeping an index. */
+async function isStagedReviewDemoBlob(ctx: ReaderCtx, storageId: Id<"_storage">): Promise<boolean> {
+  const partners = await ctx.db.query("review_demo_partners").collect();
+  return partners.some((partner) => partner.staged_media && Object.values(partner.staged_media).includes(storageId));
 }
 
 function isQueueable(asset: Doc<"media_assets">): boolean {
