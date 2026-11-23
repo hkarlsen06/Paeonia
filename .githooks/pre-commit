@@ -54,9 +54,10 @@ fi
 echo "[pre-commit] Checking rules that span the backend, relay, app and site"
 node scripts/check-repo-rules.mjs --staged
 
+# .swiftlint.yml covers only ios/. Its app rules, such as no print(), don't fit the command line tools elsewhere.
 STAGED_SWIFT_FILES="$(
   git diff --cached --name-only --diff-filter=ACMR |
-    grep -E '\.swift$' || true
+    grep -E '^ios/.*\.swift$' || true
 )"
 
 if [ -z "$STAGED_SWIFT_FILES" ]; then
