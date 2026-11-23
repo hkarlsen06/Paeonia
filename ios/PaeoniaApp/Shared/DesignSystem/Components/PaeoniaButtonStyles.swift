@@ -203,6 +203,38 @@ struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
     }
 }
 
+/// A small Liquid Glass capsule for an action under a line of text in a chat, such as Call back
+/// under a missed call. It is as big as its label in the line's caption font, with the icon close
+/// to its title. The system `.glass` style pads for a full-size control and sets a `Label`'s icon
+/// apart from its title, which left a wide gap in a pill this small. The tap target reaches 44
+/// points into the space above and below the capsule.
+struct PaeoniaGlassPillButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(PillLabelStyle())
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, PaeoniaSpacing.space12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
+            .paeoniaTapTarget()
+    }
+
+    private struct PillLabelStyle: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 6) {
+                configuration.icon
+                    .imageScale(.small)
+                configuration.title
+            }
+        }
+    }
+}
+
 struct PaeoniaDestructiveButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

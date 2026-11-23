@@ -127,15 +127,9 @@ struct CallBackButton: View {
             Button {
                 starter.start(partnerName: context.participants.partnerName)
             } label: {
-                Label {
-                    Text(.callsCallBack)
-                } icon: {
-                    Image(systemName: "phone.fill")
-                }
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
+                Label(.callsCallBack, systemImage: "phone.fill")
             }
-            .buttonStyle(.glass)
+            .buttonStyle(PaeoniaGlassPillButtonStyle())
             .accessibilityLabel(Text(.callsCallBackAccessibilityLabel(context.participants.partnerName)))
             .accessibilityIdentifier("calls.callBack")
         }

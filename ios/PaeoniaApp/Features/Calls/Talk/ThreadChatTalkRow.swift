@@ -46,17 +46,24 @@ struct ThreadChatTalkRow: View {
         !isOwn && talk.state == .asked
     }
 
+    /// One row of pills, or a column when large text makes the row too wide.
     private func answers(_ starter: CallStarter) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            answer(.callsTalkNow, systemImage: "phone.fill", identifier: "calls.talk.now") {
-                starter.start(partnerName: partnerName)
-            }
-            answer(.callsTalkInTenMinutes, systemImage: "clock", identifier: "calls.talk.soon") {
-                starter.answerTalk(message.id, with: .inTenMinutes)
-            }
-            answer(.callsTalkTonight, systemImage: "moon", identifier: "calls.talk.tonight") {
-                starter.tonightAsk = message.id
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space8) { answerButtons(starter) }
+            VStack(spacing: PaeoniaSpacing.space8) { answerButtons(starter) }
+        }
+    }
+
+    @ViewBuilder
+    private func answerButtons(_ starter: CallStarter) -> some View {
+        answer(.callsTalkNow, systemImage: "phone.fill", identifier: "calls.talk.now") {
+            starter.start(partnerName: partnerName)
+        }
+        answer(.callsTalkInTenMinutes, systemImage: "clock", identifier: "calls.talk.soon") {
+            starter.answerTalk(message.id, with: .inTenMinutes)
+        }
+        answer(.callsTalkTonight, systemImage: "moon", identifier: "calls.talk.tonight") {
+            starter.tonightAsk = message.id
         }
     }
 
@@ -64,15 +71,9 @@ struct ThreadChatTalkRow: View {
         _ title: LocalizedStringResource, systemImage: String, identifier: String, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: systemImage)
-            }
-            .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaTextPrimary)
+            Label(title, systemImage: systemImage)
         }
-        .buttonStyle(.glass)
+        .buttonStyle(PaeoniaGlassPillButtonStyle())
         .accessibilityIdentifier(identifier)
     }
 }
