@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { roomName, verifyTicket } from "./ticket.ts";
+import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevocation, verifyTicket } from "./ticket.ts";
 
 const secret = "test-relay-secret";
 const now = Date.parse("2026-10-10T12:00:00.000Z");
@@ -49,4 +49,29 @@ test("a signed channel cannot be removed or swapped", async () => {
   const valid = sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "draw_and_guess" });
   const stripped = `${Buffer.from(JSON.stringify({ c: "couple-1", u: "user-1", e: now + 60_000 })).toString("base64url")}.${valid.split(".")[1]}`;
   assert.equal(await verifyTicket(stripped, secret, now), null);
+});
+
+test("a revocation names the couple whose rooms close, and is not a ticket", async () => {
+  const revocation = sign({ c: "couple-1", rv: true, at: now - 1_000, e: now + 60_000 });
+  assert.deepEqual(await verifyRevocation(revocation, secret, now), { coupleId: "couple-1", revokedAt: now - 1_000 });
+  assert.equal(await verifyRevocation(sign({ c: "couple-1", rv: true, e: now + 60_000 }), secret, now), null);
+  assert.equal(await verifyTicket(sign({ c: "couple-1", u: "user-1", rv: true, e: now + 60_000 }), secret, now), null);
+  assert.equal(await verifyRevocation(sign({ c: "couple-1", u: "user-1", at: now, e: now + 60_000 }), secret, now), null);
+  assert.equal(await verifyRevocation(sign({ c: "couple-1", rv: true, at: now, e: now }), secret, now), null);
+  assert.equal(await verifyRevocation(sign({ c: "couple-1", rv: true, at: now, e: now + 60_000 }, "other"), secret, now), null);
+});
+
+test("a revocation reaches the canvas room and every channel room of the couple", () => {
+  const names = roomNames("couple-1");
+  assert.equal(names[0], "couple-1");
+  assert.ok(names.includes("couple-1:call"));
+  assert.ok(names.includes("couple-1:draw_and_guess"));
+});
+
+test("a ticket that may have been signed before the revocation is refused", () => {
+  const revokedAt = now;
+  assert.equal(signedBeforeRevocation(now + 30_000, revokedAt), true);
+  assert.equal(signedBeforeRevocation(now + TICKET_TTL_MS, revokedAt), true);
+  assert.equal(signedBeforeRevocation(now + TICKET_TTL_MS + 1, revokedAt), false);
+  assert.equal(signedBeforeRevocation(now + 30_000, undefined), false);
 });

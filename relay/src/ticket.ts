@@ -34,9 +34,27 @@ export function roomName(ticket: Ticket): string {
   return ticket.channel === undefined ? ticket.coupleId : `${ticket.coupleId}:${ticket.channel}`;
 }
 
+/** Every room of a couple: the widget canvas room and one per channel. */
+export function roomNames(coupleId: string): string[] {
+  return [coupleId, ...ALLOWED_CHANNELS.map((channel) => `${coupleId}:${channel}`)];
+}
+
+/** How long a ticket lasts after Convex signs it (`LIVE_TICKET_TTL_MS` in backend/convex/lib/liveTicket.ts). */
+export const TICKET_TTL_MS = 60_000;
+
+/**
+ * True when Convex may have signed the ticket before the couple's rooms were revoked, so the
+ * membership it vouched for may be gone. Convex dates the revocation once the end has committed, so
+ * a ticket signed later comes from a check after the end, which only a couple brought back passes.
+ */
+export function signedBeforeRevocation(ticketExpiresAt: number, revokedAt: number | undefined): boolean {
+  return revokedAt !== undefined && ticketExpiresAt - TICKET_TTL_MS <= revokedAt;
+}
+
 const encoder = new TextEncoder();
 
-export async function verifyTicket(raw: string, secret: string, now: number): Promise<Ticket | null> {
+/** The claims of a token Convex signed with the shared secret, or null. */
+async function verifySigned(raw: string, secret: string): Promise<Record<string, unknown> | null> {
   const [payload, signature, extra] = raw.split(".");
   if (!payload || !signature || extra !== undefined || !/^[0-9a-f]{64}$/.test(signature)) return null;
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
@@ -44,13 +62,34 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   // `verify` compares in constant time.
   if (!(await crypto.subtle.verify("HMAC", key, signatureBytes, encoder.encode(payload)))) return null;
   try {
-    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
-    if (claims.e <= now) return null;
-    if (claims.ch === undefined) return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e };
-    if (typeof claims.ch !== "string" || !ALLOWED_CHANNELS.includes(claims.ch)) return null;
-    return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e, channel: claims.ch };
+    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof claims === "object" && claims !== null && !Array.isArray(claims) ? (claims as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+export async function verifyTicket(raw: string, secret: string, now: number): Promise<Ticket | null> {
+  const claims = await verifySigned(raw, secret);
+  if (!claims || claims.rv !== undefined) return null;
+  if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
+  if (claims.e <= now) return null;
+  if (claims.ch === undefined) return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e };
+  if (typeof claims.ch !== "string" || !ALLOWED_CHANNELS.includes(claims.ch)) return null;
+  return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e, channel: claims.ch };
+}
+
+/**
+ * A revocation from Convex, sent when a relationship ends (`revoke_couple` in
+ * backend/convex/liveRelay.ts): `{c: coupleId, rv: true, at: endedAtMs, e: expiresAtMs}`. `rv` keeps
+ * a ticket and a revocation apart, so neither works as the other. `at` is the end by Convex's clock,
+ * the clock that dates tickets.
+ */
+export type Revocation = { coupleId: string; revokedAt: number };
+
+export async function verifyRevocation(raw: string, secret: string, now: number): Promise<Revocation | null> {
+  const claims = await verifySigned(raw, secret);
+  if (!claims || claims.rv !== true || typeof claims.c !== "string") return null;
+  if (typeof claims.at !== "number" || typeof claims.e !== "number" || claims.e <= now) return null;
+  return { coupleId: claims.c, revokedAt: claims.at };
 }

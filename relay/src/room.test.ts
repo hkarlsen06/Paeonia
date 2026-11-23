@@ -29,6 +29,7 @@ const socket = (userId: string, closesAt: number, hasLeft?: boolean, openedAt = 
   closesAt,
   budget: fullBudget(openedAt),
   hasLeft,
+  ticketExpiresAt: openedAt + 60_000,
 });
 
 test("a socket expires only after its session ends", () => {

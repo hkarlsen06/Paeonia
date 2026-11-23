@@ -9,6 +9,8 @@ export type Attachment = {
   closesAt: number;
   budget: Budget;
   hasLeft?: boolean;
+  /** When the socket's ticket expires, by Convex's clock. A revocation closes the sockets whose ticket predates it. */
+  ticketExpiresAt: number;
 };
 
 /** A socket must reconnect with a fresh ticket after this, so Convex checks access again. */

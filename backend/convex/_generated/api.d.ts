@@ -170,6 +170,7 @@ import type * as lib_widgetDrawings from "../lib/widgetDrawings.js";
 import type * as lib_widgetPhotos from "../lib/widgetPhotos.js";
 import type * as lib_zip from "../lib/zip.js";
 import type * as liveActivities from "../liveActivities.js";
+import type * as liveRelay from "../liveRelay.js";
 import type * as location from "../location.js";
 import type * as lookBack from "../lookBack.js";
 import type * as media from "../media.js";
@@ -374,6 +375,7 @@ declare const fullApi: ApiFromModules<{
   "lib/widgetPhotos": typeof lib_widgetPhotos;
   "lib/zip": typeof lib_zip;
   liveActivities: typeof liveActivities;
+  liveRelay: typeof liveRelay;
   location: typeof location;
   lookBack: typeof lookBack;
   media: typeof media;

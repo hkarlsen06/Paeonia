@@ -1,4 +1,5 @@
 import type { Infer } from "convex/values";
+import { internal } from "../_generated/api";
 import type { WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
 import { fail } from "./errors";
@@ -111,6 +112,8 @@ export async function endRelationshipForPair(
     couple._id,
     withUpdatedAt({ status: "ended" as const, ended_at: now, end_reason: reason, delete_after: cleanupDeadline }),
   );
+  // Live drawing, game and call sockets opened before now close, and their tickets stop working.
+  await ctx.scheduler.runAfter(0, internal.liveRelay.revoke_couple, { couple_id: couple.id, ended_at: now });
   await deleteLatestLocationsForCouple(ctx, couple.id);
   // The privacy text promises that the dates noted from location and visits go now, not at cleanup.
   await deleteCoupleTogetherDays(ctx, couple.id);
