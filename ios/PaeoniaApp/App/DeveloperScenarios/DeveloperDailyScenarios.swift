@@ -5,6 +5,8 @@
     enum Mode {
       case unanswered
       case homeLaunch
+      /// Like `homeLaunch`, but both partners have answered today's question.
+      case homeLaunchAnswered
       case partial
       case revealed
       case empty
@@ -75,7 +77,7 @@
           snapshot: .empty(currentUserID: currentUserID),
           streak: .none
         )
-      case .unanswered, .homeLaunch, .partnerAnswersMeanwhile, .partnerWriting:
+      case .unanswered, .homeLaunch, .homeLaunchAnswered, .partnerAnswersMeanwhile, .partnerWriting:
         return try await todayLandingQueuedAnswers(currentUserID: currentUserID)
       case .streakSaveDay, .together, .dayAfterVisit:
         let loaded = try await todayLandingQueuedAnswers(currentUserID: currentUserID)
@@ -97,8 +99,8 @@
       let loaded: DailyChallengeLoadResult
       if let today {
         loaded = today
-      } else if mode == .homeLaunch {
-        loaded = offlineResult(currentUserID: currentUserID)
+      } else if mode == .homeLaunch || mode == .homeLaunchAnswered {
+        loaded = homeLaunchResult(currentUserID: currentUserID)
       } else {
         loaded = try await initialQuestions(currentUserID: currentUserID)
       }
@@ -456,6 +458,25 @@
   }
 
   extension DeveloperDailyChallengeService {
+    fileprivate func homeLaunchResult(currentUserID: UUID) -> DailyChallengeLoadResult {
+      let loaded = offlineResult(currentUserID: currentUserID)
+      guard mode == .homeLaunchAnswered else { return loaded }
+      let own = DailyQuestionAnswerDetail(
+        answerUserID: currentUserID,
+        answerID: UUID(),
+        answeredAt: DeveloperScenarioFixture.now.addingTimeInterval(-300),
+        isOwnAnswer: true,
+        canViewAnswer: true,
+        textBody: "Your voice note on the way home.",
+        selectedUserID: nil,
+        mediaAssetIDs: []
+      )
+      return replacingQuestions(
+        in: loaded,
+        with: loaded.snapshot.questions.map { $0.answered(with: own, partnerAnswer: $0.partnerAnswer) }
+      )
+    }
+
     fileprivate var endsTonightStreak: CoupleStreak {
       var streak = healthyStreak
       streak.endsAt = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))

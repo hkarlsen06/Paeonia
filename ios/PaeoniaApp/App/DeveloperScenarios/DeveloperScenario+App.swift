@@ -16,7 +16,7 @@
       mailComposerTogetherUnchecked, mailComposerNoVisit, mailComposerVisitTooSoon, mailComposerBirthday,
       mailComposerChange, mailReader, mailReaderSealedSent, mailReaderGone, homeMailDraft, homeMailWaiting,
       homeLaunchDuringReveal, homeLaunchLocationFirst, homeLaunchCalendarFirst, homeLaunchOverlapping,
-      homeAfterRestore,
+      homeAfterRestore, homeLaunchOneByOne,
       pairingInviteReady, pairingJoin, pairingJoinPartner, pairingInviteExpired, pairingSafetyWarning,
       pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
       pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedWaiting, firstDayInvited,
@@ -66,6 +66,12 @@
       "home-launch-overlapping", "Home launch, overlapping reads",
       "The map arrives while the question and calendar are animating", .launchAndAuth
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .overlapping) }
+
+    static let homeLaunchOneByOne = DeveloperScenario(
+      "home-launch-one-by-one", "Home launch, one read at a time",
+      "Today's answered question, the calendar, the map, a letter, a visit and the drawing arrive 0.8 s apart",
+      .launchAndAuth
+    ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .oneByOne) }
 
     static let homeAfterRestore = DeveloperScenario(
       "home-after-restore", "Home after bringing the couple back",

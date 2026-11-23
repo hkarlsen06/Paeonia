@@ -185,11 +185,11 @@ enum DeveloperMailFixture {
         return draft
     }
 
-    static func viewModel(_ seed: DeveloperMailSeed) -> MailViewModel {
+    static func viewModel(_ seed: DeveloperMailSeed, cache: DeveloperMailCache? = nil) -> MailViewModel {
         seedPhoto()
         let gateway = DeveloperMailGateway(letters: seed.letters, deliveryOptions: seed.deliveryOptions)
         let model = MailViewModel(
-            cache: DeveloperMailCache(snapshot(of: seed.letters), draft: seed.draft),
+            cache: cache ?? DeveloperMailCache(snapshot(of: seed.letters), draft: seed.draft),
             gateway: gateway,
             operationProvider: DeveloperScenarioOperationProvider(),
             evictPhotos: { _ in }

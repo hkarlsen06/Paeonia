@@ -14,6 +14,12 @@ struct DeveloperHomeLaunchTiming {
     /// When the partner's drawing reaches the Home tile. Nil leaves the tile on the
     /// simulator's own widget files.
     var drawing: Duration?
+    /// Today's question arrives already answered by both, as on a launch after answering.
+    var questionIsAnswered = false
+    /// When a waiting letter reaches the Mail card, as the live feed brings it. Nil starts with none.
+    var mail: Duration?
+    /// When a planned visit reaches the visit card, as the live feed brings it. Nil starts with none.
+    var visit: Duration?
 
     static let duringReveal = Self(
         location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120)
@@ -26,6 +32,12 @@ struct DeveloperHomeLaunchTiming {
     static let afterRestore = Self(
         location: .milliseconds(300), question: .milliseconds(500), calendar: .milliseconds(200),
         partnerLocationLater: .milliseconds(1_100), drawing: .seconds(1)
+    )
+
+    /// Each read lands on its own, 0.8 s apart, so a recording shows how each part of Home arrives.
+    static let oneByOne = Self(
+      location: .seconds(2.4), question: .seconds(0.8), calendar: .seconds(1.6), drawing: .seconds(4.8),
+      questionIsAnswered: true, mail: .seconds(3.2), visit: .seconds(4.0)
     )
 
     func seedMap(
@@ -49,6 +61,33 @@ struct DeveloperHomeLaunchTiming {
             partnerLocation: partnerLocated ? LocationPoint(latitude: 59.94, longitude: 10.79, capturedAt: now) : nil,
             partnerLocationIsStale: false, updatedAt: now, refreshedAt: now
         ))
+    }
+}
+
+/// The Mail and visit caches of a launch that fills them late, as their live feeds do: they
+/// save what the server sent and post a store change, and the view models read it again.
+struct DeveloperHomeLaunchArrivals {
+    let mail = DeveloperMailCache(MailSnapshot())
+    let visits = InMemoryVisitsCache()
+
+    func deliver(_ timing: DeveloperHomeLaunchTiming) async {
+        async let mail: Void = deliverMail(after: timing.mail)
+        async let visit: Void = deliverVisit(after: timing.visit)
+        _ = await (mail, visit)
+    }
+
+    private func deliverMail(after delay: Duration?) async {
+        guard let delay, (try? await Task.sleep(for: delay)) != nil else { return }
+        let owner = DeveloperScenarioFixture.currentUserID
+        await mail.save(DeveloperMailFixture.snapshot(of: DeveloperMailFixture.letters()), ownerUserID: owner)
+        LocalStoreChanges.post(.mail, ownerUserID: owner)
+    }
+
+    private func deliverVisit(after delay: Duration?) async {
+        guard let delay, (try? await Task.sleep(for: delay)) != nil else { return }
+        let owner = DeveloperScenarioFixture.currentUserID
+        await visits.store(VisitsLocalState(visits: DeveloperVisitsFixture.planned()), ownerUserID: owner)
+        LocalStoreChanges.post(.visits, ownerUserID: owner)
     }
 }
 

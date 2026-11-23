@@ -163,6 +163,7 @@
     private let dailyService: DeveloperDailyChallengeService
     private let dailyViewModel: DailyChallengeViewModel
     private let visibilityStore = InMemoryLocationVisibilityRepository()
+    private let arrivals = DeveloperHomeLaunchArrivals()
     private let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
 
     // This is the single Debug composition boundary for the full local app graph.
@@ -262,7 +263,7 @@
         now: { DeveloperScenarioFixture.now }
       )
       let dailyService = DeveloperDailyChallengeService(
-        mode: homeLaunch == nil ? .unanswered : .homeLaunch,
+        mode: homeLaunch.map { $0.questionIsAnswered ? .homeLaunchAnswered : .homeLaunch } ?? .unanswered,
         pendingOperationStore: pendingOperationStore,
         initialLoadDelay: homeLaunch?.question ?? .zero
       )
@@ -342,11 +343,16 @@
         milestoneViewModel: milestoneViewModel,
         memoriesViewModel: memoriesViewModel,
         gamesViewModel: gameFlow?.games,
-        visitsViewModel: DeveloperVisitsFixture.model(visits),
+        visitsViewModel: homeLaunch?.visit == nil
+          ? DeveloperVisitsFixture.model(visits)
+          : VisitsViewModel(
+            cache: arrivals.visits, pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            operationProvider: operationProvider
+          ),
         settingsViewModel: settingsViewModel,
         avatarStylingModel: AvatarStylingModel(gateway: DeveloperAvatarDecorationGateway(store: store)),
         storiesViewModel: avatar?.viewModel,
-        mailViewModel: DeveloperMailFixture.viewModel(mail),
+        mailViewModel: DeveloperMailFixture.viewModel(mail, cache: homeLaunch?.mail == nil ? nil : arrivals.mail),
         recapViewModel: seed == .paired ? DeveloperRecapFixture.model(recaps: [DeveloperRecapFixture.localFlow]) : nil,
         homeMapTiles: mapTiles.makeStatus(), partnerStatusModel: DeveloperPartnerStatusFixture.sharedModel,
         settingsPrivacyService: nil,
@@ -377,7 +383,8 @@
       guard let homeLaunch else { return }
       async let map: Void = seedMap(homeLaunch)
       async let drawing: Void = fetchPartnerDrawing(after: homeLaunch.drawing)
-      _ = await (map, drawing)
+      async let mailAndVisit: Void = arrivals.deliver(homeLaunch)
+      _ = await (map, drawing, mailAndVisit)
     }
 
     private func seedMap(_ homeLaunch: DeveloperHomeLaunchTiming) async {
