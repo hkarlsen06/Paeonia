@@ -304,7 +304,7 @@ extension MainTabView {
         }
 
         switch deepLink {
-        case .widgetDrawing, .search, .call:
+        case .widgetDrawing, .search, .call, .topicRoundPicker, .topicRound:
             openOverCurrentScreen(deepLink)
             self.deepLink.wrappedValue = nil
         case .subscription, .dataExport:
@@ -359,6 +359,8 @@ extension MainTabView {
             openSearch(term: term)
         case let .call(video):
             pendingCallDeepLink = CallDeepLink(video: video)
+        case .topicRoundPicker, .topicRound:
+            openTopicRound(deepLink)
         default:
             actions.openWidgetDrawing()
         }

@@ -26,7 +26,7 @@ extension MainTabView {
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
             .modifier(CallTogetherSharing(
                 openTopic: openTopicKey, openMemory: memoriesPath.last, topics: topicsViewModel,
-                presence: presenceModel))
+                rounds: models.topicRounds, presence: presenceModel))
     }
 
     /// The topic on screen in the Questions tab, if one is.
@@ -143,16 +143,18 @@ extension MainTabView {
     }
 }
 
-/// Tells the partner during a call which topic or memory this person opens, and says on the call what
-/// the partner opened from Together (`CallTogether`). The call's window has no app environment, so
-/// the app says it as the topic or the memory opens. Today's question says it from the Together sheet.
-/// A private topic is never named outside it, so its callout says only that a topic opened. The
-/// partner's news comes from the call and not from a view's change, so it arrives with the app in the
-/// background too, for Picture in Picture.
+/// Tells the partner during a call which topic, memory or live round question this person opens, and
+/// says on the call what the partner opened from Together (`CallTogether`). The call's window has no
+/// app environment, so the app says it as the topic, the memory or the round's question opens. Today's
+/// question says it from the Together sheet. A private topic is never named outside it, so its callout
+/// says only that a topic opened or started. An open round screen moves to the partner's round
+/// question without a callout. The partner's news comes from the call and not from a view's change,
+/// so it arrives with the app in the background too, for Picture in Picture.
 struct CallTogetherSharing: ViewModifier {
     let openTopic: String?
     let openMemory: UUID?
     let topics: TopicsViewModel
+    let rounds: TopicRoundCoordinator
     let presence: PartnerPresenceModel
 
     @Environment(CallCenter.self) private var callCenter: CallCenter?
@@ -165,6 +167,9 @@ struct CallTogetherSharing: ViewModifier {
             .onChange(of: openMemory) { _, id in
                 if let id { callCenter?.engine.shareTogether(.memory(id: id)) }
             }
+            .onChange(of: rounds.round) { _, round in
+                if let round { callCenter?.engine.shareTogether(.round(round)) }
+            }
             .task { await followPartnerTogether() }
     }
 
@@ -173,12 +178,19 @@ struct CallTogetherSharing: ViewModifier {
         var last = callCenter.session?.partnerTogether
         for await news in Observations({ callCenter.session?.partnerTogether }) where news != last {
             last = news
-            if let news { presence.partnerOpenedTogether(notice(for: news.together)) }
+            guard let news else { continue }
+            if case let .round(round) = news.together, rounds.follow(round) { continue }
+            presence.partnerOpenedTogether(notice(for: news.together))
         }
     }
 
     private func notice(for together: CallTogether) -> CallTogetherNotice {
-        guard case let .topic(key) = together, let topic = topics.topic(key) else {
+        let key: String? = switch together {
+        case let .topic(key): key
+        case let .round(round): round.topicKey
+        case .question, .memory: nil
+        }
+        guard let key, let topic = topics.topic(key) else {
             return CallTogetherNotice(together: together)
         }
         return CallTogetherNotice(together: together, topicTitle: topic.isPrivate ? nil : topic.title, knowsTopic: true)

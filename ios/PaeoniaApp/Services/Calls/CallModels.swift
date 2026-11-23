@@ -121,12 +121,15 @@ nonisolated enum CallPhotoNotice: Equatable, Sendable {
     case failed
 }
 
-/// Something to do together that a person opened during a call: today's question, a topic or a
-/// memory. The partner's call says so, and a tap opens the same thing. Games and the drawing tell the
-/// partner through presence instead.
+/// Something to do together that a person opened during a call: today's question, a topic, a
+/// question of a live topic round, or a memory. The partner's call says so, and a tap opens the same
+/// thing. Games and the drawing tell the partner through presence instead.
 nonisolated enum CallTogether: Equatable, Sendable {
     case question
     case topic(key: String)
+    /// The question both partners answer in a live round of a topic. An open round on the partner's
+    /// phone moves to it.
+    case round(TopicRound)
     case memory(id: UUID)
 
     /// Longer than any topic key the catalog has. A longer one from the relay is refused.

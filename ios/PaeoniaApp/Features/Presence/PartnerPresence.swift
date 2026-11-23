@@ -151,12 +151,13 @@ nonisolated struct CallTogetherNotice: Equatable, Sendable {
     /// This phone has the topic, so a tap can open it.
     var knowsTopic = false
 
-    /// Where a tap on the callout goes: the same question, topic or memory. A topic this phone
+    /// Where a tap on the callout goes: the same question, topic, round or memory. A topic this phone
     /// doesn't know opens the Topics shelf.
     var link: PaeoniaDeepLink {
         switch together {
         case .question: .dailyToday(coupleDayID: nil)
         case let .topic(key): knowsTopic ? .topic(key: key) : .topics
+        case let .round(round): knowsTopic ? .topicRound(round) : .topics
         case let .memory(id): .memory(memoryID: id, showsComments: false)
         }
     }

@@ -6,6 +6,8 @@ import SwiftUI
 struct TopicShelfCard: View {
     let topic: TopicSummary
     let newCount: Int
+    /// The round picker has no question left in this topic for a round.
+    var isDone = false
 
     private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
@@ -56,12 +58,15 @@ struct TopicShelfCard: View {
             badge
                 .padding(PaeoniaSpacing.space8)
         }
+        .opacity(isDone ? 0.55 : 1)
         .contentShape(shape)
     }
 
     @ViewBuilder
     private var badge: some View {
-        if isWaitingForYou {
+        if isDone {
+            TopicBadge(text: .topicsRoundPickerDone)
+        } else if isWaitingForYou {
             TopicBadge(text: .topicsBadgeForYou(topic.forYouCount))
         } else if newCount > 0 {
             TopicBadge(text: .topicsBadgeNew(newCount))

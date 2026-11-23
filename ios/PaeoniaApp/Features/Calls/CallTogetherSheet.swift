@@ -40,10 +40,10 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
 extension View {
     /// The Together sheet over the call screen while `isShown`. Each row closes the sheet first. Then a
     /// heart goes to the partner and VoiceOver says it went, or the call shrinks to its bubble and
-    /// `open` opens the question, the topics, the drawing, the games or the memories in the app,
-    /// because the call's window has no app environment. Today's question tells the partner at once. A
-    /// topic or a memory tells them as it opens in the app (`CallTogetherSharing`), and games and the
-    /// drawing through presence.
+    /// `open` opens the question, the live round's topic picker, the drawing, the games or the
+    /// memories in the app, because the call's window has no app environment. Today's question tells
+    /// the partner at once. A round's question or a memory tells them as it opens in the app
+    /// (`CallTogetherSharing`), and games and the drawing through presence.
     func callTogetherSheet(
         isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool, partnerName: String,
         open: @escaping (PresenceDestination) -> Void
@@ -87,7 +87,7 @@ private struct CallTogetherPresenter: ViewModifier {
             engine.shareTogether(.question)
             open(.link(.dailyToday(coupleDayID: nil)))
         case .topic:
-            open(.link(.topics))
+            open(.link(.topicRoundPicker))
         case .drawing:
             open(.drawing)
         case .game:

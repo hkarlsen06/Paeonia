@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// One partner in a round: their face and name over a card. Face down the card says where they are,
+/// such as "Thinking…" or "Locked in". Both cards turn over together once both answers can be read,
+/// around the vertical axis, or with a cross-fade under Reduce Motion.
+struct TopicRoundPlayerCard: View {
+    let person: DailyChallengeParticipants.Option?
+    let name: String
+    let status: LocalizedStringResource
+    let isLockedIn: Bool
+    /// The answer, once the cards turn over.
+    let answer: String?
+    var tone: Tone = .plain
+
+    enum Tone: Equatable {
+        case plain
+        /// Both picked the same.
+        case match
+    }
+
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .body) private var cardHeight: CGFloat = 132
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+
+    private var isFaceUp: Bool {
+        answer != nil
+    }
+
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            PaeoniaCoupleAvatar(
+                mediaAssetID: person?.profilePhotoAssetID,
+                name: person?.avatarName ?? name,
+                tint: .paeoniaAccentPrimary,
+                size: avatarSize,
+                isCurrentUser: person?.isCurrentUser ?? false
+            )
+            .accessibilityHidden(true)
+            Text(verbatim: name)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(1)
+            faces
+                .frame(maxWidth: .infinity, minHeight: cardHeight)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityValue(answer.map { Text(verbatim: $0) } ?? Text(status))
+    }
+
+    @ViewBuilder
+    private var faces: some View {
+        if reduceMotion {
+            ZStack {
+                back.opacity(isFaceUp ? 0 : 1)
+                front.opacity(isFaceUp ? 1 : 0)
+            }
+            .animation(PaeoniaMotion.stateChange, value: isFaceUp)
+        } else {
+            TopicRoundCardFlip(angle: isFaceUp ? 180 : 0, back: back, front: front)
+                .animation(.spring(duration: 0.6, bounce: 0.18), value: isFaceUp)
+        }
+    }
+
+    private var back: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            Image(systemName: isLockedIn ? "lock.fill" : "ellipsis")
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(isLockedIn ? Color.paeoniaAccentPrimary : .paeoniaTextTertiary)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+            Text(status)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(isLockedIn ? Color.paeoniaTextPrimary : .paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(PaeoniaSpacing.space12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.paeoniaSurfaceSecondary, in: shape)
+        .overlay {
+            shape.strokeBorder(
+                isLockedIn ? Color.paeoniaAccentPrimary : .paeoniaBorder,
+                lineWidth: isLockedIn ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
+            )
+        }
+        .animation(PaeoniaMotion.stateChange, value: isLockedIn)
+    }
+
+    private var front: some View {
+        Text(verbatim: answer ?? "")
+            .font(PaeoniaTypography.sectionTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.6)
+            .padding(PaeoniaSpacing.space12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.paeoniaSurfacePrimary, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    tone == .match ? Color.paeoniaSuccess : .paeoniaBorder,
+                    lineWidth: tone == .match ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
+                )
+            }
+    }
+}
+
+/// The two faces of a turning card. Up to 90 degrees the back shows, after that the front, which is
+/// turned a half circle first so its text is never mirrored.
+private struct TopicRoundCardFlip<Back: View, Front: View>: View, Animatable {
+    /// 0 for face down, 180 for face up.
+    var angle: Double
+    let back: Back
+    let front: Front
+
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            back.opacity(angle < 90 ? 1 : 0)
+            front
+                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                .opacity(angle < 90 ? 0 : 1)
+        }
+        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+    }
+}

@@ -48,6 +48,10 @@ extension MainTabView {
             partnerAnswerQuestion = nil
             closed = true
         }
+        if models.topicRounds.isPresenting, !deepLink.isTopicRound {
+            models.topicRounds.close()
+            closed = true
+        }
         if isLookBackDrawingHistoryPresented {
             isLookBackDrawingHistoryPresented = false
             closed = true
@@ -71,6 +75,14 @@ extension MainTabView {
 private extension PaeoniaDeepLink {
     var isSearch: Bool {
         if case .search = self { true } else { false }
+    }
+
+    /// Opens the round picker or moves the round screen, so those stay up.
+    var isTopicRound: Bool {
+        switch self {
+        case .topicRoundPicker, .topicRound: true
+        default: false
+        }
     }
 
     var isRecap: Bool {

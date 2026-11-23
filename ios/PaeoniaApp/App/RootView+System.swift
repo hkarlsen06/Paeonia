@@ -111,8 +111,8 @@ extension RootView {
             selectTabForDeepLink(.questions)
         case .memories, .memory, .memoryPhoto, .newMemory:
             selectTabForDeepLink(.memories)
-        case .search, .call:
-            // Search and the call screen open over the tab that is showing.
+        case .search, .call, .topicRoundPicker, .topicRound:
+            // Search, the call screen and live topic rounds open over the tab that is showing.
             selectTabForDeepLink(viewModel.selectedMainTab)
         case .game, .gamesHub:
             selectTabForDeepLink(.games)

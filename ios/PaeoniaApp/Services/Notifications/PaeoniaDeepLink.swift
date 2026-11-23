@@ -19,6 +19,11 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case topics
     /// One topic, by its key, which the partner opened during a call. No URL opens it.
     case topic(key: String)
+    /// The topics a live round can use, from Together during a call. No URL opens it.
+    case topicRoundPicker
+    /// A live round of a topic on one question, which the partner started during a call. It opens
+    /// over the screen in front. No URL opens it.
+    case topicRound(TopicRound)
     case memories
     /// `paeonia://memories/memory?memoryId=...`: opens one memory. `showsComments` (`&comments=1`)
     /// is for a comment push, so the memory opens on its comments.

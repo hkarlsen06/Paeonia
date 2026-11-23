@@ -41681,6 +41681,42 @@
         }
       }
     },
+    "presence.status.startedATopic" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner started a live round of a topic that is not named here, such as a private one. A tap opens the same question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet et tema"
+          }
+        }
+      }
+    },
+    "presence.status.startedTopic" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner started a live round of a topic during the call. %@ is the topic's name, such as Travel. A tap opens the same question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet %@"
+          }
+        }
+      }
+    },
     "presence.status.typing.couple" : {
       "comment" : "Status beside the partner's floating picture while they type in the couple's own chat, Just us.",
       "extractionState" : "manual",
@@ -54058,6 +54094,390 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld av %2$lld sammen"
+          }
+        }
+      }
+    },
+    "topics.round.finished.message" : {
+      "comment" : "Line under the title when a live topic round has no question left in the topic.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick another topic to keep talking."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg et annet tema for å snakke videre."
+          }
+        }
+      }
+    },
+    "topics.round.finished.pickAnother" : {
+      "comment" : "Button when a live topic round has no question left. Opens the topic picker.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick another topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg et annet tema"
+          }
+        }
+      }
+    },
+    "topics.round.finished.title" : {
+      "comment" : "Title in a live topic round when no question is left in the topic that neither partner has answered. %@ is the topic's name, such as Travel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That's all of %@ for now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det var alt i %@ for nå"
+          }
+        }
+      }
+    },
+    "topics.round.heldOnPhone" : {
+      "comment" : "Shown under the cards in a live topic round when this person's answer could not be sent yet. The app keeps trying by itself. Does not say the phone is offline.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved on this phone. We'll keep trying to send it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret på telefonen. Vi fortsetter å prøve å sende det."
+          }
+        }
+      }
+    },
+    "topics.round.lockIn" : {
+      "comment" : "Button under a question during a live topic round on a call. Sends this person's answer, which can't be changed afterwards.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock in"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lås svaret"
+          }
+        }
+      }
+    },
+    "topics.round.matches" : {
+      "comment" : "Capsule at the top of a live topic round on a call: how many times both partners picked the same answer since the round screen opened. %lld is the count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld match"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matches"
+                }
+              }
+            }
+          }
+        },
+        "nb" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld likt svar"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld like svar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "topics.round.next" : {
+      "comment" : "Button after both answers turned over in a live topic round on a call. Moves both partners to the next question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neste spørsmål"
+          }
+        }
+      }
+    },
+    "topics.round.picker.done" : {
+      "comment" : "Small badge on a topic card in the topic picker during a call, when no question is left in the topic that neither partner has answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferdig"
+          }
+        }
+      }
+    },
+    "topics.round.picker.message" : {
+      "comment" : "One line under the title of the topic picker during a call. Explains that both partners answer the same question and see both answers at the same time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both answer the same question, then see the answers together."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere svarer på samme spørsmål og ser svarene sammen."
+          }
+        }
+      }
+    },
+    "topics.round.picker.title" : {
+      "comment" : "Title of the sheet that opens from Together during a call, where the person picks a topic to answer questions from live with their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg et tema"
+          }
+        }
+      }
+    },
+    "topics.round.reveal.a11y" : {
+      "comment" : "Read aloud by VoiceOver when both answers turn over in a live topic round. %1$@ is this person's answer, %2$@ is the partner's name, %3$@ is the partner's answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You answered %1$@. %2$@ answered %3$@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du svarte %1$@. %2$@ svarte %3$@."
+          }
+        }
+      }
+    },
+    "topics.round.reveal.bothThemselves" : {
+      "comment" : "Headline in a live topic round when the question asked which of the two of them, and each partner picked themselves.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both picked yourselves"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere valgte begge dere selv"
+          }
+        }
+      }
+    },
+    "topics.round.reveal.eachOther" : {
+      "comment" : "Headline in a live topic round when the question asked which of the two of them, and each partner picked the other.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You picked each other"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere valgte hverandre"
+          }
+        }
+      }
+    },
+    "topics.round.reveal.same" : {
+      "comment" : "Headline when both partners picked the same answer in a live topic round.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same answer!"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samme svar!"
+          }
+        }
+      }
+    },
+    "topics.round.reveal.split" : {
+      "comment" : "Headline when the partners picked different options in a live topic round. %1$@ is the option this person picked, %2$@ is the partner's name, %3$@ is the option the partner picked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You picked %1$@ and %2$@ picked %3$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du valgte %1$@, og %2$@ valgte %3$@"
+          }
+        }
+      }
+    },
+    "topics.round.status.lockedIn" : {
+      "comment" : "Shown on a face-down card in a live topic round once that person has answered. The answer shows when both have answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked in"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar låst"
+          }
+        }
+      }
+    },
+    "topics.round.status.thinking" : {
+      "comment" : "Shown on the partner's face-down card in a live topic round while the partner has not answered yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenker …"
+          }
+        }
+      }
+    },
+    "topics.round.status.yourTurn" : {
+      "comment" : "Shown on this person's own face-down card in a live topic round while they have not answered yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your turn"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din tur"
+          }
+        }
+      }
+    },
+    "topics.round.text.label" : {
+      "comment" : "Label over the text field in a live topic round on a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret ditt"
+          }
+        }
+      }
+    },
+    "topics.round.text.placeholder" : {
+      "comment" : "Placeholder in the text field in a live topic round on a call. The answer should be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A few words"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noen få ord"
           }
         }
       }

@@ -58,6 +58,7 @@ extension PaeoniaDeepLink {
         case .widgetDrawing: "pencil.tip.crop.circle.fill"
         case .widgetPhoto: "photo.fill"
         case .dailyReveal, .dailyToday, .firstDayAnswer, .topics, .topic: "envelope.open.fill"
+        case .topicRoundPicker, .topicRound: "text.bubble.fill"
         case .dailyChat, .coupleChat: "bubble.left.and.bubble.right.fill"
         case .game, .gameChat, .gamesHub: "gamecontroller.fill"
         case let .call(video): video ? "video.fill" : "phone.fill"

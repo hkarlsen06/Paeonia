@@ -89,6 +89,7 @@ nonisolated extension CallSignal: Codable {
         case turn
         case together = "what"
         case topic
+        case questionID = "question_id"
         case memoryID = "memory_id"
         case isOn = "on"
         case endsIn = "ends_in"
@@ -187,8 +188,8 @@ nonisolated extension CallSignal: Codable {
 }
 
 /// A `together` message: `{"type": "together", "what": "question"}`, `"what": "topic", "topic": "<key>"`,
-/// or `"what": "memory", "memory_id": "<id>"`. A topic key longer than `CallTogether.maxTopicKeyLength`
-/// is refused.
+/// `"what": "round", "topic": "<key>", "question_id": "<id>"`, or `"what": "memory", "memory_id": "<id>"`.
+/// A topic key longer than `CallTogether.maxTopicKeyLength` is refused.
 nonisolated extension CallSignal {
     private static func decodeTogether(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallTogether {
         let what = try container.decode(String.self, forKey: .together)
@@ -196,17 +197,26 @@ nonisolated extension CallSignal {
         case "question":
             return .question
         case "topic":
-            let key = try container.decode(String.self, forKey: .topic)
-            guard !key.isEmpty, key.count <= CallTogether.maxTopicKeyLength else {
-                throw DecodingError.dataCorruptedError(forKey: .topic, in: container, debugDescription: "Bad topic key")
-            }
-            return .topic(key: key)
+            return try .topic(key: decodeTopicKey(from: container))
+        case "round":
+            return try .round(TopicRound(
+                topicKey: decodeTopicKey(from: container),
+                questionID: container.decode(UUID.self, forKey: .questionID)
+            ))
         case "memory":
             return try .memory(id: container.decode(UUID.self, forKey: .memoryID))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .together, in: container, debugDescription: "Unknown together \(what)")
         }
+    }
+
+    private static func decodeTopicKey(from container: KeyedDecodingContainer<CodingKeys>) throws -> String {
+        let key = try container.decode(String.self, forKey: .topic)
+        guard !key.isEmpty, key.count <= CallTogether.maxTopicKeyLength else {
+            throw DecodingError.dataCorruptedError(forKey: .topic, in: container, debugDescription: "Bad topic key")
+        }
+        return key
     }
 
     private static func encode(
@@ -218,6 +228,10 @@ nonisolated extension CallSignal {
         case let .topic(key):
             try container.encode("topic", forKey: .together)
             try container.encode(key, forKey: .topic)
+        case let .round(round):
+            try container.encode("round", forKey: .together)
+            try container.encode(round.topicKey, forKey: .topic)
+            try container.encode(round.questionID, forKey: .questionID)
         case let .memory(id):
             try container.encode("memory", forKey: .together)
             try container.encode(id, forKey: .memoryID)

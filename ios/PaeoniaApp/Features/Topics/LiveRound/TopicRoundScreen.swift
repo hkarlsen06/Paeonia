@@ -1,0 +1,249 @@
+import SwiftUI
+
+/// A live round of a topic during a call. Both partners answer the same question without seeing the
+/// other's answer, and both cards turn over together once both answers are in. Next question moves
+/// both phones on. Close ends the round on this phone only. When the call ends the screen keeps
+/// working, and only stops moving the partner's screen.
+struct TopicRoundScreen: View {
+    @Bindable var model: TopicRoundModel
+    let onClose: () -> Void
+    let onPickAnotherTopic: () -> Void
+
+    @FocusState private var isComposerFocused: Bool
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopicRoundHeader(model: model, onClose: close)
+            content
+        }
+        .paeoniaReadableWidth()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { PaeoniaGlowBackground() }
+        // The topic is followed live, so the partner's answer turns the cards over.
+        .task(id: model.topicKey) { model.topics.open(model.topicKey) }
+        .onChange(of: model.phase) { old, new in
+            if new.isRevealed, !old.isRevealed { model.revealed() }
+        }
+        .onChange(of: model.dailyChallenge.notice) { _, notice in showBanner(for: notice) }
+        .analyticsScreen("topic_round")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.step {
+        case .finished:
+            TopicRoundFinishedView(topic: model.topic, onPickAnotherTopic: onPickAnotherTopic)
+                .transition(.opacity)
+        case .question:
+            if let question = model.question {
+                questionContent(question)
+                    // A fresh card pair per question, so the next one starts face down without turning.
+                    .id(question.id)
+                    .transition(.opacity)
+            } else if let failure = model.loadFailure {
+                PaeoniaLoadFailureView(failure: failure, offlineMessage: .topicsNoticeOfflineMessage) {
+                    Button {
+                        model.topics.retry(model.topicKey)
+                    } label: {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                ProgressView()
+                    .tint(.paeoniaAccentPrimary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func questionContent(_ question: DailyChallengeQuestion) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+                    Text(verbatim: question.prompt)
+                        .font(PaeoniaTypography.heroTitle)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let headline = model.revealHeadline {
+                        Text(verbatim: headline)
+                            .font(PaeoniaTypography.title)
+                            .foregroundStyle(
+                                model.phase == .revealed(.same) ? Color.paeoniaSuccess : .paeoniaTextPrimary
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                    players(question)
+                    if model.phase == .answering, let composer = model.composer {
+                        TopicRoundComposerView(
+                            model: model, composer: composer, question: question, isFocused: $isComposerFocused
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space16)
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            bottomBar
+        }
+    }
+
+    private func players(_ question: DailyChallengeQuestion) -> some View {
+        let participants = model.participants
+        let tone: TopicRoundPlayerCard.Tone = model.phase == .revealed(.same) ? .match : .plain
+        return HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
+            TopicRoundPlayerCard(
+                person: participants.currentUserID.flatMap(participants.option(for:)),
+                name: String(localized: .dailyChallengeChoiceYou),
+                status: model.phase == .answering ? .topicsRoundStatusYourTurn : .topicsRoundStatusLockedIn,
+                isLockedIn: model.phase != .answering,
+                answer: model.ownAnswer,
+                tone: tone
+            )
+            .accessibilityIdentifier("topics.round.card.own")
+            TopicRoundPlayerCard(
+                person: participants.partnerUserID.flatMap(participants.option(for:)),
+                name: participants.partnerName,
+                status: question.hasPartnerAnswer ? .topicsRoundStatusLockedIn : .topicsRoundStatusThinking,
+                isLockedIn: question.hasPartnerAnswer,
+                answer: model.partnerAnswer,
+                tone: tone
+            )
+            .accessibilityIdentifier("topics.round.card.partner")
+        }
+    }
+
+    @ViewBuilder
+    private var bottomBar: some View {
+        Group {
+            switch model.phase {
+            case .answering:
+                Button {
+                    isComposerFocused = false
+                    Task { await model.lockIn() }
+                } label: {
+                    Text(.topicsRoundLockIn)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .disabled(!model.canLockIn)
+                .accessibilityIdentifier("topics.round.lockIn")
+            case .lockedIn:
+                if model.isHeldOnPhone {
+                    Text(.topicsRoundHeldOnPhone)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+            case .revealed:
+                Button {
+                    withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { model.next() }
+                } label: {
+                    Text(.topicsRoundNext)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .accessibilityIdentifier("topics.round.next")
+            }
+        }
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space12)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
+    }
+
+    private func close() {
+        isComposerFocused = false
+        onClose()
+    }
+
+    private func showBanner(for notice: DailyChallengeViewModel.Notice?) {
+        guard let notice else { return }
+        bannerCenter.show(
+            .error(title: String(localized: notice.title), message: String(localized: notice.message))
+        )
+        model.dailyChallenge.dismissNotice()
+    }
+}
+
+/// The topic small at the top, the match count once a pick was revealed, and Close.
+private struct TopicRoundHeader: View {
+    let model: TopicRoundModel
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space12) {
+            TopicArtwork(topicKey: model.topicKey, height: 36, playsBeat: false)
+                .frame(width: 44, height: 44)
+            // The count sits under the title, so it never cuts the topic's name short.
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                if let topic = model.topic {
+                    Text(topic.title)
+                        .font(PaeoniaTypography.collectionTitle)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .lineLimit(1)
+                }
+                if model.showsMatchCount {
+                    Text(.topicsRoundMatches(model.matches))
+                        .font(PaeoniaTypography.caption.weight(.bold))
+                        .foregroundStyle(Color.paeoniaSuccess)
+                        .contentTransition(.numericText(value: Double(model.matches)))
+                        .transition(.opacity)
+                        .accessibilityIdentifier("topics.round.matches")
+                }
+            }
+            Spacer(minLength: PaeoniaSpacing.space8)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(.commonClose))
+            .accessibilityIdentifier("topics.round.close")
+        }
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.top, PaeoniaSpacing.space8)
+        .animation(PaeoniaMotion.stateChange, value: model.showsMatchCount)
+    }
+}
+
+/// No question nobody has started is left in the topic for a round.
+private struct TopicRoundFinishedView: View {
+    let topic: TopicSummary?
+    let onPickAnotherTopic: () -> Void
+
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space16) {
+            Spacer(minLength: PaeoniaSpacing.space24)
+            if let topic {
+                TopicArtwork(topicKey: topic.id, height: 120)
+                Text(.topicsRoundFinishedTitle(topic.title))
+                    .font(PaeoniaTypography.collectionHeroTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Text(.topicsRoundFinishedMessage)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+            Button(action: onPickAnotherTopic) {
+                Text(.topicsRoundFinishedPickAnother)
+            }
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .padding(.top, PaeoniaSpacing.space8)
+            .accessibilityIdentifier("topics.round.pickAnother")
+            Spacer(minLength: PaeoniaSpacing.space24)
+        }
+        .padding(.horizontal, PaeoniaSpacing.space32)
+        .frame(maxWidth: PaeoniaSpacing.focusedContentWidth, maxHeight: .infinity)
+    }
+}
