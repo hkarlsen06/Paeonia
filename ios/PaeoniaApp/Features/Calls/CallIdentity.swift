@@ -37,11 +37,13 @@ struct CallIdentity: View {
             avatar
             VStack(spacing: PaeoniaSpacing.space4) {
                 Text(verbatim: participants.partnerName)
-                    .font(PaeoniaTypography.collectionHeroTitle)
+                    .font(PaeoniaTypography.callName)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
                     .callMorph(.name)
-                CallStatusLine(phase: session.phase, direction: session.direction, isVideo: session.isVideo)
+                CallStatusLine(
+                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                    font: PaeoniaTypography.callStatus)
                 partnerTime
             }
             .accessibilityElement(children: .combine)
@@ -126,14 +128,10 @@ struct CallIdentity: View {
     @ViewBuilder
     private var partnerTime: some View {
         if let partnerTimeZone {
-            TimelineView(.everyMinute) { context in
-                Text(.callsPartnerTime(
-                    CallNightCheck.localTime(at: context.date, in: partnerTimeZone), participants.partnerName))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextTertiary)
-            }
-            .opacity(isEnded ? 0 : 1)
-            .accessibilityHidden(isEnded)
+            CallPartnerTime(timeZone: partnerTimeZone, partnerName: participants.partnerName)
+                .padding(.top, PaeoniaSpacing.space12)
+                .opacity(isEnded ? 0 : 1)
+                .accessibilityHidden(isEnded)
         }
     }
 }

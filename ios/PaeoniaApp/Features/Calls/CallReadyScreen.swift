@@ -99,7 +99,7 @@ struct CallReadyScreen: View {
             VStack(spacing: PaeoniaSpacing.space4) {
                 if isRejoin {
                     Text(verbatim: participants.partnerName)
-                        .font(PaeoniaTypography.collectionHeroTitle)
+                        .font(PaeoniaTypography.callName)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .multilineTextAlignment(.center)
                         .callMorph(.name)
@@ -109,7 +109,7 @@ struct CallReadyScreen: View {
                         .multilineTextAlignment(.center)
                 } else {
                     Text(.callsReadyTitle(participants.partnerName))
-                        .font(PaeoniaTypography.collectionHeroTitle)
+                        .font(PaeoniaTypography.callName)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .multilineTextAlignment(.center)
                         .callMorph(.name)
@@ -147,14 +147,8 @@ struct CallReadyScreen: View {
     @ViewBuilder
     private var partnerTime: some View {
         if let partnerTimeZone {
-            TimelineView(.everyMinute) { context in
-                Text(.callsPartnerTime(
-                    CallNightCheck.localTime(at: context.date, in: partnerTimeZone),
-                    participants.partnerName
-                ))
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-            }
+            CallPartnerTime(timeZone: partnerTimeZone, partnerName: participants.partnerName)
+                .padding(.top, PaeoniaSpacing.space12)
         }
     }
 
@@ -193,24 +187,5 @@ struct CallReadyScreen: View {
 
     private func close() {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { dismiss() }
-    }
-}
-
-/// The call screen's background, concentric with the display so it fills the screen and is a pill
-/// while it grows out of the ring pill.
-struct CallScreenBackground: View {
-    var body: some View {
-        ConcentricRectangle(corners: .concentric, isUniform: true)
-            .fill(LinearGradient(
-                colors: [
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.34),
-                    Color.paeoniaBackgroundPrimary,
-                    Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerOne, by: 0.26),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            ))
-            .ignoresSafeArea()
-            .callMorph(.background)
     }
 }

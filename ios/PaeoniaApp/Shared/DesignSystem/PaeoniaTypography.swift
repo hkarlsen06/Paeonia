@@ -16,6 +16,11 @@ nonisolated enum PaeoniaTypography {
     /// The large heading of a collection's own screen.
     static let collectionHeroTitle = Font.system(.title, design: .serif).weight(.semibold)
 
+    /// The partner's name in the middle of the call screen.
+    static let callName = Font.system(.largeTitle, design: .serif).weight(.semibold)
+    /// What the call is doing under that name, such as its running time.
+    static let callStatus = Font.title3.weight(.medium)
+
     /// The headline under the welcome widget that says what Paeonia is for.
     static let welcomeSummary = Font.system(.title3, design: .serif).weight(.medium)
 

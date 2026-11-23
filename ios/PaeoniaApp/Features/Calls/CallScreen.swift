@@ -114,7 +114,8 @@ struct CallScreen: View {
         // The taps only hide and show the controls. VoiceOver and Switch Control reach the same toggle on
         // the big shared screen, the only place where they hide the controls.
         ZStack {
-            CallScreenBackground()
+            // A video covers it, so it stops drifting meanwhile.
+            CallScreenBackground(isMoving: !hasMainVideo)
             CallScreenStage(
                 engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
                 // Over a shared screen the previews stay at their fitted places while they fade out.
