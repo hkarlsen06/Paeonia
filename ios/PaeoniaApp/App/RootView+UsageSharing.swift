@@ -23,6 +23,14 @@ extension RootView {
         }
     }
 
+    /// Answering closes the sheet without the binding hearing it.
+    func answerUsageQuestion(_ shares: Bool) {
+        isUsageQuestionPresented = false
+        Task {
+            await usageSharing.answer(shares)
+        }
+    }
+
     /// `offerPrimersAfterSharing` opens the question like a primer: after the
     /// person has shared something, and only on a visit with no other prompt.
     /// It closes once answered, or when the paired surface goes away.

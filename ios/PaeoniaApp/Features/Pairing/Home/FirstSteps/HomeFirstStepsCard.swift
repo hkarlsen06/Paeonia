@@ -15,12 +15,17 @@ extension EnvironmentValues {
     /// Home's scroll view. The finish moment scrolls the card to the middle of the screen,
     /// so the check is not left under the tab bar.
     @Entry var homeScrollProxy: ScrollViewProxy?
+    /// When the first day's ending handed over to Us, so the card shows itself
+    /// (`RootPairingPermissionPrimerCoordinator.firstStepsSpotlight`).
+    @Entry var firstStepsSpotlight: Date?
 }
 
 /// The Home card after the first day with a few things to try together. Each row opens
 /// its feature and ticks itself off once the thing is done. Once every row is done and
 /// the person sees the card, the list clears, a big check lands with the petal shower,
 /// and the card closes itself (`playFinish`). The person can also close it at any time.
+/// When the first day's ending closes, the card scrolls into view and its edge lights up
+/// for a moment (`playSpotlight`).
 struct HomeFirstStepsCard: View {
     let steps: HomeFirstSteps
     let partnerName: String
@@ -49,10 +54,12 @@ struct HomeFirstStepsCard: View {
     @Environment(\.dailyFlowIsPresented) private var flowIsPresented
     @Environment(\.homeScrollProxy) private var scrollProxy
     @Environment(\.petalShower) private var petalShower
+    @Environment(\.firstStepsSpotlight) private var spotlight
     @ScaledMetric(relativeTo: .largeTitle) private var checkSize: CGFloat = 72
     @State private var phase = FinishPhase.idle
     @State private var isAppeared = false
     @State private var momentTask: Task<Void, Never>?
+    @State private var isSpotlit = false
 
     private static let scrollID = "home.firstSteps"
 
@@ -62,7 +69,20 @@ struct HomeFirstStepsCard: View {
         }
         // Over the card's own frame, so the card keeps its height until Home removes it.
         .overlay { finishedMark }
+        .overlay {
+            RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                .strokeBorder(Color.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
+                .opacity(isSpotlit ? 1 : 0)
+                .allowsHitTesting(false)
+        }
         .id(Self.scrollID)
+        // Runs when the card appears too, so a card that loads after the handover still
+        // shows itself, and again once nothing covers it. Leaving Home cancels it.
+        .task(id: SpotlightKey(
+            spotlight: spotlight, isSeen: !isCovered && !flowIsPresented && scenePhase == .active
+        )) {
+            await playSpotlight()
+        }
         .onChange(of: steps.isComplete, initial: true) { _, isComplete in
             guard isComplete, phase == .idle else { return }
             phase = .waiting
@@ -191,6 +211,40 @@ struct HomeFirstStepsCard: View {
         try? await Task.sleep(for: .milliseconds(2_600))
         guard !Task.isCancelled else { return }
         finish()
+    }
+
+    /// Waits for the sheet to go, scrolls the card to the middle of the screen, and
+    /// lights its edge for a moment. Only for a handover in the last few seconds, and
+    /// only with nothing over the card.
+    private func playSpotlight() async {
+        guard let spotlight, spotlight != Self.playedSpotlight,
+              Date.now.timeIntervalSince(spotlight) < Self.spotlightWindow,
+              phase == .idle, !isCovered, !flowIsPresented, scenePhase == .active
+        else {
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(450))
+        // Home can hold two cards for a moment while it switches layout.
+        guard !Task.isCancelled, spotlight != Self.playedSpotlight, phase == .idle else { return }
+        Self.playedSpotlight = spotlight
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.heroMorph) {
+            scrollProxy?.scrollTo(Self.scrollID, anchor: .center)
+        }
+        withAnimation(PaeoniaMotion.meaningfulMoment) { isSpotlit = true }
+        AccessibilityNotification.Announcement(String(localized: .homeFirstStepsTitle)).post()
+        try? await Task.sleep(for: .milliseconds(1_800))
+        withAnimation(PaeoniaMotion.meaningfulMoment) { isSpotlit = false }
+    }
+
+    /// How long after the handover a card that appears late still shows itself.
+    private static let spotlightWindow: TimeInterval = 10
+    /// The handover a card has shown itself for. Shared, so a card that Home builds
+    /// again, such as after a layout switch, does not show itself a second time.
+    private static var playedSpotlight: Date?
+
+    private struct SpotlightKey: Equatable {
+        let spotlight: Date?
+        let isSeen: Bool
     }
 
     private func finish() {

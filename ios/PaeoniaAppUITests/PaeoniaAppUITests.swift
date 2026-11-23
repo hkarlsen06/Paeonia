@@ -47,7 +47,7 @@ final class PaeoniaAppUITests: XCTestCase {
 
         let signInTitle = app.staticTexts["welcome.signIn.title"]
         XCTAssertTrue(signInTitle.waitForExistence(timeout: 5))
-        XCTAssertEqual(signInTitle.label, "Keep your drawing for them")
+        XCTAssertEqual(signInTitle.label, "Save your drawing")
         XCTAssertTrue(app.buttons["welcome.signIn.back"].exists)
 
         let appleSignInButton = app.buttons["auth.signIn.apple"]

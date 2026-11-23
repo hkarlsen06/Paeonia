@@ -45,6 +45,9 @@ struct MainTabActions {
     var shareLocation: @MainActor () async -> Void = {}
     /// The person answered a question or sent a drawing.
     var sentSomethingToPartner: (PartnerShare) -> Void = { _ in }
+    /// The first day's question closed with both partners' answers revealed. Its
+    /// ending takes the place of `sentSomethingToPartner` for that answer.
+    var answeredFirstQuestionTogether: () -> Void = {}
     /// Pull-to-refresh on Home, after the daily challenge refresh.
     var refreshHome: () async -> Void = {}
     /// Runs one sync pass so a daily challenge refresh sees partner answers.
@@ -157,6 +160,9 @@ struct MainTabView: View {
     @State var isHomeLayoutSettled = false
     @State var homeLayoutDeadline: ContinuousClock.Instant?
     @State var isAnswerFlowPresented = false
+    /// The answer flow is up for the first day's question (`.firstDayAnswer`), with
+    /// the daily challenge's `sendingGeneration` when it opened.
+    @State var firstDayQuestionOpenedAt: Int?
     /// Which card the daily answer flow should zoom out of (the Home prompt card or the
     /// Questions-tab hero card), so the cover grows from the one the user tapped.
     @State var dailyFlowSource: DailyFlowSource = .us

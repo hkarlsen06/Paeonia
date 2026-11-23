@@ -36461,186 +36461,6 @@
         }
       }
     },
-    "onboarding.firstDay.continue.button" : {
-      "comment" : "Button that moves on to the next step of the first day after pairing.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fortsett"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.ask.title" : {
-      "comment" : "Title of the first day step that asks when the couple got together.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When did you get together?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når ble dere sammen?"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.change.button" : {
-      "comment" : "Quiet button that opens a calendar to change the day the couple got together.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Endre"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.confirm.button" : {
-      "comment" : "Button that confirms the day the partner set as the day the couple got together.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That's right"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Det stemmer"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.confirm.title" : {
-      "comment" : "Title that shows the day the couple got together, as the partner set it. %1$@ is the partner's name. %2$@ is the date, like 3 March 2024.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ says you got together on %2$@."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ sier at dere ble sammen %2$@."
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.reveal.title" : {
-      "comment" : "Title above the count of days the couple has been together. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You and %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du og %@"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.save.button" : {
-      "comment" : "Button that saves the day picked in the calendar as the day the couple got together.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save date"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagre dato"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.skip.button" : {
-      "comment" : "Quiet button that skips setting the day the couple got together.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip for now"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hopp over for nå"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.waiting.message" : {
-      "comment" : "Line under the title while the partner picks the day the couple got together. The date then shows on this screen to confirm.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It'll appear here once chosen."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datoen dukker opp her så snart den er valgt."
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.date.waiting.title" : {
-      "comment" : "Title shown to the partner who joined while the partner who started the couple picks the day they got together. %@ is that partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is picking the day you got together"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ velger dagen dere ble sammen"
-          }
-        }
-      }
-    },
     "onboarding.firstDay.gift.button" : {
       "comment" : "Last button of the pairing celebration when the partner made a drawing while waiting. %@ is the partner's name. Tapping it opens the drawing.",
       "extractionState" : "manual",
@@ -36857,6 +36677,60 @@
         }
       }
     },
+    "onboarding.firstDayDone.button" : {
+      "comment" : "Button that closes the end of the first day and shows the list of things to try on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis meg"
+          }
+        }
+      }
+    },
+    "onboarding.firstDayDone.message" : {
+      "comment" : "Message under 'You answered your first question together'. The Us tab then points at a short list of things to try. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here are a few things to try next with %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her er noen ting du kan prøve med %@ nå."
+          }
+        }
+      }
+    },
+    "onboarding.firstDayDone.title" : {
+      "comment" : "Title of the screen that ends the first day, shown after both partners' answers to the first question were revealed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You answered your first question together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere har svart på det første spørsmålet sammen"
+          }
+        }
+      }
+    },
     "onboarding.progress.label" : {
       "comment" : "VoiceOver label for the thin bar at the top of the setup screens that shows how far along the person is. VoiceOver reads the percent after it.",
       "extractionState" : "manual",
@@ -36925,6 +36799,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lunsj"
+          }
+        }
+      }
+    },
+    "onboarding.questionTime.message.firstDayDone" : {
+      "comment" : "Message under 'You answered your first question together' when the screen also asks when the daily question reminder should come.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll get a new question every day. When should it arrive?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere får et nytt spørsmål hver dag. Når skal det komme?"
           }
         }
       }
@@ -56283,7 +56175,7 @@
       }
     },
     "welcome.signIn.drawing.message" : {
-      "comment" : "Sign-in step message under 'Keep your drawing for them'.",
+      "comment" : "Sign-in step message under 'Save your drawing'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

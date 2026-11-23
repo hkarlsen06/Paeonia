@@ -135,6 +135,7 @@ extension RootView {
     func stateChanged(to state: AppState) {
         if state != .paired {
             permissionPrimerCoordinator.dismiss()
+            isUsageQuestionPresented = false
         }
         switch state {
         case .paired where inviterTaskIsOpen:

@@ -2,8 +2,8 @@ import Observation
 import PencilKit
 import UIKit
 
-/// Who the first day sequence loads for. The names and the start date are only
-/// shown, so they reach the views without restarting the loads.
+/// Who the first day sequence loads for. The names are only shown, so they reach
+/// the views without restarting the loads.
 nonisolated struct PostPairingContext: Equatable, Sendable {
     let currentUserID: UUID
     let partnerUserID: UUID
@@ -20,7 +20,7 @@ enum PostPairingOutcome: Equatable {
 /// Runs the first day sequence between the pairing celebration and the tabs.
 ///
 /// `prepare` starts loading while the celebration still plays: the partner's widget
-/// drawing, the question time setting, and today's question. `start` then decides
+/// drawing, this person's own drawing for the widget, and today's question. `start` then decides
 /// the steps from what loaded (`PostPairingPlan`) and from this phone's progress for
 /// the couple, so a step the person already moved past never comes back. A load that
 /// fails or takes too long only skips its own step.
@@ -31,9 +31,6 @@ final class PostPairingFlowModel {
         /// For someone without the widget: after a drawing back, or the first drawing
         /// the person made before sign-in.
         case widgetNudge
-        case date
-        case questionTime
-        case location
         case answerInvite
     }
 
@@ -54,19 +51,11 @@ final class PostPairingFlowModel {
     private(set) var giftFailure: PaeoniaFailure?
     private(set) var outcome: PostPairingOutcome?
 
-    /// This person joined with the partner's code, so the date step confirms the
-    /// date the partner sets.
-    var acceptedInvite: Bool {
-        facts.acceptedInvite
-    }
-
     private(set) var context: PostPairingContext?
     @ObservationIgnored private let store: any PairingCelebrationStoring
     @ObservationIgnored private let loader: any PostPairingDataLoading
     @ObservationIgnored private let widgetConfigurations: any WidgetConfigurationProviding
     @ObservationIgnored private let loadTimeout: Duration
-    @ObservationIgnored private let questionTimeModel: QuestionTimeModel?
-    @ObservationIgnored private let milestoneViewModel: RelationshipMilestoneViewModel?
     @ObservationIgnored private let injectedDrawingViewModel: WidgetDrawingViewModel?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var facts = PostPairingFacts()
@@ -85,27 +74,13 @@ final class PostPairingFlowModel {
         loader: any PostPairingDataLoading = LivePostPairingDataLoader(),
         widgetConfigurations: any WidgetConfigurationProviding = WidgetCenterConfigurations(),
         loadTimeout: Duration = .seconds(2),
-        questionTimeModel: QuestionTimeModel? = nil,
-        milestoneViewModel: RelationshipMilestoneViewModel? = nil,
         drawingViewModel: WidgetDrawingViewModel? = nil
     ) {
         self.store = store
         self.loader = loader
         self.widgetConfigurations = widgetConfigurations
         self.loadTimeout = loadTimeout
-        self.questionTimeModel = questionTimeModel
-        self.milestoneViewModel = milestoneViewModel
         injectedDrawingViewModel = drawingViewModel
-    }
-
-    /// The question time step's model. Developer scenarios inject a local one.
-    func makeQuestionTimeModel() -> QuestionTimeModel {
-        questionTimeModel ?? QuestionTimeModel()
-    }
-
-    /// The date step's view model. Developer scenarios inject a local one.
-    func makeMilestoneViewModel() -> RelationshipMilestoneViewModel {
-        milestoneViewModel ?? RelationshipMilestoneViewModel()
     }
 
     // MARK: Loading
@@ -152,22 +127,13 @@ final class PostPairingFlowModel {
     /// back the steps of the others when `start` stops waiting.
     private func load(_ context: PostPairingContext) async {
         async let giftLoaded: Void = loadGift(context)
-        async let questionTimeLoaded: Void = loadQuestionTime(context)
         async let answersLoaded: Void = loadAnswersWaiting(context)
         async let widgetLoaded: Void = loadOwnDrawingForWidget(context)
-        _ = await (giftLoaded, questionTimeLoaded, answersLoaded, widgetLoaded)
+        _ = await (giftLoaded, answersLoaded, widgetLoaded)
         guard isCurrent(context) else {
             return
         }
         isLoaded = true
-    }
-
-    private func loadQuestionTime(_ context: PostPairingContext) async {
-        let isOn = await loader.questionTimeIsOn()
-        guard isCurrent(context) else {
-            return
-        }
-        facts.questionTimeIsOn = isOn
     }
 
     private func loadAnswersWaiting(_ context: PostPairingContext) async {
@@ -219,7 +185,7 @@ final class PostPairingFlowModel {
 
     /// Decides the steps and shows the first one, or ends the sequence when none
     /// apply. Waits up to `loadTimeout` for loads that are still running.
-    func start(startedOn: String?, acceptedInvite: Bool, locationQuestionDue: Bool = false) async {
+    func start(acceptedInvite: Bool) async {
         guard !hasStarted, let context else {
             return
         }
@@ -230,9 +196,7 @@ final class PostPairingFlowModel {
         hasStarted = true
 
         let progress = store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
-        facts.startedOn = startedOn
         facts.acceptedInvite = acceptedInvite
-        facts.locationQuestionDue = locationQuestionDue
         queue = PostPairingPlan.steps(for: facts, finished: progress.finishedSteps)
         if !progress.finishedSteps.contains(.gift) {
             giftFailure = pendingGiftFailure
@@ -309,9 +273,6 @@ final class PostPairingFlowModel {
         switch step {
         case .gift: .gift
         case .widget: .widgetNudge
-        case .date: .date
-        case .questionTime: .questionTime
-        case .location: .location
         case .answerInvite: .answerInvite
         }
     }
@@ -398,24 +359,7 @@ extension PostPairingFlowModel {
         advance()
     }
 
-    // MARK: Other steps
-
-    func dateFinished() {
-        complete(.date)
-        advance()
-    }
-
-    func questionTimeFinished() {
-        complete(.questionTime)
-        advance()
-    }
-
-    /// Either answer moves on. The root has already saved the answer and, for Share,
-    /// started the iOS location question.
-    func locationFinished() {
-        complete(.location)
-        advance()
-    }
+    // MARK: Answer invitation
 
     func answerInviteFinished(answerNow: Bool) {
         complete(.answerInvite)

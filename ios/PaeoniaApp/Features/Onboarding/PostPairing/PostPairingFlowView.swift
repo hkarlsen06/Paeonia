@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first day sequence after the pairing celebration: unwrap what the partner
-/// made, draw back, confirm the date, pick question time, and answer. Each step
+/// made, draw back or add the widget, and answer. Each step
 /// crossfades into the next, and every step can be skipped. The onboarding progress
 /// bar stays above the steps and fills as each one passes. The root shows this in
 /// place of the tabs until `onFinish`.
@@ -9,15 +9,8 @@ struct PostPairingFlowView: View {
     let model: PostPairingFlowModel
     let partnerName: String
     let currentDisplayName: String?
-    /// The couple's start date as `yyyy-MM-dd`, as the server has it now.
-    let startedOn: String?
     /// This person joined with the partner's code.
     let acceptedInvite: Bool
-    /// Whether the location question is still to come for this person and couple.
-    var locationQuestionDue = false
-    let syncAfterLocalChange: @MainActor () async -> Void
-    /// The answer to the location question: true for Share.
-    var onLocationAnswer: (Bool) -> Void = { _ in }
     let onFinish: (PostPairingOutcome) -> Void
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -70,11 +63,7 @@ struct PostPairingFlowView: View {
             guard hasFullWidth else {
                 return
             }
-            await model.start(
-                startedOn: startedOn,
-                acceptedInvite: acceptedInvite,
-                locationQuestionDue: locationQuestionDue
-            )
+            await model.start(acceptedInvite: acceptedInvite)
         }
         .onChange(of: model.outcome) { _, outcome in
             if let outcome {
@@ -138,46 +127,11 @@ struct PostPairingFlowView: View {
                     onFinish: { _ in model.widgetNudgeFinished() }
                 )
             }
-        case .date:
-            dateStep
-        case .questionTime:
-            QuestionTimeStep(
-                context: .paired,
-                placement: .standalone,
-                model: model.makeQuestionTimeModel(),
-                onFinish: { _ in model.questionTimeFinished() }
-            )
-        case .location:
-            LocationSharingPrimerView(
-                partnerName: partnerName,
-                onShare: { answerLocation(share: true) },
-                onNotNow: { answerLocation(share: false) }
-            )
         case .answerInvite:
             PostPairingAnswerInviteStep(partnerName: partnerName) { answerNow in
                 model.answerInviteFinished(answerNow: answerNow)
             }
         }
-    }
-
-    @ViewBuilder
-    private var dateStep: some View {
-        if let ownerUserID = model.context?.currentUserID {
-            PostPairingDateStep(
-                startedOn: startedOn,
-                partnerSetsDate: model.acceptedInvite,
-                partnerName: partnerName,
-                ownerUserID: ownerUserID,
-                milestone: model.makeMilestoneViewModel(),
-                syncAfterLocalChange: { await syncAfterLocalChange() },
-                onFinish: { model.dateFinished() }
-            )
-        }
-    }
-
-    private func answerLocation(share: Bool) {
-        onLocationAnswer(share)
-        model.locationFinished()
     }
 
     /// Open while the drawing screen is. Going back without sending moves on.

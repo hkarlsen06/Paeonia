@@ -20,9 +20,8 @@ extension ClerkAuthService {
             profilePhotoAssetID: loadedProfile.profilePhotoAssetID
         )
 
-        // Setup needs a photo. Without a picked one, the Google photo already on
-        // the profile counts. A picked photo that fails to upload fails setup
-        // instead of quietly falling back to the Google one.
+        // A picked photo that fails to upload fails setup instead of quietly
+        // falling back to the Google photo or none.
         var newlyUploadedAssetID: UUID?
         if let profilePhotoData {
             newlyUploadedAssetID = try await uploadProfilePhoto(

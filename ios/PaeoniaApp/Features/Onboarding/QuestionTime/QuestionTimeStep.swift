@@ -34,7 +34,7 @@ struct QuestionTimeStep: View {
 
     var body: some View {
         OnboardingStepScaffold(
-            title: .onboardingQuestionTimeTitle,
+            title: context == .firstDayDone ? .onboardingFirstDayDoneTitle : .onboardingQuestionTimeTitle,
             message: message,
             placement: placement,
             primary: OnboardingStepAction(
@@ -90,6 +90,7 @@ struct QuestionTimeStep: View {
         switch context {
         case .waitingForPartner: .onboardingQuestionTimeMessageWaiting
         case .paired: .onboardingQuestionTimeMessagePaired
+        case .firstDayDone: .onboardingQuestionTimeMessageFirstDayDone
         }
     }
 
@@ -184,7 +185,8 @@ struct QuestionTimeStep: View {
                 return
             }
             hasFinished = true
-            // No sound here. The step that follows plays its own payoff right after.
+            // No sound here. In the inviter's first question flow, the step that
+            // follows plays its own payoff right after.
             PaeoniaHaptics.questionTimeSaved()
             onFinish(minutes)
         }

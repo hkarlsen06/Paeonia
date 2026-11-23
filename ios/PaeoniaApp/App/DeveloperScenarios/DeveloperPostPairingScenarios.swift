@@ -5,47 +5,47 @@
 
   /// The celebration and the first day sequence after it, with local data. Alex is
   /// the signed-in person and Robin the partner. As the person who joined, Alex
-  /// unwraps Robin's heart, confirms the date Robin set, picks question time, and
-  /// is asked to answer. As the inviter, Alex set everything up while waiting, so
+  /// unwraps Robin's heart, may draw back, and is asked to answer. As the inviter,
   /// only Robin's drawing back is left to unwrap.
   @MainActor
   struct DeveloperPostPairingScenarioView: View {
-    /// The couple's start date when the sequence starts.
-    enum DateSetup {
-      case set
-      /// The inviter skipped the date before sign-in. Robin has not drawn back yet,
-      /// so the date is the inviter's first step.
-      case missing
-      /// The inviter picks the date a few seconds after the person who joined
-      /// reaches the date step.
-      case partnerPicksLater
-    }
-
     let acceptedInvite: Bool
-    var dateSetup = DateSetup.set
-    /// Skips the celebration and every step before the location question.
-    var startsAtLocation = false
     @State private var run = 0
 
     var body: some View {
-      DeveloperPostPairingRun(
-        acceptedInvite: acceptedInvite,
-        dateSetup: dateSetup,
-        startsAtLocation: startsAtLocation,
-        onRestart: { run += 1 }
-      )
-      .id(run)
+      DeveloperPostPairingRun(acceptedInvite: acceptedInvite, onRestart: { run += 1 })
+        .id(run)
+    }
+  }
+
+  /// The first day's ending after the first reveal, with local data. With
+  /// `asksQuestionTime` it also asks when the daily question arrives.
+  @MainActor
+  struct DeveloperFirstDayEndingScenarioView: View {
+    let asksQuestionTime: Bool
+    @State private var bannerCenter = PaeoniaBannerCenter()
+
+    var body: some View {
+      FirstDayEndingView(
+        partnerName: "Robin",
+        asksQuestionTime: asksQuestionTime,
+        questionTimeModel: QuestionTimeModel(
+          preferences: DeveloperNotificationPreferences(),
+          pushAuthorization: DeveloperScenarioPushAuthorization(denied: false),
+          primerStore: DeveloperLocalFlowPrimerStore()
+        )
+      ) { _ in }
+        .environment(bannerCenter)
+        .paeoniaBanner(bannerCenter)
+        .preferredColorScheme(.dark)
     }
   }
 
   @MainActor
   private struct DeveloperPostPairingRun: View {
     let acceptedInvite: Bool
-    let dateSetup: DeveloperPostPairingScenarioView.DateSetup
-    let startsAtLocation: Bool
     let onRestart: () -> Void
 
-    @State private var startedOn: String?
     @State private var bannerCenter = PaeoniaBannerCenter()
     @State private var store: DeveloperLocalFlowCelebrationStore
     @State private var model: PostPairingFlowModel
@@ -58,46 +58,19 @@
       coupleID: UUID(uuidString: "abababab-0000-4000-8000-000000000002") ?? UUID()
     )
 
-    private static let partnerStartedOn = "2024-03-03"
-
-    init(
-      acceptedInvite: Bool,
-      dateSetup: DeveloperPostPairingScenarioView.DateSetup,
-      startsAtLocation: Bool,
-      onRestart: @escaping () -> Void
-    ) {
+    init(acceptedInvite: Bool, onRestart: @escaping () -> Void) {
       self.acceptedInvite = acceptedInvite
-      self.dateSetup = dateSetup
-      self.startsAtLocation = startsAtLocation
       self.onRestart = onRestart
-      _startedOn = State(initialValue: dateSetup == .set ? Self.partnerStartedOn : nil)
-      _isCelebrating = State(initialValue: !startsAtLocation)
-      let operationProvider = DeveloperScenarioOperationProvider()
-      let store = Self.makeStore(startsAtLocation: startsAtLocation)
+      let store = DeveloperLocalFlowCelebrationStore()
       _store = State(initialValue: store)
       _model = State(
         initialValue: PostPairingFlowModel(
           store: store,
           loader: DeveloperPostPairingLoader(
-            gift: acceptedInvite
-              ? DeveloperPostPairingFixture.heart()
-              : dateSetup == .missing ? nil : DeveloperGamesFixture.umbrella(),
-            questionTimeIsOn: !acceptedInvite,
+            gift: acceptedInvite ? DeveloperPostPairingFixture.heart() : DeveloperGamesFixture.umbrella(),
             partnerAnswersWaiting: acceptedInvite
           ),
           widgetConfigurations: DeveloperNoWidgetConfigurations(),
-          questionTimeModel: QuestionTimeModel(
-            preferences: DeveloperNotificationPreferences(),
-            pushAuthorization: DeveloperScenarioPushAuthorization(denied: false),
-            primerStore: DeveloperLocalFlowPrimerStore()
-          ),
-          milestoneViewModel: RelationshipMilestoneViewModel(
-            dataService: RelationshipStartedOnDataService(
-              accessSnapshotStore: InMemoryAccessSyncSnapshotRepository(),
-              pendingOperationStore: InMemoryPendingSyncOperationRepository()
-            ),
-            operationProvider: operationProvider
-          ),
           drawingViewModel: WidgetDrawingViewModel(
             authorName: "Alex",
             service: DeveloperWidgetCanvasService(),
@@ -142,13 +115,6 @@
       .onAppear {
         model.prepare(Self.context)
       }
-      .task(id: model.screen) {
-        guard dateSetup == .partnerPicksLater, model.screen == .date else {
-          return
-        }
-        try? await Task.sleep(for: .seconds(4))
-        startedOn = Self.partnerStartedOn
-      }
     }
 
     private var flow: some View {
@@ -156,28 +122,9 @@
         model: model,
         partnerName: "Robin",
         currentDisplayName: "Alex",
-        startedOn: startedOn,
         acceptedInvite: acceptedInvite,
-        // A first run has not asked about location yet. Neither answer
-        // changes anything here.
-        locationQuestionDue: true,
-        syncAfterLocalChange: {},
         onFinish: { outcome = $0 }
       )
-    }
-
-    /// With `startsAtLocation`, past the celebration and every step before the
-    /// location question.
-    private static func makeStore(startsAtLocation: Bool) -> DeveloperLocalFlowCelebrationStore {
-      let store = DeveloperLocalFlowCelebrationStore()
-      if startsAtLocation {
-        store.markCelebrationSeen(forCoupleID: context.coupleID)
-        store.savePostPairingProgress(
-          PostPairingProgress(finishedSteps: [.gift, .widget, .date, .questionTime]),
-          forCoupleID: context.coupleID
-        )
-      }
-      return store
     }
 
     /// What the root does on dismiss: the progress starts.
@@ -205,7 +152,6 @@
   /// celebration's button changes to name it.
   private struct DeveloperPostPairingLoader: PostPairingDataLoading {
     let gift: PKDrawing?
-    let questionTimeIsOn: Bool
     let partnerAnswersWaiting: Bool
 
     func partnerGift(partnerUserID _: UUID) async -> PostPairingGiftLoad {
@@ -216,11 +162,6 @@
     // swiftlint:disable:next async_without_await
     func ownDrawingImage(currentUserID _: UUID) async -> UIImage? {
       nil
-    }
-
-    func questionTimeIsOn() async -> Bool? {
-      try? await Task.sleep(for: .milliseconds(200))
-      return questionTimeIsOn
     }
 
     func partnerAnswersWaiting(currentUserID _: UUID) async -> Bool {

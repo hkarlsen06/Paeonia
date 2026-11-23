@@ -22,7 +22,8 @@ struct PostPairingGiftEffects {
 
 /// The partner's drawing as a wrapped gift: it waits to be opened, then plays back
 /// stroke by stroke at the pace it was drawn, with a soft tick as each stroke lands.
-/// Holding speeds it up, as in Draw & Guess.
+/// A drawing that took longer than `longestReplay` plays faster, so it fits. Holding
+/// speeds it up, as in Draw & Guess.
 @Observable
 final class PostPairingGiftModel {
     enum Phase: Equatable {
@@ -46,6 +47,8 @@ final class PostPairingGiftModel {
     /// Ticks closer together than this are dropped, so fast drawing or fast-forward
     /// never turns into a buzz.
     private static let minimumTickGap: TimeInterval = 0.12
+    /// The longest the replay takes without holding.
+    static let longestReplay: TimeInterval = 8
     private static let pollInterval: Duration = .milliseconds(40)
 
     init(
@@ -75,7 +78,7 @@ final class PostPairingGiftModel {
             return
         }
         let wall = monotonicNow()
-        var fresh = GameReplayClock(duration: timeline.duration, startingAt: wall)
+        var fresh = GameReplayClock(duration: timeline.duration, replayTime: 0, rate: baseRate, at: wall)
         if showsAtOnce {
             fresh.finish(at: wall)
         }
@@ -86,12 +89,17 @@ final class PostPairingGiftModel {
         }
     }
 
-    /// Hold to speed up, release to go back to the drawn pace.
+    /// The drawn pace, or faster for a drawing longer than `longestReplay`.
+    private var baseRate: Double {
+        max(1, timeline.duration / Self.longestReplay)
+    }
+
+    /// Hold to speed up, release to go back to the starting pace.
     func setFastForward(_ isOn: Bool) {
         guard phase == .replaying, var clock, isFastForwarding != isOn else {
             return
         }
-        clock.setRate(isOn ? GameReplayClock.fastForwardRate : 1, at: monotonicNow())
+        clock.setRate(isOn ? baseRate * GameReplayClock.fastForwardRate : baseRate, at: monotonicNow())
         self.clock = clock
         isFastForwarding = isOn
     }

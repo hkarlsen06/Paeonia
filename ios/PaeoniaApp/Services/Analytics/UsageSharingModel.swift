@@ -131,9 +131,7 @@ final class UsageSharingModel {
         await answer(shares, for: userID)
     }
 
-    /// Saves the answer of the signed-in person `userID`, who may not be paired
-    /// yet, as on the last page of profile setup.
-    func answer(_ shares: Bool, for userID: String) async {
+    private func answer(_ shares: Bool, for userID: String) async {
         var unsent = unsentAnswers()
         unsent[userID] = shares
         saveUnsent(unsent)

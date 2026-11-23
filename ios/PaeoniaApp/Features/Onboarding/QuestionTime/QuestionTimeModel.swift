@@ -1,12 +1,14 @@
 import Foundation
 import Observation
 
-/// Which onboarding moment the question time step is part of. Only the copy changes.
+/// Where the question time step shows. Only the copy changes.
 enum QuestionTimeStepContext {
     /// The inviter, before the partner has joined.
     case waitingForPartner
-    /// After pairing.
+    /// After pairing, as the first notification ask after an answer.
     case paired
+    /// The end of the first day, after the first reveal (`FirstDayEndingView`).
+    case firstDayDone
 }
 
 /// A time the person can pick for their question reminder.
@@ -28,7 +30,7 @@ enum QuestionTimeChoice: CaseIterable, Hashable {
     }
 }
 
-/// Saves the question time the person picks in onboarding, then asks iOS for
+/// Saves the question time the person picks, then asks iOS for
 /// notification permission so the reminder can show.
 ///
 /// Saving comes first. If it fails, nothing else happens: the choice stays on screen

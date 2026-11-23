@@ -25,8 +25,6 @@ nonisolated protocol PostPairingDataLoading: Sendable {
     /// This person's own drawing when it is the one on the couple's widget, as the
     /// widget shows it. Nil otherwise, or when it did not load.
     func ownDrawingImage(currentUserID: UUID) async -> UIImage?
-    /// Nil when the preferences could not load.
-    func questionTimeIsOn() async -> Bool?
     /// The partner answered questions today that this person can answer too.
     func partnerAnswersWaiting(currentUserID: UUID) async -> Bool
 }
@@ -34,7 +32,6 @@ nonisolated protocol PostPairingDataLoading: Sendable {
 nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
     var gateway: any WidgetCanvasGateway = WidgetDrawingHistoryFactory.makeGateway()
     var downloader: any WidgetPayloadDownloading = URLSessionWidgetPayloadDownloader()
-    var preferences: (any NotificationPreferencesProviding)? = NotificationPreferencesServiceFactory.makeDefault()
     var dailyChallenge: any DailyChallengeServicing = DailyChallengeServiceFactory.makeDefault()
 
     func partnerGift(partnerUserID: UUID) async -> PostPairingGiftLoad {
@@ -84,10 +81,6 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
             }
             return image
         }
-    }
-
-    func questionTimeIsOn() async -> Bool? {
-        try? await preferences?.loadNotificationPreferences().questionTime.isEnabled
     }
 
     func partnerAnswersWaiting(currentUserID: UUID) async -> Bool {

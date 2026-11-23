@@ -6,30 +6,19 @@ import UIKit
 
 struct PostPairingPlanTests {
     @Test func joinedPartnerGetsEveryStepInOrder() {
-        let facts = PostPairingFacts(
-            hasGift: true,
-            startedOn: "2024-03-03",
-            acceptedInvite: true,
-            questionTimeIsOn: false,
-            partnerAnswersWaiting: true
-        )
+        let facts = PostPairingFacts(hasGift: true, acceptedInvite: true, partnerAnswersWaiting: true)
 
-        #expect(PostPairingPlan.steps(for: facts, finished: []) == [.gift, .date, .questionTime, .answerInvite])
+        #expect(PostPairingPlan.steps(for: facts, finished: []) == [.gift, .answerInvite])
     }
 
-    @Test func inviterWhoSetEverythingUpSkipsEveryStep() {
-        let facts = PostPairingFacts(startedOn: "2024-03-03", acceptedInvite: false, questionTimeIsOn: true)
+    @Test func inviterWithNothingWaitingSkipsEveryStep() {
+        let facts = PostPairingFacts(acceptedInvite: false)
 
         #expect(PostPairingPlan.steps(for: facts, finished: []).isEmpty)
     }
 
     @Test func inviterWhoseFirstDrawingIsOnTheWidgetIsAskedToAddTheWidget() {
-        let inviter = PostPairingFacts(
-            startedOn: "2024-03-03",
-            acceptedInvite: false,
-            ownDrawingNeedsWidget: true,
-            questionTimeIsOn: true
-        )
+        let inviter = PostPairingFacts(acceptedInvite: false, ownDrawingNeedsWidget: true)
         var joiner = inviter
         joiner.acceptedInvite = true
 
@@ -41,55 +30,15 @@ struct PostPairingPlanTests {
     /// Drawing back from the gift asks for the widget there, so the plan never asks
     /// again, even when the person's own drawing is on the widget by then.
     @Test func inviterWithAGiftIsAskedForTheWidgetOnlyAfterDrawingBack() {
-        let facts = PostPairingFacts(
-            hasGift: true,
-            startedOn: "2024-03-03",
-            acceptedInvite: false,
-            ownDrawingNeedsWidget: true,
-            questionTimeIsOn: true
-        )
+        let facts = PostPairingFacts(hasGift: true, acceptedInvite: false, ownDrawingNeedsWidget: true)
 
         #expect(PostPairingPlan.steps(for: facts, finished: []) == [.gift])
     }
 
-    @Test func anyoneWithoutADateIsAskedForIt() {
-        let facts = PostPairingFacts(startedOn: nil, acceptedInvite: false, questionTimeIsOn: true)
-
-        #expect(PostPairingPlan.steps(for: facts, finished: []) == [.date])
-    }
-
-    /// The location question is the last setup step, before the answer invitation
-    /// that hands over to today's question.
-    @Test func locationQuestionComesLastBeforeTheAnswerInvitation() {
-        var facts = PostPairingFacts(
-            startedOn: "2024-03-03",
-            acceptedInvite: true,
-            questionTimeIsOn: false,
-            locationQuestionDue: true,
-            partnerAnswersWaiting: true
-        )
-
-        #expect(PostPairingPlan.steps(for: facts, finished: []) == [.date, .questionTime, .location, .answerInvite])
-        facts.locationQuestionDue = false
-        #expect(!PostPairingPlan.steps(for: facts, finished: []).contains(.location))
-    }
-
-    @Test func questionTimeThatDidNotLoadIsSkipped() {
-        let facts = PostPairingFacts(startedOn: "2024-03-03", questionTimeIsOn: nil)
-
-        #expect(!PostPairingPlan.steps(for: facts, finished: []).contains(.questionTime))
-    }
-
     @Test func finishedStepsNeverComeBack() {
-        let facts = PostPairingFacts(
-            hasGift: true,
-            startedOn: "2024-03-03",
-            acceptedInvite: true,
-            questionTimeIsOn: false,
-            partnerAnswersWaiting: true
-        )
+        let facts = PostPairingFacts(hasGift: true, acceptedInvite: true, partnerAnswersWaiting: true)
 
-        #expect(PostPairingPlan.steps(for: facts, finished: [.gift, .date]) == [.questionTime, .answerInvite])
+        #expect(PostPairingPlan.steps(for: facts, finished: [.gift]) == [.answerInvite])
     }
 }
 
@@ -209,22 +158,10 @@ struct PostPairingFlowModelTests {
         let model = makeModel(store: store, loader: PostPairingFakeLoader(gift: .ready(.sample)))
 
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
 
         #expect(model.screen == .gift)
         #expect(model.gift != nil)
-        #expect(model.acceptedInvite)
-    }
-
-    /// Who joined comes from the server, so a reinstall that lost this phone's
-    /// progress still confirms the partner's date.
-    @Test func joinedPartnerWithoutProgressOnThisPhoneConfirmsTheDate() async {
-        let model = makeModel(store: TestPairingCelebrationStore(), loader: PostPairingFakeLoader())
-
-        model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
-
-        #expect(model.screen == .date)
     }
 
     @Test func anOpenedGiftIsSavedAndSkippedAfterARestart() async throws {
@@ -232,15 +169,18 @@ struct PostPairingFlowModelTests {
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
         let model = makeModel(store: store, loader: PostPairingFakeLoader(gift: .ready(.sample)))
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
 
         model.giftOpened()
         #expect(try #require(store.postPairingProgress(forCoupleID: context.coupleID)).finishedSteps == [.gift])
 
-        let restarted = makeModel(store: store, loader: PostPairingFakeLoader(gift: .ready(.sample)))
+        let restarted = makeModel(
+            store: store,
+            loader: PostPairingFakeLoader(gift: .ready(.sample), partnerAnswersWaiting: true)
+        )
         restarted.prepare(context)
-        await restarted.start(startedOn: "2024-03-03", acceptedInvite: true)
-        #expect(restarted.screen == .date)
+        await restarted.start(acceptedInvite: true)
+        #expect(restarted.screen == .answerInvite)
     }
 
     @Test func aGiftThatIsTooSlowIsSkipped() async {
@@ -253,9 +193,10 @@ struct PostPairingFlowModelTests {
         )
 
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
 
-        #expect(model.screen == .date)
+        #expect(model.screen == nil)
+        #expect(model.outcome == .us)
     }
 
     @Test func aSlowGiftDoesNotSkipTheStepsThatLoaded() async {
@@ -266,29 +207,24 @@ struct PostPairingFlowModelTests {
             loader: PostPairingFakeLoader(
                 gift: .ready(.sample),
                 giftDelay: .seconds(2),
-                questionTimeIsOn: false,
                 partnerAnswersWaiting: true
             ),
             loadTimeout: .milliseconds(200)
         )
 
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
 
-        #expect(model.screen == .date)
-        model.dateFinished()
-        #expect(model.screen == .questionTime)
-        model.questionTimeFinished()
         #expect(model.screen == .answerInvite)
     }
 
     @Test func inviterWithNothingLeftEndsOnHomeAtOnce() async {
         let store = TestPairingCelebrationStore()
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
-        let model = makeModel(store: store, loader: PostPairingFakeLoader(questionTimeIsOn: true))
+        let model = makeModel(store: store, loader: PostPairingFakeLoader())
 
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: false)
+        await model.start(acceptedInvite: false)
 
         #expect(model.screen == nil)
         #expect(model.outcome == .us)
@@ -299,39 +235,35 @@ struct PostPairingFlowModelTests {
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
         let model = makeModel(
             store: store,
-            loader: PostPairingFakeLoader(questionTimeIsOn: false, partnerAnswersWaiting: true)
+            loader: PostPairingFakeLoader(partnerAnswersWaiting: true)
         )
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
 
-        #expect(model.screen == .date)
-        model.dateFinished()
-        #expect(model.screen == .questionTime)
-        model.questionTimeFinished()
         #expect(model.screen == .answerInvite)
         model.answerInviteFinished(answerNow: true)
 
         #expect(model.outcome == .answerQuestions)
         let progress = try #require(store.postPairingProgress(forCoupleID: context.coupleID))
-        #expect(progress.finishedSteps == [.date, .questionTime, .answerInvite])
+        #expect(progress.finishedSteps == [.answerInvite])
     }
 
     /// The inviter finished their first answers after the partner's sequence planned its
     /// steps. The last step still leads to the answer invite.
     @Test func answersThatArriveDuringTheSequenceStillGetTheInvite() async {
         let store = TestPairingCelebrationStore()
-        let loader = PostPairingFakeLoader(questionTimeIsOn: false, answersWaitingAfterFirstCheck: true)
+        let loader = PostPairingFakeLoader(ownDrawing: .sample, answersWaitingAfterFirstCheck: true)
         let model = makeModel(store: store, loader: loader)
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: false)
-        #expect(model.screen == .questionTime)
+        await model.start(acceptedInvite: false)
+        #expect(model.screen == .widgetNudge)
 
         for _ in 0 ..< 100 where await loader.answerChecks.calls < 2 {
             try? await Task.sleep(for: .milliseconds(10))
         }
         // Let the completed check publish before the person finishes the last step.
         await Task.yield()
-        model.questionTimeFinished()
+        model.widgetNudgeFinished()
 
         #expect(model.screen == .answerInvite)
         #expect(model.outcome == nil)
@@ -339,17 +271,17 @@ struct PostPairingFlowModelTests {
 
     @Test func finishingDoesNotWaitForTheLatePartnerAnswerRead() async {
         let gate = PostPairingAnswerGate()
-        let loader = PostPairingFakeLoader(questionTimeIsOn: false, lateAnswerGate: gate)
+        let loader = PostPairingFakeLoader(ownDrawing: .sample, lateAnswerGate: gate)
         let model = makeModel(store: TestPairingCelebrationStore(), loader: loader)
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: false)
+        await model.start(acceptedInvite: false)
         for _ in 0 ..< 100 where !(await gate.isWaiting) {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(await gate.isWaiting)
-        #expect(model.screen == .questionTime)
+        #expect(model.screen == .widgetNudge)
 
-        model.questionTimeFinished()
+        model.widgetNudgeFinished()
 
         #expect(model.outcome == .us)
         await gate.open()
@@ -364,7 +296,7 @@ struct PostPairingFlowModelTests {
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
         let model = PostPairingFlowModel(
             store: store,
-            loader: PostPairingFakeLoader(gift: .ready(.sample)),
+            loader: PostPairingFakeLoader(gift: .ready(.sample), partnerAnswersWaiting: true),
             widgetConfigurations: PostPairingNoWidgets(),
             drawingViewModel: WidgetDrawingViewModel(
                 service: WidgetCanvasServiceSpy(),
@@ -373,7 +305,7 @@ struct PostPairingFlowModelTests {
             )
         )
         model.prepare(context)
-        await model.start(startedOn: "2024-03-03", acceptedInvite: true)
+        await model.start(acceptedInvite: true)
         model.giftOpened()
         model.drawBack(authorName: "Alex")
 
@@ -381,7 +313,7 @@ struct PostPairingFlowModelTests {
         model.drawingClosed()
 
         #expect(model.drawingViewModel == nil)
-        #expect(model.screen == .date)
+        #expect(model.screen == .answerInvite)
     }
 }
 
@@ -418,10 +350,15 @@ private extension PostPairingGift {
     static let sample = PostPairingGift(drawing: PKDrawing())
 }
 
+private extension UIImage {
+    static let sample = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+}
+
 private struct PostPairingFakeLoader: PostPairingDataLoading {
     var gift: PostPairingGiftLoad = .none
     var giftDelay: Duration = .zero
-    var questionTimeIsOn: Bool? = true
+    /// This person's own drawing on the widget, which asks for the widget.
+    var ownDrawing: UIImage?
     var partnerAnswersWaiting = false
     /// The partner's answers land after the first load.
     var answersWaitingAfterFirstCheck = false
@@ -435,11 +372,7 @@ private struct PostPairingFakeLoader: PostPairingDataLoading {
 
     // swiftlint:disable async_without_await
     func ownDrawingImage(currentUserID _: UUID) async -> UIImage? {
-        nil
-    }
-
-    func questionTimeIsOn() async -> Bool? {
-        questionTimeIsOn
+        ownDrawing
     }
 
     func partnerAnswersWaiting(currentUserID _: UUID) async -> Bool {

@@ -2,26 +2,27 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Profile setup right after the first sign-in, in two pages.
+/// Profile setup right after the first sign-in: a photo and a name.
 ///
-/// The first page asks for a photo and a name, both required. A Google photo imported
-/// at sign-in shows in the avatar and counts as the photo. Continue sits at the bottom,
+/// The name is required. The photo is required for the person who starts the couple,
+/// because their partner sees it on the join screen, and optional for the person who
+/// joins with a code. A Google photo imported at sign-in shows in the avatar and counts
+/// as the photo. Continue sits at the bottom,
 /// with sign out and account deletion as quiet links under it. The keyboard covers them
 /// while the name is typed, and the keyboard's Continue key submits.
 ///
-/// The start date is asked before sign-in (`WelcomeStartDateStep`).
-///
-/// The second page asks whether to share usage statistics (`UsageSharingQuestionView`),
-/// here rather than as a pop-up later. Answering saves the profile.
+/// The start date is asked before sign-in (`WelcomeStartDateStep`). The usage
+/// statistics question waits until after pairing (`RootView.offerPrimersAfterSharing`),
+/// since nothing is counted before then.
 struct AuthOnboardingView: View {
     let isWorking: Bool
+    /// False for someone who joins with a partner's code.
+    let isPhotoRequired: Bool
     /// The photo already on the account, such as the imported Google photo.
     let savedPhotoAssetID: UUID?
     let onCompleteOnboarding: (String, Data?) -> Void
     let onSignOut: () -> Void
     let onDeleteAccount: () -> Void
-    /// The signed-in user id as the session spells it, which keys the usage answer.
-    private let sessionUserID: String?
 
     @State private var displayName: String
     @State private var selectedProfilePhotoItem: PhotosPickerItem?
@@ -31,7 +32,6 @@ struct AuthOnboardingView: View {
     @State private var isLoadingPhoto = false
     @State private var profilePhotoCropDraft: ProfilePhotoCropDraft?
     @State private var isConfirmingDelete = false
-    @State private var page = Page.profile
     /// The user tapped Continue. The spinner shows only while that save runs,
     /// not while a sign-out from the menu is running.
     @State private var hasSubmitted = false
@@ -41,77 +41,54 @@ struct AuthOnboardingView: View {
     @FocusState private var isNameFocused: Bool
     @AccessibilityFocusState private var isPhotoFocused: Bool
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    /// Missing in previews and tests, which then skip the usage page.
-    @Environment(UsageSharingModel.self) private var usageSharing: UsageSharingModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private enum Page {
-        case profile
-        case usage
-    }
 
     private static let photoFieldID = "auth.onboarding.photoField"
 
     init(
         session: AuthSession?,
         isWorking: Bool,
+        isPhotoRequired: Bool = true,
         onCompleteOnboarding: @escaping (String, Data?) -> Void,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () -> Void
     ) {
         self.isWorking = isWorking
+        self.isPhotoRequired = isPhotoRequired
         self.savedPhotoAssetID = session?.profilePhotoAssetID
         self.onCompleteOnboarding = onCompleteOnboarding
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
-        sessionUserID = session?.id
         _displayName = State(initialValue: session?.displayName ?? "")
     }
 
     var body: some View {
-        ZStack {
-            switch page {
-            case .profile:
-                profilePage
-                    .transition(pageTransition(edge: .leading))
-            case .usage:
-                UsageSharingQuestionView(onAnswer: answerUsageQuestion)
-                    .disabled(isSaving)
-                    .transition(pageTransition(edge: .trailing))
+        profilePage
+            .task(id: selectedProfilePhotoItem) {
+                await loadProfilePhoto(from: selectedProfilePhotoItem)
             }
-        }
-        .animation(PaeoniaMotion.meaningfulMoment, value: page)
-        .task(id: selectedProfilePhotoItem) {
-            await loadProfilePhoto(from: selectedProfilePhotoItem)
-        }
-        .sheet(item: $profilePhotoCropDraft) { draft in
-            PaeoniaProfileImageCropSheet(
-                image: draft.image,
-                onCrop: applyCroppedProfilePhoto,
-                onCancel: { profilePhotoCropDraft = nil }
-            )
-            .ignoresSafeArea()
-        }
-        .alert(
-            Text(.authDeleteAccountConfirmTitle),
-            isPresented: $isConfirmingDelete
-        ) {
-            Button(role: .destructive, action: onDeleteAccount) {
-                Text(.authDeleteAccountConfirmAction)
+            .sheet(item: $profilePhotoCropDraft) { draft in
+                PaeoniaProfileImageCropSheet(
+                    image: draft.image,
+                    onCrop: applyCroppedProfilePhoto,
+                    onCancel: { profilePhotoCropDraft = nil }
+                )
+                .ignoresSafeArea()
             }
+            .alert(
+                Text(.authDeleteAccountConfirmTitle),
+                isPresented: $isConfirmingDelete
+            ) {
+                Button(role: .destructive, action: onDeleteAccount) {
+                    Text(.authDeleteAccountConfirmAction)
+                }
 
-            Button(role: .cancel, action: {}) {
-                Text(.authDeleteAccountConfirmCancel)
+                Button(role: .cancel, action: {}) {
+                    Text(.authDeleteAccountConfirmCancel)
+                }
+            } message: {
+                Text(.authDeleteAccountConfirmMessage)
             }
-        } message: {
-            Text(.authDeleteAccountConfirmMessage)
-        }
-    }
-
-    /// Pages slide like a push: the usage page comes in from the trailing edge and goes
-    /// back out there. Reduce Motion crossfades.
-    private func pageTransition(edge: Edge) -> AnyTransition {
-        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
     }
 
     private var profilePage: some View {
@@ -215,7 +192,8 @@ struct AuthOnboardingView: View {
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving))
         // Stays tappable while something is missing, so a tap can point at it.
-        .disabled(isWorking && !isSaving)
+        // A photo that is still loading waits.
+        .disabled((isWorking && !isSaving) || isLoadingPhoto)
         .accessibilityIdentifier("auth.onboarding.complete")
     }
 
@@ -248,16 +226,17 @@ struct AuthOnboardingView: View {
     }
 
     private func complete() {
-        guard !isWorking else {
+        // A photo still loading would be left behind when it is optional.
+        guard !isWorking, !isLoadingPhoto else {
             return
         }
-        guard hasPhoto, validatedName != nil else {
+        guard hasPhoto || !isPhotoRequired, validatedName != nil else {
             showMissingRequirements()
             return
         }
 
         isNameFocused = false
-        finishProfilePage()
+        submit()
     }
 
     /// Points at what still blocks setup. A missing photo comes first: the keyboard
@@ -266,7 +245,7 @@ struct AuthOnboardingView: View {
     /// keyboard, which would otherwise cover the callout.
     private func showMissingRequirements() {
         PaeoniaHaptics.validationError()
-        guard hasPhoto else {
+        guard hasPhoto || !isPhotoRequired else {
             isNameFocused = false
             // The content moves on this animation. The callout follows a beat later.
             withAnimation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal) {
@@ -287,27 +266,6 @@ struct AuthOnboardingView: View {
 // MARK: - Saving
 
 extension AuthOnboardingView {
-    /// Goes on to the usage question, or saves the profile in a build that
-    /// sends no usage statistics.
-    private func finishProfilePage() {
-        guard usageSharing != nil, sessionUserID != nil, PaeoniaAnalytics.isAvailable else {
-            submit()
-            return
-        }
-        PaeoniaHaptics.selection()
-        page = .usage
-    }
-
-    /// Saves the answer on its way, and the profile, which moves the app on.
-    private func answerUsageQuestion(_ shares: Bool) {
-        if let usageSharing, let sessionUserID {
-            Task {
-                await usageSharing.answer(shares, for: sessionUserID)
-            }
-        }
-        submit()
-    }
-
     /// Saves the profile, which moves the app on to the next screen.
     private func submit() {
         guard !isWorking, let name = validatedName else {

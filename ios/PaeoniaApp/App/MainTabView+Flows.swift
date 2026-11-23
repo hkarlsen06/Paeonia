@@ -67,13 +67,23 @@ extension MainTabView {
     }
 
     /// Runs once the cover is gone, so the notification ask can show. It waits for the
-    /// Home card's seal moment to finish first.
+    /// Home card's seal moment to finish first. The first day's question, answered with
+    /// both answers revealed, gets the first day's ending instead.
     private func offerNotificationsIfAnswered() {
+        // An answer sent while this cover was up, not earlier in the app's run.
+        let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
+        firstDayQuestionOpenedAt = nil
         guard dailyChallengeViewModel.hasSentAnswer else { return }
-        let share = PartnerShare.answer(awaitsPartner: dailyChallengeViewModel.takeAnswerAwaitingPartner())
+        let awaitsPartner = dailyChallengeViewModel.takeAnswerAwaitingPartner()
+        let answeredTogether = closesFirstDay && !awaitsPartner
+            && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
         Task {
             try? await Task.sleep(for: DailyPromptCard.momentLength)
-            actions.sentSomethingToPartner(share)
+            if answeredTogether {
+                actions.answeredFirstQuestionTogether()
+            } else {
+                actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
+            }
         }
     }
 
@@ -246,6 +256,10 @@ extension MainTabView {
     /// started kicks off that one-time setup; the flow shows a brief loading state until
     /// the question arrives.
     func openAnswerFlow(source: DailyFlowSource) {
+        // A link to today's question keeps the first day's cover if it is up.
+        if !isAnswerFlowPresented {
+            firstDayQuestionOpenedAt = nil
+        }
         recordTodaysQuestionOpening()
         if dailyChallengeViewModel.homeCardState.kind == .noChallenge {
             Task { await dailyChallengeViewModel.startToday() }
@@ -341,6 +355,7 @@ extension MainTabView {
             isWidgetPhotoPresented = true
         }
         if deepLink == .firstDayAnswer, dailyChallengeViewModel.homeCardState.kind != .complete {
+            firstDayQuestionOpenedAt = dailyChallengeViewModel.sendingGeneration
             openTodaysQuestionInPlace(curtain: .background)
         }
         if case let .story(storyID, showsReplies) = deepLink {

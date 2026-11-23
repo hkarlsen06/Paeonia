@@ -59,8 +59,9 @@ extension RootView {
     /// Nothing asks for permission when the app opens. The primers wait until
     /// the person has answered a question or sent a drawing, and show once the
     /// answer cover or the drawing screen has gone away. Notifications come
-    /// first, then location, then the usage statistics question. At most one
-    /// shows per visit, so each later one waits for a later visit.
+    /// first (as the question time step after an answer), then the usage
+    /// statistics question, then location, which the Us map also offers. At
+    /// most one shows per visit, so each later one waits for a later visit.
     func offerPrimersAfterSharing(_ share: PartnerShare) {
         guard allowsSystemIntegrations,
               !primerShownThisVisit,
@@ -70,31 +71,58 @@ extension RootView {
         }
 
         Task { @MainActor in
-            await permissionPrimerCoordinator.presentNotificationPrimerIfNeeded(
-                identity: identity,
-                share: share,
-                pushAuthorization: pushAuthorization
-            )
-            if permissionPrimerCoordinator.presentedPrimer == nil, isCurrentStableIdentity(identity) {
-                permissionPrimerCoordinator.presentLocationPrimerIfNeeded(
-                    identity: identity,
-                    sharingStateIsKnown: locationViewModel.hasResolvedSharingPreference,
-                    sharingEnabled: locationViewModel.sharingEnabled,
-                    locationAuthorizationState: locationViewModel.authorizationState
-                )
-            }
-
+            await offerPrimer(after: share, identity: identity)
             // The authorization status read can outlive the paired identity.
             // Never let that stale result resurrect a primer after unpair/sign-out.
             if !isCurrentStableIdentity(identity),
                permissionPrimerCoordinator.presentedIdentity == identity {
                 permissionPrimerCoordinator.dismiss()
             }
-
             if permissionPrimerCoordinator.presentedPrimer != nil {
                 primerShownThisVisit = true
-            } else if usageSharing.needsAnswer, isCurrentStableIdentity(identity) {
-                isUsageQuestionPresented = true
+            }
+        }
+    }
+
+    /// Asks the coordinator for the primer that is due, in order.
+    private func offerPrimer(after share: PartnerShare, identity: LocationIdentity) async {
+        await permissionPrimerCoordinator.presentNotificationPrimerIfNeeded(
+            identity: identity,
+            share: share,
+            pushAuthorization: pushAuthorization
+        )
+        guard permissionPrimerCoordinator.presentedPrimer == nil, isCurrentStableIdentity(identity) else {
+            return
+        }
+        if usageSharing.needsAnswer {
+            isUsageQuestionPresented = true
+            primerShownThisVisit = true
+            return
+        }
+        permissionPrimerCoordinator.presentLocationPrimerIfNeeded(
+            identity: identity,
+            sharingStateIsKnown: locationViewModel.hasResolvedSharingPreference,
+            sharingEnabled: locationViewModel.sharingEnabled,
+            locationAuthorizationState: locationViewModel.authorizationState
+        )
+    }
+
+    /// The first day's question closed with both first answers revealed. Its ending
+    /// takes the place of the first notification ask, and counts as this visit's ask.
+    func offerFirstDayEnding() {
+        guard allowsSystemIntegrations, let identity = stablePairedLocationIdentity else {
+            return
+        }
+        Task { @MainActor in
+            await permissionPrimerCoordinator.presentFirstDayEnding(
+                identity: identity,
+                pushAuthorization: pushAuthorization
+            )
+            if !isCurrentStableIdentity(identity),
+               permissionPrimerCoordinator.presentedIdentity == identity {
+                permissionPrimerCoordinator.dismiss()
+            }
+            if permissionPrimerCoordinator.presentedPrimer != nil {
                 primerShownThisVisit = true
             }
         }
@@ -104,9 +132,14 @@ extension RootView {
         Binding(
             get: { permissionPrimerCoordinator.presentedPrimer },
             set: { primer in
-                // Both sheets disable swipe-to-dismiss, so this only runs when the
+                // The sheets disable swipe-to-dismiss, so this only runs when the
                 // system closes one. Nothing is recorded; the primer stays eligible.
+                // The ending still hands over to Us.
                 if primer == nil {
+                    if permissionPrimerCoordinator.presentedPrimer?.isFirstDayEnding == true {
+                        viewModel.selectMainTab(.us)
+                    }
+                    permissionPrimerCoordinator.finishFirstDayEnding(savedQuestionTime: false, recordsDecline: false)
                     permissionPrimerCoordinator.dismiss()
                 }
             }
@@ -131,6 +164,10 @@ extension RootView {
                 onNotNow: dismissPushPermissionPrimer
             )
             .analyticsScreen("push_primer")
+        case .questionTime:
+            questionTimePrimer
+        case .firstDayEnding, .firstDayEndingQuestionTime:
+            firstDayEnding(asksQuestionTime: primer == .firstDayEndingQuestionTime)
         case .notificationsWhileWaiting:
             PushPermissionPrimerView(
                 ask: .whileWaitingForPartner,
@@ -139,20 +176,6 @@ extension RootView {
                 onNotNow: dismissPushPermissionPrimer
             )
             .analyticsScreen("push_primer_waiting")
-        }
-    }
-
-    /// The location step of the first day sequence. Home is not up yet, so the
-    /// location model is set up for the couple before Share asks iOS.
-    func answerFirstDayLocationQuestion(share: Bool) {
-        let identity = locationIdentity
-        permissionPrimerCoordinator.markLocationResponded(identity: identity)
-        guard share else {
-            return
-        }
-        Task { @MainActor in
-            await locationViewModel.configure(identity: identity)
-            await shareLocation()
         }
     }
 
@@ -221,13 +244,71 @@ extension RootView {
         }
     }
 
+    private var questionTimePrimer: some View {
+        QuestionTimeStep(context: .paired, placement: .standalone, model: primerQuestionTimeModel) { minutes in
+            finishQuestionTimePrimer(saved: minutes != nil)
+        }
+        .modifier(PrimerStepSheet(bannerCenter: bannerCenter))
+        .analyticsScreen("question_time_primer")
+    }
+
+    private func firstDayEnding(asksQuestionTime: Bool) -> some View {
+        FirstDayEndingView(
+            partnerName: partnerNameForCopy,
+            asksQuestionTime: asksQuestionTime,
+            questionTimeModel: primerQuestionTimeModel
+        ) { saved in
+            viewModel.selectMainTab(.us)
+            permissionPrimerCoordinator.finishFirstDayEnding(savedQuestionTime: saved)
+        }
+        .modifier(PrimerStepSheet(bannerCenter: bannerCenter))
+        .analyticsScreen("first_day_ending")
+    }
+
+    /// Saves with the root's push authorization and records in the store the
+    /// coordinator reads.
+    private var primerQuestionTimeModel: QuestionTimeModel {
+        QuestionTimeModel(
+            pushAuthorization: pushAuthorization,
+            primerStore: permissionPrimerCoordinator.pushPrimerStore
+        )
+    }
+
+    /// A saved time has already asked iOS for notifications and recorded the
+    /// answer (`QuestionTimeModel.save`). "Not now" counts as "Not now" on the
+    /// first notification ask.
+    private func finishQuestionTimePrimer(saved: Bool) {
+        if saved {
+            permissionPrimerCoordinator.dismiss()
+        } else {
+            dismissPushPermissionPrimer()
+        }
+    }
+
     /// "Not now" on the first ask leaves one later ask. On that later ask it is final.
     private func dismissPushPermissionPrimer() {
-        if permissionPrimerCoordinator.presentedPrimer == .notifications {
+        if permissionPrimerCoordinator.presentedPrimer == .notifications
+            || permissionPrimerCoordinator.presentedPrimer == .questionTime {
             permissionPrimerCoordinator.markPushDeclined()
         } else {
             permissionPrimerCoordinator.markPushFinished()
         }
         permissionPrimerCoordinator.dismiss()
+    }
+}
+
+/// An onboarding step shown as a primer sheet. A sheet draws over the root's banner,
+/// so a failed save shows in the sheet.
+private struct PrimerStepSheet: ViewModifier {
+    let bannerCenter: PaeoniaBannerCenter
+
+    func body(content: Content) -> some View {
+        content
+            .environment(bannerCenter)
+            .paeoniaBanner(bannerCenter)
+            .preferredColorScheme(.dark)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .interactiveDismissDisabled()
     }
 }

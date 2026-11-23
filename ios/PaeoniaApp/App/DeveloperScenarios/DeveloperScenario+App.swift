@@ -19,9 +19,8 @@
       homeAfterRestore, homeLaunchOneByOne,
       pairingInviteReady, pairingJoin, pairingJoinPartner, pairingInviteExpired, pairingSafetyWarning,
       pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
-      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedWaiting, firstDayInvited,
-      firstDayInvitedNoDate,
-      firstDayLocation,
+      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayInvited, firstDayEnding,
+      firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
       pairedHome, pairedHomeTodayOpens, homeUnreadChats, questions, chatsAttention, chatsAttentionAnswered,
@@ -105,7 +104,7 @@
       "onboarding-prefilled", "Onboarding · name filled", "Profile setup with a suggested name", .launchAndAuth
     ) { _ in DeveloperOnboardingScenarioView(prefilled: true) }
     static let onboardingUsage = DeveloperScenario(
-      "onboarding-usage", "Onboarding · usage question", "Second setup page: share usage statistics or not",
+      "onboarding-usage", "Usage question", "Share usage statistics or not, asked after pairing",
       .launchAndAuth
     ) { DeveloperSignedInNoticeScenarioView(scenario: $0) }
     static let relationshipEnded = DeveloperScenario(
@@ -192,24 +191,20 @@
     )
     static let firstDayJoined = DeveloperScenario(
       "first-day-joined", "First day · joined partner",
-      "Celebration, then unwrap the gift, draw back, confirm the date, question time and answers", .pairing
+      "Celebration, then unwrap the gift, draw back and answer", .pairing
     ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true) }
     static let firstDayInvited = DeveloperScenario(
       "first-day-invited", "First day · inviter",
-      "Celebration, then the partner's drawing back. Date, question time and answers are skipped", .pairing
+      "Celebration, then the partner's drawing back", .pairing
     ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: false) }
-    static let firstDayJoinedWaiting = DeveloperScenario(
-      "first-day-joined-waiting", "First day · joined, date still coming",
-      "The date step waits for Robin to pick the date, then asks to confirm it", .pairing
-    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true, dateSetup: .partnerPicksLater) }
-    static let firstDayLocation = DeveloperScenario(
-      "first-day-location", "First day · location",
-      "The location question, the last step before the answer invitation", .pairing
-    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true, startsAtLocation: true) }
-    static let firstDayInvitedNoDate = DeveloperScenario(
-      "first-day-invited-no-date", "First day · inviter without a date",
-      "The inviter skipped the date before sign-in, so the date step asks for it", .pairing
-    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: false, dateSetup: .missing) }
+    static let firstDayEnding = DeveloperScenario(
+      "first-day-ending", "First day · ending",
+      "After the first reveal, for someone iOS already asked about notifications", .pairing
+    ) { _ in DeveloperFirstDayEndingScenarioView(asksQuestionTime: false) }
+    static let firstDayEndingQuestionTime = DeveloperScenario(
+      "first-day-ending-question-time", "First day · ending with question time",
+      "After the first reveal, while iOS has not asked about notifications", .pairing
+    ) { _ in DeveloperFirstDayEndingScenarioView(asksQuestionTime: true) }
 
     // MARK: Paywall
 

@@ -134,6 +134,7 @@ extension RootView {
             AuthOnboardingView(
                 session: viewModel.currentSession,
                 isWorking: viewModel.isWorking,
+                isPhotoRequired: pendingJoinInviteCode == nil,
                 onCompleteOnboarding: completeOnboarding,
                 onSignOut: signOut,
                 onDeleteAccount: deleteAccount
@@ -353,17 +354,9 @@ extension RootView {
             model: postPairingFlow,
             partnerName: partnerNameForCopy,
             currentDisplayName: viewModel.currentSession?.displayName,
-            startedOn: viewModel.currentRelationshipStartedOn,
             acceptedInvite: viewModel.currentRelationshipAcceptedInvite,
-            locationQuestionDue: permissionPrimerCoordinator.locationQuestionIsDue(
-                identity: locationIdentity,
-                authorizationState: locationViewModel.authorizationState
-            ),
-            syncAfterLocalChange: { await viewModel.syncAfterLocalChange() },
-            onLocationAnswer: answerFirstDayLocationQuestion,
             onFinish: finishFirstDay
         )
-        .onAppear { locationViewModel.refreshAuthorizationState() }
     }
 
     private var mainTabs: some View {
@@ -379,6 +372,7 @@ extension RootView {
             pairingCelebrationStore: viewModel.pairingCelebrationStore,
             todaysQuestionOpenings: allowsSystemIntegrations ? TodaysQuestionOpeningStore() : nil
         )
+        .environment(\.firstStepsSpotlight, permissionPrimerCoordinator.firstStepsSpotlight)
         .environment(\.launchOverlayShowing, isLaunchExperienceActive)
     }
 
@@ -408,6 +402,7 @@ extension RootView {
             openWidgetDrawing: { viewModel.openWidgetDrawing() },
             shareLocation: { await shareLocation() },
             sentSomethingToPartner: offerPrimersAfterSharing,
+            answeredFirstQuestionTogether: offerFirstDayEnding,
             refreshHome: { await refreshHomeSurfacesFromPull() },
             refreshDailyChallenge: { await viewModel.refreshFromHomePull() },
             syncAfterLocalChange: { await viewModel.syncAfterLocalChange() },

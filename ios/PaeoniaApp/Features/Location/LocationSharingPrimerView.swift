@@ -18,7 +18,7 @@ struct LocationSharingPrimerView: View {
                     Spacer(minLength: PaeoniaSpacing.space32)
                     actions
                 }
-                // Phone-sized on an iPad, like the other onboarding steps and the progress bar above.
+                // Phone-sized on an iPad, like the onboarding steps.
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
                 .padding(.vertical, PaeoniaSpacing.space24)

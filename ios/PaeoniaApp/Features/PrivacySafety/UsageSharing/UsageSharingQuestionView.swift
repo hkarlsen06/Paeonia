@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Asks whether the person shares usage statistics and crash reports. It is the
-/// last page of profile setup, and a sheet for an account that never saw that
-/// page. Nothing is sent before they answer. Both answers look the same and are
+/// Asks whether the person shares usage statistics and crash reports, as a sheet
+/// after pairing (`RootView.offerPrimersAfterSharing`). Nothing is sent before
+/// they answer. Both answers look the same and are
 /// equally easy to pick, because the law asks for a free choice.
 struct UsageSharingQuestionView: View {
     let onAnswer: (Bool) -> Void
@@ -16,7 +16,7 @@ struct UsageSharingQuestionView: View {
     private func content(minHeight: CGFloat) -> some View {
         ScrollView {
             // The spacers have no minimum, so both answers fit on screen without scrolling
-            // on the onboarding page and in the shorter sheet.
+            // in the sheet.
             VStack(spacing: PaeoniaSpacing.space24) {
                 Spacer(minLength: 0)
                 message

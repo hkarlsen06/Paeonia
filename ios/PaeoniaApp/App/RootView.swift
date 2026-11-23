@@ -95,7 +95,6 @@ struct RootView: View {
         _postPairingFlow = State(
             initialValue: PostPairingFlowModel(
                 store: resolvedViewModel.pairingCelebrationStore,
-                milestoneViewModel: featureDependencies?.milestoneViewModel,
                 drawingViewModel: featureDependencies?.widgetDrawingViewModel
             )
         )
@@ -301,11 +300,7 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: usageSharingQuestionBinding) {
-            UsageSharingQuestionView { shares in
-                Task {
-                    await usageSharing.answer(shares)
-                }
-            }
+            UsageSharingQuestionView(onAnswer: answerUsageQuestion)
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             .background(.paeoniaBackgroundPrimary)
             .presentationDetents([.large])

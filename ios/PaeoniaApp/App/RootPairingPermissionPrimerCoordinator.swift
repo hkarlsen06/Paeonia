@@ -8,18 +8,28 @@ enum PartnerShare: Equatable {
     case answer(awaitsPartner: Bool)
 }
 
-/// Decides when the permission primers show. The location primer is offered
-/// when Home settles. The notification primer waits until the person has sent
+/// Decides when the permission primers show. Each waits until the person has sent
 /// their partner something, so the ask comes when it makes sense to them.
 @Observable
 final class RootPairingPermissionPrimerCoordinator {
     enum Primer: String, Identifiable {
         case location
         case notifications
+        /// The first notification ask when it follows an answer: picking when the
+        /// daily question arrives asks iOS for notifications too.
+        case questionTime
         /// The one later ask after "Not now", shown while the partner's answer is still to come.
         case notificationsWhileWaiting
+        /// The end of the first day, after its first answer (`FirstDayEndingView`).
+        case firstDayEnding
+        /// The end of the first day as the first notification ask, with question time.
+        case firstDayEndingQuestionTime
 
         var id: String { rawValue }
+
+        var isFirstDayEnding: Bool {
+            self == .firstDayEnding || self == .firstDayEndingQuestionTime
+        }
     }
 
     private struct PushPrimed: Hashable {
@@ -27,7 +37,7 @@ final class RootPairingPermissionPrimerCoordinator {
         let primer: Primer
     }
 
-    private let pushPrimerStore: any PushPermissionPrimerPersisting
+    let pushPrimerStore: any PushPermissionPrimerPersisting
     private let locationPrimerStore: any LocationSharingPrimerPersisting
     /// Each notification ask shows at most once per identity while the app runs.
     private var pushPrimed: Set<PushPrimed> = []
@@ -36,6 +46,8 @@ final class RootPairingPermissionPrimerCoordinator {
 
     private(set) var presentedPrimer: Primer?
     private(set) var presentedIdentity: LocationIdentity?
+    /// When Us last should point at the things to try (`HomeFirstStepsCard`).
+    private(set) var firstStepsSpotlight: Date?
 
     init(
         pushPrimerStore: any PushPermissionPrimerPersisting,
@@ -79,10 +91,13 @@ final class RootPairingPermissionPrimerCoordinator {
     }
 
     /// Offered after the person answers a question or sends a drawing, while
-    /// iOS has not asked about notifications yet. After "Not now" one more ask
-    /// is left. It waits for a later day, when the person answers a daily
-    /// question before their partner, so the partner's answer is what they would
-    /// hear about. The day is the phone's calendar day.
+    /// iOS has not asked about notifications yet. After an answer the first ask
+    /// is the question time step, since a daily reminder is what the person
+    /// would get. While iOS has not asked, a reminder time is rarely on yet (set
+    /// on another phone or in Settings), and the step then lets them pick again.
+    /// After "Not now" one more ask is left. It waits for a later day, when the
+    /// person answers a daily question before their partner, so the partner's
+    /// answer is what they would hear about. The day is the phone's calendar day.
     func presentNotificationPrimerIfNeeded(
         identity: LocationIdentity,
         share: PartnerShare,
@@ -118,7 +133,7 @@ final class RootPairingPermissionPrimerCoordinator {
         if isNotDetermined {
             pushPrimed.insert(PushPrimed(identity: identity, primer: primer))
             presentedIdentity = identity
-            presentedPrimer = primer
+            presentedPrimer = primer == .notifications && share != .drawing ? .questionTime : primer
             // The second ask counts once it is on screen, so it can never show twice.
             if primer == .notificationsWhileWaiting {
                 pushPrimerStore.markFinished()
@@ -176,22 +191,6 @@ final class RootPairingPermissionPrimerCoordinator {
         )
     }
 
-    /// Whether the first day sequence should ask about location: this person has not
-    /// answered for this couple, and iOS has not refused access, which would leave
-    /// Share with nothing to ask.
-    func locationQuestionIsDue(
-        identity: LocationIdentity,
-        authorizationState: ForegroundLocationAuthorizationState
-    ) -> Bool {
-        guard let ownerUserID = identity.currentUserID,
-              let coupleID = identity.coupleID,
-              authorizationState != .denied
-        else {
-            return false
-        }
-        return !locationPrimerStore.hasResponded(ownerUserID: ownerUserID, coupleID: coupleID)
-    }
-
     func markLocationResponded(identity: LocationIdentity) {
         guard let ownerUserID = identity.currentUserID,
               let coupleID = identity.coupleID
@@ -203,6 +202,50 @@ final class RootPairingPermissionPrimerCoordinator {
             ownerUserID: ownerUserID,
             coupleID: coupleID
         )
+    }
+
+    /// Shows the first day's ending once both partners' first answers were revealed,
+    /// in place of the first notification ask. It asks question time while iOS has not
+    /// asked about notifications.
+    func presentFirstDayEnding(
+        identity: LocationIdentity,
+        pushAuthorization: any PushAuthorizationProviding
+    ) async {
+        if let presentedIdentity, presentedIdentity != identity {
+            dismiss()
+        }
+        guard presentedPrimer == nil else {
+            return
+        }
+        evaluationGeneration &+= 1
+        let activeEvaluationGeneration = evaluationGeneration
+        let isNotDetermined = await pushAuthorization.isNotDetermined()
+        guard !Task.isCancelled,
+              activeEvaluationGeneration == evaluationGeneration,
+              presentedPrimer == nil
+        else {
+            return
+        }
+        let asksQuestionTime = isNotDetermined && pushPrimerStore.progress() == .notAsked
+        if asksQuestionTime {
+            pushPrimed.insert(PushPrimed(identity: identity, primer: .notifications))
+        }
+        presentedIdentity = identity
+        presentedPrimer = asksQuestionTime ? .firstDayEndingQuestionTime : .firstDayEnding
+    }
+
+    /// "Not now" on the question time counts as "Not now" on the first notification
+    /// ask, unless the system closed the sheet (`recordsDecline` false). A saved time
+    /// has already asked iOS (`QuestionTimeModel.save`).
+    func finishFirstDayEnding(savedQuestionTime: Bool, recordsDecline: Bool = true) {
+        guard presentedPrimer?.isFirstDayEnding == true else {
+            return
+        }
+        if presentedPrimer == .firstDayEndingQuestionTime, !savedQuestionTime, recordsDecline {
+            markPushDeclined()
+        }
+        dismiss()
+        firstStepsSpotlight = .now
     }
 
     func markPushDeclined(at date: Date = .now) {

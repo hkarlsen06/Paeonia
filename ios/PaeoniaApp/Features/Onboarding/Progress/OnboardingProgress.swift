@@ -34,14 +34,13 @@ nonisolated enum OnboardingProgress {
         case firstDay
     }
 
-    /// The steps of each path in order. The first day sequence counts as two steps,
-    /// because it is the longest part.
+    /// The steps of each path in order.
     private static func steps(for path: OnboardingPath) -> [Step] {
         switch path {
         case .starting:
-            [.startDate, .firstDrawing, .signIn, .profile, .access, .invite, .firstDay, .firstDay]
+            [.startDate, .firstDrawing, .signIn, .profile, .access, .invite, .firstDay]
         case .joining:
-            [.partnerCode, .signIn, .profile, .access, .firstDay, .firstDay]
+            [.partnerCode, .signIn, .profile, .access, .firstDay]
         }
     }
 
@@ -54,8 +53,7 @@ nonisolated enum OnboardingProgress {
         }
         var done = Double(index)
         if case let .firstDay(finished, total) = stage, total > 0 {
-            let firstDaySteps = steps.count(where: { $0 == .firstDay })
-            done += Double(firstDaySteps * min(finished, total)) / Double(total)
+            done += Double(min(finished, total)) / Double(total)
         }
         return done / Double(steps.count)
     }
