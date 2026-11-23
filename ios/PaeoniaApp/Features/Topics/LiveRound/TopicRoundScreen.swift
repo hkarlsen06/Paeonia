@@ -60,38 +60,53 @@ struct TopicRoundScreen: View {
         }
     }
 
+    /// The players at the top, where the answers turn over. The question sits low, right over the
+    /// options and Lock in, so the thumb reaches what it reads. A long question or the keyboard scrolls.
     private func questionContent(_ question: DailyChallengeQuestion) -> some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
-                    Text(verbatim: question.prompt)
-                        .font(PaeoniaTypography.heroTitle)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    if let headline = model.revealHeadline {
-                        Text(verbatim: headline)
-                            .font(PaeoniaTypography.title)
-                            .foregroundStyle(
-                                model.phase == .revealed(.same) ? Color.paeoniaSuccess : .paeoniaTextPrimary
-                            )
-                            .fixedSize(horizontal: false, vertical: true)
-                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                    }
-                    players(question)
-                    if model.phase == .answering, let composer = model.composer {
-                        TopicRoundComposerView(
-                            model: model, composer: composer, question: question, isFocused: $isComposerFocused
-                        )
-                        .transition(.opacity)
-                    }
+            GeometryReader { proxy in
+                ScrollView {
+                    stack(question)
+                        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                        .padding(.vertical, PaeoniaSpacing.space16)
+                        .frame(minHeight: proxy.size.height, alignment: .top)
+                        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-                .padding(.vertical, PaeoniaSpacing.space16)
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
+                .scrollDismissesKeyboard(.interactively)
             }
-            .scrollDismissesKeyboard(.interactively)
             bottomBar
+        }
+    }
+
+    /// The players and the reveal's headline, then the question and the options at the bottom.
+    private func stack(_ question: DailyChallengeQuestion) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+            players(question)
+                // The cards keep their own height instead of filling the room above the question.
+                .fixedSize(horizontal: false, vertical: true)
+            if let headline = model.revealHeadline {
+                Text(verbatim: headline)
+                    .font(PaeoniaTypography.title)
+                    .foregroundStyle(
+                        model.phase == .revealed(.same) ? Color.paeoniaSuccess : .paeoniaTextPrimary
+                    )
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+            Spacer(minLength: PaeoniaSpacing.space24)
+            Text(verbatim: question.prompt)
+                .font(PaeoniaTypography.heroTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if model.phase == .answering, let composer = model.composer {
+                TopicRoundComposerView(
+                    model: model, composer: composer, question: question, isFocused: $isComposerFocused
+                )
+                .transition(.opacity)
+            }
         }
     }
 
