@@ -45,6 +45,19 @@ The finished app preview films are in `ios/ASConnectScreenshots/<version>/app-pr
 
 `bun run app-store` does not upload previews, but `asc` does. Run it through `withAsc` in `scripts/lib/app-store-connect.mjs`, which sets up the API key, with `asc video-previews upload --version-localization <id> --path <film> --device-type IPHONE_67 --time-code 00:00:05:00 --replace --confirm` for each language. Run it with `--dry-run` first. The version localization ids are in the `screenshots` plan output. It waits until Apple has processed the film. Each film is 886 x 1920 and 29.5 s, in H.264 with AAC sound, which App Store Connect accepts for every iPhone size. The poster frame is 5.0 s, where the question holds under its headline. The frame at 2.0 s is also a clean hold.
 
+## Creative assets (Product Page Header & Search Results)
+
+Render the iOS 27 App Store creative assets with:
+
+```sh
+bun run app-store:creative-assets
+```
+
+This writes opaque RGB PNGs (verified with `checkPNG`) into `ios/ASConnectScreenshots/<version>/creative-assets/` (or `--output <dir>`), along with a safe-area and iPhone placement preview sheet (`preview-app-store-mockups.png`):
+
+- **Product Page Header (`21:9`, `3840 × 1646`, Art Safe Area `1646 × 661`):** `product-page-header-table.png` (recommended) and `product-page-header-islands.png` (alternate), language-agnostic 3D artwork rendered from `scripts/assets/app-store/creative/`.
+- **Search Results (`3:2`, `3840 × 2560`, Art Safe Area `2168 × 1030`):** localized headline cards (`search-results-en-US.png`, `search-results-no.png`) and pure-visual 3-phone showcases (`search-results-showcase-en-US.png`, `search-results-showcase-no.png`), using the unmodified raw `1.0.0` captures and Three.js 3D iPhone models.
+
 ## Native commands and verification
 
 `bun run asc <command>` uses the pinned CLI and the same credentials. This direct entry point permits writes. For read-only diagnostics, put the global flag first, as in `bun run asc --read-only apps list --bundle-id no.paeonia.app`.
