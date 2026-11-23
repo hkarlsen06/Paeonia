@@ -199,6 +199,16 @@
       $0.partnerCamera = .on
       $0.partnerVideoAspectRatio = 9.0 / 16
     }
+    static let callSleepVideoSideways = screen(
+      "call-sleep-video-sideways", "Call · sleep mode with Robin's phone on its side",
+      "Robin's video is wide, so it shows whole across the middle, and the clock sits in the black above or below it",
+      phase: DeveloperCallFixture.active
+    ) {
+      $0.sleep.set(isOn: true, endsAt: nil)
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.isMuted = true
+      $0.partnerVideoAspectRatio = 16.0 / 9
+    }
     static let callSleepVideoControls = DeveloperScenario(
       "call-sleep-video-controls", "Call · sleep mode's buttons with both cameras on",
       "The sleep screen after a tap, held still: Robin's video dimmed, your camera top right with Flip, Camera on",

@@ -27,7 +27,7 @@
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
-      callSleepVideo, callSleepVideoControls, callSleepVideoPaused,
+      callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
     ]
 
     // MARK: The call screen

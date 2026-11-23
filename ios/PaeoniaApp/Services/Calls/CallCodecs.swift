@@ -196,13 +196,15 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     }
 
     /// The camera in sleep mode, which captures small as it does beside a shared screen
-    /// (`CallCamera`), about 640x360, and sends 5 frames a second at up to 150 kbps. That is a
-    /// fifty-fourth of the pixels each second that 1080p at 30 takes, and a seventh of a hot
-    /// phone's 540p at 15, so a night with the camera on stays under every limit heat sets, and
-    /// heat changes nothing in it. 150 kbps is what the camera gets beside a screen on a hot phone,
-    /// and the least the call counts as a working video (`CallConnectionHealth`). Eight hours of
-    /// it are about half a gigabyte.
-    static let sleep = CallVideoLimits(150_000, 1, 5)
+    /// (`CallCamera`), about 640x360, and sends half of that, about 320x180, at 20 frames a second
+    /// and up to 150 kbps. The partner sees it dimmed under black, where a soft picture that moves
+    /// smoothly looks better than a sharp one that jumps. That is the same pixels each second as
+    /// 640x360 at 5, a fifty-fourth of 1080p at 30's and a seventh of a hot phone's 540p at 15, so a
+    /// night with the camera on stays under every limit heat sets, and heat changes nothing in it.
+    /// 150 kbps is what the camera gets beside a screen on a hot phone, and the least the call
+    /// counts as a working video (`CallConnectionHealth`). Eight hours of it are about half a
+    /// gigabyte.
+    static let sleep = CallVideoLimits(150_000, 2, 20)
 
     /// The shared screen comes first in a share. It sends up to 30 frames a second, so scrolling
     /// and moving between apps look smooth, at up to 4 Mbps, because at 2.5 Mbps an iPhone's busy

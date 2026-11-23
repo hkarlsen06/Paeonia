@@ -159,7 +159,7 @@ Still to check on the phones: Voice message and Video right after an unanswered 
 
 ## 4. Sleep call mode
 
-Built on 2026-11-22, except the automatic end, which is not built. The decisions are in [the calling plan](calling-plan.md): the moon in the top bar, `CallSleep` with the `sleep` and `rest` relay messages, `CallSleepScreen`, the camera in sleep mode at `CallVideoLimits.sleep`, the silent end and `end_call`'s `p_asleep`, the timer, and `CallQuiet` with the log lines for the overnight check. Scenarios: `call-sleep`, `call-sleep-timer`, `call-sleep-controls`, `call-sleep-toggle`, `call-sleep-turned-off`, `call-bubble-sleep`, `call-sleep-video`, `call-sleep-video-controls` and `call-sleep-video-paused`.
+Built on 2026-11-22, except the automatic end, which is not built. The decisions are in [the calling plan](calling-plan.md): the moon in the top bar, `CallSleep` with the `sleep` and `rest` relay messages, `CallSleepScreen`, the camera in sleep mode at `CallVideoLimits.sleep`, the silent end and `end_call`'s `p_asleep`, the timer, and `CallQuiet` with the log lines for the overnight check. Scenarios: `call-sleep`, `call-sleep-timer`, `call-sleep-controls`, `call-sleep-toggle`, `call-sleep-turned-off`, `call-bubble-sleep`, `call-sleep-video`, `call-sleep-video-sideways`, `call-sleep-video-controls` and `call-sleep-video-paused`.
 
 It differs from the first plan in these places:
 

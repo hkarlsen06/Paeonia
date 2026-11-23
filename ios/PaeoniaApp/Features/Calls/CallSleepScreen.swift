@@ -3,12 +3,13 @@ import SwiftUI
 /// The call screen in sleep mode, over the full call screen while the call is under way. True
 /// black, with this phone's time, the partner's name and their time while their time zone is known,
 /// and when the call ends by itself, all in a dim warm color that barely lights a dark room. While
-/// the partner's camera sends, their video shows behind the clock under black at `videoDim`. A tap
-/// shows Mute, Camera, Timer, Wake up and End for 4 seconds, with the chevron that shrinks the call
-/// and, while this person's camera is on, what it sends. Someone who uses VoiceOver, Switch Control
-/// or the Extra controls setting keeps them on screen. The clock moves a few points each minute, for
-/// a screen that stays on all night: sleep mode keeps it awake (`CallCenter.keepsScreenAwake`), and
-/// the person can lock the phone themselves. The app never changes the screen's brightness, because
+/// the partner's camera sends, their video shows under black at `videoDim`, and the clock sits in
+/// the black beside it when it fits there. A tap shows Mute, Camera, Timer, Wake up and End for 4
+/// seconds, with the chevron that shrinks the call and, while this person's camera is on, what it
+/// sends. Someone who uses VoiceOver, Switch Control or the Extra controls setting keeps them on
+/// screen. The clock moves to another place each minute (`CallSleepClockPlace`), for a screen that
+/// stays on all night: sleep mode keeps it awake (`CallCenter.keepsScreenAwake`), and the person
+/// can lock the phone themselves. The app never changes the screen's brightness, because
 /// that change would outlive the call until the phone locks.
 struct CallSleepScreen: View {
     let session: CallSession
@@ -22,18 +23,24 @@ struct CallSleepScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.callScreenPins.sleepControlsShown) private var controlsPinned
     @AccessibilityPresentation(.controls) private var keepsControls
-    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 72
     @State private var controlsTapped = false
     /// Counts taps on the controls, so each one starts the wait before they hide again.
     @State private var touches = 0
     @State private var isTimerShown = false
     @State private var showsHint = true
+    /// The clock with its margin, as it last measured.
+    @State private var clockFrame = CGSize.zero
+    /// Where the chevron's row ends and the buttons start, in `Self.space`. While the buttons stay
+    /// on screen the clock moves only between them.
+    @State private var controlsTop = CGFloat.zero
+    @State private var controlsBottom = CGFloat.infinity
 
     private static let controlsDelay = Duration.seconds(4)
     private static let hintDelay = Duration.seconds(6)
     /// How much black covers the partner's video, so it lights a dark room little more than the
     /// clock does.
     private static let videoDim = 0.7
+    private static let space = "callSleepScreen"
 
     private var showsControls: Bool {
         controlsTapped || keepsControls || controlsPinned
@@ -43,15 +50,6 @@ struct CallSleepScreen: View {
     /// still, so the screen goes back to black.
     private var showsPartnerVideo: Bool {
         session.partnerCamera == .on && session.partnerVideoAspectRatio != nil && !session.isPartnerVideoStalled
-    }
-
-    /// Stronger over the partner's video, which is lighter than black.
-    private var ink: Color {
-        .paeoniaInkGold.opacity(showsPartnerVideo ? 0.8 : 0.55)
-    }
-
-    private var quietInk: Color {
-        .paeoniaInkGold.opacity(showsPartnerVideo ? 0.6 : 0.35)
     }
 
     var body: some View {
@@ -67,25 +65,13 @@ struct CallSleepScreen: View {
                     .opacity(showsPartnerVideo ? 1 : 0)
                     .accessibilityHidden(!showsPartnerVideo)
             }
-            TimelineView(.everyMinute) { context in
-                clock(at: context.date)
-                    // Black behind the words, which only shows over the partner's video.
-                    .background {
-                        Ellipse()
-                            .fill(.black.opacity(0.5))
-                            .padding(-PaeoniaSpacing.space32)
-                            .blur(radius: 32)
-                    }
-                    .offset(Self.drift(at: context.date))
-            }
-            quietLines
-                .opacity(showsControls ? 0 : 1)
-                .accessibilityHidden(showsControls)
+            placedClock
             controls
                 .opacity(showsControls ? 1 : 0)
                 .allowsHitTesting(showsControls)
                 .accessibilityHidden(!showsControls)
         }
+        .coordinateSpace(.named(Self.space))
         .contentShape(.rect)
         .onTapGesture { controlsTapped.toggle() }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsControls)
@@ -120,13 +106,6 @@ struct CallSleepScreen: View {
         let isChoosing: Bool
     }
 
-    /// A few points to another place each minute, so the clock never rests on the same pixels.
-    static func drift(at date: Date) -> CGSize {
-        let minute = max(0, Int(date.timeIntervalSince1970 / 60))
-        let steps: [CGFloat] = [-8, -4, 0, 4, 8]
-        return CGSize(width: steps[minute % 5], height: steps[(minute / 5) % 5] * 3)
-    }
-
     // MARK: - The partner's video
 
     /// The partner's camera behind the clock. It fills the screen or shows whole by the call
@@ -146,92 +125,48 @@ struct CallSleepScreen: View {
         .accessibilityIdentifier("calls.sleep.video.partner")
     }
 
+    /// Where the partner's video shows on a screen of `size`, the same frame `partnerVideo` gives it.
+    private func videoFrame(on size: CGSize) -> CGRect? {
+        guard showsPartnerVideo else { return nil }
+        let video = CallStageLayout.camera(session.partnerVideoAspectRatio, on: size)
+        return CGRect(
+            x: (size.width - video.width) / 2, y: (size.height - video.height) / 2,
+            width: video.width, height: video.height)
+    }
+
     // MARK: - The clock
 
-    private func clock(at date: Date) -> some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: "moon.fill")
-                .font(.title3)
-                .foregroundStyle(quietInk)
-                .accessibilityHidden(true)
-            Text(date, format: .dateTime.hour().minute())
-                .font(.system(size: clockSize, weight: .light, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(ink)
-            Group {
-                partnerLine(at: date)
-                if let endsAt = session.sleep.endsAt {
-                    Text(.callsSleepEndsAt(endsAt.formatted(date: .omitted, time: .shortened)))
-                }
-                if case .reconnecting = session.phase {
-                    Text(.callsStatusReconnecting)
-                }
-                deviceLines
-            }
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(ink)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, PaeoniaSpacing.space32)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// What the microphones and cameras do that a person in the dark cannot see: the partner's
-    /// camera paused, such as when their phone locked, this person's microphone off, and this
-    /// person's camera on.
-    @ViewBuilder private var deviceLines: some View {
-        if session.partnerCamera == .paused {
-            Text(.callsPartnerCameraPaused(partnerName))
-        }
-        if session.isMuted {
-            Label {
-                Text(.callsSleepMuted)
-            } icon: {
-                Image(systemName: "mic.slash.fill")
+    /// The clock where `CallSleepClockPlace` puts it this minute. It is as wide as the widest
+    /// band beside the video at most, so its lines wrap to fit there.
+    private var placedClock: some View {
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            // A button that stays on screen keeps the clock off it. One a tap showed covers it for
+            // a few seconds, which is better than a clock that jumps away and back.
+            let origin = proxy.frame(in: .named(Self.space)).origin
+            let top = keepsControls || controlsPinned ? max(insets.top, controlsTop - origin.y) : insets.top
+            let bottom = keepsControls || controlsPinned
+                ? min(proxy.size.height - insets.bottom, controlsBottom - origin.y)
+                : proxy.size.height - insets.bottom
+            let safe = CGRect(
+                x: insets.leading, y: top,
+                width: proxy.size.width - insets.leading - insets.trailing, height: max(0, bottom - top))
+            let video = videoFrame(on: proxy.size)
+            let widest = CallSleepClockPlace.rooms(beside: video, in: safe).map(\.width).max() ?? safe.width
+            TimelineView(.everyMinute) { context in
+                let place = CallSleepClockPlace(at: context.date, clock: clockFrame, safe: safe, video: video)
+                CallSleepClock(
+                    session: session, partnerName: partnerName, partnerTimeZone: partnerTimeZone,
+                    date: context.date, isOverVideo: place.isOverVideo, showsHint: showsHint,
+                    showsControls: showsControls)
+                    .padding(.horizontal, PaeoniaSpacing.space24)
+                    .padding(.vertical, PaeoniaSpacing.space16)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { clockFrame = $0 }
+                    .frame(maxWidth: max(widest, safe.width / 2))
+                    .position(place.center)
             }
         }
-        if session.isCameraOn {
-            Label {
-                Text(.callsSleepCameraOn)
-            } icon: {
-                Image(systemName: "video.fill")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func partnerLine(at date: Date) -> some View {
-        if let partnerTimeZone {
-            let time = CallNightCheck.localTime(at: date, in: partnerTimeZone)
-            Text(.callsSleepPartnerTime(partnerName, time))
-                .accessibilityLabel(Text(.callsPartnerTime(time, partnerName)))
-        } else {
-            Text(verbatim: partnerName)
-        }
-    }
-
-    /// What the partner just did with sleep mode, and how to reach the buttons, at the bottom while
-    /// the buttons are hidden.
-    private var quietLines: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Spacer(minLength: 0)
-            if let notice = session.sleepNotice {
-                Text(notice.text(partnerName: partnerName))
-                    .transition(.opacity)
-            }
-            if showsHint {
-                Text(.callsSleepHint)
-                    .transition(.opacity)
-            }
-        }
-        .font(PaeoniaTypography.caption)
-        .foregroundStyle(quietInk)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, PaeoniaSpacing.space32)
-        .padding(.bottom, PaeoniaSpacing.space32)
-        .allowsHitTesting(false)
+        .ignoresSafeArea()
     }
 
     // MARK: - The buttons
@@ -253,10 +188,16 @@ struct CallSleepScreen: View {
                 }
             }
             .padding(.top, PaeoniaSpacing.space8)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: {
+                controlsTop = $0
+            }
             Spacer(minLength: 0)
             buttons
                 .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                 .simultaneousGesture(TapGesture().onEnded { touches += 1 })
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: {
+                    controlsBottom = $0
+                }
         }
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .padding(.bottom, PaeoniaSpacing.space24)
