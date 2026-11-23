@@ -50,8 +50,8 @@
       "folder": "PairingSounds",
       "prefix": "Pairing",
       "sounds": [
-        {"name": "Gather", "sound": "rise/reverse", "dur": 2.4, "lufs": -18, "length": 2.4, "align": "end"},
-        {"name": "Release", "sound": "logo/bloom", "voices": ["felt_piano", "harp"], "lufs": -20, "tail": 1.9}
+        {"name": "Gather", "recorded": true},
+        {"name": "Release", "recorded": true}
       ]
     }
   }

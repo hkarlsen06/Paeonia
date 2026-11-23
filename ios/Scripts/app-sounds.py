@@ -21,7 +21,7 @@ RESOURCES = ROOT / "ios/PaeoniaApp/Resources"
 SPEC = Path(__file__).with_name("app-sounds.json")
 INVENTORY = Path(__file__).with_name("game-sounds-inventory.json")
 NORMALIZER = Path(__file__).with_name("normalize-game-sounds.py")
-# Libraries the normalizer checks. Pairing cues get their level from earshot's `lufs`.
+# Libraries the normalizer checks.
 NORMALIZED = {"game", "call"}
 # Keys this script reads. The rest of an entry goes to earshot as it is.
 APP_KEYS = {"length", "align", "tail", "voices", "recorded"}
@@ -84,6 +84,10 @@ def convert(sources, destination, channels, tail=None, length=None, align="start
 def render(name, library, theme, scratch):
     """Renders the library's earshot entries into scratch and returns the folder of finished CAFs."""
     entries = [entry for entry in library["sounds"] if not entry.get("recorded")]
+    outputs = scratch / f"{name}-caf"
+    outputs.mkdir()
+    if not entries:
+        return outputs
     sounds = []
     for entry in entries:
         parts = layers(entry)
@@ -100,8 +104,6 @@ def render(name, library, theme, scratch):
         raise ValueError(f"earshot's audit failed for {', '.join(failed)}: change the seed or the design")
 
     channels = 1 if library.get("mono") else 2
-    outputs = scratch / f"{name}-caf"
-    outputs.mkdir()
     for entry in entries:
         count = len(layers(entry))
         for variant, file_name in enumerate(file_names(library, entry), start=1):
