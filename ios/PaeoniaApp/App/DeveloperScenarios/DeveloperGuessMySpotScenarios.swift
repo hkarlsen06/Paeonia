@@ -266,13 +266,24 @@
 
     // MARK: Photos
 
-    static func photoData(_ resource: ImageResource) -> Data {
-      UIImage(resource: resource).jpegData(compressionQuality: 0.85) ?? Data()
+    /// Bundled as `scenario-memory-*` files, which Release builds leave out (`release.xcconfig`).
+    enum Photo: String {
+      case harbor = "scenario-memory-guess-harbor"
+      case lake = "scenario-memory-guess-lake"
+
+      var image: UIImage {
+        Bundle.main.url(forResource: rawValue, withExtension: "jpg")
+          .flatMap { UIImage(contentsOfFile: $0.path) } ?? UIImage()
+      }
+    }
+
+    static func photoData(_ photo: Photo) -> Data {
+      photo.image.jpegData(compressionQuality: 0.85) ?? Data()
     }
 
     /// A picked photo, as the check shows it.
     static func draft(spot: Spot?) -> GuessMySpotDraft? {
-      let image = UIImage(resource: spot == nil ? .guessMySpotScenarioLake : .guessMySpotScenarioHarbor)
+      let image = (spot == nil ? Photo.lake : Photo.harbor).image
       guard let prepared = GuessMySpotPhotoReader.prepare(image.jpegData(compressionQuality: 0.85) ?? Data()) else {
         return nil
       }
@@ -341,7 +352,7 @@
           }
           // A late preview from the completed round arrives first. Robin picks a new photo later.
           if picks, step == 1 || step == 6,
-             let jpeg = await GuessMySpotPhotoPreview.jpeg(from: photoData(.guessMySpotScenarioHarbor)) {
+             let jpeg = await GuessMySpotPhotoPreview.jpeg(from: photoData(.harbor)) {
             feed(.photoPreview(roundID: step == 1 ? roundID : nextPhotoRoundID, jpeg: jpeg), to: live)
           }
           if picks { step += 1 }

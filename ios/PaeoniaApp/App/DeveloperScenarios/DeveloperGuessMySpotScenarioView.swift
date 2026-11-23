@@ -76,9 +76,9 @@
     func imageData(for mediaAssetID: UUID?) async -> Data? {
       switch mediaAssetID {
       case DeveloperGuessMySpotScenarioFactory.harborAssetID:
-        await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioHarbor) }
+        await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.harbor) }
       case DeveloperGuessMySpotScenarioFactory.lakeAssetID:
-        await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioLake) }
+        await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.lake) }
       default:
         await fallback?.imageData(for: mediaAssetID)
       }
@@ -325,13 +325,13 @@
     static func seedPhotosForMemoriesMap() {
       let directory = MemoryMediaImageDiskCache.defaultDirectoryURL()
       try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      let photos: [(UUID, ImageResource)] = [
-        (harborAssetID, .guessMySpotScenarioHarbor),
-        (lakeAssetID, .guessMySpotScenarioLake),
+      let photos: [(UUID, Photo)] = [
+        (harborAssetID, .harbor),
+        (lakeAssetID, .lake),
       ]
-      for (assetID, resource) in photos {
+      for (assetID, photo) in photos {
         let file = directory.appendingPathComponent(assetID.uuidString.lowercased())
-        try? photoData(resource).write(to: file, options: .atomic)
+        try? photoData(photo).write(to: file, options: .atomic)
       }
     }
   }

@@ -10,7 +10,7 @@ struct GuessMySpotPreviewTests {
         await model.reload()
         let roundID = try #require(model.round?.id)
         let jpeg = try #require(await GuessMySpotPhotoPreview.jpeg(
-            from: DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioLake)
+            from: DeveloperGuessMySpotScenarioFactory.photoData(.lake)
         ))
         model.receive(.photoPreview(roundID: roundID, jpeg: jpeg))
         #expect(model.roundPhotoPreview != nil)
@@ -36,7 +36,7 @@ struct GuessMySpotPreviewTests {
         let next = try #require(DeveloperGuessMySpotScenarioFactory.nextReadyState())
         let nextID = try #require(next.currentRound?.id)
         let jpeg = try #require(await GuessMySpotPhotoPreview.jpeg(
-            from: DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioLake)
+            from: DeveloperGuessMySpotScenarioFactory.photoData(.lake)
         ))
         model.receive(.photoPreview(roundID: nextID, jpeg: jpeg))
         model.recompute()

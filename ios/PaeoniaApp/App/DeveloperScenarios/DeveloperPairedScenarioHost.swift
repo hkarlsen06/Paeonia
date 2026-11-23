@@ -212,7 +212,7 @@
               question.answerKinds.contains(.photo)
             {
               await dailyChallengeViewModel.stagePhoto(
-                DeveloperGuessMySpotScenarioFactory.photoData(.guessMySpotScenarioLake), for: question.id
+                DeveloperGuessMySpotScenarioFactory.photoData(.lake), for: question.id
               )
             }
             if scenario == .questionPartnerSkips,

@@ -38,7 +38,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker kameraet ditt så du kan ta bilder til svar, meldinger, minner og stories, spille inn story-videoer, og så partneren din kan se deg i videosamtaler."
+            "value" : "Paeonia bruker kameraet ditt så du kan ta bilder til svar, meldinger, minner og stories, spille inn story-videoer, og slik at partneren din kan se deg i videosamtaler."
           }
         }
       }
@@ -110,7 +110,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvis du tillater dette, sender Paeonia posisjonen din til partneren din hver gang du flytter deg et godt stykke, også når du ikke bruker appen. En dag telefonene deres er mindre enn 1 km fra hverandre, kan rekken hvile. Du kan slå det av når som helst i Innstillinger."
+            "value" : "Hvis du tillater dette, sender Paeonia posisjonen din til partneren din hver gang du flytter deg et godt stykke, også når du ikke bruker appen. På dager da telefonene deres er under 1 km fra hverandre, kan rekken hvile. Du kan slå det av når som helst i Innstillinger."
           }
         }
       }
@@ -128,7 +128,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker posisjonen din bare når du slår på deling. Partneren din ser den nyeste posisjonen din, og en dag telefonene deres er mindre enn 1 km fra hverandre, kan rekken hvile."
+            "value" : "Paeonia bruker posisjonen din bare når du slår på deling. Partneren din ser den nyeste posisjonen din, og på dager da telefonene deres er under 1 km fra hverandre, kan rekken hvile."
           }
         }
       }
@@ -217,7 +217,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia sier fra når partneren din svarer, sender en melding eller tar en tur i et spill, og minner deg på dagens spørsmål."
+            "value" : "Paeonia sier fra når partneren din svarer, sender en melding eller gjør et trekk i et spill, og minner deg på dagens spørsmål."
           }
         }
       }

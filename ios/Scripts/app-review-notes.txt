@@ -1,7 +1,7 @@
 Paeonia is a private app for two people in a relationship, often living apart. Each day they answer a shared question, draw on each other's Home Screen widget, keep memories, count down to dates and play small games together.
 
 WHY SIGN-IN IS NEEDED
-Everything a couple makes is shared between two accounts, so each person signs in with Apple, Google, or a 6-digit code sent to their email. There is no password, and a new email address gets its account when its first code is entered. Accounts can be deleted in the app, from Settings and from the subscription screen.
+Everything a couple makes is shared between two accounts, so each person signs in with Apple, Google, or a 6-digit code sent to their email. There is no password, and a new email address gets its account when its first code is entered. Accounts can be deleted in the app under More > Your profile > Delete account, and from the subscription screen.
 
 HOW TO REVIEW WITHOUT A SECOND DEVICE
 Each code below pairs one reviewer with a demo partner account, so you do not need a second phone. Please use a different code on each device.
@@ -18,7 +18,7 @@ The demo partner does not reply in real time. The couple starts with a broken st
 
 REVIEWING WITH TWO DEVICES
 With two devices you can try everything that happens between partners live. Use a different account on each, for example two email addresses.
-1. On the first device, tap "Start our space", sign in, subscribe with your sandbox account and copy the invite code.
+1. On the first device, tap "Get started" and follow the setup. It asks you to sign in and to subscribe with your sandbox account, and then shows the invite code to copy.
 2. On the second device, tap "I was invited", enter that code and sign in. It joins free.
 Now you can call each other with voice or video, watch each other draw live, play the games together, chat, and answer the daily question to see each other's answers.
 
@@ -32,7 +32,7 @@ WIDGETS
 Paeonia has Home Screen and Lock Screen widgets. The main widget shows the latest drawing from your partner, and they can draw on it from the app. Other widgets show days together, countdowns, the streak, today's question, your partner's local time and the distance between you.
 
 LOCATION
-Location is optional and off until the person turns it on. Paeonia then shares only the person's latest location with their partner and never keeps a location history. Right after sharing is turned on, the app asks whether it may also update while Paeonia is closed. That needs Always permission and is the person's choice. While the app is closed, it sends a new location only after a significant move. Sharing can be turned off at any time in Settings.
+Location is optional and off until the person turns it on. Paeonia then shares only the person's latest location with their partner and never keeps a location history. Right after sharing is turned on, the app asks whether it may also update while Paeonia is closed. That needs Always permission and is the person's choice. While the app is closed, it sends a new location only after a significant move. Sharing can be paused at any time, on the map in the Us tab or from the menu next to the Share my location switch in the More tab, and turned off with that switch.
 
 REPORTING AND BLOCKING
 Paeonia has no public content, profiles or search. Two people connect with a private invite code, and only they see what they share. Either can report and block the other under More > Privacy and safety > Report and leave, which closes the shared space at once. We review reports within three working days. Contact: support@paeonia.no.

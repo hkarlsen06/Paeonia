@@ -1851,7 +1851,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "tilgangskode"
+            "value" : "kode"
           }
         }
       }
@@ -1923,7 +1923,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lag en tilgangskode i iOS-innstillingene før du slår på applås."
+            "value" : "Lag en kode i iOS-innstillingene før du slår på applås."
           }
         }
       }
@@ -1941,7 +1941,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lag en tilgangskode først"
+            "value" : "Lag en kode først"
           }
         }
       }
@@ -2079,13 +2079,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No passcode is set on this iPhone. Add one in Settings to turn App lock back on."
+            "value" : "No passcode is set on this device. Add one in Settings to turn App lock back on."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefonen har ikke lenger tilgangskode. Lag en i Innstillinger for å slå på applås igjen."
+            "value" : "Enheten har ikke lenger kode. Lag en i Innstillinger for å slå på applås igjen."
           }
         }
       }
@@ -3218,7 +3218,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når du fortsetter, bekrefter du at du er 16 år eller eldre og godtar [vilkårene](terms). [Personvernteksten](privacy) forklarer hvordan vi behandler opplysningene dine."
+            "value" : "Når du fortsetter, bekrefter du at du er 16 år eller eldre og godtar [vilkårene](terms). [Personvernerklæringen](privacy) forklarer hvordan vi behandler opplysningene dine."
           }
         }
       }
@@ -8204,7 +8204,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ringer…"
+            "value" : "Ringer …"
           }
         }
       }
@@ -8240,7 +8240,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kobler til…"
+            "value" : "Kobler til …"
           }
         }
       }
@@ -8258,7 +8258,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kobler til igjen…"
+            "value" : "Kobler til igjen …"
           }
         }
       }
@@ -9104,7 +9104,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prøv å åpne samtalen på nytt."
+            "value" : "Prøv å åpne chatten på nytt."
           }
         }
       }
@@ -9140,7 +9140,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold samtalen åpen og prøv å sende igjen."
+            "value" : "Hold chatten åpen og prøv å sende igjen."
           }
         }
       }
@@ -9176,7 +9176,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kunne ikke åpne opptaket. Prøv å åpne samtalen på nytt."
+            "value" : "Kunne ikke åpne opptaket. Prøv å åpne chatten på nytt."
           }
         }
       }
@@ -9194,7 +9194,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold samtalen åpen og prøv å sende igjen."
+            "value" : "Hold chatten åpen og prøv å sende igjen."
           }
         }
       }
@@ -12434,7 +12434,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne praten"
+            "value" : "Åpne chatten"
           }
         }
       }
@@ -14396,7 +14396,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kunne ikke laste inn praten"
+            "value" : "Kunne ikke laste inn chatten"
           }
         }
       }
@@ -14504,7 +14504,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Praten er ikke tilgjengelig"
+            "value" : "Chatten er ikke tilgjengelig"
           }
         }
       }
@@ -14594,7 +14594,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spørsmålsprat"
+            "value" : "Spørsmålschat"
           }
         }
       }
@@ -14918,7 +14918,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtalen åpner når %@ svarer."
+            "value" : "Chatten åpnes når %@ svarer."
           }
         }
       }
@@ -17900,7 +17900,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sveip opp på spillet for å åpne samtalen."
+            "value" : "Sveip opp på spillet for å åpne chatten."
           }
         }
       }
@@ -18116,7 +18116,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spillsamtalen deres"
+            "value" : "Spillchatten deres"
           }
         }
       }
@@ -18260,7 +18260,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ er i samtalen"
+            "value" : "%@ er i chatten"
           }
         }
       }
@@ -31942,7 +31942,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start samtalen"
+            "value" : "Start chatten"
           }
         }
       }
@@ -31996,7 +31996,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtale"
+            "value" : "Chat"
           }
         }
       }
@@ -37896,7 +37896,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dekkes av abonnementet deres"
+            "value" : "Dekkes av partnerens abonnement"
           }
         }
       }
@@ -39246,7 +39246,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kunne ikke åpne Paeonia helt. Gjenopprett kjøp om litt. Du blir ikke belastet på nytt."
+            "value" : "Paeonia ble ikke låst opp helt. Gjenopprett kjøp om litt. Du blir ikke belastet på nytt."
           }
         }
       }
@@ -44946,13 +44946,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia also shows these when you use VoiceOver, Increase Contrast or other accessibility settings on your iPhone."
+            "value" : "Paeonia also shows these when you use VoiceOver, Increase Contrast or other accessibility settings on your device."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia viser også disse når du bruker VoiceOver, Øk kontrast eller andre tilgjengelighetsvalg på iPhonen."
+            "value" : "Paeonia viser også disse når du bruker VoiceOver, Øk kontrast eller andre tilgjengelighetsvalg på enheten din."
           }
         }
       }
@@ -45744,7 +45744,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invitasjoner, turer og ferdige spill."
+            "value" : "Invitasjoner, din tur og ferdige spill."
           }
         }
       }
@@ -47285,13 +47285,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Apple ID's subscription is linked to a different Paeonia account. Sign in with that account to use it."
+            "value" : "This Apple Account's subscription is linked to a different Paeonia account. Sign in with that account to use it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abonnementet på denne Apple-ID-en er knyttet til en annen Paeonia-konto. Logg inn med den kontoen for å bruke det."
+            "value" : "Abonnementet på denne Apple-kontoen er knyttet til en annen Paeonia-konto. Logg inn med den kontoen for å bruke det."
           }
         }
       }
@@ -50439,13 +50439,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Note..."
+            "value" : "Note…"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notat ..."
+            "value" : "Notat …"
           }
         }
       }
