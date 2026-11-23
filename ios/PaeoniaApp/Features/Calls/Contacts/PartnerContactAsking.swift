@@ -97,7 +97,7 @@ struct PartnerContactAsking: ViewModifier {
     }
 
     private func runNext() {
-        guard let partner, let next else { return }
+        guard partner != nil, let next else { return }
         self.next = nil
         Task {
             switch next {

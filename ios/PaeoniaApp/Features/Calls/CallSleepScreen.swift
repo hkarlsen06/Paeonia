@@ -40,7 +40,7 @@ struct CallSleepScreen: View {
     /// How much black covers the partner's video, so it lights a dark room little more than the
     /// clock does.
     private static let videoDim = 0.7
-    private static let space = "callSleepScreen"
+    nonisolated private static let space = "callSleepScreen"
 
     private var showsControls: Bool {
         controlsTapped || keepsControls || controlsPinned
