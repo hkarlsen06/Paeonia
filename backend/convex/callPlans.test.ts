@@ -176,6 +176,19 @@ describe("reminders", () => {
     });
   });
 
+  test("a reminder that comes while the couple is already in a call does not go out", async () => {
+    const { t, couple } = await setup();
+    await save(couple.first);
+    await runUntil(t, "2026-11-22T18:30:00.000Z");
+    const callId = newUuid();
+    await couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false });
+    await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    await runUntil(t, "2026-11-22T18:50:00.000Z");
+    const sent = await reminders(t);
+    expect(sent).toHaveLength(2);
+    for (const row of sent) expect(await prepare(t, row)).toBeNull();
+  });
+
   test("delete takes the plan away for both", async () => {
     const { t, couple } = await setup();
     const plan = await save(couple.first);

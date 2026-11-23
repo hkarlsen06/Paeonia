@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { planOccursAt } from "./callPlans";
+import { liveCallOfCouple } from "./calls";
 import { findCoupleDayAt } from "./coupleDays";
 import { isActiveCoupleMember } from "./access";
 import type { ReaderCtx } from "./db";
@@ -64,11 +65,13 @@ export async function notificationStillWanted(
     if (message?.talk?.state !== "asked" || message.deleted_at !== undefined) return { wanted: false, reason: "out_of_date" };
   }
   // A planned call's reminder goes out only while the plan still has that time: not deleted, moved
-  // or skipped since it was queued, and not already talked.
+  // or skipped since it was queued, and not already talked. A call marks its plan talked only when
+  // it ends, so the reminder also stays away while the couple's call rings or runs.
   if (row.kind === "call_plan_reminder") {
     const plan = typeof payload.plan_id === "string" ? await getByUuid(ctx, "call_plans", payload.plan_id) : null;
     const occursAt = typeof payload.occurs_at === "string" ? payload.occurs_at : "";
-    if (!plan || !planOccursAt(plan, Date.parse(occursAt)) || plan.talked_occurrence_at === occursAt) {
+    if (!plan || !planOccursAt(plan, Date.parse(occursAt)) || plan.talked_occurrence_at === occursAt ||
+        (await liveCallOfCouple(ctx, plan.couple_id)) !== null) {
       return { wanted: false, reason: "out_of_date" };
     }
   }
