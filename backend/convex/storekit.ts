@@ -105,6 +105,7 @@ export const record_verified_storekit_transaction = internalMutation({
     p_revoked_at: nullableString,
     p_revocation_reason: nullableString,
     p_auto_renew_off: nullableBoolean,
+    p_signed_at: nullableString,
     p_signed_payload: nullableString,
     p_payload_json: v.optional(v.any()),
   },
@@ -145,6 +146,7 @@ export const record_storekit_server_notification = internalMutation({
     p_revoked_at: nullableString,
     p_revocation_reason: nullableString,
     p_auto_renew_off: nullableBoolean,
+    p_signed_at: nullableString,
     p_signed_notification_payload: nullableString,
     p_signed_transaction_info: nullableString,
     p_payload_json: v.optional(v.any()),
@@ -510,6 +512,7 @@ type NotificationPayload = {
   notificationType: string;
   subtype?: string | null;
   notificationUUID: string;
+  signedDate?: number;
   data?: { environment?: "Sandbox" | "Production"; signedTransactionInfo?: string; signedRenewalInfo?: string };
 };
 
@@ -639,6 +642,8 @@ export const apple_server_notifications = httpAction(async (ctx, request) => {
         p_revoked_at: revocation.revokedAt,
         p_revocation_reason: revocation.reason,
         p_auto_renew_off: autoRenewOff(renewalInfo),
+        // Apple orders notifications by when it signed the notification, not the transaction inside.
+        p_signed_at: millisToIsoOrNull(notification.signedDate),
         p_signed_notification_payload: signedPayload,
         p_signed_transaction_info: notification.data?.signedTransactionInfo ?? null,
         p_payload_json: JSON.parse(

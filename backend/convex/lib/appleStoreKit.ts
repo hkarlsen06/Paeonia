@@ -29,6 +29,7 @@ export interface AppleTransactionInfo {
   offerType?: number;
   offerDiscountType?: string;
   type?: "Auto-Renewable Subscription" | "Non-Consumable" | "Consumable" | "Non-Renewing Subscription";
+  signedDate?: number;
 }
 
 export interface AppleRenewalInfo {

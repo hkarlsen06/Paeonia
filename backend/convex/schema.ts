@@ -498,6 +498,10 @@ export default defineSchema({
     // True when the payer turned off auto-renew, read from Apple's renewal info each time the row is
     // recorded. Stored only when true, so the ending reminder cron reads these rows and no other.
     auto_renew_off: v.optional(v.boolean()),
+    // When Apple signed what this row was last written from: a notification's `signedDate`, or the
+    // transaction's when the app asked. Apple can deliver notifications out of order, so an older
+    // one never overwrites a newer state.
+    signed_at: optTs,
     raw_payload_id: optUuid,
     created_at: ts,
     updated_at: ts,

@@ -113,6 +113,19 @@ describe("POST /apple/server-notifications", () => {
     expect((await user.as.query(api.access.get_access_snapshot, {}))[0].user_entitlement?.is_entitled).toBe(false);
   });
 
+  test("an older notification that arrives after a refund leaves the refund in place", async () => {
+    const { t, user, token } = await setup();
+    const transaction = transactionPayload(token);
+    const refund = signedNotification(transaction, { notificationType: "REFUND", signedDate: Date.now() + 60_000 });
+    expect((await post(t, { signedPayload: refund })).body).toMatchObject({ processed: true });
+    // Apple retries the renewal it signed before the refund. The transaction inside is the same.
+    const lateRenewal = signedNotification(transaction);
+    expect((await post(t, { signedPayload: lateRenewal })).body).toMatchObject({ processed: true });
+    const [row] = await t.run((ctx) => ctx.db.query("storekit_transactions").collect());
+    expect(row).toMatchObject({ status: "refunded", revocation_reason: "customer_refund" });
+    expect((await user.as.query(api.access.get_access_snapshot, {}))[0].user_entitlement?.is_entitled).toBe(false);
+  });
+
   test("a billing grace period keeps both partners in until the grace period ends, then Apple keeps retrying", async () => {
     const t = newTest();
     await seedProducts(t);

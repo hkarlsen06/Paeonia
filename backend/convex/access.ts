@@ -274,6 +274,8 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
       p_revoked_at: millisToIsoOrNull(transactionInfo.revocationDate),
       p_revocation_reason: revocationReason(transactionInfo),
       p_auto_renew_off: autoRenewOff(renewalInfo),
+      // The transaction is fetched before the renewal info, so its date is the oldest this state can be.
+      p_signed_at: millisToIsoOrNull(transactionInfo.signedDate),
       p_signed_payload: verified.signedTransactionInfo,
       p_payload_json: plain({
         transactionInfo,

@@ -229,6 +229,8 @@ export type VerifiedTransactionInput = {
   p_revocation_reason?: string | null;
   /** True when Apple's renewal info says the payer turned off auto-renew. Null keeps what is stored. */
   p_auto_renew_off?: boolean | null;
+  /** When Apple signed the data this state comes from. An older one than the stored row's changes nothing. */
+  p_signed_at?: string | null;
   p_signed_payload?: string | null;
   p_payload_json?: unknown;
 };
@@ -388,6 +390,13 @@ export async function recordVerifiedStorekitTransaction(
     payload_json: input.p_payload_json,
   });
 
+  // Apple retries a notification it could not deliver, so a renewal can arrive after the refund
+  // that came later. The stored row already says something newer, so the payload is only kept.
+  const signedAt = optionalTimestampArg(input.p_signed_at);
+  if (existing?.signed_at && signedAt && signedAt < existing.signed_at) {
+    return { ok: true, productId: product.id, payloadId, transactionId: existing.id, stale: true };
+  }
+
   const transactionId = await upsertStorekitTransaction(ctx, {
     user_id: checked.userId,
     product_id: product.id,
@@ -404,6 +413,7 @@ export async function recordVerifiedStorekitTransaction(
     revocation_reason: input.p_revocation_reason ?? undefined,
     is_free_trial: isFreeTrialPayload(input.p_payload_json) ? true : undefined,
     auto_renew_off: (input.p_auto_renew_off ?? existing?.auto_renew_off) === true ? true : undefined,
+    signed_at: signedAt ?? existing?.signed_at,
     raw_payload_id: payloadId,
   });
 
@@ -493,6 +503,7 @@ export type ServerNotificationInput = {
   p_revoked_at?: string | null;
   p_revocation_reason?: string | null;
   p_auto_renew_off?: boolean | null;
+  p_signed_at?: string | null;
   p_signed_notification_payload?: string | null;
   p_signed_transaction_info?: string | null;
   p_payload_json?: unknown;
@@ -622,6 +633,7 @@ export async function recordStorekitServerNotification(
     p_revoked_at: input.p_revoked_at,
     p_revocation_reason: input.p_revocation_reason,
     p_auto_renew_off: input.p_auto_renew_off,
+    p_signed_at: input.p_signed_at,
     p_signed_payload: input.p_signed_transaction_info,
     p_payload_json: {
       ...input.p_payload_json,
@@ -633,7 +645,7 @@ export async function recordStorekitServerNotification(
   if (result.ok) {
     // Apple could not take the renewal payment. It keeps trying, during the grace period with
     // access, and the payer is told once. Recovery or a renewal records a new active transaction.
-    if (notificationType === "DID_FAIL_TO_RENEW") {
+    if (notificationType === "DID_FAIL_TO_RENEW" && result.stale !== true) {
       await queuePaymentFailedPush(ctx, resolvedUserId, result.transactionId as string);
     }
     await setEvent({ processed_at: nowIso(), processing_error: undefined });
