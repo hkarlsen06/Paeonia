@@ -39,6 +39,8 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case fold = "Fold"
     /// A card flipped over.
     case flip = "Flip"
+    /// A sheet of paper drawn out of an envelope.
+    case slide = "Slide"
     /// A page turned.
     case page = "Page"
     case piccanteBite = "PiccanteBite"

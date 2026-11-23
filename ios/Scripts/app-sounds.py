@@ -43,7 +43,7 @@ def layers(entry):
     base = {key: value for key, value in entry.items() if key not in APP_KEYS}
     if "voices" in entry:
         return [{**base, "voice": voice} for voice in entry["voices"]]
-    if isinstance(entry["sound"], list):
+    if isinstance(entry.get("sound"), list):
         # A layer is a design id, or an object with its own fields, such as the pitch of a pop.
         return [{**base, **(sound if isinstance(sound, dict) else {"sound": sound})} for sound in entry["sound"]]
     return [base]

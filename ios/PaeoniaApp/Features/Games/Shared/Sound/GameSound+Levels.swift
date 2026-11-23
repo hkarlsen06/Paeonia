@@ -12,7 +12,7 @@ nonisolated extension GameSound {
         case .tick, .ludoStep, .heartbeat:
             .subtle
         case .tap, .climb, .mark, .ludoDieKnock, .ludoDieSettle, .connectFourDrop,
-             .fold, .flip, .page, .piccanteLift, .piccanteSniff, .piccanteHide:
+             .fold, .flip, .slide, .page, .piccanteLift, .piccanteSniff, .piccanteHide:
             .interaction
         case .send, .nudge, .chime, .win, .bonus, .soft, .wrong, .stamp,
              .ludoCapture, .ludoHome, .piccanteBite, .piccanteBurn, .piccanteSameOne:

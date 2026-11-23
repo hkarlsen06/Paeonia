@@ -27,6 +27,7 @@
         {"name": "ConnectFourDrop", "sound": ["knock/plastic", "ui_pop/fall"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "Fold", "sound": ["slide/paper", {"sound": "tap/soft", "pitch": "F2"}], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "Flip", "sound": ["paper/card", "slide/paper"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Slide", "recipe": {"name": "letter_slide", "says": "a sheet of paper drawn out of a paper envelope", "space": "dry", "layers": [{"sound": "slide/paper", "stretch": 1.5, "bright": -0.5, "hard": -0.5}]}},
         {"name": "Page", "sound": "next/page", "n": 2, "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "PiccanteBite", "recorded": true, "n": 5},
         {"name": "PiccanteBurn", "recorded": true},
