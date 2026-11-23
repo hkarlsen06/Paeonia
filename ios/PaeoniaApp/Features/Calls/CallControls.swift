@@ -34,7 +34,7 @@ struct CallControls: View {
             ) { engine.setCameraOn(!session.isCameraOn) }
 
             CallControlButton(
-                systemImage: "shareplay", title: .callsControlTogether, identifier: "calls.together",
+                systemImage: "square.grid.2x2.fill", title: .callsControlTogether, identifier: "calls.together",
                 action: openTogether)
 
             CallControlButton(
