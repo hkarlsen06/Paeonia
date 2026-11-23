@@ -68,13 +68,21 @@
     }
   }
 
-  /// Holds fixed plans and changes nothing.
+  /// Holds fixed plans and changes nothing. With a delay, the plans arrive that long after the Us
+  /// tab starts reading them, as the server's answer does.
   nonisolated struct DeveloperCallPlansGateway: CallPlansGateway {
     let reading: CallPlansReading?
+    var delay: Duration?
 
     func readings() -> AsyncStream<CallPlansReading?> {
-      AsyncStream { continuation in
-        continuation.yield(reading ?? CallPlansReading(plans: [], partnerTimeZoneID: nil))
+      let shown = reading ?? CallPlansReading(plans: [], partnerTimeZoneID: nil)
+      guard let delay else { return AsyncStream { $0.yield(shown) } }
+      return AsyncStream { continuation in
+        let task = Task {
+          try? await Task.sleep(for: delay)
+          continuation.yield(shown)
+        }
+        continuation.onTermination = { _ in task.cancel() }
       }
     }
 

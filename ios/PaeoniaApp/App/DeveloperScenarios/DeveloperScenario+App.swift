@@ -69,9 +69,14 @@
 
     static let homeLaunchOneByOne = DeveloperScenario(
       "home-launch-one-by-one", "Home launch, one read at a time",
-      "Today's answered question, the calendar, the map, a letter, a visit and the drawing arrive 0.8 s apart",
+      "Today's answered question, the calendar, the map, a letter, a visit and the drawing arrive 0.8 s apart. "
+        + "A planned call arrives 12 s after the Us tab shows, once the map has settled",
       .launchAndAuth
-    ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .oneByOne) }
+    ) { _ in
+      DeveloperLocalFlowHost(seed: .paired, homeLaunch: .oneByOne)
+        .environment(\.callPlansGateway, DeveloperCallPlansGateway(
+          reading: DeveloperCallPlanFixture.reading(talked: false), delay: .seconds(12)))
+    }
 
     static let homeAfterRestore = DeveloperScenario(
       "home-after-restore", "Home after bringing the couple back",
