@@ -87,6 +87,11 @@ final class AccessibilityJourneyUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
         capture(app, "\(scenario)-before-audit\(largestText ? "-AX5" : "-standard")\(norwegian ? "-nb" : "-en")")
         try app.performAccessibilityAudit { issue in
+            // A reaction's emoji is a picture in its own colors, sized by `.fixedSize()`. The text
+            // checks measure it as letters: its red reads as low contrast and its glyph as clipped.
+            if [.contrast, .textClipped].contains(issue.auditType), Self.isOnlyEmoji(issue.element?.label) {
+                return true
+            }
             let details = """
             Type: \(issue.auditType.rawValue)
             \(issue.compactDescription)
@@ -100,6 +105,14 @@ final class AccessibilityJourneyUITests: XCTestCase {
             return false
         }
         capture(app, "\(scenario)\(largestText ? "-AX5" : "")\(norwegian ? "-nb" : "-en")")
+    }
+
+    private static func isOnlyEmoji(_ label: String?) -> Bool {
+        guard let label, !label.isEmpty else { return false }
+        return label.allSatisfy { character in
+            // ❤️ is U+2764, a text symbol, drawn as emoji by the variation selector after it.
+            character.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" }
+        }
     }
 
     @MainActor

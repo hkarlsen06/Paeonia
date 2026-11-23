@@ -129,6 +129,16 @@
     private let memoryID: UUID
     @State private var viewModel: MemoriesViewModel
     @State private var mediaImageProvider: DeveloperMemoryGalleryImageProvider
+    /// The partner has reacted to the memory, so its reaction control shows.
+    @State private var reactions = ReactionStore(
+      cache: DeveloperReactionsCache(rows: [
+        ReactionRow(
+          target: .memory(DeveloperMemoryGalleryFixture.memoryID),
+          reaction: EmojiReaction(userID: DeveloperScenarioFixture.partnerUserID, emoji: "❤️")
+        )
+      ]),
+      gateway: DeveloperReactionGateway()
+    )
 
     /// `celebrates` opens the memory the way a save from the Us tab's visit photo card does.
     init(celebrates: Bool = false, livePhotoMotionID: UUID? = nil) {
@@ -157,13 +167,36 @@
           mediaImageProvider: mediaImageProvider
         )
       }
+      .environment(reactions)
+      .environment(PaeoniaBannerCenter())
       .task {
+        await reactions.configure(ownerUserID: DeveloperScenarioFixture.currentUserID, partnerName: "Robin")
         await viewModel.configure(
           currentUserID: DeveloperScenarioFixture.currentUserID,
           coupleID: DeveloperScenarioFixture.coupleID
         )
       }
     }
+  }
+
+  /// Saved reactions kept in memory, so a scenario never reads or writes the real cache.
+  actor DeveloperReactionsCache: ReactionsCaching {
+    private var stored: [ReactionRow]
+
+    init(rows: [ReactionRow]) {
+      stored = rows
+    }
+
+    func rows(ownerUserID _: UUID) -> [ReactionRow] { stored }
+    func cursor(ownerUserID _: UUID, coupleID _: UUID) -> String? { nil }
+    func apply(_: RemoteReactions, ownerUserID _: UUID) {}
+    func clearAll() { stored = [] }
+  }
+
+  /// Takes every reaction without a server.
+  nonisolated struct DeveloperReactionGateway: ReactionGateway {
+    // swiftlint:disable:next async_without_await
+    func setReaction(_: String?, on _: ReactionTarget) async throws {}
   }
 
   nonisolated extension DeveloperScenario {
