@@ -24,6 +24,12 @@ enum PartnerStatusText {
         return String(localized: .homePartnerStatusBusyUntil(until.formatted(date: .omitted, time: .shortened)))
     }
 
+    /// "You show as busy until 15:00", or until you turn it off, over the menu that ends it.
+    static func ownBusy(until: Date?) -> String {
+        guard let until else { return String(localized: .homeOwnStatusBusy) }
+        return String(localized: .homeOwnStatusBusyUntil(until.formatted(date: .omitted, time: .shortened)))
+    }
+
     /// "Battery 64 %", or "Battery 64 %, charging".
     static func battery(percent: Int, isCharging: Bool) -> String {
         let level = LockScreenBattery.percentText(percent, locale: .current)

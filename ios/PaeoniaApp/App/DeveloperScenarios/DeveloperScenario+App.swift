@@ -36,6 +36,7 @@
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
       homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapShareLocation,
       homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone, homePartnerBusy,
+      homeOwnBusy,
       widgetDrawing, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,

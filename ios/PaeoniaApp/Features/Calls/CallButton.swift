@@ -57,12 +57,15 @@ struct CallButton: View {
         }
     }
 
-    /// "Show me as busy" for an hour, until 07:00 or until turned off, or "Show me as free".
+    /// "Show me as busy" for an hour, until 07:00 or until turned off, or, under "You show as busy
+    /// until 15:00", "Show me as free".
     @ViewBuilder
     private func busyMenu(_ status: PartnerStatusModel) -> some View {
-        if status.reading?.ownTalkStatus.isBusy(at: .now) == true {
-            menuItem(.callsBusyShowFree, systemImage: "circle", identifier: "calls.busy.off") {
-                Task { await status.setBusy(nil) }
+        if let own = status.reading?.ownTalkStatus, own.isBusy(at: .now) {
+            Section(PartnerStatusText.ownBusy(until: own.busyUntil)) {
+                menuItem(.callsBusyShowFree, systemImage: "circle", identifier: "calls.busy.off") {
+                    Task { await status.setBusy(nil) }
+                }
             }
         } else {
             Menu {

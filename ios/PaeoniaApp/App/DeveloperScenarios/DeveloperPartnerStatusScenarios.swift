@@ -43,6 +43,13 @@
       return reading
     }
 
+    /// Robin's weather and battery, and you busy for the next two hours.
+    static var ownBusy: PartnerStatusReading {
+      var reading = shared
+      reading.ownTalkStatus = TalkStatus(busy: true, busyUntil: .now.addingTimeInterval(2 * 3_600))
+      return reading
+    }
+
     /// Robin keeps the battery private and one of the two does not share their location.
     static var none: PartnerStatusReading {
       PartnerStatusReading(sharesBattery: true, battery: nil, weather: nil, partnerTimeZoneID: "Europe/Oslo")
@@ -53,7 +60,12 @@
 
     @MainActor
     static func model(for scenario: DeveloperScenario) -> PartnerStatusModel {
-      model(scenario == .homePartnerStatusNone ? none : scenario == .homePartnerBusy ? busy : shared)
+      switch scenario {
+      case .homePartnerStatusNone: model(none)
+      case .homePartnerBusy: model(busy)
+      case .homeOwnBusy: model(ownBusy)
+      default: model(shared)
+      }
     }
 
     @MainActor
@@ -72,6 +84,11 @@
     static let homePartnerBusy = DeveloperScenario(
       "home-partner-busy", "Home · partner busy",
       "A dot by Robin's avatar while Robin shows as busy. Tap it for the sheet", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+    /// You show as busy, so your own avatar says so too.
+    static let homeOwnBusy = DeveloperScenario(
+      "home-own-busy", "Home · you busy",
+      "\"Busy\" under your own avatar while you show as busy. Tap it to show as free", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     /// The same Home with nothing to show, so no capsule by Robin's avatar.
     static let homePartnerStatusNone = DeveloperScenario(

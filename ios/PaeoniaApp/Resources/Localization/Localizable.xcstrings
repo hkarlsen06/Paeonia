@@ -27085,6 +27085,60 @@
         }
       }
     },
+    "home.ownStatus.busy" : {
+      "comment" : "Heading of the menu under the person's own avatar on the Us tab, and of the call button's menu, while they show as busy to their partner until they turn it off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You show as busy until you turn it off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du vises som opptatt til du slår det av"
+          }
+        }
+      }
+    },
+    "home.ownStatus.busyUntil" : {
+      "comment" : "Heading of the menu under the person's own avatar on the Us tab, and of the call button's menu, while they show as busy to their partner. %@ is the time it ends on their clock, such as 15:00.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You show as busy until %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du vises som opptatt til %@"
+          }
+        }
+      }
+    },
+    "home.ownStatus.hint" : {
+      "comment" : "VoiceOver hint on the Busy bubble under the person's own avatar on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets you show as free again"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lar deg vise deg som ledig igjen"
+          }
+        }
+      }
+    },
     "home.partnerStatus.batteryCharging" : {
       "comment" : "The partner's battery level while their phone charges. %@ is a percentage, such as 64 %.",
       "extractionState" : "manual",
@@ -27158,7 +27212,7 @@
       }
     },
     "home.partnerStatus.busy" : {
-      "comment" : "The partner's status when they show as busy until they turn it off.",
+      "comment" : "A person's status when they show as busy: in the bubble under either avatar on the Us tab, and in the partner's status sheet when it lasts until they turn it off.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

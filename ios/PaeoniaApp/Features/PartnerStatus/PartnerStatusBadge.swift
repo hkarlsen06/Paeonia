@@ -37,17 +37,10 @@ struct PartnerStatusBadge: View {
             GlassEffectContainer(spacing: PaeoniaSpacing.space4) {
                 HStack(spacing: PaeoniaSpacing.space4) {
                     if summary.isBusy {
-                        bubble {
-                            Circle()
-                                .fill(Color.paeoniaError)
-                                .frame(width: 8, height: 8)
-                                .accessibilityHidden(true)
-                            // A dot alone reads as a recording light, so it says what it means.
-                            Text(.homePartnerStatusBusy)
-                        }
+                        BusyBubble()
                     }
                     if case let .current(temperature, symbol, _) = summary.weather {
-                        bubble {
+                        StatusBubble {
                             Image(systemName: symbol)
                                 .symbolRenderingMode(.multicolor)
                                 .accessibilityHidden(true)
@@ -57,7 +50,7 @@ struct PartnerStatusBadge: View {
                     // Two bubbles fit beside the story pill, so busy takes the battery's place.
                     // The sheet still shows the battery.
                     if !summary.isBusy, case let .level(percent, isCharging) = summary.battery {
-                        bubble {
+                        StatusBubble {
                             Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
                                 .accessibilityHidden(true)
                             Text(verbatim: LockScreenBattery.percentText(percent, locale: .current))
@@ -76,16 +69,34 @@ struct PartnerStatusBadge: View {
         .accessibilityHint(Text(.homePartnerStatusHint))
         .accessibilityIdentifier("home.partnerStatus")
     }
+}
 
-    /// One value in its own drop of glass, so the map shows through.
-    private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
+/// One value under a portrait on the Us tab in its own drop of glass, so the map shows through.
+struct StatusBubble<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
         HStack(spacing: PaeoniaSpacing.space2) {
-            content()
+            content
         }
         .font(.caption2.weight(.semibold))
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space8)
         .padding(.vertical, PaeoniaSpacing.space4)
         .glassEffect(.regular, in: .capsule)
+    }
+}
+
+/// "Busy" with a red dot, the same under either partner's portrait.
+struct BusyBubble: View {
+    var body: some View {
+        StatusBubble {
+            Circle()
+                .fill(Color.paeoniaError)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            // A dot alone reads as a recording light, so it says what it means.
+            Text(.homePartnerStatusBusy)
+        }
     }
 }

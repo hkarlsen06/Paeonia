@@ -45,6 +45,8 @@ struct HomeStoriesStrip: View {
     @State private var partnerNoteHeight: CGFloat = 0
     /// The partner's weather and battery bubbles, which hang half below the portrait.
     @State private var partnerStatusHeight: CGFloat = 0
+    /// The Busy bubble under your own portrait while you show as busy.
+    @State private var ownStatusHeight: CGFloat = 0
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.screenWave) private var screenWave
@@ -235,6 +237,11 @@ extension HomeStoriesStrip {
             noteSpace(note?.text, decoration: decoration)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ownNoteHeight = $0 }
             ownAvatarButton(stories)
+                .overlay(alignment: .top) {
+                    statusSlot(height: ownStatusHeight, decoration: decoration) {
+                        OwnBusyBadge { ownStatusHeight = $0 }
+                    }
+                }
                 .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
                 .storyNoteBubble(clearance: noteClearance(decoration)) {
                     Button {
@@ -246,7 +253,7 @@ extension HomeStoriesStrip {
                     .accessibilityLabel(Text(ownNoteLabel(note)))
                 }
             addButton
-                .padding(.top, pillClearance(decoration))
+                .padding(.top, pillClearance(decoration, below: ownStatusHeight))
             if arrange == nil, showsControls {
                 name(Text(.storiesHomeYourStory))
                     .padding(.top, PaeoniaSpacing.space8)
@@ -265,39 +272,6 @@ extension HomeStoriesStrip {
         let accessibleWidth = max(width, avatarSize + 2 * PaeoniaSpacing.space32)
         // The map places the markers itself and leaves out the names, so only the row widens.
         return arrange == nil ? max(accessibleWidth, accessibleRowMarkerWidth) : accessibleWidth
-    }
-
-    /// Room above the partner's story pill: a row below the weather and battery bubbles while both show,
-    /// with the same gap between the two rows as between the portrait and the first.
-    private func storyPillClearance(hasStory: Bool, decoration: AvatarDecoration) -> CGFloat {
-        guard hasStory, partnerStatusHeight > 0 else { return pillClearance(decoration) }
-        return pillClearance(decoration) + partnerStatusHeight + Self.avatarGap
-    }
-
-    /// The gap between a portrait, its decoration included, and the note bubble above it or the pills
-    /// below it, and between two rows of pills.
-    private static let avatarGap = PaeoniaSpacing.space8
-
-    /// How far what shows of the portrait reaches past its frame. A plain portrait shows its dark
-    /// backing and ring out to the frame. A decorated one has neither, so it shows the photo, which sits
-    /// `ringGap` inside the frame, and the artwork, which can reach past it.
-    private func reach(_ decoration: AvatarDecoration, outset: CGFloat) -> CGFloat {
-        decoration == .none ? 0 : avatarSize * outset - StoryRingAvatar.ringGap
-    }
-
-    /// From the bottom of the portrait's frame to the top of its first pill.
-    private func pillClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        reach(decoration, outset: decoration.bottomOutset) + Self.avatarGap
-    }
-
-    /// From the top of the portrait's frame to the bottom of its note bubble's body.
-    private func noteClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        reach(decoration, outset: decoration.topOutset) + Self.avatarGap
-    }
-
-    private func noteSpace(_ text: String?, decoration: AvatarDecoration) -> some View {
-        StoryNoteBubble.bodySpace(text: text)
-            .padding(.bottom, noteClearance(decoration))
     }
 
     /// Opens your stories, or the composer when you have none.
@@ -362,7 +336,11 @@ extension HomeStoriesStrip {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partnerNoteHeight = $0 }
             partnerAvatarButton(stories, ring: ring, decoration: decoration)
-                .overlay(alignment: .top) { partnerStatusBadge(decoration: decoration) }
+                .overlay(alignment: .top) {
+                    statusSlot(height: partnerStatusHeight, decoration: decoration) {
+                        PartnerStatusBadge(partnerName: people.partnerName) { partnerStatusHeight = $0 }
+                    }
+                }
                 .storyNoteBubble(clearance: noteClearance(decoration)) {
                     if let note {
                         Button {
@@ -384,23 +362,6 @@ extension HomeStoriesStrip {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { partnerSize = $0 }
     }
 
-    /// The partner's weather and battery in the slot under their portrait, level with the add-story
-    /// pill, and centred so it stays on screen when the portrait sits near the edge. A story pill moves
-    /// one row down (`storyPillClearance`). It sits over the story button, not in it, so a tap on it
-    /// opens the partner's status and not their story.
-    private func partnerStatusBadge(decoration: AvatarDecoration) -> some View {
-        let diameter = avatarSize + 2 * StoryRingAvatar.ringGap
-        let drop = partnerStatusHeight / 2 + pillClearance(decoration)
-        return Color.clear
-            .frame(width: diameter, height: diameter)
-            .overlay(alignment: .bottom) {
-                PartnerStatusBadge(partnerName: people.partnerName) { partnerStatusHeight = $0 }
-                    .alignmentGuide(VerticalAlignment.bottom) { badge in
-                        badge[VerticalAlignment.center] - drop
-                    }
-            }
-    }
-
     /// The partner's portrait and action row form one story button.
     @ViewBuilder
     private func partnerAvatarButton(
@@ -420,7 +381,7 @@ extension HomeStoriesStrip {
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight, alignment: .top)
-                .padding(.top, storyPillClearance(hasStory: ring != .noStory, decoration: decoration))
+                .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : partnerStatusHeight))
         }
         .frame(width: markerWidth(decoration))
         .contentShape(Rectangle())
@@ -472,13 +433,4 @@ extension HomeStoriesStrip {
         composesAfterViewer = false
         isComposing = true
     }
-}
-
-extension VerticalAlignment {
-    private enum StoryAvatarMiddle: AlignmentID {
-        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.center] }
-    }
-
-    /// The middle of the avatars in the stories row, below the room kept for note bubbles.
-    static let storyAvatarMiddle = VerticalAlignment(StoryAvatarMiddle.self)
 }
