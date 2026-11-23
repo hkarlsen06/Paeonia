@@ -8696,19 +8696,19 @@
       }
     },
     "calls.together.topic" : {
-      "comment" : "Row in the Together sheet during a call. Opens the topics, so the couple can pick questions about one subject to talk about.",
+      "comment" : "Row in the Together menu during a call. Opens a live round: the couple picks a topic, both answer the same question in secret, and the answers turn over together.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Talk about a topic"
+            "value" : "Answer a topic"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Snakk om et tema"
+            "value" : "Svar på et tema"
           }
         }
       }

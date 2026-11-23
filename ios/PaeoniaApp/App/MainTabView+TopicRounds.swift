@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Live topic rounds during a call (`Features/Topics/LiveRound`), over whatever screen is in front.
-/// Together's "Talk about a topic" opens the picker (`PaeoniaDeepLink.topicRoundPicker`), and the
+/// Together's "Answer a topic" opens the picker (`PaeoniaDeepLink.topicRoundPicker`), and the
 /// partner's callout opens their round (`PaeoniaDeepLink.topicRound`).
 extension MainTabView {
     func presentingTopicRounds(on content: some View) -> some View {
