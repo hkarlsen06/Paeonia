@@ -9,6 +9,9 @@ struct DrawingCustomColorWell: UIViewRepresentable {
     let color: CGColor
     let isEnabled: Bool
     let onPick: (CGColor) -> Void
+    /// The color the person picked, once the picker closes. Not called when
+    /// they closed it without picking.
+    let onFinish: (CGColor) -> Void
 
     func makeUIView(context: Context) -> DrawingCustomColorCell {
         DrawingCustomColorCell()
@@ -16,6 +19,7 @@ struct DrawingCustomColorWell: UIViewRepresentable {
 
     func updateUIView(_ cell: DrawingCustomColorCell, context: Context) {
         cell.onPick = onPick
+        cell.onFinish = onFinish
         // A UIKit view does not follow SwiftUI's `disabled`, which the games set while a drawing finishes.
         cell.isEnabled = isEnabled && context.environment.isEnabled
         cell.show(color)
@@ -24,6 +28,10 @@ struct DrawingCustomColorWell: UIViewRepresentable {
 
 final class DrawingCustomColorCell: UIControl, UIColorPickerViewControllerDelegate {
     var onPick: (CGColor) -> Void = { _ in }
+    var onFinish: (CGColor) -> Void = { _ in }
+    /// The last color picked since the picker opened. Dragging across the
+    /// spectrum picks many, and only this one counts as the person's pick.
+    private var pickedColor: CGColor?
     /// Only draws the ring and the current color.
     private let well = UIColorWell()
 
@@ -81,6 +89,7 @@ final class DrawingCustomColorCell: UIControl, UIColorPickerViewControllerDelega
         picker.supportsAlpha = false
         picker.selectedColor = well.selectedColor ?? .white
         picker.delegate = self
+        pickedColor = nil
         picker.modalPresentationStyle = .popover
         if let popover = picker.popoverPresentationController {
             popover.sourceView = self
@@ -94,6 +103,13 @@ final class DrawingCustomColorCell: UIControl, UIColorPickerViewControllerDelega
     func colorPickerViewController(
         _ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool
     ) {
+        pickedColor = color.cgColor
         onPick(color.cgColor)
+    }
+
+    func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
+        guard let pickedColor else { return }
+        self.pickedColor = nil
+        onFinish(pickedColor)
     }
 }

@@ -359,6 +359,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
                 // A sign-in token for the account that is leaving.
                 ConvexTokenStore.clear()
                 ReactionPalette.shared.clearAll()
+                DrawingRecentColors.shared.clearAll()
                 // The next person on this phone starts without the lock.
                 AppLockModel.shared.reset()
                 // First day text belongs to no couple, so only sign-out clears it.

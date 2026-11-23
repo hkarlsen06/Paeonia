@@ -56753,24 +56753,6 @@
         }
       }
     },
-    "widgetDrawing.color.warm" : {
-      "comment" : "Accessibility label for the warm pink drawing color swatch.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Warm pink"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Varm rosa"
-          }
-        }
-      }
-    },
     "widgetDrawing.draftSaveFailed" : {
       "comment" : "Drawing and description remain in memory after a local draft write fails.",
       "extractionState" : "manual",

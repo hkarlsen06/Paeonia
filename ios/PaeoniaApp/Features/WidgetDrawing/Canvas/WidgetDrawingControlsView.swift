@@ -20,6 +20,7 @@ protocol WidgetDrawingToolControlling: AnyObject {
     var isAdjustingToolWidth: Bool { get }
     var canUndoDrawing: Bool { get }
     var canRedoDrawing: Bool { get }
+    var drawing: PKDrawing { get }
 
     func selectTool(_ tool: WidgetDrawingTool)
     func selectColorChoice(_ choice: WidgetDrawingColorChoice)
@@ -34,10 +35,13 @@ protocol WidgetDrawingToolControlling: AnyObject {
 
 extension WidgetDrawingViewModel: WidgetDrawingToolControlling {}
 
-/// Color swatches, then the custom color well, on one row. Every swatch takes
-/// taps over at least 44 by 44 points though its dot is 30. When the cells fit,
-/// they share the row's width. Otherwise the row scrolls: the cells widen so the
-/// last one in view is cut in half, and the side with more colors fades out.
+/// The palette and the extra colors scroll on one row, and the custom color
+/// button stays at its trailing end behind a divider. The extras are this
+/// person's recent picks and other colors in the drawing
+/// (`DrawingRecentColors`). Every swatch takes taps over at least 44 by 44
+/// points though its dot is 30. When the swatches fit, they share the scrolling
+/// part's width. Otherwise it scrolls: the cells widen so the last one in view
+/// is cut in half, and the side with more colors fades out.
 struct WidgetDrawingColorControlsView: View {
     let viewModel: any WidgetDrawingToolControlling
 
@@ -46,18 +50,73 @@ struct WidgetDrawingColorControlsView: View {
     private static let inset = PaeoniaSpacing.space8
     private static let fadeWidth = PaeoniaSpacing.space24
 
-    @State private var rowWidth: CGFloat = 0
+    @State private var scrollWidth: CGFloat = 0
     @State private var fades = EdgeFades()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 0) { swatches }
-                .padding(.horizontal, Self.inset)
+        let extras = DrawingRecentColors.extras(
+            recents: DrawingRecentColors.shared.colors, drawing: viewModel.drawing
+        )
+        HStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                scrollingSwatches(extras: extras)
+                    .onChange(of: scrollWidth) {
+                        scrollToSelection(proxy, extras: extras, animated: false)
+                    }
+                    .onChange(of: extras) { _, newExtras in
+                        guard viewModel.selectedColorChoiceID == nil else { return }
+                        scrollToSelection(proxy, extras: newExtras, animated: !reduceMotion)
+                    }
+            }
+
+            DrawingControlSeparator()
+
+            DrawingCustomColorWell(
+                color: viewModel.selectedCGColor,
+                isEnabled: viewModel.isColorSelectionEnabled,
+                onPick: { viewModel.selectCustomColor($0) },
+                onFinish: { DrawingRecentColors.shared.record($0) }
+            )
+            .frame(width: Self.hitTarget, height: Self.hitTarget)
+            .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
         }
         .frame(height: Self.hitTarget)
+        .background(.paeoniaSurfaceSecondary)
+        .clipShape(Capsule(style: .continuous))
+        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.52)
+    }
+
+    private func scrollingSwatches(extras: [DrawingColor]) -> some View {
+        let cellWidth = Self.cellWidth(scrollWidth: scrollWidth, count: viewModel.colorChoices.count + extras.count)
+        let selectedCustomColor = viewModel.selectedColorChoiceID == nil
+            ? DrawingColor(viewModel.selectedCGColor) : nil
+        return ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(viewModel.colorChoices) { choice in
+                    swatch(
+                        choice.color,
+                        isSelected: viewModel.selectedColorChoiceID == choice.id,
+                        label: Text(choice.accessibilityLabel),
+                        cellWidth: cellWidth
+                    ) { viewModel.selectColorChoice(choice) }
+                    .id(SwatchID.palette(choice.id))
+                }
+                ForEach(extras, id: \.self) { color in
+                    swatch(
+                        Color(cgColor: color.cgColor),
+                        isSelected: color == selectedCustomColor,
+                        label: Text(verbatim: color.accessibilityName),
+                        cellWidth: cellWidth
+                    ) { viewModel.selectCustomColor(color.cgColor) }
+                    .id(SwatchID.extra(color))
+                }
+            }
+            .padding(.leading, Self.inset)
+        }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { scrollWidth = $0 }
         .onScrollGeometryChange(for: EdgeFades.self) { geometry in
             EdgeFades(
                 leading: min(1, max(0, geometry.visibleRect.minX / Self.fadeWidth)),
@@ -67,52 +126,66 @@ struct WidgetDrawingColorControlsView: View {
             fades = newFades
         }
         .mask { fadeMask }
-        .background(.paeoniaSurfaceSecondary)
-        .clipShape(Capsule(style: .continuous))
-        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.52)
         .accessibilityIdentifier("widgetDrawing.colors")
     }
 
-    /// Fills the row when every cell fits at 44 points. Otherwise the cells
-    /// widen just enough that the last one in view is cut in half.
-    private static func cellWidth(rowWidth: CGFloat, count: Int) -> CGFloat {
-        let fitting = (rowWidth - inset * 2) / CGFloat(count)
+    /// Fills the scrolling part when every cell fits at 44 points. Otherwise
+    /// the cells widen just enough that the last one in view is cut in half.
+    private static func cellWidth(scrollWidth: CGFloat, count: Int) -> CGFloat {
+        let available = scrollWidth - inset
+        let fitting = available / CGFloat(count)
         if fitting >= hitTarget { return fitting }
-        let cellsInView = ((rowWidth - inset) / hitTarget - 0.5).rounded(.down) + 0.5
-        return max(hitTarget, (rowWidth - inset) / cellsInView)
+        let cellsInView = (available / hitTarget - 0.5).rounded(.down) + 0.5
+        return max(hitTarget, available / cellsInView)
     }
 
-    private var cellWidth: CGFloat {
-        Self.cellWidth(rowWidth: rowWidth, count: viewModel.colorChoices.count + 1)
-    }
-
-    @ViewBuilder
-    private var swatches: some View {
-        ForEach(viewModel.colorChoices) { choice in
-            Button {
-                guard viewModel.selectedColorChoiceID != choice.id else { return }
-                viewModel.selectColorChoice(choice)
-                PaeoniaHaptics.selection()
-            } label: {
-                colorSwatch(choice)
-                    .frame(width: cellWidth, height: Self.hitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!viewModel.isColorSelectionEnabled)
-            .accessibilityLabel(Text(choice.accessibilityLabel))
-            .accessibilityAddTraits(
-                viewModel.selectedColorChoiceID == choice.id ? .isSelected : []
-            )
+    /// Scrolls only as far as it takes to show the selected swatch whole. A
+    /// new pick sits at the trailing end, which the first colors may hide.
+    private func scrollToSelection(_ proxy: ScrollViewProxy, extras: [DrawingColor], animated: Bool) {
+        let target: SwatchID
+        if let choiceID = viewModel.selectedColorChoiceID {
+            target = .palette(choiceID)
+        } else if let color = DrawingColor(viewModel.selectedCGColor), extras.contains(color) {
+            target = .extra(color)
+        } else {
+            return
         }
+        // A swatch added in this update has no frame yet, so scroll after it lays out.
+        Task {
+            withAnimation(animated ? PaeoniaMotion.stateChange : nil) {
+                proxy.scrollTo(target)
+            }
+        }
+    }
 
-        DrawingCustomColorWell(
-            color: viewModel.selectedCGColor,
-            isEnabled: viewModel.isColorSelectionEnabled,
-            onPick: { viewModel.selectCustomColor($0) }
-        )
-        .frame(width: cellWidth, height: Self.hitTarget)
-        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
+    private func swatch(
+        _ color: Color,
+        isSelected: Bool,
+        label: Text,
+        cellWidth: CGFloat,
+        select: @escaping () -> Void
+    ) -> some View {
+        Button {
+            guard !isSelected else { return }
+            select()
+            PaeoniaHaptics.selection()
+        } label: {
+            Circle()
+                .fill(color)
+                .frame(width: Self.swatchSize, height: Self.swatchSize)
+                .overlay {
+                    Circle()
+                        .stroke(.paeoniaTextPrimary, lineWidth: isSelected ? 2 : 0)
+                        .padding(-2.5)
+                }
+                .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
+                .frame(width: cellWidth, height: Self.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!viewModel.isColorSelectionEnabled)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var fadeMask: some View {
@@ -128,22 +201,12 @@ struct WidgetDrawingColorControlsView: View {
             .frame(width: Self.fadeWidth)
         }
     }
+}
 
-    private func colorSwatch(_ choice: WidgetDrawingColorChoice) -> some View {
-        Circle()
-            .fill(choice.color)
-            .frame(width: Self.swatchSize, height: Self.swatchSize)
-            .overlay {
-                Circle()
-                    .stroke(.paeoniaTextPrimary, lineWidth: selectedStrokeWidth(for: choice))
-                    .padding(-2.5)
-            }
-            .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
-    }
-
-    private func selectedStrokeWidth(for choice: WidgetDrawingColorChoice) -> CGFloat {
-        viewModel.selectedColorChoiceID == choice.id ? 2 : 0
-    }
+/// One id type for every swatch, so a scroll target always matches its swatch.
+private enum SwatchID: Hashable {
+    case palette(String)
+    case extra(DrawingColor)
 }
 
 /// How far each end of the color row fades out, from 0 to 1. An end fades only
@@ -151,6 +214,17 @@ struct WidgetDrawingColorControlsView: View {
 private struct EdgeFades: Equatable {
     var leading: CGFloat = 0
     var trailing: CGFloat = 0
+}
+
+/// The thin line between groups of buttons on a control row.
+private struct DrawingControlSeparator: View {
+    var body: some View {
+        Rectangle()
+            .fill(.paeoniaBorder)
+            .frame(width: PaeoniaRadius.strokeDefault, height: 28)
+            .padding(.horizontal, PaeoniaSpacing.space4)
+            .accessibilityHidden(true)
+    }
 }
 
 /// The size slider, then the line style button.
@@ -269,7 +343,7 @@ struct WidgetDrawingToolControlsView: View {
                 .accessibilityAddTraits(viewModel.selectedTool == tool ? .isSelected : [])
             }
 
-            toolControlSeparator
+            DrawingControlSeparator()
 
             undoRedoButtons
         }
@@ -295,14 +369,6 @@ struct WidgetDrawingToolControlsView: View {
             isEnabled: viewModel.canRedoDrawing,
             action: viewModel.redoDrawing
         )
-    }
-
-    private var toolControlSeparator: some View {
-        Rectangle()
-            .fill(.paeoniaBorder)
-            .frame(width: PaeoniaRadius.strokeDefault, height: 28)
-            .padding(.horizontal, PaeoniaSpacing.space4)
-            .accessibilityHidden(true)
     }
 
     private func undoRedoButton(

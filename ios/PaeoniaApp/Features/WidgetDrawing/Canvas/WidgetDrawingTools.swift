@@ -35,12 +35,6 @@ extension WidgetDrawingColorChoice {
             accessibilityLabel: .widgetDrawingColorPink
         ),
         WidgetDrawingColorChoice(
-            id: "warm",
-            color: .paeoniaPartnerTwo,
-            uiColor: .paeoniaPartnerTwo,
-            accessibilityLabel: .widgetDrawingColorWarm
-        ),
-        WidgetDrawingColorChoice(
             id: "green",
             color: .paeoniaSuccess,
             uiColor: .paeoniaSuccess,
