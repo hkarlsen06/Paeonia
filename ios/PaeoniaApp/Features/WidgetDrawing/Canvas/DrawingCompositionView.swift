@@ -70,24 +70,27 @@ private struct DrawingCompositionView: View {
     var body: some View {
         NavigationStack {
             Form {
-                compositionSection
-                if let description, showsMedia || description.wrappedValue.unicodeScalars.count > 500 {
-                    Section {
-                        PaeoniaMultilineTextField(text: description, label: .drawingDescriptionTitle)
-                            .accessibilityIdentifier("drawing.description")
-                        if description.wrappedValue.unicodeScalars.count > 500 {
-                            Text(.drawingDescriptionTooLong)
-                                .foregroundStyle(.paeoniaErrorText)
+                Group {
+                    compositionSection
+                    if let description, showsMedia || description.wrappedValue.unicodeScalars.count > 500 {
+                        Section {
+                            PaeoniaMultilineTextField(text: description, label: .drawingDescriptionTitle)
+                                .accessibilityIdentifier("drawing.description")
+                            if description.wrappedValue.unicodeScalars.count > 500 {
+                                Text(.drawingDescriptionTooLong)
+                                    .foregroundStyle(.paeoniaErrorText)
+                            }
+                        } footer: {
+                            Text(.drawingDescriptionHint)
+                                .font(PaeoniaTypography.body)
+                                .foregroundStyle(.paeoniaTextSecondary)
                         }
-                    } footer: {
-                        Text(.drawingDescriptionHint)
-                            .font(PaeoniaTypography.body)
-                            .foregroundStyle(.paeoniaTextSecondary)
+                    }
+                    Section {
+                        DrawingGeometryReadout(drawing: drawing, side: side)
                     }
                 }
-                Section {
-                    DrawingGeometryReadout(drawing: drawing, side: side)
-                }
+                .listRowBackground(Color.paeoniaSurfacePrimary)
             }
             .disabled(isLocked)
             .onChange(of: sourceDrawing) { _, latest in

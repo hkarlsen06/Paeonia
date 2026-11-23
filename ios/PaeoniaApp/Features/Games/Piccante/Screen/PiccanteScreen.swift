@@ -297,16 +297,19 @@ extension PiccanteScreen {
 extension PiccanteScreen {
     private var nativeControlList: some View {
         List {
-            if let game = viewModel.game {
-                if viewModel.boardMode != .bite {
-                    Text(.piccanteSniffHint(viewModel.partnerName))
+            Group {
+                if let game = viewModel.game {
+                    if viewModel.boardMode != .bite {
+                        Text(.piccanteSniffHint(viewModel.partnerName))
+                    }
+                    ForEach(0..<((game.size ?? 3) * (game.size ?? 3)), id: \.self) { tile in
+                        nativeTileButton(tile, in: game)
+                    }
+                    if game.phase == .hiding && viewModel.isMyTurn { hidingControls }
+                    if game.phase == .biting { nativeBiteButtons }
                 }
-                ForEach(0..<((game.size ?? 3) * (game.size ?? 3)), id: \.self) { tile in
-                    nativeTileButton(tile, in: game)
-                }
-                if game.phase == .hiding && viewModel.isMyTurn { hidingControls }
-                if game.phase == .biting { nativeBiteButtons }
             }
+            .listRowBackground(Color.paeoniaSurfacePrimary)
         }
     }
     @ViewBuilder private func nativeTileButton(_ tile: Int, in game: RemotePiccanteGame) -> some View {

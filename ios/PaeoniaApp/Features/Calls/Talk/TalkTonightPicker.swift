@@ -38,6 +38,7 @@ struct TalkTonightPicker: View {
             }
         }
         .presentationDetents([.medium])
+        .presentationBackground(.paeoniaBackgroundPrimary)
     }
 }
 

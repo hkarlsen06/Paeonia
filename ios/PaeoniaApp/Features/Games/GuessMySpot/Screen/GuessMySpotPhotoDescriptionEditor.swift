@@ -17,15 +17,18 @@ struct GuessMySpotPhotoDescriptionEditor: View {
         .sheet(isPresented: $isPresented) {
             NavigationStack {
                 Form {
-                    Section {
-                        PhotoDescriptionField(text: Binding(
-                            get: { viewModel.draft?.accessibilityText ?? "" },
-                            set: viewModel.updatePhotoDescription
-                        ), alwaysVisible: true)
-                        .accessibilityIdentifier("guessMySpot.description.text")
-                        Text(.guessMySpotPhotoDescriptionHelp)
-                            .foregroundStyle(.paeoniaTextSecondary)
+                    Group {
+                        Section {
+                            PhotoDescriptionField(text: Binding(
+                                get: { viewModel.draft?.accessibilityText ?? "" },
+                                set: viewModel.updatePhotoDescription
+                            ), alwaysVisible: true)
+                            .accessibilityIdentifier("guessMySpot.description.text")
+                            Text(.guessMySpotPhotoDescriptionHelp)
+                                .foregroundStyle(.paeoniaTextSecondary)
+                        }
                     }
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
                 }
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))

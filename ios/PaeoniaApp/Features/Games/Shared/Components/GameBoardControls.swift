@@ -25,7 +25,7 @@ struct GameBoardControls<Controls: View>: View {
         }
         .sheet(isPresented: $isPresented) {
             NavigationStack {
-                Form { controls() }
+                Form { controls().listRowBackground(Color.paeoniaSurfacePrimary) }
                     .paeoniaGroupedList()
                     .navigationTitle(Text(.gamesBoardControls))
                     .toolbar {

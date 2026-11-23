@@ -29,8 +29,11 @@ struct GuessMySpotPhotoDescriptionReader: View {
         .sheet(isPresented: $isPresented) {
             NavigationStack {
                 Form {
-                    MediaAlternativeReadout(text: text, isVoice: false, editingTarget: editingTarget,
-                                            alwaysVisible: true)
+                    Group {
+                        MediaAlternativeReadout(text: text, isVoice: false, editingTarget: editingTarget,
+                                                alwaysVisible: true)
+                    }
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
                 }
                 .paeoniaGroupedList()
                 .closesOnSwipeRight { isPresented = false }

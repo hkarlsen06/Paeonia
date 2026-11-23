@@ -101,27 +101,30 @@ struct GameDrawingDescriptionEditor: View {
         .sheet(isPresented: $isPresented) {
             NavigationStack {
                 Form {
-                    if model.loadFailed {
-                        Text(.mediaAccessibilityLoadFailed)
-                            .accessibilityIdentifier("game.drawing.description.failure")
-                        Button(.commonTryAgain, action: model.load)
-                            .accessibilityIdentifier("game.drawing.description.retryLoading")
-                    } else {
-                        PaeoniaMultilineTextField(
-                            text: Binding(get: { model.text }, set: model.update),
-                            label: .mediaAccessibilityDrawingDescription
-                        )
-                        .lineLimit(4...12)
-                        .disabled(isLocked)
-                        .accessibilityIdentifier("game.drawing.description.text")
-                        Text(isGuessingGame ? LocalizedStringResource.gamesDrawingDescriptionClueHint
-                             : .gamesDrawingDescriptionPartHint)
-                        if model.isTooLong { Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText) }
-                        if model.saveFailed {
-                            Text(.mediaAccessibilitySaveFailed)
-                            Button(.commonTryAgain, action: model.save)
+                    Group {
+                        if model.loadFailed {
+                            Text(.mediaAccessibilityLoadFailed)
+                                .accessibilityIdentifier("game.drawing.description.failure")
+                            Button(.commonTryAgain, action: model.load)
+                                .accessibilityIdentifier("game.drawing.description.retryLoading")
+                        } else {
+                            PaeoniaMultilineTextField(
+                                text: Binding(get: { model.text }, set: model.update),
+                                label: .mediaAccessibilityDrawingDescription
+                            )
+                            .lineLimit(4...12)
+                            .disabled(isLocked)
+                            .accessibilityIdentifier("game.drawing.description.text")
+                            Text(isGuessingGame ? LocalizedStringResource.gamesDrawingDescriptionClueHint
+                                 : .gamesDrawingDescriptionPartHint)
+                            if model.isTooLong { Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText) }
+                            if model.saveFailed {
+                                Text(.mediaAccessibilitySaveFailed)
+                                Button(.commonTryAgain, action: model.save)
+                            }
                         }
                     }
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
                 }
                 .paeoniaGroupedList()
                 .keyboardDoneToolbar()

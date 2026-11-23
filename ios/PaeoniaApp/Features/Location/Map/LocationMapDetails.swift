@@ -13,22 +13,25 @@ struct LocationMapDetails: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(CoupleMapSnapshot.formattedDistance(from: current.coordinate, to: partner.coordinate))
-                    Text(PartnerLocationRecordedStatus.accessibilityText(
-                        partnerName: partnerName, capturedAt: partner.capturedAt,
-                        wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh
-                    ))
+                Group {
+                    Section {
+                        Text(CoupleMapSnapshot.formattedDistance(from: current.coordinate, to: partner.coordinate))
+                        Text(PartnerLocationRecordedStatus.accessibilityText(
+                            partnerName: partnerName, capturedAt: partner.capturedAt,
+                            wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh
+                        ))
+                    }
+                    Section {
+                        coordinates(current)
+                    } header: {
+                        Text(.homeMapYourLocation)
+                    }
+                    Section(partnerName) {
+                        coordinates(partner)
+                    }
+                    Button(.homeMapOpenLocations, action: openMaps)
                 }
-                Section {
-                    coordinates(current)
-                } header: {
-                    Text(.homeMapYourLocation)
-                }
-                Section(partnerName) {
-                    coordinates(partner)
-                }
-                Button(.homeMapOpenLocations, action: openMaps)
+                .listRowBackground(Color.paeoniaSurfacePrimary)
             }
             .paeoniaGroupedList()
             .closesOnSwipeRight { dismiss() }

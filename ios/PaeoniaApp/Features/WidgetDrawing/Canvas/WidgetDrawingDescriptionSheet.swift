@@ -10,16 +10,19 @@ struct WidgetDrawingDescriptionSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    PaeoniaMultilineTextField(text: $text, label: .drawingDescriptionTitle)
-                        .accessibilityIdentifier("widgetDrawing.description.text")
-                    if isTooLong {
-                        Text(.drawingDescriptionTooLong)
-                            .foregroundStyle(.paeoniaErrorText)
+                Group {
+                    Section {
+                        PaeoniaMultilineTextField(text: $text, label: .drawingDescriptionTitle)
+                            .accessibilityIdentifier("widgetDrawing.description.text")
+                        if isTooLong {
+                            Text(.drawingDescriptionTooLong)
+                                .foregroundStyle(.paeoniaErrorText)
+                        }
+                    } footer: {
+                        Text(.drawingDescriptionHint)
                     }
-                } footer: {
-                    Text(.drawingDescriptionHint)
                 }
+                .listRowBackground(Color.paeoniaSurfacePrimary)
             }
             .paeoniaGroupedList()
             .navigationTitle(Text(.mediaAccessibilityDrawingDescription))

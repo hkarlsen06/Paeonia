@@ -15,9 +15,13 @@ struct GuessMySpotPlacePicker: View {
     var body: some View {
         NavigationStack {
             Form {
-                searchSection
-                coordinateSection
+                Group {
+                    searchSection
+                    coordinateSection
+                }
+                .listRowBackground(Color.paeoniaSurfacePrimary)
             }
+            .paeoniaGroupedList()
             .navigationTitle(Text(.guessMySpotChoosePlace))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

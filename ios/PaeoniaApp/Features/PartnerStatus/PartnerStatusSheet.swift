@@ -32,26 +32,29 @@ struct PartnerStatusSheet: View {
 
     private func form(_ summary: PartnerStatusSummary, now: Date) -> some View {
         Form {
-            busySection(summary)
-            if let clock = summary.clock {
-                Section {
-                    LabeledContent {
-                        Text(verbatim: clock.timeText(at: now))
-                            .foregroundStyle(.paeoniaTextPrimary)
-                    } label: {
-                        Label { Text(.homePartnerStatusLocalTime) } icon: { Image(systemName: "clock") }
+            Group {
+                busySection(summary)
+                if let clock = summary.clock {
+                    Section {
+                        LabeledContent {
+                            Text(verbatim: clock.timeText(at: now))
+                                .foregroundStyle(.paeoniaTextPrimary)
+                        } label: {
+                            Label { Text(.homePartnerStatusLocalTime) } icon: { Image(systemName: "clock") }
+                        }
                     }
                 }
+                Section {
+                    batteryRow(summary.battery, now: now)
+                }
+                // Last, so Apple's mark and link close the sheet instead of sitting between rows.
+                Section {
+                    weatherRow(summary.weather, now: now)
+                } footer: {
+                    attributionFooter
+                }
             }
-            Section {
-                batteryRow(summary.battery, now: now)
-            }
-            // Last, so Apple's mark and link close the sheet instead of sitting between rows.
-            Section {
-                weatherRow(summary.weather, now: now)
-            } footer: {
-                attributionFooter
-            }
+            .listRowBackground(Color.paeoniaSurfacePrimary)
         }
         .listSectionSpacing(PaeoniaSpacing.space12)
     }
