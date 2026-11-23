@@ -20,6 +20,7 @@ const MAY_READ_TIME_ZONE: Record<string, string> = {
   "./streaks.ts": "streak deadlines that nobody sees",
   "./lib/together.ts": "which days count as together, never the zone itself",
   "./lib/subscriptionNotices.ts": "the subscriber's own renewal date",
+  "./lib/notificationCopy.ts": "the recipient's own clock for the time in a push title",
 };
 
 const sources = import.meta.glob(

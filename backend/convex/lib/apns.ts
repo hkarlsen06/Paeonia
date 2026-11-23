@@ -174,6 +174,8 @@ const NOTIFICATION_CATEGORY: Record<
   missed_call: "call",
   // Now, In 10 min and Tonight.
   talk_asked: "talk",
+  // No buttons: the planned call's reminder brings the Call button at the time.
+  talk_answered: "partner",
   // One button, Call.
   call_plan_reminder: "callPlan",
   widget_updated: "drawing",
@@ -215,6 +217,7 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
     case "thread_message_sent":
     case "missed_call":
     case "talk_asked":
+    case "talk_answered":
       return typeof payload.thread_id === "string" ? `chat:${payload.thread_id}` : "chat";
     case "game_turn_ready":
     case "game_turn_reminder":
@@ -289,7 +292,7 @@ function notificationGrouping(
  * reminder at the end of the user's local day.
  * The send drops expired rows. APNs uses the deadline for queued delivery; the app also uses it
  * to remove already delivered alerts. Stories expire after 24 hours, game invites after 15 minutes,
- * and an ask to talk when it expires.
+ * an ask to talk when it expires, and its answer at the time they talk.
  * Null for kinds without a deadline.
  */
 export function notificationStaleAt(payload: Record<string, unknown>): string | null {
@@ -305,7 +308,9 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
           : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
               payload.type === "talk_asked" || payload.type === "call_plan_reminder"
             ? payload.expires_at
-            : null;
+            : payload.type === "talk_answered"
+              ? payload.planned_for
+              : null;
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 }
 

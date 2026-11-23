@@ -108,7 +108,8 @@ export const ask_to_talk = mutation({
  * The partner answers an open ask with a time: "in_10_min" plans the call ten minutes from now, and
  * "tonight" at `p_planned_for`, which the answerer picked on their own clock and which must be
  * ahead and within `TALK_LATEST_MS`. The answer makes a one-off planned call on the answerer's
- * clock, whose reminder reaches both phones at the time itself (lib/callPlans.ts). Fails with P0002 `talk_not_open` once the ask was answered,
+ * clock, whose reminder reaches both phones at the time itself (lib/callPlans.ts), and tells the
+ * asker when they talk (`talk_answered`). Fails with P0002 `talk_not_open` once the ask was answered,
  * expired or is gone. Sending the same answer again returns the ask unchanged.
  */
 export const answer_talk = mutation({
@@ -135,6 +136,22 @@ export const answer_talk = mutation({
     if (plannedFor <= now || plannedFor > addMs(now, TALK_LATEST_MS)) return fail("23514", "the time must be within a day");
     await closeTalk(ctx, message, { ...talk, state: "answered", answer: args.p_answer, answered_at: now, planned_for: plannedFor });
     await createPlanFromTalk(ctx, message, userId, await resolveMemberStreakTimeZone(ctx, userId), plannedFor);
+    await enqueueNotificationForUser(ctx, {
+      recipient_user_id: message.sender_user_id,
+      kind: "talk_answered",
+      payload: {
+        type: "talk_answered",
+        couple_id: coupleId,
+        actor_user_id: userId,
+        route: "chat",
+        deeplink: coupleChatDeepLink,
+        thread_id: message.thread_id,
+        message_id: message.id,
+        talk_answer: args.p_answer,
+        planned_for: plannedFor,
+      },
+      dedupe_key: `talk_answered:${message.id}`,
+    });
     return askView((await getByUuid(ctx, "thread_messages", message.id))!);
   },
 });

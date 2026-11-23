@@ -2,6 +2,7 @@ import type { ReaderCtx } from "./db";
 import type { GameKind } from "./games";
 import type { GameTurn } from "./liveActivities";
 import { nameForViewer } from "./partnerNames";
+import { knownMemberTimeZone } from "./streakDeadlines";
 import { parseDate } from "./time";
 
 /** Port of `internal.notification_locale_language`: Norwegian locales map to 'nb', everything else to 'en'. */
@@ -338,6 +339,8 @@ export function notificationAlertBody(
       return nb ? "Åpne chatten for å ringe tilbake." : "Open your chat to call back.";
     case "talk_asked":
       return nb ? "Nå, om 10 minutter eller i kveld?" : "Now, in 10 minutes or tonight?";
+    case "talk_answered":
+      return nb ? "Dere får begge en påminnelse når det er tid." : "You'll both get a reminder when it's time.";
     case "call_plan_reminder":
       return payload.at_time === true
         ? nb ? "Nå er det tid for samtalen dere planla." : "It's time for the call you planned."
@@ -495,6 +498,25 @@ export function subscriptionTrialReminderBody(
 }
 
 /**
+ * The title that tells the asker when the partner can talk (`talk:answer_talk`). A time tonight
+ * reads on the asker's own clock, as the ask's row in the chat does.
+ */
+async function talkAnsweredTitle(
+  ctx: ReaderCtx,
+  recipientUserId: string,
+  payload: Record<string, unknown>,
+  name: string,
+  nb: boolean,
+): Promise<string> {
+  if (payload.talk_answer === "in_10_min") return nb ? `${name} kan prate om 10 min` : `${name} can talk in 10 min`;
+  const at = typeof payload.planned_for === "string" ? Date.parse(payload.planned_for) : Number.NaN;
+  const timeZone = await knownMemberTimeZone(ctx, recipientUserId);
+  if (Number.isNaN(at) || timeZone === null) return nb ? `${name} kan prate senere` : `${name} can talk later`;
+  const time = new Intl.DateTimeFormat(nb ? "nb-NO" : "en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+  return nb ? `${name} kan prate klokka ${time}` : `${name} can talk at ${time}`;
+}
+
+/**
  * Port of `internal.notification_alert_title`. `recipientUserId` is who receives the push, so a name
  * in the title is what that person calls the partner (see `nameForViewer`).
  */
@@ -539,6 +561,8 @@ export async function notificationAlertTitle(
       return nb ? `Tapt anrop fra ${name}` : `Missed call from ${name}`;
     case "talk_asked":
       return nb ? `${name} vil prate` : `${name} wants to talk`;
+    case "talk_answered":
+      return await talkAnsweredTitle(ctx, recipientUserId, payload, name, nb);
     case "call_plan_reminder":
       return nb ? `På tide å ringe ${inSentence}` : `Time to call ${inSentence}`;
     case "reaction_added": {

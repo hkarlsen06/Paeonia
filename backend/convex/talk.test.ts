@@ -130,6 +130,29 @@ describe("answering", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("tells the asker when the partner can talk, with a time on the asker's own clock", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const askerPhone = await addDevice(t, couple.first.userId, { timeZone: "Europe/Oslo", locale: "nb-NO" });
+    await addDevice(t, couple.second.userId, { timeZone: "America/New_York", locale: "en-US" });
+    const answeredPushes = async () =>
+      (await deliverDuePushes(t)).filter((push) => push.payload.type === "talk_answered");
+
+    const soon = await ask(couple.first);
+    await answer(couple.second, soon.message_id, "in_10_min");
+    expect(await answeredPushes()).toMatchObject([{
+      target_device_id: askerPhone.id,
+      title: "Second Partner kan prate om 10 min",
+      body: "Dere får begge en påminnelse når det er tid.",
+      payload: { talk_answer: "in_10_min", message_id: soon.message_id },
+    }]);
+
+    const later = await ask(couple.first);
+    await answer(couple.second, later.message_id, "tonight", "2026-11-22T21:00:00.000Z");
+    expect(await answeredPushes()).toMatchObject([{ target_device_id: askerPhone.id, title: "Second Partner kan prate klokka 22:00" }]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("a call that connects answers the open ask", async () => {
     const { t, couple } = await setup();
     const asked = await ask(couple.first);

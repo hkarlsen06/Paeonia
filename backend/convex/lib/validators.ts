@@ -118,6 +118,7 @@ export const notificationKind = literals(
   "letter_opened",
   "missed_call",
   "talk_asked",
+  "talk_answered",
   "call_plan_reminder",
 );
 /** Every game, in catalog order. A new game adds its kind here and an entry in `GAME_BACKENDS` (lib/gameRegistry.ts). */
