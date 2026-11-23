@@ -7,6 +7,7 @@
   nonisolated extension DeveloperScenario {
     static let dailyCard: [DeveloperScenario] = [
       dailyCardSealMoment, dailyCardSealMomentUs, dailyCardSealMomentUsPicture, dailyCardEnvelopeStages,
+      dailyCardLoadsAnsweredUs,
     ]
 
     static let dailyCardSealMoment = DeveloperScenario(
@@ -24,6 +25,12 @@
       "The picture card, as Us shows it on an iPad or without the map. Your answer lands after two seconds",
       .questions
     ) { _ in DeveloperDailyCardSealScenarioView(autoplays: true) }
+
+    static let dailyCardLoadsAnsweredUs = DeveloperScenario(
+      "daily-card-loads-answered-us", "Us · loads an answered day",
+      "The card as the Us tab shows it, loading until today's answered question arrives after two seconds",
+      .questions
+    ) { _ in DeveloperDailyCardLoadScenarioView() }
 
     static let dailyCardEnvelopeStages = DeveloperScenario(
       "daily-card-envelope-stages", "Questions · envelope stages",
@@ -55,6 +62,26 @@
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)
+    }
+  }
+
+  /// A launch that reads today's question from the cache after the card has drawn its
+  /// loading look: the day is already answered, so the card arrives as the short row.
+  private struct DeveloperDailyCardLoadScenarioView: View {
+    @State private var state = DailyChallengeCardState(kind: .loading)
+
+    var body: some View {
+      ScrollView {
+        DailyPromptCard(state: state, partnerName: "Robin")
+          .environment(\.dailyPromptIsInline, true)
+          .padding(PaeoniaSpacing.screenHorizontalPadding)
+      }
+      .background(.paeoniaBackgroundPrimary)
+      .preferredColorScheme(.dark)
+      .task {
+        try? await Task.sleep(for: .seconds(2))
+        state = DailyChallengeCardState(kind: .complete)
+      }
     }
   }
 

@@ -353,9 +353,10 @@ extension DailyPromptCard {
         .accessibilityHidden(true)
         .animation(nil) { $0.opacity(pictureDrawsItsOwn ? 0 : 1) }
         // Not part of the loading look, since the day may turn out done and swap to the
-        // short row. It fades in when a question to answer arrives.
-        .opacity(isLoading ? 0 : 1)
-        .animation(PaeoniaMotion.loadingReveal, value: isLoading)
+        // short row. It arrives as a new view at the loaded shape's spot, like the words
+        // beside it. A hidden envelope that stayed would grow or shrink from the loading
+        // spot, a size nobody saw it at.
+        .paeoniaLoadingReveal(isLoading)
     }
 
     /// Larger than any spot, so the envelope is only ever scaled down.
