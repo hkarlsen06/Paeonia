@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import { gameChatSubjectId } from "./lib/gameChatSubjects";
-import { appRoom, drawingRoom, onlineUserIds } from "./lib/presence";
+import { newUuid } from "./lib/ids";
+import { appRoom, drawingRoom, type MemoryPhotoPlace, onlineUserIds } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { failure } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
@@ -14,8 +15,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const enterApp = (user: TestUser, drawing = false) =>
-  user.as.mutation(api.appPresence.set_app_presence, { p_present: true, p_drawing: drawing });
+const setInApp = (user: TestUser, present: boolean, drawing = false, memoryPhoto: MemoryPhotoPlace | null = null) =>
+  user.as.mutation(api.appPresence.set_app_presence, {
+    p_present: present, p_drawing: drawing, p_memory_photo: memoryPhoto,
+  });
+const enterApp = (user: TestUser, drawing = false) => setInApp(user, true, drawing);
 const setShows = (user: TestUser, shows: boolean) =>
   user.as.mutation(api.appPresence.set_shows_presence, { p_shows: shows });
 const partnerOf = (user: TestUser) => user.as.query(api.appPresence.get_partner_presence, {});
@@ -45,11 +49,11 @@ describe("partner presence", () => {
     await enterApp(couple.first);
     expect(await partnerOf(couple.second)).toEqual({
       shows_presence: true,
-      partner: { games: [], drawing: false, chat: null, typing: null },
+      partner: { games: [], drawing: false, memory_photo: null, chat: null, typing: null },
     });
     expect((await partnerOf(couple.first)).partner).toBeNull();
 
-    await couple.first.as.mutation(api.appPresence.set_app_presence, { p_present: false, p_drawing: false });
+    await setInApp(couple.first, false);
     expect((await partnerOf(couple.second)).partner).toBeNull();
   });
 
@@ -63,7 +67,7 @@ describe("partner presence", () => {
     expect((await partnerOf(couple.second)).partner?.drawing).toBe(false);
 
     await enterApp(couple.first, true);
-    await couple.first.as.mutation(api.appPresence.set_app_presence, { p_present: false, p_drawing: true });
+    await setInApp(couple.first, false, true);
     expect((await partnerOf(couple.second)).partner).toBeNull();
     await enterApp(couple.first, false);
     expect((await partnerOf(couple.second)).partner?.drawing).toBe(false);
@@ -116,9 +120,41 @@ describe("partner presence", () => {
     expect((await partnerOf(couple.second)).partner).toEqual({
       games: ["mind_meld", "ludo"],
       drawing: false,
+      memory_photo: null,
       chat: { kind: "couple" },
       typing: { kind: "game", game_kind: "mind_meld" },
     });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("says which memory photo the partner looks at, one at a time, until they leave it", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const memoryId = newUuid();
+    const first = { memory_id: memoryId.toUpperCase(), media_id: newUuid().toUpperCase() };
+    const second = { memory_id: memoryId, media_id: newUuid() };
+    const memoryPhoto = async () => (await partnerOf(couple.second)).partner?.memory_photo;
+
+    await setInApp(couple.first, true, false, first);
+    expect(await memoryPhoto()).toEqual({ memory_id: memoryId, media_id: first.media_id.toLowerCase() });
+
+    await setInApp(couple.first, true, false, second);
+    expect(await memoryPhoto()).toEqual(second);
+    const openRooms = await t.run((ctx) =>
+      ctx.runQuery(components.presence.public.listUser, { userId: couple.first.userId, onlineOnly: true }));
+    expect(openRooms.filter(({ roomId }) => roomId.includes(":memory-photo:"))).toHaveLength(1);
+
+    await setInApp(couple.first, true, false, null);
+    expect(await memoryPhoto()).toBeNull();
+
+    await setInApp(couple.first, true, false, second);
+    await setInApp(couple.first, false, false, second);
+    expect((await partnerOf(couple.second)).partner).toBeNull();
+    await enterApp(couple.first);
+    expect(await memoryPhoto()).toBeNull();
+
+    expect((await failure(setInApp(couple.first, true, false, { memory_id: "memory", media_id: second.media_id }))).code)
+      .toBe("22P02");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

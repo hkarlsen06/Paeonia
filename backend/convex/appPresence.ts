@@ -7,11 +7,12 @@ import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import type { WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
-import { appRoom, drawingRoom, placesInApp, setPresent } from "./lib/presence";
+import { uuidArg } from "./lib/ids";
+import { appRoom, drawingRoom, type MemoryPhotoPlace, placesInApp, setMemoryPhoto, setPresent } from "./lib/presence";
 import { findProfile, updateProfile } from "./lib/profiles";
 
-// Whether the partner has Paeonia open, and where in it they are: a game, the drawing, a chat, or
-// typing in one. The app shows it as the partner's floating avatar. Each person can turn it off,
+// Whether the partner has Paeonia open, and where in it they are: a game, the drawing, a memory's
+// photo, a chat, or typing in one. The app shows it as the partner's floating avatar. Each person can turn it off,
 // and then neither partner sees the other, so nobody watches someone who cannot watch back.
 
 /**
@@ -22,26 +23,46 @@ const APP_PRESENCE_TIMEOUT_MS = 30_000;
 
 const showsPresence = (profile: Doc<"profiles"> | null) => profile?.shows_presence !== false;
 
-/** The app room, and the drawing room while `drawing`. Leaving leaves both. */
-async function setInApp(ctx: WriterCtx, coupleId: string, userId: string, present: boolean, drawing = false) {
+/**
+ * The app room, the drawing room while `drawing`, and the room of `memoryPhoto`. Leaving leaves
+ * them all.
+ */
+async function setInApp(
+  ctx: WriterCtx,
+  coupleId: string,
+  userId: string,
+  present: boolean,
+  drawing = false,
+  memoryPhoto: MemoryPhotoPlace | null = null,
+) {
   await setPresent(ctx, appRoom(coupleId), userId, present, APP_PRESENCE_TIMEOUT_MS);
   await setPresent(ctx, drawingRoom(coupleId), userId, present && drawing, APP_PRESENCE_TIMEOUT_MS);
+  await setMemoryPhoto(ctx, coupleId, userId, present ? memoryPhoto : null, APP_PRESENCE_TIMEOUT_MS);
 }
 
 /**
  * A heartbeat while the app is in front (`p_present` true), or leaving (false). `p_drawing` says
- * the drawing screen is open, and the app sends a heartbeat as it opens and closes. A person who
+ * the drawing screen is open, and `p_memory_photo` the memory photo on screen. The app sends a
+ * heartbeat as either changes. A person who
  * hides their presence leaves the rooms instead, so a heartbeat from a phone that has not heard of
  * the change yet shows nothing. Returns null.
  */
 export const set_app_presence = mutation({
-  args: { p_present: v.boolean(), p_drawing: v.boolean() },
+  args: {
+    p_present: v.boolean(),
+    p_drawing: v.boolean(),
+    p_memory_photo: v.union(v.null(), v.object({ memory_id: v.string(), media_id: v.string() })),
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const present = args.p_present && showsPresence(await findProfile(ctx, userId));
-    await setInApp(ctx, coupleId, userId, present, args.p_drawing);
+    const memoryPhoto = args.p_memory_photo && {
+      memory_id: uuidArg(args.p_memory_photo.memory_id),
+      media_id: uuidArg(args.p_memory_photo.media_id),
+    };
+    await setInApp(ctx, coupleId, userId, present, args.p_drawing, memoryPhoto);
     return null;
   },
 });
@@ -68,9 +89,10 @@ export const set_shows_presence = mutation({
 /**
  * The caller's own setting, and where the partner is while they have the app open. `partner` is
  * null unless both partners show their presence and the partner is in the app room. Its `games`
- * are the game screens they have open and `drawing` whether the drawing is open. `chat` is the chat
- * screen they have open and `typing` the chat they type in, each a `ChatPlace`. It reads no clock. The presence component ends each room
- * after its timeout, which updates this query.
+ * are the game screens they have open, `drawing` whether the drawing is open and `memory_photo` the
+ * memory photo they look at. `chat` is the chat screen they have open and `typing` the chat they
+ * type in, each a `ChatPlace`. It reads no clock. The presence component ends each room after its
+ * timeout, which updates this query.
  */
 export const get_partner_presence = query({
   args: {},
