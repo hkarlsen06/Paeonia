@@ -180,26 +180,14 @@ describe("profile", () => {
     );
   });
 
-  test("complete_profile_onboarding needs a photo but accepts the imported Google photo", async () => {
+  test("complete_profile_onboarding finishes without a photo", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, { name: "Ada" });
-    await expectFail(
-      user.as.mutation(api.identity.complete_profile_onboarding, { p_time_zone_id: "Europe/Oslo" }),
-      "23514",
-      "a profile photo is required",
-    );
-
-    const provider = await addProfilePhoto(t, user.userId, "provider");
-    await user.as.mutation(api.identity.set_own_provider_profile_photo, {
-      p_profile_photo_asset_id: provider,
-      p_source: "google",
-    });
     const profile = await user.as.mutation(api.identity.complete_profile_onboarding, { p_time_zone_id: "Europe/Oslo" });
-    const timestamp = await transactionClock(t);
     expect(profile).toMatchObject({
       profile_photo_asset_id: null,
-      provider_profile_photo_asset_id: provider,
-      onboarding_completed_at: timestamp("2026-10-10T12:00:00.000Z"),
+      provider_profile_photo_asset_id: null,
+      onboarding_completed_at: expect.any(String),
     });
   });
 
