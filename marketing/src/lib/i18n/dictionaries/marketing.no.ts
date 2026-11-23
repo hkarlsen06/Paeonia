@@ -264,7 +264,7 @@ export const marketingNo = {
     logoAlt: 'Paeonia, en privat app for dere to.',
     tagline: 'En privat app for dere to.',
     note: 'Laget for private forhold.',
-    headerNavigationLabel: 'Hovednavigasjon',
+    languageNavigationLabel: 'Språk',
     footerNavigationLabel: 'Bunnavigasjon',
     accessibility: 'Tilgjengelighet',
     privacy: 'Personvern',

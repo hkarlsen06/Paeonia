@@ -42,7 +42,7 @@ const GROUP_TITLES: Record<ExportGroup, Record<ExportLocale, string>> = {
   location: { en: "Location", nb: "Posisjon" },
   activity: { en: "Activity", nb: "Aktivitet" },
   safety: { en: "Privacy and safety", nb: "Personvern og trygghet" },
-  files: { en: "Photos, voice messages and drawings", nb: "Bilder, talemeldinger og tegninger" },
+  files: { en: "Photos, videos, voice messages and drawings", nb: "Bilder, videoer, talemeldinger og tegninger" },
 };
 
 const GROUP_ORDER = Object.keys(EXPORT_GROUPS) as ExportGroup[];
@@ -137,7 +137,7 @@ function english(input: ReadmeInput): string {
     "",
     "## Your rights",
     "",
-    "You can ask us to correct your data, delete it, limit how we use it, or stop using it. You can take back a consent you gave. You can open the More tab, then Privacy and safety, in the app to ask for a correction, to turn off usage statistics, and to delete your account. You can also write to contact@paeonia.no. We answer within a month.",
+    "You can ask us to correct your data, delete it, limit how we use it, or stop using it. You can take back a consent you gave. In the app, open the More tab, then Privacy and safety, to ask for a correction or turn off usage statistics, and More, then Your profile, to delete your account. You can also write to contact@paeonia.no. We answer within a month.",
     "",
     "If you think we handle your data wrongly, you can complain to the Norwegian Data Protection Authority, Datatilsynet (www.datatilsynet.no), or to the authority in the country where you live.",
     "",
@@ -159,7 +159,7 @@ function norwegian(input: ReadmeInput): string {
   ];
   if (multiple) {
     lines.push(
-      `Nedlastingen kommer i ${input.partNames.length} zip-filer fordi den er stor. Del 1 har denne README-filen. Datafilene og bildene, talemeldingene og tegningene er fordelt på delene, og \`manifest.json\` sier hvilken zip-fil som har hver enkelt. Pakk dem alle ut i samme mappe.`,
+      `Nedlastingen kommer i ${input.partNames.length} zip-filer fordi den er stor. Del 1 har denne README-filen. Datafilene og bildene, videoene, talemeldingene og tegningene er fordelt på delene, og \`manifest.json\` sier hvilken zip-fil som har hver enkelt. Pakk dem alle ut i samme mappe.`,
       "",
       ...input.partNames.map((name, index) => `- Del ${index + 1}: ${name}`),
       "",
@@ -174,12 +174,12 @@ function norwegian(input: ReadmeInput): string {
   );
   if (input.includeFiles) {
     lines.push(
-      `Du har lastet opp ${input.mediaCount + input.mediaSkippedCount} bilder, talemeldinger og tegninger. ${input.mediaCount} av dem ligger i mappen \`files\`, i originalkvaliteten vi har lagret.${input.mediaSkippedCount > 0 ? ` ${input.mediaSkippedCount} kunne ikke tas med fordi de er fjernet eller ikke lenger lagret.` : ""} \`files/media_assets.json\` viser hvilken fil som hører til hvilken oppføring, i feltet \`file\`.`,
+      `Du har lastet opp ${input.mediaCount + input.mediaSkippedCount} bilder, videoer, talemeldinger og tegninger. ${input.mediaCount} av dem ligger i mappen \`files\`, i originalkvaliteten vi har lagret.${input.mediaSkippedCount > 0 ? ` ${input.mediaSkippedCount} kunne ikke tas med fordi de er fjernet eller ikke lenger lagret.` : ""} \`files/media_assets.json\` viser hvilken fil som hører til hvilken oppføring, i feltet \`file\`.`,
       "",
     );
   } else {
     lines.push(
-      "Du valgte å la bildene, talemeldingene og tegningene dine ligge utenfor. Oppføringene som peker til dem ligger fortsatt i datafilene, og du kan lage en ny nedlasting med dem når som helst.",
+      "Du valgte å la bildene, videoene, talemeldingene og tegningene dine ligge utenfor. Oppføringene som peker til dem ligger fortsatt i datafilene, og du kan lage en ny nedlasting med dem når som helst.",
       "",
     );
   }
@@ -192,7 +192,7 @@ function norwegian(input: ReadmeInput): string {
     "",
     "## Dette er ikke med i nedlastingen",
     "",
-    "- **Partnerens egne ting.** Det partneren din har skrevet eller lastet opp, bildene og talemeldingene deres, posisjonen deres, innstillingene og telefonene deres, og det de har merket privat. Dette er partnerens personopplysninger, og loven krever at vi beskytter dem også (GDPR art. 15(4) og 20(4)). I ting dere lager sammen, som en historie, er dine egne linjer med i sin helhet, og fra partnerens linjer vises bare nummer og tidspunkt.",
+    "- **Partnerens egne ting.** Det partneren din har skrevet eller lastet opp, bildene, videoene og talemeldingene deres, posisjonen deres, innstillingene og telefonene deres, og det de har merket privat. Dette er partnerens personopplysninger, og loven krever at vi beskytter dem også (GDPR art. 15(4) og 20(4)). I ting dere lager sammen, som en historie, er dine egne linjer med i sin helhet, og fra partnerens linjer vises bare nummer og tidspunkt.",
     "- **Ting dere deler som ett.** Disse er med så lenge dere er sammen: forholdet, minner, nedtellinger, rekker, samtaler og poeng og resultater i spill. Hemmeligheter i et spill, som et ord eller et punkt partneren din valgte og du ikke har gjettet ennå, er utelatt.",
     "- **Rapporter om deg.** Hvis noen har rapportert deg, er rapporten ikke med, for å beskytte den som rapporterte.",
     "- **Tekniske opplysninger som forsvinner fort.** For eksempel kopier av det telefonen din sendte, som vi har i 30 dager så ingenting kjøres to ganger. Innholdet er allerede med i filene over.",
@@ -205,14 +205,14 @@ function norwegian(input: ReadmeInput): string {
     "- **Hva vi bruker dem til.** Å lage kontoen din, koble deg til partneren din, drive de delte funksjonene, vise abonnementet ditt, sende varslene du tillater, svare på henvendelser, holde Paeonia trygt og følge loven. Vi bruker bruksstatistikk, posisjonen din og Flørt-svarene dine bare hvis du har sagt ja, og du kan si nei eller ombestemme deg når som helst.",
     "- **Det rettslige grunnlaget.** Kontoen din, sammenkoblingen, fellesfunksjonene, samtaler, abonnement og brukerstøtte bygger på avtalen vi har med deg (GDPR art. 6(1)(b)). Posisjonsdeling, bruksstatistikk, Flørt og varsler bygger på samtykket ditt, som du trekker tilbake ved å slå dem av (art. 6(1)(a), og art. 9(2)(a) for Flørt). Rapporter om samtaleforbindelsen, vern mot misbruk, rapporter og blokkeringer bygger på vår berettigede interesse i en tjeneste som virker og er trygg (art. 6(1)(f)). Du kan protestere mot dette. Kjøpsopplysninger bygger på vår berettigede interesse i å kunne svare på krav om et kjøp (art. 6(1)(f)).",
     "- **Hvor de kommer fra.** Fra deg. Fra Apple eller Google når du logger inn med dem. Fra Apple for kjøpene dine. Fra partneren din for de delte tingene.",
-    "- **Hvem som får dem.** Clerk, Cloudflare, PostHog og serverleverandøren vår arbeider etter våre instrukser og bare for å drive Paeonia. Clerk (innlogging og økter, og innloggingskoden som sendes til e-postadressen din). Cloudflare (lagrer bildene, videoene, talemeldingene og tegningene dine i EU, har en sikkerhetskopi av databasen og filene i EU, sender samtaler og live-tegninger mellom deg og partneren din uten å lagre dem, og henter kartet i Oss-fanen fra OpenFreeMap, slik at OpenFreeMap aldri får IP-adressen til telefonen din). PostHog (bruksstatistikk, bare hvis du har sagt ja, lagret i Frankfurt). Databasen og serveren vår kjører på en leid server i Leipzig i Tyskland. Apple (Logg inn med Apple, betaling og abonnement, varsler, og Apple Kart, som får kart- og stedsforespørsler rett fra telefonen din) og Google (Logg inn med Google) bestemmer selv hvordan de håndterer dette, etter sine egne personvernregler. Vi selger ikke data, og vi bruker dem ikke til reklame.",
+    "- **Hvem som får dem.** Clerk, Cloudflare, PostHog og serverleverandøren vår arbeider etter våre instrukser og bare for å drive Paeonia. Clerk (innlogging og økter, og innloggingskoden som sendes til e-postadressen din). Cloudflare (lagrer bildene, videoene, talemeldingene og tegningene dine i EU, har en sikkerhetskopi av databasen og filene i EU, sender samtaler og live-tegninger mellom deg og partneren din uten å lagre dem, og henter kartet i Oss-fanen fra OpenFreeMap, slik at OpenFreeMap aldri får IP-adressen til telefonen din). PostHog (bruksstatistikk, bare hvis du har sagt ja, lagret i Frankfurt). Databasen og serveren vår kjører på en leid server i Leipzig i Tyskland. Apple (Logg inn med Apple, betaling og abonnement, varsler, Apple Kart, som får kart- og stedsforespørsler rett fra telefonen din, og Apple Weather, som får posisjonen rett fra telefonen din for å hente været mens du deler posisjonen) og Google (Logg inn med Google) bestemmer selv hvordan de håndterer dette, etter sine egne personvernregler. Vi selger ikke data, og vi bruker dem ikke til reklame.",
     "- **Utenfor EU.** Alt du deler i Paeonia, lagres i EU. Tre av leverandørene våre er amerikanske: Clerk, Cloudflare og PostHog. Clerk, Inc. oppbevarer innloggingsopplysningene dine i USA: e-postadressen din, navnet ditt, hvilken innloggingsmetode du bruker, og øktene dine. Cloudflare lagrer filene dine og sikkerhetskopien vår i EU. PostHog, Inc. lagrer bruksstatistikk i Tyskland, hvis du har sagt ja til å dele den. Alle tre er sertifisert under EU-US Data Privacy Framework, og avtalene våre med dem inneholder EUs standard personvernbestemmelser. Send e-post til contact@paeonia.no for å få en kopi.",
-    "- **Hvor lenge vi har dem.** Så lenge kontoen din er aktiv. Når et forhold tar slutt, skjules det dere delte med en gang og slettes etter omtrent 30 dager. Siste delte posisjon slettes med en gang. Varsler og tekniske opplysninger slettes etter omtrent 30 dager. Slettede data kan ligge i sikkerhetskopier i opptil 14 dager. Bruksstatistikk slettes etter ett år uten bruk. Rapporter, det vi gjorde med dem, sikkerhetsvarsler og opplysninger om personvernforespørsler beholdes i tre år etter at saken er avsluttet. Kjøpsopplysninger beholdes i tre år etter utløpet av året kjøpet ble gjort, som er så lenge et krav om et kjøp kan fremmes etter norsk lov. En blokkering blir stående til personen som blokkerte, ber oss om å fjerne den, eller til en av de to sletter kontoen sin. En invitasjon som er brukt eller utløpt, slettes omtrent 60 dager etter at den ble laget. Oversikten over hvem som var koblet sammen med hvem, slettes sammen med innholdet i forholdet, med mindre en rapport eller en blokkering som gjelder forholdet, fortsatt beholdes. Tilgang vi har gitt uten kjøp, slettes fra oversiktene våre ett år etter at den tok slutt. Loggen vår over hva vi har gjort med en konto eller en sak, beholdes i tre år.",
+    "- **Hvor lenge vi har dem.** Så lenge kontoen din er aktiv. Når et forhold tar slutt, skjules det dere delte med en gang og slettes etter omtrent 30 dager. Siste delte posisjon, batteri og vær slettes med en gang. Varsler og tekniske opplysninger slettes etter omtrent 30 dager. Slettede data kan ligge i sikkerhetskopier i opptil 14 dager. Bruksstatistikk slettes etter ett år uten bruk. Rapporter, det vi gjorde med dem, sikkerhetsvarsler og opplysninger om personvernforespørsler beholdes i tre år etter at saken er avsluttet. Kjøpsopplysninger beholdes i tre år etter utløpet av året kjøpet ble gjort, som er så lenge et krav om et kjøp kan fremmes etter norsk lov. En blokkering blir stående til personen som blokkerte, ber oss om å fjerne den, eller til en av de to sletter kontoen sin. En invitasjon som er brukt eller utløpt, slettes omtrent 60 dager etter at den ble laget. Oversikten over hvem som var koblet sammen med hvem, slettes sammen med innholdet i forholdet, med mindre en rapport eller en blokkering som gjelder forholdet, fortsatt beholdes. Tilgang vi har gitt uten kjøp, slettes fra oversiktene våre ett år etter at den tok slutt. Loggen vår over hva vi har gjort med en konto eller en sak, beholdes i tre år.",
     "- **Avgjørelser fra en datamaskin.** Ingenting om deg avgjøres bare av en datamaskin.",
     "",
     "## Rettighetene dine",
     "",
-    "Du kan be oss rette dataene dine, slette dem, begrense hvordan vi bruker dem eller slutte å bruke dem. Du kan trekke tilbake et samtykke du har gitt. I appen åpner du Mer-fanen og deretter Personvern og trygghet for å be om retting, slå av bruksstatistikk og slette kontoen. Du kan også skrive til contact@paeonia.no. Vi svarer innen en måned.",
+    "Du kan be oss rette dataene dine, slette dem, begrense hvordan vi bruker dem eller slutte å bruke dem. Du kan trekke tilbake et samtykke du har gitt. I appen åpner du Mer-fanen og deretter Personvern og trygghet for å be om retting eller slå av bruksstatistikk, og Mer og deretter Profilen din for å slette kontoen. Du kan også skrive til contact@paeonia.no. Vi svarer innen en måned.",
     "",
     "Hvis du mener vi behandler dataene dine feil, kan du klage til Datatilsynet (www.datatilsynet.no) eller til tilsynet i landet du bor i.",
     "",

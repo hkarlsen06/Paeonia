@@ -1,26 +1,43 @@
 <script lang="ts">
+  import { defaultLocale, locales, type Locale } from '#lib/i18n/config.ts';
+  import { buildLocalizedPath } from '#lib/paths.ts';
+
   interface Props {
     title: string;
     description?: string;
-    /** The page's own address. The landing pages set it, so they get a canonical link and their own social preview. */
-    url?: string;
+    /**
+     * A page that exists in every locale names its locale and path. It then gets a canonical link,
+     * links to its other languages, and its own social preview.
+     */
+    page?: { locale: Locale; path?: string };
     noindex?: boolean;
   }
 
-  let { title, description, url, noindex = false }: Props = $props();
+  let { title, description, page, noindex = false }: Props = $props();
+  const site = 'https://paeonia.no';
+  const urlFor = (locale: Locale) => `${site}${buildLocalizedPath(locale, page?.path)}`;
+  const url = $derived(page ? urlFor(page.locale) : undefined);
   // Pages without their own preview share the site's.
-  const shareTitle = $derived(url ? title : 'Paeonia');
-  const image = 'https://paeonia.no/opengraph-image.png';
+  const shareTitle = $derived(page ? title : 'Paeonia');
+  const image = `${site}/opengraph-image.png`;
+  const ogLocales: Record<Locale, string> = { en: 'en_US', no: 'nb_NO' };
 </script>
 
 <svelte:head>
   <title>{title}</title>
   {#if description}<meta name="description" content={description} />{/if}
   {#if noindex}<meta name="robots" content="noindex, nofollow" />{/if}
-  {#if url}<link rel="canonical" href={url} />{/if}
+  {#if page}
+    <link rel="canonical" href={url} />
+    {#each locales as locale (locale)}
+      <link rel="alternate" hreflang={locale} href={urlFor(locale)} />
+    {/each}
+    <link rel="alternate" hreflang="x-default" href={urlFor(defaultLocale)} />
+    <meta property="og:locale" content={ogLocales[page.locale]} />
+  {/if}
   <meta property="og:title" content={shareTitle} />
-  {#if url && description}<meta property="og:description" content={description} />{/if}
-  <meta property="og:url" content={url ?? 'https://paeonia.no/'} />
+  {#if page && description}<meta property="og:description" content={description} />{/if}
+  <meta property="og:url" content={url ?? `${site}/`} />
   <meta property="og:site_name" content="Paeonia" />
   <meta property="og:image" content={image} />
   <meta property="og:image:width" content="1200" />

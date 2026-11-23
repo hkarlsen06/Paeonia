@@ -9,7 +9,8 @@ import { nowIso } from "./time";
  * Bringing back an ended relationship. When the same two people pair again before their old
  * couple's cleanup starts, and both agree, the old couple opens again with what
  * `endRelationshipForPair` only hid: answers, chats, memories, drawings, photos and voice. What it
- * deleted (locations, together days, recaps, hearts, call history, nicknames) stays gone.
+ * deleted (locations, together days, recaps, hearts, battery and weather, call connection reports,
+ * nicknames) stays gone. Call history lives in the couple chat, so it comes back.
  *
  * The person who enters the code asks (`accept_pairing_invite` with `p_restore`), which marks the
  * invite. The invite's creator answers (`answer_relationship_restore`). Either way the two end up

@@ -69,7 +69,7 @@
   />
 {/snippet}
 
-<PageHead title={meta.title} description={meta.description} url={`https://paeonia.no/${data.locale}/`} />
+<PageHead title={meta.title} description={meta.description} page={{ locale: data.locale }} />
 
 <svelte:head>
   <script src="/film.js" type="module"></script>
@@ -408,7 +408,7 @@
           <h2 id="faq-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{faq.heading}</h2>
           <p class="mt-4 text-base leading-7 text-text-secondary">{faq.description}</p>
           <a
-            href={mailtoHref}
+            href={`mailto:${data.dictionary.legal.contactEmail}`}
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
           >
             {faq.contactLink}

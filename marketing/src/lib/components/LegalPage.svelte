@@ -25,7 +25,7 @@
   let { locale, path, meta, title, lede, sections, label, children }: Props = $props();
 </script>
 
-<PageHead title={`${meta.title} - Paeonia`} description={meta.description} />
+<PageHead title={`${meta.title} - Paeonia`} description={meta.description} page={{ locale, path }} />
 
 <SiteShell {locale} {path}>
   <main class="page-shell narrow">

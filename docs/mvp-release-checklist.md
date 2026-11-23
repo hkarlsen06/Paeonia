@@ -29,6 +29,7 @@ These block TestFlight/App Review until resolved.
 
 - [ ] The controller signs the latest version of `docs/legal/dpia.md`, the way version 2 was signed, after the last change to what Paeonia processes. A new feature that handles personal data adds a version (version 3 on 2026-11-22 added the weather, the battery and the widget photo), so sign the final one before submission rather than each one as it comes.
 - [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. On 2026-11-17 three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) were registered on production, and a minted code paired a fresh email account on the developer's iPad with Alex and showed the paywall, as the review notes describe. Before submission, mint fresh codes (`bun run review-codes:mint`) and paste the notes into App Store Connect.
+- [ ] Paeonia does not crash when it starts before the first unlock after a restart. Needs a device. `PaeoniaApp.init` builds `RootViewModel`, which opens `PaeoniaLocalStore.shared`, and that store calls `fatalError` when it cannot open. Before the first unlock its file cannot be read, and a ring (PushKit) or a significant move can start the app then. Use a phone that has a passcode and has opened Paeonia since it was set up, restart it, leave it locked, and call it from the other. If it crashes, open the store only once protected data is available. A crash before the call is reported also risks iOS holding back later VoIP pushes. The ring is one of the real-phone runs in [the calling suite plan](calling-suite-plan.md#real-phone-runs).
 
 ## Repository And Build Hygiene
 
@@ -96,7 +97,6 @@ Production is self-hosted Convex on `one-s` (see `backend/AGENTS.md`). The earli
 
 ## Localization And Copy
 
-- [ ] The Norwegian permission texts in `InfoPlist.xcstrings` read naturally. Gap in the source. The app and widget catalogs and the push copy were audited on 2026-11-18, but this file was left for its owner to edit. `NSUserNotificationsUsageDescription` says "tar en tur i et spill", which reads as going on a trip, so it should say "gjør et trekk i et spill". Both location texts say "En dag telefonene deres er mindre enn 1 km fra hverandre, kan rekken hvile.", which is missing a word, so they should say "På dager da telefonene deres er under 1 km fra hverandre, kan rekken hvile." `NSCameraUsageDescription` says "og så partneren din kan se deg", which reads as "and then", so it should say "og slik at partneren din kan se deg".
 
 ## Accessibility And Device QA
 
@@ -128,6 +128,7 @@ The text metadata lives in `ios/Scripts/appstore-metadata-source.json`, and `ios
 - [ ] App Review notes are pasted into App Store Connect. `ios/Scripts/mint-review-codes.mjs` prints them from `ios/Scripts/app-review-notes.txt` with fresh review codes.
 - [ ] In-app purchases submitted with the build.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off for the iPhone and iPad app. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling suite plan](calling-suite-plan.md#8-apple-watch-carplay-and-the-mac)). Needs the developer, under Pricing and Availability.
+- [ ] Version 1.0 is set to Manual Release in App Store Connect, and paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The App Store listing's marketing URL opens that page, so an automatic release after an overnight approval would send people to a waitlist. Switch the buttons to the App Store link (`https://apps.apple.com/us/app/paeonia/id6779833892`, which `/join` uses), rewrite that FAQ answer, deploy the site, then release.
 
 ## App Store Screenshots
 
@@ -150,6 +151,7 @@ These do not block 1.0. Each is a known gap or a recurring duty from the GDPR re
 - [ ] Delete support mail 12 months after a conversation ended, as the privacy policy promises. Mail that is a privacy request stays as long as the record of that request. Until the mail moves, this is a manual job in iCloud Mail.
 - [ ] Register Paeonia as an enkeltpersonforetak. Datatilsynet's breach form in Altinn needs an organisation number, so until then `docs/legal/breach-routine.md` reports by email or post. Update the routine once it exists.
 - [ ] A phone whose account was deleted on another phone clears itself at launch or within 15 minutes, but one that stays closed longer keeps the data until someone signs in on it. Closing that needs a durable signal from the server, such as a table of devices still to clear. `docs/legal/dpia.md` describes the gap.
+- [ ] Account deletion reads every media asset the person owns in its first mutation (`begin_account_deletion` in `backend/convex/accountDeletion.ts`). Convex caps the documents one mutation reads, so an account with tens of thousands of uploads could not start deletion. Move that scan into a paged job, like `purge_push_history`, before any account gets near the cap.
 - [ ] Give Tidex the same fixes: database files readable by root only, the nightly sweep of deleted files and search pieces left in R2 (`/srv/backup/prune-r2-orphans.py`), and container logs in journald so they go after 30 days.
 - [ ] Review `docs/legal/dpia.md` once a year, and check again then that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.
 

@@ -24,7 +24,7 @@
       Paeonia
     </a>
     <nav
-      aria-label="Language"
+      aria-label={footer.languageNavigationLabel}
       class="inline-flex shrink-0 items-center rounded-full border border-white/8 bg-white/[0.02] p-[0.2rem] text-sm font-medium text-text-muted backdrop-blur-sm"
     >
       {#each locales as item (item)}

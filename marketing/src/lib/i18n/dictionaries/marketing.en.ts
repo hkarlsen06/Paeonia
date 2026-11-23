@@ -264,7 +264,7 @@ export const marketingEn = {
     logoAlt: 'Paeonia, a private app for the two of you.',
     tagline: 'A private app for the two of you.',
     note: 'Made for private relationships.',
-    headerNavigationLabel: 'Main navigation',
+    languageNavigationLabel: 'Language',
     footerNavigationLabel: 'Footer navigation',
     accessibility: 'Accessibility',
     privacy: 'Privacy',

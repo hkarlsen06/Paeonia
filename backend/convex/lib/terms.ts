@@ -4,4 +4,4 @@
  * date of the terms in the marketing legal dictionaries. `scripts/check-repo-rules.mjs` fails
  * while the two differ.
  */
-export const TERMS_VERSION = "2026-11-21";
+export const TERMS_VERSION = "2026-11-23";
