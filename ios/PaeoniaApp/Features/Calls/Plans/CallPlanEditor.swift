@@ -55,7 +55,36 @@ struct CallPlanEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            form
+                .paeoniaGroupedList()
+                .disabled(isSaving)
+                .navigationTitle(Text(planID == nil ? .callsPlanNewTitle : .callsPlanEditTitle))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .cancel) {
+                            dismiss()
+                        } label: {
+                            Text(.commonCancel)
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            save()
+                        } label: {
+                            Text(.callsPlanSave)
+                        }
+                        .accessibilityIdentifier("calls.plan.save")
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(.paeoniaBackgroundPrimary)
+    }
+
+    private var form: some View {
+        Form {
+            Group {
                 fields
                 planActions
                 if let failure {
@@ -63,26 +92,7 @@ struct CallPlanEditor: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
-            .disabled(isSaving)
-            .navigationTitle(Text(planID == nil ? .callsPlanNewTitle : .callsPlanEditTitle))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .cancel) {
-                        dismiss()
-                    } label: {
-                        Text(.commonCancel)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save()
-                    } label: {
-                        Text(.callsPlanSave)
-                    }
-                    .accessibilityIdentifier("calls.plan.save")
-                }
-            }
+            .listRowBackground(Color.paeoniaSurfacePrimary)
         }
     }
 
