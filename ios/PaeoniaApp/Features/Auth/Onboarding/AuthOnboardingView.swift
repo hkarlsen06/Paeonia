@@ -344,9 +344,10 @@ extension AuthOnboardingView {
         )
     }
 
-    /// Loads the picked photo off the main actor and opens the crop sheet. The picker
-    /// selection is cleared afterwards so picking the same photo again works, and a
-    /// newer pick cancels an older load through `.task(id:)`.
+    /// Loads the picked photo off the main actor and opens the crop sheet. A newer pick
+    /// cancels an older load through `.task(id:)`. The selection is that id, so clearing
+    /// it while this load still awaits cancels the load before the crop sheet opens. It is
+    /// cleared after the last await, so the same photo can be picked again.
     private func loadProfilePhoto(from item: PhotosPickerItem?) async {
         guard let item else {
             return
@@ -360,7 +361,6 @@ extension AuthOnboardingView {
             return
         }
 
-        selectedProfilePhotoItem = nil
         let image: UIImage? = if let data {
             await Task.detached(priority: .userInitiated) {
                 ProfileEditorViewModel.cropReadyImage(from: data)
@@ -372,6 +372,7 @@ extension AuthOnboardingView {
             return
         }
 
+        selectedProfilePhotoItem = nil
         guard let image else {
             bannerCenter.show(
                 .error(
