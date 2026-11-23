@@ -19,7 +19,7 @@ Research ran on 2026-11-21: seven read-only agents searched Apple's documentatio
 - The deep link asks before it rings, because any app can open it (section 1).
 - The partner answers a video call with their camera off, and "Answer with video" turns it on (section 1).
 - Sleep mode keeps the screen on with a dim clock, so the clock, presence and a camera last the night, and the person locks the phone themselves if they want it dark (the developer's choice, 2026-11-22). It does not suggest Voice Isolation (section 4).
-- Streaming apps probably show black in a shared screen. A synced countdown is the way to watch together, after launch (section 2).
+- Streaming apps probably show black in a shared screen, and Paeonia does not offer a way to watch them together (section 2).
 - The Apple Watch and a CarPlay app are not built now, and the Mac is switched off for release (section 8).
 
 ## Bugs the research found
@@ -126,7 +126,7 @@ Paeonia declares the `voip` background mode, so Portrait, reactions and Center S
 
 ### Streaming apps in a shared screen
 
-No Apple source covers ScreenCaptureKit and protected video on iOS 27, and protected video has long shown black in recordings and mirroring with its sound still playing. Expect Netflix, Disney+, Max, Prime Video and the Apple TV app to show black, and YouTube and Photos to work. One test on the phones settles it. The way to watch together without SharePlay is for each partner to play the film in their own app while the call keeps time: a "Watch together" pill with a 3-2-1 countdown, a shared pause and the time since start, over the relay. That is for after launch. Loading a streaming site in a web view with the person's login breaks the services' terms and risks App Review.
+No Apple source covers ScreenCaptureKit and protected video on iOS 27, and protected video has long shown black in recordings and mirroring with its sound still playing. Expect Netflix, Disney+, Max, Prime Video and the Apple TV app to show black, and YouTube and Photos to work. One test on the phones settles it. Paeonia does not offer a way to watch them together. A "Watch together" pill with a 3-2-1 countdown and a shared pause, while each partner plays the film in their own app, was dropped on 2026-11-23: Paeonia cannot see or control another app's player, so the two drift apart after a pause, an ad or buffering, and the couple can count down out loud on the call anyway. Watching together comes back only as video that Paeonia plays itself, which it can keep in step. Loading a streaming site in a web view with the person's login breaks the services' terms and risks App Review.
 
 ### Real-phone runs
 
