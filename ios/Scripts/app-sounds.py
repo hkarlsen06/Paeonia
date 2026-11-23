@@ -6,7 +6,8 @@ one level. A sound with several layers (`voices`, or a list of designs in `sound
 per layer and the layers are mixed. The mix is converted to the app's CAF format, its tail faded at
 `tail` seconds and its file padded or cut to `length` where the app needs an exact one. Game and
 call sounds go through normalize-game-sounds.py, which owns their loudness, before anything replaces
-the files in Resources. An entry marked `recorded` keeps the recording already in Resources.
+the files in Resources. An entry marked `recorded` keeps the recording already in Resources. An entry
+with `pitches` gets one variant per note, in order, for a sound that climbs a scale.
 """
 import argparse
 import json
@@ -48,8 +49,26 @@ def layers(entry):
     return [base]
 
 
+def takes(entry):
+    """The entries earshot renders for one app sound: the entry itself, or one per note of `pitches`.
+    A layer with a pitch of its own keeps it, so only the layers without one climb."""
+    if "pitches" not in entry:
+        return [entry]
+    base = {key: value for key, value in entry.items() if key != "pitches"}
+    return [{**base, "name": take_name(entry, variant), "pitch": pitch}
+            for variant, pitch in enumerate(entry["pitches"], start=1)]
+
+
+def take_name(entry, variant):
+    return f"{entry['name']}_note{variant}" if "pitches" in entry else entry["name"]
+
+
+def variant_count(entry):
+    return len(entry["pitches"]) if "pitches" in entry else entry.get("n", 1)
+
+
 def file_names(library, entry):
-    count = entry.get("n", 1)
+    count = variant_count(entry)
     return [f"{library['prefix']}{entry['name']}{variant if library.get('numbered') else ''}.caf"
             for variant in range(1, count + 1)]
 
@@ -89,10 +108,10 @@ def render(name, library, theme, scratch):
     if not entries:
         return outputs
     sounds = []
-    for entry in entries:
-        parts = layers(entry)
+    for take in (take for entry in entries for take in takes(entry)):
+        parts = layers(take)
         for index, part in enumerate(parts):
-            sounds.append({**part, "name": entry["name"] if len(parts) == 1 else f"{entry['name']}__{index}"})
+            sounds.append({**part, "name": take["name"] if len(parts) == 1 else f"{take['name']}__{index}"})
     spec = {"theme": theme, "format": "wav", "mono": library.get("mono", False), "sounds": sounds}
     folder = scratch / name
     spec_path = scratch / f"{name}.json"
@@ -107,7 +126,8 @@ def render(name, library, theme, scratch):
     for entry in entries:
         count = len(layers(entry))
         for variant, file_name in enumerate(file_names(library, entry), start=1):
-            stems = [entry["name"]] if count == 1 else [f"{entry['name']}__{index}" for index in range(count)]
+            take = take_name(entry, variant)
+            stems = [take] if count == 1 else [f"{take}__{index}" for index in range(count)]
             rendered = [stem if entry.get("n", 1) == 1 else f"{stem}_{variant}" for stem in stems]
             convert([folder / manifest[stem]["file"] for stem in rendered], outputs / file_name, channels,
                     entry.get("tail"), entry.get("length"), entry.get("align", "start"))
@@ -143,7 +163,7 @@ def main():
         parser.error(f"unknown library: {', '.join(sorted(unknown))}")
 
     if "game" in names:
-        counts = {entry["name"]: entry.get("n", 1) for entry in libraries["game"]["sounds"]}
+        counts = {entry["name"]: variant_count(entry) for entry in libraries["game"]["sounds"]}
         INVENTORY.write_text(json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
     # Render and normalize everything before touching Resources, so a failure leaves the app's sounds intact.
     with tempfile.TemporaryDirectory(prefix="app-sounds-") as scratch:

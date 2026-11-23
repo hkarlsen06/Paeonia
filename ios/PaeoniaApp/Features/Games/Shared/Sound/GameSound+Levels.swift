@@ -11,7 +11,7 @@ nonisolated extension GameSound {
         switch self {
         case .tick, .ludoStep, .heartbeat:
             .subtle
-        case .tap, .mark, .ludoDieKnock, .ludoDieSettle, .connectFourDrop,
+        case .tap, .climb, .mark, .ludoDieKnock, .ludoDieSettle, .connectFourDrop,
              .fold, .flip, .page, .piccanteLift, .piccanteSniff, .piccanteHide:
             .interaction
         case .send, .nudge, .chime, .win, .bonus, .soft, .wrong, .stamp,

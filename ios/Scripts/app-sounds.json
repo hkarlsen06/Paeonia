@@ -8,6 +8,7 @@
       "mono": true,
       "sounds": [
         {"name": "Tap", "sound": [{"sound": "tap/soft", "pitch": "F2"}, {"sound": "ui_pop/soft", "pitch": "F4"}], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Climb", "sound": [{"sound": "tap/soft", "pitch": "F2"}, "ui_pop/soft"], "pitches": ["F4", "G4", "A4", "C5", "D5", "F5", "G5", "A5", "C6", "D6"], "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "Tick", "sound": ["tick/soft", "tick/wood"], "n": 4, "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "Send", "sound": ["whoosh/soft", "swoosh/out"], "n": 2, "axes": {"bright": -0.5, "hard": -0.5}},
         {"name": "Nudge", "sound": "notify/pair", "voices": ["felt_piano", "harp"], "n": 2, "tail": 1.4},

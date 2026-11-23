@@ -33,7 +33,7 @@ Keep this file current. When a decision lands or the design changes, update it i
 
 The game never ends. A couple has one ongoing Draw & Guess game, and a turn has two halves done in one sitting.
 
-1. **Guess.** Open the game and your partner's drawing starts playing back. Guess by tapping letter tiles. You can guess while the drawing is still playing.
+1. **Guess.** Open the game and your partner's drawing starts playing back. Guess by tapping letter tiles. Each tile sounds one note higher than the one before, by the number of its letter in the answer, so the last letter of a word leads into the reveal. The notes climb the F major pentatonic scale from F4 and hold the top note, D6, from the tenth letter on. They follow position, not whether a letter is right, because a note that changed for a right letter would give the word away for free. You can guess while the drawing is still playing.
 2. **Reveal.** The word locks in, the rest of the drawing finishes at once, and the phone gives a success haptic. The screen says who got it, how long the guess took and how the points changed, and little else. The time sits in a small capsule under the headline (`DrawAndGuessSolveTime`), counts up from zero as it appears, and has a gold stopwatch when the guess earned the speed bonus. A missed round, or a time over 10 minutes, shows no capsule.
 3. **Result.** Either partner can react, and either partner can star the round (see "History and stars").
 4. **Draw back.** You pick a word and draw it for your partner.

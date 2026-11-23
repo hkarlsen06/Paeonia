@@ -68,11 +68,13 @@ struct DrawAndGuessTileGrid: View {
     private func place(_ tile: DrawAndGuessTile) {
         guard !viewModel.isShowingWrongGuess else { return }
         let slot = viewModel.slots.slots.first { !$0.isGap && $0.tile == nil }
+        let number = slot.map { slot in viewModel.slots.slots.prefix(slot.id + 1).count { !$0.isGap } }
         PaeoniaHaptics.selection()
-        GameSound.tap.play()
+        // Each letter of the word sounds one note higher, so the last one leads into the reveal.
+        GameSound.climb.play(variation: (number ?? 1) - 1)
         viewModel.placeTile(tile)
-        if let slot, viewModel.slots.slots.indices.contains(slot.id), viewModel.slots.slots[slot.id].tile != nil {
-            let number = viewModel.slots.slots.prefix(slot.id + 1).count { !$0.isGap }
+        if let slot, let number, viewModel.slots.slots.indices.contains(slot.id),
+           viewModel.slots.slots[slot.id].tile != nil {
             AccessibilityNotification.Announcement(
                 String(localized: .gamesDrawAndGuessGuessPlaced(String(tile.letter), number))
             ).post()

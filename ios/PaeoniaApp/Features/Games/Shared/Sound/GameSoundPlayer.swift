@@ -64,7 +64,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
         // A random variant that is not the one just played, so repeats never sound the same.
         var index = Int.random(in: buffers.indices)
         if let variation {
-            index = variation % buffers.count
+            index = min(max(variation, 0), buffers.count - 1)
         } else if buffers.count > 1, index == lastVariant[sound] {
             index = (index + 1) % buffers.count
         }

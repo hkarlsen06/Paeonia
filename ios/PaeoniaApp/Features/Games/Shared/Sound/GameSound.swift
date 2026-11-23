@@ -6,6 +6,9 @@ import Foundation
 nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// A wooden tap for picking something: a tile, a word, a board.
     case tap = "Tap"
+    /// The tap, one note higher for each step in a row, climbing the F major pentatonic
+    /// scale. Pass the step as `variation`, from 0. Steps past the top note hold it.
+    case climb = "Climb"
     /// A tiny click for counting up and for sliding between choices.
     case tick = "Tick"
     /// A turn or a drawing sent off.
@@ -49,6 +52,8 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case heartbeat = "Heartbeat"
 
     /// Uses the shared level for this sound. Intensity is for animation and bounce envelopes.
+    /// `variation` picks a variant by index, holding the last one past the end. Nil picks one
+    /// at random.
     func play(level: GameSoundLevel? = nil, intensity: Double = 1, variation: Int? = nil) {
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
         GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation)
