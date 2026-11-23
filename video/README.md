@@ -38,6 +38,8 @@ python3 scripts/capture-app-store-screenshots.py --locale en-US --ids ids.json -
 
 devicectl can't delete files in the app's container, so before 02-question the script empties the files of the conversation caches in `PHONE_QUESTION_CACHES` instead, and opens the question's conversation once. Look at a take before you use it: in the Norwegian takes of November 2026 the conversation left out the earlier day after it moved to today, so the swipe closed the conversation instead of scrolling, and the Norwegian film kept its simulator recording of 02-question. Three Norwegian simulator takes made the same way showed the earlier day, and the app's code keeps every day the server sends, so the seeding is the likely cause. A reseed after midnight leaves yesterday's film day between 3 May and today, so the swipe lands on that day, and `move_day_back` moves a day the app may still follow as today. Seed and record on the same day, and stop the app before you seed.
 
+Record 02-question on a simulator, not the iPhone. On the phone, `agent-device type` reaches the app as a hardware keyboard, so iOS hides the on-screen keyboard after the first letter and the answer types into a field with no keyboard. A simulator keeps its keyboard up with Automatic Keyboard Minimization off (see the script's docstring). Both films use simulator recordings of 02-question, so record it when `ios-agent status` shows no build and the load average is low.
+
 Put the phone back afterwards: delete `ios/local.xcconfig`, install with `scripts/devices install iphone`, delete the photo in Photos, and release the phone.
 
 `FOOTAGE` in `timeline.py` cuts each recording as clips. Each clip names the film frame it starts on and the event it puts there, so the table holds no numbers of its own for a locale. The events each recording must carry are listed beside its cut in `timeline.py`, and a missing event stops both scripts. The question recording comes from `scripts/app-store-content --question-film` and then `scripts/capture-app-store-screenshots.py --record --screens 02-question`. Three stretches of it never play, because the app shows the list in two places for a moment while the conversation opens, and the simulator can stop drawing for a quarter of a second after the petals start. Tune the numbers to new footage and run `--check`.
@@ -122,6 +124,8 @@ paeonia.no plays the film in the page's language, in a section below the hero. A
 ```bash
 scripts/marketing-film
 ```
+
+After rendering one language again, pass only that one, as in `scripts/marketing-film en-US`. Without a language the script encodes both from whatever films the folder holds, and an older render there replaces the site's copy of that language.
 
 In a worktree, where the renders are missing, point `PAEONIA_FILMS` at the folder that holds them, such as the main checkout's `video/blender/out`.
 

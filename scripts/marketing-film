@@ -1,6 +1,11 @@
 #!/bin/bash
 # Encodes the rendered Paeonia films for the marketing site: a 3 MB H.264 copy of each
 # language and a poster from the 2.0 s poster frame, in marketing/static/film/.
+#
+#   scripts/marketing-film [en-US] [no]
+#
+# With film locales, it encodes only those, so a new render of one language leaves the
+# other language's copy alone. Without, it encodes both.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,6 +15,7 @@ mkdir -p "$out"
 
 # Film locale, then the site locale it plays on.
 for pair in en-US:en no:no; do
+  if (( $# )) && [[ " $* " != *" ${pair%%:*} "* ]]; then continue; fi
   film="$films/paeonia-showcase-${pair%%:*}.mp4"
   name="$out/paeonia-${pair##*:}"
   if [[ ! -f "$film" ]]; then
