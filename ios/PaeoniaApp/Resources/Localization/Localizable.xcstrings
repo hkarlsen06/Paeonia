@@ -2636,13 +2636,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We'll send a 6-digit code. No password needed."
+            "value" : "We'll send a 6-digit code. No password, and no account needed first."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vi sender en 6-sifret kode. Ingen passord."
+            "value" : "Vi sender en 6-sifret kode. Ingen passord, og du trenger ingen konto fra før."
           }
         }
       }
@@ -2720,19 +2720,19 @@
       }
     },
     "auth.email.title" : {
-      "comment" : "Title of the sheet where the person types their email address to sign in.",
+      "comment" : "Title of the sheet where the person types their email address. It both signs in and creates a new account, so it must not say log in or sign up.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in with email"
+            "value" : "Continue with email"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logg inn med e-post"
+            "value" : "Fortsett med e-post"
           }
         }
       }
