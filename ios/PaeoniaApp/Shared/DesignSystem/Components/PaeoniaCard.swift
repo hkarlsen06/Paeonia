@@ -5,6 +5,9 @@ struct PaeoniaCard<Content: View>: View {
         /// The plum tile with a thin edge and a soft shadow, the same as the drawing widget's
         /// (`paeoniaTileSurface`).
         case tile
+        /// The tile with a pink edge and glow, for something that waits for this person and
+        /// counts toward a tab's badge (`PaeoniaTileTone.attention`).
+        case attention
         /// The tile in lavender, for something the partner left that opens once this person
         /// answers too (`PaeoniaTileTone.partnerWaiting`).
         case partnerWaiting
@@ -36,6 +39,8 @@ struct PaeoniaCard<Content: View>: View {
         switch surface {
         case .tile:
             padded.paeoniaTileSurface()
+        case .attention:
+            padded.paeoniaTileSurface(.attention)
         case .partnerWaiting:
             padded.paeoniaTileSurface(.partnerWaiting)
         case .raised:

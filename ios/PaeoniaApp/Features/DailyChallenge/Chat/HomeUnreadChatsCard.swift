@@ -25,7 +25,7 @@ struct HomeUnreadChatsCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        PaeoniaCard(padding: PaeoniaSpacing.space12) {
+        PaeoniaCard(padding: PaeoniaSpacing.space12, surface: .attention) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 ForEach(chats.prefix(Self.maximumRows)) { chat in
                     Button {

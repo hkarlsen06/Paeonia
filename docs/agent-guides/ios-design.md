@@ -2,6 +2,8 @@
 
 Use semantic colors and design tokens. Do not scatter hardcoded colors, spacing, or typography values through feature views. `paeoniaCardSurface` owns card edges and the glow for content waiting for this person. `paeoniaEyebrowStyle` owns small uppercase labels. `PaeoniaIllustratedCard` owns the shared picture, title and action layout. Its shared shape also sizes context-menu previews.
 
+A card or row that stands for something a tab badge counts wears a waiting edge for as long as it counts, wherever it shows, so the badge points at what it counts. Examples are a waiting letter, an unread chat, a game on this person's turn and an answer to open. The edge is pink (`PaeoniaCard(surface: .attention)`, `PaeoniaTileTone.attention`, or `paeoniaCardSurface(needsAttention:)`). It is lavender (`.partnerWaiting`) for a partner's answer that opens once this person answers too. The counts are in `badgeCountsForUser` (`backend/convex/lib/badges.ts`). A story is the exception. An unseen story shows on the partner's avatar with the "New story" badge.
+
 `ios/PaeoniaShared/PaeoniaPalette.swift` owns the palette and the brand roles shared by the app and widget. Their default accent comes from the single `AccentColor` asset in `PaeoniaShared/BrandAssets.xcassets`. Topics choose decorative hues through `TopicStyle`, independently of success, warning and drawing ink roles.
 
 Paeonia uses one canonical plum-led brand theme for MVP. Do not design or implement separate light and dark native app appearances unless the user explicitly reopens that product decision. Accessibility settings still matter: preserve Dynamic Type, Reduce Motion, contrast, and VoiceOver behavior within the plum theme.

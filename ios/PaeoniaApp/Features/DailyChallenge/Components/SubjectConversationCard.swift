@@ -16,16 +16,10 @@ struct SubjectConversationCard: View {
         Button(action: onOpen) { card }
             .buttonStyle(.plain)
             .accessibilityIdentifier("chat.conversation.\(conversation.id.uuidString.lowercased())")
-            .overlay {
-                if conversation.isUnread {
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                        .strokeBorder(.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
-                }
-            }
     }
 
     private var card: some View {
-        PaeoniaCard {
+        PaeoniaCard(surface: conversation.isUnread ? .attention : .tile) {
             HStack(spacing: PaeoniaSpacing.space12) {
                 thumbnail
                     .frame(width: Self.photoSize, height: Self.photoSize)

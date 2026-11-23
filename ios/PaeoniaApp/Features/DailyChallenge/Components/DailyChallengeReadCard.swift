@@ -63,7 +63,7 @@ struct DailyChallengeReadCard: View {
     }
 
     var body: some View {
-        PaeoniaCard(padding: 0, surface: isAnswerable ? .partnerWaiting : .tile) {
+        PaeoniaCard(padding: 0, surface: isAnswerable ? .partnerWaiting : isNew ? .attention : .tile) {
             VStack(alignment: .leading, spacing: 0) {
                 cardAction
                 if let completionState, !completionState.lockedPartnerQuestions.isEmpty {
@@ -80,11 +80,9 @@ struct DailyChallengeReadCard: View {
         }
         .zoomSource(question.id, in: isAnswerable ? zoomNamespace : nil)
         .overlay {
-            let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
             if isHighlighted {
-                shape.stroke(.paeoniaAccentPrimary, lineWidth: 2)
-            } else if isNew {
-                shape.strokeBorder(.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                    .stroke(.paeoniaAccentPrimary, lineWidth: 2)
             }
         }
     }

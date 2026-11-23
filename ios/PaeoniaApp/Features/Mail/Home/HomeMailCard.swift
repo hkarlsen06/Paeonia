@@ -58,7 +58,7 @@ struct HomeMailCard: View {
     }
 
     private func waitingCard(_ waiting: [Letter]) -> some View {
-        PaeoniaCard {
+        PaeoniaCard(surface: .attention) {
             Button {
                 if let letter = waiting.first {
                     mail.present(MailPresentation(path: [.reader(letter.id)]))
