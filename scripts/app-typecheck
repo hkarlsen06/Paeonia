@@ -13,6 +13,9 @@
 # first line, and writes nothing into it. With a borrowed build an image or
 # color this worktree added does not resolve, and the check takes about 15
 # seconds longer. With no build to borrow, it asks for one build.
+# It uses the phone or simulator build that its own compiler made, because
+# Swift refuses modules from another compiler, and a build from the Xcode
+# app can come from another Xcode than the one the scripts select.
 #
 # It reads the target's files and compiler flags from the project on every
 # run, so files you added or deleted count. It generates the String Catalog
@@ -27,7 +30,7 @@
 set -euo pipefail
 
 case "${1:-}" in
-  -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 # shellcheck source=lib/paeonia-xcode.sh
@@ -156,11 +159,12 @@ def borrowed_arguments(candidates):
                                       "-skipPackageUpdates"])
     throwaway = re.compile(re.escape(derived) + r"(/(?:" + "|".join(map(re.escape, SHARED_CACHES)) + r")(?=/|$))?")
     for donor in candidates:
-        rewritten = [throwaway.sub(lambda match: DERIVED_DATA + match[1] if match[1] else donor[0], argument)
-                     for argument in arguments]
-        if not missing_generated_sources(rewritten):
+        rewritten = for_this_compiler(
+            [throwaway.sub(lambda match: DERIVED_DATA + match[1] if match[1] else donor[0], argument)
+             for argument in arguments], donor[0])
+        if rewritten and not missing_generated_sources(rewritten):
             return rewritten, donor
-    stop(f"no build of another worktree has all its generated sources. {BUILD_ONCE}")
+    stop(f"no build of another worktree was made by {COMPILER} and has all its generated sources. {BUILD_ONCE}")
 
 
 def missing_generated_sources(arguments):
@@ -186,6 +190,23 @@ def for_simulator(arguments):
             argument = re.sub(r"iPhoneOS(?=[\d.]*\.(platform|sdk))", "iPhoneSimulator", argument)
             result.append(re.sub(r"^(arm64-apple-ios[\d.]+)$", r"\1-simulator", argument))
     return result
+
+
+def built_by_this_compiler(products):
+    """Each module records the compiler that built it, and a compiler refuses another's modules. A build
+    from the Xcode app can use another Xcode than the one this check and the build wrappers select."""
+    modules = glob.glob(f"{products}/*.swiftmodule/*.swiftmodule")
+    return bool(modules) and COMPILER.encode() in (read(modules[0]) or b"")
+
+
+def for_this_compiler(arguments, folder):
+    """The arguments for the phone or the simulator build in the folder, whichever this compiler made,
+    or None when it made neither."""
+    if built_by_this_compiler(f"{folder}/Build/Products/Debug-iphoneos"):
+        return arguments
+    if built_by_this_compiler(f"{folder}/Build/Products/Debug-iphonesimulator"):
+        return for_simulator(arguments)
+    return None
 
 
 def changed_files():
@@ -244,9 +265,12 @@ if not everything and not requested:
     print("app-typecheck: this worktree changed no Swift files")
     sys.exit(0)
 BUILD_ONCE = "Run ./scripts/xcode-build-agent.sh once. After that this check takes seconds."
+version = subprocess.run(["xcrun", "swiftc", "--version"], capture_output=True, text=True).stdout
+COMPILER = (re.search(r"swiftlang-[\d.]+", version) or stop("swiftc printed no swiftlang version"))[0]
 project = os.path.realpath(os.path.join(ROOT, PROJECT))
+own = [folder for folder, built in builds() if built == project]
 donor = None
-if not any(built == project for _, built in builds()):
+if not own:
     candidates = donors(project)
     if not candidates:
         stop(f"this worktree has no build yet, and no other worktree has a build with the same packages. {BUILD_ONCE}")
@@ -255,10 +279,10 @@ if not any(built == project for _, built in builds()):
           f"{os.path.dirname(os.path.dirname(donor[1]))}. An image or color added here does not resolve "
           "until this worktree builds.", flush=True)
 else:
-    arguments = target_arguments()
-device_build = next((argument for argument in arguments if "/Build/Products/Debug-iphoneos" in argument), None)
-if device_build and not os.path.isdir(device_build):
-    arguments = for_simulator(arguments)
+    indexed = target_arguments()
+    arguments = next(filter(None, (for_this_compiler(indexed, folder) for folder in own)), None)
+    if arguments is None:
+        stop(f"this worktree's last build was not made by {COMPILER}, which this check uses. {BUILD_ONCE}")
 sources = [argument for argument in arguments if argument.endswith(".swift")]
 missing = missing_generated_sources(sources)
 if missing:
