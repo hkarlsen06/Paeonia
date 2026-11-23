@@ -320,7 +320,8 @@ extension PairedHomeView {
         ) { title in
             markAndStreakRow(title: title)
         } sheet: {
-            // One pop-up card at most above the tiles, so the map keeps its height.
+            // One pop-up card at most above the tiles, so the map keeps its height. A planned
+            // call goes above the tiles too, because it is the one thing here with a time.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 leadPopUp(lead, beforeQuestion: true)
                 dailyPromptCard
@@ -328,6 +329,7 @@ extension PairedHomeView {
                         id: HomeLayoutSwitchCard.dailyPrompt, in: layoutSwitch, isSource: usesMapHeader
                     )
                 leadPopUp(lead, beforeQuestion: false)
+                callPlanRow
                 milestoneAndWidget
                     .matchedGeometryEffect(id: HomeLayoutSwitchCard.tiles, in: layoutSwitch, isSource: usesMapHeader)
             }
@@ -341,7 +343,6 @@ extension PairedHomeView {
                 laterPopUps(popUps)
                 visitMemoryAsk
                 laterRecapCard
-                callPlanRow
                 writeMailRow
                 lookBackCard
                 movedVisitPrompt
