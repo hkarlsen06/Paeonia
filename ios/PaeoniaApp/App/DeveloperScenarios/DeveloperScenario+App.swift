@@ -37,7 +37,7 @@
       homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapShareLocation,
       homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone, homePartnerBusy,
       homeOwnBusy,
-      widgetDrawing, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
+      widgetDrawing, widgetDrawingColors, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,
       notificationPrimer, locationPrimer, contactPrimer, moreTab, settings, settingsPartnerPays,
@@ -380,6 +380,10 @@
 
     static let widgetDrawing = widget(
       "widget-drawing", "Widget · drawing canvas", "Isolated PencilKit canvas with local no-op services"
+    )
+    static let widgetDrawingColors = widget(
+      "widget-drawing-colors", "Widget · drawing colors",
+      "Robin's drawing in custom colors, which the color row offers after the palette"
     )
     static let widgetHistoryEmpty = widget(
       "widget-history-empty", "Widget · empty history", "Drawing history empty state"
