@@ -136,7 +136,7 @@
       _mediaImageProvider = State(initialValue: DeveloperMemoryGalleryImageProvider(
         failsFirstFullImageLoad: UserDefaults.standard.bool(forKey: "paeonia-scenario-gallery-retry")
       ))
-      let memoryID = UUID(uuidString: "aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa") ?? UUID()
+      let memoryID = DeveloperMemoryGalleryFixture.memoryID
       self.memoryID = memoryID
       let viewModel = MemoriesViewModel(
         memoryService: DeveloperScenarioMemoryDataService(records: records),

@@ -26,6 +26,13 @@ final class PartnerPresenceModel {
             dropNoticesAboutTheScreen()
         }
     }
+    /// The memory photo this person has on screen. `MemoryDetailView` keeps it current, apart from
+    /// `viewer`, which `MainTabView` sets whole. A new photo tells the partner at once.
+    var memoryPhoto: MemoryPhotoPlace? {
+        didSet {
+            if isRunning, isHere, confirmedShowsPresence, memoryPhoto != oldValue { enqueueInApp(true) }
+        }
+    }
     /// Paeonia is in front. A run with the app in the background follows the partner and tells them
     /// this person left, so the partner never sees them here while they are in another app.
     /// `MainTabView` keeps it current.
@@ -188,9 +195,10 @@ final class PartnerPresenceModel {
         let previous = lastWrite
         let gateway = gateway
         let isDrawing = isInApp && viewer.isDrawing
+        let memoryPhoto = isInApp ? self.memoryPhoto : nil
         let write = Task {
             await previous?.value
-            try? await gateway.setInApp(isInApp, isDrawing: isDrawing)
+            try? await gateway.setInApp(isInApp, isDrawing: isDrawing, memoryPhoto: memoryPhoto)
         }
         lastWrite = write
         return write
@@ -346,6 +354,14 @@ final class PartnerPresenceModel {
             }
         }
         return true
+    }
+}
+
+extension PartnerPresenceModel {
+    /// The photo the partner has on screen in memory `memoryID`. Nil while they look at no photo of it.
+    func partnerPhoto(in memoryID: UUID) -> UUID? {
+        guard let photo = feed.partner?.memoryPhoto, photo.memoryID == memoryID else { return nil }
+        return photo.mediaAssetID
     }
 }
 

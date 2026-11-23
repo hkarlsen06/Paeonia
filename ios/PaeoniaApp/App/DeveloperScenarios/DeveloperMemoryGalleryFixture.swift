@@ -2,6 +2,7 @@
 import Foundation
 
 enum DeveloperMemoryGalleryFixture {
+    nonisolated static let memoryID = UUID(uuidString: "aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa") ?? UUID()
     nonisolated static let firstPhotoID = UUID(uuidString: "e1000001-0000-4000-8000-000000000001") ?? UUID()
     nonisolated static let secondPhotoID = UUID(uuidString: "e1000002-0000-4000-8000-000000000002") ?? UUID()
     nonisolated static let firstPhotoMotionID = UUID(uuidString: "e1000003-0000-4000-8000-000000000003") ?? UUID()

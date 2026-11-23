@@ -7,6 +7,8 @@ nonisolated struct PartnerPresence: Equatable, Sendable {
     var games: [GameKind] = []
     /// The partner has the couple's widget drawing open.
     var isDrawing = false
+    /// The memory photo the partner has on screen.
+    var memoryPhoto: MemoryPhotoPlace?
     /// The chat screen the partner has open.
     var chat: ThreadChatSubject?
     /// The chat the partner types in.
@@ -23,6 +25,12 @@ nonisolated struct PartnerPresence: Equatable, Sendable {
         ordered.games = kept + games.filter { !kept.contains($0) }
         return ordered
     }
+}
+
+/// One photo of one memory, on screen in the memory's carousel.
+nonisolated struct MemoryPhotoPlace: Equatable, Sendable {
+    let memoryID: UUID
+    let mediaAssetID: UUID
 }
 
 /// One time the partner opened a game's chat while both have Paeonia open, so that game's chat

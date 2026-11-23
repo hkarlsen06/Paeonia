@@ -32145,6 +32145,42 @@
         }
       }
     },
+    "memories.detail.partnerPhotoGo" : {
+      "comment" : "VoiceOver label for the button with the partner's picture at the edge of a memory's photos. It scrolls to the photo the partner has open. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to the photo %@ is looking at"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gå til bildet %@ ser på"
+          }
+        }
+      }
+    },
+    "memories.detail.partnerPhotoHere" : {
+      "comment" : "VoiceOver label for the partner's picture on a memory's photo when the partner has the same photo open. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is looking at this photo too"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ser også på dette bildet"
+          }
+        }
+      }
+    },
     "memories.detail.visit" : {
       "comment" : "Line on a memory's screen when the memory was made for a visit. %@ is the visit's dates, such as Fri 20 – Mon 23 Nov",
       "extractionState" : "manual",

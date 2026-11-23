@@ -2,8 +2,9 @@ import Foundation
 
 /// The `appPresence:*` functions (`backend/convex/appPresence.ts`).
 nonisolated protocol PartnerPresenceGateway: Sendable {
-    /// A heartbeat while the app is in front, saying whether the drawing is open, or leaving.
-    func setInApp(_ isInApp: Bool, isDrawing: Bool) async throws
+    /// A heartbeat while the app is in front, saying whether the drawing is open and which memory
+    /// photo is on screen, or leaving.
+    func setInApp(_ isInApp: Bool, isDrawing: Bool, memoryPhoto: MemoryPhotoPlace?) async throws
     /// "Show when I'm here". Returns the setting the server saved.
     func setShowsPresence(_ shows: Bool) async throws -> Bool
     /// Every reading of the presence query for the couple. Nil while the subscription is down,
@@ -14,9 +15,11 @@ nonisolated protocol PartnerPresenceGateway: Sendable {
 nonisolated struct LivePartnerPresenceGateway: PartnerPresenceGateway {
     let client: PaeoniaConvexClient
 
-    func setInApp(_ isInApp: Bool, isDrawing: Bool) async throws {
+    func setInApp(_ isInApp: Bool, isDrawing: Bool, memoryPhoto: MemoryPhotoPlace?) async throws {
         try await client.mutation(
-            "appPresence:set_app_presence", args: SetAppPresenceRequest(present: isInApp, drawing: isDrawing))
+            "appPresence:set_app_presence",
+            args: SetAppPresenceRequest(
+                present: isInApp, drawing: isDrawing, memoryPhoto: memoryPhoto.map(MemoryPhotoArgument.init)))
     }
 
     func setShowsPresence(_ shows: Bool) async throws -> Bool {
@@ -46,7 +49,7 @@ nonisolated struct LivePartnerPresenceGateway: PartnerPresenceGateway {
 nonisolated struct UnavailablePartnerPresenceGateway: PartnerPresenceGateway {
     struct Unavailable: Error {}
 
-    func setInApp(_: Bool, isDrawing _: Bool) throws {
+    func setInApp(_: Bool, isDrawing _: Bool, memoryPhoto _: MemoryPhotoPlace?) throws {
         throw Unavailable()
     }
 
@@ -73,10 +76,41 @@ extension LivePartnerPresenceGateway {
 nonisolated private struct SetAppPresenceRequest: Encodable {
     let present: Bool
     let drawing: Bool
+    let memoryPhoto: MemoryPhotoArgument?
 
     enum CodingKeys: String, CodingKey {
         case present = "p_present"
         case drawing = "p_drawing"
+        case memoryPhoto = "p_memory_photo"
+    }
+
+    // `p_memory_photo` is required, so no photo is an explicit `null`. The synthesized encoder
+    // would leave the key out.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(present, forKey: .present)
+        try container.encode(drawing, forKey: .drawing)
+        try container.encode(memoryPhoto, forKey: .memoryPhoto)
+    }
+}
+
+/// A memory photo as the server names it (`MemoryPhotoPlace` in `backend/convex/lib/presence.ts`).
+nonisolated struct MemoryPhotoArgument: Codable, Sendable {
+    let memoryID: UUID
+    let mediaID: UUID
+
+    init(_ place: MemoryPhotoPlace) {
+        memoryID = place.memoryID
+        mediaID = place.mediaAssetID
+    }
+
+    var place: MemoryPhotoPlace {
+        MemoryPhotoPlace(memoryID: memoryID, mediaAssetID: mediaID)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case memoryID = "memory_id"
+        case mediaID = "media_id"
     }
 }
 
@@ -100,8 +134,14 @@ nonisolated struct PartnerPresenceRow: Decodable, Sendable {
     struct Partner: Decodable, Sendable {
         let games: [GameKind]
         let drawing: Bool
+        let memoryPhoto: MemoryPhotoArgument?
         let chat: ChatPlace?
         let typing: ChatPlace?
+
+        enum CodingKeys: String, CodingKey {
+            case games, drawing, chat, typing
+            case memoryPhoto = "memory_photo"
+        }
     }
 
     /// A chat as the server names it (`ChatPlace` in `backend/convex/lib/threadSubjects.ts`), with
@@ -143,6 +183,7 @@ nonisolated struct PartnerPresenceRow: Decodable, Sendable {
                 PartnerPresence(
                     games: partner.games,
                     isDrawing: partner.drawing,
+                    memoryPhoto: partner.memoryPhoto?.place,
                     chat: partner.chat?.subject(coupleID: coupleID),
                     typing: partner.typing?.subject(coupleID: coupleID))
             })

@@ -7,7 +7,7 @@
     static let presence: [DeveloperScenario] = [
       presenceUsTab, presencePlaying, presenceMessage, presenceTyping, presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presenceOpenedGame, presenceOpenedDrawing,
-      presenceOpenedJustUs, presenceOpenedGameChat, localFlowPresence, localFlowPresenceGameChat,
+      presenceOpenedJustUs, presenceOpenedGameChat, presenceMemoryPhoto, localFlowPresence, localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -110,6 +110,12 @@
           later: PartnerPresence(games: [.connectFour], chat: .game(subject))))
     }
 
+    static let presenceMemoryPhoto = DeveloperScenario(
+      "presence-memory-photo", "Presence · Robin on another photo",
+      "You both have the same memory open, and Robin's face sits at the edge toward the photo Robin looks at",
+      .presence
+    ) { _ in DeveloperPresenceMemoryPhoto() }
+
     static let localFlowPresence = DeveloperScenario(
       "local-flow-presence", "Local flow · Robin in Mind Meld",
       "Tap Robin's picture over Us, write in Just us from Message, and join Robin's game", .localFlows
@@ -193,6 +199,22 @@
     }
   }
 
+  /// A memory with two photos open on the first, while Robin has the same memory open on the second.
+  private struct DeveloperPresenceMemoryPhoto: View {
+    @State private var model = DeveloperPresenceFixture.model(
+      partner: PartnerPresence(
+        memoryPhoto: MemoryPhotoPlace(
+          memoryID: DeveloperMemoryGalleryFixture.memoryID, mediaAssetID: DeveloperMemoryGalleryFixture.secondPhotoID)))
+
+    var body: some View {
+      DeveloperMemoryDetailScenarioView()
+        .environment(model)
+        .environment(\.threadChatContext, ThreadChatContext(participants: DeveloperCallFixture.participants))
+        .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
+        .task { await model.run(coupleID: DeveloperScenarioFixture.coupleID) }
+    }
+  }
+
   /// The partner in a scenario. "Show when I'm here" hides them and brings them back as the server
   /// would. A partner with somewhere to go `later` goes there a few seconds after the first reading.
   @MainActor
@@ -242,7 +264,7 @@
   nonisolated struct DeveloperPartnerPresenceGateway: PartnerPresenceGateway {
     let feed: DeveloperPresenceFeed
 
-    func setInApp(_: Bool, isDrawing _: Bool) {}
+    func setInApp(_: Bool, isDrawing _: Bool, memoryPhoto _: MemoryPhotoPlace?) {}
 
     func setShowsPresence(_ shows: Bool) async -> Bool {
       await feed.setShowsPresence(shows)

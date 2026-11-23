@@ -15,6 +15,10 @@ struct MemoryDetailView: View {
     @Environment(\.dismiss) private var dismiss
     /// Names the visit the memory was made for. Nil leaves the visit out.
     @Environment(VisitsViewModel.self) private var visits: VisitsViewModel?
+    /// Says which photo the partner has on screen. Nil leaves the partner's face off the photos.
+    @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?
+    @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The memory as it was when the edit sheet opened, and the sheet's item, so the sheet is
     /// built from it. Saving compares against it, so only what the person changed is sent, and
@@ -90,6 +94,7 @@ struct MemoryDetailView: View {
         }
         .paeoniaImageViewer(selection: $imageViewerSelection)
         .modifier(MemoryCelebration(memoryID: memoryID, viewModel: viewModel))
+        .reportsMemoryPhoto(record.flatMap(shownPhoto(of:)))
         .memoryOnScreenForSiri(
             record?.snapshot.memoryID ?? memoryID, title: record?.snapshot.title, viewModel: viewModel,
             shownPhotoID: $shownPhotoID
@@ -158,6 +163,11 @@ struct MemoryDetailView: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: mediaItems.count > 1 ? .automatic : .never))
+        // Over the photo only, clear of the page dots under it.
+        .overlay(alignment: .top) {
+            partnerMarker(memoryID: record.snapshot.memoryID, shownPhotoID: selection.wrappedValue, in: mediaItems)
+                .frame(height: photoCarouselHeight)
+        }
         .frame(height: mediaItems.count > 1 ? photoCarouselHeight + photoCarouselPageControlInset : photoCarouselHeight)
     }
 
@@ -317,6 +327,31 @@ extension MemoryDetailView {
                 .accessibilityAddTraits(.isHeader)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The partner's face over the photos while they have this memory open too. A tap on it at
+    /// the edge scrolls to the photo they look at.
+    private func partnerMarker(
+        memoryID: UUID, shownPhotoID shown: UUID?, in mediaItems: [MemoryMediaSnapshot]
+    ) -> some View {
+        let partnerPhotoID = presence?.partnerPhoto(in: memoryID)
+        return MemoryPartnerPhotoMarker(
+            position: MemoryPartnerPhotoPosition(
+                partnerPhotoID: partnerPhotoID, shownPhotoID: shown, photoIDs: mediaItems.map(\.mediaAssetID)
+            ),
+            partnerName: chatContext.participants.partnerName,
+            partnerPhotoAssetID: chatContext.participants.partnerProfilePhotoAssetID
+        ) {
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { shownPhotoID = partnerPhotoID }
+        }
+    }
+
+    /// The photo the carousel shows, which the partner sees this person on. Nil without photos.
+    private func shownPhoto(of record: MemoryRecord) -> MemoryPhotoPlace? {
+        let photoIDs = visibleMedia(for: record).map(\.mediaAssetID)
+        guard let photoID = shownPhotoID.flatMap({ photoIDs.contains($0) ? $0 : nil }) ?? photoIDs.first
+        else { return nil }
+        return MemoryPhotoPlace(memoryID: record.snapshot.memoryID, mediaAssetID: photoID)
     }
 
     private func visibleMedia(for record: MemoryRecord) -> [MemoryMediaSnapshot] {
