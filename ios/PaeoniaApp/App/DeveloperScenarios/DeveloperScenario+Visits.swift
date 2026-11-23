@@ -8,8 +8,8 @@
   nonisolated extension DeveloperScenario {
     static let visits: [DeveloperScenario] = [
       visitNone, visitUpcoming, visitTogether, visitEndedYesterday, visitEnded, visitEndedPartnerAdded,
-      visitEndedOld, visitStreakSheet, visitDetail, visitDetailNone, visitEditor, visitListFull, visitEditorFull,
-      visitRefused,
+      visitEndedOld, visitStreakSheet, visitDetail, visitDetailNone, visitDetailTogetherToday, visitEditor,
+      visitListFull, visitEditorFull, visitRefused,
     ]
 
     static let visitNone = DeveloperScenario(
@@ -48,6 +48,10 @@
       "visit-detail-none", "Visit · detail, none planned", "The visit screen asks for the next visit's dates",
       .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: CoupleVisits()) }
+    static let visitDetailTogetherToday = DeveloperScenario(
+      "visit-detail-together-today", "Visit · detail, together today",
+      "The phones showed the partners together with no visit saved, so the screen asks how long", .relationship
+    ) { _ in DeveloperVisitScreen(content: .detail, visits: CoupleVisits(), isTogetherToday: true) }
     static let visitEditor = DeveloperScenario(
       "visit-editor", "Visit · editor", "Planning a new visit", .relationship
     ) { _ in DeveloperVisitScreen(content: .editor, visits: DeveloperVisitsFixture.planned()) }
@@ -188,10 +192,15 @@
     }
 
     let content: Content
+    let isTogetherToday: Bool
     @State private var visits: VisitsViewModel
 
-    init(content: Content, visits: CoupleVisits, draft: String = "", refusals: [VisitsRefusal] = []) {
+    init(
+      content: Content, visits: CoupleVisits, isTogetherToday: Bool = false, draft: String = "",
+      refusals: [VisitsRefusal] = []
+    ) {
       self.content = content
+      self.isTogetherToday = isTogetherToday
       let model = DeveloperVisitsFixture.model(visits, refusals: refusals)
       model.itemDraft = draft
       _visits = State(initialValue: model)
@@ -201,7 +210,7 @@
       Group {
         switch content {
         case .detail:
-          VisitDetailView(visits: visits)
+          VisitDetailView(visits: visits, isTogetherToday: isTogetherToday)
         case .editor:
           VisitEditorView(visit: nil, visits: visits)
         }

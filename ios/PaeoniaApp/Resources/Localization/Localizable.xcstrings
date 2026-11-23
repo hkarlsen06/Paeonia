@@ -55016,6 +55016,42 @@
         }
       }
     },
+    "visit.detail.together.question" : {
+      "comment" : "On the visit screen, opened from the Us tab card on a day the partners' phones showed them together with no visit saved. Above the first and last day of the visit they are on, with the first day set to today.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How long are you together?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvor lenge er dere sammen?"
+          }
+        }
+      }
+    },
+    "visit.detail.together.save" : {
+      "comment" : "Button on the visit screen that saves the visit the partners are on now, starting today.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save this visit"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre besøket"
+          }
+        }
+      }
+    },
     "visit.editor.delete" : {
       "comment" : "Button and confirm action that deletes a visit",
       "extractionState" : "manual",

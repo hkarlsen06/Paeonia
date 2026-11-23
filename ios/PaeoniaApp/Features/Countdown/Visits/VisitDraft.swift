@@ -6,10 +6,12 @@ struct VisitDraft: Equatable {
     var end: Date
     var place: MemoryPlace?
 
-    /// A new visit starts two weeks out and lasts four days.
-    init(visit: Visit?) {
+    /// A new visit lasts four days. It starts two weeks out, or today when the partners are
+    /// already together.
+    init(visit: Visit?, startsToday: Bool = false) {
         let calendar = Calendar.current
-        let defaultStart = calendar.date(byAdding: .day, value: 14, to: calendar.startOfDay(for: Date())) ?? Date()
+        let today = calendar.startOfDay(for: Date())
+        let defaultStart = startsToday ? today : calendar.date(byAdding: .day, value: 14, to: today) ?? today
         start = visit?.startDay() ?? defaultStart
         end = visit?.endDay() ?? calendar.date(byAdding: .day, value: 3, to: start) ?? start
         place = visit?.place

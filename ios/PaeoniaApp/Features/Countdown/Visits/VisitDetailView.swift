@@ -2,10 +2,14 @@ import SwiftUI
 
 /// The next visit and the couple's list of things to do together. Without a planned visit it
 /// asks when they meet next and takes the dates and place right there, and the list still
-/// shows, since ideas come before a date does.
+/// shows, since ideas come before a date does. On a day the partners' phones showed them
+/// together with no visit holding it, it asks how long they are together and saves a visit that
+/// starts today.
 /// Owns its whole presentation, so callers only need `.sheet { VisitDetailView(...) }`.
 struct VisitDetailView: View {
     @Bindable var visits: VisitsViewModel
+    /// The Us tab card says "Together today" (`HomeVisitCardState.together` without a visit).
+    let isTogetherToday: Bool
 
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -19,26 +23,38 @@ struct VisitDetailView: View {
     /// Refreshed at midnight so the count moves on while the screen stays open.
     @State private var now = Date()
 
+    init(visits: VisitsViewModel, isTogetherToday: Bool) {
+        _visits = Bindable(visits)
+        self.isTogetherToday = isTogetherToday
+        _visitDraft = State(initialValue: VisitDraft(visit: nil, startsToday: isTogetherToday))
+    }
+
     var body: some View {
         let today = LockScreenCalendarDate(containing: now, in: .current)
         let visit = visits.state.currentOrNext(on: today)
         NavigationStack {
             List {
                 Section {
-                    if let visit {
+                    if let visit, !isTogetherToday {
                         visitHeader(visit, today: today)
                     } else {
-                        noVisitHeader
+                        planningHeader
                     }
                 }
                 .listRowBackground(Color.paeoniaSurfacePrimary)
+                if isTogetherToday, let visit {
+                    Section {
+                        visitHeader(visit, today: today)
+                    }
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                }
                 listSection
             }
             .paeoniaGroupedList()
             // The planning fields give way to the visit they planned.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit?.id)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(Text(.homeVisitLabel))
+            .navigationTitle(Text(isTogetherToday ? .homeVisitTogetherToday : .homeVisitLabel))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar(editing: visit) }
         }
@@ -140,15 +156,16 @@ struct VisitDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var noVisitHeader: some View {
+    /// The dates and place of a visit to save: the next one, or the one the partners are on.
+    private var planningHeader: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            Text(.homeVisitPromptTitle)
+            Text(isTogetherToday ? .visitDetailTogetherQuestion : .homeVisitPromptTitle)
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             VisitDraftFields(draft: $visitDraft, knownPlaces: visits.state.knownPlaces)
             Button(action: planVisit) {
-                Text(.homeVisitPlanAction)
+                Text(isTogetherToday ? .visitDetailTogetherSave : .homeVisitPlanAction)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isPlanning))
             .disabled(!visitDraft.isRangeValid)
@@ -163,7 +180,7 @@ struct VisitDetailView: View {
         Task {
             if await visits.saveVisit(id: nil, from: visitDraft.start, to: visitDraft.end, place: visitDraft.place) {
                 PaeoniaHaptics.memorySaved()
-                visitDraft = VisitDraft(visit: nil)
+                visitDraft = VisitDraft(visit: nil, startsToday: isTogetherToday)
             }
             isPlanning = false
         }

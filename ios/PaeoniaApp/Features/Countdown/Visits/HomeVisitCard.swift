@@ -23,7 +23,7 @@ struct HomeVisitCard: View {
     var body: some View {
         content
             .sheet(isPresented: $isDetailPresented) {
-                VisitDetailView(visits: visits)
+                VisitDetailView(visits: visits, isTogetherToday: card == .together(until: nil, place: nil))
                     .analyticsScreen("visit_detail")
             }
             .preference(key: HomeIsCoveredKey.self, value: isDetailPresented)
