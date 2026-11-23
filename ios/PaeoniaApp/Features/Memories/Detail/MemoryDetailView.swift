@@ -110,13 +110,11 @@ struct MemoryDetailView: View {
                     photoGallery(for: record)
                 }
 
-                yourNoteSection(for: record)
-
                 if let body = visibleBody(of: record.snapshot.partnerNote) {
                     noteBlock(title: .memoriesDetailPartnerNote, body: body)
                 }
 
-                ReactionSection(target: .memory(record.snapshot.memoryID))
+                yourNoteSection(for: record)
 
                 MemoryCommentsSection(record: record, viewModel: viewModel)
             }
@@ -204,6 +202,7 @@ struct MemoryDetailView: View {
         if let body = visibleBody(of: record.snapshot.ownNote) {
             noteBlock(title: .memoriesDetailYourNote, body: body)
         } else {
+            // Plain, so the icon starts on the same edge as the notes' text.
             Button {
                 openMemoryEditor()
             } label: {
@@ -212,8 +211,12 @@ struct MemoryDetailView: View {
                 } icon: {
                     Image(systemName: "square.and.pencil").accessibilityHidden(true)
                 }
+                .font(PaeoniaTypography.body.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
+            .buttonStyle(.plain)
         }
     }
 
@@ -320,13 +323,19 @@ extension MemoryDetailView {
                     .foregroundStyle(.paeoniaTextSecondary)
             }
 
-            Text(record.snapshot.title ?? "")
-                .font(PaeoniaTypography.heroTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+            // Top-aligned, the control's 44-point row centers on the title's first line.
+            HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
+                Text(record.snapshot.title ?? "")
+                    .font(PaeoniaTypography.heroTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+
+                // The reaction is on the whole memory, so it sits with its title.
+                ReactionControl(target: .memory(record.snapshot.memoryID))
+            }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// The partner's face over the photos while they have this memory open too. A tap on it at
