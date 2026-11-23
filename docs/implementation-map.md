@@ -427,7 +427,7 @@ Prefer these tokens and components over local hardcoded colors, fonts, button sh
 - `.agents/skills/paeonia-questions/`: question catalog file structure, writing rules and sync.
 - `backend/questions/system/*`: source-controlled system question content. `scripts/sync-question-catalog` uploads it.
 - `ios/PaeoniaShared/PaeoniaConvexClient.swift` and `ios/PaeoniaShared/PaeoniaClerk.swift`: the iOS Convex HTTP client and Clerk configuration. Queries and mutations have a shorter timeout than actions and storage uploads, which keep the system default.
-- `ios/Scripts/mint-review-codes.mjs` and `revoke-review-codes.mjs`: App Review demo-pair access lifecycle, run against the hosted deployment with the admin key. Minting prints the App Review notes from `ios/Scripts/app-review-notes.txt` with the new codes filled in. Codes are operational output and must never be committed.
+- `ios/Scripts/mint-review-codes.mjs` and `revoke-review-codes.mjs`: App Review demo-pair access lifecycle, run against the hosted deployment with the admin key. Minting uploads and stages each demo partner's files (`backend/convex/lib/reviewDemoMedia.ts`), and redeeming a code fills the new couple with the partner's content (`backend/convex/reviewDemo.ts`). Minting prints the App Review notes from `ios/Scripts/app-review-notes.txt` with the new codes filled in. Codes are operational output and must never be committed.
 
 Most backend changes should start by reading `backend/AGENTS.md` and the module that owns the behavior.
 

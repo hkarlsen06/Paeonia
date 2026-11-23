@@ -5,9 +5,15 @@
 //   1. Checks that three reusable demo partner accounts are registered.
 //   2. Revokes any previously issued review codes.
 //   3. Resets each demo partner's world (deletes their prior demo couple and all
-//      couple-owned data, plus the seeded expired subscription) so every review
-//      cycle starts clean.
-//   4. Issues three fresh 6-char codes and prints the full App Review notes from
+//      couple-owned data and files, the seeded expired subscription, and files
+//      staged before) so every review cycle starts clean.
+//   4. Uploads the demo couple's files for each partner (the widget drawing, the
+//      Draw & Guess drawing and the memory photos listed in
+//      backend/convex/lib/reviewDemoMedia.ts) and stages them. Redeeming a code
+//      turns them into the partner's content in the reviewer's new couple
+//      (backend/convex/reviewDemo.ts). A couple's files are deleted with it, so
+//      every partner gets its own copy.
+//   5. Issues three fresh 6-char codes and prints the full App Review notes from
 //      app-review-notes.txt with the codes filled in, ready to paste. Only the
 //      code hashes are stored in the database, and the codes are never committed.
 //
@@ -34,9 +40,11 @@
 
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
+import { REVIEW_DEMO_MEDIA } from "../../backend/convex/lib/reviewDemoMedia.ts";
 import { convexTargetUrl, runConvex } from "./convex-operator.mjs";
 
 const REVIEW_NOTES_PATH = new URL("./app-review-notes.txt", import.meta.url);
+const REPO_ROOT = new URL("../../", import.meta.url);
 const REVIEW_CODES_MARKER = "{{REVIEW_CODES}}";
 
 const SLOT_COUNT = 3;
@@ -54,13 +62,13 @@ const MAX_REDEMPTIONS = 1;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(`\n✗ ${error.message}`);
   process.exit(1);
 }
 
-function main() {
+async function main() {
   const requested = parsePartnerFlags(process.argv.slice(2));
   const notesTemplate = fs.readFileSync(REVIEW_NOTES_PATH, "utf8");
   if (!notesTemplate.includes(REVIEW_CODES_MARKER)) {
@@ -108,7 +116,12 @@ function main() {
     `  · revoked ${revoked ?? 0} old code(s), cleared ${clearedCouples ?? 0} demo couple(s)\n`,
   );
 
-  // 4. Issue fresh codes.
+  // 4. Upload and stage each partner's demo files.
+  for (const partner of partners) {
+    await stageDemoMedia(partner);
+  }
+
+  // 5. Issue fresh codes.
   const expiresAt = new Date(Date.now() + EXPIRES_DAYS * 86_400_000).toISOString();
   const issued = [];
   for (const partner of partners) {
@@ -124,6 +137,27 @@ function main() {
   }
 
   printResult(issued, expiresAt, notesTemplate);
+}
+
+async function stageDemoMedia(partner) {
+  const files = Object.entries(REVIEW_DEMO_MEDIA);
+  const urls = runConvex("review:generate_review_demo_upload_urls", { p_count: files.length });
+  const media = {};
+  for (const [index, [key, file]] of files.entries()) {
+    const bytes = fs.readFileSync(new URL(file.path, REPO_ROOT));
+    const response = await fetch(urls[index], {
+      method: "POST",
+      headers: { "Content-Type": file.contentType },
+      body: bytes,
+    });
+    if (!response.ok) {
+      throw new Error(`Uploading ${file.path} failed with HTTP ${response.status}: ${await response.text()}`);
+    }
+    const { storageId } = await response.json();
+    media[key] = storageId;
+  }
+  runConvex("review:stage_review_demo_media", { p_slot: partner.slot, p_media: media });
+  console.log(`  · staged ${files.length} demo files for ${partner.name}`);
 }
 
 function parsePartnerFlags(argv) {
