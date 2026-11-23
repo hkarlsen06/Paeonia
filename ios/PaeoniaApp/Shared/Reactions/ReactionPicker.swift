@@ -178,7 +178,7 @@ struct ReactionControl: View {
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
-            StoredReactionBadge(target: target)
+            StoredReactionBadge(target: target, style: .control)
             if canReact {
                 ReactionPickerButton(target: target)
             }
