@@ -284,6 +284,8 @@
   /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
   /// shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
+  /// With `topicRound`, the topics are `DeveloperTopicRoundFixture`'s, and the live round's topic
+  /// picker opens a moment after the app shows, as Together opens it.
   struct DeveloperCallLocalFlow: View {
     @State private var center: CallCenter
     @State private var starter: CallStarter
@@ -296,6 +298,7 @@
     private let partnerDoes: PresenceNotice?
     private let partnerOpensTogether: CallTogether?
     private let plansGateway: DeveloperCallPlansGateway
+    @State private var topics: TopicsViewModel?
 
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
@@ -305,8 +308,9 @@
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
       callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
-      busyPrompt: CallStarter.BusyPrompt? = nil
+      busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil
     ) {
+      _topics = State(initialValue: topicRound.map(DeveloperTopicRoundFixture.topics))
       self.presentation = presentation
       self.partnerDoes = partnerDoes
       self.partnerOpensTogether = partnerOpensTogether
@@ -347,7 +351,8 @@
             coupleCalls: coupleCalls, launchLink: "paeonia://chat", avatarStories: .noStory)
         } else {
           DeveloperLocalFlowHost(
-            seed: .paired, gameConversation: conversation, avatarStories: .noStory, presence: presence)
+            seed: .paired, gameConversation: conversation, avatarStories: .noStory, presence: presence,
+            topics: topics)
         }
       }
       .environment(center)
@@ -366,6 +371,12 @@
         try? await Task.sleep(for: .seconds(2.5))
         guard !Task.isCancelled else { return }
         center.session?.partnerTogether = CallTogetherNews(id: UUID(), together: partnerOpensTogether)
+      }
+      .task {
+        guard topics != nil else { return }
+        try? await Task.sleep(for: .seconds(2.5))
+        guard !Task.isCancelled else { return }
+        PaeoniaNotificationRouter.shared.route(.topicRoundPicker)
       }
     }
   }

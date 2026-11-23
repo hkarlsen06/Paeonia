@@ -119,7 +119,7 @@
     }
   }
 
-  private actor DeveloperTopicsCache: TopicsCaching {
+  actor DeveloperTopicsCache: TopicsCaching {
     private var stored = TopicsCacheDocument()
 
     func document(ownerUserID _: UUID) -> TopicsCacheDocument { stored }

@@ -309,3 +309,111 @@ struct TopicsViewModelTests {
         #expect(viewModel.sections(for: "travel_and_places").skipped.isEmpty)
     }
 }
+
+/// A topic question as the server returns it, with the answers given. Picks of two show as "By the
+/// sea" and "In the mountains".
+private func roundQuestion(
+    _ kinds: [DailyChallengeAnswerKind],
+    own: DailyAnswerDetailRow? = nil,
+    partner: DailyAnswerDetailRow? = nil,
+    canViewPartnerAnswer: Bool = false
+) throws -> DailyChallengeQuestion {
+    var row = dailyQuestionRow(
+        answerKinds: kinds,
+        ownAnswerID: own?.answerID,
+        ownAnsweredAt: own.map { _ in TestDailyChallengeIDs.answerDate },
+        partnerAnswerID: partner?.answerID,
+        partnerAnsweredAt: partner.map { _ in TestDailyChallengeIDs.answerDate },
+        canViewPartnerAnswer: canViewPartnerAnswer
+    )
+    row.topicKey = "travel_and_places"
+    row.optionAEN = "By the sea"
+    row.optionBEN = "In the mountains"
+    let questions = DailyChallengeQuestion.list(
+        rows: [row], answerDetails: [own, partner].compactMap(\.self), locale: Locale(identifier: "en")
+    )
+    return try #require(questions.first)
+}
+
+private func answer(
+    by userID: UUID,
+    option: DailyAnswerOption? = nil,
+    person: UUID? = nil,
+    text: String? = nil
+) -> DailyAnswerDetailRow {
+    var detail = dailyAnswerDetail(
+        answerUserID: userID, answerID: UUID(), isOwnAnswer: userID == TopicIDs.me,
+        textBody: text, selectedUserID: person
+    )
+    detail.selectedOption = option
+    return detail
+}
+
+struct TopicRoundTests {
+    @Test func aRoundAsksTheQuestionsNobodyStartedInOrderAndNeverOneForTheMicrophoneOrCamera() throws {
+        let partnerStarted = try roundQuestion([.eitherOr], partner: answer(by: TopicIDs.partner, option: .first))
+        let questions: [DailyChallengeQuestion] = [
+            try roundQuestion([.voice]),
+            try roundQuestion([.photo]),
+            partnerStarted,
+            try roundQuestion([.partnerChoice]),
+            try roundQuestion([.eitherOr, .text]),
+            try roundQuestion([.voice, .text]),
+        ]
+        let items = questions.enumerated().map { index, question in
+            TopicQuestionItem(question: question, sortOrder: index + 1, isSkipped: false)
+        }
+        // The pick of two after the partner choice is sending from this phone, so it is started.
+        let sending = items[4].id
+        let sections = TopicSections(items: items, isSending: { $0 == sending })
+
+        let first = try #require(sections.roundQuestion())
+        #expect(first.id == items[3].id)
+        let second = try #require(sections.roundQuestion(after: first))
+        #expect(second.id == items[5].id)
+        #expect(sections.roundQuestion(after: second) == nil)
+
+        #expect(TopicRoundComposer(items[0].question) == nil)
+        #expect(TopicRoundComposer(items[1].question) == nil)
+        #expect(TopicRoundComposer(items[3].question) == .partnerChoice)
+        let options = DailyAnswerOptions(first: "By the sea", second: "In the mountains")
+        #expect(TopicRoundComposer(items[4].question) == .pick(options))
+        #expect(TopicRoundComposer(items[5].question) == .text)
+    }
+
+    @Test func theCardsTurnOverOnlyOnceBothAnswersCanBeRead() throws {
+        let fresh = try roundQuestion([.eitherOr])
+        #expect(TopicRoundPhase(fresh, isSending: false) == .answering)
+        #expect(TopicRoundPhase(fresh, isSending: true) == .lockedIn)
+
+        let mine = answer(by: TopicIDs.me, option: .first)
+        let theirs = answer(by: TopicIDs.partner, option: .first)
+        let partnerFirst = try roundQuestion([.eitherOr], partner: theirs)
+        #expect(TopicRoundPhase(partnerFirst, isSending: false) == .answering)
+        #expect(TopicRoundPhase(try roundQuestion([.eitherOr], own: mine), isSending: false) == .lockedIn)
+        // The server has both but has not opened the partner's to this person yet.
+        let notOpened = try roundQuestion([.eitherOr], own: mine, partner: theirs, canViewPartnerAnswer: false)
+        #expect(TopicRoundPhase(notOpened, isSending: false) == .lockedIn)
+        let both = try roundQuestion([.eitherOr], own: mine, partner: theirs, canViewPartnerAnswer: true)
+        #expect(TopicRoundPhase(both, isSending: false) == .revealed(.same))
+    }
+
+    @Test func picksMatchOnTheSameOptionOrTheSamePersonAndWordsAreNotCompared() {
+        let me = TopicIDs.me
+        let partner = TopicIDs.partner
+        #expect(TopicRoundMatch(
+            own: answer(by: me, option: .first).detail, partner: answer(by: partner, option: .second).detail
+        ) == .different)
+        // Both picked the partner: "you" on this phone and "me" on theirs.
+        #expect(TopicRoundMatch(
+            own: answer(by: me, person: partner).detail, partner: answer(by: partner, person: partner).detail
+        ) == .same)
+        // Each picked themselves.
+        #expect(TopicRoundMatch(
+            own: answer(by: me, person: me).detail, partner: answer(by: partner, person: partner).detail
+        ) == .different)
+        #expect(TopicRoundMatch(
+            own: answer(by: me, text: "The ferry").detail, partner: answer(by: partner, text: "The ferry").detail
+        ) == .none)
+    }
+}

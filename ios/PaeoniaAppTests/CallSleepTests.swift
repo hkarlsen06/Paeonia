@@ -152,6 +152,39 @@ struct CallSleepTests {
     }
 }
 
+struct CallTogetherSignalTests {
+    @Test func togetherMessagesSurviveTheRelayAndALongTopicKeyIsRefused() throws {
+        let callID = UUID()
+        let questionID = UUID()
+        let messages: [CallSignal.Message] = [
+            .together(.question),
+            .together(.topic(key: "travel_and_places")),
+            .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID))),
+            .together(.memory(id: UUID())),
+        ]
+        for message in messages {
+            let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == message)
+        }
+
+        func round(_ fields: String) -> Data {
+            Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"together","what":"round",\#(fields)}"#.utf8)
+        }
+        let wire = round(#""topic":"travel_and_places","question_id":"\#(questionID)""#)
+        #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message
+            == .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID))))
+
+        let tooLong = String(repeating: "a", count: CallTogether.maxTopicKeyLength + 1)
+        for fields in [
+            #""topic":"\#(tooLong)","question_id":"\#(questionID)""#,
+            #""topic":"","question_id":"\#(questionID)""#,
+            #""topic":"travel_and_places""#,
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: round(fields)) }
+        }
+    }
+}
+
 struct CallQuietTests {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
     private let quietLevel = CallQuiet.loudLevel - 20

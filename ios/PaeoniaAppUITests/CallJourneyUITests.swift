@@ -3,9 +3,9 @@ import XCTest
 /// Calls through the real root, with a partner in place of the call service. One starts from a
 /// game's toolbar, shrinks to the bubble, follows the person into "Just us", and ends from the
 /// bubble with its row in the chat. Another opens "Just us" from the full call, which shrinks to its
-/// bubble, and grows the call back from the bubble. In the last the partner calls while the app is
+/// bubble, and grows the call back from the bubble. In another the partner calls while the app is
 /// open, and the call rings in its pill, opens to the call screen and connects when the person
-/// answers.
+/// answers. The last picks a topic during a call and locks in an answer in its live round.
 final class CallJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -121,6 +121,41 @@ final class CallJourneyUITests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["calls.status"].firstMatch.waitForNonExistence(timeout: 10),
             app.debugDescription)
+    }
+
+    /// Together's topic picker opens over the app with the call in its bubble. Travel and places opens a
+    /// live round on its first question, and Lock in sends the pick through the answer queue, so this
+    /// person's card says it is locked in while Robin is still thinking.
+    @MainActor
+    func testPickATopicDuringACallAndLockInAnAnswer() throws {
+        let app = launch(scenario: "topic-round-picker")
+
+        let travel = app.buttons["topics.card.travel_and_places"]
+        XCTAssertTrue(travel.waitForExistence(timeout: 15), app.debugDescription)
+        waitUntil(travel, matches: "isEnabled == true")
+        XCTAssertTrue(app.descendants(matching: .any)["calls.bubble"].firstMatch.exists, app.debugDescription)
+        attach(app, named: "Topic picker over the call's bubble")
+        travel.tap()
+
+        let lockIn = app.buttons["topics.round.lockIn"]
+        XCTAssertTrue(lockIn.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(lockIn.isEnabled, app.debugDescription)
+        app.buttons["By the sea"].tap()
+        waitUntil(lockIn, matches: "isEnabled == true")
+        lockIn.tap()
+
+        let own = app.descendants(matching: .any)["topics.round.card.own"].firstMatch
+        waitUntil(own, matches: "value == 'Locked in'")
+        let partner = app.descendants(matching: .any)["topics.round.card.partner"].firstMatch
+        XCTAssertEqual(partner.value as? String, "Thinking…", app.debugDescription)
+        XCTAssertFalse(lockIn.exists, app.debugDescription)
+        attach(app, named: "Locked in while Robin is still thinking")
+    }
+
+    @MainActor
+    private func waitUntil(_ element: XCUIElement, matches format: String) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 10), .completed, element.debugDescription)
     }
 
     @MainActor

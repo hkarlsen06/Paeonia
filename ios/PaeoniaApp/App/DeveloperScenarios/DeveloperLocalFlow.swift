@@ -23,6 +23,7 @@
     /// the avatar shows, `partnerWritesAfter`, the partner writes in the game's chat. That long after
     /// the games are first read, `partnerMovesAfter`, the partner moves in the scenario's board game.
     /// That long after the app is paired, `partnerAnswersAfter`, the partner answers today's question.
+    /// `topics` is the topics with their questions, which the flow reads instead of the server's.
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming? = nil,
          gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false,
          coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
@@ -30,7 +31,7 @@
          avatarStories: StoryRingState? = nil, mapTiles: DeveloperHomeMapTiles = .live,
          mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil,
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
-         partnerAnswersAfter: Duration? = nil) {
+         partnerAnswersAfter: Duration? = nil, topics: TopicsViewModel? = nil) {
       self.partnerWritesAfter = partnerWritesAfter
       self.partnerMovesAfter = partnerMovesAfter
       self.partnerAnswersAfter = partnerAnswersAfter
@@ -44,7 +45,7 @@
         initialValue: DeveloperLocalFlowEnvironment(
           seed: seed, homeLaunch: homeLaunch, gameConversation: gameConversation,
           finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls, callPartner: callPartner,
-          avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence))
+          avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence, topics: topics))
     }
 
     var body: some View {
@@ -169,7 +170,8 @@
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming?, gameConversation: DeveloperScenario?,
          finishedGameRuns: Bool, coupleCalls: DeveloperCallFixture.CoupleChatKind?, callPartner: DeveloperCallPartner?,
          avatarStories: StoryRingState?,
-         mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?) {
+         mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?,
+         topics: TopicsViewModel?) {
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
       let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
@@ -352,7 +354,8 @@
         widgetDrawingViewModel: widgetDrawingViewModel,
         widgetHistoryViewModel: widgetHistoryViewModel,
         widgetHistoryThumbnailLoader: NoOpWidgetRevisionThumbnailLoader(),
-        partnerPresenceModel: presence ?? PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway())
+        partnerPresenceModel: presence ?? PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway()),
+        topicsViewModel: topics
       )
     }
 
