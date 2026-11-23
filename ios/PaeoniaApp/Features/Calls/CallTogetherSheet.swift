@@ -39,15 +39,17 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
 
 extension View {
     /// The Together sheet over the call screen while `isShown`. Each row closes the sheet first. Then a
-    /// heart goes to the partner, or the call shrinks to its bubble and `open` opens the question, the
-    /// topics, the drawing, the games or the memories in the app, because the call's window has no app
-    /// environment. Today's question tells the partner at once. A topic or a memory tells them as it
-    /// opens in the app (`CallTogetherSharing`), and games and the drawing through presence.
+    /// heart goes to the partner and VoiceOver says it went, or the call shrinks to its bubble and
+    /// `open` opens the question, the topics, the drawing, the games or the memories in the app,
+    /// because the call's window has no app environment. Today's question tells the partner at once. A
+    /// topic or a memory tells them as it opens in the app (`CallTogetherSharing`), and games and the
+    /// drawing through presence.
     func callTogetherSheet(
-        isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool,
+        isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool, partnerName: String,
         open: @escaping (PresenceDestination) -> Void
     ) -> some View {
-        modifier(CallTogetherPresenter(isShown: isShown, engine: engine, isUnderWay: isUnderWay, open: open))
+        modifier(CallTogetherPresenter(
+            isShown: isShown, engine: engine, isUnderWay: isUnderWay, partnerName: partnerName, open: open))
     }
 }
 
@@ -55,6 +57,7 @@ private struct CallTogetherPresenter: ViewModifier {
     @Binding var isShown: Bool
     let engine: any CallEngineActions
     let isUnderWay: Bool
+    let partnerName: String
     let open: (PresenceDestination) -> Void
 
     @Environment(\.callScreenPins.togetherShown) private var startsShown
@@ -77,7 +80,9 @@ private struct CallTogetherPresenter: ViewModifier {
         chosen = nil
         switch choice {
         case .heart:
-            engine.sendHeart()
+            if engine.sendHeart() {
+                AccessibilityNotification.Announcement(String(localized: .callsHeartSent(partnerName))).post()
+            }
         case .question:
             engine.shareTogether(.question)
             open(.link(.dailyToday(coupleDayID: nil)))

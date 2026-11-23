@@ -4,10 +4,13 @@ import UIKit
 /// person opens to do together. Both go over the call's relay and never reach the server, so call
 /// hearts do not count toward the Us tab's hearts. `docs/calling-plan.md` has the decisions.
 extension CallEngine {
-    func sendHeart() {
-        guard let run, !run.isFinished, isUnderWay, run.sentHearts.allows(at: .now) else { return }
+    @discardableResult func sendHeart() -> Bool {
+        guard let run, !run.isFinished, isUnderWay, run.sentHearts.allows(at: .now) else { return false }
         run.media?.sendHeart()
         center?.session?.heartPulses += 1
+        // The person feels the same heartbeat the partner's phone plays.
+        CallHaptics.heart()
+        return true
     }
 
     func watchHearts(of media: CallMediaSession, in run: CallRun) {

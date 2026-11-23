@@ -171,7 +171,8 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
-        .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay, open: openCallout)
+        .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
+                           partnerName: participants.partnerName, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
         .modifier(CallReplyWriter(
             isPresented: $isWritingReply, partnerName: participants.partnerName,

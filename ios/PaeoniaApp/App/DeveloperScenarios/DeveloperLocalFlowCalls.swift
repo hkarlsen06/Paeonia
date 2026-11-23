@@ -162,9 +162,10 @@
     func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
 
     /// A heart pulses on this phone, as `CallEngine` shows the one it sends. Robin's phone is not real.
-    func sendHeart() {
-      guard case .active = center?.session?.phase else { return }
+    func sendHeart() -> Bool {
+      guard case .active = center?.session?.phase else { return false }
       center?.session?.heartPulses += 1
+      return true
     }
 
     func shareTogether(_: CallTogether) {}

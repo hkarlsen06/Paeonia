@@ -6229,6 +6229,24 @@
         }
       }
     },
+    "calls.heart.sent" : {
+      "comment" : "VoiceOver says this during a call after the person sends their partner a heart from Together. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You sent %@ a heart"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du sendte %@ et hjerte"
+          }
+        }
+      }
+    },
     "calls.menu.askToTalk" : {
       "comment" : "Long-press menu item on the call button that asks the partner to talk instead of calling.",
       "extractionState" : "manual",

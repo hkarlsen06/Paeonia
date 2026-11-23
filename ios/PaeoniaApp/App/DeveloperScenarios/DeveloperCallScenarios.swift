@@ -585,8 +585,9 @@
     // swiftlint:disable:next async_without_await
     func releaseAudio(of _: UUID) async -> Bool { true }
 
-    func sendHeart() {
+    func sendHeart() -> Bool {
       center?.session?.heartPulses += 1
+      return true
     }
 
     func shareTogether(_: CallTogether) {}
