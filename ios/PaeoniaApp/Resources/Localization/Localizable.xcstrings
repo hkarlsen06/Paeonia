@@ -9338,7 +9338,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtaler"
+            "value" : "Chatter"
           }
         }
       }
@@ -18188,7 +18188,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtale"
+            "value" : "Chat"
           }
         }
       }
@@ -18242,7 +18242,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne samtalen"
+            "value" : "Åpne chatten"
           }
         }
       }
@@ -18392,7 +18392,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start en samtale"
+            "value" : "Start en chat"
           }
         }
       }
@@ -31294,7 +31294,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtaler"
+            "value" : "Chatter"
           }
         }
       }
@@ -38436,7 +38436,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtaler"
+            "value" : "Chatter"
           }
         }
       }
@@ -38706,7 +38706,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidligere minner, svar, samtaler og tegninger kommer ikke tilbake, og dette kan ikke angres."
+            "value" : "Tidligere minner, svar, chatter og tegninger kommer ikke tilbake, og dette kan ikke angres."
           }
         }
       }
@@ -41334,7 +41334,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uleste samtaler: %lld"
+            "value" : "Uleste chatter: %lld"
           }
         }
       }
@@ -44718,7 +44718,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar og samtaler trenger nett. Minner og stories på telefonen kan fortsatt søkes i."
+            "value" : "Svar og chatter trenger nett. Minner og stories på telefonen kan fortsatt søkes i."
           }
         }
       }
@@ -44736,7 +44736,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vi kunne ikke søke i svar og samtaler akkurat nå."
+            "value" : "Vi kunne ikke søke i svar og chatter akkurat nå."
           }
         }
       }
@@ -44754,7 +44754,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du er ikke på nett, så svar og samtaler er ikke med."
+            "value" : "Du er ikke på nett, så svar og chatter er ikke med."
           }
         }
       }
@@ -44772,7 +44772,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Søk i minner, svar og samtaler"
+            "value" : "Søk i minner, svar og chatter"
           }
         }
       }
@@ -48999,7 +48999,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Samtale"
+            "value" : "Chat"
           }
         }
       }

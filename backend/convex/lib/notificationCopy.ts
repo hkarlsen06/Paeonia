@@ -371,7 +371,7 @@ export function notificationAlertBody(
         case "requested":
           return nb ? "Åpne Paeonia for å si ja eller starte på nytt." : "Open Paeonia to say yes or start fresh.";
         case "restored":
-          return nb ? "Svarene, samtalene og minnene deres er tilbake." : "Your answers, chats and memories are back.";
+          return nb ? "Svarene, chattene og minnene deres er tilbake." : "Your answers, chats and memories are back.";
         default:
           return nb ? "Dere starter på nytt sammen." : "You're starting fresh together.";
       }

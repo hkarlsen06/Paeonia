@@ -131,7 +131,7 @@ export const marketingNo = {
         screens: [
           {
             src: 'questions',
-            alt: 'Samtaler-fanen med parchatten deres, Bare oss, festet øverst, et kort under Venter på deg som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og kortet med flere spørsmål etter tema under.',
+            alt: 'Chatter-fanen med parchatten deres, Bare oss, festet øverst, et kort under Venter på deg som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og kortet med flere spørsmål etter tema under.',
           },
           {
             src: 'question-chat',

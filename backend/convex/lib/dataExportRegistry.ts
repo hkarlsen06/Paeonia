@@ -499,7 +499,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     group: "daily",
     about: {
       en: "Which chat belongs to which question.",
-      nb: "Hvilken samtale som hører til hvilket spørsmål.",
+      nb: "Hvilken chat som hører til hvilket spørsmål.",
     },
   }),
   daily_answer_seen_states: own("user_id", "by_user_id", {
@@ -522,7 +522,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     group: "chat",
     about: {
       en: "The chats you and your partner have: Just us, and one for each question and each memory.",
-      nb: "Samtalene du og partneren din har: Bare oss, og én for hvert spørsmål og hvert minne.",
+      nb: "Chattene du og partneren din har: Bare oss, og én for hvert spørsmål og hvert minne.",
     },
   }),
   thread_messages: own("sender_user_id", "by_sender_user_id_created_at", {
@@ -543,12 +543,12 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   thread_read_states: own("user_id", "by_user_id", {
     group: "chat",
-    about: { en: "How far you have read in each chat.", nb: "Hvor langt du har lest i hver samtale." },
+    about: { en: "How far you have read in each chat.", nb: "Hvor langt du har lest i hver chat." },
   }),
 
   game_threads: shared("by_couple_id", {
     group: "chat",
-    about: { en: "Which conversation belongs to each game kind.", nb: "Hvilken samtale som hører til hver spilltype." },
+    about: { en: "Which conversation belongs to each game kind.", nb: "Hvilken chat som hører til hver spilltype." },
   }),
 
   // ---- memories ----
@@ -572,7 +572,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   memory_threads: child("memories", "id", "memory_id", "by_memory_id", {
     group: "memories",
-    about: { en: "Which chat belongs to which memory.", nb: "Hvilken samtale som hører til hvilket minne." },
+    about: { en: "Which chat belongs to which memory.", nb: "Hvilken chat som hører til hvilket minne." },
   }),
 
   // ---- stories and notes ----
@@ -587,7 +587,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     group: "stories",
     about: {
       en: "Which chat belongs to which of your stories. Your replies to your partner's stories are in the chat files.",
-      nb: "Hvilken samtale som hører til hvilken av storyene dine. Svarene dine på partnerens stories ligger i samtalefilene.",
+      nb: "Hvilken chat som hører til hvilken av storyene dine. Svarene dine på partnerens stories ligger i chatfilene.",
     },
   }),
   couple_notes: yours("by_couple_id_user_id", "user_id", {

@@ -38,7 +38,7 @@ scripts/devices release                       # or: release ipad
 
 Start each device's session with `open` before any other command. Everything after the device name goes to `agent-device` (`agent-device help` lists its commands, such as `scroll`, `fill`, `back`, `appstate` and `record`), with that device's session. Coordinates for `press <x> <y>` are points, the screenshot's pixels divided by 3 on the iPhone and 2 on the iPad. System UI, such as a system sheet, an alert or the call banner, is in no snapshot, so tap it by coordinates after a screenshot. `open <bundle id or URL>` opens another app, which then becomes the session's app until you open Paeonia again. Save screenshots straight into a `~/agent-shots/paeonia/<date>-<topic>/` folder, not `/tmp`. T3 shows every image you read as a card that loads the file from that path, so a screenshot read from `/tmp` turns into "Image unavailable" once it is deleted, and Claude's Read hook refuses images under `/tmp`.
 
-Both devices show the app in Norwegian. The tabs are "Oss" (Us), "Samtaler" (Chats), "Spill" (Games), "Minner" (Memories) and "Mer" (More).
+Both devices show the app in Norwegian. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Mer" (More).
 
 ## A call between the two
 
