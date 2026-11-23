@@ -162,8 +162,8 @@ Each rule below fails a command when broken, so it needs no reminder. When the d
 | Every table is exported or excluded with a reason in "Download my data" | `TABLE_EXPORTS`'s type and `backend/convex/lib/dataExportRegistry.test.ts` |
 | Account deletion clears every profile column but the tombstone's | `clearedForAccountDeletion` in `backend/convex/lib/profiles.ts` reads the columns from `schema.ts` |
 | A partner's name reaches a viewer through `nameForViewer` | `backend/convex/partnerNames.test.ts` |
-| A partner's time zone reaches a viewer through `shownPartnerTimeZone` | `backend/convex/partnerTimeZones.test.ts` |
-| No sync run writes during a privacy purge, and no write waits once the phone is online and idle | `scripts/models/sync-scheduler.mjs` in CI, kept true to the Swift by the `sync-scheduler-model` skill |
+| A partner's time zone reaches a viewer through `shownPartnerTimeZone`. Files on the guard's allow-list, such as `letters.ts`, are trusted with the stored zone and need review | `backend/convex/partnerTimeZones.test.ts` |
+| No sync run writes during a privacy purge, and no write waits once the phone is online and idle, within the model's bounds | `scripts/models/sync-scheduler.mjs` in CI, kept true to the Swift by the `sync-scheduler-model` skill |
 
 The pre-commit hook runs `check-repo-rules`. CI's Smoke workflow runs it and the sync scheduler model, and the Backend workflow runs the backend tests.
 
