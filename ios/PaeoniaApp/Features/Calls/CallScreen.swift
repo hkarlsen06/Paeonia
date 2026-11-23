@@ -7,7 +7,7 @@ import SwiftUI
 /// or the chevron, shrinks the call to the bubble, or to the ring pill while the partner's call rings
 /// inside the app. The message button at the top right shrinks the call to its bubble and slides
 /// "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
-/// bottom, opens a sheet of things to do together (`callTogetherSheet`). What the partner just did
+/// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did
 /// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
 /// the app's banners are under the call. Where the partner is in the app shows as their avatar's place badge,
 /// on the face or beside the name (`CallPlaceBadge`). During video the controls fade out after a few seconds without
@@ -171,7 +171,7 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
-        .callTogetherSheet(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
+        .callTogetherMenu(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
                            partnerName: participants.partnerName, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
         .modifier(CallReplyWriter(
@@ -307,6 +307,9 @@ struct CallScreen: View {
                     .transition(Self.controlsSwap)
             } else {
                 CallControls(session: session, engine: center.engine) { isTogetherShown = true }
+                    // The Together menu's cards sit over this row, so it fades out under them.
+                    .opacity(isTogetherShown ? 0 : 1)
+                    .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isTogetherShown)
                     .transition(Self.controlsSwap)
             }
         }

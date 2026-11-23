@@ -7,7 +7,7 @@ import UIKit
 struct CallControls: View {
     let session: CallSession
     let engine: any CallEngineActions
-    /// Opens the Together sheet (`callTogetherSheet`).
+    /// Opens the Together menu (`callTogetherMenu`).
     let openTogether: () -> Void
 
     @Environment(\.callTurn) private var turn
