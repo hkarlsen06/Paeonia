@@ -9,10 +9,10 @@ struct PaeoniaApp: App {
     @State private var deepLink: PaeoniaDeepLink?
     @State private var pendingJoinInviteCode = UserDefaultsPairingJoinInviteStore.shared.loadInviteCode()
     @State private var notificationRouter = PaeoniaNotificationRouter.shared
-    /// Built once here. `RootView`'s initializer runs on every update of this
-    /// body, so defaults built there would be made and thrown away each time.
-    @State private var rootViewModel: RootViewModel
-    @State private var locationViewModel: LocationMapViewModel
+    /// Built once, in `init` or at the first unlock after a restart. `RootView`'s initializer runs
+    /// on every update of this body, so defaults built there would be made and thrown away each time.
+    @State private var root: LaunchedRoot?
+    private let usesClerk: Bool
     #if DEBUG
     @State private var developerDestination = DeveloperScenarioLaunch.destination()
     #endif
@@ -25,30 +25,11 @@ struct PaeoniaApp: App {
         if !Self.isHostingUnitTests {
             PaeoniaAnalytics.configure()
         }
-        let sessionIsActive: (@MainActor () -> Bool?)? = usesClerk ? Self.clerkSessionIsActive : nil
-        let appleIsLinked: (@MainActor () async -> Bool)? = usesClerk ? ClerkSignInMethodLinker.appleIsLinked : nil
-        let viewModel = RootViewModel(
-            authProviderSessionIsActive: sessionIsActive,
-            appleIsLinked: appleIsLinked,
-            storedSessionIsReadable: { ClerkKeychainState.current() != .locked }
-        )
-        if usesClerk, Self.opensProductionRoot {
-            // The launch call and its Clerk token take a while. Starting them now
-            // lets them run while the scene is set up, instead of after it.
-            viewModel.beginLaunch()
-        }
-        _rootViewModel = State(initialValue: viewModel)
-        _locationViewModel = State(initialValue: LocationMapViewModel())
-        if usesClerk, Self.opensProductionRoot {
-            // Siri and Spotlight act for the account the root signs in. Intents can launch the
-            // app in the background, so the index follows writes without a screen.
-            SiriAppContext.shared.connect(to: viewModel)
-            SiriEntityIndexer.shared.start()
-            // A push that starts the partner's game activity launches the app in the background.
-            LiveActivityTokenService.shared.resumeAfterLaunch()
-            if #available(iOS 27.3, *) {
-                PaeoniaChatShortcuts.updateAppShortcutParameters()
-            }
+        self.usesClerk = usesClerk
+        // A ring or a significant move can start the app before the first unlock after a restart,
+        // when the local store cannot open. Calls ring without it, so the root waits for the unlock.
+        if PaeoniaLocalStore.isReadable {
+            _root = State(initialValue: LaunchedRoot(usesClerk: usesClerk))
         }
     }
 
@@ -99,7 +80,7 @@ struct PaeoniaApp: App {
 
     /// Whether the app opens the real root. Developer scenarios open their own
     /// screens and must not start a sign-in check.
-    private static var opensProductionRoot: Bool {
+    static var opensProductionRoot: Bool {
         #if DEBUG
         if case .production = DeveloperScenarioLaunch.destination() {
             return true
@@ -150,21 +131,65 @@ struct PaeoniaApp: App {
     /// state without a network call. `nil` until Clerk has loaded, so a cold
     /// launch is never mistaken for a sign-out.
     @MainActor
-    private static func clerkSessionIsActive() -> Bool? {
+    static func clerkSessionIsActive() -> Bool? {
         guard Clerk.shared.isLoaded else {
             return nil
         }
         return PaeoniaClerk.currentAccountID() != nil
     }
 
+    @ViewBuilder
     private var productionRoot: some View {
-        RootView(
-            deepLink: $deepLink,
-            pendingJoinInviteCode: $pendingJoinInviteCode,
-            viewModel: rootViewModel,
-            locationViewModel: locationViewModel
+        if let root {
+            RootView(
+                deepLink: $deepLink,
+                pendingJoinInviteCode: $pendingJoinInviteCode,
+                viewModel: root.viewModel,
+                locationViewModel: root.locationViewModel
+            )
+            .environment(\.mediaAlternativeEditingService, MediaAlternativeEditingService.live())
+        } else {
+            Color.clear
+                .onAppear(perform: launchRootIfReadable)
+                .onReceive(NotificationCenter.default.publisher(
+                    for: UIApplication.protectedDataDidBecomeAvailableNotification
+                )) { _ in launchRootIfReadable() }
+        }
+    }
+
+    private func launchRootIfReadable() {
+        guard root == nil, PaeoniaLocalStore.isReadable else { return }
+        root = LaunchedRoot(usesClerk: usesClerk)
+    }
+}
+
+/// The root's view models, which open the local store.
+@MainActor
+private struct LaunchedRoot {
+    let viewModel: RootViewModel
+    let locationViewModel = LocationMapViewModel()
+
+    init(usesClerk: Bool) {
+        let sessionIsActive: (@MainActor () -> Bool?)? = usesClerk ? PaeoniaApp.clerkSessionIsActive : nil
+        let appleIsLinked: (@MainActor () async -> Bool)? = usesClerk ? ClerkSignInMethodLinker.appleIsLinked : nil
+        viewModel = RootViewModel(
+            authProviderSessionIsActive: sessionIsActive,
+            appleIsLinked: appleIsLinked,
+            storedSessionIsReadable: { ClerkKeychainState.current() != .locked }
         )
-        .environment(\.mediaAlternativeEditingService, MediaAlternativeEditingService.live())
+        guard usesClerk, PaeoniaApp.opensProductionRoot else { return }
+        // The launch call and its Clerk token take a while. Starting them now
+        // lets them run while the scene is set up, instead of after it.
+        viewModel.beginLaunch()
+        // Siri and Spotlight act for the account the root signs in. Intents can launch the
+        // app in the background, so the index follows writes without a screen.
+        SiriAppContext.shared.connect(to: viewModel)
+        SiriEntityIndexer.shared.start()
+        // A push that starts the partner's game activity launches the app in the background.
+        LiveActivityTokenService.shared.resumeAfterLaunch()
+        if #available(iOS 27.3, *) {
+            PaeoniaChatShortcuts.updateAppShortcutParameters()
+        }
     }
 }
 

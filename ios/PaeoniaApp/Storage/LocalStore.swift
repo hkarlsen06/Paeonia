@@ -17,18 +17,20 @@ nonisolated final class PaeoniaLocalStore: Sendable {
         }
     }()
 
+    /// False before the first unlock after a restart, while iOS keeps the store's file unreadable.
+    /// Opening `shared` then would stop the app.
+    static var isReadable: Bool {
+        let descriptor = open(ModelConfiguration(schema: schema()).url.path, O_RDONLY)
+        guard descriptor >= 0 else { return errno != EPERM }
+        close(descriptor)
+        return true
+    }
+
     let container: ModelContainer
 
     /// `url` puts the store somewhere other than the app group, as tests of the files on disk need.
     init(inMemory: Bool = false, url: URL? = nil) throws {
-        let schema = Schema([
-            LocalSyncState.self,
-            LocalPendingSyncOperation.self,
-            LocalAccessSyncSnapshot.self,
-            LocalLocationVisibilitySnapshot.self,
-            LocalOwnLocationSnapshot.self,
-            LocalMemoryRecord.self
-        ])
+        let schema = Self.schema()
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0) }
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         if !inMemory {
@@ -39,6 +41,17 @@ nonisolated final class PaeoniaLocalStore: Sendable {
             for: schema,
             configurations: [configuration]
         )
+    }
+
+    private static func schema() -> Schema {
+        Schema([
+            LocalSyncState.self,
+            LocalPendingSyncOperation.self,
+            LocalAccessSyncSnapshot.self,
+            LocalLocationVisibilitySnapshot.self,
+            LocalOwnLocationSnapshot.self,
+            LocalMemoryRecord.self
+        ])
     }
 
     private static func createStoreDirectory(for storeURL: URL) throws {
