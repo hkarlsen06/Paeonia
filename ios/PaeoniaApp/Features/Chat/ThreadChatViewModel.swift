@@ -236,16 +236,7 @@ final class ThreadChatViewModel {
         }
 
         do {
-            let summaries = try await service.refreshThreadSummaries(ownerUserID: ownerUserID)
-            threadID = chatThreadID(in: summaries) ?? threadID
-            if let threadID {
-                _ = try await service.refreshMessages(
-                    ownerUserID: ownerUserID,
-                    subjectID: subject.id,
-                    threadID: threadID
-                )
-                await readStore(ownerUserID: ownerUserID)
-            }
+            try await refreshThreadAndMessages(ownerUserID: ownerUserID)
         } catch {
             // Without a thread there is nothing missing, and the composer still works.
             // Only a thread that exists but cannot be read is a load error.
@@ -253,6 +244,25 @@ final class ThreadChatViewModel {
                 notice = .loadFailed(PaeoniaFailure(error))
             }
         }
+    }
+
+    /// The phone usually knows the thread already, so its messages don't wait for every page
+    /// of the chat list. On a new phone that wait left the chat blank.
+    private func refreshThreadAndMessages(ownerUserID: UUID) async throws {
+        let knownThreadID = threadID
+        async let summaries = service.refreshThreadSummaries(ownerUserID: ownerUserID)
+        if let knownThreadID {
+            try await refreshMessages(ownerUserID: ownerUserID, threadID: knownThreadID)
+        }
+        threadID = try await chatThreadID(in: summaries) ?? threadID
+        if let threadID, threadID != knownThreadID {
+            try await refreshMessages(ownerUserID: ownerUserID, threadID: threadID)
+        }
+    }
+
+    private func refreshMessages(ownerUserID: UUID, threadID: UUID) async throws {
+        _ = try await service.refreshMessages(ownerUserID: ownerUserID, subjectID: subject.id, threadID: threadID)
+        await readStore(ownerUserID: ownerUserID)
     }
 
     /// Re-reads the thread, the cached messages, and the messages still sending.
