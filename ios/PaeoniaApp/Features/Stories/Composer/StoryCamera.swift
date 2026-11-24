@@ -29,7 +29,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var input: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
     private var isConfigured = false
-    private var pendingCapture: CheckedContinuation<Data?, Never>?
+    private var photoRequest: PhotoRequest?
     private var recording = Recording.idle
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
@@ -115,17 +115,25 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     func capture() async -> Data? {
         await withCheckedContinuation { continuation in
             queue.async {
-                guard self.isConfigured, self.session.isRunning, self.pendingCapture == nil,
+                guard self.isConfigured, self.session.isRunning, self.photoRequest == nil,
                       let connection = self.photoOutput.connection(with: .video)
                 else {
                     continuation.resume(returning: nil)
                     return
                 }
                 self.matchViewfinder(connection)
-                self.pendingCapture = continuation
+                self.photoRequest = PhotoRequest(continuation: continuation)
                 self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
             }
         }
+    }
+
+    /// Runs on `queue`. Removes the microphone a press left for the photo (`releaseSound()`).
+    private func finishPhoto() {
+        guard let request = photoRequest else { return }
+        photoRequest = nil
+        if case .idle = recording { removeMicrophone() }
+        request.continuation.resume(returning: request.data)
     }
 
     /// Records a video into `directory` and returns its file once the recording ends: on
@@ -313,7 +321,8 @@ nonisolated extension StoryCamera {
         }
     }
 
-    /// After a press that became a photo. Leaves a recording that has started alone.
+    /// After a press that became a photo. Leaves a recording that has started alone. While the
+    /// photo is being taken, the microphone stays until it is done (`finishPhoto()`).
     func releaseSound() {
         DailyVoiceAudioSession.deactivate()
         queue.async {
@@ -328,9 +337,10 @@ nonisolated extension StoryCamera {
     }
 
     /// Runs on `queue`. Adding an input pauses the preview for a moment, which is why it
-    /// waits for a finger on the shutter.
+    /// waits for a finger on the shutter. Changing the inputs while a photo is being taken
+    /// can make the camera drop the photo, so it waits for that too.
     private func addMicrophone() {
-        guard audioInput == nil,
+        guard audioInput == nil, photoRequest == nil,
               let device = AVCaptureDevice.default(for: .audio),
               let newInput = try? AVCaptureDeviceInput(device: device)
         else { return }
@@ -341,9 +351,9 @@ nonisolated extension StoryCamera {
         audioInput = newInput
     }
 
-    /// Runs on `queue`.
+    /// Runs on `queue`. Not while a photo is being taken, like `addMicrophone()`.
     private func removeMicrophone() {
-        guard let audioInput else { return }
+        guard let audioInput, photoRequest == nil else { return }
         session.beginConfiguration()
         session.removeInput(audioInput)
         session.commitConfiguration()
@@ -391,6 +401,12 @@ nonisolated extension StoryCamera {
 }
 
 extension StoryCamera {
+    /// A photo from `capturePhoto` until the output is done with it.
+    private struct PhotoRequest {
+        let continuation: CheckedContinuation<Data?, Never>
+        var data: Data?
+    }
+
     /// A recording from the moment it is asked for until its file is finished.
     private enum Recording {
         case idle
@@ -433,8 +449,19 @@ extension StoryCamera: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let data = error == nil ? photo.fileDataRepresentation() : nil
         queue.async {
-            self.pendingCapture?.resume(returning: data)
-            self.pendingCapture = nil
+            self.photoRequest?.data = data
+        }
+    }
+
+    /// The output's last call for a photo. It also comes when the camera dropped the photo
+    /// without one.
+    func photoOutput(
+        _ output: AVCapturePhotoOutput,
+        didFinishCaptureFor _: AVCaptureResolvedPhotoSettings,
+        error _: Error?
+    ) {
+        queue.async {
+            self.finishPhoto()
         }
     }
 }
