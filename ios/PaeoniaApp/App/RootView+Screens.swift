@@ -216,10 +216,11 @@ extension RootView {
                     )
             } else {
                 if !viewModel.isFirstDayPresented {
+                    // The reverse of the celebration's exit, so Us comes forward as it recedes.
                     mainTabs
                         .transition(
                             .asymmetric(
-                                insertion: reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity),
+                                insertion: reduceMotion ? .opacity : .scale(scale: 0.98).combined(with: .opacity),
                                 removal: .opacity
                             )
                         )

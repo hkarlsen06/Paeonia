@@ -1,11 +1,13 @@
 import SwiftUI
+import UIKit
 
 /// The signed-out flow: welcome, then the start date and the first drawing for someone
-/// starting a couple, then sign-in. Steps crossfade. Only the welcome screen shows the
-/// logo, and every later step sits in `PaeoniaScreenFrame`, which has none. The
-/// drawing screen fills the screen and has its own background, so it fades in slower
-/// than the other steps, rising out of the glow instead of snapping over it. A fade
-/// only, so Reduce Motion needs no branch.
+/// starting a couple, then sign-in. Only the welcome screen shows the logo. The later
+/// steps share one `PaeoniaScreenFrame`, which has none, so its glow stays while only
+/// their content crossfades. The drawing canvas fills the screen and has its own
+/// background, so it sits over the frame and fades in slower than the other steps,
+/// rising out of the glow instead of snapping over it. Fades only, so Reduce Motion
+/// needs no branch.
 struct WelcomeFlowView: View {
     let model: WelcomeFlowModel
     let isWorking: Bool
@@ -19,11 +21,41 @@ struct WelcomeFlowView: View {
     let onSubmitInviteCode: (String) -> Void
     let onForgetInviteCode: () -> Void
 
+    /// The sent drawing, on the Home Screen picture that follows the canvas.
+    @State private var landedDrawing: UIImage?
+
     var body: some View {
         ZStack {
-            stepView
+            if model.step == .welcome {
+                WelcomeView(model: model, onSubmitInviteCode: onSubmitInviteCode)
+                    .transition(.opacity)
+            } else {
+                PaeoniaScreenFrame {
+                    ZStack(alignment: .top) {
+                        framedStep
+                    }
+                }
+                .transition(.opacity)
+            }
+
+            if isDrawingStep {
+                FirstDrawingCanvas(
+                    drawingViewModel: model.drawingViewModel(),
+                    onBack: back,
+                    onLanded: { landedDrawing = $0 },
+                    onFinish: model.finishDrawing
+                )
+                .fadesOut(once: landedDrawing != nil)
+                .transition(.opacity)
+            }
         }
-        .animation(model.step == .drawing ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
+        .animation(isDrawingStep ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
+        .animation(PaeoniaMotion.meaningfulMoment, value: landedDrawing != nil)
+        .onChange(of: model.step) { _, step in
+            if step != .drawing {
+                landedDrawing = nil
+            }
+        }
         // A code from the welcome step, the sign-in step, or an invite link.
         .onAppear {
             if pendingInviteCode != nil {
@@ -37,40 +69,41 @@ struct WelcomeFlowView: View {
         }
     }
 
+    private var isDrawingStep: Bool {
+        model.step == .drawing
+    }
+
     @ViewBuilder
-    private var stepView: some View {
+    private var framedStep: some View {
         switch model.step {
         case .welcome:
-            WelcomeView(model: model, onSubmitInviteCode: onSubmitInviteCode)
-                .transition(.opacity)
+            EmptyView()
         case .startDate:
-            PaeoniaScreenFrame {
-                WelcomeStartDateStep(
-                    onBack: back,
-                    onSave: model.saveStartDate,
-                    onSkip: model.skipStartDate,
-                    onFinish: model.finishStartDate
-                )
-            }
+            WelcomeStartDateStep(
+                onBack: back,
+                onSave: model.saveStartDate,
+                onSkip: model.skipStartDate,
+                onFinish: model.finishStartDate
+            )
             .transition(.opacity)
         case .drawing:
-            FirstDrawingStep(drawingViewModel: model.drawingViewModel(), onBack: back, onFinish: model.finishDrawing)
-                .transition(.opacity)
-        case let .signIn(mode):
-            PaeoniaScreenFrame {
-                WelcomeSignInStep(
-                    mode: mode,
-                    isWorking: isWorking,
-                    signingInWith: signingInWith,
-                    onBack: back,
-                    onAppleSignIn: onAppleSignIn,
-                    onGoogleSignIn: onGoogleSignIn,
-                    onSendEmailCode: onSendEmailCode,
-                    onVerifyEmailCode: onVerifyEmailCode,
-                    onSubmitInviteCode: onSubmitInviteCode,
-                    loadDrawing: model.waitingDrawingImage
-                )
+            if let landedDrawing {
+                FirstDrawingLanded(drawing: landedDrawing, onFinish: model.finishDrawing)
+                    .transition(.opacity)
             }
+        case let .signIn(mode):
+            WelcomeSignInStep(
+                mode: mode,
+                isWorking: isWorking,
+                signingInWith: signingInWith,
+                onBack: back,
+                onAppleSignIn: onAppleSignIn,
+                onGoogleSignIn: onGoogleSignIn,
+                onSendEmailCode: onSendEmailCode,
+                onVerifyEmailCode: onVerifyEmailCode,
+                onSubmitInviteCode: onSubmitInviteCode,
+                loadDrawing: model.waitingDrawingImage
+            )
             .transition(.opacity)
         }
     }

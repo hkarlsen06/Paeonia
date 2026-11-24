@@ -4,20 +4,20 @@ import UIKit
 
 /// The system launch screen drawn again: `LaunchBackground` with `PaeoniaLaunchPetalMark`
 /// centered at its own size, as `UILaunchScreen` in Info.plist shows them. Setting
-/// `isFading` fades it out with Core Animation. Without the mark it is the plain app
-/// background, which has the same color.
+/// `isFading` fades it out with Core Animation. With the `.glow` look it is
+/// `PaeoniaGlowBackground` instead, for a screen that fades in over that glow.
 ///
 /// The first app surface builds in the same update that starts the fade, which took
 /// 80 to 117 ms on an iPhone. A SwiftUI animation would lose that much of the fade.
 /// Core Animation starts the fade when that update is drawn and plays all of it.
 struct LaunchScreenCanvas: UIViewRepresentable {
-    var showsMark = true
+    var look = LaunchScreenCanvasView.Look.launchScreen
     let isFading: Bool
     /// The fade has played out, or was cut off.
     let onFaded: () -> Void
 
     func makeUIView(context: Context) -> LaunchScreenCanvasView {
-        LaunchScreenCanvasView(showsMark: showsMark)
+        LaunchScreenCanvasView(look: look)
     }
 
     func updateUIView(_ view: LaunchScreenCanvasView, context: Context) {
@@ -29,18 +29,34 @@ struct LaunchScreenCanvas: UIViewRepresentable {
 }
 
 final class LaunchScreenCanvasView: UIView {
+    enum Look {
+        case launchScreen
+        case glow
+    }
+
     var onFaded: () -> Void = {}
     private var hasFaded = false
+    /// Draws the glow with the same SwiftUI view as the screens, so the two match.
+    private var glowHost: UIHostingController<PaeoniaGlowBackground>?
 
-    init(showsMark: Bool) {
+    init(look: Look) {
         super.init(frame: .zero)
-        backgroundColor = UIColor(resource: .launchBackground)
-        guard showsMark else { return }
-        let mark = UIImageView(image: UIImage(resource: .paeoniaLaunchPetalMark))
-        mark.contentMode = .center
-        mark.frame = bounds
-        mark.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(mark)
+        let content: UIView
+        switch look {
+        case .launchScreen:
+            backgroundColor = UIColor(resource: .launchBackground)
+            let mark = UIImageView(image: UIImage(resource: .paeoniaLaunchPetalMark))
+            mark.contentMode = .center
+            content = mark
+        case .glow:
+            let host = UIHostingController(rootView: PaeoniaGlowBackground())
+            host.view.backgroundColor = .clear
+            glowHost = host
+            content = host.view
+        }
+        content.frame = bounds
+        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(content)
     }
 
     @available(*, unavailable)

@@ -360,7 +360,7 @@ extension MainTabView {
         }
         if deepLink == .firstDayAnswer, dailyChallengeViewModel.homeCardState.kind != .complete {
             firstDayQuestionOpenedAt = dailyChallengeViewModel.sendingGeneration
-            openTodaysQuestionInPlace(curtain: .background)
+            openTodaysQuestionInPlace(curtain: .glow)
         }
         if case let .story(storyID, showsReplies) = deepLink {
             await storiesViewModel.reload()

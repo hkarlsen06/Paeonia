@@ -5,42 +5,85 @@ import UIKit
 /// every day. Send saves it on this phone and then shows it landing on a picture of a
 /// Home Screen. It goes out from the invite screen. A drawing is needed to go on.
 ///
-/// Someone starting a couple makes it before sign-in, from the welcome flow, with Back
-/// to the start date. Someone who signed in another way makes it in the steps before
-/// the paywall (`InviterSetupView`), where nothing comes before it, so `onBack` is nil.
+/// Someone starting a couple makes it before sign-in, where `WelcomeFlowView` puts the
+/// canvas and the landed picture together itself, so the picture shares the frame of
+/// the steps around it. Someone who signed in another way makes it in the steps before
+/// the paywall (`InviterSetupView`) through this view, without Back.
+///
+/// The canvas fills the screen, so it sits over the frame instead of in it, and fades
+/// out over the frame's glow as the picture fades in.
 struct FirstDrawingStep: View {
     let drawingViewModel: WidgetDrawingViewModel
-    let onBack: (() -> Void)?
     let onFinish: () -> Void
 
-    /// The sent drawing, once it shows on the Home Screen picture.
     @State private var landedDrawing: UIImage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            if let landedDrawing {
-                PaeoniaScreenFrame {
-                    landedStep(landedDrawing)
+            PaeoniaScreenFrame {
+                if let landedDrawing {
+                    FirstDrawingLanded(drawing: landedDrawing, onFinish: onFinish)
+                        .transition(.opacity)
                 }
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
-            } else {
-                canvasScreen
-                    .transition(.opacity)
             }
+
+            FirstDrawingCanvas(
+                drawingViewModel: drawingViewModel,
+                onBack: nil,
+                onLanded: { landedDrawing = $0 },
+                onFinish: onFinish
+            )
+            .fadesOut(once: landedDrawing != nil)
         }
         .animation(PaeoniaMotion.meaningfulMoment, value: landedDrawing != nil)
     }
+}
 
-    /// The drawing is saved on this phone and marked as the first drawing that waits.
-    private func drawingSaved() {
-        landedDrawing = drawingViewModel.widgetImage
-        if landedDrawing == nil {
-            onFinish()
+extension FirstDrawingCanvas {
+    /// Fades the canvas out, then takes it away. A removal transition cut it from the
+    /// screen in one frame instead of fading it, and a canvas only made see-through
+    /// kept its toolbar in the accessibility tree.
+    func fadesOut(once isGone: Bool) -> some View {
+        modifier(FadeOutThenRemove(isGone: isGone))
+    }
+}
+
+private struct FadeOutThenRemove: ViewModifier {
+    let isGone: Bool
+
+    @State private var isFaded = false
+    @State private var isRemoved = false
+
+    func body(content: Content) -> some View {
+        Group {
+            if !isRemoved {
+                content
+                    .opacity(isFaded ? 0 : 1)
+                    .allowsHitTesting(!isFaded)
+                    .accessibilityHidden(isFaded)
+            }
+        }
+        .onChange(of: isGone) { _, isGone in
+            withAnimation(PaeoniaMotion.meaningfulMoment) {
+                isFaded = isGone
+            } completion: {
+                isRemoved = isFaded
+            }
         }
     }
+}
 
-    private var canvasScreen: some View {
+/// The drawing screen of the first drawing. A send saves the drawing on this phone,
+/// marked as the first drawing that waits, and hands over the picture of it for
+/// `FirstDrawingLanded`, or calls `onFinish` when there is no picture to show.
+struct FirstDrawingCanvas: View {
+    let drawingViewModel: WidgetDrawingViewModel
+    /// Nil hides Back.
+    let onBack: (() -> Void)?
+    let onLanded: (UIImage) -> Void
+    let onFinish: () -> Void
+
+    var body: some View {
         NavigationStack {
             WidgetDrawingView(
                 viewModel: drawingViewModel,
@@ -68,15 +111,29 @@ struct FirstDrawingStep: View {
         }
     }
 
-    /// The Home Screen picture and its two lines sit together in the middle of the
-    /// height, with the picture as large as fits. When they do not fit, such as at large
-    /// text sizes, the content scrolls with a smaller picture.
-    private func landedStep(_ drawing: UIImage) -> some View {
+    private func drawingSaved() {
+        if let image = drawingViewModel.widgetImage {
+            onLanded(image)
+        } else {
+            onFinish()
+        }
+    }
+}
+
+/// The sent first drawing on a picture of a Home Screen. The picture and its line sit
+/// together in the middle of the height, with the picture as large as fits. When they
+/// do not fit, such as at large text sizes, the content scrolls with a smaller picture.
+/// It goes in `PaeoniaScreenFrame`.
+struct FirstDrawingLanded: View {
+    let drawing: UIImage
+    let onFinish: () -> Void
+
+    var body: some View {
         ViewThatFits(in: .vertical) {
-            landedContent(drawing, fillsHeight: true)
+            content(fillsHeight: true)
 
             ScrollView {
-                landedContent(drawing, fillsHeight: false)
+                content(fillsHeight: false)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
@@ -92,7 +149,7 @@ struct FirstDrawingStep: View {
         }
     }
 
-    private func landedContent(_ drawing: UIImage, fillsHeight: Bool) -> some View {
+    private func content(fillsHeight: Bool) -> some View {
         VStack(spacing: 0) {
             Spacer(minLength: PaeoniaSpacing.space24)
 

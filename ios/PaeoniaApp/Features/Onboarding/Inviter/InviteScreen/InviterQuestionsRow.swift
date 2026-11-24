@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The invite screen's first question: one card that shows whether it is answered and
-/// opens the answer flow as a full-screen cover. It pops with hearts when the question
-/// is answered. The pop is silent, since the answer flow already played its own sound
-/// and haptics. It also loads the first day draft and sends a waiting first drawing,
-/// since it stays on screen while the code is out.
+/// opens the answer flow as a full-screen cover, zooming out of the card unless Reduce
+/// Motion is on. It pops with hearts when the question is answered. The pop is silent,
+/// since the answer flow already played its own sound and haptics. It also loads the
+/// first day draft and sends a waiting first drawing, since it stays on screen while
+/// the code is out.
 struct InviterQuestionsRow: View {
     let model: InviterFirstDayModel
 
@@ -13,7 +14,9 @@ struct InviterQuestionsRow: View {
     /// completion beat plays on this screen.
     @State private var closedQuestion: FirstDayQuestion?
     @State private var isOpeningQuestions = false
+    @Namespace private var questionZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.inviterTaskOpenChanged) private var taskOpenChanged
 
@@ -29,6 +32,7 @@ struct InviterQuestionsRow: View {
         } trailing: {
             InviterFirstDayCheck(isDone: model.hasAnsweredQuestion, isLoading: isOpeningQuestions)
         }
+        .zoomSource(Self.zoomID, in: reduceMotion ? nil : questionZoom, cornerRadius: PaeoniaRadius.radius16)
         .accessibilityIdentifier("inviter.questions")
         .screenEntrance(order: 1, isReady: model.hasLoaded)
         .task {
@@ -58,10 +62,13 @@ struct InviterQuestionsRow: View {
                 closedQuestion = question
                 self.questionsModel = nil
             }
+            .zoomTransition(Self.zoomID, in: questionZoom, enabled: !reduceMotion)
             .environment(bannerCenter)
             .paeoniaBanner(bannerCenter)
         }
     }
+
+    private static let zoomID = "inviter.questions"
 
     private func openQuestions() {
         guard !isOpeningQuestions else {

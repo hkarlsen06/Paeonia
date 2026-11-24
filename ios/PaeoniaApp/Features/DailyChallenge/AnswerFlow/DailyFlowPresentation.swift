@@ -34,8 +34,8 @@ enum DailyFlowEntrance: Equatable {
 enum DailyFlowCurtain: Equatable {
     /// The launch screen, while the cold launch's own launch screen still shows.
     case launchScreen
-    /// The plain app background, after the first day sequence.
-    case background
+    /// The glow the first day sequence fades out to, after it.
+    case glow
 }
 
 /// Shows `curtain` over the flow and fades it out once. Core Animation plays the fade
@@ -47,7 +47,7 @@ struct DailyFlowCurtainView: View {
 
     var body: some View {
         if !hasFaded {
-            LaunchScreenCanvas(showsMark: curtain == .launchScreen, isFading: true) {
+            LaunchScreenCanvas(look: curtain == .launchScreen ? .launchScreen : .glow, isFading: true) {
                 hasFaded = true
             }
             .ignoresSafeArea()

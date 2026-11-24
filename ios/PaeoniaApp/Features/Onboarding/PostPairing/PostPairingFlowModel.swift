@@ -255,8 +255,8 @@ extension PostPairingFlowModel {
         drawingViewModel = nil
     }
 
+    /// The nudge stays on screen while the sequence fades out.
     func widgetNudgeFinished() {
-        nudgeDrawing = nil
         finish()
     }
 }

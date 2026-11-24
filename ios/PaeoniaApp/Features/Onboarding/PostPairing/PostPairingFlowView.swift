@@ -5,7 +5,9 @@ import SwiftUI
 /// when it is missing. Each step crossfades into the next. The drawing back has no way
 /// past it, and the widget can wait until later. The onboarding progress bar stays
 /// above the steps and fills as each one passes. The root shows this in place of the
-/// tabs until `onFinish`, and then opens today's question.
+/// tabs until `onFinish`, and then opens today's question in place. The steps fade out
+/// over the glow first, the background the question opens on, so the question seems
+/// to fade in on the same screen.
 struct PostPairingFlowView: View {
     let model: PostPairingFlowModel
     let partnerName: String
@@ -15,6 +17,7 @@ struct PostPairingFlowView: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var width: CGFloat = 0
     @State private var stackContentWidth: CGFloat = 0
+    @State private var isLeaving = false
 
     /// Long enough to see the drawing screen say it was sent.
     private static let sentPause: Duration = .seconds(0.9)
@@ -48,6 +51,8 @@ struct PostPairingFlowView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: drawingPresented) { drawingScreen }
         }
+        .opacity(isLeaving ? 0 : 1)
+        .background { PaeoniaGlowBackground() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             self.width = width
         }
@@ -62,7 +67,11 @@ struct PostPairingFlowView: View {
         }
         .onChange(of: model.isFinished) { _, isFinished in
             if isFinished {
-                onFinish()
+                withAnimation(PaeoniaMotion.meaningfulMoment) {
+                    isLeaving = true
+                } completion: {
+                    onFinish()
+                }
             }
         }
         .onChange(of: model.giftFailure) { _, failure in
@@ -116,8 +125,13 @@ struct PostPairingFlowView: View {
     @ViewBuilder
     private var drawingScreen: some View {
         if let drawingViewModel = model.drawingViewModel {
+            // Looks like the first drawing screen before sign-in (`FirstDrawingCanvas`).
             WidgetDrawingView(
                 viewModel: drawingViewModel,
+                title: nil,
+                showsHistory: false,
+                showsShareButton: false,
+                showsSendStatus: false,
                 emptyCanvasHint: .onboardingFirstDayDrawBackHint(partnerName),
                 onSentDrawing: drawingSent
             )

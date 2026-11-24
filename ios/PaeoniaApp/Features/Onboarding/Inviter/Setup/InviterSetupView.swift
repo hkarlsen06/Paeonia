@@ -17,7 +17,7 @@ struct InviterSetupView: View {
             switch model.screen {
             case .drawing:
                 if let drawingViewModel = model.drawingViewModel {
-                    FirstDrawingStep(drawingViewModel: drawingViewModel, onBack: nil) {
+                    FirstDrawingStep(drawingViewModel: drawingViewModel) {
                         finish(.drawing)
                     }
                     .transition(.opacity)
@@ -64,9 +64,11 @@ struct InviterSetupView: View {
 }
 
 /// The first question before the paywall. It shows the question, and Answer opens the
-/// answer flow as a full-screen cover, as the invite screen does. Once the answer is
-/// saved and the flow closes, the step is over. It has no Later: the answer is the gift
-/// the partner unwraps, and it takes a moment. Closing the flow comes back here.
+/// answer flow as a full-screen cover that zooms out of the question's card, as Home
+/// opens today's question. Reduce Motion keeps the cover's own transition. Once the
+/// answer is saved and the flow closes, the step is over. It has no Later: the answer
+/// is the gift the partner unwraps, and it takes a moment. Closing the flow comes back
+/// here.
 struct InviterSetupQuestionStep: View {
     let model: InviterFirstDayModel
     let onFinish: () -> Void
@@ -76,7 +78,9 @@ struct InviterSetupQuestionStep: View {
     @State private var closedQuestion: FirstDayQuestion?
     @State private var isOpeningQuestions = false
     @State private var hasFinished = false
+    @Namespace private var questionZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         OnboardingStepScaffold(
@@ -101,6 +105,7 @@ struct InviterSetupQuestionStep: View {
                     .foregroundStyle(.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                .zoomSource(Self.zoomID, in: reduceMotion ? nil : questionZoom, cornerRadius: PaeoniaRadius.standard)
             }
         }
         .accessibilityIdentifier("inviter.setup.question")
@@ -123,10 +128,13 @@ struct InviterSetupQuestionStep: View {
                 closedQuestion = question
                 self.questionsModel = nil
             }
+            .zoomTransition(Self.zoomID, in: questionZoom, enabled: !reduceMotion)
             .environment(bannerCenter)
             .paeoniaBanner(bannerCenter)
         }
     }
+
+    private static let zoomID = "inviterSetup.question"
 
     private func openQuestions() {
         guard !isOpeningQuestions else {
