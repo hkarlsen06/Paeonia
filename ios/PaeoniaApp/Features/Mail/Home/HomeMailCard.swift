@@ -14,6 +14,7 @@ struct HomeMailCard: View {
 
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
@@ -61,12 +62,13 @@ struct HomeMailCard: View {
         PaeoniaCard(surface: .attention) {
             Button {
                 if let letter = waiting.first {
+                    PaeoniaHaptics.cardOpened()
                     mail.present(MailPresentation(path: [.reader(letter.id)]))
                 }
             } label: {
                 row(waiting: waiting)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaSquish)
             .accessibilityIdentifier("home.mail.open")
         }
     }
@@ -90,8 +92,10 @@ struct HomeMailCard: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
         let width = min(artWidth, 120)
         return layout {
-            MailSealedEnvelope(width: width)
+            HomeWaitingEnvelope(width: width, count: waiting.count)
             Text(title(waiting: waiting.count))
+                .contentTransition(.numericText(value: Double(waiting.count)))
+                .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: waiting.count)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -109,5 +113,81 @@ struct HomeMailCard: View {
 
     private func title(waiting count: Int) -> LocalizedStringResource {
         count == 1 ? .mailCardWaitingOne(partnerName) : .mailCardWaitingMany(count, partnerName)
+    }
+}
+
+/// The envelope on the waiting card. Soon after it appears, and again when another letter
+/// arrives, it hops once as if the letter inside nudged it. It squashes under the finger.
+private struct HomeWaitingEnvelope: View {
+    let width: CGFloat
+    /// How many letters wait.
+    let count: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.launchIntroComplete) private var launchIntroComplete
+    @State private var nudges = 0
+
+    private struct Nudge {
+        /// How far it rises, as a share of its width.
+        var lift = 0.0
+        var tilt = 0.0
+        var scaleX = 1.0
+        var scaleY = 1.0
+    }
+
+    var body: some View {
+        MailSealedEnvelope(width: width)
+            .keyframeAnimator(initialValue: Nudge(), trigger: reduceMotion ? 0 : nudges) {
+                [reduceMotion, width] envelope, nudge in
+                let nudge = reduceMotion ? Nudge() : nudge
+                envelope
+                    .scaleEffect(x: nudge.scaleX, y: nudge.scaleY, anchor: .bottom)
+                    .rotationEffect(.degrees(nudge.tilt), anchor: .bottom)
+                    // The lift stays as on a default-size envelope, so a large one stays inside the card.
+                    .offset(y: -nudge.lift * min(width, 76))
+            } keyframes: { _ in
+                Self.nudgeKeyframes
+            }
+            .squishesWhenPressed()
+            .task(id: launchIntroComplete) {
+                // Waits for the launch and for Home's cards to glide into place, since the card
+                // usually arrives in that glide and a hop inside it is lost.
+                guard launchIntroComplete, !reduceMotion, nudges == 0 else { return }
+                try? await Task.sleep(for: .seconds(PaeoniaMotion.homeLayoutDuration + 0.3))
+                guard !Task.isCancelled, nudges == 0 else { return }
+                nudges += 1
+            }
+            .onChange(of: count) { old, new in
+                if new > old, !reduceMotion { nudges += 1 }
+            }
+    }
+
+    /// Crouches, hops with a tilt, lands a little flat, and settles.
+    @KeyframesBuilder<Nudge> nonisolated private static var nudgeKeyframes: some Keyframes<Nudge> {
+        KeyframeTrack(\.lift) {
+            LinearKeyframe(0, duration: 0.08)
+            CubicKeyframe(0.12, duration: 0.14)
+            CubicKeyframe(0, duration: 0.13)
+        }
+        KeyframeTrack(\.tilt) {
+            LinearKeyframe(0, duration: 0.08)
+            CubicKeyframe(-4, duration: 0.14)
+            CubicKeyframe(2.5, duration: 0.2)
+            SpringKeyframe(0, duration: 0.4, spring: .bouncy)
+        }
+        KeyframeTrack(\.scaleX) {
+            CubicKeyframe(1.06, duration: 0.08)
+            CubicKeyframe(0.97, duration: 0.14)
+            CubicKeyframe(1, duration: 0.13)
+            CubicKeyframe(1.06, duration: 0.07)
+            SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+        }
+        KeyframeTrack(\.scaleY) {
+            CubicKeyframe(0.92, duration: 0.08)
+            CubicKeyframe(1.05, duration: 0.14)
+            CubicKeyframe(1, duration: 0.13)
+            CubicKeyframe(0.92, duration: 0.07)
+            SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+        }
     }
 }

@@ -175,10 +175,14 @@ struct RelationshipTimelineView: View {
     }
 
     private func togetherHero(startedOn: String) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+        let days = daysTogether(startedOn: startedOn)
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             heroTitle(startedOn: startedOn)
                 .font(PaeoniaTypography.display)
                 .foregroundStyle(.paeoniaTextPrimary)
+                // Rolls when the start date changes, and at midnight while the sheet stays open.
+                .contentTransition(.numericText(value: Double(days)))
+                .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
 
             if let startDate {
                 Text(.homeMilestoneTimelineSince(

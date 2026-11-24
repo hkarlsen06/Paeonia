@@ -19,6 +19,7 @@ struct HomeVisitCard: View {
     private static let iconSize: CGFloat = 32
 
     @State private var isDetailPresented = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         content
@@ -48,9 +49,12 @@ struct HomeVisitCard: View {
         case .hidden, .movedPrompt:
             EmptyView()
         case let .visit(visit):
+            let phase = visit.phase(on: today)
+            let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
             cardButton {
                 visitCard(
-                    headline: visit.phase(on: today).headline ?? "",
+                    headline: phase.headline ?? "",
+                    count: daysToGo,
                     details: [visit.place?.nameAndCity, visit.dateRangeText()]
                 )
             }
@@ -78,8 +82,8 @@ struct HomeVisitCard: View {
     }
 
     /// The headline with one line under it, two lines in all, so the tiles under it stay on the
-    /// first screen.
-    private func visitCard(headline: String, details: [String?]) -> some View {
+    /// first screen. A `count` in the headline rolls when it changes, at midnight or after an edit.
+    private func visitCard(headline: String, count: Int? = nil, details: [String?]) -> some View {
         let detail = details.compactMap(\.self).joined(separator: " · ")
         return PaeoniaCard(padding: PaeoniaSpacing.space12) {
             HStack(spacing: PaeoniaSpacing.space12) {
@@ -88,6 +92,8 @@ struct HomeVisitCard: View {
                     Text(headline)
                         .font(PaeoniaTypography.title)
                         .foregroundStyle(.paeoniaTextPrimary)
+                        .contentTransition(.numericText(value: Double(count ?? 0)))
+                        .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: count)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.subheadline)

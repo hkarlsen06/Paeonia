@@ -17,15 +17,17 @@ struct WidgetPhotoHomeButton: View {
     private var button: some View {
         Button(action: action) {
             Image(systemName: "photo.fill")
+                .accessibilityHidden(true)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .frame(width: 36, height: 36)
                 .background(.paeoniaSurfacePrimary, in: Circle())
                 .overlay { Circle().stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
+                .squishesWhenPressed(anchor: .center)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaSquish)
         .accessibilityLabel(Text(.widgetPhotoTitle))
         .accessibilityHint(Text(.widgetPhotoHomeHint))
         .accessibilityIdentifier("home.widgetPhoto")

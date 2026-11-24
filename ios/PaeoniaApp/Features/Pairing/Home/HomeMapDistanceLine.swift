@@ -71,6 +71,8 @@ struct HomeMapDistanceLine: View {
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: age)
+        // The distance changes on its own as either phone moves, often while the age stays "now".
+        .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: distance)
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         .fixedSize(horizontal: false, vertical: true)
         .font(PaeoniaTypography.bodyEmphasis)

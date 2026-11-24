@@ -20,6 +20,7 @@ struct SettingsCoupleHeader: View {
 
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ScaledMetric(relativeTo: .title) private var scaledAvatarSize: CGFloat = 76
     /// Nothing else re-renders the header overnight, so the day count refreshes this.
@@ -159,6 +160,9 @@ struct SettingsCoupleHeader: View {
         .font(PaeoniaTypography.body)
         .foregroundStyle(.paeoniaTextSecondary)
         .multilineTextAlignment(.center)
+        // Rolls at midnight, and when the partner changes the start date while this shows.
+        .contentTransition(.numericText(value: Double(days)))
+        .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
     }
 
     private var daysTogether: Int? {

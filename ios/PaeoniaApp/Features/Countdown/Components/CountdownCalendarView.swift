@@ -29,9 +29,6 @@ struct CountdownCalendarView: View {
     private static let page = CGRect(x: 0.040, y: 0.260, width: 0.920, height: 0.690)
     /// How much of the page's width the number may use. The rest is margin.
     private static let numberWidthShare: CGFloat = 0.88
-    /// One roll of the digits when the count changes: the first showing after launch and the
-    /// midnight rollover.
-    private static let countAnimation = PaeoniaMotion.easeOut(duration: 0.6)
 
     var body: some View {
         Image(.homeCalendar)
@@ -55,8 +52,9 @@ struct CountdownCalendarView: View {
         VStack(spacing: -rect.height * 0.06) {
             Text(days, format: .number)
                 .font(.system(size: rect.height * 0.48 * textScale, weight: .heavy, design: .rounded))
+                // Rolls on the first showing after launch and at the midnight rollover.
                 .contentTransition(.numericText(value: Double(days)))
-                .animation(reduceMotion ? nil : Self.countAnimation, value: days)
+                .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
             Text(days == 1 ? .homeMilestonePageDaysOne : .homeMilestonePageDays)
                 .font(.system(size: rect.height * 0.15 * textScale, weight: .bold, design: .rounded))
         }

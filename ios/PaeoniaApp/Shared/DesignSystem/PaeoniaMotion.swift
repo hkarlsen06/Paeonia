@@ -35,6 +35,8 @@ enum PaeoniaMotion {
     /// the voice recording bar growing out of what starts it, in the composer and on the call's
     /// no-answer screen.
     static let composerBar = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    /// Something squashed under a finger springing back past its shape when the finger lifts.
+    static let squishRelease = Animation.spring(duration: 0.4, bounce: 0.5)
     /// Something a finger dragged going back to rest, or on to where the drag sent it. A
     /// spring keeps the finger's speed when a new drag catches it halfway.
     static let dragRelease = Animation.spring(duration: motionDefault, bounce: 0.15)
@@ -46,6 +48,10 @@ enum PaeoniaMotion {
     static let meaningfulMoment = easeOut(duration: motionSlow)
     /// Text and numbers coming into focus once their data loads (`paeoniaLoadingReveal`).
     static let loadingReveal = Animation.spring(duration: 0.5, bounce: 0)
+    /// A count that changes in front of the person rolling its digits to the new value, such
+    /// as a day count at midnight or a distance as the partner moves. Pair it with
+    /// `.contentTransition(.numericText(value:))`.
+    static let countRoll = easeOut(duration: 0.6)
     static let pairedScreenTransition = Animation.spring(duration: motionCelebration, bounce: 0.16)
 
     /// Blooms a celebratory reward surface — the daily-challenge streak screen — into
