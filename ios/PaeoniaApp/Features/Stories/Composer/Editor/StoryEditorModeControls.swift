@@ -107,20 +107,30 @@ struct StoryEditorIdleControls: View {
     }
 }
 
-/// Typing words: the color row and a slider pinned at the top, and the words in the middle of
-/// what the keyboard leaves. A switch by the slider picks what the two change: the words' color
-/// and size, or their box's color and how solid it is. Everything else dims, and a tap anywhere
-/// outside the field ends editing. Losing the keyboard does not, because the color picker takes
-/// it while it shows.
+/// Typing words: the color row and a slider just above the keyboard, and the words in the middle
+/// of the space above them. A switch by the slider picks what the two change: the words' color
+/// and size, or their box's color and how solid it is. Everything else dims. Return, or a tap
+/// anywhere outside the field, ends editing. Losing the keyboard does not, because the color
+/// picker takes it while it shows.
+///
+/// It makes room for the keyboard itself instead of through the safe area, and only while words
+/// are typed. As editing ends the keyboard goes down, and the controls and the words fade where
+/// they are instead of following it.
 struct StoryTextEditingControls: View {
     let editor: StoryEditorModel
     let textSpace: Namespace.ID
     let focusedTextID: FocusState<UUID?>.Binding
     let endEditing: () -> Void
 
+    /// How far the keyboard reaches into the controls' space.
+    @State private var keyboardInset: CGFloat = 0
+    /// The controls' space on the screen, inside the safe area but under the keyboard.
+    @State private var space = CGRect.zero
+
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45)
+            // The dim behind is the editor's (`StoryEditorView`), so it fades out after this goes.
+            Color.clear
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: endEditing)
@@ -131,30 +141,58 @@ struct StoryTextEditingControls: View {
                 .accessibilityAction { endEditing() }
                 .accessibilitySortPriority(-1)
                 .accessibilityIdentifier("story.editor.textDone")
-            // Top aligned, so words taller than the space left grow down under the keyboard
-            // instead of pushing the controls off the top.
-            VStack(spacing: PaeoniaSpacing.space12) {
-                Group {
-                    WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
-                    if let item = editor.editedText {
-                        HStack(spacing: PaeoniaSpacing.space8) {
-                            StoryTextPartPicker(editor: editor, hasBox: item.box != nil)
-                            slider(item)
-                        }
-                    }
-                }
-                .padding(.horizontal, PaeoniaSpacing.space16)
-                if let item = editor.editedText {
-                    Spacer(minLength: PaeoniaSpacing.space12)
-                    // Outside the side margins, so it wraps where the words do (`StoryTextLines`).
-                    field(item)
-                    Spacer(minLength: PaeoniaSpacing.space12)
-                }
-            }
-            .padding(.top, PaeoniaSpacing.space8)
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            editing
+        }
+        // In the pass that moves the keyboard, so the controls move with it.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
+            keyboardDidMove($0)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+            keyboardDidMove($0)
         }
         .accessibilityAction(.escape, endEditing)
+    }
+
+    /// The words in the space above the keyboard, and the controls just above it.
+    private var editing: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            if let item = editor.editedText {
+                Spacer(minLength: PaeoniaSpacing.space12)
+                // Outside the side margins, so it wraps where the words do (`StoryTextLines`).
+                field(item)
+                Spacer(minLength: PaeoniaSpacing.space12)
+            }
+            Group {
+                if let item = editor.editedText {
+                    HStack(spacing: PaeoniaSpacing.space8) {
+                        StoryTextPartPicker(editor: editor, hasBox: item.box != nil)
+                        slider(item)
+                    }
+                }
+                WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
+            }
+            .padding(.horizontal, PaeoniaSpacing.space16)
+            // The words give way first when the space is short.
+            .layoutPriority(1)
+        }
+        .padding(.top, PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaSpacing.space8 + keyboardInset)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(.keyboard)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { space = $0 }
+    }
+
+    private func keyboardDidMove(_ notification: Notification) {
+        // Once editing ends, the controls stay where they are while they fade.
+        guard editor.editedText != nil else { return }
+        let isHiding = notification.name == UIResponder.keyboardWillHideNotification
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, !isHiding
+        else {
+            keyboardInset = 0
+            return
+        }
+        // The composer covers the screen, so its points are the screen's.
+        keyboardInset = max(0, space.maxY - frame.minY)
     }
 
     @ViewBuilder
@@ -181,8 +219,11 @@ struct StoryTextEditingControls: View {
         return PaeoniaMultilineTextField(
             // Its own item, by id: while it fades out nothing is being edited any more.
             text: Binding(get: { editor.text(of: item.id) }, set: { editor.setText($0, for: item.id) }),
-            label: .storiesEditorTextField
+            label: .storiesEditorTextField,
+            // Return ends editing instead of starting a line. Lines break where the words wrap.
+            onReturn: endEditing
         )
+        .submitLabel(.done)
         .storyTextFont(item, frameWidth: frameWidth)
         .foregroundStyle(.clear)
         .frame(maxWidth: StoryTextLines.width(item, frameWidth: frameWidth))

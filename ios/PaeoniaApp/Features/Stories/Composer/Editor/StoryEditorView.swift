@@ -72,10 +72,16 @@ struct StoryEditorView: View {
         ZStack {
             stage
                 .ignoresSafeArea()
+            // Behind words being typed. Always here, so it fades both ways.
+            Color.black
+                .opacity(editor.editedText == nil ? 0 : 0.45)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             controls
                 // Out of the way while words move or change size, so the bin and the words show.
-                .opacity(wordsStart == nil ? 1 : 0)
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: wordsStart == nil)
+                // Only the fade, so the controls' own changes keep their transaction.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange) { $0.opacity(wordsStart == nil ? 1 : 0) }
             if movingID != nil {
                 bin
                     .transition(.opacity.combined(with: .scale(scale: 0.6)))
@@ -220,7 +226,9 @@ struct StoryEditorView: View {
                     .opacity(isBinned ? 0.6 : 1)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isBinned)
                     .matchedGeometryEffect(id: item.id, in: textSpace, properties: .position)
-                    .transition(.opacity)
+                    // Back from typing, they show at once where the field was and move to their
+                    // place, so they never blink. Removed, they fade.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     // The gesture surface under the words takes their touches.
                     .allowsHitTesting(false)
                     .accessibilityAddTraits(.isButton)
