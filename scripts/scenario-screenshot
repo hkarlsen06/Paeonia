@@ -311,7 +311,20 @@ xcrun simctl install "$sim" "$app"
 if [[ $record == 0 ]]; then
   launch
   wait_for_scenario
-  xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$out" >/dev/null 2>&1
+  if [[ -f $out && -x $HOME/.local/bin/agent-contact-sheet ]]; then
+    new_shot=$scratch/new-shot.png
+    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$new_shot" >/dev/null 2>&1
+    diff_out=$("$HOME/.local/bin/agent-contact-sheet" --diff "$out" "$new_shot" 2>/dev/null || true)
+    if [[ $diff_out == UNCHANGED* ]]; then
+      rm -f "$new_shot"
+      echo "[scenario-screenshot] UNCHANGED (0.00% pixels differ from existing $out; skip re-Read)" >&2
+    else
+      mv "$new_shot" "$out"
+      [[ -z $diff_out ]] || echo "[scenario-screenshot] $diff_out" >&2
+    fi
+  else
+    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$out" >/dev/null 2>&1
+  fi
   echo "$out"
   exit 0
 fi
