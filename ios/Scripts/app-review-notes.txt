@@ -5,7 +5,7 @@ Tap "I was invited", enter a code, sign in and finish setup to pair. The demo su
 
 Paeonia has no free tier. One monthly or yearly auto-renewing subscription covers both partners. The demo streak is broken on purpose to offer the only other purchase, an optional consumable streak restore. Both use Apple in-app purchase only.
 
-The demo partner plays back only in board games like Ludo. Calls, drawing together and live games need two accounts on two devices. On one, tap "Get started", subscribe and share the invite code. On the other, tap "I was invited" and enter it.
+The demo partner plays back only in board games like Ludo. Calls, drawing together and live games need two accounts on two devices. On one, tap "I'm inviting", subscribe and share the invite code. On the other, tap "I was invited" and enter it.
 
 Sign-in uses Apple, Google or a 6-digit email code because two accounts share everything. Delete an account under More > Your profile > Delete account.
 

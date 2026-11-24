@@ -36,7 +36,7 @@ protocol WelcomeFlowStoring: AnyObject {
     /// Stands in for the person and the couple in the drawing draft key, since neither
     /// exists before sign-in. Random, and never sent anywhere.
     var drawingDraftID: UUID? { get set }
-    /// Strokes drawn on the welcome widget before Start our space, until the drawing
+    /// Strokes drawn on the welcome widget before the start button is tapped, until the drawing
     /// screen adds them to its draft. Never sent anywhere on their own.
     var carriedDoodle: WelcomeCarriedDoodle? { get set }
     /// The steps before the paywall for the person who signed in to start a couple.

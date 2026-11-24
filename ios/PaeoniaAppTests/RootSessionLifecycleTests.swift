@@ -296,7 +296,7 @@ struct RootAccountSwitchFirstDrawingTests {
         #expect(!phone.welcomePending.hasPending)
     }
 
-    /// Start our space, skip the date, draw and send. Returns the drawing as saved.
+    /// Tap I'm inviting, skip the date, draw and send. Returns the drawing as saved.
     private func makeFirstDrawing(in welcome: WelcomeFlowModel, phone: PhoneWithAnotherAccount) async throws -> Data {
         welcome.chooseStart(carrying: nil)
         welcome.skipStartDate()

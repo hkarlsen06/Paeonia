@@ -89,7 +89,7 @@
       "launch-loading", "Launch loading", "Copy-free launch surface", .launchAndAuth
     ) { _ in AuthLaunchingView() }
     static let welcome = DeveloperScenario(
-      "welcome", "Welcome", "Fresh install before authentication; Start our space walks the date and drawing",
+      "welcome", "Welcome", "Fresh install before authentication; I'm inviting walks the date and drawing",
       .launchAndAuth
     ) { _ in DeveloperWelcomeScenarioView(entry: .welcome) }
     static let signIn = DeveloperScenario(

@@ -191,7 +191,7 @@ final class PaeoniaAppUITests: XCTestCase {
         done.tap()
     }
 
-    /// Welcome, Start our space, the date with its days count, then a drawing that lands
+    /// Welcome, I'm inviting, the date with its days count, then a drawing that lands
     /// on a picture of a Home Screen.
     @MainActor
     private func pickTheDateAndDrawBeforeSignIn(_ app: XCUIApplication) {

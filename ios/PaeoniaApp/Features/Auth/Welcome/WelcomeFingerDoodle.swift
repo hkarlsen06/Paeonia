@@ -4,7 +4,7 @@ import SwiftUI
 /// A small surprise on the welcome widget: a finger on the canvas draws, in the app's
 /// own pen (`InkStroke`, drawn by PencilKit like a saved drawing) and the palette's
 /// blush ink. Strokes add up while the welcome screen shows, and each lifted stroke
-/// updates `doodle`. Start our space takes the doodle to the first drawing
+/// updates `doodle`. The start button takes the doodle to the first drawing
 /// (`WelcomeFlowModel.chooseStart(carrying:)`). Otherwise it goes when the screen does.
 /// The first touch calls `onFirstTouch`, so the tile can clear its note.
 ///

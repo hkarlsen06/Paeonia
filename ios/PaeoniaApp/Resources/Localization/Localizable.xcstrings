@@ -57059,19 +57059,19 @@
       }
     },
     "welcome.start.button" : {
-      "comment" : "Welcome screen: main button for the person who starts the couple. Leads to the start date and a first drawing, then sign-in.",
+      "comment" : "Welcome screen: main button for the person who starts the couple and invites their partner. Pairs with \"I was invited\" right under it, so each person sees which button is theirs. Leads to the start date and a first drawing, then sign-in.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get started"
+            "value" : "I'm inviting"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kom i gang"
+            "value" : "Jeg inviterer"
           }
         }
       }
