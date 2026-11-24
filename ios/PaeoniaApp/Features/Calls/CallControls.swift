@@ -270,6 +270,9 @@ struct CallControlButton: View {
                     .callTurned()
                     .frame(width: Self.size, height: Self.size)
                     .background { background }
+                    // On the symbol, not in its background, so a `GlassEffectContainer` draws the
+                    // glass under the symbol instead of over it.
+                    .glassEffect(fill == nil && isOn != true ? .regular.interactive() : .identity, in: Circle())
                     .callMorph(morphPart, size: Self.size)
                 Text(title)
                     .font(PaeoniaTypography.caption)
@@ -295,8 +298,6 @@ struct CallControlButton: View {
             Circle().fill(fill)
         } else if isOn == true {
             Circle().fill(Color.paeoniaTextPrimary)
-        } else {
-            Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle())
         }
     }
 }
