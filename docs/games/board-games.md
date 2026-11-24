@@ -15,6 +15,7 @@ Keep this file current. When a decision lands or the design changes, update it i
 - **Dots and Boxes is 4 by 4 boxes.** That is 5 by 5 dots and 40 lines.
 - **Every move counts toward the streak.** Making a move records `game_turn_completed`. The streak needs only one action per partner per day, so more moves add nothing.
 - **The photo is random.** When a Dots and Boxes game starts, the server picks a random photo from the couple's Memories, stories and Guess my spot rounds (decided on 2026-11-02). Neither partner knows which one until boxes start closing.
+- **The App Review demo partner plays back.** In a demo couple the partner account never opens the app, so the server plays its turns a few seconds after the reviewer's move (`play_review_demo_turn`). It takes a winning move when it has one and plays a random legal move otherwise, so the reviewer can win. Ludo rolls its own die. Real couples never get this.
 - **Norwegian names.** Fire på rad, Prikker og streker and Ultimat bondesjakk.
 - **Gentle rematch.** When a game ends, either partner can tap "Play again". The partner who did not start the last game starts the new one.
 - **Past games.** The server keeps every finished game with its moves, and the couple can watch any of them again, faster than it was played. All four board games show them.

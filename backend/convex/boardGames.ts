@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
@@ -18,7 +19,7 @@ import { BOARD_GAME_KINDS, movers, replay } from "./lib/boardGames";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
-import type { ReaderCtx } from "./lib/db";
+import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, omitNulls, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -28,6 +29,7 @@ import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS }
 import { LUDO_COLORS, type LudoColor } from "./lib/ludo";
 import { applyCoupleActivity } from "./lib/streaks";
 import { charLength } from "./lib/text";
+import { pickReviewDemoMove } from "./lib/reviewDemoMoves";
 import { nowIso } from "./lib/time";
 import { literals } from "./lib/validators";
 
@@ -253,6 +255,93 @@ function pickedColors(
 }
 
 /**
+ * Applies `move` for `userId`, whose turn it must be, and does everything an accepted move brings: the
+ * game row, the history entry, the streak activity, the partner's push and the demo partner's reply.
+ * The caller has checked the version. Fails like `make_move` does.
+ */
+async function playBoardMove(
+  ctx: WriterCtx,
+  game: BoardGame,
+  userId: string,
+  move: number,
+  { stake: stakeArg, color: colorArg }: { stake: string | null; color: LudoColor | null },
+): Promise<void> {
+  if (game.status !== "playing") fail("40001", "the game has changed");
+  if (game.turn_user_id !== userId) fail("42501", "it is not your turn");
+
+  const rules = rulesFor(game.kind);
+  const before = replay(rules, game.moves);
+  if (before === null) return fail("XX000", "the stored game is not valid");
+  const after = rules.apply(before, move);
+  if (after === null) return fail("23514", "that move is not allowed");
+  const stake = normalizeStake(stakeArg, game, userId);
+
+  const partnerId = await requirePartnerId(ctx, game.couple_id, userId);
+  const colors = pickedColors(game, userId, partnerId, colorArg);
+  const playerOneId = game.first_user_id;
+  const playerTwoId = playerOneId === userId ? partnerId : userId;
+  const now = nowIso();
+  const outcome = rules.outcome(after);
+  let turnPatch: Parameters<typeof patchBoardGame>[2];
+  if (outcome) {
+    const winnerId = outcome.winner === null ? undefined : outcome.winner === 1 ? playerOneId : playerTwoId;
+    turnPatch = {
+      status: "finished",
+      turn_user_id: undefined,
+      winner_user_id: winnerId,
+      win_line: outcome.line,
+      finished_at: now,
+      games_finished: game.games_finished + 1,
+      ...(winnerId === undefined
+        ? { draws: game.draws + 1 }
+        : { wins_by_user: { ...game.wins_by_user, [winnerId]: (game.wins_by_user[winnerId] ?? 0) + 1 } }),
+      // A finished game waits for nobody, so the turn reminder must skip it.
+      turn_reminder_sent_at: now,
+    };
+  } else {
+    const nextUserId = rules.next(after) === 1 ? playerOneId : playerTwoId;
+    // A Dots and Boxes extra turn stays with the mover and keeps the turn clock.
+    turnPatch =
+      nextUserId === userId
+        ? { turn_user_id: nextUserId }
+        : { turn_user_id: nextUserId, turn_started_at: now, turn_reminder_sent_at: undefined };
+  }
+  const updated = await patchBoardGame(ctx, game, {
+    moves: [...game.moves, move],
+    ...(stake === null ? {} : { stake, stake_by_user_id: userId }),
+    ...(colors ? { colors_by_user: colors } : {}),
+    ...turnPatch,
+  });
+  if (updated.status === "finished") {
+    await ctx.db.insert("board_game_history", {
+      couple_id: updated.couple_id,
+      kind: updated.kind,
+      game_number: updated.game_number,
+      first_user_id: updated.first_user_id,
+      moves: updated.moves,
+      winner_user_id: updated.winner_user_id,
+      win_line: updated.win_line,
+      stake: updated.stake,
+      started_at: updated.started_at,
+      finished_at: now,
+    });
+  }
+
+  await applyCoupleActivity(ctx, {
+    couple_id: game.couple_id,
+    user_id: userId,
+    couple_day_id: await getOrCreateCoupleDayAt(ctx, game.couple_id, now),
+    activity_kind: "game_turn_completed",
+    occurred_at: now,
+    dedupe_key: `game_turn_completed:${game.id}:${game.game_number}:${updated.moves.length}`,
+    metadata: { game_id: game.id, kind: game.kind },
+  });
+  // The turn passed (or the game ended) when the mover is no longer the one to move. A Dots and Boxes extra turn queues nothing.
+  if (updated.turn_user_id !== userId) await enqueueBoardGamePush(ctx, updated, userId, partnerId);
+  await scheduleReviewDemoTurn(ctx, updated);
+}
+
+/**
  * Plays one move: a column in Connect Four, a line in Dots and Boxes, a cell in Ultimate Tic-Tac-Toe.
  * It fails with 40001 `the game has changed` when `p_expected_version` is not the current version or
  * the game is over or gone, 42501 `it is not your turn`, and 23514 `that move is not allowed` for a move the
@@ -264,7 +353,8 @@ function pickedColors(
  * A move that passes the turn queues `game_turn_ready` for the partner and a move that ends the game queues
  * `game_result` instead. A Dots and Boxes extra turn queues nothing. Both are skipped while the partner has
  * the game open, and their `round_id` is the turn token `<game number>:<move count>` (see `boardGameTurnToken`).
- * A move that ends the game also writes it to `board_game_history`.
+ * A move that ends the game also writes it to `board_game_history`. In an App Store review demo couple,
+ * the demo partner answers a few seconds after each move that gives them the turn, and after a rematch they start.
  */
 export const make_move = mutation({
   args: {
@@ -294,78 +384,7 @@ export const make_move = mutation({
       async () => {
         const game = await requireBoardGameById(ctx, userId, gameId);
         assertCurrentVersion(game, args.p_expected_version);
-        if (game.status !== "playing") fail("40001", "the game has changed");
-        if (game.turn_user_id !== userId) fail("42501", "it is not your turn");
-
-        const rules = rulesFor(game.kind);
-        const before = replay(rules, game.moves);
-        if (before === null) return fail("XX000", "the stored game is not valid");
-        const after = rules.apply(before, args.p_move);
-        if (after === null) return fail("23514", "that move is not allowed");
-        const stake = normalizeStake(stakeArg, game, userId);
-
-        const partnerId = await requirePartnerId(ctx, game.couple_id, userId);
-        const colors = pickedColors(game, userId, partnerId, colorArg);
-        const playerOneId = game.first_user_id;
-        const playerTwoId = playerOneId === userId ? partnerId : userId;
-        const now = nowIso();
-        const outcome = rules.outcome(after);
-        let turnPatch: Parameters<typeof patchBoardGame>[2];
-        if (outcome) {
-          const winnerId = outcome.winner === null ? undefined : outcome.winner === 1 ? playerOneId : playerTwoId;
-          turnPatch = {
-            status: "finished",
-            turn_user_id: undefined,
-            winner_user_id: winnerId,
-            win_line: outcome.line,
-            finished_at: now,
-            games_finished: game.games_finished + 1,
-            ...(winnerId === undefined
-              ? { draws: game.draws + 1 }
-              : { wins_by_user: { ...game.wins_by_user, [winnerId]: (game.wins_by_user[winnerId] ?? 0) + 1 } }),
-            // A finished game waits for nobody, so the turn reminder must skip it.
-            turn_reminder_sent_at: now,
-          };
-        } else {
-          const nextUserId = rules.next(after) === 1 ? playerOneId : playerTwoId;
-          // A Dots and Boxes extra turn stays with the mover and keeps the turn clock.
-          turnPatch =
-            nextUserId === userId
-              ? { turn_user_id: nextUserId }
-              : { turn_user_id: nextUserId, turn_started_at: now, turn_reminder_sent_at: undefined };
-        }
-        const updated = await patchBoardGame(ctx, game, {
-          moves: [...game.moves, args.p_move],
-          ...(stake === null ? {} : { stake, stake_by_user_id: userId }),
-          ...(colors ? { colors_by_user: colors } : {}),
-          ...turnPatch,
-        });
-        if (updated.status === "finished") {
-          await ctx.db.insert("board_game_history", {
-            couple_id: updated.couple_id,
-            kind: updated.kind,
-            game_number: updated.game_number,
-            first_user_id: updated.first_user_id,
-            moves: updated.moves,
-            winner_user_id: updated.winner_user_id,
-            win_line: updated.win_line,
-            stake: updated.stake,
-            started_at: updated.started_at,
-            finished_at: now,
-          });
-        }
-
-        await applyCoupleActivity(ctx, {
-          couple_id: game.couple_id,
-          user_id: userId,
-          couple_day_id: await getOrCreateCoupleDayAt(ctx, game.couple_id, now),
-          activity_kind: "game_turn_completed",
-          occurred_at: now,
-          dedupe_key: `game_turn_completed:${game.id}:${game.game_number}:${updated.moves.length}`,
-          metadata: { game_id: game.id, kind: game.kind },
-        });
-        // The turn passed (or the game ended) when the mover is no longer the one to move. A Dots and Boxes extra turn queues nothing.
-        if (updated.turn_user_id !== userId) await enqueueBoardGamePush(ctx, updated, userId, partnerId);
+        await playBoardMove(ctx, game, userId, args.p_move, { stake: stakeArg, color: colorArg });
         // The operation record keeps only this receipt, never the game's content.
         return { game_id: game.id };
       },
@@ -430,6 +449,7 @@ export const start_rematch = mutation({
           turn_started_at: now,
           turn_reminder_sent_at: undefined,
         });
+        await scheduleReviewDemoTurn(ctx, updated);
         // The new starter moves next. Starting the game yourself needs no push.
         if (starterId !== userId) {
           await enqueueBoardGamePush(ctx, updated, userId, starterId);
@@ -444,6 +464,51 @@ export const start_rematch = mutation({
       },
     );
     return await currentBoardGameView(ctx, userId, gameId);
+  },
+});
+
+// --- Review demo partner ----------------------------------------------------
+
+/** The demo partner answers after a pause a person would take, so the reply is not instant. */
+const DEMO_REPLY_MIN_MS = 3000;
+const DEMO_REPLY_SPREAD_MS = 4000;
+
+/**
+ * Whether the turn is the App Store review demo partner's, the one account that never opens the app.
+ * One indexed read, because every accepted move asks. This stays out of `lib/reviewAccess.ts` so
+ * this query module's import graph stays small.
+ */
+async function isReviewDemoPartnerTurn(ctx: ReaderCtx, game: BoardGame): Promise<boolean> {
+  if (game.status !== "playing" || game.turn_user_id === undefined) return false;
+  const session = await ctx.db
+    .query("review_access_sessions")
+    .withIndex("by_couple_id", (q) => q.eq("couple_id", game.couple_id))
+    .first();
+  return session?.seeded_partner_user_id === game.turn_user_id;
+}
+
+/** Queues the demo partner's reply when the turn is theirs. Call it after every change of whose turn it is. */
+async function scheduleReviewDemoTurn(ctx: WriterCtx, game: BoardGame): Promise<void> {
+  if (!(await isReviewDemoPartnerTurn(ctx, game))) return;
+  await ctx.scheduler.runAfter(DEMO_REPLY_MIN_MS + Math.random() * DEMO_REPLY_SPREAD_MS, internal.boardGames.play_review_demo_turn, {
+    p_game_id: game.id,
+    p_version: game.version,
+  });
+}
+
+/**
+ * The demo partner's reply, queued by `scheduleReviewDemoTurn` for one version of a game. It plays
+ * a move like the partner's phone would, and does nothing when that version is gone or the turn is not theirs.
+ */
+export const play_review_demo_turn = internalMutation({
+  args: { p_game_id: v.string(), p_version: v.number() },
+  handler: async (ctx, args) => {
+    const game = await getByUuid(ctx, "board_games", args.p_game_id);
+    if (!game || game.version !== args.p_version || !(await isReviewDemoPartnerTurn(ctx, game))) return;
+    const state = replay(rulesFor(game.kind), game.moves);
+    if (state === null) return fail("XX000", "the stored game is not valid");
+    const move = pickReviewDemoMove(game.kind, state, Math.random);
+    await playBoardMove(ctx, game, game.turn_user_id!, move, { stake: null, color: null });
   },
 });
 
