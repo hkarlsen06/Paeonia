@@ -76,7 +76,7 @@ struct HomeVisitCard: View {
 
     private func cardButton(@ViewBuilder _ card: () -> some View) -> some View {
         Button { isDetailPresented = true } label: { card() }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .accessibilityIdentifier("home.visit.card")
             .transition(.opacity)
     }
@@ -142,7 +142,7 @@ struct HomeVisitCard: View {
                     }
                     .paeoniaTapTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
                 .accessibilityIdentifier("home.visit.prompt")
 
                 if canMoveDown { moveDownButton }

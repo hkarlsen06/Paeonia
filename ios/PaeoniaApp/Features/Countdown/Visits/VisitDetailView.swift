@@ -53,6 +53,8 @@ struct VisitDetailView: View {
             .paeoniaGroupedList()
             // The planning fields give way to the visit they planned.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit?.id)
+            // Things to do slide in and out as either partner adds or deletes them.
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visits.state.items.map(\.id))
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(isTogetherToday ? .homeVisitTogetherToday : .homeVisitLabel))
             .navigationBarTitleDisplayMode(.inline)
@@ -121,11 +123,16 @@ struct VisitDetailView: View {
     }
 
     private func visitHeader(_ visit: Visit, today: LockScreenCalendarDate) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if let headline = visit.phase(on: today).headline {
+        let phase = visit.phase(on: today)
+        let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            if let headline = phase.headline {
                 Text(headline)
                     .font(PaeoniaTypography.display)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    // Rolls at midnight and after an edit of the dates while the screen is open.
+                    .contentTransition(.numericText(value: Double(daysToGo ?? 0)))
+                    .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: daysToGo)
                     .accessibilityIdentifier("visit.detail.countdown")
             }
             Text(visit.dateRangeText())

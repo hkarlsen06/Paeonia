@@ -125,6 +125,8 @@ struct RelationshipTimelineView: View {
     private var timelineContent: some View {
         let past = pastEvents
         let upcoming = upcomingEvents
+        // Kept apart, so an event that crosses the hero without changing order still animates.
+        let eventIDs = [past.map(\.id), upcoming.map(\.id)]
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space32) {
             if let startDate {
                 RelationshipTimelineStartRow(date: startDate, onEdit: presentEditor)
@@ -146,6 +148,10 @@ struct RelationshipTimelineView: View {
                     .modifier(veil(distance: index))
             }
         }
+        // Rows slide aside for an event that is added, moved by an edit or removed, by
+        // this phone or live from the partner. Keyed on the ids, so the veil lifting and
+        // the day count keep their own timing.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: eventIDs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
@@ -223,7 +229,7 @@ struct RelationshipTimelineView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityHint(Text(.homeMilestoneTimelineEditHint))
         } else {
             eventLabel(for: event, isPast: isPast)
@@ -401,7 +407,7 @@ private struct RelationshipTimelineStartRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(.homeMilestoneTimelineEditHint))
     }

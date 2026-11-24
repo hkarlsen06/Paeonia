@@ -32,6 +32,8 @@ struct VisitDraftFields: View {
     /// The visit being edited was deleted by the partner, which the fields say instead.
     var isDeleted = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             datesSection
@@ -76,6 +78,8 @@ struct VisitDraftFields: View {
         }
         .font(PaeoniaTypography.body)
         .tint(.paeoniaAccentPrimary)
+        // The notice fades in when the last day moves before the first, and out when it moves back.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: draft.isRangeValid)
     }
 
     private func notice(_ text: LocalizedStringResource) -> some View {
