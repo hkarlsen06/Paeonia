@@ -36,6 +36,10 @@ struct StoryEditorView: View {
     @State private var isOverBin = false
     /// The crop when a pinch on the media started.
     @State private var cropStart: CGRect?
+    /// Where the words show, in window points. Words a crop left outside it can't be touched.
+    @State private var overlayFrame = CGRect.zero
+    /// The media is on its way out after a swipe down.
+    @State private var isDiscarding = false
     @FocusState private var focusedTextID: UUID?
     @Namespace private var textSpace
     @Environment(\.displayScale) private var displayScale
@@ -98,12 +102,15 @@ struct StoryEditorView: View {
 
     /// Taps and drags on the canvas work only while nothing else is going on.
     private var takesGestures: Bool {
-        editor.takesCanvasGestures && !destination.isPosting
+        editor.takesCanvasGestures && !destination.isPosting && !isDiscarding
     }
 
-    /// Placed words in the order they are drawn, topmost last.
+    /// Placed words in the order they are drawn, topmost last, where they show.
     private var wordAreas: [StoryWordArea] {
-        editor.edits.texts.compactMap { item in wordFrames[item.id].map { StoryWordArea(id: item.id, frame: $0) } }
+        editor.edits.texts.compactMap { item in
+            guard let frame = wordFrames[item.id]?.intersection(overlayFrame), !frame.isEmpty else { return nil }
+            return StoryWordArea(id: item.id, frame: frame)
+        }
     }
 
     // MARK: - Stage
@@ -197,7 +204,6 @@ struct StoryEditorView: View {
                 let isBinned = isOverBin && movingID == item.id
                 StoryTextLabel(item: item, frameWidth: editor.edits.frameSize.width, inset: PaeoniaSpacing.space12)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wordFrames[item.id] = $0 }
-                    .onDisappear { wordFrames[item.id] = nil }
                     .scaleEffect(isBinned ? 0.5 : 1)
                     .opacity(isBinned ? 0.6 : 1)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isBinned)
@@ -211,6 +217,7 @@ struct StoryEditorView: View {
                     .accessibilityAction(named: Text(.storiesEditorDeleteText)) { remove(item.id) }
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlayFrame = $0 }
         .accessibilityHidden(editor.mode != .idle)
     }
 
@@ -241,8 +248,8 @@ struct StoryEditorView: View {
                 discard: requestDiscard, onPosted: onPosted
             )
             .opacity(1 - min(dismissal / 120, 1))
-            // Share can't start while the media is pulled away or words move.
-            .allowsHitTesting(dismissal == 0 && wordsStart == nil)
+            // Nothing starts while the media is pulled away, words move or a pinch crops.
+            .allowsHitTesting(dismissal == 0 && wordsStart == nil && cropStart == nil)
         case .editingText:
             StoryTextEditingControls(
                 editor: editor, textSpace: textSpace, focusedTextID: $focusedTextID, endEditing: endEditing
@@ -269,7 +276,9 @@ struct StoryEditorView: View {
         Self.animate(reduceMotion) { editor.startText(at: point) }
     }
 
+    /// Also VoiceOver's, so it checks that nothing else is going on.
     private func edit(_ id: UUID) {
+        guard takesGestures else { return }
         Self.animate(reduceMotion) { editor.editText(id) }
     }
 
@@ -279,6 +288,7 @@ struct StoryEditorView: View {
     }
 
     private func remove(_ id: UUID) {
+        guard takesGestures else { return }
         Self.animate(reduceMotion) { editor.removeText(id) }
     }
 }
@@ -324,7 +334,9 @@ extension StoryEditorView {
         case .changed:
             guard let start = wordsStart else { return }
             editor.moveText(id, to: moved(start.center, by: translation))
-            isOverBin = binFrame.insetBy(dx: -PaeoniaSpacing.space16, dy: -PaeoniaSpacing.space16).contains(finger)
+            // The bin has no frame until it first lays out.
+            isOverBin = !binFrame.isEmpty
+                && binFrame.insetBy(dx: -PaeoniaSpacing.space16, dy: -PaeoniaSpacing.space16).contains(finger)
         case .ended, .cancelled:
             // Dropped words leave the screen as they look over the bin, small. A removed view
             // keeps its last look, so `isOverBin` can change in the same update.
@@ -343,7 +355,7 @@ extension StoryEditorView {
             wordsStart = editor.edits.texts.first { $0.id == id }
         case .changed:
             guard let start = wordsStart else { return }
-            editor.resizeText(id, to: start.size * scale)
+            editor.resizeText(id, from: start.size, by: scale)
             editor.moveText(id, to: moved(start.center, by: translation))
         case .ended, .cancelled:
             wordsStart = nil
@@ -387,6 +399,7 @@ extension StoryEditorView {
             if discards { isConfirmingDiscard = true }
             return
         }
+        isDiscarding = true
         guard !reduceMotion else { return editor.discard() }
         withAnimation(.easeIn(duration: PaeoniaMotion.motionFast)) {
             dismissal = max(editor.screen.height, 1)

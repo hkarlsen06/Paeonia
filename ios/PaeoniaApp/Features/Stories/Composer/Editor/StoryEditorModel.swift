@@ -328,7 +328,7 @@ extension StoryEditorModel {
     }
 
     func editText(_ id: UUID) {
-        guard mode == .idle, edits.texts.contains(where: { $0.id == id }) else { return }
+        guard takesCanvasGestures, edits.texts.contains(where: { $0.id == id }) else { return }
         textPart = .words
         mode = .editingText(id)
     }
@@ -393,11 +393,14 @@ extension StoryEditorModel {
         updateText(id) { $0.center = Self.clamped(center, to: reachable) }
     }
 
-    /// A pinch on placed words. Words typed next start at this size too.
-    func resizeText(_ id: UUID, to size: CGFloat) {
+    /// A pinch on placed words, from their size when it started. A crop can leave words
+    /// outside the usual sizes, and they don't jump back into them as the pinch starts. Words
+    /// typed next start at this size too.
+    func resizeText(_ id: UUID, from start: CGFloat, by scale: CGFloat) {
         guard takesCanvasGestures else { return }
-        textSize = min(max(size, StoryTextItem.sizes.lowerBound), StoryTextItem.sizes.upperBound)
-        let size = textSize
+        let sizes = StoryTextItem.sizes
+        let size = min(max(start * scale, min(sizes.lowerBound, start)), max(sizes.upperBound, start))
+        textSize = min(max(size, sizes.lowerBound), sizes.upperBound)
         updateText(id) { $0.size = size }
     }
 

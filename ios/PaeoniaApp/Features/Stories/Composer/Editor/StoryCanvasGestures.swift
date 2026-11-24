@@ -64,19 +64,25 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.wordAreas = wordAreas
         context.coordinator.onEvent = onEvent
-        // Turning a recognizer off mid-gesture cancels it, so a mode change ends the gesture.
-        for recognizer in view.gestureRecognizers ?? [] where recognizer.isEnabled != isEnabled {
-            recognizer.isEnabled = isEnabled
+        // Turning a recognizer off mid-gesture cancels it, and the cancel changes the editor's
+        // state, which can't happen during this update.
+        let isEnabled = isEnabled
+        DispatchQueue.main.async {
+            for recognizer in view.gestureRecognizers ?? [] where recognizer.isEnabled != isEnabled {
+                recognizer.isEnabled = isEnabled
+            }
         }
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// What the fingers on the canvas are doing. The pan owns a move or a pull, the pinch
+        /// owns a resize or a crop, and only the owner's end finishes it.
         private enum Session {
             case none
             case moving(UUID)
             case pulling
-            case resizing(UUID, start: CGPoint)
-            case cropping(start: CGPoint)
+            case resizing(UUID)
+            case cropping
             /// The gesture ended while a finger stays down. That finger does nothing more.
             case spent
         }
@@ -91,10 +97,18 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         private var panTarget = StoryCanvasTarget.media
         private var isPanning = false
         private var isPinching = false
+        /// The tap's finger and where it landed. A tap reports where it landed, not where it lifted.
+        private weak var tapTouch: UITouch?
+        private var tapStart = CGPoint.zero
+        /// Where the pinch's middle started, on the stage and in the window. The stage moves
+        /// while a pull springs back, so the fingers' travel is measured in the window.
+        private var pinchStart = (stage: CGPoint.zero, window: CGPoint.zero)
 
         /// A pinch reaches words this far around them, since two fingers rarely both land on a
         /// line of words.
         private static let pinchReach: CGFloat = 24
+        /// A tap that travels further than this was a short swipe.
+        private static let tapSlop: CGFloat = 12
 
         func install(on view: UIView) {
             tap.addTarget(self, action: #selector(tapped))
@@ -118,11 +132,23 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
             words(at: windowPoint).map(StoryCanvasTarget.words) ?? .media
         }
 
+        /// Words under either finger of the pinch, or the media.
+        private var pinchTarget: StoryCanvasTarget {
+            let touched = (0 ..< pinch.numberOfTouches).lazy
+                .compactMap { self.words(at: self.pinch.location(ofTouch: $0, in: nil), reach: Self.pinchReach) }
+                .first
+            return touched.map(StoryCanvasTarget.words) ?? .media
+        }
+
         // MARK: Delegate
 
         /// The pan's first finger picks what it moves. A finger at the left edge that is not on
         /// words is left to the composer's close swipe.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if recognizer === tap, tap.numberOfTouches == 0 {
+                tapTouch = touch
+                tapStart = touch.location(in: nil)
+            }
             guard recognizer === pan, pan.numberOfTouches == 0 else { return true }
             let point = touch.location(in: nil)
             let target = target(at: point)
@@ -131,9 +157,12 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
             return true
         }
 
-        /// Words move any way. The media only starts a pull that goes down.
+        /// One finger starts nothing while two are down or a pinch has just ended. Words move
+        /// any way, and the media only starts a pull that goes down.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard recognizer === pan, panTarget == .media else { return true }
+            guard recognizer === pan else { return true }
+            guard case .none = session, !isPinching, pinch.numberOfTouches < 2 else { return false }
+            guard panTarget == .media else { return true }
             let translation = pan.translation(in: nil)
             return translation.y > abs(translation.x)
         }
@@ -149,6 +178,8 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
 
         @objc private func tapped() {
             guard tap.state == .ended, let view = tap.view else { return }
+            let lift = tapTouch?.location(in: nil) ?? tapStart
+            guard hypot(lift.x - tapStart.x, lift.y - tapStart.y) <= Self.tapSlop else { return }
             onEvent(.tap(point: tap.location(in: view), target: target(at: tap.location(in: nil))), .ended)
         }
 
@@ -196,21 +227,27 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         }
 
         @objc private func pinched() {
-            guard let view = pinch.view else { return }
             switch pinch.state {
             case .began:
                 isPinching = true
-                beginPinch(at: pinch.location(in: view))
+                pinchStart = (pinch.location(in: pinch.view), pinch.location(in: nil))
+                beginPinch()
             case .changed:
-                // With a finger lifted, the middle jumps to the other finger.
-                guard pinch.numberOfTouches >= 2 else { return }
-                sendPinch(.changed, location: pinch.location(in: view))
+                guard pinch.numberOfTouches >= 2 else {
+                    // A finger lifted. The pinch ends here, so a finger put back down elsewhere
+                    // can't make the words or the picture jump.
+                    sendPinch(.ended)
+                    if case .resizing = session { session = .spent }
+                    if case .cropping = session { session = .spent }
+                    return
+                }
+                sendPinch(.changed)
             case .ended:
-                sendPinch(.ended, location: pinch.location(in: view))
+                sendPinch(.ended)
                 isPinching = false
                 settle()
             case .cancelled, .failed:
-                sendPinch(.cancelled, location: pinch.location(in: view))
+                sendPinch(.cancelled)
                 isPinching = false
                 settle()
             default:
@@ -219,8 +256,8 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         }
 
         /// A second finger on moving words sizes the same words. On a pull it lets the media go
-        /// back and crops instead. Otherwise the words under either finger, or the media.
-        private func beginPinch(at start: CGPoint) {
+        /// back and sizes the words under the fingers, or crops.
+        private func beginPinch() {
             let target: StoryCanvasTarget
             switch session {
             case let .moving(id):
@@ -228,40 +265,50 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
                 target = .words(id)
             case .pulling:
                 sendPan(.cancelled)
-                target = .media
+                target = pinchTarget
             case .none:
-                let touched = (0 ..< pinch.numberOfTouches).lazy
-                    .compactMap { self.words(at: self.pinch.location(ofTouch: $0, in: nil), reach: Self.pinchReach) }
-                    .first
-                target = touched.map(StoryCanvasTarget.words) ?? .media
+                target = pinchTarget
             default:
                 return
             }
             switch target {
             case let .words(id):
-                session = .resizing(id, start: start)
+                session = .resizing(id)
                 onEvent(.resize(id, scale: 1, translation: .zero), .began)
             case .media:
-                session = .cropping(start: start)
-                onEvent(.crop(scale: 1, start: start, location: start), .began)
+                session = .cropping
+                onEvent(.crop(scale: 1, start: pinchStart.stage, location: pinchStart.stage), .began)
             }
         }
 
-        private func sendPinch(_ phase: StoryCanvasPhase, location: CGPoint) {
+        private func sendPinch(_ phase: StoryCanvasPhase) {
+            let window = pinch.location(in: nil)
+            let travel = CGSize(width: window.x - pinchStart.window.x, height: window.y - pinchStart.window.y)
             switch session {
-            case let .resizing(id, start):
-                let translation = CGSize(width: location.x - start.x, height: location.y - start.y)
-                onEvent(.resize(id, scale: pinch.scale, translation: translation), phase)
-            case let .cropping(start):
+            case let .resizing(id):
+                onEvent(.resize(id, scale: pinch.scale, translation: travel), phase)
+            case .cropping:
+                let start = pinchStart.stage
+                let location = CGPoint(x: start.x + travel.width, y: start.y + travel.height)
                 onEvent(.crop(scale: pinch.scale, start: start, location: location), phase)
             default:
                 break
             }
         }
 
-        /// A gesture ends with its recognizer. The session ends once no finger is left.
+        /// Called when a recognizer ends. Only the gesture's owner finishes it, and a finger
+        /// left down keeps the session spent until it lifts.
         private func settle() {
-            session = isPanning || isPinching ? .spent : .none
+            switch session {
+            case .moving, .pulling:
+                if !isPanning { session = isPinching ? .spent : .none }
+            case .resizing, .cropping:
+                if !isPinching { session = isPanning ? .spent : .none }
+            case .spent:
+                if !isPanning, !isPinching { session = .none }
+            case .none:
+                break
+            }
         }
     }
 }

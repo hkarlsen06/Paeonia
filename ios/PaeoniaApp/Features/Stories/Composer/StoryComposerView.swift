@@ -165,7 +165,8 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
         Coordinator()
     }
 
-    /// Runs alongside the editor's own drags, which would otherwise take a touch at the edge first.
+    /// Runs alongside other gestures, which would otherwise take a touch at the edge first, but
+    /// not the story editor's, and leaves touches on placed words alone.
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var wordAreas: [CGRect] = []
 
@@ -174,11 +175,13 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
             return !wordAreas.contains { $0.contains(point) }
         }
 
+        /// The story editor's own gestures leave the edge to this one, and this one never runs
+        /// alongside them, so a swipe from the edge never also crops or starts words.
         func gestureRecognizer(
             _: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool {
-            true
+            !(other.delegate is StoryCanvasGestureSurface.Coordinator)
         }
     }
 
