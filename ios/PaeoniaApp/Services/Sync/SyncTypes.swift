@@ -114,6 +114,8 @@ nonisolated enum SyncPendingOperationKind: String, Codable, CaseIterable, Sendab
     case createChatThreadWithMessage = "create_chat_thread_with_message"
     case sendThreadMessage = "send_thread_message"
     case deleteThreadMessage = "delete_thread_message"
+    /// Opens, keeps or reports a screenshot of a view-once photo or video in a chat.
+    case actOnViewOnceMessage = "act_on_view_once_message"
     /// Declines the partner's call and writes a reply in "Just us" in one server call.
     case declineCallWithReply = "decline_call_with_reply"
     case updateMediaAlternative = "update_media_accessibility_text"

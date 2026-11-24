@@ -20,6 +20,8 @@ extension ThreadChatViewModel.Notice {
         case .reactionFailed: .reactionsErrorTitle
         case .deleteFailed: .dailyChatErrorDeleteTitle
         case .deleteWaiting: .dailyChatErrorDeleteWaitingTitle
+        case .viewOnceGone: .chatViewOnceGoneTitle
+        case .viewOnceFailed: .chatViewOnceFailedTitle
         }
     }
 
@@ -46,6 +48,8 @@ extension ThreadChatViewModel.Notice {
             failure == .offline ? .commonOfflineMessage : .reactionsErrorFailed
         case .deleteFailed: .dailyChatErrorDeleteMessage
         case .deleteWaiting: .dailyChatErrorDeleteWaitingMessage
+        case .viewOnceGone: .chatViewOnceGoneMessage
+        case .viewOnceFailed: .dailyChatErrorDeleteMessage
         }
     }
 }

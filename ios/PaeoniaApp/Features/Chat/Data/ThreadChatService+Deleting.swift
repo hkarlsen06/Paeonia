@@ -57,9 +57,10 @@ extension ThreadChatService {
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
     }
 
-    /// A server result with the user's pending deletes applied. The attachments and voice
-    /// recordings of every message it shows as deleted leave this phone, whoever deleted
-    /// them, so a deleted file does not stay in the cache on the partner's phone.
+    /// A server result with the user's pending deletes and view-once actions applied. The
+    /// attachments and voice recordings of every message it shows as deleted leave this phone,
+    /// whoever deleted them, so a deleted file does not stay in the cache on the partner's phone.
+    /// So do the files of a view-once message that was opened or expired.
     func withDeletions(
         _ incoming: [ThreadChatMessage],
         cached: [ThreadChatMessage],
@@ -71,7 +72,7 @@ extension ThreadChatService {
         )
         let removed = ThreadChatMessage.mediaAssetIDsDeleted(in: shown, comparedTo: cached)
         if !removed.isEmpty { await mediaCache?.evict(mediaAssetIDs: removed) }
-        return shown
+        return await withViewOnceActions(shown, cached: cached, ownerUserID: ownerUserID)
     }
 
     private func queueDeletion(

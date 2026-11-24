@@ -45,6 +45,9 @@ struct ThreadChatView: View {
     @State private var isVisible = false
     @State var composerHeight: CGFloat = 0
     @State private var mediaViewer: PaeoniaImageViewerSelection?
+    /// The partner's view-once message open in its viewer.
+    @State private var viewOnceMessage: ThreadChatMessage?
+    @State private var isShowingViewOnceCamera = false
     @State private var projectionStore = ThreadChatProjectionStore()
     @State private var timestampReveal = ThreadChatTimestampReveal()
     @State private var highlightedRowID: String?
@@ -149,6 +152,10 @@ struct ThreadChatView: View {
         .onChange(of: viewModel.hasLoadedRounds) { applyOpeningScroll() }
         .onChange(of: revealingRowID, initial: true) { finishRevealAfterItPlays() }
         .paeoniaImageViewer(selection: $mediaViewer)
+        .modifier(ThreadChatViewOnceCovers(
+            viewModel: viewModel, openedMessage: $viewOnceMessage, isShowingCamera: $isShowingViewOnceCamera,
+            onSent: scrollToNewest
+        ))
         .dailyChatDeleteConfirmation(viewModel: viewModel)
     }
 
@@ -220,7 +227,8 @@ struct ThreadChatView: View {
                     },
                     beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
                     beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
-                    onTextChanged: viewModel.draftChanged
+                    onTextChanged: viewModel.draftChanged,
+                    onOpenViewOnceCamera: viewModel.canSendViewOnce ? { isShowingViewOnceCamera = true } : nil
                 )
                 .chatDraftFromSiri(viewModel: viewModel, text: params.text)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
@@ -299,6 +307,7 @@ struct ThreadChatView: View {
             onRetry: { retry(row.message) },
             onTapQuoted: jumpToMessage,
             onOpenAttachment: openAttachment,
+            onOpenViewOnce: { viewOnceMessage = $0 },
             onOpenHeader: onOpenHeader,
             onToggleGameResult: { reference in Task { await viewModel.toggleGameResult(reference) } },
             onToggleGameRun: { viewModel.toggleGameRun($0) },
@@ -360,7 +369,9 @@ extension ThreadChatView {
     private func retry(_ message: ThreadChatMessage?) {
         guard let message, message.delivery == .failed else { return }
         Task {
-            if message.voice != nil {
+            if message.isViewOnce {
+                await viewModel.resendViewOnce(message)
+            } else if message.voice != nil {
                 await viewModel.resendVoice(message)
             } else if !(message.attachments ?? []).isEmpty {
                 await viewModel.resendAttachments(message)
@@ -392,6 +403,8 @@ extension ThreadChatView {
             if let target = row.message { viewModel.askToDelete(target) }
         case .report:
             report(row)
+        case .saveToChat:
+            if let target = row.message { Task { await viewModel.act(.save, on: target) } }
         case .favorite, .unfavorite:
             toggleFavorite(of: row)
         }
@@ -418,10 +431,11 @@ extension ThreadChatView {
     }
 
     /// Opens the full-screen viewer with every photo, GIF and video in the chat, at the tapped
-    /// one, so a swipe goes through the rest. Like Tidex's chat gallery.
+    /// one, so a swipe goes through the rest. Like Tidex's chat gallery. A message sent to view
+    /// once opens only in its own viewer.
     private func openAttachment(_ tapped: ThreadChatAttachment) {
         guard let initial = ThreadChatAttachmentLayout.cacheKey(for: tapped) else { return }
-        var items = viewModel.messages.flatMap { message in
+        var items = viewModel.messages.filter { !$0.isViewOnce }.flatMap { message in
             (message.attachments ?? []).compactMap { viewerItem($0, of: message) }
         }
         if !items.contains(where: { $0.id == initial }) {

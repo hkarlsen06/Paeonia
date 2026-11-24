@@ -28,6 +28,8 @@ struct ThreadChatComposer: View {
     let beginVoiceDraft: () -> ThreadChatVoiceDraftEditing?
     let beginAttachmentDraft: () -> ThreadChatAttachmentDraftEditing?
     let onTextChanged: (String) -> Void
+    /// Opens the camera for a photo or video the partner can open once. Nil hides the button.
+    var onOpenViewOnceCamera: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -327,8 +329,9 @@ extension ThreadChatComposer {
             .accessibilityHidden(true)
     }
 
-    /// The mic while the field is empty, the send button otherwise. A full-height slot
-    /// centers it on one line and keeps it at the bottom when the text grows.
+    /// The mic while the field is empty, with the view-once camera beside it, and the send
+    /// button otherwise. A full-height slot centers it on one line and keeps it at the bottom
+    /// when the text grows.
     private var trailingButton: some View {
         Group {
             if editingMessage != nil {
@@ -342,13 +345,8 @@ extension ThreadChatComposer {
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(trimmedText.isEmpty || isTooLong)
             } else if trimmedText.isEmpty, staging.staged.isEmpty, !staging.isProcessing {
-                roundButton(
-                    systemImage: "mic.fill",
-                    label: .dailyChatComposerRecord,
-                    isProminent: false,
-                    action: startRecording
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                microphoneAndCamera
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
             } else {
                 sendButton
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))

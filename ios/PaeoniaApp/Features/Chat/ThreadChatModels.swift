@@ -139,6 +139,14 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// Set when the message is an ask to talk in "Just us". The sender asked, and like a call's
     /// row it has no text and takes no reply, reaction, edit or delete.
     var talk: ThreadChatTalk?
+    /// Set while the message is a photo or video sent to view once. Nil on a normal message,
+    /// also one that somebody kept.
+    var viewOnce: ThreadChatViewOnce?
+    /// Who kept a view-once message in the chat.
+    var savedByUserID: UUID?
+    /// When the partner first took a screenshot or recorded the screen while a view-once
+    /// message was open.
+    var screenshotAt: Date?
 
     /// A row the server writes for a call or an ask to talk, not one anybody typed.
     var isCallOrTalk: Bool { call != nil || talk != nil }
@@ -156,7 +164,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// they never get here.
     func canEdit(by userID: UUID?, now: Date = .now) -> Bool {
         senderUserID == userID && delivery == .sent && !isDeleted && threadID != nil && voice == nil
-            && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && viewOnce == nil && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && now.timeIntervalSince(createdAt) <= Self.editWindow
     }
 
@@ -340,12 +348,16 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
             reactions: reactions,
             deletedAt: deletedAt,
             call: call,
-            talk: talk
+            talk: talk,
+            viewOnce: viewOnce,
+            savedByUserID: savedByUserID,
+            screenshotAt: screenshotAt
         )
     }
 
+    /// A view-once message counts, also once its photo or video is gone.
     var hasMedia: Bool {
-        voice != nil || !(attachments ?? []).isEmpty
+        voice != nil || !(attachments ?? []).isEmpty || viewOnce != nil
     }
 
     /// The server's name for the message's first file, which the chat's preview reads.
@@ -644,6 +656,8 @@ nonisolated struct SendChatMessagePayload: Codable, Equatable, Sendable {
     var voice: ThreadChatVoicePayload?
     var attachments: ThreadChatAttachmentsPayload?
     var replyTo: ThreadChatItemID?
+    /// One photo or video the partner can open once, with no text and no reply.
+    var viewOnce = false
 }
 
 /// A queued delete of a message the user took back.

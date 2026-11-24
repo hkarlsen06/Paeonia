@@ -84,7 +84,8 @@ extension ThreadChatService {
             delivery: .sending,
             voice: content.voice?.pendingVoice,
             attachments: content.attachments?.pendingAttachments,
-            replyTo: content.replyTo
+            replyTo: content.replyTo,
+            viewOnce: content.viewOnce ? .unopened : nil
         )
     }
 
@@ -111,6 +112,31 @@ extension ThreadChatService {
                 createThread: createThread,
                 replyTo: replyTo,
                 operation: operation
+            )
+        )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    func queueViewOnceMessage(
+        ownerUserID: UUID,
+        coupleID: UUID,
+        subject: ThreadChatSubject,
+        threadID: UUID,
+        attachments: ThreadChatAttachmentsPayload,
+        operation: SyncClientOperation
+    ) async throws -> ThreadChatMessage {
+        try await enqueue(
+            OutgoingChatMessage(
+                ownerUserID: ownerUserID,
+                coupleID: coupleID,
+                subject: subject,
+                threadID: threadID,
+                body: "",
+                attachments: attachments,
+                createThread: false,
+                replyTo: nil,
+                operation: operation,
+                viewOnce: true
             )
         )
     }
@@ -171,6 +197,7 @@ private nonisolated struct OutgoingChatMessage {
     let createThread: Bool
     let replyTo: ThreadChatItemID?
     let operation: SyncClientOperation
+    var viewOnce = false
 
     var operationKind: SyncPendingOperationKind {
         createThread ? .createChatThreadWithMessage : .sendThreadMessage
@@ -198,7 +225,8 @@ private nonisolated struct OutgoingChatMessage {
                 body: body,
                 voice: voice,
                 attachments: attachments,
-                replyTo: replyTo
+                replyTo: replyTo,
+                viewOnce: viewOnce
             )
         )
     }
@@ -217,7 +245,8 @@ private nonisolated struct OutgoingChatMessage {
             voice: voice?.pendingVoice,
             attachments: attachments?.pendingAttachments,
             // A first message can reply to a question's answer or a game's result.
-            replyTo: replyTo
+            replyTo: replyTo,
+            viewOnce: viewOnce ? .unopened : nil
         )
     }
 }
@@ -229,6 +258,7 @@ private nonisolated struct PendingChatContent {
     let voice: ThreadChatVoicePayload?
     let attachments: ThreadChatAttachmentsPayload?
     var replyTo: ThreadChatItemID?
+    var viewOnce = false
 
     /// Nil when the operation is not a chat message, or belongs to another question or couple.
     /// A nil `coupleID` matches every couple.
@@ -253,6 +283,7 @@ private nonisolated struct PendingChatContent {
             voice = payload.voice
             attachments = payload.attachments
             replyTo = payload.replyTo
+            viewOnce = payload.viewOnce
         case .declineCallWithReply:
             guard subjectID == ThreadChatSubject.couple.id,
                   let payload = try? JSONDecoder().decode(DeclineCallReplyPayload.self, from: data),

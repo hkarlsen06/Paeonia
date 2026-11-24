@@ -39,6 +39,15 @@ protocol ThreadChatCaching: Actor {
     func markDeletedInAnyChat(ownerUserID: UUID, messageID: UUID, at date: Date) -> [UUID]
     /// Replaces the copy shown while the message was sending with the one the server accepted.
     func confirm(_ send: ThreadChatConfirmedSend, ownerUserID: UUID)
+    /// Changes one sent message in place, such as a view-once message this person opened.
+    /// Returns the message as it was, or nil when the chat does not have it.
+    @discardableResult
+    func updateMessage(
+        ownerUserID: UUID,
+        subjectID: UUID,
+        messageID: UUID,
+        _ change: @Sendable (inout ThreadChatMessage) -> Void
+    ) -> ThreadChatMessage?
     func clearAll()
     /// Counts purges. A writer that suspends between reading and saving reads this
     /// first, then saves with `saveMessages(_:ownerUserID:subjectID:unlessPurgedSince:)`.
@@ -251,7 +260,8 @@ actor FileThreadChatCache: ThreadChatCaching {
                     delivery: .failed,
                     voice: message.voice,
                     attachments: message.attachments,
-                    replyTo: message.replyTo
+                    replyTo: message.replyTo,
+                    viewOnce: message.viewOnce
                 )
             }
             if found { return }
@@ -275,6 +285,22 @@ actor FileThreadChatCache: ThreadChatCaching {
     func confirm(_ send: ThreadChatConfirmedSend, ownerUserID: UUID) {
         updateSubject(ownerUserID, send.subject.id.uuidString) { $0.storeConfirmedMessage(send) }
         updateCore(ownerUserID) { $0.updateSummary(for: send) }
+    }
+
+    @discardableResult
+    func updateMessage(
+        ownerUserID: UUID,
+        subjectID: UUID,
+        messageID: UUID,
+        _ change: @Sendable (inout ThreadChatMessage) -> Void
+    ) -> ThreadChatMessage? {
+        var before: ThreadChatMessage?
+        updateSubject(ownerUserID, subjectID.uuidString) { document in
+            guard let index = document.messages.firstIndex(where: { $0.id == messageID }) else { return }
+            before = document.messages[index]
+            change(&document.messages[index])
+        }
+        return before
     }
 
     func purgeGeneration() -> Int {

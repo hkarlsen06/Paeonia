@@ -28,6 +28,8 @@ struct ThreadChatMessageRow: View {
     let onRetry: () -> Void
     let onTapQuoted: (ThreadChatItemID) -> Void
     var onOpenAttachment: (ThreadChatAttachment) -> Void = { _ in }
+    /// Opens the partner's unopened view-once photo or video.
+    var onOpenViewOnce: (ThreadChatMessage) -> Void = { _ in }
     /// Opens the memory or story a header row shows. Nil leaves the header without a tap.
     var onOpenHeader: (() -> Void)?
     var onToggleGameResult: (GameChatResultReference) -> Void = { _ in }
@@ -87,6 +89,7 @@ struct ThreadChatMessageRow: View {
                 }
                 VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 3) {
                     payload
+                    viewOnceNotes
                     if hasStatusLine {
                         statusLine
                     }
@@ -177,7 +180,9 @@ struct ThreadChatMessageRow: View {
                 // wide as the bubble and the space beside it stays free for the times.
                 replySwipeContainer {
                     Group {
-                        if message.voice != nil {
+                        if message.isViewOnce {
+                            viewOncePayload(message)
+                        } else if message.voice != nil {
                             voicePayload(message)
                         } else if let attachments = message.attachments, !attachments.isEmpty {
                             attachmentPayloads(attachments, message: message)
@@ -244,7 +249,7 @@ struct ThreadChatMessageRow: View {
             .frameGetterIfNeeded(messageFrame)
     }
 
-    private var bubbleFill: Color {
+    var bubbleFill: Color {
         isCurrentUser ? .paeoniaOutgoingMessage : .paeoniaSurfacePrimary
     }
 
@@ -255,7 +260,7 @@ struct ThreadChatMessageRow: View {
         )
     }
 
-    private var bubbleShape: UnevenRoundedRectangle {
+    var bubbleShape: UnevenRoundedRectangle {
         ThreadChatBubbleShape.shape(for: groupContext)
     }
 

@@ -3,9 +3,11 @@ import Foundation
 // MARK: - Reactions
 
 extension ThreadChatViewModel {
-    /// Like Tidex, any message the server has can get a reaction, the user's own too.
+    /// Like Tidex, any message the server has can get a reaction, the user's own too. A view-once
+    /// photo or video takes no reply but can get a reaction.
     func canReact(to message: ThreadChatMessage) -> Bool {
         canReply(to: message)
+            || (message.isViewOnce && message.delivery == .sent && !message.isDeleted && message.threadID != nil)
     }
 
     /// Either answer can get a reaction once the user can read it.

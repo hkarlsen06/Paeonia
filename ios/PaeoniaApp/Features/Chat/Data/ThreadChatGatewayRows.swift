@@ -215,6 +215,11 @@ nonisolated struct ThreadMessageRow: Decodable {
     var call: ThreadChatCall?
     /// Set on an ask to talk in "Just us".
     var talk: ThreadChatTalk?
+    /// `"unopened"`, `"opened"` or `"expired"` on a photo or video sent to view once. An
+    /// opened or expired one comes with no media.
+    var viewOnce: ThreadChatViewOnce?
+    var savedByUserID: UUID?
+    var screenshotAt: Date?
 
     nonisolated struct MediaRow: Decodable {
         let mediaAssetID: UUID
@@ -259,26 +264,15 @@ nonisolated struct ThreadMessageRow: Decodable {
         guard moderationStatus == "visible" else { return nil }
         // A message its sender took back stays as a bare marker. The server sends no text,
         // files or reactions with it.
-        if let deletedAt {
-            return ThreadChatMessage(
-                id: messageID,
-                threadID: threadID,
-                subjectID: subjectID,
-                senderUserID: senderUserID,
-                body: "",
-                createdAt: createdAt,
-                clientOperationID: nil,
-                delivery: .sent,
-                deletedAt: deletedAt
-            )
-        }
+        if let deletedAt { return takenBack(subjectID: subjectID, at: deletedAt) }
         // A server without media details only ever had voice messages in these chats.
         let media = media ?? (mediaAssetIDs ?? []).map {
             MediaRow(mediaAssetID: $0, mediaType: "voice", width: nil, height: nil, durationMs: nil)
         }
         let voice = media.first { $0.mediaType == "voice" }?.voice
         let attachments = media.compactMap(\.attachment)
-        guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil else { return nil }
+        guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil || viewOnce != nil
+        else { return nil }
         return ThreadChatMessage(
             id: messageID,
             threadID: threadID,
@@ -295,7 +289,24 @@ nonisolated struct ThreadMessageRow: Decodable {
             editedAt: editedAt,
             reactions: reactions,
             call: call,
-            talk: talk
+            talk: talk,
+            viewOnce: viewOnce,
+            savedByUserID: savedByUserID,
+            screenshotAt: screenshotAt
+        )
+    }
+
+    private func takenBack(subjectID: UUID, at deletedAt: Date) -> ThreadChatMessage {
+        ThreadChatMessage(
+            id: messageID,
+            threadID: threadID,
+            subjectID: subjectID,
+            senderUserID: senderUserID,
+            body: "",
+            createdAt: createdAt,
+            clientOperationID: nil,
+            delivery: .sent,
+            deletedAt: deletedAt
         )
     }
 
@@ -316,6 +327,9 @@ nonisolated struct ThreadMessageRow: Decodable {
         case reactions
         case call
         case talk
+        case viewOnce = "view_once"
+        case savedByUserID = "saved_by_user_id"
+        case screenshotAt = "screenshot_at"
     }
 }
 

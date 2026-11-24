@@ -1,6 +1,27 @@
 import SwiftUI
 
 extension ThreadChatComposer {
+    /// The microphone, with the camera for a view-once photo or video beside it.
+    var microphoneAndCamera: some View {
+        HStack(spacing: PaeoniaSpacing.space4) {
+            if let onOpenViewOnceCamera {
+                roundButton(
+                    systemImage: "camera.fill",
+                    label: .chatViewOnceCameraButton,
+                    isProminent: false,
+                    action: onOpenViewOnceCamera
+                )
+                .accessibilityIdentifier("chat.composer.viewOnceCamera")
+            }
+            roundButton(
+                systemImage: "mic.fill",
+                label: .dailyChatComposerRecord,
+                isProminent: false,
+                action: startRecording
+            )
+        }
+    }
+
     // MARK: - Voice
 
     var recordingBar: some View {

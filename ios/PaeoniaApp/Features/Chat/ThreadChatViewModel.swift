@@ -31,6 +31,10 @@ final class ThreadChatViewModel {
         case deleteFailed
         /// The message is still on its way to the server, so it can't be taken back yet.
         case deleteWaiting
+        /// A view-once photo or video was opened too long ago, or ran out, so it can't be kept.
+        case viewOnceGone
+        /// Opening or keeping a view-once photo or video could not be saved on this phone.
+        case viewOnceFailed
     }
 
     static let maximumMessageLength = 4_000
@@ -456,7 +460,7 @@ extension ThreadChatViewModel {
 
     /// The queued form of prepared attachments. Every attachment is reserved under one new
     /// message id, with fixed upload operations so a retry reuses them.
-    private func attachmentsPayload(for attachments: [ThreadChatAttachment]) -> ThreadChatAttachmentsPayload? {
+    func attachmentsPayload(for attachments: [ThreadChatAttachment]) -> ThreadChatAttachmentsPayload? {
         guard !attachments.isEmpty else { return nil }
         return ThreadChatAttachmentsPayload(
             messageID: UUID(),

@@ -508,6 +508,9 @@ extension ThreadChatProjection {
         let hasLocalAttachments: Bool
         let isEdited: Bool
         let isDeleted: Bool
+        let viewOnce: ThreadChatViewOnce?
+        let savedByUserID: UUID?
+        let screenshotAt: Date?
         let call: ThreadChatCall?
         let talk: ThreadChatTalk?
         let groupContext: ThreadChatGroupContext
@@ -530,6 +533,9 @@ extension ThreadChatProjection {
             hasLocalAttachments = (message.attachments ?? []).contains { $0.local != nil }
             isEdited = message.editedAt != nil
             isDeleted = message.isDeleted
+            viewOnce = message.viewOnce
+            savedByUserID = message.savedByUserID
+            screenshotAt = message.screenshotAt
             call = message.call
             talk = message.talk
             self.groupContext = groupContext

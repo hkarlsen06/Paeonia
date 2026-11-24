@@ -10,6 +10,8 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
     case copy
     case delete
     case report
+    /// Keeps a view-once photo or video in the chat for good.
+    case saveToChat
     /// Stars an answer. The star is private to this person (see `FavoritesStore`).
     case favorite
     case unfavorite
@@ -21,6 +23,7 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
         case .copy: String(localized: .dailyChatActionCopy)
         case .delete: String(localized: .dailyChatActionDelete)
         case .report: String(localized: .dailyChatActionReport)
+        case .saveToChat: String(localized: .chatViewOnceSave)
         case .favorite: String(localized: .favoritesStar)
         case .unfavorite: String(localized: .favoritesRemoveStar)
         }
@@ -33,6 +36,7 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
         case .copy: Image(systemName: "doc.on.doc")
         case .delete: Image(systemName: "trash")
         case .report: Image(systemName: "flag")
+        case .saveToChat: Image(systemName: "bookmark")
         case .favorite: Image(systemName: "star")
         case .unfavorite: Image(systemName: "star.slash")
         }
@@ -54,10 +58,16 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
         }
         // A message its sender took back has nothing left to reply to, copy, or report.
         if message.id.hasPrefix(ThreadChatProjection.deletedRowPrefix) { return [] }
+        let isOnServer = message.status == .sent
+        if message.id.hasPrefix(ThreadChatProjection.viewOnceRowPrefix) {
+            return viewOnceItems(
+                isPartner: isPartner, isOnServer: isOnServer,
+                isUnopened: message.id.hasPrefix(ThreadChatProjection.unopenedViewOnceRowPrefix)
+            )
+        }
         let isAnswer = message.id.hasPrefix(ThreadChatProjection.answerRowPrefix)
         // Only a message the server has can be replied to or reported. Answers on the page
         // can always be replied to.
-        let isOnServer = message.status == .sent
         if isAnswer || isOnServer {
             items.append(.reply)
         }
@@ -82,5 +92,12 @@ enum ThreadChatMenuAction: MessageMenuAction, Sendable {
             items.append(.report)
         }
         return items
+    }
+
+    /// A view-once photo or video has no text and takes no reply. Its sender can keep it until
+    /// it is opened, and delete it. The partner keeps it from the viewer, and can report it.
+    private static func viewOnceItems(isPartner: Bool, isOnServer: Bool, isUnopened: Bool) -> [Self] {
+        if isPartner { return isOnServer ? [.report] : [] }
+        return (isOnServer && isUnopened ? [.saveToChat] : []) + [.delete]
     }
 }

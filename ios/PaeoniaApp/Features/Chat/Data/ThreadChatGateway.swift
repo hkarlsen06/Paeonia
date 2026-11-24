@@ -32,6 +32,19 @@ protocol ThreadChatGateway: Actor {
         replyTo: ThreadChatItemID?,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessageResponse
+    /// Sends one uploaded photo or video the partner can open once.
+    func sendViewOnceMessage(
+        threadID: UUID,
+        mediaAssetIDs: [UUID],
+        operation: SyncClientOperation
+    ) async throws -> ThreadChatMessageResponse
+    /// Opens, keeps or reports a screenshot of a view-once message. Doing it again is fine,
+    /// so a retry from the send queue is safe.
+    func actOnViewOnceMessage(
+        messageID: UUID,
+        action: ThreadChatViewOnceAction,
+        operation: SyncClientOperation
+    ) async throws
     func editMessage(messageID: UUID, body: String) async throws
     /// Takes back the user's own message for both phones. Deleting one that is already
     /// gone is fine, so a retry from the send queue is safe.
@@ -72,6 +85,22 @@ extension ThreadChatGateway {
     }
 
     func editMessage(messageID _: UUID, body _: String) throws {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func sendViewOnceMessage(
+        threadID _: UUID,
+        mediaAssetIDs _: [UUID],
+        operation _: SyncClientOperation
+    ) throws -> ThreadChatMessageResponse {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func actOnViewOnceMessage(
+        messageID _: UUID,
+        action _: ThreadChatViewOnceAction,
+        operation _: SyncClientOperation
+    ) throws {
         throw ThreadChatServiceError.unavailable
     }
 
@@ -205,6 +234,41 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         try await client.mutation(
             "threads:edit_thread_message",
             args: EditThreadMessageRequest(messageID: messageID, body: body)
+        )
+    }
+
+    func sendViewOnceMessage(
+        threadID: UUID,
+        mediaAssetIDs: [UUID],
+        operation: SyncClientOperation
+    ) async throws -> ThreadChatMessageResponse {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        let rows: [ThreadChatMessageResponse] = try await client.mutation(
+            "threads:send_thread_message",
+            args: SendThreadMessageRequest(
+                threadID: threadID,
+                body: "",
+                mediaAssetIDs: mediaAssetIDs,
+                replyTo: nil,
+                operation: operation,
+                viewOnce: true
+            )
+        )
+        guard let response = rows.first else { throw ThreadChatServiceError.missingResponse }
+        return response
+    }
+
+    func actOnViewOnceMessage(
+        messageID: UUID,
+        action: ThreadChatViewOnceAction,
+        operation: SyncClientOperation
+    ) async throws {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        try await client.mutation(
+            "threads:act_on_view_once_message",
+            args: ActOnViewOnceMessageRequest(
+                messageID: messageID, action: action, operation: ClientOperationFields(operation)
+            )
         )
     }
 

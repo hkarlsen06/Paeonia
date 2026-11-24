@@ -24,6 +24,24 @@ nonisolated struct DeleteThreadMessageRequest: Encodable {
     }
 }
 
+nonisolated struct ActOnViewOnceMessageRequest: Encodable {
+    let messageID: UUID
+    let action: ThreadChatViewOnceAction
+    let operation: ClientOperationFields
+
+    enum CodingKeys: String, CodingKey {
+        case messageID = "p_message_id"
+        case action = "p_action"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(messageID, forKey: .messageID)
+        try container.encode(action, forKey: .action)
+        try operation.encode(to: encoder)
+    }
+}
+
 /// `set_chat_typing` and `set_chat_open`: one flag about this person in one chat.
 nonisolated struct ChatPresenceRequest: Encodable {
     enum Flag {
@@ -183,13 +201,16 @@ nonisolated struct SendThreadMessageRequest: Encodable {
     let clientID: UUID
     let clientSequence: Int64
     let localCreatedAt: Date
+    /// True for a view-once photo or video. Left out of a normal message.
+    let viewOnce: Bool?
 
     init(
         threadID: UUID,
         body: String,
         mediaAssetIDs: [UUID],
         replyTo: ThreadChatItemID?,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        viewOnce: Bool = false
     ) {
         self.threadID = threadID
         self.body = body
@@ -201,6 +222,7 @@ nonisolated struct SendThreadMessageRequest: Encodable {
         clientID = operation.clientID
         clientSequence = operation.clientSequence
         localCreatedAt = operation.localCreatedAt
+        self.viewOnce = viewOnce ? true : nil
     }
 
     enum CodingKeys: String, CodingKey {
@@ -214,5 +236,6 @@ nonisolated struct SendThreadMessageRequest: Encodable {
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
         case localCreatedAt = "p_local_created_at"
+        case viewOnce = "p_view_once"
     }
 }

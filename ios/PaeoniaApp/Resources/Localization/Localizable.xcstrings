@@ -9181,6 +9181,366 @@
         }
       }
     },
+    "chat.viewOnce.cameraButton" : {
+      "comment" : "VoiceOver label on the camera button beside the microphone in a chat. It takes a photo or video the partner can open once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a photo or video to view once"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send et bilde eller en video som kan ses én gang"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.composerDiscardTitle" : {
+      "comment" : "Alert title when closing the chat's camera while it holds a photo or video that was not sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard this photo or video?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du forkaste bildet eller videoen?"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.composerExplainer" : {
+      "comment" : "Line above the send button in the camera editor opened from a chat. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can open this once. Then it's gone from the chat, unless one of you saves it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kan åpne dette én gang. Så forsvinner det fra chatten, med mindre en av dere lagrer det."
+          }
+        }
+      }
+    },
+    "chat.viewOnce.composerSend" : {
+      "comment" : "Button in the camera editor that sends the photo or video to the chat, to view once. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send til %@"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.expired" : {
+      "comment" : "In the chat where a view-once photo or video was, after 30 days without anyone opening it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never opened"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldri åpnet"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.failed.title" : {
+      "comment" : "Banner title when opening or keeping a view-once photo or video could not be saved on the phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noe gikk galt"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.gone.message" : {
+      "comment" : "Banner message when keeping a view-once photo or video was too late.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo or video is gone now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet eller videoen er borte nå."
+          }
+        }
+      }
+    },
+    "chat.viewOnce.gone.title" : {
+      "comment" : "Banner title when keeping a view-once photo or video was too late.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too late to save"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For sent å lagre"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.notOpenedYet" : {
+      "comment" : "Under a view-once photo or video the user sent, while the partner has not opened it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not opened yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke åpnet ennå"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.opened" : {
+      "comment" : "In the chat where a view-once photo or video was, after the partner opened it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.openHint" : {
+      "comment" : "VoiceOver hint on a view-once photo or video the user has not opened yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can only open it once."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan bare åpne den én gang."
+          }
+        }
+      }
+    },
+    "chat.viewOnce.photo" : {
+      "comment" : "Title of a photo in the chat that the partner can open only once. Also the viewer's VoiceOver label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo to view once"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilde som kan ses én gang"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.save" : {
+      "comment" : "Button and menu action that keeps a view-once photo or video in the chat as a normal message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre i chatten"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.saved" : {
+      "comment" : "Shown on the button once a view-once photo or video is kept in the chat, and read aloud by VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved in the chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret i chatten"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.savedByPartner" : {
+      "comment" : "Small line under a photo or video the partner kept in the chat after it was sent to view once. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved by %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret av %@"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.savedByYou" : {
+      "comment" : "Small line under a photo or video the user kept in the chat after it was sent to view once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved by you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret av deg"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.screenshotPartner" : {
+      "comment" : "Small line under a view-once photo or video when the partner took a screenshot or recorded the screen while it was open. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ took a screenshot"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tok et skjermbilde"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.screenshotYou" : {
+      "comment" : "Small line under a view-once photo or video when the user took a screenshot or recorded the screen while it was open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You took a screenshot"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du tok et skjermbilde"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.tapToView" : {
+      "comment" : "Under a view-once photo or video the partner has not opened yet, on the partner's phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to view"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk for å se"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.video" : {
+      "comment" : "Title of a video in the chat that the partner can open only once. Also the viewer's VoiceOver label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video to view once"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video som kan ses én gang"
+          }
+        }
+      }
+    },
     "chat.voiceDraft.restoreFailed" : {
       "comment" : "A saved private voice draft remains on disk but could not be opened for review.",
       "extractionState" : "manual",

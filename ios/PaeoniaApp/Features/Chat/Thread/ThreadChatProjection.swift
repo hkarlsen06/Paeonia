@@ -203,6 +203,10 @@ struct ThreadChatProjection {
     static let deletedRowPrefix = "deleted-"
     /// A call's row or an ask to talk in "Just us", with no long-press menu.
     static let callRowPrefix = "call-"
+    /// A photo or video sent to view once: no reply, edit or copy in its menu.
+    static let viewOnceRowPrefix = "view-once-"
+    /// A view-once message nobody has opened yet, which its sender can keep from the menu.
+    static let unopenedViewOnceRowPrefix = "view-once-unopened-"
 
     /// The row that opens a day, which the page scrolls to.
     static func questionRowID(for instanceID: UUID) -> String {
@@ -226,7 +230,12 @@ struct ThreadChatProjection {
     static func rowID(for message: ThreadChatMessage) -> String {
         let id = (message.clientOperationID ?? message.id).uuidString
         if message.isCallOrTalk { return callRowPrefix + id }
-        return message.isDeleted ? deletedRowPrefix + id : id
+        if message.isDeleted { return deletedRowPrefix + id }
+        return switch message.viewOnce {
+        case .unopened: unopenedViewOnceRowPrefix + id
+        case .opened, .expired: viewOnceRowPrefix + id
+        case nil: id
+        }
     }
 
     static func answerRowID(for answerID: UUID) -> String {
@@ -283,7 +292,8 @@ struct ThreadChatProjection {
             senderName: message == nil ? input.partnerName : (isOwn ? input.youName : input.partnerName),
             snippet: message.map { $0.voice == nil ? $0.body : "" },
             isVoice: message?.voice != nil,
-            attachments: message?.attachments ?? []
+            // The server refuses a reply to a view-once message, and its quote never shows the picture.
+            attachments: message?.isViewOnce == true ? [] : message?.attachments ?? []
         )
     }
 

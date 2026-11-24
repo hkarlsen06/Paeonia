@@ -69,10 +69,13 @@ nonisolated extension ThreadChatSubjectDocument {
         // A voice message keeps playing from this phone's copy until the server's
         // copy, which carries the uploaded file, replaces it. Attachments learn their
         // uploaded ids, so a sent video shows from the video cache once its file is gone.
+        // A view-once message keeps none of its bytes on the sender's phone once it is sent.
+        let viewOnce = index.flatMap { messages[$0].viewOnce }
         let attachments = index.flatMap { messages[$0].attachments }.map { attachments in
             attachments.enumerated().map { offset, attachment in
                 var uploaded = attachment
                 if send.mediaAssetIDs.indices.contains(offset) { uploaded.mediaAssetID = send.mediaAssetIDs[offset] }
+                if viewOnce != nil { uploaded.local = nil }
                 return uploaded
             }
         }
@@ -87,7 +90,8 @@ nonisolated extension ThreadChatSubjectDocument {
             delivery: .sent,
             voice: index.flatMap { messages[$0].voice },
             attachments: attachments,
-            replyTo: index.flatMap { messages[$0].replyTo }
+            replyTo: index.flatMap { messages[$0].replyTo },
+            viewOnce: viewOnce
         )
         if let index {
             messages[index] = confirmed

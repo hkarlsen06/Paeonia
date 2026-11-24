@@ -1,0 +1,84 @@
+import Foundation
+
+// MARK: - View-once photos and videos
+
+extension ThreadChatViewModel {
+    /// A view-once message goes to a chat the server has, so the camera shows once the chat
+    /// has its first message.
+    var canSendViewOnce: Bool {
+        isChatAvailable && threadID != nil
+    }
+
+    /// Queues one photo or video from the camera that the partner can open once.
+    /// `failedOperationID` is the failed copy that the person tapped to send again.
+    func sendViewOnce(
+        _ attachment: ThreadChatAttachment, replacingFailed failedOperationID: UUID? = nil
+    ) async -> Bool {
+        guard let ownerUserID = participants.currentUserID, isChatAvailable, let threadID else {
+            notice = .unavailable
+            return false
+        }
+        guard !isQueueing, !PhotoDescription.isTooLong(attachment.accessibilityText),
+              let attachments = attachmentsPayload(for: [attachment])
+        else { return false }
+        isQueueing = true
+        defer { isQueueing = false }
+
+        do {
+            try await queue(ownerUserID: ownerUserID, replacingFailed: failedOperationID) { _ in
+                _ = try await service.queueViewOnceMessage(
+                    ownerUserID: ownerUserID,
+                    coupleID: coupleID,
+                    subject: subject,
+                    threadID: threadID,
+                    attachments: attachments,
+                    operation: operationProvider.makeOperation()
+                )
+            }
+            return true
+        } catch {
+            notice = .attachmentsFailed
+            return false
+        }
+    }
+
+    /// Sends a failed view-once message again from the copy kept on this phone.
+    func resendViewOnce(_ message: ThreadChatMessage) async {
+        guard message.delivery == .failed, let attachment = message.attachments?.first(where: { $0.local != nil })
+        else { return }
+        _ = await sendViewOnce(attachment, replacingFailed: message.clientOperationID)
+    }
+
+    /// The partner's unopened message can be opened, either partner's can be kept while the
+    /// server allows it, and the partner notes a screenshot while it is open.
+    func canAct(_ action: ThreadChatViewOnceAction, on message: ThreadChatMessage) -> Bool {
+        guard message.delivery == .sent, !message.isDeleted, let viewOnce = message.viewOnce else { return false }
+        let isOwn = message.senderUserID == participants.currentUserID
+        switch action {
+        case .open: return !isOwn && viewOnce == .unopened
+        case .save: return message.savedByUserID == nil && (isOwn ? viewOnce == .unopened : viewOnce != .expired)
+        case .screenshot: return !isOwn && viewOnce != .expired && message.screenshotAt == nil
+        }
+    }
+
+    /// Returns whether the action was saved to send.
+    @discardableResult
+    func act(_ action: ThreadChatViewOnceAction, on message: ThreadChatMessage) async -> Bool {
+        guard let ownerUserID = participants.currentUserID, canAct(action, on: message) else { return false }
+        do {
+            try await service.actOnViewOnce(
+                ownerUserID: ownerUserID, message: message, action: action, operation: operationProvider.makeOperation()
+            )
+        } catch {
+            notice = .viewOnceFailed
+            return false
+        }
+        await readStore(ownerUserID: ownerUserID)
+        syncInBackground()
+        return true
+    }
+
+    func showViewOnceGone() {
+        notice = .viewOnceGone
+    }
+}

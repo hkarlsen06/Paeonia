@@ -7,9 +7,14 @@ nonisolated protocol ChatMessagePayload {
     var body: String { get }
     var voice: ThreadChatVoicePayload? { get }
     var attachments: ThreadChatAttachmentsPayload? { get }
+    var viewOnce: Bool { get }
 }
 
-extension CreateChatThreadPayload: ChatMessagePayload {}
+extension CreateChatThreadPayload: ChatMessagePayload {
+    /// A view-once message goes to a chat that exists (`SendChatMessagePayload.viewOnce`).
+    var viewOnce: Bool { false }
+}
+
 extension SendChatMessagePayload: ChatMessagePayload {}
 
 /// The uploads of a queued chat message: its photos, GIFs, videos and voice recording.
@@ -151,7 +156,12 @@ enum ThreadChatSendAttachments {
                 finalizeOperation: item.finalizeOperation
             )
             assetIDs.append(assetID)
-            await cacheSentCopy(of: item, media: media, as: assetID, imageCache: imageCache, generations: generations)
+            // The sender of a view-once message doesn't see it again unless somebody keeps it.
+            if !payload.viewOnce {
+                await cacheSentCopy(
+                    of: item, media: media, as: assetID, imageCache: imageCache, generations: generations
+                )
+            }
         }
         if let voice = payload.voice {
             assetIDs.append(try await uploader.uploadMedia(

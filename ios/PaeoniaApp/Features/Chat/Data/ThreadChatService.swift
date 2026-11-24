@@ -1,6 +1,6 @@
 import Foundation
 
-protocol ThreadChatServicing: Actor {
+protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     func cachedGameTimeline(ownerUserID: UUID, subject: GameChatSubject) async -> GameChatTimeline?
     func refreshGameTimeline(ownerUserID: UUID, subject: GameChatSubject) async throws
     func loadOlderGameTimeline(ownerUserID: UUID, subject: GameChatSubject) async throws

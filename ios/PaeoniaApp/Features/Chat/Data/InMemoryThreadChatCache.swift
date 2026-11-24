@@ -175,7 +175,8 @@
                     delivery: .failed,
                     voice: message.voice,
                     attachments: message.attachments,
-                    replyTo: message.replyTo
+                    replyTo: message.replyTo,
+                    viewOnce: message.viewOnce
                 )
                 return
             }
@@ -279,6 +280,24 @@
             guard generation == self.generation else { return false }
             saveSummaries(summaries, ownerUserID: ownerUserID)
             return true
+        }
+    }
+
+    extension InMemoryThreadChatCache {
+        @discardableResult
+        func updateMessage(
+            ownerUserID: UUID,
+            subjectID: UUID,
+            messageID: UUID,
+            _ change: @Sendable (inout ThreadChatMessage) -> Void
+        ) -> ThreadChatMessage? {
+            guard let index = storedMessages[ownerUserID]?[subjectID]?.firstIndex(where: { $0.id == messageID }),
+                  var message = storedMessages[ownerUserID]?[subjectID]?[index]
+            else { return nil }
+            let before = message
+            change(&message)
+            storedMessages[ownerUserID]?[subjectID]?[index] = message
+            return before
         }
     }
 
