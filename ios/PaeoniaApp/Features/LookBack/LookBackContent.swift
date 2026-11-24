@@ -10,6 +10,8 @@ struct LookBackContent<Header: View>: View {
     let thumbnailLoader: any WidgetRevisionThumbnailLoading
     /// Shows every line of the words instead of the card's short preview, as the recap does.
     var showsFullText = false
+    /// Shows the date under a picture's title. Home leaves it out because its header says when.
+    var showsDate = true
     @ViewBuilder var header: Header
 
     @Environment(\.locale) private var locale
@@ -75,7 +77,7 @@ struct LookBackContent<Header: View>: View {
 
     // MARK: Drawing and memory
 
-    /// A picture beside a title and the date, or stacked at accessibility text sizes.
+    /// A picture beside the header, a title and the date, or stacked at accessibility text sizes.
     private func pictureRow(
         @ViewBuilder picture: () -> some View,
         @ViewBuilder text: () -> some View
@@ -85,14 +87,14 @@ struct LookBackContent<Header: View>: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
         return layout {
             picture()
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 header
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     text()
-                        .font(PaeoniaTypography.bodyEmphasis)
+                        .font(PaeoniaTypography.collectionTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .lineLimit(showsFullText ? nil : 3)
-                    if let day = item.contentDay {
+                    if showsDate, let day = item.contentDay {
                         Text(day, format: .dateTime.day().month(.abbreviated).year())
                             .font(PaeoniaTypography.caption)
                             .foregroundStyle(.paeoniaTextSecondary)

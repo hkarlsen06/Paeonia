@@ -19,8 +19,9 @@ struct HomeLookBackCard: View {
                     item: item,
                     currentUserID: currentUserID,
                     partnerName: partnerName,
-                    thumbnailLoader: thumbnailLoader
-                ) { header }
+                    thumbnailLoader: thumbnailLoader,
+                    showsDate: false
+                ) { eyebrow }
             }
         }
         .buttonStyle(.paeoniaPressableCard)
@@ -29,41 +30,23 @@ struct HomeLookBackCard: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Beside a picture the column is too narrow for how long ago, and the date under the title says it.
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
-                eyebrowLabel
-                Spacer(minLength: PaeoniaSpacing.space8)
-                if let whenText {
-                    Text(verbatim: whenText)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
-            }
-            eyebrowLabel
-        }
-    }
-
-    private var eyebrowLabel: some View {
-        Text(eyebrow)
+    /// When the item is from, in the accent color. It says the date once, so the card shows no date line.
+    private var eyebrow: some View {
+        Text(verbatim: eyebrowText)
             .paeoniaEyebrowStyle(foreground: .paeoniaAccentPrimary)
     }
 
-    private var eyebrow: LocalizedStringResource {
-        item.onThisDay ? .homeLookBackEyebrowOnThisDay : .homeLookBackEyebrowEarlier
-    }
-
-    /// The year for "on this day", otherwise how long ago, like "3 weeks ago".
-    private var whenText: String? {
+    /// "On this day in 2025", otherwise how long ago, like "3 weeks ago".
+    private var eyebrowText: String {
         if item.onThisDay, let year = item.contentYear {
-            return String(year)
+            return String(localized: .homeLookBackEyebrowOnThisDay(String(year)))
         }
-        return item.contentDay?.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        guard let day = item.contentDay else { return String(localized: .homeLookBackEyebrowEarlier) }
+        return day.formatted(.relative(presentation: .named, unitsStyle: .wide))
     }
 
     private var accessibilityLabel: String {
-        [String(localized: eyebrow), whenText, LookBackContent<EmptyView>.summary(
+        [eyebrowText, LookBackContent<EmptyView>.summary(
             item: item,
             currentUserID: currentUserID,
             partnerName: partnerName,

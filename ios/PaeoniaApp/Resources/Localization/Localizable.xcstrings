@@ -25484,7 +25484,7 @@
       }
     },
     "home.lookBack.eyebrow.earlier" : {
-      "comment" : "Small heading on the Us tab card that brings back something older the couple shared, such as a question, a drawing or a memory. The time since is shown beside it.",
+      "comment" : "Small heading on the Us tab card that brings back something older the couple shared, such as a question, a drawing or a memory. Shown only when the card can't tell how long ago it was; otherwise it says something like \"3 weeks ago\". Shown in capital letters.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -25502,19 +25502,19 @@
       }
     },
     "home.lookBack.eyebrow.onThisDay" : {
-      "comment" : "Small heading on the Us tab card that brings back something from this same day in an earlier year. The year is shown beside it.",
+      "comment" : "Small heading on the Us tab card that brings back something from this same day in an earlier year. %@ is that year, such as 2025. Shown in capital letters.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On this day"
+            "value" : "On this day in %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "På denne dagen"
+            "value" : "På denne dagen i %@"
           }
         }
       }
