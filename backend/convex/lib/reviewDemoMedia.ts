@@ -110,3 +110,38 @@ export type ReviewDemoPhotoKey = {
 }[ReviewDemoMediaKey];
 
 export const REVIEW_DEMO_MEDIA_KEYS = Object.keys(REVIEW_DEMO_MEDIA) as ReviewDemoMediaKey[];
+
+/**
+ * Each demo partner's profile photo and avatar decoration, by slot. The photos are generated and
+ * show no real person. The mint script uploads them, and `review:set_review_demo_partner_portrait`
+ * puts them on the partner's profile, which outlives every demo couple.
+ */
+export const REVIEW_DEMO_PORTRAITS = {
+  1: {
+    path: "scripts/assets/app-store/portraits/alex.jpg",
+    sha256: "a13e4ee37282c7f776f110fa22b054c851fb856a5d413044cf146e73c6cffec9",
+    bytes: 250550,
+    contentType: "image/jpeg",
+    width: 1024,
+    height: 1024,
+    decoration: "woodland",
+  },
+  2: {
+    path: "scripts/assets/app-store/portraits/sam.jpg",
+    sha256: "e401378d215ea0028c2f59d20ab2c0950c17ee795a957aa7d52dfb6915e7969c",
+    bytes: 204552,
+    contentType: "image/jpeg",
+    width: 1024,
+    height: 1024,
+    decoration: "peony",
+  },
+  3: {
+    path: "scripts/assets/app-store/portraits/nora.jpg",
+    sha256: "ec541d460e0fecc971c9cf5307fa50cca8605bb0a7c6904f2efcbee7f1b16734",
+    bytes: 190856,
+    contentType: "image/jpeg",
+    width: 1024,
+    height: 1024,
+    decoration: "winter",
+  },
+} as const satisfies Record<number, DemoPhoto & { decoration: string }>;

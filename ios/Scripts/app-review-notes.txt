@@ -23,7 +23,7 @@ WHAT THE DEMO PARTNER LEFT FOR YOU
 - Today's question, already answered. Their answer shows once you answer too.
 - Seven games where it is your turn, under Games.
 - Three memories with photos, two countdowns, an unopened letter under Mail on the Us tab, and unread messages under Chats.
-The demo partner does not reply in real time. The streak is broken on purpose, so the optional streak restore purchase is offered.
+The demo partner plays back in board games such as Ludo, and does not reply elsewhere. The streak is broken on purpose, so the optional streak restore purchase is offered.
 
 REVIEWING WITH TWO DEVICES
 Live features need two devices, each with its own account. On the first, tap "Get started", subscribe with your sandbox account and copy the invite code. On the second, tap "I was invited" and enter that code. Then you can call each other, draw together and play games live.

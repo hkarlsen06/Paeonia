@@ -2,7 +2,8 @@
 // Mint App Review demo access codes.
 //
 // Run this before every App Store submission. It:
-//   1. Checks that three reusable demo partner accounts are registered.
+//   1. Checks that three reusable demo partner accounts are registered, and gives each the
+//      profile photo and avatar decoration that REVIEW_DEMO_PORTRAITS names for its slot.
 //   2. Revokes any previously issued review codes.
 //   3. Resets each demo partner's world (deletes their prior demo couple and all
 //      couple-owned data and files, the seeded expired subscription, and files
@@ -40,7 +41,7 @@
 
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
-import { REVIEW_DEMO_MEDIA } from "../../backend/convex/lib/reviewDemoMedia.ts";
+import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_PORTRAITS } from "../../backend/convex/lib/reviewDemoMedia.ts";
 import { convexTargetUrl, runConvex } from "./convex-operator.mjs";
 
 const REVIEW_NOTES_PATH = new URL("./app-review-notes.txt", import.meta.url);
@@ -108,6 +109,9 @@ async function main() {
       p_display_name: partner.name,
     });
   }
+  for (const partner of partners) {
+    await setPortrait(partner);
+  }
 
   // 2 + 3. Revoke old codes, then wipe the previous cycle's demo couples.
   const revoked = runConvex("review:revoke_review_access_codes");
@@ -139,22 +143,33 @@ async function main() {
   printResult(issued, expiresAt, notesTemplate);
 }
 
+async function setPortrait(partner) {
+  const portrait = REVIEW_DEMO_PORTRAITS[partner.slot];
+  const [url] = runConvex("review:generate_review_demo_upload_urls", { p_count: 1 });
+  const storageId = await upload(url, portrait);
+  runConvex("review:set_review_demo_partner_portrait", { p_slot: partner.slot, p_storage_id: storageId });
+  console.log(`  · gave ${partner.name} a profile photo and the ${portrait.decoration} decoration`);
+}
+
+async function upload(url, file) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": file.contentType },
+    body: fs.readFileSync(new URL(file.path, REPO_ROOT)),
+  });
+  if (!response.ok) {
+    throw new Error(`Uploading ${file.path} failed with HTTP ${response.status}: ${await response.text()}`);
+  }
+  const { storageId } = await response.json();
+  return storageId;
+}
+
 async function stageDemoMedia(partner) {
   const files = Object.entries(REVIEW_DEMO_MEDIA);
   const urls = runConvex("review:generate_review_demo_upload_urls", { p_count: files.length });
   const media = {};
   for (const [index, [key, file]] of files.entries()) {
-    const bytes = fs.readFileSync(new URL(file.path, REPO_ROOT));
-    const response = await fetch(urls[index], {
-      method: "POST",
-      headers: { "Content-Type": file.contentType },
-      body: bytes,
-    });
-    if (!response.ok) {
-      throw new Error(`Uploading ${file.path} failed with HTTP ${response.status}: ${await response.text()}`);
-    }
-    const { storageId } = await response.json();
-    media[key] = storageId;
+    media[key] = await upload(urls[index], file);
   }
   runConvex("review:stage_review_demo_media", { p_slot: partner.slot, p_media: media });
   console.log(`  · staged ${files.length} demo files for ${partner.name}`);

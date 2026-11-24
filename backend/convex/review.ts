@@ -3,8 +3,10 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { fail, uniqueViolation } from "./lib/errors";
-import { optionalTimestampArg, uuidArg } from "./lib/ids";
+import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
 import { storageSha256Hex } from "./lib/mediaAssets";
+import { addStoredMediaBytes } from "./lib/mediaStorage";
+import { updateProfile } from "./lib/profiles";
 import {
   ensureReviewPartner,
   findActiveReviewAccessCode,
@@ -14,7 +16,7 @@ import {
   resetReviewDemo,
 } from "./lib/reviewAccess";
 import { addDaysToInstant, nowIso } from "./lib/time";
-import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS } from "./lib/reviewDemoMedia";
+import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS, REVIEW_DEMO_PORTRAITS } from "./lib/reviewDemoMedia";
 import { reviewDemoStagedMedia, reviewScenario } from "./lib/validators";
 
 /** Port of `internal.issue_review_access_code`. Returns the new code id. */
@@ -198,6 +200,70 @@ export const stage_review_demo_media = internalMutation({
       if (!storageIds.includes(storageId) && (await ctx.db.system.get(storageId))) await ctx.storage.delete(storageId);
     }
     await ctx.db.patch(partner._id, { staged_media: args.p_media, updated_at: nowIso() });
+    return null;
+  },
+});
+
+/**
+ * Makes the uploaded `p_storage_id` the profile photo of the demo partner in `p_slot` and gives
+ * them that slot's avatar decoration (`REVIEW_DEMO_PORTRAITS`). The file must be the slot's
+ * portrait and belong to nothing else. The photo it replaces is left for the orphaned media sweep.
+ */
+export const set_review_demo_partner_portrait = internalMutation({
+  args: { p_slot: v.number(), p_storage_id: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const partner = await ctx.db
+      .query("review_demo_partners")
+      .withIndex("by_slot", (q) => q.eq("slot", args.p_slot))
+      .unique();
+    if (!partner) return fail("23503", `no review demo partner is registered in slot ${args.p_slot}`);
+    const portrait = REVIEW_DEMO_PORTRAITS[args.p_slot as keyof typeof REVIEW_DEMO_PORTRAITS];
+    if (!portrait) return fail("23514", `slot ${args.p_slot} has no review demo portrait`);
+    const blob = await ctx.db.system.get(args.p_storage_id);
+    if (!blob) return fail("22023", "the portrait was not uploaded");
+    if (blob.size !== portrait.bytes || storageSha256Hex(blob.sha256) !== portrait.sha256 || blob.contentType !== portrait.contentType) {
+      fail("23514", `the portrait is not ${portrait.path}`);
+    }
+    if (await ctx.db.query("media_assets").withIndex("by_storage_id", (q) => q.eq("storage_id", args.p_storage_id)).first()) {
+      fail("23505", "the portrait already belongs to something else");
+    }
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_user_id", (q) => q.eq("user_id", partner.user_id))
+      .unique();
+    if (!profile) return fail("23503", `the review demo partner in slot ${args.p_slot} has no profile`);
+
+    const now = nowIso();
+    const assetId = newUuid();
+    await addStoredMediaBytes(ctx, partner.user_id, portrait.bytes);
+    await ctx.db.insert("media_assets", {
+      id: assetId,
+      owner_user_id: partner.user_id,
+      reserved_parent_kind: "profile_photo",
+      reserved_parent_id: partner.user_id,
+      reserved_by_client_operation_id: newUuid(),
+      bucket: "profile-photos",
+      storage_path: `${partner.user_id}/${assetId}.jpg`,
+      media_type: "image",
+      upload_purpose: "profile_photo",
+      expected_media_type: "image",
+      expected_bucket: "profile-photos",
+      mime_type: portrait.contentType,
+      byte_size: portrait.bytes,
+      sha256: portrait.sha256,
+      width: portrait.width,
+      height: portrait.height,
+      upload_status: "finalized",
+      upload_expires_at: now,
+      upload_finalized_at: now,
+      moderation_status: "visible",
+      storage_delete_status: "none",
+      storage_delete_attempts: 0,
+      storage_id: args.p_storage_id,
+      created_at: now,
+      updated_at: now,
+    });
+    await updateProfile(ctx, profile, { profile_photo_asset_id: assetId, avatar_decoration: portrait.decoration });
     return null;
   },
 });

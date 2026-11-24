@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedCatalog } from "./daily.setup";
+import { rulesFor } from "./lib/boardGameStore";
+import { movers, replay, type BoardGameKind } from "./lib/boardGames";
 import { getOrCreateTodayCoupleDay } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { applyStreakRestore } from "./lib/streaks";
-import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS, type ReviewDemoMediaKey } from "./lib/reviewDemoMedia";
+import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS, REVIEW_DEMO_PORTRAITS, type ReviewDemoMediaKey } from "./lib/reviewDemoMedia";
 import { sweepOrphanStorage } from "./media";
 import { failure, op, setMediaEnv, storeBlob } from "./media.testing";
 import { seedProducts } from "./storekit.testHelpers";
@@ -144,6 +146,41 @@ describe("redeem_review_access", () => {
     );
     expect(result).toEqual({ ok: true, restoredCount: 12, replayed: false });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the reviewer sees the demo partner's portrait and avatar decoration", async () => {
+    const t = newTest();
+    const { reviewer, codeId } = await demoSetup(t);
+    const portrait = REVIEW_DEMO_PORTRAITS[1];
+    const upload = async () =>
+      (await storeBlob(
+        t,
+        new Uint8Array(readFileSync(new URL(`../../${portrait.path}`, import.meta.url))),
+        portrait.contentType,
+      )) as Id<"_storage">;
+    await t.mutation(internal.review.set_review_demo_partner_portrait, { p_slot: 1, p_storage_id: await upload() });
+    // A second mint replaces the photo.
+    await t.mutation(internal.review.set_review_demo_partner_portrait, { p_slot: 1, p_storage_id: await upload() });
+    await redeem(t, codeId, reviewer.userId);
+    await grantLifetime(t, reviewer.userId);
+
+    const [snapshot] = await reviewer.as.query(api.access.get_access_snapshot, {});
+    expect(snapshot.relationship_state).toMatchObject({ partner_avatar_decoration: portrait.decoration });
+    const photoId = snapshot.relationship_state!.partner_profile_photo_asset_id;
+    expect(photoId).toEqual(expect.any(String));
+    await expect(
+      reviewer.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: photoId!, p_expires_in_seconds: null }),
+    ).resolves.toBeTruthy();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a demo portrait must be the slot's own file", async () => {
+    const t = newTest();
+    await demoSetup(t);
+    const other = await storeBlob(t, fixture("beach_dunes"), "image/jpeg");
+    await expect(
+      t.mutation(internal.review.set_review_demo_partner_portrait, { p_slot: 1, p_storage_id: other as Id<"_storage"> }),
+    ).rejects.toThrow(/is not scripts\/assets\/app-store\/portraits\/alex\.jpg/);
   });
 
   test("fills the couple with the partner's content, which the reviewer sees once they subscribe", async () => {
@@ -526,5 +563,63 @@ describe("reset_review_demo", () => {
     });
     expect(await redeem(t, next, reviewer.userId)).not.toBe(demoCoupleId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+});
+
+describe("the demo partner in the board games", () => {
+  /** A reviewer in a demo couple with a subscription, so the games open. */
+  async function reviewerInDemoCouple() {
+    const t = newTest();
+    const { partner, reviewer } = await demoSetup(t);
+    await reviewer.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...op() });
+    await grantLifetime(t, reviewer.userId);
+    return { t, partner, reviewer };
+  }
+
+  const boardGame = async (user: TestUser, kind: BoardGameKind) =>
+    (await user.as.query(api.boardGames.get_board_games, {})).games.find((game) => game.kind === kind)!;
+
+  /** The reviewer plays the first move the rules accept until the turn passes to the partner. Returns the game then. */
+  async function playUntilTurnPasses(reviewer: TestUser, kind: BoardGameKind) {
+    const rules = rulesFor(kind);
+    let game = await boardGame(reviewer, kind);
+    while (game.turn_user_id === reviewer.userId) {
+      const state = replay(rules, game.moves)!;
+      const move = Array.from({ length: rules.moveLimit }, (_, index) => index).find((candidate) => rules.apply(state, candidate) !== null)!;
+      await reviewer.as.mutation(api.boardGames.make_move, { ...op(), p_game_id: game.id, p_expected_version: game.version, p_move: move });
+      game = await boardGame(reviewer, kind);
+    }
+    return game;
+  }
+
+  test.each(["connect_four", "ludo"] as const)("replies to the reviewer's move in %s", async (kind) => {
+    const { t, partner, reviewer } = await reviewerInDemoCouple();
+    const handed = await playUntilTurnPasses(reviewer, kind);
+    expect(handed.turn_user_id).toBe(partner.userId);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const after = await boardGame(reviewer, kind);
+    expect(after.moves.slice(0, handed.moves.length)).toEqual(handed.moves);
+    expect(after.moves.length).toBeGreaterThan(handed.moves.length);
+    expect(after.turn_user_id).toBe(reviewer.userId);
+    const reviewerPlayer = after.first_user_id === reviewer.userId ? 1 : 2;
+    const players = movers(rulesFor(kind), after.moves)!;
+    expect(players.slice(handed.moves.length).every((player) => player !== reviewerPlayer)).toBe(true);
+  });
+
+  test("a regular couple's partner is left to move on their own", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const { first, second } = couple;
+    await first.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
+    const game = await first.as.mutation(api.boardGames.ensure_board_game, { p_kind: "connect_four" });
+    await first.as.mutation(api.boardGames.make_move, { ...op(), p_game_id: game.id, p_expected_version: game.version, p_move: 3 });
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const after = await boardGame(second, "connect_four");
+    expect(after.moves).toEqual([3]);
+    expect(after.turn_user_id).toBe(second.userId);
   });
 });
