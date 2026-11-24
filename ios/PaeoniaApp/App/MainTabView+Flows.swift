@@ -515,14 +515,20 @@ extension MainTabView {
         )
     }
 
+    /// From another tab, Chats shows with the chat already open. Switching first would show
+    /// the Chats list while the chat reads, then slide the chat in over it.
     private func presentDailyChat(_ question: DailyChallengeQuestion?, focusesNewest: Bool) async {
-        selection.wrappedValue = .questions
         if let question {
             await dailyChallengeViewModel.prepareChat(for: question, focusesNewest: focusesNewest)
         }
         guard !Task.isCancelled else { return }
 
-        dailyChatQuestion = question
+        var transaction = Transaction()
+        transaction.disablesAnimations = selection.wrappedValue != .questions
+        withTransaction(transaction) {
+            selection.wrappedValue = .questions
+            dailyChatQuestion = question
+        }
         if question == nil {
             bannerCenter.show(
                 .error(
