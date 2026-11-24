@@ -25,7 +25,10 @@ struct StoryRetainedContentTests {
     @Test func storyNavigationAndViewerReopeningKeepSeparateDraftsUntilPrivacyChanges() async {
         let fixture = ChatTestFixture()
         let context = context(fixture: fixture, store: RetainedContentPendingStore())
-        let model = StoriesViewModel(cache: InMemoryStoriesCache(), gateway: FakeStoriesGateway())
+        let model = StoriesViewModel(
+            cache: InMemoryStoriesCache(), gateway: FakeStoriesGateway(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
         await model.configure(ownerUserID: fixture.ownerUserID, coupleID: fixture.question.coupleID)
         let first = story()
         let second = story()
@@ -83,7 +86,11 @@ struct StoryRetainedContentTests {
         let gateway = FakeStoriesGateway()
         let gate = StoryNoteSaveGate()
         await gateway.runBeforeAnswer { await gate.hold() }
-        let model = StoriesViewModel(cache: InMemoryStoriesCache(), gateway: gateway)
+        let model = StoriesViewModel(
+            cache: InMemoryStoriesCache(),
+            gateway: gateway,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
         await model.configure(ownerUserID: UUID(), coupleID: UUID())
         let draft = StoryNoteDraft(text: "Earlier note")
         let saving = Task { await draft.save(using: model) }
@@ -102,7 +109,11 @@ struct StoryRetainedContentTests {
         let gateway = FakeStoriesGateway()
         let gate = StoryNoteSaveGate()
         await gateway.runBeforeAnswer { await gate.hold() }
-        let model = StoriesViewModel(cache: InMemoryStoriesCache(), gateway: gateway)
+        let model = StoriesViewModel(
+            cache: InMemoryStoriesCache(),
+            gateway: gateway,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
         await model.configure(ownerUserID: UUID(), coupleID: UUID())
         let draft = StoryNoteDraft(text: "Original note")
         draft.text = "Replacement note"

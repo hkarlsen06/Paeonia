@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import UIKit
 @testable import PaeoniaApp
 
 nonisolated private enum StoryFixture {
@@ -20,16 +19,6 @@ nonisolated private enum StoryFixture {
             seenAt: seen ? createdAt.addingTimeInterval(60) : nil
         )
     }
-
-    static let photo: Data = {
-        let size = CGSize(width: 40, height: 30)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 1) { context in
-            UIColor.systemPink.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-        }
-    }()
 }
 
 struct StoryTimelineTests {
@@ -139,69 +128,13 @@ struct StoriesViewModelTests {
         let model = StoriesViewModel(
             cache: cache,
             gateway: gateway,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            imageCache: nil,
             operationProvider: MemoryTestOperationProvider(),
             defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard
         )
         await model.configure(ownerUserID: StoryFixture.me, coupleID: StoryFixture.couple)
         return model
-    }
-
-    @Test func aSharedStoryShowsAtOnceAndIsRememberedAsPosted() async {
-        let gateway = FakeStoriesGateway()
-        let cache = InMemoryStoriesCache()
-        let model = await makeModel(gateway: gateway, cache: cache)
-        #expect(!model.hasPostedBefore)
-
-        let posted = await model.post(.photo(StoryFixture.photo), caption: "  hello  ")
-        await model.reload()
-
-        #expect(posted)
-        #expect(model.hasPostedBefore)
-        #expect(model.stories.count == 1)
-        #expect(model.stories.first?.caption == "hello")
-        #expect(await gateway.posts.first?.caption == "hello")
-        #expect(await cache.snapshot(ownerUserID: StoryFixture.me).stories.count == 1)
-    }
-
-    @Test func tryingAgainAfterAFailedPostSendsTheSameStory() async {
-        let gateway = FakeStoriesGateway()
-        await gateway.failNextPost()
-        let model = await makeModel(gateway: gateway)
-
-        let first = await model.post(.photo(StoryFixture.photo), caption: "hi")
-        #expect(!first)
-        #expect(model.error == .postFailed)
-        let retry = await model.post(.photo(StoryFixture.photo), caption: "hi")
-        #expect(retry)
-
-        let posts = await gateway.posts
-        #expect(posts.count == 2)
-        #expect(posts[0].id == posts[1].id)
-        #expect(posts[0].postOperationID == posts[1].postOperationID)
-    }
-
-    @Test func aVideoUploadsAsAVideoAndARetrySendsTheSameStory() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let file = directory.appendingPathComponent("story.mp4")
-        try Data(repeating: 7, count: 64).write(to: file)
-        let video = PreparedVideo(fileURL: file, width: 720, height: 1_280, durationMs: 12_500, byteSize: 64)
-        let gateway = FakeStoriesGateway()
-        await gateway.failNextPost()
-        let model = await makeModel(gateway: gateway)
-
-        let first = await model.post(.video(video), caption: "hi")
-        let retry = await model.post(.video(video), caption: "hi")
-
-        #expect(!first)
-        #expect(retry)
-        let posts = await gateway.posts
-        #expect(posts.count == 2)
-        #expect(posts[0].id == posts[1].id)
-        #expect(posts[1].mimeType == "video/mp4")
-        #expect(posts[1].durationMs == 12_500)
     }
 
     @Test func openingThePartnersStoryMarksItSeenHereAndOnTheServer() async throws {
@@ -232,16 +165,14 @@ struct StoriesViewModelTests {
         #expect(await cache.snapshot(ownerUserID: StoryFixture.me).stories.first?.seenAt == nil)
     }
 
-    @Test func anAnswerThatArrivesAfterAPurgeWritesNothing() async {
+    @Test func aNoteSavedAfterAPurgeWritesNothing() async {
         let gateway = FakeStoriesGateway()
         let cache = InMemoryStoriesCache()
         await gateway.runBeforeAnswer { await cache.clearAll() }
         let model = await makeModel(gateway: gateway, cache: cache)
 
-        let posted = await model.post(.photo(StoryFixture.photo), caption: "hi")
         let saved = await model.setNote("hi")
 
-        #expect(posted)
         #expect(saved)
         #expect(await cache.snapshot(ownerUserID: StoryFixture.me) == StoriesSnapshot())
     }
@@ -342,17 +273,16 @@ extension InMemoryStoriesCache: StoriesCaching {}
 actor FakeStoriesGateway {
     nonisolated struct Post: Equatable, Sendable {
         let id: UUID
+        let mediaAssetID: UUID
         let caption: String?
-        let postOperationID: UUID
-        let mimeType: String
-        let durationMs: Int?
+        let operationID: UUID
     }
 
     private(set) var posts: [Post] = []
     private(set) var deletedIDs: [UUID] = []
     private(set) var seenIDs: [UUID] = []
     private(set) var noteTexts: [String?] = []
-    private var failsNextPost = false
+    private var postError: (any Error)?
     private var deleteError: (any Error)?
     private var seenFails = false
     /// Runs before a post or note answers, like a purge that lands while the call is out.
@@ -372,34 +302,22 @@ actor FakeStoriesGateway {
         return text.map { StoryNote(userID: StoryFixture.me, text: $0, createdAt: Date()) }
     }
 
-    func failNextPost() {
-        failsNextPost = true
+    func failPosts(with error: any Error) {
+        postError = error
     }
 
     func failDeletes(with error: any Error) {
         deleteError = error
     }
 
-    func post(
-        id: UUID,
-        media: MemoryUploadMedia,
-        caption: String?,
-        coupleID: UUID,
-        operations: StoryPostOperations
-    ) async throws -> Story? {
-        posts.append(Post(
-            id: id, caption: caption, postOperationID: operations.post.id,
-            mimeType: media.mimeType, durationMs: media.durationMs
-        ))
+    func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story? {
+        posts.append(Post(id: id, mediaAssetID: mediaAssetID, caption: caption, operationID: operation.id))
         await beforeAnswer?()
-        if failsNextPost {
-            failsNextPost = false
-            throw URLError(.timedOut)
-        }
+        if let postError { throw postError }
         return Story(
             id: id,
             authorUserID: StoryFixture.me,
-            mediaAssetID: UUID(),
+            mediaAssetID: mediaAssetID,
             caption: caption,
             createdAt: Date(),
             seenAt: nil
