@@ -42,6 +42,10 @@ struct HomeStoriesStrip: View {
     /// The viewer's Add button closes it first, then the composer opens.
     @State private var composesAfterViewer = false
     @State private var isStyling = false
+    /// The viewer, the composer or a note covers Home. Home hears it a moment after the cover
+    /// opens or closes. Told in the same update, Home's own update opened the cover again, this
+    /// time with the system's slide that `withoutCoverSlide` had turned off.
+    @State private var isStoryOpen = false
     @State private var ownSize: CGSize = .zero
     @State private var partnerSize: CGSize = .zero
     @State private var ownNoteHeight: CGFloat = 0
@@ -126,9 +130,10 @@ struct HomeStoriesStrip: View {
             .analyticsScreen("story_note")
             .presentationBackground(.clear)
         }
+        .onChange(of: viewer != nil || isComposing || openNote != nil) { _, covers in Task { isStoryOpen = covers } }
         // Keeps what the partner's status badge says, whose sheet covers Home too.
         .transformPreference(HomeIsCoveredKey.self) { covered in
-            covered = covered || viewer != nil || isComposing || openNote != nil || isStyling
+            covered = covered || isStoryOpen || isStyling
         }
         .preference(key: HomeNoteIsOpenKey.self, value: openNote != nil)
     }
