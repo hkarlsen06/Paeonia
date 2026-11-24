@@ -228,6 +228,8 @@ struct LocationMapViewModelSharingTests {
             locationCapture: locationCapture
         )
         await viewModel.configure(identity: LocationIdentity(currentUserID: ownerUserID, coupleID: coupleID))
+        // Sending to the server takes a moment, and the stores change meanwhile.
+        viewModel.setLocalChangeSyncHandler { try? await Task.sleep(for: .milliseconds(100)) }
         #expect(viewModel.mapState == .currentUnknown)
 
         let shown = MapStateRecorder()

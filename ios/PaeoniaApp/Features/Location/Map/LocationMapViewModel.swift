@@ -289,7 +289,8 @@ final class LocationMapViewModel {
             authorization: authorizationState,
             isLocating: locatingCount > 0 || sharingStart != nil,
             lastLookupFailed: lastLookupFailed,
-            partnerLocationDue: partnerLocationDue
+            // While sharing starts, the partner's place is on its way until the start ends.
+            partnerLocationDue: sharingStart == nil ? partnerLocationDue : .distantFuture
         )
         mapState = state == .locatingCurrent && sharingStart == .tapped ? .startingToShare : state
     }
