@@ -89,7 +89,7 @@ struct HomeStoriesStrip: View {
         .onChange(of: viewModel.isComposerRequested, initial: true) { _, isRequested in
             guard isRequested else { return }
             viewModel.consumeComposerRequest()
-            isComposing = true
+            openComposer()
         }
         // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
         .fullScreenCover(isPresented: $isComposing, onDismiss: playPostedWave) {
@@ -295,7 +295,7 @@ extension HomeStoriesStrip {
     private func ownAvatarButton(_ stories: [Story]) -> some View {
         Button {
             if stories.isEmpty {
-                isComposing = true
+                openComposer()
             } else {
                 openViewer(StoryViewerContent(stories: stories, startIndex: 0, mode: .home), from: ownAvatarFrame)
             }
@@ -325,7 +325,7 @@ extension HomeStoriesStrip {
 
     private var addButton: some View {
         Button {
-            isComposing = true
+            openComposer()
         } label: {
             Label { Text(.storiesHomeAddButton) } icon: { Image(systemName: "plus") }
                 .modifier(StoryBadgeStyle())
@@ -448,9 +448,14 @@ extension HomeStoriesStrip {
             .accessibilityHidden(true)
     }
 
+    /// The composer slides in from the right by itself (`StoryComposerView`).
+    private func openComposer() {
+        withoutCoverSlide { isComposing = true }
+    }
+
     private func openComposerAfterViewer() {
         guard composesAfterViewer else { return }
         composesAfterViewer = false
-        isComposing = true
+        openComposer()
     }
 }

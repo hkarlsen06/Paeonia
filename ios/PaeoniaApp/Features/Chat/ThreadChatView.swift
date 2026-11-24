@@ -228,7 +228,9 @@ struct ThreadChatView: View {
                     beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
                     beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
                     onTextChanged: viewModel.draftChanged,
-                    onOpenViewOnceCamera: viewModel.canSendViewOnce ? { isShowingViewOnceCamera = true } : nil
+                    onOpenViewOnceCamera: viewModel.canSendViewOnce
+                        // The composer slides in from the right by itself (`StoryComposerView`).
+                        ? { withoutCoverSlide { isShowingViewOnceCamera = true } } : nil
                 )
                 .chatDraftFromSiri(viewModel: viewModel, text: params.text)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }

@@ -5,8 +5,10 @@ import UIKit
 /// a chat (`StoryComposerDestination`). It opens straight into the camera (`StoryViewfinder`). A
 /// taken or picked photo or video opens in the editor (`StoryEditorView`), which shares it. A
 /// swipe from the left edge of the screen closes the composer, in both steps. When it holds a
-/// photo or video, the swipe asks first. A failed post keeps the media and its words here, and
-/// the error shows in the banner.
+/// photo or video, the swipe asks first. It slides in from the right and always leaves that way,
+/// so the presenter opens it without the cover's slide up (`withoutCoverSlide`). It is off the
+/// screen before the cover goes, so a wave that pictures the screen as it closes never shows it.
+/// A failed post keeps the media and its words here, and the error shows in the banner.
 struct StoryComposerView: View {
     let destination: any StoryComposerDestination
     let partnerName: String
@@ -20,6 +22,8 @@ struct StoryComposerView: View {
     @State private var isConfirmingDiscard = false
     /// How far the left edge swipe has moved the composer to the right.
     @State private var swipeOffset: CGFloat = 0
+    /// False until it has slid in.
+    @State private var isEntered = false
     @State private var width: CGFloat = 0
     @State private var allowsEdgeSwipe = true
     @Environment(\.dismiss) private var dismiss
@@ -41,7 +45,7 @@ struct StoryComposerView: View {
                     model: model, destination: destination, partnerName: partnerName, explainer: explainer
                 ) {
                     onPosted()
-                    dismiss()
+                    close()
                 }
             }
         }
@@ -49,6 +53,13 @@ struct StoryComposerView: View {
         .paeoniaBanner(bannerCenter)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .offset(x: swipeOffset)
+        // Off the right edge until it enters, measured as it draws so the first frame is right.
+        .visualEffect { [isEntered] content, proxy in
+            content.offset(x: isEntered ? 0 : proxy.size.width)
+        }
+        .onAppear {
+            withAnimation(reduceMotion ? nil : Self.slide) { isEntered = true }
+        }
         .gesture(EdgeSwipe(
             isEnabled: allowsEdgeSwipe && !destination.isPosting,
             onChange: { swipeOffset = $0 },
@@ -59,7 +70,7 @@ struct StoryComposerView: View {
         .preferredColorScheme(.dark)
         .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
             Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
-            Button(role: .destructive) { dismiss() } label: { Text(.storiesComposerDiscardAction) }
+            Button(role: .destructive) { close() } label: { Text(.storiesComposerDiscardAction) }
                 .accessibilityIdentifier("story.composer.discard")
         } message: {
             Text(.storiesComposerDiscardMessage(partnerName))
@@ -82,7 +93,22 @@ struct StoryComposerView: View {
     /// A photo, a video, a recording or a running post can't be thrown away by accident.
     private func requestClose() {
         guard !destination.isPosting else { return }
-        if model.holdsMedia { isConfirmingDiscard = true } else { dismiss() }
+        if model.holdsMedia { isConfirmingDiscard = true } else { close() }
+    }
+
+    private static let slide = PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)
+
+    /// Slides off to the right, the way the edge swipe takes it, and only then closes the cover.
+    private func close() {
+        guard !reduceMotion, width > 0 else {
+            withoutCoverSlide { dismiss() }
+            return
+        }
+        withAnimation(Self.slide, completionCriteria: .logicallyComplete) {
+            swipeOffset = width
+        } completion: {
+            withoutCoverSlide { dismiss() }
+        }
     }
 
     /// Closes past a third of the screen or on a fast fling, sliding the rest of the way.
@@ -95,7 +121,7 @@ struct StoryComposerView: View {
             return
         }
         guard !reduceMotion else {
-            dismiss()
+            withoutCoverSlide { dismiss() }
             return
         }
         withAnimation(PaeoniaMotion.dragRelease, completionCriteria: .logicallyComplete) {
