@@ -6,8 +6,10 @@ import UIKit
 /// taken or picked photo or video opens in the editor (`StoryEditorView`), which shares it. A
 /// swipe from the left edge of the screen closes the composer, in both steps. When it holds a
 /// photo or video, the swipe asks first. It slides in from the right and always leaves that way,
-/// so the presenter opens it without the cover's slide up (`withoutCoverSlide`). It is off the
-/// screen before the cover goes, so a wave that pictures the screen as it closes never shows it.
+/// so the presenter opens it without the cover's slide up (`withoutCoverSlide`). It waits off the
+/// screen until the cover has appeared and leaves the screen before the cover goes, so a slide
+/// the system still gives the cover, or a wave that pictures the screen as it closes, never shows
+/// it.
 /// A failed post keeps the media and its words here, and the error shows in the banner.
 struct StoryComposerView: View {
     let destination: any StoryComposerDestination
@@ -58,9 +60,10 @@ struct StoryComposerView: View {
         .visualEffect { [isEntered] content, proxy in
             content.offset(x: isEntered ? 0 : proxy.size.width)
         }
-        .onAppear {
+        // After the cover's own appearance, so the two never move together.
+        .background(AfterAppearance {
             withAnimation(reduceMotion ? nil : Self.slide) { isEntered = true }
-        }
+        })
         .gesture(EdgeSwipe(
             isEnabled: allowsEdgeSwipe && !destination.isPosting,
             wordAreas: wordAreas,
@@ -107,7 +110,7 @@ struct StoryComposerView: View {
             withoutCoverSlide { dismiss() }
             return
         }
-        withAnimation(Self.slide, completionCriteria: .logicallyComplete) {
+        withAnimation(Self.slide, completionCriteria: .removed) {
             swipeOffset = width
         } completion: {
             withoutCoverSlide { dismiss() }
@@ -127,10 +130,49 @@ struct StoryComposerView: View {
             withoutCoverSlide { dismiss() }
             return
         }
-        withAnimation(PaeoniaMotion.dragRelease, completionCriteria: .logicallyComplete) {
+        // A spring is logically done while it still shows, so the cover waits until it is gone.
+        withAnimation(PaeoniaMotion.dragRelease, completionCriteria: .removed) {
             swipeOffset = width
         } completion: {
             withoutCoverSlide { dismiss() }
+        }
+    }
+}
+
+/// Calls `action` once the screen it is in has appeared, after any presentation slide, or at
+/// once when it shows up on a screen that already has.
+private struct AfterAppearance: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context _: Context) -> Controller {
+        Controller(action: action)
+    }
+
+    func updateUIViewController(_: Controller, context _: Context) {}
+
+    final class Controller: UIViewController {
+        private var action: (() -> Void)?
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("init(coder:) is not supported")
+        }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.accessibilityElementsHidden = true
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            action?()
+            action = nil
         }
     }
 }

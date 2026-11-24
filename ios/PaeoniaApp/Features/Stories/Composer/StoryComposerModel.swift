@@ -66,6 +66,9 @@ final class StoryComposerModel {
     private(set) var isTorchOn = false
     /// The zoom of the camera in use. Nil when it can't zoom.
     private(set) var zoom: CameraZoom?
+    /// The preview shows live frames. Off from when the camera stops until its frames come back,
+    /// because until then the preview holds the last frame, such as the photo just taken.
+    private(set) var showsLivePreview = false
     /// The words and description of a refused post the composer reopened, posted again unless
     /// the person changes them.
     var restoredCaption = ""
@@ -85,6 +88,9 @@ final class StoryComposerModel {
         let camera = StoryCamera()
         self.camera = camera
         cameraPreview = StoryCameraPreview.PreviewView(camera: camera)
+        cameraPreview.onPreviewingChange = { [weak self] isPreviewing in
+            if isPreviewing { self?.showsLivePreview = true }
+        }
     }
 
     /// A touch held this long is a video, not a photo.
@@ -481,6 +487,7 @@ extension StoryComposerModel {
 
     /// The flashlight goes off with the camera.
     private func stopCamera() {
+        showsLivePreview = false
         isTorchOn = false
         camera.stop()
     }

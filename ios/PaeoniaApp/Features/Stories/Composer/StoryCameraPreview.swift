@@ -16,6 +16,11 @@ struct StoryCameraPreview: UIViewRepresentable {
     final class PreviewView: UIView {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
+        /// Told when the layer starts or stops showing the camera's frames. A stopped or frozen
+        /// layer keeps its last frame.
+        var onPreviewingChange: (Bool) -> Void = { _ in }
+        private var previewingObservation: NSKeyValueObservation?
+
         var previewLayer: AVCaptureVideoPreviewLayer {
             // swiftlint:disable:next force_cast
             layer as! AVCaptureVideoPreviewLayer
@@ -26,6 +31,11 @@ struct StoryCameraPreview: UIViewRepresentable {
             previewLayer.session = camera.session
             previewLayer.videoGravity = .resizeAspectFill
             camera.attach(previewLayer)
+            // The observation is the view's, so it must not keep the view.
+            previewingObservation = previewLayer.observe(\.isPreviewing) { [weak self] layer, _ in
+                let isPreviewing = layer.isPreviewing
+                Task { @MainActor in self?.onPreviewingChange(isPreviewing) }
+            }
         }
 
         @available(*, unavailable)

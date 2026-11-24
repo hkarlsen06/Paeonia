@@ -4,7 +4,8 @@ import SwiftUI
 /// The story composer's camera, filling the whole screen. A tap focuses where it lands, a double
 /// tap switches camera and a pinch zooms. The close button sits in the top left corner, and the
 /// switch-camera, flashlight and photo library buttons in a column in the top right. The round
-/// shutter sits at the bottom center with the zoom slider above it. The shutter's left side is
+/// shutter sits at the bottom center. The zoom slider shows above it while a pinch zooms, and
+/// fades a moment after, or always for VoiceOver, which can't pinch. The shutter's left side is
 /// kept clear for sliding to lock a video. Without camera access it says why and offers Settings.
 /// A recording that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
@@ -16,7 +17,11 @@ struct StoryViewfinder: View {
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
+    @State private var isShowingZoom = false
+    @State private var isDraggingZoom = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Behind the small controls on the camera, so they read on any picture.
     static var controlBackdrop: Color { .black.opacity(0.4) }
@@ -49,6 +54,21 @@ struct StoryViewfinder: View {
                 pickerItem = nil
                 model.loadPicked(item)
             }
+            // Starts again with each change, so the slider stays while the zoom moves.
+            .task(id: ZoomActivity(
+                isShown: isShowingZoom, isHeld: pinchStart != nil || isDraggingZoom, factor: model.zoom?.factor
+            )) {
+                guard isShowingZoom, pinchStart == nil, !isDraggingZoom else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isShowingZoom = false }
+            }
+    }
+
+    private struct ZoomActivity: Equatable {
+        let isShown: Bool
+        let isHeld: Bool
+        let factor: Double?
     }
 
     private var stage: some View {
@@ -86,6 +106,13 @@ struct StoryViewfinder: View {
     private var camera: some View {
         StoryCameraPreview(view: model.cameraPreview)
             .accessibilityHidden(true)
+            // Black until the camera's frames are live, then they fade in.
+            .overlay {
+                Color.black
+                    .opacity(model.showsLivePreview ? 0 : 1)
+                    .animation(.easeOut(duration: PaeoniaMotion.motionFast), value: model.showsLivePreview)
+                    .allowsHitTesting(false)
+            }
             .overlay {
                 if let focusMark {
                     StoryFocusMark()
@@ -119,6 +146,10 @@ struct StoryViewfinder: View {
                 let from = start ?? zoom.factor
                 start = from
                 model.setZoom(from * value.magnification)
+            }
+            .onChanged { _ in
+                guard !isShowingZoom else { return }
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isShowingZoom = true }
             }
     }
 
@@ -196,13 +227,17 @@ struct StoryViewfinder: View {
         .disabled(model.isPreparing)
     }
 
-    /// The zoom slider above the shutter, while the camera can zoom. It stays while a video records.
+    /// The zoom slider above the shutter, while a pinch zooms. It can show while a video records.
     private var shutterArea: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            if let zoom = model.zoom {
-                CameraZoomSlider(zoom: zoom, identifier: "story.composer.zoom", setZoom: model.setZoom)
-                    .frame(maxWidth: Self.sliderWidth)
-                    .disabled(model.isPreparing)
+            if let zoom = model.zoom, isShowingZoom || isVoiceOverOn {
+                CameraZoomSlider(
+                    zoom: zoom, identifier: "story.composer.zoom", setZoom: model.setZoom,
+                    onEditingChanged: { isDraggingZoom = $0 }
+                )
+                .frame(maxWidth: Self.sliderWidth)
+                .disabled(model.isPreparing)
+                .transition(.opacity)
             }
             StoryShutterButton(
                 shutter: model.shutter,
@@ -221,9 +256,11 @@ struct StoryViewfinder: View {
 
     private static let controlSize: CGFloat = 44
     private static let sliderWidth: CGFloat = 260
+}
 
-    // MARK: - States without a picture
+// MARK: - States without a picture
 
+extension StoryViewfinder {
     private var failedRecording: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: "video.badge.exclamationmark")
