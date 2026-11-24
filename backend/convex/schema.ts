@@ -2039,7 +2039,7 @@ export default defineSchema({
     ])
     .searchIndex("search_body", { searchField: "body", filterFields: ["couple_id"] }),
 
-  // FK: user_id -> users cascade. (push_token_hash, apns_environment) is unique while disabled_at is null.
+  // FK: user_id -> users cascade. push_token_hash is unique while disabled_at is null.
   user_devices: defineTable({
     id: uuid,
     user_id: uuid,
@@ -2061,11 +2061,8 @@ export default defineSchema({
     push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
-    .index("by_push_token_hash_apns_environment_disabled_at", [
-      "push_token_hash",
-      "apns_environment",
-      "disabled_at",
-    ])
+    // A token works on one APNs host only, so the token alone finds its device.
+    .index("by_push_token_hash_disabled_at", ["push_token_hash", "disabled_at"])
     .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
     .index("by_user_id_updated_at_id", ["user_id", "updated_at", "id"])
     .index("by_disabled_at", ["disabled_at"]),
@@ -2698,7 +2695,7 @@ export default defineSchema({
     .index("by_export_id_part_number", ["export_id", "part_number"])
     .index("by_storage_id", ["storage_id"]),
 
-  // FK: user_id -> users cascade. (widget_push_token_hash, apns_environment, widget_kind) is unique while disabled_at is null.
+  // FK: user_id -> users cascade. (widget_push_token_hash, widget_kind) is unique while disabled_at is null.
   widget_push_devices: defineTable({
     id: uuid,
     user_id: uuid,
@@ -2718,12 +2715,7 @@ export default defineSchema({
     push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
-    .index("by_token_hash_apns_environment_widget_kind_disabled_at", [
-      "widget_push_token_hash",
-      "apns_environment",
-      "widget_kind",
-      "disabled_at",
-    ])
+    .index("by_token_hash_widget_kind", ["widget_push_token_hash", "widget_kind"])
     .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
     .index("by_disabled_at", ["disabled_at"]),
 });

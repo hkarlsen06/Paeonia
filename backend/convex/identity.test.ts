@@ -376,23 +376,22 @@ describe("devices", () => {
     expect(byId[secondId].disabled_at).toBeUndefined();
   });
 
-  test("registration disables duplicate tokens while preserving the other APNs environment", async () => {
+  test("registration keeps one active device per token, on the APNs host a push confirmed", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
-    const args = { p_platform: "ios", p_push_token: token("5e"), p_apns_environment: "sandbox", p_voip_push_token: null };
-    await user.as.mutation(api.identity.register_user_device, args);
+    const args = { p_platform: "ios", p_push_token: token("5e"), p_apns_environment: "production", p_voip_push_token: null };
+    const deviceId = await user.as.mutation(api.identity.register_user_device, args);
     await t.run(async (ctx) => {
       const original = (await ctx.db.query("user_devices").first())!;
+      // A push went through on the sandbox host (`push_finished`), and a stray copy of the row exists.
+      await ctx.db.patch(original._id, { apns_environment: "sandbox" });
       const { _id, _creationTime, ...fields } = original;
-      await ctx.db.insert("user_devices", { ...fields, id: newUuid() });
+      await ctx.db.insert("user_devices", { ...fields, id: newUuid(), updated_at: "2000-01-01T00:00:00.000Z" });
     });
-    const productionId = await user.as.mutation(api.identity.register_user_device, { ...args, p_apns_environment: "production" });
-    const keptId = await user.as.mutation(api.identity.register_user_device, args);
-    expect(await user.as.mutation(api.identity.register_user_device, args)).toBe(keptId);
+    expect(await user.as.mutation(api.identity.register_user_device, args)).toBe(deviceId);
     const devices = await t.run((ctx) => ctx.db.query("user_devices").collect());
-    expect(devices.filter((device) => device.disabled_at === undefined).map((device) => device.id).sort())
-      .toEqual([keptId, productionId].sort());
-    expect(devices.find((device) => device.id !== keptId && device.id !== productionId)?.disabled_at).toBeDefined();
+    expect(devices.filter((device) => device.disabled_at === undefined))
+      .toEqual([expect.objectContaining({ id: deviceId, apns_environment: "sandbox" })]);
   });
 
   test("a sixth phone turns off the one seen longest ago", async () => {

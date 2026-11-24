@@ -184,9 +184,7 @@ export const register_user_device = mutation({
     await assertNoPendingAccountDeletion(ctx, userId);
     const active = await ctx.db
       .query("user_devices")
-      .withIndex("by_push_token_hash_apns_environment_disabled_at", (q) =>
-        q.eq("push_token_hash", tokenHash).eq("apns_environment", environment).eq("disabled_at", undefined),
-      )
+      .withIndex("by_push_token_hash_disabled_at", (q) => q.eq("push_token_hash", tokenHash).eq("disabled_at", undefined))
       .collect();
 
     const own = active
@@ -229,13 +227,14 @@ export const register_user_device = mutation({
       return id;
     }
 
+    // The stored host stays: `push_finished` moves it to the host APNs accepted the token on, which
+    // can differ from the one the build reports.
     await ctx.db.patch(
       own._id,
       withTouch(own, {
         platform,
         push_token: token,
         push_token_hash: tokenHash,
-        apns_environment: environment,
         locale,
         time_zone_id: timeZoneId,
         app_version: appVersion,

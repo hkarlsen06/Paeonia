@@ -396,9 +396,7 @@ export const register_widget_push_device = mutation({
 
     const sameToken = await ctx.db
       .query("widget_push_devices")
-      .withIndex("by_token_hash_apns_environment_widget_kind_disabled_at", (q) =>
-        q.eq("widget_push_token_hash", tokenHash).eq("apns_environment", environment).eq("widget_kind", widgetKind),
-      )
+      .withIndex("by_token_hash_widget_kind", (q) => q.eq("widget_push_token_hash", tokenHash).eq("widget_kind", widgetKind))
       .collect();
 
     // A token belongs to one account at a time. Disable it for everyone else.
