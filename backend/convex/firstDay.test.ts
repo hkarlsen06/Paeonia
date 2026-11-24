@@ -110,22 +110,17 @@ describe("set_first_day_started_on", () => {
 });
 
 describe("save_first_day_answer", () => {
-  test("needs a subscription, a drafted question, and 1 to 2000 characters, and replaces an earlier answer", async () => {
+  test("needs a drafted question and 1 to 2000 characters, not a subscription, and replaces an earlier answer", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(4));
-    const unpaid = await inviter(t, { entitled: false });
-    const unpaidDraft = await unpaid.as.mutation(api.firstDay.start_first_day_draft, {});
+    const couple = await createCouple(t);
     expect(
       await failure(
-        unpaid.as.mutation(api.firstDay.save_first_day_answer, {
-          ...op(),
-          p_question_version_id: unpaidDraft.question!.question_version_id,
-          p_text: "Hello",
-        }),
+        couple.first.as.mutation(api.firstDay.save_first_day_answer, { ...op(), p_question_version_id: newUuid(), p_text: "Hello" }),
       ),
-    ).toEqual({ code: "42501", message: "direct entitlement is required for first day content" });
+    ).toEqual({ code: "23505", message: "user already has an active couple" });
 
-    const user = await inviter(t);
+    const user = await inviter(t, { entitled: false });
     const draft = await user.as.mutation(api.firstDay.start_first_day_draft, {});
     const versionId = draft.question!.question_version_id;
     const save = (text: string, id = versionId) =>

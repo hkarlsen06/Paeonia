@@ -90,7 +90,8 @@ export const set_first_day_started_on = mutation({
 });
 
 /**
- * Saves or replaces the caller's written answer to the draft's question. Once the partner has
+ * Saves or replaces the caller's written answer to the draft's question. Works before the paywall,
+ * since the person who starts the couple answers it before they subscribe. Once the partner has
  * joined, the draft is gone and its question is the couple's first day, so the answer goes to
  * that question instead, the same way a daily answer does.
  */
@@ -127,7 +128,7 @@ export const save_first_day_answer = mutation({
       request: { kind: "save_first_day_answer", question_version_id: versionId, text: body },
     });
     await runClientOperation(ctx, userId, input, async () => {
-      await assertFirstDayDraftAllowed(ctx, userId, { entitled: true });
+      await assertFirstDayDraftAllowed(ctx, userId, { entitled: false });
       if (await isSupersededClientOperation(ctx, userId, input)) return null;
       const draft = await findFirstDayDraft(ctx, userId);
       if (!draft || draft.question_version_id !== versionId) {
