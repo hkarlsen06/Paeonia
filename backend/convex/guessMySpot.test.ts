@@ -271,6 +271,16 @@ describe("the round", () => {
     expect((await view(s.a)).game!.shared_points).toBe(first.points);
   });
 
+  test("the spot is never kept with the stored operations", async () => {
+    const s = await startGame();
+    const roundId = await send(s, s.a);
+    await guess(s.b, roundId, OSLO);
+    const stored = (await s.t.run((ctx) => ctx.db.query("client_operations").collect()))
+      .filter((row) => row.idempotency_scope === "games");
+    expect(stored.map((row) => row.operation_kind).sort()).toEqual(["send_guess_my_spot_photo", "submit_guess_my_spot_guess"]);
+    expect(stored.map((row) => row.stored_response)).toEqual([null, null]);
+  });
+
   test("sending counts toward the streak and guessing does not", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);

@@ -28,7 +28,6 @@ import {
   type GuessMySpotRound,
 } from "./lib/guessMySpot";
 import { roundWithPhoto } from "./lib/gameMediaReferences";
-import { canReadMediaAsset } from "./lib/mediaAssets";
 import { newUuid, uuidArg } from "./lib/ids";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -68,8 +67,17 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
   const isSender = round.sender_user_id === userId;
   const shows = isSender || round.guess_latitude !== undefined;
   const asset = await getByUuid(ctx, "media_assets", round.photo_media_asset_id);
-  // This is an authored scene clue. Hidden place/date fields never supply it.
-  const description = asset && await canReadMediaAsset(ctx, userId, asset) ? asset.accessibility_text : undefined;
+  // This is an authored scene clue. Hidden place/date fields never supply it. Every caller has
+  // checked the caller's access to the round's couple, so only the photo itself is checked here:
+  // `canReadMediaAsset` would check that access again for each of up to 500 history rounds.
+  const photoReadable = asset !== null &&
+    asset.bucket === "couple-media" &&
+    asset.couple_id === round.couple_id &&
+    asset.reserved_parent_kind === "guess_my_spot_round" &&
+    asset.reserved_parent_id === round.id &&
+    asset.upload_finalized_at !== undefined &&
+    isUsableMediaAsset(asset);
+  const description = photoReadable ? asset.accessibility_text : undefined;
   return {
     id: round.id,
     round_number: round.round_number,
@@ -279,12 +287,13 @@ export const send_guess_my_spot_photo = mutation({
     if (takenOn !== undefined && !isTakenOn(takenOn, Date.now())) fail("23514", "taken on must be a date no later than tomorrow");
     // Before the replay check too, so a replay never answers someone who lost access.
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    // A replay answers from the stored round, so the round's own couple must be the caller's
+    // A replay answers with the round, so the round's own couple must be the caller's
     // current one. Someone who left and joined another couple gets nothing back.
     const existing = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
     if (existing && existing.couple_id !== coupleId) fail("42501", "active entitled game access is required");
 
-    return await runClientOperation(
+    // The round view holds the spot, and a stored response outlives the round for 30 days.
+    await runClientOperation(
       ctx,
       userId,
       toClientOperation(args, {
@@ -385,9 +394,12 @@ export const send_guess_my_spot_photo = mutation({
           dedupe_key: `game_turn_completed:${roundId}:${userId}`,
           metadata: { game_id: game.id, round_id: roundId, kind: "guess_my_spot" },
         });
-        return roundJson(ctx, round, userId);
+        return null;
       },
     );
+    const sent = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
+    if (!sent || sent.couple_id !== coupleId) return fail("42501", "active entitled game access is required");
+    return roundJson(ctx, sent, userId);
   },
 });
 
@@ -407,7 +419,8 @@ export const submit_guess_my_spot_guess = mutation({
     // Before the replay check too, so a replay never hands the spot to someone who lost access.
     await requireRound(ctx, userId, roundId);
 
-    return await runClientOperation(
+    // The round view holds the spot, and a stored response outlives the round for 30 days.
+    await runClientOperation(
       ctx,
       userId,
       toClientOperation(args, {
@@ -449,9 +462,11 @@ export const submit_guess_my_spot_guess = mutation({
           skipIfPresent: true,
           delay_ms: RESULT_PUSH_DELAY_MS,
         });
-        return roundJson(ctx, { ...round, ...patch }, userId);
+        return null;
       },
     );
+    const { round } = await requireRound(ctx, userId, roundId);
+    return roundJson(ctx, round, userId);
   },
 });
 

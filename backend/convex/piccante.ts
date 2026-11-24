@@ -55,7 +55,8 @@ async function move(ctx: WriterCtx, args: MoveArgs, action: PiccanteAction) {
   const gameId = uuidArg(args.p_game_id);
   const existing = await getPiccanteGame(ctx, coupleId);
   if (!existing || existing.id !== gameId) return fail("42501", "active entitled game access is required");
-  return runClientOperation(ctx, userId, toClientOperation(args, { kind: `piccante_${action.kind}`, scope: "games", request: [gameId, args.p_expected_version, action] }), async () => {
+  // A stored response outlives the game for 30 days, and the view can hold the partner's chili note.
+  await runClientOperation(ctx, userId, toClientOperation(args, { kind: `piccante_${action.kind}`, scope: "games", request: [gameId, args.p_expected_version, action] }), async () => {
     const game = await getPiccanteGame(ctx, coupleId);
     if (!game || game.version !== args.p_expected_version) return fail("40001", "the game has changed");
     const now = nowIso();
@@ -84,8 +85,9 @@ async function move(ctx: WriterCtx, args: MoveArgs, action: PiccanteAction) {
       couple_id: coupleId, user_id: userId, couple_day_id: await getOrCreateCoupleDayAt(ctx, coupleId, now),
       activity_kind: "game_turn_completed", occurred_at: now, dedupe_key: `piccante:${gameId}:${state.game_number}:${action.kind}:${state.bites.length}:${userId}`,
       metadata: { game_id: gameId, kind: "piccante" } });
-    return envelope(ctx, coupleId, userId);
+    return null;
   });
+  return envelope(ctx, coupleId, userId);
 }
 export const choose_piccante_size = mutation({ args: { ...moveArgs, p_size: v.number() }, handler: (ctx, args) => move(ctx, args, { kind: "size", size: args.p_size }) });
 export const hide_piccante_chili = mutation({ args: { ...moveArgs, p_tile: v.number(), p_note: v.optional(v.union(v.string(), v.null())) }, handler: (ctx, args) => move(ctx, args, { kind: "hide", tile: args.p_tile, ...(args.p_note ? { note: args.p_note } : {}) }) });
@@ -97,14 +99,15 @@ export const mark_piccante_result_seen = mutation({ args: { p_game_id: v.string(
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
   const game = await getPiccanteGame(ctx, coupleId);
   if (!game || game.id !== uuidArg(args.p_game_id)) return fail("42501", "active entitled game access is required");
-  return runClientOperation(ctx, userId, toClientOperation(args, { kind: "piccante_seen", scope: "games", request: [game.id, args.p_game_number] }), async () => {
+  await runClientOperation(ctx, userId, toClientOperation(args, { kind: "piccante_seen", scope: "games", request: [game.id, args.p_game_number] }), async () => {
     const result = await ctx.db.query("piccante_results").withIndex("by_couple_id_game_number", q => q.eq("couple_id", coupleId).eq("game_number", args.p_game_number)).unique();
     if (!result) return fail("23514", "the game has not finished");
     if (!result.seen_by_user_ids.includes(userId)) {
       await ctx.db.patch(result._id, { seen_by_user_ids: [...result.seen_by_user_ids, userId] });
     }
-    return envelope(ctx, coupleId, userId);
+    return null;
   });
+  return envelope(ctx, coupleId, userId);
 } });
 export const get_piccante_result = query({ args: { p_game_number: v.number() }, handler: async (ctx, args) => {
   const userId = await requireUserId(ctx);
