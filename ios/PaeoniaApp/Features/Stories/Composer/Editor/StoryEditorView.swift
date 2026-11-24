@@ -38,6 +38,8 @@ struct StoryEditorView: View {
     @State private var cropStart: CGRect?
     /// Where the words show, in window points. Words a crop left outside it can't be touched.
     @State private var overlayFrame = CGRect.zero
+    /// A finger pulls the media, even while it is back where it started.
+    @State private var isPulling = false
     /// The media is on its way out after a swipe down.
     @State private var isDiscarding = false
     @FocusState private var focusedTextID: UUID?
@@ -105,9 +107,14 @@ struct StoryEditorView: View {
         editor.takesCanvasGestures && !destination.isPosting && !isDiscarding
     }
 
+    /// A gesture on the canvas is under way, or the media is still on its way back.
+    private var isCanvasBusy: Bool {
+        isPulling || dismissal != 0 || wordsStart != nil || cropStart != nil
+    }
+
     /// Nothing is going on: no mode, no work, and no gesture on the canvas.
     private var isAtRest: Bool {
-        takesGestures && dismissal == 0 && wordsStart == nil && cropStart == nil
+        takesGestures && !isCanvasBusy
     }
 
     /// Placed words in the order they are drawn, topmost last, where they show.
@@ -254,7 +261,7 @@ struct StoryEditorView: View {
             )
             .opacity(1 - min(dismissal / 120, 1))
             // Nothing starts while the media is pulled away, words move or a pinch crops.
-            .allowsHitTesting(dismissal == 0 && wordsStart == nil && cropStart == nil)
+            .allowsHitTesting(!isCanvasBusy)
         case .editingText:
             StoryTextEditingControls(
                 editor: editor, textSpace: textSpace, focusedTextID: $focusedTextID, endEditing: endEditing
@@ -380,7 +387,7 @@ extension StoryEditorView {
     private func pull(_ translation: CGFloat, velocity: CGFloat, _ phase: StoryCanvasPhase) {
         switch phase {
         case .began:
-            break
+            isPulling = true
         case .changed:
             dismissal = Self.resisted(max(0, translation), past: dismissThreshold)
             if dismissal >= dismissThreshold {
@@ -398,6 +405,7 @@ extension StoryEditorView {
     }
 
     private func endPull(discarding discards: Bool) {
+        isPulling = false
         guard discards, editor.isUntouched else {
             isPastDismissal = false
             withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dismissal = 0 }
