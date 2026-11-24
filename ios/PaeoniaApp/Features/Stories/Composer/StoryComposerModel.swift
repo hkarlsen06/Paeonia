@@ -84,9 +84,10 @@ final class StoryComposerModel {
         PreparedVideo.outgoingMediaDirectoryURL().appendingPathComponent("stories", isDirectory: true)
     }
 
-    /// The viewfinder dims while a photo is taken or a video is made ready.
+    /// The viewfinder dims while a video is made ready. While a photo is taken it holds still
+    /// instead (`StoryCamera.capture()`).
     var isDimmed: Bool {
-        isPreparing || shutter == .takingPhoto || failedRecording != nil
+        isPreparing || failedRecording != nil
     }
 
     /// Only Cancel may throw away what the composer holds: a photo or video, one being

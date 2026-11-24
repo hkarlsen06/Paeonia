@@ -73,6 +73,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
 
     func start() {
         queue.async {
+            self.freezePreview(false)
             guard self.isConfigured, !self.session.isRunning else { return }
             self.session.startRunning()
         }
@@ -111,7 +112,10 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Takes a photo as it looks in the viewfinder. Nil when the capture failed.
+    /// Takes a photo as it looks in the viewfinder. Nil when the capture failed. The viewfinder
+    /// holds still on the moment the photo is taken until the photo is ready, so the camera
+    /// can spend about 230 ms on its multi-frame processing while the tap already looks done.
+    /// It moves again on `start()`, or here when the capture failed.
     func capture() async -> Data? {
         await withCheckedContinuation { continuation in
             queue.async {
@@ -123,12 +127,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 }
                 self.matchViewfinder(connection)
                 self.photoRequest = PhotoRequest(continuation: continuation)
-                // Skips the multi-frame processing that took about 170 ms of each photo on an
-                // iPhone 18 Pro Max, the way a camera in a chat app does. A photo in dim light
-                // gets a little more grain.
-                let settings = AVCapturePhotoSettings()
-                settings.photoQualityPrioritization = .speed
-                self.photoOutput.capturePhoto(with: settings, delegate: self)
+                self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
             }
         }
     }
@@ -138,7 +137,17 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         guard let request = photoRequest else { return }
         photoRequest = nil
         if case .idle = recording { removeMicrophone() }
+        if request.data == nil { freezePreview(false) }
         request.continuation.resume(returning: request.data)
+    }
+
+    /// Runs on `queue`. Stops or resumes the viewfinder's picture. The camera keeps running.
+    private func freezePreview(_ isFrozen: Bool) {
+        guard let previewLayer else { return }
+        nonisolated(unsafe) let layer = previewLayer
+        DispatchQueue.main.async {
+            layer.connection?.isEnabled = !isFrozen
+        }
     }
 
     /// Records a video into `directory` and returns its file once the recording ends: on
@@ -451,6 +460,13 @@ extension StoryCamera: AVCaptureFileOutputRecordingDelegate {
 }
 
 extension StoryCamera: AVCapturePhotoCaptureDelegate {
+    /// The moment the photo is taken.
+    func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor _: AVCaptureResolvedPhotoSettings) {
+        queue.async {
+            self.freezePreview(true)
+        }
+    }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let data = error == nil ? photo.fileDataRepresentation() : nil
         queue.async {
