@@ -9386,13 +9386,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo to view once"
+            "value" : "Photo"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilde som kan ses én gang"
+            "value" : "Bilde"
           }
         }
       }
@@ -9512,13 +9512,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to view"
+            "value" : "Tap to view once"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trykk for å se"
+            "value" : "Trykk for å se én gang"
           }
         }
       }
@@ -9530,13 +9530,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video to view once"
+            "value" : "Video"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video som kan ses én gang"
+            "value" : "Video"
           }
         }
       }

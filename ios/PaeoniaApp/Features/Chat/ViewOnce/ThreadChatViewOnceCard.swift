@@ -130,11 +130,11 @@ struct ThreadChatViewOnceNotes: View {
     }
 
     private func note(_ text: LocalizedStringResource, symbol: String) -> some View {
-        Label {
-            Text(text)
-        } icon: {
+        HStack(spacing: 3) {
             Image(systemName: symbol)
+                .font(.caption2.weight(.semibold))
                 .accessibilityHidden(true)
+            Text(text)
         }
         .font(.caption2)
         .foregroundStyle(.paeoniaTextTertiary)
