@@ -23,6 +23,8 @@ struct MemoriesMapScreen: View {
     /// A memory or round picked in the cluster sheet, opened once the sheet is gone.
     @State private var memoryToOpen: UUID?
     @State private var screenHeight: CGFloat = 800
+    /// How tall the card, panel or pill at the bottom is, above the safe area.
+    @State private var bottomControlsHeight: CGFloat = 0
 
     /// `initialSelectedID` and `initialCluster` open the screen with a card or a cluster
     /// sheet showing, for developer scenarios and screenshots.
@@ -64,7 +66,12 @@ struct MemoriesMapScreen: View {
                     isShowingAll: $isShowingAll,
                     fitRequest: fitRequest,
                     emptyRegion: homeRegion,
-                    overlayInsets: overlayInsets(content, safeArea: proxy.safeAreaInsets, height: proxy.size.height),
+                    overlayInsets: UIEdgeInsets(
+                        top: proxy.safeAreaInsets.top + 28,
+                        left: 0,
+                        bottom: proxy.safeAreaInsets.bottom + bottomControlsHeight,
+                        right: 0
+                    ),
                     onOpen: { open($0, in: content) },
                     onOpenCluster: { cluster = MemoriesMapCluster(ids: $0.map(\.id)) },
                     initialFocusIDs: initialFocusIDs
@@ -76,6 +83,7 @@ struct MemoriesMapScreen: View {
             .overlay(alignment: .top) { totals(content) }
             .overlay(alignment: .bottom) {
                 bottomControls(content, maxPanelHeight: proxy.size.height * 0.5)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomControlsHeight = $0 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
@@ -132,22 +140,6 @@ struct MemoriesMapScreen: View {
 
     // MARK: - Overlays
 
-    /// Room the map keeps clear for the title, the totals, and the bottom controls when
-    /// it frames the pins.
-    private func overlayInsets(_ content: MemoriesMapContent, safeArea: EdgeInsets, height: CGFloat) -> UIEdgeInsets {
-        let bottom: CGFloat = if showsEmptyPanel(content) {
-            height * 0.5
-        } else if selectedID != nil {
-            150
-        } else if !content.unplaced.isEmpty {
-            // The "not on the map" pill.
-            52
-        } else {
-            0
-        }
-        return UIEdgeInsets(top: safeArea.top + 28, left: 0, bottom: safeArea.bottom + bottom, right: 0)
-    }
-
     /// Plum fades at the top and bottom keep the title and controls readable, like the
     /// couple map's distance line.
     private func scrims(_ content: MemoriesMapContent) -> some View {
@@ -192,6 +184,9 @@ struct MemoriesMapScreen: View {
         }
     }
 
+    /// The map keeps clear of these when it frames the pins, and its Maps logo and Legal
+    /// link sit just above them. The "show all" button hangs over the row instead of
+    /// sizing it, so the logo stays put when the button comes and goes.
     @ViewBuilder
     private func bottomControls(_ content: MemoriesMapContent, maxPanelHeight: CGFloat) -> some View {
         if showsEmptyPanel(content) {
@@ -199,11 +194,13 @@ struct MemoriesMapScreen: View {
                 .transition(panelTransition)
         } else {
             VStack(spacing: PaeoniaSpacing.space12) {
-                HStack(alignment: .bottom) {
+                HStack {
                     if !content.unplaced.isEmpty {
                         unplacedPill(count: content.unplaced.count)
                     }
                     Spacer(minLength: 0)
+                }
+                .overlay(alignment: .bottomTrailing) {
                     if !isShowingAll {
                         showAllButton
                             .transition(.paeoniaPop)
