@@ -48,10 +48,6 @@ extension RootViewModel {
         route.accessResolution?.lapsedAccess ?? .partnerCovered
     }
 
-    var currentRelationshipAcceptedInvite: Bool {
-        route.accessResolution?.acceptedInvite ?? false
-    }
-
     var currentProfilePhotoAssetID: UUID? {
         currentSession?.profilePhotoAssetID
     }

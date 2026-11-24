@@ -3,11 +3,20 @@ import Foundation
 /// Decides when the one-time pairing celebration, and the first day sequence
 /// that follows it, cover the paired screen. `RootViewModel` owns one and feeds
 /// it every committed access resolution. Only someone who joined with the partner's
-/// code gets the first day sequence. The person who started the couple made their
+/// code gets the first day sequence, which ends on today's question. Their first day
+/// is over once that question closes. The person who started the couple made their
 /// gifts before the paywall, so their first day ends when they dismiss the
 /// celebration, and they land on Home. After a restore brings a couple back, the same
 /// celebration plays once more as a reunion, without the first day.
 struct RootPairingCelebrationState {
+    /// Where an unfinished first day is.
+    enum FirstDayStage: Equatable {
+        /// The first day sequence covers the paired screen.
+        case sequence
+        /// The sequence ended, and today's question is open, to be answered.
+        case question
+    }
+
     private let store: any PairingCelebrationStoring
 
     /// The celebration covers the paired screen until the user dismisses it.
@@ -15,10 +24,10 @@ struct RootPairingCelebrationState {
     /// The presented celebration should still play its intro. Cleared once the
     /// celebration claims it, so a recreated view cannot replay it.
     private(set) var playsIntro = false
-    /// The first day sequence covers the paired screen. It starts when the
-    /// celebration is dismissed and ends when the sequence finishes. An app kill
-    /// in between brings it back on the next launch.
-    private(set) var isFirstDayPresented = false
+    /// Nil when there is no first day on screen. It starts when the celebration is
+    /// dismissed and ends when today's question closes. An app kill in between brings
+    /// back the sequence on the next launch, which ends on the question again.
+    private(set) var firstDay: FirstDayStage?
     /// The presented celebration is for a couple that came back through a restore.
     /// Dismissing it leads to Home, not to the first day sequence.
     private(set) var isReunion = false
@@ -33,12 +42,17 @@ struct RootPairingCelebrationState {
         self.store = store
     }
 
+    /// The first day sequence covers the paired screen.
+    var isFirstDayPresented: Bool {
+        firstDay == .sequence
+    }
+
     /// The user just accepted an invite. Show the celebration with its intro
     /// right away, before the paired access snapshot arrives.
     mutating func presentAcceptedInvite() {
         playsIntro = true
         isPresented = true
-        isFirstDayPresented = false
+        firstDay = nil
         isReunion = false
         marksSeenWhenCoupleIDArrives = false
         joinedWithCode = true
@@ -65,7 +79,7 @@ struct RootPairingCelebrationState {
         }
         playsIntro = false
         isPresented = false
-        isFirstDayPresented = leadsToFirstDay(currentResolution)
+        firstDay = leadsToFirstDay(currentResolution) ? .sequence : nil
         if let currentResolution, markSeen(currentResolution) {
             marksSeenWhenCoupleIDArrives = false
         } else {
@@ -73,9 +87,21 @@ struct RootPairingCelebrationState {
         }
     }
 
-    /// Ends the first day sequence for good.
+    /// The sequence's steps are over, and today's question opens in their place. The
+    /// first day is not finished until the question closes.
+    mutating func endFirstDaySequence() {
+        guard firstDay == .sequence else {
+            return
+        }
+        firstDay = .question
+    }
+
+    /// Today's question closed after the sequence, so the first day is over for good.
     mutating func finishFirstDay(currentResolution: AccessRouteResolution?) {
-        isFirstDayPresented = false
+        guard firstDay == .question else {
+            return
+        }
+        firstDay = nil
         if let coupleID = currentResolution?.activeCoupleID {
             saveFirstDayFinished(forCoupleID: coupleID)
         }
@@ -84,7 +110,7 @@ struct RootPairingCelebrationState {
     mutating func clear() {
         playsIntro = false
         isPresented = false
-        isFirstDayPresented = false
+        firstDay = nil
         isReunion = false
         marksSeenWhenCoupleIDArrives = false
         joinedWithCode = false
@@ -125,7 +151,7 @@ struct RootPairingCelebrationState {
             return
         }
 
-        if isPresented || isFirstDayPresented {
+        if isPresented || firstDay != nil {
             return
         }
 
@@ -133,8 +159,8 @@ struct RootPairingCelebrationState {
         let hasSeen = coupleID.map(store.hasSeenCelebration(forCoupleID:)) ?? false
         playsIntro = !hasSeen
         isPresented = !hasSeen
-        if let coupleID, hasSeen, let progress = store.postPairingProgress(forCoupleID: coupleID) {
-            isFirstDayPresented = !progress.isFinished
+        if let coupleID, hasSeen, store.postPairingProgress(forCoupleID: coupleID)?.isFinished == false {
+            firstDay = .sequence
         }
     }
 

@@ -48,6 +48,9 @@ struct MainTabActions {
     /// The first day's question closed with both partners' answers revealed. Its
     /// ending takes the place of `sentSomethingToPartner` for that answer.
     var answeredFirstQuestionTogether: () -> Void = {}
+    /// Today's question, opened at the end of the first day sequence, closed, or the
+    /// link found it answered already and opened nothing. The first day is over.
+    var firstDayQuestionClosed: () -> Void = {}
     /// Pull-to-refresh on Home, after the daily challenge refresh.
     var refreshHome: () async -> Void = {}
     /// Runs one sync pass so a daily challenge refresh sees partner answers.

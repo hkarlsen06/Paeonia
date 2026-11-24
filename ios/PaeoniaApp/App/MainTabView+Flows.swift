@@ -74,6 +74,9 @@ extension MainTabView {
     private func offerNotificationsIfAnswered() {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
+        if firstDayQuestionOpenedAt != nil {
+            actions.firstDayQuestionClosed()
+        }
         firstDayQuestionOpenedAt = nil
         guard dailyChallengeViewModel.hasSentAnswer else { return }
         let awaitsPartner = dailyChallengeViewModel.takeAnswerAwaitingPartner()
@@ -347,7 +350,8 @@ extension MainTabView {
     /// The dates timeline opens on top for a date reminder. The end of the first day
     /// sequence opens today's question in place at once, to be answered before it closes.
     /// The root keeps the first day sequence over the tabs until this link is done, so Home
-    /// never shows in between, and closing the question shows the things to try on Home.
+    /// never shows in between, and closing the question shows the things to try on Home
+    /// and ends the first day. A question answered already ends it at once.
     private func openUs(for deepLink: PaeoniaDeepLink) async {
         selection.wrappedValue = .us
         if deepLink == .dates {
@@ -358,9 +362,13 @@ extension MainTabView {
             widgetDrawingPresented.wrappedValue = false
             isWidgetPhotoPresented = true
         }
-        if deepLink == .firstDayAnswer, dailyChallengeViewModel.homeCardState.kind != .complete {
-            firstDayQuestionOpenedAt = dailyChallengeViewModel.sendingGeneration
-            openTodaysQuestionInPlace(curtain: .glow)
+        if deepLink == .firstDayAnswer {
+            if dailyChallengeViewModel.homeCardState.kind == .complete {
+                actions.firstDayQuestionClosed()
+            } else {
+                firstDayQuestionOpenedAt = dailyChallengeViewModel.sendingGeneration
+                openTodaysQuestionInPlace(curtain: .glow)
+            }
         }
         if case let .story(storyID, showsReplies) = deepLink {
             await storiesViewModel.reload()

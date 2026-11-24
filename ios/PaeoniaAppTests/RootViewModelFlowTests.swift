@@ -89,7 +89,7 @@ struct RootViewModelFlowTests {
         #expect(!viewModel.isFirstDayPresented)
     }
 
-    @Test func partnerWhoJoinedSeesTheFirstDayAndFinishingItTellsTheServer() async {
+    @Test func partnerWhoJoinedSeesTheFirstDayAndClosingItsQuestionTellsTheServer() async {
         let coupleID = UUID()
         let access = ScriptedAccessRouteService([
             .pairedForFlowTest(ownerUserID: userID, coupleID: coupleID, acceptedInvite: true)
@@ -104,8 +104,11 @@ struct RootViewModelFlowTests {
         #expect(viewModel.isFirstDayPresented)
         #expect(await access.firstDayFinishedCoupleIDs.isEmpty)
 
-        viewModel.finishFirstDay()
+        viewModel.endFirstDaySequence()
         #expect(!viewModel.isFirstDayPresented)
+        #expect(await access.firstDayFinishedCoupleIDs.isEmpty)
+
+        viewModel.firstDayQuestionClosed()
         #expect(await waitUntil { await access.firstDayFinishedCoupleIDs == [coupleID] })
     }
 
@@ -133,7 +136,8 @@ struct RootViewModelFlowTests {
 
         viewModel.dismissPairingCelebration()
         #expect(viewModel.isFirstDayPresented)
-        viewModel.finishFirstDay()
+        viewModel.endFirstDaySequence()
+        viewModel.firstDayQuestionClosed()
         #expect(await waitUntil { await access.firstDayFinishedCoupleIDs == [newCoupleID] })
     }
 

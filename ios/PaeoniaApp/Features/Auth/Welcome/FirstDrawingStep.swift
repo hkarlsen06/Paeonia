@@ -76,12 +76,18 @@ private struct FadeOutThenRemove: ViewModifier {
 /// The drawing screen of the first drawing. A send saves the drawing on this phone,
 /// marked as the first drawing that waits, and hands over the picture of it for
 /// `FirstDrawingLanded`, or calls `onFinish` when there is no picture to show.
+///
+/// A drawing sent before comes back on the canvas after going back from sign-in or an
+/// app kill. Send waits for a change, so Continue goes on with it as a send does.
 struct FirstDrawingCanvas: View {
     let drawingViewModel: WidgetDrawingViewModel
     /// Nil hides Back.
     let onBack: (() -> Void)?
     let onLanded: (UIImage) -> Void
     let onFinish: () -> Void
+
+    /// A send started on this screen, which moves on by itself once it is done.
+    @State private var isSendingHere = false
 
     var body: some View {
         NavigationStack {
@@ -97,18 +103,40 @@ struct FirstDrawingCanvas: View {
                 emptyCanvasHint: .firstDayDrawingHint,
                 onSentDrawing: drawingSaved
             )
-            .toolbar {
-                if let onBack {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: onBack) {
-                            Image(systemName: "chevron.left")
-                        }
-                        .accessibilityLabel(Text(.onboardingStartDateBackButton))
-                        .accessibilityIdentifier("welcome.drawing.back")
-                    }
+            .toolbar { toolbarButtons }
+            .onChange(of: drawingViewModel.delivery) { _, delivery in
+                if delivery != .idle {
+                    isSendingHere = true
                 }
             }
         }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarButtons: some ToolbarContent {
+        if let onBack {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                }
+                .accessibilityLabel(Text(.onboardingStartDateBackButton))
+                .accessibilityIdentifier("welcome.drawing.back")
+            }
+        }
+        if showsContinue {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(action: drawingSaved) {
+                    Text(.authOnboardingCompleteButton)
+                }
+                .accessibilityIdentifier("welcome.drawing.continue")
+            }
+        }
+    }
+
+    /// The canvas holds the saved drawing, unchanged, and no send is under way.
+    private var showsContinue: Bool {
+        !isSendingHere && drawingViewModel.delivery == .idle
+            && drawingViewModel.canClear && !drawingViewModel.hasUnsavedEdits
     }
 
     private func drawingSaved() {

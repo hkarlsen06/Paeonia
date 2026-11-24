@@ -98,14 +98,15 @@ extension RootView {
 
     /// The first day sequence ended. Today's question comes next, which `MainTabView`
     /// opens in place for the deep link. The sequence stays over the tabs until then
-    /// (`showsFirstDay`).
-    func finishFirstDay() {
+    /// (`showsFirstDay`). The first day is over once the question closes
+    /// (`MainTabActions.firstDayQuestionClosed`).
+    func endFirstDaySequence() {
         // The first answer, its ending and the things to try come next, so the Just us
         // swipe waits for another day.
         SwipeLessons[.justUs].holdPeeks(on: .now)
         deepLink = .firstDayAnswer
         withAnimation(pairedScreenAnimation) {
-            viewModel.finishFirstDay()
+            viewModel.endFirstDaySequence()
         }
     }
 
@@ -116,6 +117,10 @@ extension RootView {
         // while signed out stays for whoever signs in next.
         if !Self.keepsJoinInviteCode(from: previousUserID, to: userID) {
             pendingJoinInviteCode = nil
+        }
+        // Signing back in as the same person starts the steps before the paywall over.
+        if userID == nil {
+            inviterSetup.reset()
         }
 
         guard allowsSystemIntegrations else {

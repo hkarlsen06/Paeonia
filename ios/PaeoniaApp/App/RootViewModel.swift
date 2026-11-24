@@ -382,7 +382,15 @@ extension RootViewModel {
         recordSeenReunionIfNeeded()
     }
 
-    func finishFirstDay() {
+    /// The sequence's steps are over and today's question opens next. The first day
+    /// is recorded as finished only once that question closes, so an app kill while
+    /// it is open brings it back.
+    func endFirstDaySequence() {
+        celebration.endFirstDaySequence()
+    }
+
+    /// Today's question, opened at the end of the first day sequence, closed.
+    func firstDayQuestionClosed() {
         celebration.finishFirstDay(currentResolution: route.accessResolution)
         recordFinishedFirstDayIfNeeded()
     }

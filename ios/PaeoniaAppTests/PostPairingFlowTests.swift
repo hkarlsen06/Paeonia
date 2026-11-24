@@ -70,6 +70,7 @@ struct PostPairingCelebrationStateTests {
         var state = RootPairingCelebrationState(store: store)
         state.update(for: .paired(coupleID: coupleID))
 
+        state.endFirstDaySequence()
         state.finishFirstDay(currentResolution: .paired(coupleID: coupleID))
         #expect(!state.isFirstDayPresented)
         #expect(try #require(store.postPairingProgress(forCoupleID: coupleID)).isFinished)
@@ -77,6 +78,27 @@ struct PostPairingCelebrationStateTests {
         var relaunched = RootPairingCelebrationState(store: store)
         relaunched.update(for: .paired(coupleID: coupleID))
         #expect(!relaunched.isFirstDayPresented)
+    }
+
+    /// Today's question must be answered before the first day is over, so an app kill
+    /// while it is open brings the sequence back, which ends on the question again. An
+    /// access check meanwhile leaves the open question alone.
+    @Test func firstDayIsNotFinishedWhileItsQuestionIsOpen() throws {
+        let store = TestPairingCelebrationStore(seenCoupleIDs: [coupleID])
+        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: coupleID)
+        var state = RootPairingCelebrationState(store: store)
+        state.update(for: .paired(coupleID: coupleID))
+
+        state.endFirstDaySequence()
+        state.update(for: .paired(coupleID: coupleID))
+
+        #expect(!state.isFirstDayPresented)
+        #expect(try !#require(store.postPairingProgress(forCoupleID: coupleID)).isFinished)
+        #expect(!state.needsFirstDayRecorded(for: .paired(coupleID: coupleID)))
+
+        var relaunched = RootPairingCelebrationState(store: store)
+        relaunched.update(for: .paired(coupleID: coupleID))
+        #expect(relaunched.isFirstDayPresented)
     }
 
     /// Signing out clears this phone's record, so only the server remembers.
@@ -218,7 +240,8 @@ struct PostPairingFlowModelTests {
         drawingScreen.updateDrawing(firstDayStroke())
         #expect(await drawingScreen.save())
 
-        await model.drawingSent()
+        model.drawingSent()
+        await model.moveOnAfterDrawing()
         #expect(model.screen == .widgetNudge)
         #expect(!model.isFinished)
         model.widgetNudgeFinished()
@@ -256,9 +279,9 @@ struct PostPairingFlowModelTests {
         #expect(!progress.drewBack)
     }
 
-    /// The next step goes in before the drawing screen closes, and the close that
-    /// follows a send doesn't move on a second time.
-    @Test func sendingTheDrawingMovesOnOnce() async {
+    /// The send is kept the moment it is confirmed, so going back before the next step
+    /// shows moves on as waiting on the drawing screen does, and only once.
+    @Test func goingBackRightAfterSendingMovesOnOnce() async throws {
         let store = TestPairingCelebrationStore()
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
         let drawingScreen = makeDrawingScreen()
@@ -274,11 +297,15 @@ struct PostPairingFlowModelTests {
         drawingScreen.updateDrawing(firstDayStroke())
         _ = await drawingScreen.save()
 
-        await model.drawingSent()
+        model.drawingSent()
         model.drawingClosed()
+        #expect(try #require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
+        await model.moveOnAfterDrawing()
+        await model.moveOnAfterDrawing()
 
         #expect(model.drawingViewModel == nil)
         #expect(model.screen == .widgetNudge)
+        #expect(model.nudgeDrawing != nil)
         #expect(!model.isFinished)
     }
 }

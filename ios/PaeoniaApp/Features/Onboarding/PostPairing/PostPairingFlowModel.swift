@@ -225,32 +225,42 @@ extension PostPairingFlowModel {
         )
     }
 
-    /// The drawing went out, or is waiting for a connection. Shows the widget nudge
-    /// with it unless the widget is already on the Home Screen, and otherwise ends.
-    /// The next step goes in under the drawing screen first, so closing it lands there
-    /// instead of passing the gift on the way.
-    func drawingSent() async {
+    /// The drawing went out, or is waiting for a connection. Saved at once, with its
+    /// picture for the widget nudge, so going back before the next step shows still
+    /// moves on (`moveOnAfterDrawing`).
+    func drawingSent() {
         guard let sent = drawingViewModel else {
             return
         }
         saveProgress { $0.drewBack = true }
-        let image = sent.widgetImage
-        let isInstalled = await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
-        guard drawingViewModel === sent, screen == .gift else {
+        nudgeDrawing = sent.widgetImage
+    }
+
+    /// After a drawing went back, shows the widget nudge with it unless the widget is
+    /// already on the Home Screen, and otherwise ends. Does nothing before that, so
+    /// closing the drawing screen without a send stays on the gift. The next step goes in
+    /// under the drawing screen first, so closing it lands there instead of passing the
+    /// gift on the way.
+    func moveOnAfterDrawing() async {
+        guard let context, screen == .gift, progress(for: context).drewBack else {
             return
         }
-        if let image, !isInstalled {
-            nudgeDrawing = image
+        let isInstalled = await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
+        guard isCurrent(context), screen == .gift, !isFinished else {
+            return
+        }
+        if nudgeDrawing != nil, !isInstalled {
             show(.widgetNudge)
         } else {
             finish()
         }
         try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow))
-        drawingViewModel = nil
+        if self.context == context {
+            drawingViewModel = nil
+        }
     }
 
-    /// The drawing screen closed. Without a drawing sent, the gift stays open under it
-    /// and Draw back stays the way on.
+    /// The drawing screen closed. The gift stays under it until `moveOnAfterDrawing`.
     func drawingClosed() {
         drawingViewModel = nil
     }

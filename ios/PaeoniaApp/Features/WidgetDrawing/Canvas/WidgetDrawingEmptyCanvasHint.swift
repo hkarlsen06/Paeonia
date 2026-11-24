@@ -35,6 +35,11 @@ struct WidgetDrawingEmptyCanvasHint: View {
         .animation(PaeoniaMotion.stateChange, value: isEmpty)
         .animation(PaeoniaMotion.meaningfulMoment, value: showsFace)
         .allowsHitTesting(false)
+        // VoiceOver reads the line for as long as the canvas is empty, also while the
+        // face shows in its place.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(hint))
+        .accessibilityHidden(!isEmpty)
         .task(id: isEmpty) {
             showsFace = false
             guard isEmpty else {

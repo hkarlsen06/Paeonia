@@ -138,22 +138,25 @@ struct PostPairingFlowView: View {
         }
     }
 
-    /// Open while the drawing screen is. Going back without sending returns to the gift.
+    /// Open while the drawing screen is. Going back without sending returns to the gift,
+    /// and going back after a send moves on at once.
     private var drawingPresented: Binding<Bool> {
         Binding(
             get: { model.drawingViewModel != nil },
             set: { isPresented in
                 if !isPresented {
                     model.drawingClosed()
+                    Task { await model.moveOnAfterDrawing() }
                 }
             }
         )
     }
 
     private func drawingSent() {
+        model.drawingSent()
         Task {
             try? await Task.sleep(for: Self.sentPause)
-            await model.drawingSent()
+            await model.moveOnAfterDrawing()
         }
     }
 

@@ -70,7 +70,8 @@ final class InviterSetupModel {
     /// Decides the steps for `ownerUserID` from `welcomeFlow`'s progress and shows the
     /// first one, or finishes when none apply. Waits up to `loadTimeout` for the question.
     /// One that has not loaded by then still gets its step, and opening it tries again.
-    /// The same person again does nothing.
+    /// The same person again does nothing, until `reset`. A start cancelled before the
+    /// steps are decided forgets the person, so the next start runs in full.
     func start(
         ownerUserID: String,
         authorName: String?,
@@ -80,14 +81,11 @@ final class InviterSetupModel {
         guard ownerUserID != self.ownerUserID else {
             return
         }
+        reset()
         self.ownerUserID = ownerUserID
         self.authorName = authorName
         self.firstDay = firstDay
         self.welcomeFlow = welcomeFlow
-        screen = nil
-        shownStepCount = 0
-        drawingViewModel = nil
-        drawing = nil
 
         let finished = welcomeFlow.inviterSetup?.finishedSteps ?? []
         Task { await firstDay.loadQuestion() }
@@ -96,8 +94,11 @@ final class InviterSetupModel {
         } else {
             await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
         }
+        guard isCurrent(ownerUserID) else {
+            return
+        }
         await waitForQuestion()
-        guard ownerUserID == self.ownerUserID else {
+        guard isCurrent(ownerUserID) else {
             return
         }
         queue = InviterSetupStep.allCases.filter { step in
@@ -112,6 +113,33 @@ final class InviterSetupModel {
         }
         stepCount = queue.count
         await advance()
+    }
+
+    /// Forgets the steps, for when the session ends. The same person can then start over.
+    func reset() {
+        screen = nil
+        drawingViewModel = nil
+        drawing = nil
+        firstDay = nil
+        shownStepCount = 0
+        stepCount = 0
+        welcomeFlow = nil
+        ownerUserID = nil
+        authorName = nil
+        queue = []
+        isAdvancing = false
+    }
+
+    /// Still starting for `ownerUserID`. A cancelled start forgets the person.
+    private func isCurrent(_ ownerUserID: String?) -> Bool {
+        guard let ownerUserID, ownerUserID == self.ownerUserID else {
+            return false
+        }
+        if Task.isCancelled {
+            reset()
+            return false
+        }
+        return true
     }
 
     /// Awaiting the load would outlast the timeout, so this checks the model's flag.
@@ -141,14 +169,14 @@ final class InviterSetupModel {
             let next = queue.removeFirst()
             switch next {
             case .drawing:
-                guard let ownerUserID, let userID = UUID(uuidString: ownerUserID) else {
+                guard let owner, let userID = UUID(uuidString: owner) else {
                     stepCount -= 1
                     continue
                 }
                 drawingViewModel = welcomeFlow?.setupDrawingViewModel(ownerUserID: userID, authorName: authorName)
             case .widget:
                 let image = if let loadDrawing { await loadDrawing() } else { await welcomeFlow?.firstDrawingImage() }
-                guard owner == ownerUserID else {
+                guard isCurrent(owner) else {
                     return
                 }
                 guard let image else {
@@ -165,15 +193,10 @@ final class InviterSetupModel {
         welcomeFlow?.finishInviterSetup()
     }
 
+    /// The step before keeps its content until `start` or `reset`, so it can fade out.
     private func show(_ step: InviterSetupStep) {
         screen = step
         shownStepCount += 1
-        if step != .drawing {
-            drawingViewModel = nil
-        }
-        if step != .widget {
-            drawing = nil
-        }
     }
 
     /// Where the steps are for the onboarding progress bar. The steps shown before the

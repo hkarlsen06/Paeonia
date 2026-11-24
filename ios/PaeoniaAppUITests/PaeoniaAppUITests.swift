@@ -55,12 +55,89 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(appleSignInButton.waitForExistence(timeout: 5))
         appleSignInButton.tap()
 
+        setUpTheProfileWithAPhoto(app)
+
+        skipTheWidgetAndAnswerTheFirstQuestion(app)
+
+        let purchaseButton = app.buttons["paywall.primaryAction"]
+        XCTAssertTrue(purchaseButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Your drawing is ready"].exists)
+        purchaseButton.tap()
+
+        XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 5))
+        let questionRow = app.buttons["inviter.questions"]
+        XCTAssertTrue(questionRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(questionRow.label.contains("Answered"), questionRow.label)
+    }
+
+    /// Email sign-in: the address, then the 6-digit code, then profile setup.
+    @MainActor
+    func testEmailCodeSignInReachesProfileSetup() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        signInWithAnEmailCodeAsReturning(app)
+
+        XCTAssertTrue(app.textFields["auth.onboarding.displayName"].waitForExistence(timeout: 10))
+    }
+
+    /// Someone who taps "I already have an account" but has none gets a new account, and
+    /// makes the first drawing after profile setup, then the widget and the first
+    /// question, before the paywall.
+    @MainActor
+    func testNewAccountThroughIAlreadyHaveAnAccountDrawsBeforeThePaywall() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        signInWithAnEmailCodeAsReturning(app)
+        setUpTheProfileWithAPhoto(app)
+
+        drawAndSend(app)
+        let landedContinue = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
+        landedContinue.tap()
+
+        skipTheWidgetAndAnswerTheFirstQuestion(app)
+
+        XCTAssertTrue(app.buttons["paywall.primaryAction"].waitForExistence(timeout: 5))
+    }
+
+    /// "I already have an account", then the address and the 6-digit code.
+    @MainActor
+    private func signInWithAnEmailCodeAsReturning(_ app: XCUIApplication) {
+        let returning = app.buttons["welcome.returning"]
+        XCTAssertTrue(returning.waitForExistence(timeout: 8))
+        returning.tap()
+
+        let emailButton = app.buttons["auth.signIn.email"]
+        XCTAssertTrue(emailButton.waitForExistence(timeout: 5))
+        emailButton.tap()
+
+        let emailField = app.textFields["auth.email.field"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        emailField.tap()
+        emailField.typeText("alex@example.com")
+        app.buttons["auth.email.send"].tap()
+
+        // The code field is invisible under its cells and has the keyboard as soon as it shows.
+        XCTAssertTrue(app.textFields["auth.email.codeField"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("123456")
+    }
+
+    /// Profile setup with a photo from the picker, framed a little closer, and a name.
+    @MainActor
+    private func setUpTheProfileWithAPhoto(_ app: XCUIApplication) {
         // Setup needs a photo. The system photo picker runs out of process, but its
         // grid still shows up in the app's element tree. Match the grid cells by their
         // identifier, because a looser query finds the app's own placeholder image
         // behind the picker while the picker is still loading.
         let photoButton = app.buttons["auth.onboarding.profilePhoto"]
-        XCTAssertTrue(photoButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(photoButton.waitForExistence(timeout: 10))
         photoButton.tap()
         let firstPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
         // At AX5, Photos places its privacy explanation before the virtualized grid.
@@ -88,48 +165,6 @@ final class PaeoniaAppUITests: XCTestCase {
         nameField.tap()
         // The keyboard covers the complete button. Its continue key does the same.
         nameField.typeText("Alex\n")
-
-        skipTheWidgetAndAnswerTheFirstQuestion(app)
-
-        let purchaseButton = app.buttons["paywall.primaryAction"]
-        XCTAssertTrue(purchaseButton.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Your drawing is ready"].exists)
-        purchaseButton.tap()
-
-        XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 5))
-        let questionRow = app.buttons["inviter.questions"]
-        XCTAssertTrue(questionRow.waitForExistence(timeout: 5))
-        XCTAssertTrue(questionRow.label.contains("Answered"), questionRow.label)
-    }
-
-    /// Email sign-in: the address, then the 6-digit code, then profile setup.
-    @MainActor
-    func testEmailCodeSignInReachesProfileSetup() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-
-        let returning = app.buttons["welcome.returning"]
-        XCTAssertTrue(returning.waitForExistence(timeout: 8))
-        returning.tap()
-
-        let emailButton = app.buttons["auth.signIn.email"]
-        XCTAssertTrue(emailButton.waitForExistence(timeout: 5))
-        emailButton.tap()
-
-        let emailField = app.textFields["auth.email.field"]
-        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
-        emailField.tap()
-        emailField.typeText("alex@example.com")
-        app.buttons["auth.email.send"].tap()
-
-        // The code field is invisible under its cells and has the keyboard as soon as it shows.
-        XCTAssertTrue(app.textFields["auth.email.codeField"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.typeText("123456")
-
-        XCTAssertTrue(app.textFields["auth.onboarding.displayName"].waitForExistence(timeout: 10))
     }
 
     /// Before the paywall: Later on the widget with the drawing on it, which shows once
@@ -171,6 +206,16 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(continueDate.waitForExistence(timeout: 5))
         continueDate.tap()
 
+        drawAndSend(app)
+
+        let landedContinue = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
+        landedContinue.tap()
+    }
+
+    /// One stroke on the drawing screen, then Send.
+    @MainActor
+    private func drawAndSend(_ app: XCUIApplication) {
         let canvas = app.otherElements["widgetDrawing.canvas"].firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
@@ -178,10 +223,6 @@ final class PaeoniaAppUITests: XCTestCase {
         let send = app.buttons["widgetDrawing.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         send.tap()
-
-        let landedContinue = app.buttons["Continue"].firstMatch
-        XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
-        landedContinue.tap()
     }
 
     @MainActor

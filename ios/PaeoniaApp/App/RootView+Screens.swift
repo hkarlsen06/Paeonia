@@ -283,7 +283,7 @@ extension RootView {
             model: postPairingFlow,
             partnerName: partnerNameForCopy,
             currentDisplayName: viewModel.currentSession?.displayName,
-            onFinish: finishFirstDay
+            onFinish: endFirstDaySequence
         )
     }
 
@@ -331,6 +331,7 @@ extension RootView {
             shareLocation: { await shareLocation() },
             sentSomethingToPartner: offerPrimersAfterSharing,
             answeredFirstQuestionTogether: offerFirstDayEnding,
+            firstDayQuestionClosed: { viewModel.firstDayQuestionClosed() },
             refreshHome: { await refreshHomeSurfacesFromPull() },
             refreshDailyChallenge: { await viewModel.refreshFromHomePull() },
             syncAfterLocalChange: { await viewModel.syncAfterLocalChange() },
