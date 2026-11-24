@@ -15,6 +15,8 @@ struct ReactionBadge: View {
     let participants: ReactionParticipants
     var style: Style = .tag
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// `PaeoniaGlassCircleButtonStyle`'s face, so the badge matches the button next to it.
     private static let controlHeight: CGFloat = 32
 
@@ -25,13 +27,19 @@ struct ReactionBadge: View {
                     .font(style == .control ? .callout : PaeoniaTypography.body)
                     .lineLimit(1)
                     .fixedSize()
+                    .transition(.paeoniaPop)
                 if item.count > 1 {
                     Text(item.count, format: .number)
                         .font(PaeoniaTypography.caption.weight(.semibold))
                         .foregroundStyle(.paeoniaTextSecondary)
+                        .contentTransition(.numericText(value: Double(item.count)))
+                        .transition(.paeoniaPop)
                 }
             }
         })
+        // A reaction that changes while the badge shows pops its emoji in or out, and the
+        // capsule grows or shrinks around it.
+        .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: reactions)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
@@ -81,14 +89,20 @@ struct StoredReactionBadge: View {
     let target: ReactionTarget
     var style: ReactionBadge.Style = .tag
     @Environment(ReactionStore.self) private var store: ReactionStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let store {
             let reactions = store.reactions(on: target)
-            if !reactions.isEmpty {
-                ReactionBadge(reactions: reactions, participants: store.participants, style: style)
-                    .clearsDeliveredReactions(on: store.partnerReaction(on: target) == nil ? nil : target)
+            // A Group, not a stack, so the empty badge takes no spacing in the caller's stack.
+            Group {
+                if !reactions.isEmpty {
+                    ReactionBadge(reactions: reactions, participants: store.participants, style: style)
+                        .clearsDeliveredReactions(on: store.partnerReaction(on: target) == nil ? nil : target)
+                        .transition(.paeoniaPop)
+                }
             }
+            .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: reactions.isEmpty)
         }
     }
 }

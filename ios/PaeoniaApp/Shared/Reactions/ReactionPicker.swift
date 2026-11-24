@@ -176,6 +176,9 @@ struct ReactionControl: View {
     let target: ReactionTarget
     var canReact = true
 
+    @Environment(ReactionStore.self) private var store: ReactionStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             StoredReactionBadge(target: target, style: .control)
@@ -183,5 +186,7 @@ struct ReactionControl: View {
                 ReactionPickerButton(target: target)
             }
         }
+        // The button slides aside as the badge beside it pops in, grows or goes.
+        .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: store?.reactions(on: target))
     }
 }

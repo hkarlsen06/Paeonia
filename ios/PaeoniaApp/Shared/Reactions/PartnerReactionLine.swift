@@ -6,18 +6,25 @@ struct PartnerReactionLine: View {
     let target: ReactionTarget
 
     @Environment(ReactionStore.self) private var store: ReactionStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let store, let emoji = store.partnerReaction(on: target) {
-            Text(.reactionsPartner(store.participants.partnerName, emoji))
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, PaeoniaSpacing.space12)
-                .padding(.vertical, PaeoniaSpacing.space8)
-                .glassEffect(.regular, in: Capsule())
-                .animation(PaeoniaMotion.cardReveal, value: emoji)
-                .clearsDeliveredReactions(on: target)
+        if let store {
+            let emoji = store.partnerReaction(on: target)
+            Group {
+                if let emoji {
+                    Text(.reactionsPartner(store.participants.partnerName, emoji))
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, PaeoniaSpacing.space12)
+                        .padding(.vertical, PaeoniaSpacing.space8)
+                        .glassEffect(.regular, in: Capsule())
+                        .clearsDeliveredReactions(on: target)
+                        .transition(.paeoniaPop)
+                }
+            }
+            .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: emoji)
         }
     }
 }
