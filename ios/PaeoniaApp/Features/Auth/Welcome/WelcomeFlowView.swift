@@ -3,7 +3,9 @@ import SwiftUI
 /// The signed-out flow: welcome, then the start date and the first drawing for someone
 /// starting a couple, then sign-in. Steps crossfade. Only the welcome screen shows the
 /// logo, and every later step sits in `PaeoniaScreenFrame`, which has none. The
-/// drawing screen fills the screen. A fade only, so Reduce Motion needs no branch.
+/// drawing screen fills the screen and has its own background, so it fades in slower
+/// than the other steps, rising out of the glow instead of snapping over it. A fade
+/// only, so Reduce Motion needs no branch.
 struct WelcomeFlowView: View {
     let model: WelcomeFlowModel
     let isWorking: Bool
@@ -21,7 +23,7 @@ struct WelcomeFlowView: View {
         ZStack {
             stepView
         }
-        .animation(PaeoniaMotion.meaningfulMoment, value: model.step)
+        .animation(model.step == .drawing ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
         // A code from the welcome step, the sign-in step, or an invite link.
         .onAppear {
             if pendingInviteCode != nil {
@@ -72,6 +74,8 @@ struct WelcomeFlowView: View {
             .transition(.opacity)
         }
     }
+
+    private static let drawingFade = PaeoniaMotion.easeOut(duration: 0.7)
 
     private func back() {
         model.back(onForgetInviteCode: onForgetInviteCode)

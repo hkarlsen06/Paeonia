@@ -11,7 +11,8 @@ struct WidgetDrawingView: View {
     private let historyViewModel: WidgetDrawingHistoryViewModel?
     private let historyThumbnailLoader: (any WidgetRevisionThumbnailLoading)?
     private let partnerName: String
-    private let title: LocalizedStringResource
+    /// Nil leaves the navigation bar to its buttons.
+    private let title: LocalizedStringResource?
     let showsHistory: Bool
     private let showsShareButton: Bool
     /// The "Not sent yet" pill above the canvas.
@@ -45,7 +46,7 @@ struct WidgetDrawingView: View {
         viewModel: WidgetDrawingViewModel? = nil,
         historyViewModel: WidgetDrawingHistoryViewModel? = nil,
         historyThumbnailLoader: (any WidgetRevisionThumbnailLoading)? = nil,
-        title: LocalizedStringResource = .widgetDrawingTitle,
+        title: LocalizedStringResource? = .widgetDrawingTitle,
         showsHistory: Bool = true,
         showsShareButton: Bool = true,
         showsSendStatus: Bool = true,
@@ -95,7 +96,7 @@ struct WidgetDrawingView: View {
             GameMetrics.isWide(proxy.size) ? GameMetrics.sideColumnWidth(in: proxy.size) : nil
         } action: { sideColumnWidth = $0 }
         .background(.paeoniaBackgroundSecondary)
-        .paeoniaFittingNavigationTitle(Text(title))
+        .paeoniaFittingNavigationTitle(title.map { Text($0) } ?? Text(verbatim: ""))
         .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .preferredColorScheme(.dark)

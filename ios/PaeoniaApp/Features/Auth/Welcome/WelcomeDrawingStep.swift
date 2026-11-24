@@ -45,7 +45,8 @@ struct WelcomeDrawingStep: View {
         NavigationStack {
             WidgetDrawingView(
                 viewModel: drawingViewModel,
-                title: .firstDayDrawingTitle,
+                // Back and Skip fill the bar, and the hint on the canvas says what to do.
+                title: nil,
                 showsHistory: false,
                 // Nothing can be sent or shared before there is an account.
                 showsShareButton: false,

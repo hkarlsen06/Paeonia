@@ -18049,24 +18049,6 @@
         }
       }
     },
-    "firstDay.drawing.title" : {
-      "comment" : "Title of the drawing screen for the first drawing, made before the partner joins",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your first drawing"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Din første tegning"
-          }
-        }
-      }
-    },
     "firstDay.questions.done.message" : {
       "comment" : "First question before the partner joins: message after it is answered",
       "extractionState" : "manual",
