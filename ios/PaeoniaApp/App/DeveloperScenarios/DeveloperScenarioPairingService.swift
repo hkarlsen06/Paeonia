@@ -11,7 +11,7 @@
     func createInvite(operation _: PairingClientOperation, expiresAt: Date) throws
       -> PairingInvite
     {
-      guard mode != .failing else { throw PairingInviteCreationError.inviteCodeCollision }
+      guard mode != .failing else { throw URLError(.badServerResponse) }
       guard let joinURL = URL(string: "https://paeonia.no/join/LOVE26") else {
         throw URLError(.badURL)
       }

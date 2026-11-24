@@ -3,20 +3,16 @@ import Foundation
 
 // swiftlint:disable async_without_await
 actor FakePairingGateway: PairingGateway {
-    private let createdInviteID: UUID
-    private var createFailuresBeforeSuccess: Int
+    private let createdInvite: CreatedPairingInvite
     private let preview: PairingInvitePreview?
     private let validation: PairingInviteValidation
     private let acceptedCoupleID: UUID
-    private let rotatedInviteID: UUID
+    private let rotatedInvite: CreatedPairingInvite
     private let leaveResult: Bool
-    private(set) var createdInviteCode: String?
-    private(set) var createdInviteCodes: [String] = []
     private(set) var createdOperation: PairingClientOperation?
     private(set) var createdExpiresAt: Date?
     private(set) var previewedInviteCode: String?
     private(set) var rotatedCurrentInviteID: UUID?
-    private(set) var rotatedInviteCodes: [String] = []
     private(set) var rotatedOperation: PairingClientOperation?
     private(set) var rotatedExpiresAt: Date?
     private(set) var acceptedInviteCode: String?
@@ -24,8 +20,7 @@ actor FakePairingGateway: PairingGateway {
     private(set) var acceptedStartedOn: PairingStartDate?
 
     init(
-        createdInviteID: UUID = UUID(),
-        createFailuresBeforeSuccess: Int = 0,
+        createdInvite: CreatedPairingInvite = CreatedPairingInvite(id: UUID(), code: "01ABCD"),
         preview: PairingInvitePreview? = nil,
         validation: PairingInviteValidation = PairingInviteValidation(
             inviteID: nil,
@@ -33,34 +28,24 @@ actor FakePairingGateway: PairingGateway {
             expiresAt: nil
         ),
         acceptedCoupleID: UUID = UUID(),
-        rotatedInviteID: UUID = UUID(),
+        rotatedInvite: CreatedPairingInvite = CreatedPairingInvite(id: UUID(), code: "02BCDE"),
         leaveResult: Bool = true
     ) {
-        self.createdInviteID = createdInviteID
-        self.createFailuresBeforeSuccess = createFailuresBeforeSuccess
+        self.createdInvite = createdInvite
         self.preview = preview
         self.validation = validation
         self.acceptedCoupleID = acceptedCoupleID
-        self.rotatedInviteID = rotatedInviteID
+        self.rotatedInvite = rotatedInvite
         self.leaveResult = leaveResult
     }
 
     func createInvite(
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID {
-        createdInviteCode = inviteCode
-        createdInviteCodes.append(inviteCode)
+    ) async throws -> CreatedPairingInvite {
         createdOperation = operation
         createdExpiresAt = expiresAt
-
-        if createFailuresBeforeSuccess > 0 {
-            createFailuresBeforeSuccess -= 1
-            throw PairingInviteCreationError.inviteCodeCollision
-        }
-
-        return createdInviteID
+        return createdInvite
     }
 
     func validateInvite(inviteID: UUID, inviteCode: String) async throws -> PairingInviteValidation {
@@ -74,21 +59,13 @@ actor FakePairingGateway: PairingGateway {
 
     func rotateInvite(
         currentInviteID: UUID,
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID {
+    ) async throws -> CreatedPairingInvite {
         rotatedCurrentInviteID = currentInviteID
-        rotatedInviteCodes.append(inviteCode)
         rotatedOperation = operation
         rotatedExpiresAt = expiresAt
-
-        if createFailuresBeforeSuccess > 0 {
-            createFailuresBeforeSuccess -= 1
-            throw PairingInviteCreationError.inviteCodeCollision
-        }
-
-        return rotatedInviteID
+        return rotatedInvite
     }
 
     func acceptInvite(
@@ -116,20 +93,6 @@ actor FakePairingGateway: PairingGateway {
     }
 }
 // swiftlint:enable async_without_await
-
-final class GeneratedInviteCodeSequence: @unchecked Sendable {
-    private var codes: [String]
-    private var index = 0
-
-    init(_ codes: [String]) {
-        self.codes = codes
-    }
-
-    func next() -> String {
-        defer { index += 1 }
-        return codes[index]
-    }
-}
 
 @MainActor
 final class StaticPairingOperationProvider: SyncClientOperationProviding {

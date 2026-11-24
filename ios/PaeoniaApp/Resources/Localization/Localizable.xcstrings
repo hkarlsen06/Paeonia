@@ -31353,6 +31353,24 @@
         }
       }
     },
+    "mail.status.arrivesMorning" : {
+      "comment" : "Status of a sent morning letter that has not arrived yet, while the partner's time zone is hidden. %@ is the partner's name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrives in the morning where %@ is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommer fram om morgenen der %@ er"
+          }
+        }
+      }
+    },
     "mail.status.delivered" : {
       "comment" : "Status of a sent letter that arrived but the partner has not opened",
       "extractionState" : "manual",

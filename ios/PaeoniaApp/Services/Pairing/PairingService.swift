@@ -1,11 +1,5 @@
 import Foundation
 
-typealias PairingInviteCodeGenerator = @Sendable () -> String
-
-enum PairingInviteCreationError: Error, Equatable {
-    case inviteCodeCollision
-}
-
 protocol PairingServicing: Actor {
     func createInvite(
         operation: PairingClientOperation,
@@ -46,15 +40,9 @@ protocol RelationshipRestoreAnswering: Actor {
 
 actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
     private let gateway: any PairingGateway
-    private let generateInviteCode: PairingInviteCodeGenerator
-    private let maxCreateInviteAttempts = 3
 
-    init(
-        gateway: any PairingGateway,
-        generateInviteCode: @escaping PairingInviteCodeGenerator = PairingInviteCode.generate
-    ) {
+    init(gateway: any PairingGateway) {
         self.gateway = gateway
-        self.generateInviteCode = generateInviteCode
     }
 
     static func live() throws -> RemotePairingService {
@@ -66,34 +54,8 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
         operation: PairingClientOperation,
         expiresAt: Date
     ) async throws -> PairingInvite {
-        var lastCollision: PairingInviteCreationError?
-
-        for _ in 1...maxCreateInviteAttempts {
-            let inviteCode = try PairingInviteCode.normalized(generateInviteCode())
-
-            do {
-                let inviteID = try await gateway.createInvite(
-                    inviteCode: inviteCode,
-                    operation: operation,
-                    expiresAt: expiresAt
-                )
-
-                return PairingInvite(
-                    id: inviteID,
-                    code: inviteCode,
-                    joinURL: try PairingJoinURL.make(inviteCode: inviteCode),
-                    expiresAt: expiresAt
-                )
-            } catch PairingInviteCreationError.inviteCodeCollision {
-                lastCollision = .inviteCodeCollision
-            }
-        }
-
-        if let lastCollision {
-            throw lastCollision
-        }
-
-        throw PairingInviteCreationError.inviteCodeCollision
+        let created = try await gateway.createInvite(operation: operation, expiresAt: expiresAt)
+        return try Self.invite(created, expiresAt: expiresAt)
     }
 
     func validateInvite(_ invite: PairingInvite) async throws -> PairingInviteValidation {
@@ -111,35 +73,22 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
         operation: PairingClientOperation,
         expiresAt: Date
     ) async throws -> PairingInvite {
-        var lastCollision: PairingInviteCreationError?
+        let created = try await gateway.rotateInvite(
+            currentInviteID: currentInvite.id,
+            operation: operation,
+            expiresAt: expiresAt
+        )
+        return try Self.invite(created, expiresAt: expiresAt)
+    }
 
-        for _ in 1...maxCreateInviteAttempts {
-            let inviteCode = try PairingInviteCode.normalized(generateInviteCode())
-
-            do {
-                let inviteID = try await gateway.rotateInvite(
-                    currentInviteID: currentInvite.id,
-                    inviteCode: inviteCode,
-                    operation: operation,
-                    expiresAt: expiresAt
-                )
-
-                return PairingInvite(
-                    id: inviteID,
-                    code: inviteCode,
-                    joinURL: try PairingJoinURL.make(inviteCode: inviteCode),
-                    expiresAt: expiresAt
-                )
-            } catch PairingInviteCreationError.inviteCodeCollision {
-                lastCollision = .inviteCodeCollision
-            }
-        }
-
-        if let lastCollision {
-            throw lastCollision
-        }
-
-        throw PairingInviteCreationError.inviteCodeCollision
+    private static func invite(_ created: CreatedPairingInvite, expiresAt: Date) throws -> PairingInvite {
+        let code = try PairingInviteCode.normalized(created.code)
+        return PairingInvite(
+            id: created.id,
+            code: code,
+            joinURL: try PairingJoinURL.make(inviteCode: code),
+            expiresAt: expiresAt
+        )
     }
 
     func acceptInvite(

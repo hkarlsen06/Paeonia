@@ -219,16 +219,7 @@ private struct MailboxRow: View {
 
     private var status: String {
         if isSent {
-            switch letter.state {
-            case .sealed:
-                guard let deliverAt = letter.deliverAt else { return String(localized: .mailStatusWaitsForMeeting) }
-                let when = deliverAt.formatted(.dateTime.weekday(.wide).day().month().hour().minute())
-                return String(localized: .mailStatusArrives(when))
-            case .delivered:
-                return String(localized: .mailStatusDelivered)
-            case .opened:
-                return String(localized: .mailStatusOpened(partnerName))
-            }
+            return letter.sentStatus(partnerName: partnerName)
         }
         guard letter.state == .opened, let arrived = letter.deliveredAt else {
             return String(localized: .mailStatusSealed)

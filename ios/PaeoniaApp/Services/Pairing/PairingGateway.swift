@@ -1,11 +1,21 @@
 import Foundation
 
+/// An invite the server made. The server picks the code.
+nonisolated struct CreatedPairingInvite: Decodable, Equatable {
+    let id: UUID
+    let code: String
+
+    enum CodingKeys: String, CodingKey {
+        case id = "invite_id"
+        case code = "invite_code"
+    }
+}
+
 protocol PairingGateway: Actor {
     func createInvite(
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID
+    ) async throws -> CreatedPairingInvite
 
     func validateInvite(inviteID: UUID, inviteCode: String) async throws -> PairingInviteValidation
 
@@ -13,10 +23,9 @@ protocol PairingGateway: Actor {
 
     func rotateInvite(
         currentInviteID: UUID,
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID
+    ) async throws -> CreatedPairingInvite
 
     /// Nil when the inviter is asked to bring back what the two had.
     func acceptInvite(
@@ -45,22 +54,13 @@ actor LivePairingGateway: PairingGateway {
     }
 
     func createInvite(
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID {
-        do {
-            return try await client.mutation(
-                "pairing:create_pairing_invite",
-                args: CreatePairingInviteRequest(
-                    inviteCode: inviteCode,
-                    operation: operation,
-                    expiresAt: expiresAt
-                )
-            )
-        } catch where Self.isInviteCodeCollision(error) {
-            throw PairingInviteCreationError.inviteCodeCollision
-        }
+    ) async throws -> CreatedPairingInvite {
+        try await client.mutation(
+            "pairing:create_pairing_invite",
+            args: CreatePairingInviteRequest(operation: operation, expiresAt: expiresAt)
+        )
     }
 
     func validateInvite(inviteID: UUID, inviteCode: String) async throws -> PairingInviteValidation {
@@ -87,23 +87,17 @@ actor LivePairingGateway: PairingGateway {
 
     func rotateInvite(
         currentInviteID: UUID,
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
-    ) async throws -> UUID {
-        do {
-            return try await client.mutation(
-                "pairing:rotate_pairing_invite",
-                args: RotatePairingInviteRequest(
-                    currentInviteID: currentInviteID,
-                    inviteCode: inviteCode,
-                    operation: operation,
-                    expiresAt: expiresAt
-                )
+    ) async throws -> CreatedPairingInvite {
+        try await client.mutation(
+            "pairing:rotate_pairing_invite",
+            args: RotatePairingInviteRequest(
+                currentInviteID: currentInviteID,
+                operation: operation,
+                expiresAt: expiresAt
             )
-        } catch where Self.isInviteCodeCollision(error) {
-            throw PairingInviteCreationError.inviteCodeCollision
-        }
+        )
     }
 
     func acceptInvite(
@@ -151,26 +145,16 @@ actor LivePairingGateway: PairingGateway {
             args: LeaveRelationshipRequest(operation: operation)
         )
     }
-
-    private static func isInviteCodeCollision(_ error: any Error) -> Bool {
-        String(describing: error).contains("pairing_invite_secrets_code_hash_unique")
-    }
 }
 
 nonisolated private struct CreatePairingInviteRequest: Encodable {
-    let inviteCode: String
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
     let localCreatedAt: Date
     let expiresAt: Date
 
-    init(
-        inviteCode: String,
-        operation: PairingClientOperation,
-        expiresAt: Date
-    ) {
-        self.inviteCode = inviteCode
+    init(operation: PairingClientOperation, expiresAt: Date) {
         self.clientOperationID = operation.id
         self.clientID = operation.clientID
         self.clientSequence = operation.clientSequence
@@ -179,7 +163,6 @@ nonisolated private struct CreatePairingInviteRequest: Encodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case inviteCode = "p_invite_code"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
@@ -208,7 +191,6 @@ nonisolated private struct ValidatePairingInviteRequest: Encodable {
 
 nonisolated private struct RotatePairingInviteRequest: Encodable {
     let currentInviteID: UUID
-    let inviteCode: String
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
@@ -217,12 +199,10 @@ nonisolated private struct RotatePairingInviteRequest: Encodable {
 
     init(
         currentInviteID: UUID,
-        inviteCode: String,
         operation: PairingClientOperation,
         expiresAt: Date
     ) {
         self.currentInviteID = currentInviteID
-        self.inviteCode = inviteCode
         self.clientOperationID = operation.id
         self.clientID = operation.clientID
         self.clientSequence = operation.clientSequence
@@ -232,7 +212,6 @@ nonisolated private struct RotatePairingInviteRequest: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case currentInviteID = "p_current_invite_id"
-        case inviteCode = "p_invite_code"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"

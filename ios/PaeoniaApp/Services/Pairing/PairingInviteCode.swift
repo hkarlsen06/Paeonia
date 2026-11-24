@@ -13,31 +13,9 @@ nonisolated enum PairingInviteCode {
     /// (`backend/convex/pairing.ts`).
     static let lifetimeDays = 30
 
-    private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-    private static let allowedCharacters = Set(alphabet)
+    private static let allowedCharacters = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     private static let separatorCharacters = CharacterSet.whitespacesAndNewlines
         .union(CharacterSet(charactersIn: "-_"))
-
-    static func generate() -> String {
-        var generator = SystemRandomNumberGenerator()
-        return generate(using: &generator)
-    }
-
-    static func generate<RNG: RandomNumberGenerator>(using generator: inout RNG) -> String {
-        var code = ""
-        code.reserveCapacity(length)
-
-        while code.count < length {
-            let value = UInt8.random(in: UInt8.min...UInt8.max, using: &generator)
-            guard value < 224 else {
-                continue
-            }
-
-            code.append(alphabet[Int(value % UInt8(alphabet.count))])
-        }
-
-        return code
-    }
 
     static func normalized(_ rawValue: String) throws -> String {
         let value = try inviteCodeCandidate(from: rawValue)

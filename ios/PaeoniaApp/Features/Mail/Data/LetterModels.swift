@@ -51,6 +51,28 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension Letter {
+    /// What the author reads about a letter they sent. The server sends no time for a morning
+    /// letter while the partner keeps their location to themselves, because 08:00 on the
+    /// partner's clock would give their time zone away.
+    func sentStatus(partnerName: String) -> String {
+        switch state {
+        case .sealed:
+            if let deliverAt {
+                let when = deliverAt.formatted(.dateTime.weekday(.wide).day().month().hour().minute())
+                return String(localized: .mailStatusArrives(when))
+            }
+            return deliveryKind == .morning
+                ? String(localized: .mailStatusArrivesMorning(partnerName))
+                : String(localized: .mailStatusWaitsForMeeting)
+        case .delivered:
+            return String(localized: .mailStatusDelivered)
+        case .opened:
+            return String(localized: .mailStatusOpened(partnerName))
+        }
+    }
+}
+
 /// The two lists of the mailbox. The server names them `received` and `sent`.
 nonisolated enum MailboxTab: String, Codable, Hashable, Sendable {
     case received

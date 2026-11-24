@@ -305,8 +305,8 @@ struct MailLetterPage: View {
             if let mediaAssetID = letter.mediaAssetID {
                 MailLetterPhoto(mediaAssetID: mediaAssetID)
             }
-            if isOwn, let status = sentStatus {
-                Text(verbatim: status)
+            if isOwn {
+                Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
@@ -346,19 +346,5 @@ struct MailLetterPage: View {
 
     private var isOwn: Bool {
         letter.authorUserID == people.currentUserID
-    }
-
-    private var sentStatus: String? {
-        switch letter.state {
-        case .sealed:
-            letter.deliverAt.map { date in
-                let when = date.formatted(.dateTime.weekday(.wide).day().month().hour().minute())
-                return String(localized: .mailStatusArrives(when))
-            } ?? String(localized: .mailStatusWaitsForMeeting)
-        case .delivered:
-            String(localized: .mailStatusDelivered)
-        case .opened:
-            String(localized: .mailStatusOpened(people.partnerName))
-        }
     }
 }

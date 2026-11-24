@@ -35,13 +35,6 @@ struct PairingInviteCodeTests {
         }
     }
 
-    @Test func generatedCodeUsesCanonicalShape() throws {
-        let code = PairingInviteCode.generate()
-
-        #expect(code.count == PairingInviteCode.length)
-        #expect(try PairingInviteCode.normalized(code) == code)
-    }
-
     @Test func joinURLUsesCanonicalPublicDomainAndCodePath() throws {
         let url = try PairingJoinURL.make(inviteCode: canonicalCode.lowercased())
 
@@ -162,7 +155,7 @@ struct PairingInviteCodeTests {
 struct RemotePairingServiceTests {
     private let canonicalCode = "01ABCD"
 
-    @Test func createInviteUsesGeneratedCodeAndReturnsJoinURL() async throws {
+    @Test func createInviteUsesTheServersCodeAndReturnsJoinURL() async throws {
         let inviteID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
         let clientID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
         let operationID = try #require(UUID(uuidString: "33333333-3333-3333-3333-333333333333"))
@@ -173,11 +166,8 @@ struct RemotePairingServiceTests {
             localCreatedAt: Date(timeIntervalSince1970: 10)
         )
         let expiresAt = Date(timeIntervalSince1970: 20)
-        let gateway = FakePairingGateway(createdInviteID: inviteID)
-        let service = RemotePairingService(
-            gateway: gateway,
-            generateInviteCode: { "01-ab-cd" }
-        )
+        let gateway = FakePairingGateway(createdInvite: CreatedPairingInvite(id: inviteID, code: canonicalCode))
+        let service = RemotePairingService(gateway: gateway)
 
         let invite = try await service.createInvite(
             operation: operation,
@@ -188,58 +178,8 @@ struct RemotePairingServiceTests {
         #expect(invite.code == canonicalCode)
         #expect(invite.joinURL.absoluteString == "https://paeonia.no/join/\(canonicalCode)")
         #expect(invite.expiresAt == expiresAt)
-        #expect(await gateway.createdInviteCode == canonicalCode)
         #expect(await gateway.createdOperation == operation)
         #expect(await gateway.createdExpiresAt == expiresAt)
-    }
-
-    @Test func createInviteRetriesCodeCollisionThreeTimes() async throws {
-        let inviteID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
-        let operation = PairingClientOperation(
-            clientID: try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222")),
-            clientSequence: 7
-        )
-        let expiresAt = Date(timeIntervalSince1970: 20)
-        let gateway = FakePairingGateway(
-            createdInviteID: inviteID,
-            createFailuresBeforeSuccess: 2
-        )
-        let generatedCodes = GeneratedInviteCodeSequence(["01ABCD", "02BCDE", "03CDEF"])
-        let service = RemotePairingService(
-            gateway: gateway,
-            generateInviteCode: { generatedCodes.next() }
-        )
-
-        let invite = try await service.createInvite(
-            operation: operation,
-            expiresAt: expiresAt
-        )
-
-        #expect(invite.id == inviteID)
-        #expect(invite.code == "03CDEF")
-        #expect(await gateway.createdInviteCodes == ["01ABCD", "02BCDE", "03CDEF"])
-    }
-
-    @Test func createInviteStopsAfterThreeCodeCollisions() async throws {
-        let operation = PairingClientOperation(
-            clientID: try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222")),
-            clientSequence: 7
-        )
-        let gateway = FakePairingGateway(createFailuresBeforeSuccess: 3)
-        let generatedCodes = GeneratedInviteCodeSequence(["01ABCD", "02BCDE", "03CDEF", "04DEFG"])
-        let service = RemotePairingService(
-            gateway: gateway,
-            generateInviteCode: { generatedCodes.next() }
-        )
-
-        await #expect(throws: PairingInviteCreationError.inviteCodeCollision) {
-            try await service.createInvite(
-                operation: operation,
-                expiresAt: Date(timeIntervalSince1970: 20)
-            )
-        }
-
-        #expect(await gateway.createdInviteCodes == ["01ABCD", "02BCDE", "03CDEF"])
     }
 
     @Test func previewInviteNormalizesPastedJoinURLBeforeCallingGateway() async throws {
@@ -261,7 +201,7 @@ struct RemotePairingServiceTests {
         #expect(await gateway.previewedInviteCode == canonicalCode)
     }
 
-    @Test func rotateInviteRetriesCodeCollisionAndReturnsJoinURL() async throws {
+    @Test func rotateInviteUsesTheServersNewCodeAndReturnsJoinURL() async throws {
         let currentInviteID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
         let rotatedInviteID = try #require(UUID(uuidString: "44444444-4444-4444-4444-444444444444"))
         let operation = PairingClientOperation(
@@ -275,15 +215,8 @@ struct RemotePairingServiceTests {
             joinURL: try PairingJoinURL.make(inviteCode: canonicalCode),
             expiresAt: Date(timeIntervalSince1970: 10)
         )
-        let gateway = FakePairingGateway(
-            createFailuresBeforeSuccess: 1,
-            rotatedInviteID: rotatedInviteID
-        )
-        let generatedCodes = GeneratedInviteCodeSequence(["01ABCD", "02BCDE"])
-        let service = RemotePairingService(
-            gateway: gateway,
-            generateInviteCode: { generatedCodes.next() }
-        )
+        let gateway = FakePairingGateway(rotatedInvite: CreatedPairingInvite(id: rotatedInviteID, code: "02BCDE"))
+        let service = RemotePairingService(gateway: gateway)
 
         let invite = try await service.rotateInvite(
             currentInvite: currentInvite,
@@ -296,7 +229,6 @@ struct RemotePairingServiceTests {
         #expect(invite.joinURL.absoluteString == "https://paeonia.no/join/02BCDE")
         #expect(invite.expiresAt == expiresAt)
         #expect(await gateway.rotatedCurrentInviteID == currentInviteID)
-        #expect(await gateway.rotatedInviteCodes == ["01ABCD", "02BCDE"])
         #expect(await gateway.rotatedOperation == operation)
         #expect(await gateway.rotatedExpiresAt == expiresAt)
     }
