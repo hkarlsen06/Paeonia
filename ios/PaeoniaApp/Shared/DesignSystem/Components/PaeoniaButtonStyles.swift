@@ -282,9 +282,20 @@ extension View {
     /// `widestSymbol` is the widest symbol the button switches between, so the frame keeps its
     /// size when the symbol changes. Set the font outside this, so the measuring symbol gets it.
     func paeoniaToolbarIconFrame(widestSymbol: String) -> some View {
+        paeoniaToolbarIconFrame(widestSymbol: widestSymbol) { EmptyView() }
+    }
+
+    /// The same, with `badge` centred on the symbol's top trailing corner, so a dot sits on the
+    /// icon and not out at the edge of the tap target.
+    func paeoniaToolbarIconFrame(widestSymbol: String, @ViewBuilder badge: () -> some View) -> some View {
         ZStack {
             Image(systemName: widestSymbol).hidden()
             self
+        }
+        .overlay(alignment: .topTrailing) {
+            badge()
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
         }
         .padding(.horizontal, PaeoniaSpacing.space12)
         .frame(height: PaeoniaSpacing.compactButtonHeight)

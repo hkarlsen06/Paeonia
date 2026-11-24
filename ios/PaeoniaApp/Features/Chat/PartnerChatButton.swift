@@ -26,16 +26,14 @@ struct PartnerChatButton: View {
         Button(action: action) {
             icon
                 .foregroundStyle(partnerIsInChat ? .paeoniaPresence : .paeoniaTextPrimary)
-                .paeoniaToolbarIconFrame(widestSymbol: "bubble.left.and.bubble.right")
-                .font(.system(size: 19, weight: .medium))
-                .overlay(alignment: .topTrailing) {
+                .paeoniaToolbarIconFrame(widestSymbol: "bubble.left.and.bubble.right") {
                     if hasUnreadMessage {
                         Circle()
                             .fill(.paeoniaAccentPrimary)
                             .frame(width: 9, height: 9)
-                            .padding(PaeoniaSpacing.space4)
                     }
                 }
+                .font(.system(size: 19, weight: .medium))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
