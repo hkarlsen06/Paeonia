@@ -29,10 +29,11 @@ import {
 } from "./lib/widgetDrawings";
 
 /**
- * The inviter's first day, before their partner joins: the start date, an answer to the
- * couple's first daily question, and the first widget drawing. Everything waits in the caller's `first_day_drafts`
- * row until `pairing:accept_pairing_invite` turns it into couple content (lib/firstDay.ts).
- * Every write refuses a user who already has an active couple.
+ * A person's first day before they have a partner: the start date, an answer to the couple's
+ * first daily question, and the first widget drawing. The inviter makes it while they wait, and
+ * an invited partner who took the inviter's path by mistake makes it too. Everything waits in the caller's
+ * `first_day_drafts` row until `pairing:accept_pairing_invite` merges both people's drafts into
+ * couple content (lib/firstDay.ts). Every write refuses a user who already has an active couple.
  */
 
 /**

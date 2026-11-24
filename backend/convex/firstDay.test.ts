@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { seedCatalog, textQuestions } from "./daily.setup";
 import { newUuid } from "./lib/ids";
+import { FIRST_DAY_QUESTION_KEY } from "./lib/firstDay";
 import { mediaAssetHasLiveReference } from "./lib/mediaOrphans";
 import { failure, op, setMediaEnv, uploadAsset, type Uploaded } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, grantLifetime, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
@@ -198,8 +199,11 @@ describe("first day drawing", () => {
 });
 
 describe("accept_pairing_invite with a first day draft", () => {
-  async function inviterWithDraft(t: TestConvex, options: { answered?: boolean } = {}) {
-    await seedCatalog(t, textQuestions(8));
+  async function inviterWithDraft(t: TestConvex, options: { answered?: boolean; pinnedQuestion?: boolean } = {}) {
+    await seedCatalog(
+      t,
+      options.pinnedQuestion === false ? textQuestions(8) : [{ key: FIRST_DAY_QUESTION_KEY }, ...textQuestions(7)],
+    );
     const creator = await inviter(t);
     await addDevice(t, creator.userId, { locale: "en" });
     const draft = await creator.as.mutation(api.firstDay.start_first_day_draft, {});
@@ -270,6 +274,54 @@ describe("accept_pairing_invite with a first day draft", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("a partner who made their own first day gives the inviter the top drawing and a shared first question", async () => {
+    const t = newTest();
+    const { creator, partner, draft, drawing, code } = await inviterWithDraft(t);
+    expect(draft.question!.question_key).toBe(FIRST_DAY_QUESTION_KEY);
+    await grantLifetime(t, partner.userId);
+    const partnerDraft = await partner.as.mutation(api.firstDay.start_first_day_draft, {});
+    expect(partnerDraft.question!.question_version_id).toBe(draft.question!.question_version_id);
+    await partner.as.mutation(api.firstDay.save_first_day_answer, {
+      ...op(),
+      p_question_version_id: partnerDraft.question!.question_version_id,
+      p_text: "Partner's first answer",
+    });
+    const partnerDrawing = await uploadDraftDrawing(t, partner);
+    await partner.as.mutation(api.firstDay.save_first_day_drawing, drawingArgs(partnerDrawing));
+
+    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code })).couple_id!;
+
+    // The partner's drawing is on top and the inviter's is its parent.
+    const [canvas] = await creator.as.query(api.widget.get_widget_canvas, {});
+    expect(canvas).toMatchObject({
+      active_revision_id: partnerDrawing.parentId,
+      active_revision_author_user_id: partner.userId,
+      payload_media_asset_id: partnerDrawing.assetId,
+    });
+    const revisions = await t.run((ctx) => ctx.db.query("widget_drawing_revisions").collect());
+    expect(revisions.find((row) => row.id === partnerDrawing.parentId)?.parent_revision_id).toBe(drawing.parentId);
+
+    // Only the inviter, who is not in the app, gets the visible drawing push.
+    const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
+    const drawingAlerts = outbox.filter((row) => row.kind === "widget_updated" && row.apns_push_type === "alert");
+    expect(drawingAlerts.map((row) => [row.recipient_user_id, row.payload.revision_id])).toEqual([
+      [creator.userId, partnerDrawing.parentId],
+    ]);
+
+    // Both answers sit on the same question, so each person can read the other's.
+    const instances = await t.run((ctx) =>
+      ctx.db.query("daily_question_instances").withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", coupleId)).collect(),
+    );
+    expect(instances).toHaveLength(1);
+    for (const person of [creator, partner]) {
+      const [view] = await person.as.query(api.daily.get_today_daily_challenge_snapshot, {});
+      expect(view.questions).toHaveLength(1);
+      expect(view.questions[0].can_view_partner_answer).toBe(true);
+      expect(view.answer_details.map((row) => row.text_body).sort()).toEqual(["First answer", "Partner's first answer"]);
+    }
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("only the inviter can correct the first drawing's description after pairing", async () => {
     const t = newTest();
     const { creator, partner, drawing, code } = await inviterWithDraft(t);
@@ -308,7 +360,8 @@ describe("accept_pairing_invite with a first day draft", () => {
 
   test("when both partners answered different first questions, neither answer is lost", async () => {
     const t = newTest();
-    const { creator, partner, draft, code } = await inviterWithDraft(t);
+    // Without the pinned question in the catalog each draft gets a random one.
+    const { creator, partner, draft, code } = await inviterWithDraft(t, { pinnedQuestion: false });
     // The joining partner had started a couple too, and answered another question.
     await grantLifetime(t, partner.userId);
     let partnerDraft = await partner.as.mutation(api.firstDay.start_first_day_draft, {});

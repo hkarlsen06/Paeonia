@@ -15,12 +15,14 @@ const RELAY_TICKET_FILE = "relay/src/ticket.ts";
 const SWIFT_GAME_KIND_FILE = "ios/PaeoniaApp/Features/Games/Models/GameKind.swift";
 const SWIFT_TRIAL_FILE = "ios/PaeoniaApp/Services/Subscription/PaeoniaSubscriptionModels.swift";
 const BACKEND_TRIAL_FILE = "backend/convex/storekit.ts";
+const FIRST_DAY_FILE = "backend/convex/lib/firstDay.ts";
 const TERMS_VERSION_FILE = "backend/convex/lib/terms.ts";
 const TERMS_TEXT_FILE = "marketing/src/lib/i18n/dictionaries/legal.en.ts";
 const PACKAGE_PINS_FILE = "ios/Paeonia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved";
 const PACKAGE_LICENCES_FILE = "ios/PaeoniaApp/Resources/Licences/PackageLicences.txt";
 const APP_STRINGS_FILE = "ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings";
 const appSwift = tracked("ios/PaeoniaApp/*.swift");
+const systemQuestionFiles = tracked("backend/questions/system/*/question.md", "backend/questions/system/*/versions/*/version.md");
 const userVisible = [
   ...tracked("*.xcstrings", "ios/app-store/metadata", "marketing/src", "marketing/static"),
   ...tracked("backend/convex/*.ts", "backend/convex/lib/*.ts").filter((path) => !/\.(test|testing|setup|fixtures)\.ts$|\/_generated\//.test(path)),
@@ -32,7 +34,7 @@ if (process.argv.includes("--staged")) {
   process.on("exit", () => rmSync(base, { recursive: true, force: true }));
   const inputs = new Set([
     GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
-    TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...userVisible, ...appSwift,
+    FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...appSwift,
   ]);
   execFileSync("git", ["checkout-index", "-z", "--stdin", `--prefix=${base}/`], { cwd: root, input: [...inputs].join("\0") });
 }
@@ -132,6 +134,27 @@ if (!termsVersion || !termsUpdated || !MONTHS.includes(termsUpdated[2])) {
   const termsDate = `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
   if (termsVersion !== termsDate) {
     fail(`TERMS_VERSION in ${TERMS_VERSION_FILE} is ${termsVersion} but the terms in ${TERMS_TEXT_FILE} say ${termsDate}.`);
+  }
+}
+
+const firstDayKey = read(FIRST_DAY_FILE).match(/export const FIRST_DAY_QUESTION_KEY = "([a-z0-9_]+)"/)?.[1];
+if (!firstDayKey) {
+  fail(`Could not find FIRST_DAY_QUESTION_KEY in ${FIRST_DAY_FILE}.`);
+} else {
+  const questionDir = `backend/questions/system/${firstDayKey}/`;
+  const frontmatter = (path) => read(path).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  const statusOf = (path) => frontmatter(path).match(/^status: (\w+)$/m)?.[1];
+  const kindsOf = (path) => frontmatter(path).match(/^answer_kinds:\n((?:\s+- \w+\n?)+)/m)?.[1].match(/\w+/g) ?? [];
+  const questionFile = `${questionDir}question.md`;
+  const activeVersions = systemQuestionFiles.filter(
+    (path) => path.startsWith(`${questionDir}versions/`) && statusOf(path) === "active",
+  );
+  const textOnly = activeVersions.length > 0 && activeVersions.every((path) => kindsOf(path).join() === "text");
+  if (!systemQuestionFiles.includes(questionFile) || statusOf(questionFile) !== "active" || !textOnly) {
+    fail(
+      `FIRST_DAY_QUESTION_KEY in ${FIRST_DAY_FILE} is "${firstDayKey}", but ${questionDir} has no active question with an active text-only version. ` +
+        "Point the constant at a system question whose question.md and active version.md say `status: active` and whose answer_kinds is only `text`, or restore that question.",
+    );
   }
 }
 

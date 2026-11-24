@@ -447,7 +447,7 @@ function shuffled<T>(items: T[]): T[] {
 export type AnswerKindFilter = (kinds: string[]) => boolean;
 
 /** The active version of a question when it has both locales and 1 to 2 answer kinds that `acceptsKinds` allows. */
-async function usableVersionId(ctx: ReaderCtx, questionId: string, acceptsKinds: AnswerKindFilter): Promise<string | null> {
+export async function usableVersionId(ctx: ReaderCtx, questionId: string, acceptsKinds: AnswerKindFilter): Promise<string | null> {
   const version = await ctx.db
     .query("question_versions")
     .withIndex("by_question_id_status", (q) => q.eq("question_id", questionId).eq("status", "active"))
@@ -463,6 +463,14 @@ async function usableVersionId(ctx: ReaderCtx, questionId: string, acceptsKinds:
     .withIndex("by_question_version_id_answer_kind", (q) => q.eq("question_version_id", version.id))
     .collect();
   return kinds.length >= 1 && kinds.length <= 2 && acceptsKinds(kinds.map((row) => row.answer_kind)) ? version.id : null;
+}
+
+/** The collection of Paeonia's own questions, null before the catalog is synced. */
+export async function activeSystemCollection(ctx: ReaderCtx): Promise<Doc<"question_collections"> | null> {
+  return await ctx.db
+    .query("question_collections")
+    .withIndex("by_kind_status", (q) => q.eq("kind", "system").eq("status", "active"))
+    .first();
 }
 
 /**
@@ -506,10 +514,7 @@ export async function pickQuestionVersion(
 ): Promise<string> {
   const { coupleId, excludedQuestionIds, history, acceptsKinds } = options;
   const now = nowIso();
-  const collection = await ctx.db
-    .query("question_collections")
-    .withIndex("by_kind_status", (q) => q.eq("kind", "system").eq("status", "active"))
-    .first();
+  const collection = await activeSystemCollection(ctx);
   const questions = collection
     ? await ctx.db
         .query("questions")

@@ -3,7 +3,14 @@ import { findCurrentCouple, userHasDirectEntitlement } from "./access";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { findCoupleDayAt, getOrCreateCoupleDayAt, resolveCoupleDayAnchorAt } from "./coupleDays";
 import { insertDailyAnswer } from "./dailyAnswers";
-import { QuestionContentReader, activeInstanceOfDay, insertDailyQuestionInstance, pickQuestionVersion } from "./dailyQuestions";
+import {
+  QuestionContentReader,
+  activeInstanceOfDay,
+  activeSystemCollection,
+  insertDailyQuestionInstance,
+  pickQuestionVersion,
+  usableVersionId,
+} from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { fail } from "./errors";
@@ -18,10 +25,14 @@ import {
 } from "./widgetDrawings";
 
 /**
- * First day drafts: what the inviter makes while they wait for their partner. A couple only
- * exists once the partner accepts the invite, so the start date, the answer to the couple's
- * first question, and the first widget drawing wait in `first_day_drafts`, and
- * `accept_pairing_invite` turns them into couple content with `materializeFirstDayDrafts`.
+ * First day drafts: what a person makes before they have a partner. A couple only exists once
+ * the partner accepts the invite, so the start date, the answer to the couple's first question,
+ * and the first widget drawing wait in `first_day_drafts`. The inviter makes them while they
+ * wait. An invited partner who took the inviter's path by mistake makes them too. When the
+ * invite is accepted, `materializeFirstDayDrafts` merges both people's drafts into couple
+ * content, and the joiner's drawing goes on top and reaches the inviter as a gift. A drawing
+ * needs a subscription to reach a draft, so a joiner's drawing usually still waits on their
+ * phone at pairing, and the app's widget sync sends it to the couple's canvas instead.
  */
 
 type Draft = Doc<"first_day_drafts">;
@@ -98,14 +109,33 @@ export async function ensureFirstDayDraft(ctx: WriterCtx, userId: string): Promi
   return (await ctx.db.get(docId))!;
 }
 
-/** Before pairing there is no partner to pick, and the first day offers written answers only. */
 /** The first day page has only a text field, so its question must not invite a photo, voice note or pick. */
 function firstDayAnswerKinds(kinds: string[]): boolean {
   return kinds.length === 1 && kinds[0] === "text";
 }
 
-/** The couple's first question, by the daily selection rules. A new couple has no history yet. */
+/**
+ * Every new couple starts with this system question, so two people who both started a couple
+ * before pairing answered the same one and can see each other's answers on day one.
+ * `scripts/check-repo-rules.mjs` keeps it naming a text-only active question.
+ */
+export const FIRST_DAY_QUESTION_KEY = "memory_first_thing_noticed";
+
+/**
+ * The version of the first day question `FIRST_DAY_QUESTION_KEY` names. A backend whose
+ * catalog was never synced has no such question, and then the first question is a random one
+ * by the daily selection rules. A new couple has no history yet.
+ */
 export async function pickFirstDayQuestionVersion(ctx: ReaderCtx): Promise<string> {
+  const collection = await activeSystemCollection(ctx);
+  const pinned = collection
+    ? await ctx.db
+        .query("questions")
+        .withIndex("by_collection_id_key", (q) => q.eq("collection_id", collection.id).eq("key", FIRST_DAY_QUESTION_KEY))
+        .unique()
+    : null;
+  const pinnedVersionId = pinned?.status === "active" ? await usableVersionId(ctx, pinned.id, firstDayAnswerKinds) : null;
+  if (pinnedVersionId) return pinnedVersionId;
   return await pickQuestionVersion(ctx, {
     coupleId: null,
     excludedQuestionIds: new Set(),
@@ -166,8 +196,17 @@ function drawingPayload(drawing: DraftDrawing): WidgetDrawingPayload {
   };
 }
 
-/** True when the draft's drawing became the couple's active revision. */
-async function materializeDrawing(ctx: WriterCtx, coupleId: string, draft: Draft, drawing: DraftDrawing): Promise<boolean> {
+/**
+ * True when the draft's drawing became the couple's active revision. With `alert`, the other
+ * member gets the visible drawing push. Without it they see the drawing in the app.
+ */
+async function materializeDrawing(
+  ctx: WriterCtx,
+  coupleId: string,
+  draft: Draft,
+  drawing: DraftDrawing,
+  alert: boolean,
+): Promise<boolean> {
   const asset = await getByUuid(ctx, "media_assets", drawing.media_asset_id);
   const payload = drawingPayload(drawing);
   if (
@@ -192,8 +231,7 @@ async function materializeDrawing(ctx: WriterCtx, coupleId: string, draft: Draft
     parentRevisionId: canvas.active_revision_id,
     payloadMediaAssetId: asset.id,
     payload,
-    // The partner sees it in the app while they join.
-    alert: false,
+    alert,
   });
   return true;
 }
@@ -218,7 +256,9 @@ async function firstFreeCoupleDay(ctx: WriterCtx, coupleId: string, from: string
 /**
  * Turns both members' drafts into couple content and deletes them. Runs inside
  * `accept_pairing_invite` after the couple and its members exist. The joining partner is in
- * the app, so they get no visible pushes for this content. Streak activity still counts.
+ * the app and sees the inviter's content there, so the inviter's drawing sends no visible push.
+ * The joiner's drawing goes on top as the active revision and sends the inviter the visible
+ * drawing push, because the inviter is not in the app. Streak activity counts for both.
  */
 export async function materializeFirstDayDrafts(
   ctx: WriterCtx,
@@ -226,8 +266,8 @@ export async function materializeFirstDayDrafts(
 ): Promise<void> {
   const creatorDraft = await findFirstDayDraft(ctx, input.creatorUserId);
   const partnerDraft = await findFirstDayDraft(ctx, input.partnerUserId);
-  // The partner's draft goes first, so the creator's drawing ends up as the active revision.
-  const drafts = [partnerDraft, creatorDraft].filter((draft): draft is Draft => draft !== null);
+  // The creator's draft goes first, so the joiner's drawing ends up as the active revision.
+  const drafts = [creatorDraft, partnerDraft].filter((draft): draft is Draft => draft !== null);
   if (drafts.length === 0) return;
   const now = nowIso();
 
@@ -237,9 +277,11 @@ export async function materializeFirstDayDrafts(
     await ctx.db.patch(couple._id, withUpdatedAt({ started_on: startedOn }));
   }
 
-  // A couple day has one question. The creator's answered draft question becomes today's,
-  // then the partner's. When both answered different questions, the partner's becomes the
-  // next day's question with their answer on it, so no saved answer is lost.
+  // A couple day has one question. Drafts normally hold the same pinned question, so both
+  // answers land on one instance and can be revealed together. When the drafts hold different
+  // questions (a backend without the pinned one), the creator's answered question becomes
+  // today's and the partner's becomes the next day's with their answer on it, so no saved
+  // answer is lost.
   const reader = new QuestionContentReader(ctx);
   const usable: (Draft & { question_version_id: string })[] = [];
   for (const draft of [creatorDraft, partnerDraft]) {
@@ -280,7 +322,9 @@ export async function materializeFirstDayDrafts(
   }
 
   for (const draft of drafts) {
-    const used = draft.drawing ? await materializeDrawing(ctx, input.coupleId, draft, draft.drawing) : false;
+    const used = draft.drawing
+      ? await materializeDrawing(ctx, input.coupleId, draft, draft.drawing, draft.user_id === input.partnerUserId)
+      : false;
     await ctx.db.delete(draft._id);
     if (draft.drawing && !used) {
       await queueOrphanedMediaAssetForDelete(ctx, draft.drawing.media_asset_id);

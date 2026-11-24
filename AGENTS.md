@@ -158,6 +158,7 @@ Each rule below fails a command when broken, so it needs no reminder. When the d
 | Every game kind exists in the backend, the relay and the app | `scripts/check-repo-rules.mjs` |
 | No text a person reads says "Connect Four" | `scripts/check-repo-rules.mjs` |
 | Copy that blames the connection shows only for `PaeoniaFailure.offline` | `scripts/check-repo-rules.mjs` |
+| The first day question (`FIRST_DAY_QUESTION_KEY`) names an active, text-only system question | `scripts/check-repo-rules.mjs` |
 | The paywall's trial reminder day, `TERMS_VERSION` and the Licences screen match their sources | `scripts/check-repo-rules.mjs` |
 | Every table is exported or excluded with a reason in "Download my data" | `TABLE_EXPORTS`'s type and `backend/convex/lib/dataExportRegistry.test.ts` |
 | Account deletion clears every profile column but the tombstone's | `clearedForAccountDeletion` in `backend/convex/lib/profiles.ts` reads the columns from `schema.ts` |
