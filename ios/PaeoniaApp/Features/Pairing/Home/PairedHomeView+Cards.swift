@@ -239,8 +239,10 @@ extension PairedHomeView {
             partnerPhotoAssetID: partnerProfilePhotoAssetID,
             prefersPartnerAnswersWhenComplete: true,
             zoomNamespace: zoomNamespace,
+            streak: dailyChallengeStreak,
             onAnswer: onOpenDailyChallenge,
-            onOpenPartnerQuestion: onOpenPartnerQuestion
+            onOpenPartnerQuestion: onOpenPartnerQuestion,
+            onTapStreak: onTapStreak
         )
         .zoomSource(DailyFlowZoom.us, in: zoomNamespace)
     }

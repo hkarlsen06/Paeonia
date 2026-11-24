@@ -31,9 +31,13 @@ struct DailyPromptCard: View {
     var prefersPartnerAnswersWhenComplete = false
     /// Set on Home so a tapped locked row is the source its answer flow zooms out of.
     var zoomNamespace: Namespace.ID?
+    /// The couple's streak, drawn as a badge on the envelope's corner while it is visible. Nil
+    /// draws none, for the Questions tab, which shows the streak in its toolbar.
+    var streak: StreakPillState?
     var onAnswer: () -> Void = {}
     /// Opens the answer flow of an earlier question shown as a locked row.
     var onOpenPartnerQuestion: (UUID) -> Void = { _ in }
+    var onTapStreak: (() -> Void)?
     /// Runs when a seal moment ends, inside the moment's closing animation. The Questions
     /// tab removes the card here, so it folds away instead of shrinking to the short row.
     var onMomentEnd: () -> Void = {}
@@ -338,8 +342,20 @@ extension DailyPromptCard {
         GeometryReader { proxy in
             if let spot = spots[art.shape] {
                 envelope(art: art, in: proxy[spot], isLoading: isLoading)
+                if let streak, streak.isVisible {
+                    streakBadge(streak, on: proxy[spot], isLoading: isLoading)
+                }
             }
         }
+    }
+
+    /// Sits on the envelope's top trailing corner like a sticker, half over the card behind it.
+    /// It follows the envelope between the shapes, and takes taps, which the envelope does not.
+    private func streakBadge(_ streak: StreakPillState, on spot: CGRect, isLoading: Bool) -> some View {
+        DailyStreakToolbarLabel(state: streak, onTap: onTapStreak, style: .badge)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .position(x: spot.maxX - Self.badgeInset.width, y: spot.minY + Self.badgeInset.height)
+            .paeoniaLoadingReveal(isLoading)
     }
 
     private func envelope(art: DailyPromptCardArt, in spot: CGRect, isLoading: Bool) -> some View {
@@ -372,4 +388,7 @@ extension DailyPromptCard {
 
     /// Larger than any spot, so the envelope is only ever scaled down.
     fileprivate static let envelopeDrawnWidth: CGFloat = 240
+    /// How far the badge's center is in from the envelope's top trailing corner. On the short row
+    /// the badge ends before the words start.
+    private static let badgeInset = CGSize(width: 10, height: 2)
 }
