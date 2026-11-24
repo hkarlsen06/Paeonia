@@ -15,6 +15,9 @@ struct StoryViewerContent: Identifiable {
     let mode: Mode
     /// Opens the replies to the first story at once, for a push about a reply.
     var showsReplies = false
+    /// What the person tapped to open the stories. The viewer grows out of it and closes back
+    /// into it. Nil, as for a push or under Reduce Motion, keeps the cover's own transition.
+    var source: StoryViewerSource?
 }
 
 /// Full-screen stories. A tap on the right goes forward, a tap on the left goes back,
@@ -25,8 +28,11 @@ struct StoryViewer: View {
     let content: StoryViewerContent
     let people: StoryPeople
     let viewModel: StoriesViewModel
-    /// Shown on your own stories from Home. Nil hides the Add button.
+    /// Shown on your own stories from Home, where the viewer closes once it has run. Nil hides
+    /// the Add button.
     var onAddStory: (() -> Void)?
+    /// Removes a cover that has a `content.source`, once the story has shrunk back into it.
+    var removeCover: (() -> Void)?
 
     @State private var stories: [Story]
     @State private var index: Int
@@ -36,7 +42,18 @@ struct StoryViewer: View {
     /// The story whose photo or first video frame showed. The timer waits for it.
     @State private var shownPhotoID: UUID?
     @State private var videoPlayback = StoryVideoPlayback()
-    @State private var dragOffset: CGFloat = 0
+    @State var dragOffset: CGFloat = 0
+    /// The story fills the screen. False while it sits on `content.source`, before it grows
+    /// and as it closes.
+    @State var isOpen: Bool
+    @State var isClosing = false
+    /// True until the story has finished growing out of its source, so it starts playing at full size.
+    @State var isGrowing: Bool
+    /// The card fades over the end of its close, so the avatar or tile under it shows through.
+    @State var isLanding = false
+    /// The screen size when the story grew. A story whose window changed size since then
+    /// closes with the cover's slide, because its source has moved.
+    @State var openedScreen: CGSize?
     /// Resets to false when the touch ends or the system cancels it, so a cancelled
     /// drag still unpauses the story and springs back.
     @GestureState private var isTouching = false
@@ -74,6 +91,7 @@ struct StoryViewer: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -87,13 +105,17 @@ struct StoryViewer: View {
         content: StoryViewerContent,
         people: StoryPeople,
         viewModel: StoriesViewModel,
-        onAddStory: (() -> Void)? = nil
+        onAddStory: (() -> Void)? = nil,
+        removeCover: (() -> Void)? = nil
     ) {
         self.content = content
         self.people = people
         self.viewModel = viewModel
         _replies = State(initialValue: viewModel.replies)
         self.onAddStory = onAddStory
+        self.removeCover = removeCover
+        _isOpen = State(initialValue: content.source == nil)
+        _isGrowing = State(initialValue: content.source != nil)
         _stories = State(initialValue: content.stories)
         _index = State(initialValue: min(max(content.startIndex, 0), max(content.stories.count - 1, 0)))
     }
@@ -110,10 +132,10 @@ struct StoryViewer: View {
     }
 
     /// A finger is on the story, the delete question or the share screen is open, or the
-    /// delete is on its way. A video pauses too.
+    /// delete is on its way, or the story is growing or closing. A video pauses too.
     private var isPaused: Bool {
         touchStart != nil || isConfirmingDelete || isDeleting || shareable != nil || isReplyFocused || isShowingReplies
-            || isReadingDescription || replies.hasUnsentReply
+            || isReadingDescription || replies.hasUnsentReply || isGrowing || isClosing
     }
 
     /// A touch held at least this long is a hold, not a tap, so letting go doesn't move on.
@@ -146,13 +168,13 @@ struct StoryViewer: View {
     var body: some View {
         ZStack {
             StoryBackdrop(photoID: shownPhoto)
-                .opacity(backdropOpacity)
+                .opacity(isOpen ? backdropOpacity : 0)
                 .ignoresSafeArea()
             if let story {
                 page(for: story)
                     .scaleEffect(1 - min(dragOffset, Self.backdropFadeDistance) / 3_000, anchor: .top)
                     .offset(y: dragOffset)
-                    .allowsHitTesting(panelChat == nil)
+                    .allowsHitTesting(panelChat == nil && isOpen && !isClosing)
                     .accessibilityHidden(panelChat != nil)
             }
             repliesPanel
@@ -178,6 +200,7 @@ struct StoryViewer: View {
         .onChange(of: screen) {
             safeFrame = measuredFrame
             if isPanelRaised { storyShrink = panelShrink }
+            growFromSource()
         }
         // The keyboard opens inside the chat panel. It would otherwise lift the panel.
         .ignoresSafeArea(.keyboard, edges: panelChat == nil ? [] : .bottom)
@@ -241,6 +264,8 @@ struct StoryViewer: View {
         } message: {
             Text(.storiesViewerDeleteMessage)
         }
+        // The screen may be measured before or after this, so both start the growth.
+        .onAppear { growFromSource() }
         .onDisappear { videoPlayback.stop() }
         .paeoniaShareSheet(item: $shareable)
         // The cover hides the app's banner, so show it here too.
@@ -258,6 +283,7 @@ struct StoryViewer: View {
             card(for: story)
                 .frame(width: cardFrame.width, height: cardFrame.height)
                 .modifier(isPanelRaised ? storyShrink : StoryShrink())
+                .modifier(StoryFlight(source: content.source, screen: screen, isOpen: isOpen, isLanding: isLanding))
                 .position(x: cardFrame.midX, y: cardFrame.midY)
                 .ignoresSafeArea()
             // Kept while the chat is open, so it fades back with the chat's slide instead of
@@ -322,7 +348,7 @@ struct StoryViewer: View {
     /// The bars and text fade while a finger holds the story, and as its chat slides up and
     /// back down.
     private var chromeOpacity: Double {
-        (isHolding && !showsControls) || isPanelRaised ? 0 : 1
+        (isHolding && !showsControls) || isPanelRaised || !isOpen ? 0 : 1
     }
 
     @ViewBuilder
@@ -367,7 +393,7 @@ struct StoryViewer: View {
                 story: story, people: people, mode: content.mode,
                 count: stories.count, index: index, progress: playsOnItsOwn ? progress : 1,
                 onShare: { shareable = StoryShare.shareable(for: story, people: people) },
-                onClose: { dismiss() }
+                onClose: { close() }
             )
             if showsControls { navigationControls }
             MediaAlternativeReadout(
@@ -426,7 +452,10 @@ struct StoryViewer: View {
                 StoryRepliesButton(isUnread: hasUnreadReply(for: story), action: openReplies)
             }
             if let onAddStory, content.mode == .home {
-                StoryViewerIconButton(systemImage: "plus", label: .storiesHomeAddAccessibility, action: onAddStory)
+                StoryViewerIconButton(systemImage: "plus", label: .storiesHomeAddAccessibility) {
+                    onAddStory()
+                    close()
+                }
             }
             StoryViewerIconButton(systemImage: "trash", label: .storiesViewerDeleteAction) {
                 isConfirmingDelete = true
@@ -471,7 +500,7 @@ struct StoryViewer: View {
                 && ThreadChatPanGestureResolver.shouldTriggerNavigationBack(
                     translation: value.translation, velocity: value.velocity
                 )) {
-            dismiss()
+            close()
             return
         }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
@@ -546,7 +575,7 @@ struct StoryViewer: View {
         if index + 1 < stories.count {
             index += 1
         } else {
-            dismiss()
+            close()
         }
     }
 
@@ -568,6 +597,7 @@ struct StoryViewer: View {
         let shownID = self.story?.id
         stories.removeAll { $0.id == story.id }
         if stories.isEmpty {
+            // The story is gone, so nothing is left to shrink into its source.
             dismiss()
         } else if let shownID, shownID != story.id, let shown = stories.firstIndex(where: { $0.id == shownID }) {
             index = shown

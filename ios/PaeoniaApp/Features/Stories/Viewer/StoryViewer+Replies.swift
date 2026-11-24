@@ -68,7 +68,7 @@ extension StoryViewer {
     /// before the chat: the story, or the screen that opened the story with its chat.
     func closeReplies() {
         if repliesOpenedWithStory {
-            dismiss()
+            close()
         } else {
             isShowingReplies = false
         }

@@ -50,6 +50,8 @@ struct HomeStoriesStrip: View {
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.screenWave) private var screenWave
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// A marker's width in the row at accessibility sizes, so its name and the add button fit
@@ -73,10 +75,8 @@ struct HomeStoriesStrip: View {
                 content: content,
                 people: people,
                 viewModel: viewModel,
-                onAddStory: {
-                    composesAfterViewer = true
-                    viewer = nil
-                }
+                onAddStory: { composesAfterViewer = true },
+                removeCover: { removeCover(content) }
             )
             .analyticsScreen("story_viewer")
             .presentationBackground(.clear)
@@ -116,7 +116,7 @@ struct HomeStoriesStrip: View {
                 people: people,
                 sourceFrame: open.sourceFrame
             ) {
-                withoutAnimation { openNote = nil }
+                withoutCoverSlide { openNote = nil }
             }
             .analyticsScreen("story_note")
             .presentationBackground(.clear)
@@ -135,6 +135,8 @@ struct HomeStoriesStrip: View {
         defer { viewModel.consumeOpenRequest() }
         guard let story = viewModel.stories.first(where: { $0.id == request.storyID }) else { return }
         let onHome = StoryTimeline.onHome(viewModel.stories, author: story.authorUserID, at: Date())
+        // The pushed story replaces any story still closing, so that one's Add no longer leads anywhere.
+        composesAfterViewer = false
         if let index = onHome.firstIndex(where: { $0.id == story.id }) {
             viewer = StoryViewerContent(
                 stories: onHome, startIndex: index, mode: .home, showsReplies: request.showsReplies
@@ -165,13 +167,26 @@ struct HomeStoriesStrip: View {
 
     private func showNote(_ mode: StoryNoteScreen.Mode, from sourceFrame: CGRect) {
         let open = OpenNote(mode: mode, sourceFrame: sourceFrame)
-        withoutAnimation { openNote = open }
+        withoutCoverSlide { openNote = open }
     }
 
-    private func withoutAnimation(_ change: () -> Void) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction, change)
+    /// Opens the viewer out of the avatar at `frame`. It slides up instead under Reduce Motion
+    /// and VoiceOver, and before the avatar has been measured.
+    private func openViewer(_ content: StoryViewerContent, from frame: CGRect) {
+        guard let source = StoryViewerSource(frame: frame, cornerRadius: frame.width / 2),
+              !reduceMotion, !voiceOverEnabled else {
+            viewer = content
+            return
+        }
+        var content = content
+        content.source = source
+        withoutCoverSlide { viewer = content }
+    }
+
+    /// A story push can open another story while one shrinks away, so only the one that asked goes.
+    private func removeCover(_ content: StoryViewerContent) {
+        guard viewer?.id == content.id else { return }
+        withoutCoverSlide { viewer = nil }
     }
 
     private func row(now: Date) -> some View {
@@ -280,7 +295,7 @@ extension HomeStoriesStrip {
             if stories.isEmpty {
                 isComposing = true
             } else {
-                viewer = StoryViewerContent(stories: stories, startIndex: 0, mode: .home)
+                openViewer(StoryViewerContent(stories: stories, startIndex: 0, mode: .home), from: ownAvatarFrame)
             }
         } label: {
             StoryRingAvatar(
@@ -407,7 +422,10 @@ extension HomeStoriesStrip {
     }
 
     private func openPartnerStories(_ stories: [Story]) {
-        viewer = StoryViewerContent(stories: stories, startIndex: StoryTimeline.startIndex(in: stories), mode: .home)
+        openViewer(
+            StoryViewerContent(stories: stories, startIndex: StoryTimeline.startIndex(in: stories), mode: .home),
+            from: partnerAvatarFrame
+        )
     }
 
     private func ownNoteLabel(_ note: StoryNote?) -> LocalizedStringResource {

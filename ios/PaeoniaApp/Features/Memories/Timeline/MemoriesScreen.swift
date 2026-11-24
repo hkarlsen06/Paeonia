@@ -20,6 +20,8 @@ struct MemoriesScreen: View {
     @State private var isShowingMap = false
     /// iPad landscape: memories sit in a grid of cards instead of one column.
     @State private var isWideLayout = false
+    /// A memory's screen zooms out of the card that opened it.
+    @Namespace private var memoryZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -83,6 +85,7 @@ struct MemoriesScreen: View {
                     currentUserID: currentUserID,
                     viewModel: viewModel
                 )
+                .zoomTransition(memoryID, in: memoryZoom, enabled: !reduceMotion)
                 .analyticsScreen("memory_detail")
             }
             .onChange(of: scenePhase) { _, phase in
@@ -190,8 +193,14 @@ struct MemoriesScreen: View {
         ForEach(records, id: \.snapshot.memoryID) { record in
             NavigationLink(value: record.snapshot.memoryID) {
                 MemoryCardView(record: record)
+                    .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
             }
             .buttonStyle(.plain)
+            .zoomSource(
+                record.snapshot.memoryID,
+                in: reduceMotion ? nil : memoryZoom,
+                cornerRadius: PaeoniaRadius.standard
+            )
             // Siri can tell which memory "this one" is from what is on screen.
             .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
         }
@@ -266,5 +275,25 @@ struct MemoriesScreen: View {
         guard let notice else { return }
         bannerCenter.show(notice.banner)
         viewModel.dismissNotice()
+    }
+}
+
+/// A card dims and shrinks a little as it scrolls out past the top or bottom edge, and
+/// comes back as it scrolls in.
+private struct MemoryCardScrollDepth: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            // A card taller than the screen counts as in view once a third of it shows, so it
+            // never stays dimmed while it fills the screen.
+            content.scrollTransition(.interactive.threshold(.visible(0.3))) { card, phase in
+                card
+                    .scaleEffect(1 - 0.08 * abs(phase.value))
+                    .opacity(1 - 0.6 * abs(phase.value))
+            }
+        } else {
+            content
+        }
     }
 }

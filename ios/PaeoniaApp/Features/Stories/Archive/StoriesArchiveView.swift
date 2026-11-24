@@ -9,6 +9,8 @@ struct StoriesArchiveView: View {
     @State private var viewer: StoryViewerContent?
     @State private var shareable: PaeoniaShareable?
     @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     private static let tileHeight: CGFloat = 180
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: PaeoniaSpacing.space8)]
@@ -20,9 +22,12 @@ struct StoriesArchiveView: View {
             .navigationBarTitleDisplayMode(.inline)
             .paeoniaShareSheet(item: $shareable)
             .fullScreenCover(item: $viewer) { content in
-                StoryViewer(content: content, people: people, viewModel: viewModel)
-                    .analyticsScreen("story_viewer")
-                    .presentationBackground(.clear)
+                StoryViewer(
+                    content: content, people: people, viewModel: viewModel,
+                    removeCover: { removeCover(content) }
+                )
+                .analyticsScreen("story_viewer")
+                .presentationBackground(.clear)
             }
     }
 
@@ -40,16 +45,11 @@ struct StoriesArchiveView: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: PaeoniaSpacing.space8) {
                     ForEach(Array(viewModel.stories.enumerated()), id: \.element.id) { position, story in
-                        Button {
-                            viewer = StoryViewerContent(
-                                stories: viewModel.stories,
-                                startIndex: position,
-                                mode: .archive
-                            )
+                        StoryArchiveTileButton { frame in
+                            open(at: position, from: frame)
                         } label: {
                             tile(story)
                         }
-                        .buttonStyle(.plain)
                         .contextMenu {
                             shareButton(for: story)
                         }
@@ -60,6 +60,24 @@ struct StoriesArchiveView: View {
                 .paeoniaReadableWidth()
             }
         }
+    }
+
+    /// Opens the stories at `position`, grown out of its tile. They slide up instead under Reduce
+    /// Motion and VoiceOver, and before the tile has been measured.
+    private func open(at position: Int, from frame: CGRect) {
+        var content = StoryViewerContent(stories: viewModel.stories, startIndex: position, mode: .archive)
+        guard let source = StoryViewerSource(frame: frame, cornerRadius: PaeoniaRadius.radius12),
+              !reduceMotion, !voiceOverEnabled else {
+            viewer = content
+            return
+        }
+        content.source = source
+        withoutCoverSlide { viewer = content }
+    }
+
+    private func removeCover(_ content: StoryViewerContent) {
+        guard viewer?.id == content.id else { return }
+        withoutCoverSlide { viewer = nil }
     }
 
     /// Your own story can be shared. A story from your partner can only be saved.
@@ -151,6 +169,29 @@ extension StoriesArchiveView {
             }
             .padding(PaeoniaSpacing.space4)
             .accessibilityHidden(true)
+    }
+}
+
+/// A tile that knows where it is on screen, so the story it opens can grow out of it.
+private struct StoryArchiveTileButton<Label: View>: View {
+    let action: (CGRect) -> Void
+    @ViewBuilder let label: Label
+
+    /// Not observed, since only a tap reads it. A `@State` rect would redraw every tile on every
+    /// scroll frame.
+    @State private var frame = TileFrame()
+
+    private final class TileFrame {
+        var rect = CGRect.zero
+    }
+
+    var body: some View {
+        Button {
+            action(frame.rect)
+        } label: {
+            label.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
+        }
+        .buttonStyle(.plain)
     }
 }
 
