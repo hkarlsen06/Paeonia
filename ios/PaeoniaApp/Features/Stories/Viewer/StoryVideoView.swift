@@ -72,6 +72,7 @@ final class StoryVideoPlayback {
         }
         guard !Task.isCancelled else { return }
         player.replaceCurrentItem(with: item)
+        player.preventsDisplaySleepDuringVideoPlayback = true
         observe(item, of: mediaAssetID)
         // A file that opens can still fail once the player prepares it.
         let status = await Self.preparedStatus(of: item)
@@ -94,7 +95,11 @@ final class StoryVideoPlayback {
             NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.restart() }
+                MainActor.assumeIsolated {
+                    // Played through once, so the loop lets the phone lock as a still photo would.
+                    self?.player.preventsDisplaySleepDuringVideoPlayback = false
+                    self?.restart()
+                }
             },
             // A file that stops decoding partway shows the retry button, like one that
             // did not load.

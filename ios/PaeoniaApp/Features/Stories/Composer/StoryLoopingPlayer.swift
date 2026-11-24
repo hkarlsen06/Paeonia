@@ -13,8 +13,16 @@ final class StoryLoopingPlayer {
         player.preventsDisplaySleepDuringVideoPlayback = false
     }
 
+    /// Matches the editor's sound button, so the preview sounds like the shared video.
+    var isMuted: Bool {
+        get { player.isMuted }
+        set { player.isMuted = newValue }
+    }
+
+    /// A new video starts with its sound on.
     func play(_ fileURL: URL) {
         stop()
+        player.isMuted = false
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: fileURL))
         player.play()
     }

@@ -1,0 +1,419 @@
+import Observation
+import Photos
+import PencilKit
+import SwiftUI
+
+/// The story editor's edits, what it is doing, its pen, and the shared or saved result. The
+/// result is made once per set of edits, so Save and then Share make it once.
+@Observable
+final class StoryEditorModel {
+    enum Work: Equatable {
+        case idle
+        case sharing
+        case saving
+    }
+
+    let composer: StoryComposerModel
+    /// The photo's or the video's upright size. Its shape and the crop decide the frame's.
+    let sourceSize: CGSize
+    let isVideo: Bool
+    private(set) var edits: StoryEdits
+    private(set) var mode: StoryEditorMode
+    /// The crop being dragged while cropping, in 0...1 of the source.
+    private(set) var draftCrop: CGRect
+    var accessibilityText: String
+    private(set) var work = Work.idle
+    /// The pen for drawing. It keeps its undo history from one drawing to the next.
+    let pen = GameDrawingBoard()
+    private(set) var screen: CGSize = .zero
+    /// What the color row and the slider change while words are typed.
+    private(set) var textPart = StoryTextPart.words
+
+    @ObservationIgnored private var textColor = StoryEditorColors.white
+    @ObservationIgnored private var textSize = StoryTextItem.defaultSize
+    @ObservationIgnored private var textBox: StoryTextBox?
+    @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
+    @ObservationIgnored private var isDiscarded = false
+    @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
+
+    init(
+        composer: StoryComposerModel, edits: StoryEdits = StoryEdits(), mode: StoryEditorMode = .idle,
+        textPart: StoryTextPart = .words
+    ) {
+        self.composer = composer
+        switch composer.media {
+        case let .photo(_, preview):
+            sourceSize = preview.size
+            isVideo = false
+        case let .video(video):
+            sourceSize = CGSize(width: video.prepared.width, height: video.prepared.height)
+            isVideo = true
+        case nil:
+            sourceSize = .zero
+            isVideo = false
+        }
+        self.edits = edits
+        self.mode = mode
+        self.textPart = textPart
+        draftCrop = edits.crop ?? StoryEditorLayout.whole
+        accessibilityText = composer.restoredAccessibilityText
+        pen.onUserChange = { [weak self] drawing in self?.edits.drawing = drawing }
+    }
+
+    /// The preview sounds like the shared video. Not in `init`, which a redraw of the composer
+    /// runs again for a model it throws away.
+    func didAppear() {
+        composer.previewPlayer.isMuted = edits.isMuted
+    }
+
+    var layout: StoryEditorLayout {
+        StoryEditorLayout(sourceSize: sourceSize, crop: edits.crop, screen: screen)
+    }
+
+    var editedText: StoryTextItem? {
+        guard case let .editingText(id) = mode else { return nil }
+        return edits.texts.first { $0.id == id }
+    }
+
+    /// The words for search and VoiceOver: a reopened post's words, then the new ones.
+    var caption: String {
+        captionLines(without: nil).joined(separator: "\n")
+    }
+
+    private func captionLines(without id: UUID?) -> [String] {
+        ([composer.restoredCaption] + edits.texts.filter { $0.id != id }.map(\.text))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The screen changed size, such as an iPad turning. The drawing follows the frame.
+    func screenDidChange(_ size: CGSize) {
+        guard size.width > 0, size.height > 0, size != screen else { return }
+        screen = size
+        let frameSize = layout.frame.size
+        guard frameSize != edits.frameSize else { return }
+        edits = edits.resized(to: frameSize)
+        syncPen()
+    }
+
+    /// The pen scales its strokes and undo history by the side it is given, which works for a
+    /// frame of any shape when it is the width. A drawing changed in another way replaces its own.
+    private func syncPen() {
+        pen.canvasDidLayout(side: edits.frameSize.width)
+        if pen.drawing != edits.drawing {
+            pen.replace(with: edits.drawing)
+        }
+    }
+
+    // MARK: - Drawing
+
+    func startDrawing() {
+        guard mode == .idle else { return }
+        mode = .drawing
+    }
+
+    /// Reads the canvas once more, because the eraser can change the drawing after the last stroke.
+    func finishDrawing() {
+        guard mode == .drawing else { return }
+        pen.refreshDrawingFromCanvas()
+        edits.drawing = pen.drawing
+        mode = .idle
+    }
+
+    /// The drawing as a picture over the frame, while the canvas is not up.
+    func drawingImage(scale: CGFloat) -> UIImage? {
+        guard !edits.drawing.strokes.isEmpty else { return nil }
+        let key = DrawingImageKey(drawing: edits.drawing, size: edits.frameSize, scale: scale)
+        if let drawingImageCache, drawingImageCache.key == key { return drawingImageCache.image }
+        let image = StoryRender.drawingImage(edits.drawing, size: edits.frameSize, scale: scale)
+        drawingImageCache = (key, image)
+        return image
+    }
+
+    // MARK: - Crop
+
+    func startCropping() {
+        guard mode == .idle else { return }
+        draftCrop = edits.crop ?? StoryEditorLayout.whole
+        mode = .cropping
+    }
+
+    func setDraftCrop(_ crop: CGRect) {
+        draftCrop = crop
+    }
+
+    func resetCrop() {
+        draftCrop = StoryEditorLayout.whole
+    }
+
+    /// Makes the kept part smaller or bigger around its middle, for VoiceOver.
+    func scaleDraftCrop(by factor: CGFloat) {
+        let width = min(max(draftCrop.width * factor, StoryCropHandle.minimumShare), 1)
+        let height = min(max(draftCrop.height * factor, StoryCropHandle.minimumShare), 1)
+        draftCrop = CGRect(
+            x: min(max(draftCrop.midX - width / 2, 0), 1 - width),
+            y: min(max(draftCrop.midY - height / 2, 0), 1 - height),
+            width: width, height: height
+        )
+    }
+
+    /// The words and the drawing stay on the same part of the picture.
+    func finishCropping() {
+        guard mode == .cropping else { return }
+        let whole = StoryEditorLayout.whole
+        let isWhole = abs(draftCrop.minX) < 0.001 && abs(draftCrop.minY) < 0.001
+            && abs(draftCrop.width - whole.width) < 0.001 && abs(draftCrop.height - whole.height) < 0.001
+        let crop = isWhole ? nil : draftCrop
+        if crop != edits.crop {
+            let frameSize = StoryEditorLayout(sourceSize: sourceSize, crop: crop, screen: screen).frame.size
+            edits = edits.cropped(to: crop, frameSize: frameSize)
+            syncPen()
+        }
+        mode = .idle
+    }
+
+    // MARK: - Sound
+
+    func toggleSound() {
+        edits.isMuted.toggle()
+        composer.previewPlayer.isMuted = edits.isMuted
+    }
+
+    // MARK: - Share, save and discard
+
+    /// True once the queue holds the story. The composer then closes.
+    func share(to viewModel: StoriesViewModel) async -> Bool {
+        guard work == .idle else { return false }
+        work = .sharing
+        defer { work = .idle }
+        guard let media = await renderedMedia(), isStillWanted else { return false }
+        return await viewModel.post(media, caption: caption, accessibilityText: accessibilityText)
+    }
+
+    func save() async {
+        guard work == .idle else { return }
+        work = .saving
+        defer { work = .idle }
+        guard let media = await renderedMedia(), isStillWanted else { return }
+        let saver = PhotoLibrarySaver()
+        let result: PhotoLibrarySaveResult
+        switch media {
+        case let .photo(data): result = await saver.saveImage(data)
+        case let .video(video): result = await saver.saveVideo(fileURL: video.fileURL)
+        }
+        composer.onMessage(Self.banner(for: result, isVideo: media.isVideo))
+    }
+
+    /// False once the person threw the media away or closed the composer while it rendered.
+    /// The render's file goes too.
+    private var isStillWanted: Bool {
+        guard composer.isClosed || isDiscarded else { return true }
+        discardRender()
+        return false
+    }
+
+    /// Back to the camera, with the photo or video and every file made from it deleted.
+    func discard() {
+        isDiscarded = true
+        discardRender()
+        composer.removeMedia()
+    }
+
+    /// The media as the composer holds it when nothing changed, which keeps an unedited share instant.
+    private func renderedMedia() async -> StoryPostMedia? {
+        guard let media = composer.media, let original = composer.postMedia else { return nil }
+        if edits.isEmpty { return original }
+        if let rendered, rendered.edits == edits { return rendered.media }
+        let edits = edits
+        do {
+            let result = try await StoryRender.render(media, edits: edits)
+            discardRender()
+            rendered = (edits, result)
+            return result
+        } catch {
+            // Closing or discarding deletes the files a render reads, so its failure then is expected.
+            if !(error is CancellationError), !composer.isClosed, !isDiscarded {
+                composer.onMessage(.error(message: String(localized: .storiesEditorRenderFailed)))
+            }
+            return nil
+        }
+    }
+
+    /// A shared video was copied into the queue's folder already, so its file can go.
+    private func discardRender() {
+        if case let .video(video)? = rendered?.media {
+            try? FileManager.default.removeItem(at: video.fileURL)
+        }
+        rendered = nil
+    }
+
+    private static func banner(for result: PhotoLibrarySaveResult, isVideo: Bool) -> PaeoniaBannerContent {
+        switch result {
+        case .saved:
+            return .info(message: String(localized: .imageViewerSaved), systemImage: "square.and.arrow.down")
+        case .permissionDenied where PHPhotoLibrary.authorizationStatus(for: .addOnly) == .restricted:
+            return .error(message: String(localized: .imageViewerSaveRestricted))
+        case .permissionDenied:
+            let message: LocalizedStringResource = isVideo
+                ? .videoViewerSavePermissionMessage : .imageViewerSavePermissionMessage
+            return .error(message: String(localized: message))
+        case .failed:
+            let message: LocalizedStringResource = isVideo ? .videoViewerSaveFailed : .imageViewerSaveFailed
+            return .error(message: String(localized: message))
+        }
+    }
+}
+
+private struct DrawingImageKey: Equatable {
+    let drawing: PKDrawing
+    let size: CGSize
+    let scale: CGFloat
+}
+
+// MARK: - Words
+
+extension StoryEditorModel {
+    /// New words at `point`, in 0...1 of the frame, or in the middle of what the screen shows.
+    func startText(at point: CGPoint?) {
+        guard mode == .idle else { return }
+        let visible = layout.visiblePart(of: screen)
+        let item = StoryTextItem(
+            id: UUID(), text: "", color: textColor, size: textSize,
+            center: Self.clamped(point ?? CGPoint(x: visible.midX, y: visible.midY), to: visible), box: textBox
+        )
+        edits.texts.append(item)
+        textPart = .words
+        mode = .editingText(item.id)
+    }
+
+    func editText(_ id: UUID) {
+        guard mode == .idle, edits.texts.contains(where: { $0.id == id }) else { return }
+        textPart = .words
+        mode = .editingText(id)
+    }
+
+    /// Words left empty are removed.
+    func endEditing() {
+        guard case let .editingText(id) = mode else { return }
+        edits.texts.removeAll { $0.id == id && $0.isBlank }
+        mode = .idle
+    }
+
+    /// All the words together fit in a caption, which VoiceOver reads in their place.
+    func setText(_ text: String, for id: UUID) {
+        let room = Story.maxCaptionLength - captionLines(without: id).reduce(0) { $0 + $1.count + 1 }
+        updateText(id) { $0.text = String(text.prefix(max(room, 0))) }
+    }
+
+    func setTextSize(_ size: CGFloat) {
+        guard case let .editingText(id) = mode else { return }
+        textSize = min(max(size, StoryTextItem.sizes.lowerBound), StoryTextItem.sizes.upperBound)
+        updateText(id) { $0.size = textSize }
+    }
+
+    func editWords() {
+        textPart = .words
+    }
+
+    /// Words without a box get one, and the color row and the slider change it. Tapped again
+    /// while they change it, the box goes.
+    func editBox() {
+        guard case let .editingText(id) = mode, let item = editedText else { return }
+        if item.box == nil {
+            textBox = StoryTextBox(behind: item.color)
+            textPart = .box
+        } else if textPart == .words {
+            textBox = item.box
+            textPart = .box
+        } else {
+            textBox = nil
+            textPart = .words
+        }
+        updateText(id) { $0.box = textBox }
+    }
+
+    func setBoxOpacity(_ opacity: CGFloat) {
+        guard case let .editingText(id) = mode, var box = editedText?.box else { return }
+        box.opacity = min(max(opacity, StoryTextBox.opacities.lowerBound), StoryTextBox.opacities.upperBound)
+        textBox = box
+        updateText(id) { $0.box = box }
+    }
+
+    /// Keeps the words' middle on the part of the frame the screen shows.
+    func moveText(_ id: UUID, to center: CGPoint) {
+        updateText(id) { $0.center = Self.clamped(center, to: layout.visiblePart(of: screen)) }
+    }
+
+    private func updateText(_ id: UUID, _ change: (inout StoryTextItem) -> Void) {
+        guard let index = edits.texts.firstIndex(where: { $0.id == id }) else { return }
+        change(&edits.texts[index])
+    }
+
+    private static func clamped(_ point: CGPoint, to rect: CGRect) -> CGPoint {
+        CGPoint(x: min(max(point.x, rect.minX), rect.maxX), y: min(max(point.y, rect.minY), rect.maxY))
+    }
+}
+
+// MARK: - Color row
+
+/// The color row sets the color of the words being typed or of their box, or the pen's.
+extension StoryEditorModel: WidgetDrawingColorControlling {
+    var colorChoices: [WidgetDrawingColorChoice] {
+        StoryEditorColors.choices
+    }
+
+    var selectedCGColor: CGColor {
+        guard let item = editedText else { return pen.selectedCGColor }
+        return textPart == .box ? item.box?.color ?? item.color : item.color
+    }
+
+    var selectedColorChoiceID: String? {
+        let selected = DrawingColor(selectedCGColor)
+        return colorChoices.first { DrawingColor($0.uiColor.cgColor) == selected }?.id
+    }
+
+    var isColorSelectionEnabled: Bool {
+        true
+    }
+
+    var drawing: PKDrawing {
+        edits.drawing
+    }
+
+    func selectColorChoice(_ choice: WidgetDrawingColorChoice) {
+        selectCustomColor(choice.uiColor.cgColor)
+    }
+
+    func selectCustomColor(_ color: CGColor) {
+        let color = UIColor.paeoniaDrawingColor(from: color).cgColor
+        switch mode {
+        case let .editingText(id):
+            if textPart == .box, var box = editedText?.box {
+                box.color = color
+                textBox = box
+                updateText(id) { $0.box = box }
+            } else {
+                textColor = color
+                updateText(id) { $0.color = color }
+            }
+        case .drawing:
+            pen.selectCustomColor(color)
+        case .idle, .cropping:
+            break
+        }
+    }
+}
+
+/// White and black first, for words on any photo, then the drawing palette.
+enum StoryEditorColors {
+    static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+
+    static let choices: [WidgetDrawingColorChoice] = [
+        WidgetDrawingColorChoice(
+            id: "white", color: .white, uiColor: .white, accessibilityLabel: .storiesEditorColorWhite
+        ),
+        WidgetDrawingColorChoice(
+            id: "black", color: .black, uiColor: .black, accessibilityLabel: .storiesEditorColorBlack
+        ),
+    ] + WidgetDrawingColorChoice.palette
+}

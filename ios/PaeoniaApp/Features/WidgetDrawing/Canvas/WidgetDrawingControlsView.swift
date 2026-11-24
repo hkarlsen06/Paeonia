@@ -1,15 +1,25 @@
 import PencilKit
 import SwiftUI
 
-/// What the tool, color, and size controls need from a canvas. The widget
-/// canvas and the Draw & Guess canvas both provide it, so they share the
-/// controls.
-protocol WidgetDrawingToolControlling: AnyObject {
+/// What the color row needs. The story editor provides it for the color of its
+/// words as well as its pen.
+protocol WidgetDrawingColorControlling: AnyObject {
     var colorChoices: [WidgetDrawingColorChoice] { get }
-    var selectedTool: WidgetDrawingTool { get }
     var selectedColorChoiceID: String? { get }
     var selectedCGColor: CGColor { get }
     var isColorSelectionEnabled: Bool { get }
+    /// The row also offers the colors this drawing uses.
+    var drawing: PKDrawing { get }
+
+    func selectColorChoice(_ choice: WidgetDrawingColorChoice)
+    func selectCustomColor(_ color: CGColor)
+}
+
+/// What the tool, color, and size controls need from a canvas. The widget
+/// canvas and the Draw & Guess canvas both provide it, so they share the
+/// controls.
+protocol WidgetDrawingToolControlling: WidgetDrawingColorControlling {
+    var selectedTool: WidgetDrawingTool { get }
     var selectedLineStyle: InkLineStyle { get }
     /// The pen and the pencil draw lines. The paint bucket and the eraser do not.
     var isLineStyleSelectionEnabled: Bool { get }
@@ -20,11 +30,8 @@ protocol WidgetDrawingToolControlling: AnyObject {
     var isAdjustingToolWidth: Bool { get }
     var canUndoDrawing: Bool { get }
     var canRedoDrawing: Bool { get }
-    var drawing: PKDrawing { get }
 
     func selectTool(_ tool: WidgetDrawingTool)
-    func selectColorChoice(_ choice: WidgetDrawingColorChoice)
-    func selectCustomColor(_ color: CGColor)
     func updateToolWidthFraction(_ fraction: CGFloat)
     func setAdjustingToolWidth(_ isAdjusting: Bool)
     func selectLineStyle(_ style: InkLineStyle)
@@ -43,7 +50,7 @@ extension WidgetDrawingViewModel: WidgetDrawingToolControlling {}
 /// part's width. Otherwise it scrolls: the cells widen so the last one in view
 /// is cut in half, and the side with more colors fades out.
 struct WidgetDrawingColorControlsView: View {
-    let viewModel: any WidgetDrawingToolControlling
+    let viewModel: any WidgetDrawingColorControlling
 
     static let swatchSize: CGFloat = 30
     private static let hitTarget: CGFloat = 44
@@ -55,8 +62,10 @@ struct WidgetDrawingColorControlsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // A row with more than the palette, such as a story's white and black, shows those once.
+        let choices = Set(viewModel.colorChoices.compactMap { DrawingColor($0.uiColor.cgColor) })
         let extras = DrawingRecentColors.extras(
-            recents: DrawingRecentColors.shared.colors, drawing: viewModel.drawing
+            recents: DrawingRecentColors.shared.colors, drawing: viewModel.drawing, shown: choices
         )
         HStack(spacing: 0) {
             ScrollViewReader { proxy in

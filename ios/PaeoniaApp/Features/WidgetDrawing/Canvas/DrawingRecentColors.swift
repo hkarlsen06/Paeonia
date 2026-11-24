@@ -76,14 +76,14 @@ final class DrawingRecentColors {
     /// order. Up to five: the drawing's other colors in the order they first
     /// appeared, keeping the newest when there are too many, then the recent
     /// picks with the newest next to the button. Drawing with a color already
-    /// on the row leaves the row as it was.
-    static func extras(recents: [DrawingColor], drawing: PKDrawing) -> [DrawingColor] {
-        let picks = Array(recents.prefix(extrasLimit))
+    /// on the row leaves the row as it was, and so does a color `shown` has.
+    static func extras(recents: [DrawingColor], drawing: PKDrawing, shown: Set<DrawingColor>) -> [DrawingColor] {
+        let picks = Array(recents.filter { !shown.contains($0) }.prefix(extrasLimit))
         var seenInks = Set<UIColor>()
         var drawingColors: [DrawingColor] = []
         for stroke in drawing.strokes where seenInks.insert(stroke.ink.color).inserted {
             guard let color = DrawingColor(stroke.ink.color.cgColor),
-                  !DrawingColor.palette.contains(color), !picks.contains(color), !drawingColors.contains(color)
+                  !shown.contains(color), !picks.contains(color), !drawingColors.contains(color)
             else { continue }
             drawingColors.append(color)
         }

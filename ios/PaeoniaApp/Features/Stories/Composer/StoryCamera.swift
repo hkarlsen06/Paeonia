@@ -11,16 +11,6 @@ import UIKit
 /// The app sets the audio session itself through `DailyVoiceAudioSession`, which leaves a
 /// running call alone.
 nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
-    /// What the viewfinder can show.
-    enum Availability: Equatable, Sendable {
-        case unknown
-        case ready
-        /// The person turned camera access off in Settings.
-        case denied
-        /// No camera, such as in the simulator.
-        case unavailable
-    }
-
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "no.paeonia.story-camera")
     private let photoOutput = AVCapturePhotoOutput()
@@ -28,6 +18,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     // Touched only on `queue`.
     private var input: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
+    private var controls = Controls()
     private var isConfigured = false
     private var photoRequest: PhotoRequest?
     private var recording = Recording.idle
@@ -88,16 +79,16 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Switches between the back and front camera. Not while a video records. Returns
-    /// whether the camera in use now has a flashlight.
-    func flip() async -> Bool {
+    /// Switches between the back and front camera. Not while a video records. Returns what the
+    /// camera in use now can change, its zoom back at the main lens.
+    func flip() async -> Controls {
         await withCheckedContinuation { continuation in
             queue.async {
                 if case .idle = self.recording {
                     let next: AVCaptureDevice.Position = self.input?.device.position == .front ? .back : .front
                     _ = self.configure(position: next)
                 }
-                continuation.resume(returning: self.input?.device.hasTorch ?? false)
+                continuation.resume(returning: self.controls)
             }
         }
     }
@@ -267,15 +258,28 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         continuation.resume(returning: fileURL)
     }
 
-    /// Runs on `queue`. Returns false when there is no camera for `position`.
+    /// Runs on `queue`. Returns false when there is no camera for `position`. The back camera is
+    /// the one that joins the most lenses, so zooming out reaches the ultra wide. It starts at the
+    /// main lens.
     private func configure(position: AVCaptureDevice.Position) -> Bool {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
-              let newInput = try? AVCaptureDeviceInput(device: device)
-        else {
+        let devices = position == .back
+            ? AVCaptureDevice.backCameras()
+            : [AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)].compactMap(\.self)
+        guard let newInput = devices.lazy.compactMap({ try? AVCaptureDeviceInput(device: $0) }).first else {
             return isConfigured
         }
         // Off before the switch, so it never stays lit behind the front camera.
         _ = applyTorch(false)
+        guard replaceInput(with: newInput) else { return isConfigured }
+        // After the session's commit, which picks the camera's format and with it the zoom range.
+        controls = Controls(hasTorch: newInput.device.hasTorch, zoom: newInput.device.zoomToMainLens())
+        isConfigured = true
+        updateRotationCoordinator()
+        return true
+    }
+
+    /// Runs on `queue`. Keeps the old camera when the new one can't be added.
+    private func replaceInput(with newInput: AVCaptureDeviceInput) -> Bool {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         // `.photo` can't record movies. Photos are made smaller before upload anyway.
@@ -286,7 +290,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         if let input { session.removeInput(input) }
         guard session.canAddInput(newInput) else {
             if let input { session.addInput(input) }
-            return isConfigured
+            return false
         }
         session.addInput(newInput)
         input = newInput
@@ -297,8 +301,6 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
             movieOutput.maxRecordedDuration = CMTime(value: CMTimeValue(Story.maxVideoDurationMs), timescale: 1_000)
             session.addOutput(movieOutput)
         }
-        isConfigured = true
-        updateRotationCoordinator()
         return true
     }
 
@@ -375,18 +377,47 @@ nonisolated extension StoryCamera {
     }
 }
 
-// MARK: - Flashlight
+// MARK: - Zoom and focus
 
 nonisolated extension StoryCamera {
-    /// Whether the camera in use has a flashlight. The front camera has none.
-    func hasTorch() async -> Bool {
+    /// What the camera in use can change, with its zoom where it is now.
+    func currentControls() async -> Controls {
         await withCheckedContinuation { continuation in
-            queue.async {
-                continuation.resume(returning: self.input?.device.hasTorch ?? false)
-            }
+            queue.async { continuation.resume(returning: self.controls) }
         }
     }
 
+    /// Zooms the camera in use, also while a video records. `factor` counts the way `CameraZoom` does.
+    func setZoom(_ factor: Double) {
+        queue.async {
+            guard let applied = self.input?.device.setZoom(factor) else { return }
+            self.controls.zoom?.factor = applied
+        }
+    }
+
+    /// Focuses and exposes for `point` in the camera's own coordinates, from 0 to 1 across the
+    /// unturned picture (`AVCaptureVideoPreviewLayer.captureDevicePointConverted(fromLayerPoint:)`).
+    /// The camera keeps adjusting for that spot as the picture changes.
+    func focus(at point: CGPoint) {
+        queue.async {
+            guard let device = self.input?.device, (try? device.lockForConfiguration()) != nil else { return }
+            defer { device.unlockForConfiguration() }
+            // The mode is set after the point, which only takes effect then.
+            if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusPointOfInterest = point
+                device.focusMode = .continuousAutoFocus
+            }
+            if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.continuousAutoExposure) {
+                device.exposurePointOfInterest = point
+                device.exposureMode = .continuousAutoExposure
+            }
+        }
+    }
+}
+
+// MARK: - Flashlight
+
+nonisolated extension StoryCamera {
     /// Turns the flashlight on or off while the camera runs. Returns whether it is on, which
     /// stays false when the phone is too hot for it.
     func setTorch(_ isOn: Bool) async -> Bool {

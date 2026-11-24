@@ -1,0 +1,281 @@
+import SwiftUI
+
+/// The editor's controls while nothing else goes on: discard at the top left, the rail at the
+/// top right, and Save and Share at the bottom.
+struct StoryEditorIdleControls: View {
+    let editor: StoryEditorModel
+    let viewModel: StoriesViewModel
+    let partnerName: String
+    let showsExplainer: Bool
+    @Binding var isShowingDescription: Bool
+    let startText: () -> Void
+    let onPosted: () -> Void
+
+    @AccessibilityPresentation(.media) private var showsMediaDescriptions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            HStack(alignment: .top) {
+                StoryEditorButton(
+                    systemImage: "xmark",
+                    label: editor.isVideo ? .storiesEditorDiscardVideo : .storiesEditorDiscardPhoto
+                ) { editor.discard() }
+                .accessibilityIdentifier("story.composer.discardMedia")
+                Spacer()
+                rail
+            }
+            Spacer()
+            if showsExplainer {
+                Text(.storiesComposerExplainer(partnerName))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                StoryEditorButton(
+                    systemImage: "square.and.arrow.down", label: .storiesEditorSave, isWorking: editor.work == .saving
+                ) { Task { await editor.save() } }
+                .accessibilityIdentifier("story.editor.save")
+                Spacer(minLength: PaeoniaSpacing.space16)
+                shareButton
+            }
+        }
+        .padding(.horizontal, PaeoniaSpacing.space16)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .disabled(editor.work != .idle || viewModel.isPosting)
+    }
+
+    private var rail: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            StoryEditorButton(systemImage: "textformat", label: .storiesEditorAddText, action: startText)
+                .accessibilityIdentifier("story.editor.text")
+            StoryEditorButton(systemImage: "scribble", label: .storiesEditorDraw) {
+                StoryEditorView.animate(reduceMotion) { editor.startDrawing() }
+            }
+            .accessibilityIdentifier("story.editor.draw")
+            StoryEditorButton(systemImage: "crop", label: .storiesEditorCrop) {
+                StoryEditorView.animate(reduceMotion) { editor.startCropping() }
+            }
+            .accessibilityIdentifier("story.editor.crop")
+            if editor.isVideo {
+                StoryEditorButton(
+                    systemImage: editor.edits.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    label: .storiesEditorSound
+                ) { editor.toggleSound() }
+                .accessibilityAddTraits(editor.edits.isMuted ? .isToggle : [.isToggle, .isSelected])
+                .accessibilityIdentifier("story.editor.sound")
+            }
+            // Where the composer showed its description field: for VoiceOver, with the setting
+            // that always shows descriptions, or for a description too long to share.
+            if showsMediaDescriptions || PhotoDescription.isTooLong(editor.accessibilityText) {
+                StoryEditorButton(systemImage: "text.below.photo", label: .storiesEditorDescription) {
+                    isShowingDescription = true
+                }
+                .accessibilityIdentifier("story.editor.description")
+            }
+        }
+    }
+
+    private var shareButton: some View {
+        let isSharing = editor.work == .sharing || viewModel.isPosting
+        return Button {
+            Task {
+                if await editor.share(to: viewModel) { onPosted() }
+            }
+        } label: {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                Text(.storiesComposerShare(partnerName))
+                    .lineLimit(1)
+                Image(systemName: "paperplane.fill")
+                    .accessibilityHidden(true)
+            }
+            .font(PaeoniaTypography.button)
+            .opacity(isSharing ? 0 : 1)
+            .overlay {
+                if isSharing { ProgressView().tint(.white) }
+            }
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(.paeoniaAccentPrimary)
+        .disabled(PhotoDescription.isTooLong(editor.accessibilityText))
+        .accessibilityIdentifier("story.composer.share")
+    }
+}
+
+/// Typing words: the color row and a slider pinned at the top, and the words in the middle of
+/// what the keyboard leaves. A switch by the slider picks what the two change: the words' color
+/// and size, or their box's color and how solid it is. Everything else dims, and a tap anywhere
+/// outside the field ends editing. Losing the keyboard does not, because the color picker takes
+/// it while it shows.
+struct StoryTextEditingControls: View {
+    let editor: StoryEditorModel
+    let textSpace: Namespace.ID
+    let focusedTextID: FocusState<UUID?>.Binding
+    let endEditing: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: endEditing)
+                // The way out for VoiceOver and Switch Control, after everything else.
+                .accessibilityElement()
+                .accessibilityLabel(Text(.commonDone))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { endEditing() }
+                .accessibilitySortPriority(-1)
+                .accessibilityIdentifier("story.editor.textDone")
+            // Top aligned, so words taller than the space left grow down under the keyboard
+            // instead of pushing the controls off the top.
+            VStack(spacing: PaeoniaSpacing.space12) {
+                Group {
+                    WidgetDrawingColorControlsView(viewModel: editor)
+                    if let item = editor.editedText {
+                        HStack(spacing: PaeoniaSpacing.space8) {
+                            StoryTextPartPicker(editor: editor, hasBox: item.box != nil)
+                            slider(item)
+                        }
+                    }
+                }
+                .padding(.horizontal, PaeoniaSpacing.space16)
+                if let item = editor.editedText {
+                    Spacer(minLength: PaeoniaSpacing.space12)
+                    // Outside the side margins, so it wraps where the words do (`StoryTextLines`).
+                    field(item)
+                    Spacer(minLength: PaeoniaSpacing.space12)
+                }
+            }
+            .padding(.top, PaeoniaSpacing.space8)
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        }
+        .accessibilityAction(.escape, endEditing)
+    }
+
+    @ViewBuilder
+    private func slider(_ item: StoryTextItem) -> some View {
+        if editor.textPart == .box, let box = item.box {
+            StoryEditorSlider(
+                value: box.opacity, range: StoryTextBox.opacities, label: .storiesEditorBoxOpacity,
+                smallSymbol: "square.dashed", largeSymbol: "square.fill"
+            ) { editor.setBoxOpacity($0) }
+            .accessibilityIdentifier("story.editor.boxOpacity")
+        } else {
+            StoryEditorSlider(
+                value: item.size, range: StoryTextItem.sizes, label: .storiesEditorTextSize,
+                smallSymbol: "textformat.size.smaller", largeSymbol: "textformat.size.larger"
+            ) { editor.setTextSize($0) }
+            .accessibilityIdentifier("story.editor.textSize")
+        }
+    }
+
+    /// The label shows the words and their box, and the field over it shows only the cursor and
+    /// the selection. Both break the lines in the same places (`StoryTextLines`).
+    private func field(_ item: StoryTextItem) -> some View {
+        let frameWidth = editor.edits.frameSize.width
+        return PaeoniaMultilineTextField(
+            text: Binding(get: { editor.editedText?.text ?? "" }, set: { editor.setText($0, for: item.id) }),
+            label: .storiesEditorTextField
+        )
+        .storyTextFont(item, frameWidth: frameWidth)
+        .foregroundStyle(.clear)
+        .frame(maxWidth: StoryTextLines.width(item, frameWidth: frameWidth))
+        .tint(.white)
+        .focused(focusedTextID, equals: item.id)
+        .onAppear { focusedTextID.wrappedValue = item.id }
+        .accessibilityIdentifier("story.editor.textField")
+        // Behind the field, so a box wider than the field does not widen the controls.
+        .background {
+            StoryTextLabel(item: item, frameWidth: frameWidth)
+                .accessibilityHidden(true)
+        }
+        .matchedGeometryEffect(id: item.id, in: textSpace, properties: .position)
+        .transition(.opacity)
+    }
+}
+
+/// Picks what the color row and the slider change while words are typed. The box button adds a
+/// box, and takes it away again when tapped while the box is being changed.
+private struct StoryTextPartPicker: View {
+    let editor: StoryEditorModel
+    let hasBox: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            part("textformat", label: .storiesEditorWords, isSelected: editor.textPart == .words) {
+                editor.editWords()
+            }
+            .accessibilityAddTraits(editor.textPart == .words ? .isSelected : [])
+            .accessibilityIdentifier("story.editor.words")
+            part(hasBox ? "a.square.fill" : "a.square", label: .storiesEditorBox, isSelected: editor.textPart == .box) {
+                editor.editBox()
+            }
+            // On while the words have a box. What a tap does next is the hint.
+            .accessibilityAddTraits(hasBox ? [.isToggle, .isSelected] : .isToggle)
+            .accessibilityHint(Text(boxHint))
+            .accessibilityIdentifier("story.editor.box")
+        }
+        .glassEffect(.regular, in: Capsule())
+    }
+
+    private var boxHint: LocalizedStringResource {
+        if !hasBox { return .storiesEditorBoxAddHint }
+        return editor.textPart == .box ? .storiesEditorBoxRemoveHint : .storiesEditorBoxChangeHint
+    }
+
+    /// Selected is the part the color row and the slider change.
+    private func part(
+        _ systemImage: String, label: LocalizedStringResource, isSelected: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .accessibilityHidden(true)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(isSelected ? .black : .white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(isSelected ? .white : .clear))
+                // A 44 point target around the 36 point circle.
+                .padding(PaeoniaSpacing.space4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// Drawing: undo and Done at the top, with the color row under them. The canvas lies over the frame.
+struct StoryDrawingControls: View {
+    let editor: StoryEditorModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            HStack {
+                StoryEditorButton(systemImage: "arrow.uturn.backward", label: .storiesEditorUndo) {
+                    editor.pen.undoDrawing()
+                }
+                .disabled(!editor.pen.canUndoDrawing)
+                .opacity(editor.pen.canUndoDrawing ? 1 : 0.5)
+                .accessibilityIdentifier("story.editor.undo")
+                Spacer()
+                Button {
+                    StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
+                } label: {
+                    Text(.commonDone).font(PaeoniaTypography.button)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("story.editor.drawDone")
+            }
+            WidgetDrawingColorControlsView(viewModel: editor)
+            Spacer()
+        }
+        .padding(.horizontal, PaeoniaSpacing.space16)
+        .padding(.top, PaeoniaSpacing.space8)
+    }
+}

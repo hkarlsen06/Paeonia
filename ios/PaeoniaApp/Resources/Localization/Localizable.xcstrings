@@ -49604,26 +49604,8 @@
         }
       }
     },
-    "stories.composer.captionPlaceholder" : {
-      "comment" : "Placeholder of the optional caption field on a new story.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a caption"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til tekst"
-          }
-        }
-      }
-    },
     "stories.composer.choosePhoto" : {
-      "comment" : "Button under the story camera that opens the photo library to pick a photo or a video",
+      "comment" : "VoiceOver label of the photo library button on the right edge of the story camera. It opens the photo library to pick a photo or a video.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49802,24 +49784,6 @@
         }
       }
     },
-    "stories.composer.photoAccessibility" : {
-      "comment" : "VoiceOver label for the picked photo in a new story.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your story photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bildet til storyen din"
-          }
-        }
-      }
-    },
     "stories.composer.preparing" : {
       "comment" : "VoiceOver label of the spinner while a recorded or picked story video is made ready",
       "extractionState" : "manual",
@@ -49870,42 +49834,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta opp en video"
-          }
-        }
-      }
-    },
-    "stories.composer.removePhoto" : {
-      "comment" : "Button that removes the picked photo from a new story.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fjern bildet"
-          }
-        }
-      }
-    },
-    "stories.composer.removeVideo" : {
-      "comment" : "VoiceOver label of the button that removes the chosen video from a new story",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove video"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fjern videoen"
           }
         }
       }
@@ -49964,26 +49892,458 @@
         }
       }
     },
-    "stories.composer.title" : {
-      "comment" : "Title of the screen where you share a new story.",
+    "stories.editor.addText" : {
+      "comment" : "VoiceOver label of the button in a new story's editor that puts words on the photo or video.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New story"
+            "value" : "Add text"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ny story"
+            "value" : "Legg til tekst"
           }
         }
       }
     },
-    "stories.composer.videoAccessibility" : {
-      "comment" : "VoiceOver label of the video preview in the story composer",
+    "stories.editor.box" : {
+      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that puts a see-through rounded box behind each line of the words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box behind text"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boks bak teksten"
+          }
+        }
+      }
+    },
+    "stories.editor.boxAddHint" : {
+      "comment" : "VoiceOver hint of the box button while the words on a new story have no box.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puts a box behind the text."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legger en boks bak teksten."
+          }
+        }
+      }
+    },
+    "stories.editor.boxChangeHint" : {
+      "comment" : "VoiceOver hint of the box button while the words have a box and the color row and slider change the words. A tap makes them change the box.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets you change the box's color and how see-through it is."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lar deg endre fargen på boksen og hvor gjennomsiktig den er."
+          }
+        }
+      }
+    },
+    "stories.editor.boxOpacity" : {
+      "comment" : "VoiceOver label of the slider that makes the box behind the words on a new story more see-through or more solid.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How solid the box is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvor tett boksen er"
+          }
+        }
+      }
+    },
+    "stories.editor.boxRemoveHint" : {
+      "comment" : "VoiceOver hint of the box button while the color row and slider change the box. A tap removes the box.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes the box."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjerner boksen."
+          }
+        }
+      }
+    },
+    "stories.editor.colorBlack" : {
+      "comment" : "VoiceOver label of the black color swatch for words and drawing on a new story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svart"
+          }
+        }
+      }
+    },
+    "stories.editor.colorWhite" : {
+      "comment" : "VoiceOver label of the white color swatch for words and drawing on a new story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "White"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvit"
+          }
+        }
+      }
+    },
+    "stories.editor.crop" : {
+      "comment" : "VoiceOver label of the button in a new story's editor that lets you cut away the edges of the photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beskjær"
+          }
+        }
+      }
+    },
+    "stories.editor.cropArea" : {
+      "comment" : "VoiceOver label of the frame you drag while cropping a new story. It shows the part of the picture that is kept.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of the picture to keep"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delen av bildet som beholdes"
+          }
+        }
+      }
+    },
+    "stories.editor.cropLess" : {
+      "comment" : "VoiceOver action while cropping a new story. It makes the kept part of the picture bigger.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop less"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beskjær mindre"
+          }
+        }
+      }
+    },
+    "stories.editor.cropMore" : {
+      "comment" : "VoiceOver action while cropping a new story. It makes the kept part of the picture smaller.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop more"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beskjær mer"
+          }
+        }
+      }
+    },
+    "stories.editor.cropReset" : {
+      "comment" : "Button while cropping a new story. It brings back the whole photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbakestill"
+          }
+        }
+      }
+    },
+    "stories.editor.description" : {
+      "comment" : "Button and sheet title in a new story's editor for the written description of the photo or video, which VoiceOver reads.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beskrivelse"
+          }
+        }
+      }
+    },
+    "stories.editor.discardPhoto" : {
+      "comment" : "VoiceOver label of the button at the top left of a new story's editor. It throws the photo away and goes back to the camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern bildet"
+          }
+        }
+      }
+    },
+    "stories.editor.discardVideo" : {
+      "comment" : "VoiceOver label of the button at the top left of a new story's editor. It throws the video away and goes back to the camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern videoen"
+          }
+        }
+      }
+    },
+    "stories.editor.draw" : {
+      "comment" : "VoiceOver label of the button in a new story's editor that lets you draw on the photo or video with a finger.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegn"
+          }
+        }
+      }
+    },
+    "stories.editor.editText" : {
+      "comment" : "VoiceOver action on words placed on a new story. It opens them for typing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit text"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rediger teksten"
+          }
+        }
+      }
+    },
+    "stories.editor.photo" : {
+      "comment" : "VoiceOver label of the photo in a new story's editor, before it is shared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your story photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet til storyen din"
+          }
+        }
+      }
+    },
+    "stories.editor.renderFailed" : {
+      "comment" : "Banner when a new story's photo or video could not be made ready with its crop, words or drawing, so nothing was shared or saved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't get your story ready. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke gjøre klar storyen. Prøv igjen."
+          }
+        }
+      }
+    },
+    "stories.editor.save" : {
+      "comment" : "VoiceOver label of the button in a new story's editor that saves the photo or video, with its words and drawing, to the phone's photo library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre i Bilder"
+          }
+        }
+      }
+    },
+    "stories.editor.sound" : {
+      "comment" : "VoiceOver label of the switch in a new story's editor that turns the video's sound on or off. Off shares the video without sound.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyd"
+          }
+        }
+      }
+    },
+    "stories.editor.textField" : {
+      "comment" : "VoiceOver label of the field where you type words that go on top of a new story's photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text on your story"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekst på storyen din"
+          }
+        }
+      }
+    },
+    "stories.editor.textSize" : {
+      "comment" : "VoiceOver label of the slider that makes the words on a new story bigger or smaller.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text size"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekststørrelse"
+          }
+        }
+      }
+    },
+    "stories.editor.undo" : {
+      "comment" : "VoiceOver label of the button that removes the last line drawn on a new story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre"
+          }
+        }
+      }
+    },
+    "stories.editor.video" : {
+      "comment" : "VoiceOver label of the video in a new story's editor, before it is shared.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49996,6 +50356,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videoen til storyen din"
+          }
+        }
+      }
+    },
+    "stories.editor.words" : {
+      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that makes the color row and the slider change the words' color and size.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text color and size"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekstfarge og -størrelse"
           }
         }
       }

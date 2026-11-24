@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CoreMedia
 import VideoToolbox
 
@@ -19,6 +20,15 @@ nonisolated struct PreparedVideo: Sendable, Equatable {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OutgoingMedia", isDirectory: true)
     }
+}
+
+/// What a transcode changes besides the size and the bitrate, such as a story's crop and words.
+nonisolated struct VideoEdits: Sendable {
+    /// The part of the upright picture to keep, in 0...1 of its width and height. Nil keeps all of it.
+    var crop: CGRect?
+    /// Drawn over every frame and stretched to the output's size. Transparent where the video shows.
+    var overlay: CGImage?
+    var removesAudio = false
 }
 
 nonisolated enum VideoTranscodeError: Error, Equatable, Sendable {
@@ -46,17 +56,20 @@ nonisolated enum VideoTranscoder {
     /// A clip the camera stopped at the limit, or one the Photos editor trimmed to it, can run
     /// a few hundred milliseconds over. Such a clip is cut to the limit instead of refused.
     static let durationToleranceMs = 500
+    fileprivate static let pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 
     /// Writes a new mp4 into `directory` and returns it. Throws `.tooLong` before any
     /// work when the source runs longer than `maxDurationMs` plus `durationToleranceMs`,
     /// and cuts a source within the tolerance to exactly `maxDurationMs`. A failed or
     /// cancelled run deletes its partial file.
     @concurrent
-    static func transcode(_ sourceURL: URL, into directory: URL, maxDurationMs: Int) async throws -> PreparedVideo {
+    static func transcode(
+        _ sourceURL: URL, into directory: URL, maxDurationMs: Int, edits: VideoEdits = VideoEdits()
+    ) async throws -> PreparedVideo {
         let asset = AVURLAsset(url: sourceURL)
         var source: SourceVideo
         do {
-            source = try await SourceVideo(asset)
+            source = try await SourceVideo(asset, crop: edits.crop, keepsAudio: !edits.removesAudio)
         } catch {
             if error is CancellationError { throw error }
             throw error as? VideoTranscodeError ?? .unreadable
@@ -70,7 +83,7 @@ nonisolated enum VideoTranscoder {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
         do {
-            try await write(source, from: asset, to: outputURL)
+            try await write(source, overlay: edits.overlay, from: asset, to: outputURL)
             let output = AVURLAsset(url: outputURL)
             let duration = try await output.load(.duration)
             let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
@@ -89,7 +102,52 @@ nonisolated enum VideoTranscoder {
         }
     }
 
-    private static func write(_ source: SourceVideo, from asset: AVURLAsset, to outputURL: URL) async throws {
+    /// Copies `video` without its sound into `directory`. The picture is copied as it is,
+    /// without encoding it again, so this takes a moment where a transcode takes seconds.
+    @concurrent
+    static func removingAudio(_ video: PreparedVideo, into directory: URL) async throws -> PreparedVideo {
+        let asset = AVURLAsset(url: video.fileURL)
+        let composition = AVMutableComposition()
+        do {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first,
+                  let silent = composition.addMutableTrack(
+                      withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
+                  )
+            else { throw VideoTranscodeError.unreadable }
+            let (timeRange, preferredTransform) = try await track.load(.timeRange, .preferredTransform)
+            try silent.insertTimeRange(timeRange, of: track, at: .zero)
+            silent.preferredTransform = preferredTransform
+        } catch {
+            if error is CancellationError { throw error }
+            throw error as? VideoTranscodeError ?? .unreadable
+        }
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw VideoTranscodeError.failed
+        }
+        session.shouldOptimizeForNetworkUse = true
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
+        do {
+            try await session.export(to: outputURL, as: .mp4)
+            let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
+            return PreparedVideo(
+                fileURL: outputURL,
+                width: video.width,
+                height: video.height,
+                durationMs: video.durationMs,
+                byteSize: byteSize ?? 0
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: outputURL)
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            throw VideoTranscodeError.failed
+        }
+    }
+
+    private static func write(
+        _ source: SourceVideo, overlay: CGImage?, from asset: AVURLAsset, to outputURL: URL
+    ) async throws {
         let reader = try AVAssetReader(asset: asset)
         if source.isCut {
             reader.timeRange = CMTimeRange(start: .zero, duration: source.duration)
@@ -99,15 +157,18 @@ nonisolated enum VideoTranscoder {
 
         let videoOutput = AVAssetReaderVideoCompositionOutput(
             videoTracks: [source.videoTrack],
-            videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+            videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
         )
         videoOutput.videoComposition = source.composition()
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: source.videoSettings())
         guard reader.canAdd(videoOutput), writer.canAdd(videoInput) else { throw VideoTranscodeError.failed }
+        let (width, height) = (source.outputWidth, source.outputHeight)
+        let compositor = try overlay.map { try OverlayCompositor($0, width: width, height: height) }
         // Asking for a provider or a receiver adds the output or the input.
         let videoPump = Pump(
             provider: reader.outputProvider(for: videoOutput),
-            receiver: writer.inputReceiver(for: videoInput)
+            receiver: writer.inputReceiver(for: videoInput),
+            compositor: compositor
         )
 
         var audioPump: Pump?
@@ -172,13 +233,16 @@ nonisolated enum VideoTranscoder {
 nonisolated private final class Pump {
     let provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
     let receiver: AVAssetWriterInput.SampleBufferReceiver
+    let compositor: OverlayCompositor?
 
     init(
         provider: sending AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>,
-        receiver: sending AVAssetWriterInput.SampleBufferReceiver
+        receiver: sending AVAssetWriterInput.SampleBufferReceiver,
+        compositor: sending OverlayCompositor? = nil
     ) {
         self.provider = provider
         self.receiver = receiver
+        self.compositor = compositor
     }
 
     /// A pump that stops early stops the writer through `stopper`. Otherwise the other
@@ -188,7 +252,7 @@ nonisolated private final class Pump {
             try await withTaskCancellationHandler {
                 while let sample = try await provider.next() {
                     try Task.checkCancellation()
-                    try await receiver.append(sample)
+                    try await receiver.append(compositor?.composite(sample) ?? sample)
                 }
             } onCancel: {
                 // `cancelWriting` blocks until the writer's queue stops, and that queue may be
@@ -200,6 +264,51 @@ nonisolated private final class Pump {
             stopper.stop()
             throw error
         }
+    }
+}
+
+/// Draws one picture over every frame. `AVVideoComposition.animationTool` would do it, but it
+/// does not work with `AVAssetReader`, so Core Image draws each frame into a new buffer.
+nonisolated private final class OverlayCompositor {
+    private let overlay: CIImage
+    private let pool: CVMutablePixelBuffer.Pool
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let colorSpace = CGColorSpace(name: CGColorSpace.itur_709)
+
+    init(_ overlay: CGImage, width: Int, height: Int) throws {
+        let image = CIImage(cgImage: overlay)
+        self.overlay = image.transformed(by: CGAffineTransform(
+            scaleX: CGFloat(width) / image.extent.width, y: CGFloat(height) / image.extent.height
+        ))
+        var attributes = CVPixelBufferCreationAttributes(
+            pixelFormatType: CVPixelFormatType(rawValue: VideoTranscoder.pixelFormat),
+            size: CVImageSize(width: width, height: height)
+        )
+        attributes.backing = .ioSurface
+        pool = try CVMutablePixelBuffer.Pool(pixelBufferAttributes: attributes)
+    }
+
+    func composite(
+        _ sample: CMReadySampleBuffer<CMSampleBuffer.DynamicContent>
+    ) throws -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent> {
+        guard case let .pixelBuffer(frame) = sample.content else { return sample }
+        let output = try pool.makeMutablePixelBuffer()
+        try frame.withUnsafeBuffer { source in
+            try output.withUnsafeBuffer { destination in
+                // The frame's color tags, so the encoder reads the new buffer as Rec.709 too.
+                CVBufferPropagateAttachments(source, destination)
+                let target = CIRenderDestination(pixelBuffer: destination)
+                target.colorSpace = colorSpace
+                _ = try context.startTask(
+                    toRender: overlay.composited(over: CIImage(cvPixelBuffer: source)), to: target
+                ).waitUntilCompleted()
+            }
+        }
+        return CMReadySampleBuffer(CMReadySampleBuffer(
+            pixelBuffer: CVReadOnlyPixelBuffer(output),
+            presentationTimeStamp: sample.presentationTimeStamp,
+            duration: sample.duration
+        ))
     }
 }
 
@@ -245,10 +354,12 @@ nonisolated private struct SourceVideo {
     let outputHeight: Int
     let framesPerSecond: Int
     let audioChannels: Int
-    /// The track's rotation, moved into positive coordinates and scaled to the output.
+    /// The track's rotation, moved into positive coordinates, cropped and scaled to the output.
     let transform: CGAffineTransform
 
-    init(_ asset: AVURLAsset) async throws {
+    /// `crop` is the part of the upright picture to keep, in 0...1. Without `keepsAudio` the
+    /// output has no sound track.
+    init(_ asset: AVURLAsset, crop: CGRect?, keepsAudio: Bool) async throws {
         let duration = try await asset.load(.duration)
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
             throw VideoTranscodeError.unreadable
@@ -256,17 +367,24 @@ nonisolated private struct SourceVideo {
         let (naturalSize, preferredTransform, nominalFrameRate) = try await videoTrack.load(
             .naturalSize, .preferredTransform, .nominalFrameRate
         )
-        let audioTrack = try await asset.loadTracks(withMediaType: .audio).first
+        let audioTrack = keepsAudio ? try await asset.loadTracks(withMediaType: .audio).first : nil
 
         // `naturalSize` ignores rotation. The transform turns a portrait clip stored
         // landscape upright, and may move it to negative coordinates.
         let displayed = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
-        let longSide = max(abs(displayed.width), abs(displayed.height))
+        let upright = CGRect(x: 0, y: 0, width: abs(displayed.width), height: abs(displayed.height))
+        let kept = crop.map {
+            CGRect(
+                x: $0.minX * upright.width, y: $0.minY * upright.height,
+                width: $0.width * upright.width, height: $0.height * upright.height
+            )
+        } ?? upright
+        let longSide = max(kept.width, kept.height)
         guard longSide > 0 else { throw VideoTranscodeError.unreadable }
         let scale = min(1, CGFloat(VideoTranscoder.maxLongSide) / longSide)
         // HEVC wants even dimensions.
-        let width = max(2, Int((abs(displayed.width) * scale / 2).rounded()) * 2)
-        let height = max(2, Int((abs(displayed.height) * scale / 2).rounded()) * 2)
+        let width = max(2, Int((kept.width * scale / 2).rounded()) * 2)
+        let height = max(2, Int((kept.height * scale / 2).rounded()) * 2)
 
         self.videoTrack = videoTrack
         self.audioTrack = audioTrack
@@ -277,9 +395,8 @@ nonisolated private struct SourceVideo {
         let sourceRate = nominalFrameRate > 0 ? Int(nominalFrameRate.rounded()) : VideoTranscoder.maxFramesPerSecond
         framesPerSecond = max(1, min(VideoTranscoder.maxFramesPerSecond, sourceRate))
         transform = preferredTransform
-            .concatenating(CGAffineTransform(translationX: -displayed.minX, y: -displayed.minY))
-            .concatenating(CGAffineTransform(scaleX: CGFloat(width) / abs(displayed.width),
-                                             y: CGFloat(height) / abs(displayed.height)))
+            .concatenating(CGAffineTransform(translationX: -displayed.minX - kept.minX, y: -displayed.minY - kept.minY))
+            .concatenating(CGAffineTransform(scaleX: CGFloat(width) / kept.width, y: CGFloat(height) / kept.height))
         audioChannels = try await Self.channelCount(audioTrack)
     }
 

@@ -9,8 +9,8 @@ import SwiftUI
 /// until the finger lifts, `Story.maxVideoDurationMs` passes or the system interrupts the
 /// camera. Sliding the finger to the lock keeps it recording without the finger, until a
 /// tap on the shutter. A recorded or picked video is made ready for upload
-/// (`VideoPreparation`) in `directory`, and every file there is deleted when the composer
-/// closes.
+/// (`VideoPreparation`) in `directory`, next to its original, and every file there is
+/// deleted when the composer closes.
 @Observable
 final class StoryComposerModel {
     enum Shutter: Equatable {
@@ -27,20 +27,31 @@ final class StoryComposerModel {
 
     enum Media {
         case photo(Data, preview: UIImage)
-        case video(PreparedVideo)
+        case video(Video)
     }
 
-    /// A camera recording on its way to becoming a story video. It is the only copy.
+    /// A recorded or picked video made ready to share, with the original it was made from.
+    struct Video {
+        let prepared: PreparedVideo
+        /// An edit makes the story's video again from the original, so the picture is not
+        /// encoded a third time.
+        let source: Recording
+
+        var durationMs: Int { prepared.durationMs }
+    }
+
+    /// A camera recording or a picked video, the original a story's video is made from. A
+    /// recording is the only copy.
     struct Recording {
         let fileURL: URL
-        /// Taken when the recording ended, so a privacy purge since then drops it.
+        /// Taken when the recording ended or the pick started, so a privacy purge since then drops it.
         let ticket: VideoPreparation.Ticket
     }
 
     let camera: StoryCamera
     /// The viewfinder's live image, for the composer's whole life (see `PreviewView`).
     @ObservationIgnored let cameraPreview: StoryCameraPreview.PreviewView
-    /// The one player for the chosen video's muted, looping preview.
+    /// The one player for the chosen video's looping preview.
     let previewPlayer = StoryLoopingPlayer()
     private(set) var availability: StoryCamera.Availability = .unknown
     private(set) var shutter = Shutter.idle
@@ -53,6 +64,12 @@ final class StoryComposerModel {
     /// The camera in use has a flashlight, which only the back camera has.
     private(set) var hasTorch = false
     private(set) var isTorchOn = false
+    /// The zoom of the camera in use. Nil when it can't zoom.
+    private(set) var zoom: CameraZoom?
+    /// The words and description of a refused post the composer reopened, posted again unless
+    /// the person changes them.
+    var restoredCaption = ""
+    var restoredAccessibilityText = ""
     /// Shows an error or a notice to the person.
     @ObservationIgnored var onMessage: (PaeoniaBannerContent) -> Void = { _ in }
 
@@ -61,7 +78,7 @@ final class StoryComposerModel {
     @ObservationIgnored private var soundTask: Task<Bool, Never>?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     @ObservationIgnored private var isAppActive = true
-    @ObservationIgnored private var isClosed = false
+    @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private var hasExplainedSilentVideo = false
 
     init() {
@@ -112,7 +129,7 @@ final class StoryComposerModel {
     func open() async {
         await Self.deleteFiles()
         availability = await camera.prepare()
-        hasTorch = await camera.hasTorch()
+        apply(await camera.currentControls())
         if availability == .ready, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
@@ -149,11 +166,19 @@ final class StoryComposerModel {
         if item.isVideo {
             let ticket = VideoPreparation.ticket()
             prepareTask = Task {
+                var kept: URL?
                 do {
-                    show(try await VideoPreparation.prepare(
-                        item, into: Self.directory(), cap: .oneMinute, ticket: ticket
+                    let source = try await VideoPreparation.keep(item, in: Self.directory(), ticket: ticket)
+                    kept = source
+                    show(Video(
+                        prepared: try await VideoPreparation.prepare(
+                            source: source, into: Self.directory(), cap: .oneMinute, ticket: ticket,
+                            keepsSource: .always
+                        ),
+                        source: Recording(fileURL: source, ticket: ticket)
                     ))
                 } catch {
+                    if let kept { try? FileManager.default.removeItem(at: kept) }
                     finishPreparing(failure: error)
                 }
             }
@@ -187,13 +212,15 @@ final class StoryComposerModel {
         updateCamera(isAppActive: isAppActive)
     }
 
-    /// Back to the viewfinder. A video's file is deleted.
+    /// Back to the viewfinder. A video's files are deleted.
     func removeMedia() {
         if case let .video(video) = media {
-            try? FileManager.default.removeItem(at: video.fileURL)
+            Self.delete(video)
         }
         previewPlayer.stop()
         media = nil
+        restoredCaption = ""
+        restoredAccessibilityText = ""
         updateCamera(isAppActive: isAppActive)
     }
 
@@ -201,7 +228,7 @@ final class StoryComposerModel {
     var postMedia: StoryPostMedia? {
         switch media {
         case let .photo(data, _): .photo(data)
-        case let .video(video): .video(video)
+        case let .video(video): .video(video.prepared)
         case nil: nil
         }
     }
@@ -220,17 +247,21 @@ final class StoryComposerModel {
         }
     }
 
-    /// Makes a recording ready to upload, then deletes it. `VideoPreparation` tries again
-    /// when the app left during the work. A recording that still fails is kept for the
-    /// person to try again or delete, unless it is too long or a privacy purge removed it.
+    /// Makes a recording ready to upload and keeps it as the video's original.
+    /// `VideoPreparation` tries again when the app left during the work. A recording that
+    /// still fails is kept for the person to try again or delete, unless it is too long or a
+    /// privacy purge removed it.
     private func prepareVideo(_ recording: Recording) {
         isPreparing = true
         stopCamera()
         prepareTask = Task {
             do {
-                show(try await VideoPreparation.prepare(
-                    source: recording.fileURL, into: Self.directory(), cap: .oneMinute, ticket: recording.ticket,
-                    keepsSource: .onFailure
+                show(Video(
+                    prepared: try await VideoPreparation.prepare(
+                        source: recording.fileURL, into: Self.directory(), cap: .oneMinute,
+                        ticket: recording.ticket, keepsSource: .always
+                    ),
+                    source: recording
                 ))
             } catch {
                 let isKept = !isClosed && !(error is CancellationError) && error as? VideoTranscodeError != .tooLong
@@ -245,22 +276,29 @@ final class StoryComposerModel {
         }
     }
 
-    /// Shows a story the server refused, to post it again.
+    /// Shows a story the server refused, to post it again. A refused video is its own original.
     func restore(_ draft: StoryPostMedia) {
         switch draft {
-        case let .photo(data): setPhoto(data)
-        case let .video(video): show(video)
+        case let .photo(data):
+            setPhoto(data)
+        case let .video(video):
+            show(Video(prepared: video, source: Recording(fileURL: video.fileURL, ticket: VideoPreparation.ticket())))
         }
     }
 
-    private func show(_ video: PreparedVideo) {
+    private func show(_ video: Video) {
         guard !isClosed, !Task.isCancelled else {
-            try? FileManager.default.removeItem(at: video.fileURL)
+            Self.delete(video)
             return
         }
         media = .video(video)
-        previewPlayer.play(video.fileURL)
+        previewPlayer.play(video.prepared.fileURL)
         finishPreparing(failure: nil)
+    }
+
+    private static func delete(_ video: Video) {
+        try? FileManager.default.removeItem(at: video.prepared.fileURL)
+        try? FileManager.default.removeItem(at: video.source.fileURL)
     }
 
     private func finishPreparing(failure: (any Error)?) {
@@ -406,11 +444,29 @@ extension StoryComposerModel {
 // MARK: - Camera and flashlight
 
 extension StoryComposerModel {
-    /// Not while a video records.
+    /// Not while a video records. The other camera starts at 1×.
     func flipCamera() async {
         guard shutter == .idle else { return }
         isTorchOn = false
-        hasTorch = await camera.flip()
+        apply(await camera.flip())
+    }
+
+    /// Also while a video records. `factor` counts the way `CameraZoom` does.
+    func setZoom(_ factor: Double) {
+        guard var zoom else { return }
+        zoom.factor = zoom.clamped(factor)
+        self.zoom = zoom
+        camera.setZoom(zoom.factor)
+    }
+
+    /// Focuses and exposes for the spot under `point` in the viewfinder's own coordinates.
+    func focus(at point: CGPoint) {
+        camera.focus(at: cameraPreview.previewLayer.captureDevicePointConverted(fromLayerPoint: point))
+    }
+
+    private func apply(_ controls: StoryCamera.Controls) {
+        hasTorch = controls.hasTorch
+        zoom = controls.zoom
     }
 
     func toggleTorch() async {
@@ -420,7 +476,7 @@ extension StoryComposerModel {
     }
 
     private var isViewfinderLive: Bool {
-        media == nil && !isPreparing && failedRecording == nil && availability == .ready && isAppActive
+        !isClosed && media == nil && !isPreparing && failedRecording == nil && availability == .ready && isAppActive
     }
 
     /// The flashlight goes off with the camera.

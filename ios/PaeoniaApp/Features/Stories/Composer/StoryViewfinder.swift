@@ -1,26 +1,62 @@
+import PhotosUI
 import SwiftUI
 
-/// The live camera in the story composer, with the round shutter button at the bottom
-/// center, the switch-camera button on its right and, on the back camera, the flashlight
-/// button in the top right corner. The shutter's left side is kept clear for sliding to
-/// lock a video. Without camera access it says why and offers Settings. A recording
-/// that could not be made ready offers Try again and Delete.
+/// The story composer's camera, filling the whole screen. A tap focuses where it lands, a double
+/// tap switches camera and a pinch zooms. The close button sits in the top left corner, and the
+/// switch-camera, flashlight and photo library buttons in a column in the top right. The round
+/// shutter sits at the bottom center with the zoom slider above it. The shutter's left side is
+/// kept clear for sliding to lock a video. Without camera access it says why and offers Settings.
+/// A recording that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
     let model: StoryComposerModel
-    let shape: RoundedRectangle
+    let onClose: () -> Void
 
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var focusMark: FocusMark?
+    /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
+    /// also lets go.
+    @GestureState private var pinchStart: Double?
     @Environment(\.openURL) private var openURL
 
-    /// Behind the small controls on the camera and the photo, so they read on any picture.
+    /// Behind the small controls on the camera, so they read on any picture.
     static var controlBackdrop: Color { .black.opacity(0.4) }
 
+    private var isLive: Bool {
+        model.availability == .ready && model.failedRecording == nil
+    }
+
+    /// The shutter is taking a photo or recording, or a video is being made ready.
+    private var isBusy: Bool {
+        model.shutter != .idle || model.isPreparing
+    }
+
     var body: some View {
+        // The controls stay inside the safe area, and the picture behind them fills the screen.
+        Color.clear
+            .overlay(alignment: .topLeading) { closeButton }
+            .overlay(alignment: .topTrailing) { rail }
+            .overlay(alignment: .bottom) {
+                if isLive { shutterArea }
+            }
+            .background { stage.ignoresSafeArea() }
+            .onChange(of: model.failedRecording != nil) { _, failed in
+                if failed {
+                    AccessibilityNotification.Announcement(String(localized: .storiesComposerRecordingNotReady)).post()
+                }
+            }
+            .onChange(of: pickerItem) { _, item in
+                guard let item else { return }
+                pickerItem = nil
+                model.loadPicked(item)
+            }
+    }
+
+    private var stage: some View {
         ZStack {
             Color.black
             switch model.availability {
             case .ready:
-                StoryCameraPreview(view: model.cameraPreview)
-                    .accessibilityHidden(true)
+                camera
             case .denied:
                 message(.storiesComposerCameraDenied, showsSettings: true)
             case .unavailable:
@@ -30,6 +66,7 @@ struct StoryViewfinder: View {
             }
             if model.isDimmed {
                 Self.controlBackdrop
+                    .allowsHitTesting(false)
             }
             if model.isPreparing {
                 ProgressView()
@@ -40,23 +77,152 @@ struct StoryViewfinder: View {
                 failedRecording
             }
         }
-        .clipShape(shape)
-        .overlay(alignment: .bottom) {
-            if model.availability == .ready, model.failedRecording == nil {
-                shutterRow
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if model.availability == .ready, model.failedRecording == nil, model.hasTorch {
-                torchButton
-            }
-        }
-        .onChange(of: model.failedRecording != nil) { _, failed in
-            if failed {
-                AccessibilityNotification.Announcement(String(localized: .storiesComposerRecordingNotReady)).post()
-            }
-        }
     }
+
+    // MARK: - Camera
+
+    /// The live picture with its gestures. The focus square is drawn in the same frame as the
+    /// picture, so a tap's spot is also the camera preview's own point.
+    private var camera: some View {
+        StoryCameraPreview(view: model.cameraPreview)
+            .accessibilityHidden(true)
+            .overlay {
+                if let focusMark {
+                    StoryFocusMark()
+                        .position(focusMark.point)
+                        .id(focusMark.id)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                TapGesture(count: 2).onEnded { Task { await model.flipCamera() } },
+                isEnabled: isLive && !model.isPreparing
+            )
+            // Alongside the double tap instead of after it fails, so focus does not wait.
+            .simultaneousGesture(
+                SpatialTapGesture().onEnded { value in
+                    model.focus(at: value.location)
+                    focusMark = FocusMark(point: value.location)
+                },
+                isEnabled: isLive && !model.isPreparing
+            )
+            .simultaneousGesture(pinch, isEnabled: isLive && model.zoom != nil)
+    }
+
+    /// Zooms from where the camera was when the pinch began, within its range. The slider reads
+    /// the same zoom, so it follows.
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinchStart) { value, start, _ in
+                guard let zoom = model.zoom else { return }
+                let from = start ?? zoom.factor
+                start = from
+                model.setZoom(from * value.magnification)
+            }
+    }
+
+    private struct FocusMark {
+        let id = UUID()
+        let point: CGPoint
+    }
+
+    // MARK: - Controls
+
+    private var closeButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
+        .accessibilityLabel(Text(.commonClose))
+        .accessibilityIdentifier("story.composer.cancel")
+        .padding(PaeoniaSpacing.space12)
+    }
+
+    /// Switch camera, flashlight and the photo library, top to bottom. The flashlight stays while a
+    /// video records, so the light can go on or off mid-video.
+    private var rail: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            if isLive {
+                Button {
+                    Task { await model.flipCamera() }
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath.camera")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
+                .accessibilityLabel(Text(.storiesComposerFlipCamera))
+                .disabled(isBusy)
+                .opacity(model.isRecording ? 0 : 1)
+                if model.hasTorch {
+                    torchButton
+                }
+            }
+            // The default encoding, so Photos renders a slow-motion video's slow parts. Its
+            // original file plays at normal speed.
+            PhotosPicker(selection: $pickerItem, matching: .any(of: [.images, .videos])) {
+                Image(systemName: "photo.on.rectangle")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
+            .accessibilityLabel(Text(.storiesComposerChoosePhoto))
+            .disabled(isBusy || model.failedRecording != nil)
+            .opacity(model.isRecording ? 0 : 1)
+        }
+        .padding(PaeoniaSpacing.space12)
+    }
+
+    private var torchButton: some View {
+        Button {
+            PaeoniaHaptics.flashlightSwitched(on: !model.isTorchOn)
+            Task { await model.toggleTorch() }
+        } label: {
+            Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(model.isTorchOn ? .black : .white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: Self.controlSize, height: Self.controlSize)
+                .background {
+                    if model.isTorchOn { Circle().fill(.white) }
+                }
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
+        .accessibilityLabel(Text(.storiesComposerFlashlight))
+        .accessibilityAddTraits(model.isTorchOn ? [.isToggle, .isSelected] : .isToggle)
+        .disabled(model.isPreparing)
+    }
+
+    /// The zoom slider above the shutter, while the camera can zoom. It stays while a video records.
+    private var shutterArea: some View {
+        VStack(spacing: PaeoniaSpacing.space16) {
+            if let zoom = model.zoom {
+                CameraZoomSlider(zoom: zoom, identifier: "story.composer.zoom", setZoom: model.setZoom)
+                    .frame(maxWidth: Self.sliderWidth)
+                    .disabled(model.isPreparing)
+            }
+            StoryShutterButton(
+                shutter: model.shutter,
+                isDisabled: model.isPreparing,
+                onPressBegan: model.pressBegan,
+                onPressEnded: model.pressEnded,
+                onLock: model.lockRecording,
+                onTakePhoto: { Task { await model.takePhoto() } },
+                onRecord: { Task { await model.recordVideo() } },
+                onStopRecording: model.stopRecording
+            )
+        }
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.bottom, PaeoniaSpacing.space24)
+    }
+
+    private static let controlSize: CGFloat = 44
+    private static let sliderWidth: CGFloat = 260
+
+    // MARK: - States without a picture
 
     private var failedRecording: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
@@ -81,59 +247,7 @@ struct StoryViewfinder: View {
         }
         .foregroundStyle(.white)
         .padding(PaeoniaSpacing.space24)
-    }
-
-    private var shutterRow: some View {
-        StoryShutterButton(
-            shutter: model.shutter,
-            isDisabled: model.isPreparing,
-            onPressBegan: model.pressBegan,
-            onPressEnded: model.pressEnded,
-            onLock: model.lockRecording,
-            onTakePhoto: { Task { await model.takePhoto() } },
-            onRecord: { Task { await model.recordVideo() } },
-            onStopRecording: model.stopRecording
-        )
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .trailing) {
-            Button {
-                Task { await model.flipCamera() }
-            } label: {
-                Image(systemName: "arrow.triangle.2.circlepath.camera")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .background(Self.controlBackdrop, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.storiesComposerFlipCamera))
-            .padding(.trailing, PaeoniaSpacing.space24)
-            .disabled(model.shutter != .idle || model.isPreparing)
-            .opacity(model.isRecording ? 0 : 1)
-        }
-        .padding(.bottom, PaeoniaSpacing.space24)
-    }
-
-    /// Stays while a video records, so the light can go on or off mid-video.
-    private var torchButton: some View {
-        Button {
-            PaeoniaHaptics.flashlightSwitched(on: !model.isTorchOn)
-            Task { await model.toggleTorch() }
-        } label: {
-            Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                .accessibilityLabel(Text(.storiesComposerFlashlight))
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(model.isTorchOn ? .black : .white)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                .background(model.isTorchOn ? Color.white : Self.controlBackdrop, in: Circle())
-                // The margin to the corner is part of the button, so a tap near the circle counts.
-                .padding(PaeoniaSpacing.space12)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(model.isTorchOn ? [.isToggle, .isSelected] : .isToggle)
-        .disabled(model.isPreparing)
+        .paeoniaReadableWidth()
     }
 
     private func message(_ text: LocalizedStringResource, showsSettings: Bool) -> some View {
@@ -155,5 +269,31 @@ struct StoryViewfinder: View {
         }
         .foregroundStyle(.paeoniaTextSecondary)
         .padding(PaeoniaSpacing.space24)
+        .paeoniaReadableWidth()
+    }
+}
+
+/// The square that shows where a tap focused. It settles from a little larger, then fades.
+private struct StoryFocusMark: View {
+    @State private var isSettled = false
+    @State private var isFaded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let size: CGFloat = 72
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous)
+            .strokeBorder(.white, lineWidth: 1.5)
+            .frame(width: Self.size, height: Self.size)
+            .shadow(color: .black.opacity(0.3), radius: 2)
+            .scaleEffect(isSettled || reduceMotion ? 1 : 1.3)
+            .opacity(isFaded ? 0 : 1)
+            .task {
+                withAnimation(PaeoniaMotion.dragRelease) { isSettled = true }
+                try? await Task.sleep(for: .seconds(0.8))
+                guard !Task.isCancelled else { return }
+                withAnimation(PaeoniaMotion.stateChange) { isFaded = true }
+            }
+            .accessibilityHidden(true)
     }
 }

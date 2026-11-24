@@ -30,7 +30,7 @@ struct HomeStoriesStrip: View {
 
     @State private var viewer: StoryViewerContent?
     @State private var isComposing = false
-    /// A story went from the composer, so its wave plays once the sheet has closed.
+    /// A story went from the composer, so its wave plays once the composer has closed.
     @State private var hasPostedStory = false
     @State private var openNote: OpenNote?
     /// Both avatars on screen, so the note screen can fly them from here.
@@ -91,11 +91,13 @@ struct HomeStoriesStrip: View {
             viewModel.consumeComposerRequest()
             isComposing = true
         }
-        .sheet(isPresented: $isComposing, onDismiss: playPostedWave) {
+        // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
+        .fullScreenCover(isPresented: $isComposing, onDismiss: playPostedWave) {
             StoryComposerView(viewModel: viewModel, partnerName: people.partnerName) {
                 hasPostedStory = true
             }
             .analyticsScreen("story_composer")
+            .presentationBackground(.clear)
         }
         .sheet(isPresented: $isStyling) {
             if let avatarStyling {
@@ -155,7 +157,7 @@ struct HomeStoriesStrip: View {
         let sourceFrame: CGRect
     }
 
-    /// A wave from a sheet would play under it, so the story's wave waits for the composer to
+    /// A wave from a cover would play under it, so the story's wave waits for the composer to
     /// close and rings out from your avatar, which now shows the new story.
     private func playPostedWave() {
         guard hasPostedStory else { return }

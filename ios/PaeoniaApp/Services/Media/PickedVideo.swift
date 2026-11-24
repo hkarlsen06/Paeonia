@@ -108,6 +108,32 @@ nonisolated enum VideoPreparation {
         cap: VideoLengthCap,
         ticket: Ticket
     ) async throws -> PreparedVideo {
+        try await prepare(source: try await copy(item), into: directory, cap: cap, ticket: ticket)
+    }
+
+    /// Copies a library pick into `directory`, for a caller that makes the video again from the
+    /// original after an edit, such as the story composer.
+    static func keep(_ item: PhotosPickerItem, in directory: URL, ticket: Ticket) async throws -> URL {
+        try move(try await copy(item), into: directory, ticket: ticket)
+    }
+
+    /// `video` without its sound, in `directory`. Its picture is copied as it is, so this is fast.
+    @concurrent
+    static func removingAudio(
+        from video: PreparedVideo, into directory: URL, ticket: Ticket
+    ) async throws -> PreparedVideo {
+        let silent = try await VideoTranscoder.removingAudio(video, into: workingDirectoryURL())
+        return PreparedVideo(
+            fileURL: try move(silent.fileURL, into: directory, ticket: ticket),
+            width: silent.width,
+            height: silent.height,
+            durationMs: silent.durationMs,
+            byteSize: silent.byteSize
+        )
+    }
+
+    /// Copies a library pick out of the picker into the working folder.
+    private static func copy(_ item: PhotosPickerItem) async throws -> URL {
         let picked: PickedVideo?
         do {
             picked = try await item.loadTransferable(type: PickedVideo.self)
@@ -115,7 +141,25 @@ nonisolated enum VideoPreparation {
             throw error is CancellationError ? error : VideoTranscodeError.unreadable
         }
         guard let picked else { throw VideoTranscodeError.unreadable }
-        return try await prepare(source: picked.fileURL, into: directory, cap: cap, ticket: ticket)
+        return picked.fileURL
+    }
+
+    /// Moves `file` into `directory` in the outgoing folder, or deletes it when a privacy purge
+    /// ran since `ticket` was taken. Under the lock, so a purge either comes first and stops the
+    /// move, or comes after and deletes the moved file.
+    private static func move(_ file: URL, into directory: URL, ticket: Ticket) throws -> URL {
+        let destination = directory.appendingPathComponent(file.lastPathComponent, isDirectory: false)
+        do {
+            try generation.withLock { current in
+                guard current == ticket.generation else { throw CancellationError() }
+                try createOutgoingDirectory(directory)
+                try FileManager.default.moveItem(at: file, to: destination)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        return destination
     }
 
     /// When `prepare(source:)` keeps its source.
@@ -128,8 +172,8 @@ nonisolated enum VideoPreparation {
         case always
     }
 
-    /// Writes the mp4 for `source` into `directory`, then deletes `source` unless `keepsSource`
-    /// says to keep it. After a privacy purge nothing is kept, and this throws
+    /// Writes the mp4 for `source` into `directory`, with `edits`, then deletes `source` unless
+    /// `keepsSource` says to keep it. After a privacy purge nothing is kept, and this throws
     /// `CancellationError`.
     @concurrent
     static func prepare(
@@ -137,7 +181,8 @@ nonisolated enum VideoPreparation {
         into directory: URL,
         cap: VideoLengthCap,
         ticket: Ticket,
-        keepsSource: SourceKeeping = .never
+        keepsSource: SourceKeeping = .never,
+        edits: VideoEdits = VideoEdits()
     ) async throws -> PreparedVideo {
         var succeeded = false
         defer {
@@ -150,25 +195,13 @@ nonisolated enum VideoPreparation {
                 try? FileManager.default.removeItem(at: source)
             }
         }
-        let video = try await transcode(source, cap: cap, ticket: ticket)
+        let video = try await transcode(source, cap: cap, ticket: ticket, edits: edits)
         // The server refuses a bigger file, and the upload would fail on every retry.
         guard video.byteSize <= MediaUpload.maxVideoByteSize else {
             try? FileManager.default.removeItem(at: video.fileURL)
             throw VideoTranscodeError.failed
         }
-        let destination = directory.appendingPathComponent(video.fileURL.lastPathComponent, isDirectory: false)
-        do {
-            // Under the lock, so a purge either comes first and stops the move, or comes
-            // after and deletes the moved file.
-            try generation.withLock { current in
-                guard current == ticket.generation else { throw CancellationError() }
-                try createOutgoingDirectory(directory)
-                try FileManager.default.moveItem(at: video.fileURL, to: destination)
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: video.fileURL)
-            throw error
-        }
+        let destination = try move(video.fileURL, into: directory, ticket: ticket)
         succeeded = true
         return PreparedVideo(
             fileURL: destination,
@@ -183,24 +216,26 @@ nonisolated enum VideoPreparation {
     /// preparation the person leaves fails. Then this waits until the app is in front again
     /// and runs once more from the same source. A second failure is final.
     @MainActor
-    private static func transcode(_ source: URL, cap: VideoLengthCap, ticket: Ticket) async throws -> PreparedVideo {
+    private static func transcode(
+        _ source: URL, cap: VideoLengthCap, ticket: Ticket, edits: VideoEdits
+    ) async throws -> PreparedVideo {
         let start = AppForeground.stint()
         do {
-            return try await transcodeOnce(source, cap: cap, ticket: ticket)
+            return try await transcodeOnce(source, cap: cap, ticket: ticket, edits: edits)
         } catch let error as VideoTranscodeError
             where error != .tooLong && (start == nil || AppForeground.stint() != start) {}
         await untilActive()
         try Task.checkCancellation()
-        return try await transcodeOnce(source, cap: cap, ticket: ticket)
+        return try await transcodeOnce(source, cap: cap, ticket: ticket, edits: edits)
     }
 
     @concurrent
     private static func transcodeOnce(
-        _ source: URL, cap: VideoLengthCap, ticket: Ticket
+        _ source: URL, cap: VideoLengthCap, ticket: Ticket, edits: VideoEdits
     ) async throws -> PreparedVideo {
         do {
             return try await VideoTranscoder.transcode(
-                source, into: workingDirectoryURL(), maxDurationMs: cap.maxDurationMs
+                source, into: workingDirectoryURL(), maxDurationMs: cap.maxDurationMs, edits: edits
             )
         } catch {
             guard isCurrent(ticket) else { throw CancellationError() }
