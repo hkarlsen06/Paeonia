@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// How someone not paired yet joins their partner from the paywall.
+struct PaywallInviteEntry {
+    /// Opens the sheet for typing the partner's code.
+    let openCodeSheet: () -> Void
+    /// Joins with the code in a link the person pasted.
+    let joinWithLinkCode: (String) -> Void
+}
+
 /// The paywall's purchase controls: the button that buys, the billing terms right
 /// under it, and, for someone not paired yet, a way to join a partner instead.
 struct PaywallBottomCTAView: View {
@@ -12,7 +20,7 @@ struct PaywallBottomCTAView: View {
     /// The button says so and stays put instead of offering to buy again.
     let isDone: Bool
     let onPrimaryAction: () -> Void
-    let onHaveInviteCode: (() -> Void)?
+    let invite: PaywallInviteEntry?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -22,7 +30,7 @@ struct PaywallBottomCTAView: View {
             inviteButton
         }
         .padding(.top, PaeoniaSpacing.space16)
-        .padding(.bottom, onHaveInviteCode == nil ? PaeoniaSpacing.space8 : 0)
+        .padding(.bottom, invite == nil ? PaeoniaSpacing.space8 : 0)
         .background(barBackground)
     }
 
@@ -76,14 +84,21 @@ struct PaywallBottomCTAView: View {
 
     @ViewBuilder
     private var inviteButton: some View {
-        if let onHaveInviteCode {
-            Button(action: onHaveInviteCode) {
-                Text(.paywallInviteEntry)
-                    .foregroundStyle(.paeoniaAccentPrimary)
+        if let invite {
+            InviteLinkPasteChoice(
+                minHeight: PaeoniaSpacing.compactButtonHeight,
+                pasteIdentifier: "paywall.paste",
+                onJoinLink: invite.joinWithLinkCode,
+                onOtherText: invite.openCodeSheet
+            ) {
+                Button(action: invite.openCodeSheet) {
+                    Text(.paywallInviteEntry)
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .accessibilityIdentifier("paywall.haveInviteCode")
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
             .disabled(isBusy || isDone)
-            .accessibilityIdentifier("paywall.haveInviteCode")
         }
     }
 

@@ -36821,6 +36821,24 @@
         }
       }
     },
+    "onboarding.firstDay.gift.continue.button" : {
+      "comment" : "Button under the partner's first drawing, for someone who drew before joining and so has nothing to draw back. Moves on to today's question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett"
+          }
+        }
+      }
+    },
     "onboarding.firstDay.gift.drawBack.button" : {
       "comment" : "Button that opens the drawing screen so the person can draw something back for their partner.",
       "extractionState" : "manual",
@@ -36961,6 +36979,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En tegning fra %@, vist slik den ble tegnet"
+          }
+        }
+      }
+    },
+    "onboarding.firstDay.gift.sentHint" : {
+      "comment" : "Line under the partner's first drawing, for someone who drew before joining. Their own drawing already went to the partner when the two paired, so there is no drawing back. %@ is the partner's name or private nickname.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ got the drawing you made."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fikk tegningen du laget."
           }
         }
       }
@@ -56933,7 +56969,7 @@
       }
     },
     "welcome.invitePaste.prompt" : {
-      "comment" : "Welcome sign-in: shown beside the system Paste button when the clipboard holds a link, such as the invite link the join web page copied before the partner installed the app.",
+      "comment" : "Shown beside the system Paste button on the welcome screen and the paywall when the clipboard holds a link, such as the invite link the join web page copied before the partner installed the app.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

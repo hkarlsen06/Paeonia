@@ -12,7 +12,9 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 
 /// Runs the first day sequence between the pairing celebration and the tabs, for
 /// someone who joined with the partner's code: unwrap the drawing the partner made,
-/// draw one back, and add the widget when it is missing. It always ends on today's
+/// draw one back, and add the widget when it is missing. Someone who already drew
+/// before joining has sent their drawing, so the gift offers Continue in place of the
+/// drawing back, and the sequence ends there. It always ends on today's
 /// question, which the root opens next and which must be answered. The person who
 /// started the couple made their gifts before the paywall (`InviterSetupModel`) and
 /// has no sequence.
@@ -112,7 +114,10 @@ final class PostPairingFlowModel {
     /// The celebration names the gift as soon as it is here. A gift opened before an
     /// app kill comes back open.
     private func loadGift(_ context: PostPairingContext) async {
-        let giftLoad = await loader.partnerGift(partnerUserID: context.partnerUserID)
+        let giftLoad = await loader.partnerGift(
+            partnerUserID: context.partnerUserID,
+            currentUserID: context.currentUserID
+        )
         guard isCurrent(context) else {
             return
         }
@@ -210,6 +215,17 @@ extension PostPairingFlowModel {
     /// The envelope was tapped. Saved right away, so the gift never plays twice.
     func giftOpened() {
         saveProgress { $0.openedGift = true }
+    }
+
+    /// Someone who drew before joining moves on from the opened gift without drawing back.
+    /// Saved as a drawing back, so the gift never shows again, and the widget step is
+    /// left out since the widget was offered before the paywall.
+    func giftContinued() {
+        guard screen == .gift, gift?.drewBeforeJoining == true else {
+            return
+        }
+        saveProgress { $0.drewBack = true }
+        finish()
     }
 
     /// Opens the drawing screen.

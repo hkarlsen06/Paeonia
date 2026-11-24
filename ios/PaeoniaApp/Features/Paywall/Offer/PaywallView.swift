@@ -16,8 +16,8 @@ struct PaywallView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let onPurchaseConfirmed: () -> Void
-    /// Checks a partner's code typed in the code sheet. If it works the root saves
-    /// it and shows the join screen.
+    /// Checks a partner's code typed in the code sheet or pasted as a join link. If it
+    /// works the root saves it and shows the join screen.
     let joinCodeSubmission: PairingCodeSubmission
     let audience: PaywallAudience
     let onSignOut: () -> Void
@@ -35,6 +35,8 @@ struct PaywallView: View {
     /// The correction request in the privacy settings. It asks the server when the sheet opens.
     @State private var privacyRequests: PrivacySafetyViewModel
     @State private var isEnteringInviteCode = false
+    /// The server is checking the code from a pasted link.
+    @State private var isCheckingLinkCode = false
     @State private var isManagingSubscription = false
     /// A purchase or restore went through and the next screen is on its
     /// way. The buttons wait instead of offering to buy again. If the access check
@@ -239,10 +241,9 @@ private extension PaywallView {
         let title: LocalizedStringResource = canRetry ? .paywallProductsRetry : selected.primaryButtonTitle
         let isEnabled: Bool = presentationOverride?.purchaseIsEnabled
             ?? (hasOffer ? selected.primaryButtonIsEnabled : canRetry)
-        var inviteAction: (() -> Void)?
-        if allowsInviteEntry {
-            inviteAction = { isEnteringInviteCode = true }
-        }
+        let invite = allowsInviteEntry
+            ? PaywallInviteEntry(openCodeSheet: { isEnteringInviteCode = true }, joinWithLinkCode: joinWithLinkCode)
+            : nil
 
         return PaywallBottomCTAView(
             title: title,
@@ -257,7 +258,7 @@ private extension PaywallView {
                     retryProducts()
                 }
             },
-            onHaveInviteCode: inviteAction
+            invite: invite
         )
     }
 
@@ -272,7 +273,7 @@ private extension PaywallView {
             isBusy: false,
             isDone: isOpening,
             onPrimaryAction: { isManagingSubscription = true },
-            onHaveInviteCode: nil
+            invite: nil
         )
     }
 
@@ -334,6 +335,22 @@ private extension PaywallView {
         Task {
             if await viewModel.restorePurchases() {
                 startOpening(then: onPurchaseConfirmed)
+            }
+        }
+    }
+
+    /// Submits a code from a pasted join link the way the code sheet submits a typed
+    /// one. The check says why through the banner when the code does not work, and the
+    /// paste button stays for another try.
+    func joinWithLinkCode(_ code: String) {
+        guard !isCheckingLinkCode else {
+            return
+        }
+        isCheckingLinkCode = true
+        Task {
+            defer { isCheckingLinkCode = false }
+            if await joinCodeSubmission.check?(code) ?? true {
+                joinCodeSubmission.accept(code)
             }
         }
     }

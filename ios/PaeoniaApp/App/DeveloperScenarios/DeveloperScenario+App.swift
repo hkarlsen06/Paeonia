@@ -21,7 +21,7 @@
       homeAfterRestore, homeLaunchOneByOne,
       pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingInviteExpired,
       pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
-      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayEnding,
+      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedDrewFirst, firstDayEnding,
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
@@ -199,6 +199,10 @@
       "first-day-joined", "First day · joined partner",
       "Celebration, then unwrap the gift, draw back and add the widget", .pairing
     ) { _ in DeveloperPostPairingScenarioView() }
+    static let firstDayJoinedDrewFirst = DeveloperScenario(
+      "first-day-joined-drew-first", "First day · joined after drawing first",
+      "The partner took the inviter's path by mistake, so the opened gift offers Continue", .pairing
+    ) { _ in DeveloperPostPairingScenarioView(drewBeforeJoining: true) }
     static let firstDayEnding = DeveloperScenario(
       "first-day-ending", "First day · ending",
       "After the first reveal, for someone iOS already asked about notifications", .pairing

@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The first day sequence after the pairing celebration, for someone who joined with
 /// the partner's code: unwrap what the partner made, draw one back, and add the widget
-/// when it is missing. Each step crossfades into the next. The drawing back has no way
-/// past it, and the widget can wait until later. The onboarding progress bar stays
+/// when it is missing. Someone who drew before joining skips the drawing back and the
+/// widget. Each step crossfades into the next. The drawing back has no way past it,
+/// and the widget can wait until later. The onboarding progress bar stays
 /// above the steps and fills as each one passes. The root shows this in place of the
 /// tabs until `onFinish`, and then opens today's question in place. The steps fade out
 /// over the glow first, the background the question opens on, so the question seems
@@ -107,7 +108,8 @@ struct PostPairingFlowView: View {
                     model: gift,
                     partnerName: partnerName,
                     onOpen: { model.giftOpened() },
-                    onDrawBack: { model.drawBack(authorName: currentDisplayName) }
+                    onDrawBack: { model.drawBack(authorName: currentDisplayName) },
+                    onContinue: model.giftContinued
                 )
             }
         case .widgetNudge:

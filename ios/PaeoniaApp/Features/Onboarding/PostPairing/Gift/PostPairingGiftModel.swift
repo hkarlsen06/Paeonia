@@ -38,6 +38,9 @@ final class PostPairingGiftModel {
     private(set) var phase: Phase = .wrapped
     private(set) var isFastForwarding = false
     let accessibilityText: String?
+    /// The person drew before joining, so the opened gift offers Continue in place of
+    /// drawing back.
+    let drewBeforeJoining: Bool
 
     @ObservationIgnored private let timeline: GameReplayTimeline
     @ObservationIgnored private let effects: PostPairingGiftEffects
@@ -60,6 +63,7 @@ final class PostPairingGiftModel {
     ) {
         timeline = GameReplayTimeline(drawing: gift.drawing)
         accessibilityText = gift.accessibilityText
+        drewBeforeJoining = gift.drewBeforeJoining
         self.effects = effects
         self.monotonicNow = monotonicNow
         if isOpened {

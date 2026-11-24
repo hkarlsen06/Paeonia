@@ -255,6 +255,47 @@ struct PostPairingFlowModelTests {
         #expect(restarted.isFinished)
     }
 
+    /// Someone who drew before joining already sent their drawing. The opened gift lets
+    /// them continue, which ends the sequence without the drawing screen or the widget
+    /// step and counts as a drawing back, so the gift never shows again.
+    @Test func continuingFromTheGiftAfterDrawingBeforeJoiningEndsTheSequence() async throws {
+        let store = TestPairingCelebrationStore()
+        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
+        let loader = PostPairingFakeLoader(gift: .ready(.sampleFromSomeoneWhoDrew))
+        let model = makeModel(store: store, loader: loader, drawing: makeDrawingScreen())
+        model.prepare(context)
+        await model.start()
+        #expect(model.gift?.drewBeforeJoining == true)
+        model.giftOpened()
+
+        model.giftContinued()
+
+        #expect(model.isFinished)
+        #expect(model.drawingViewModel == nil)
+        #expect(try #require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
+        let restarted = makeModel(store: store, loader: loader)
+        restarted.prepare(context)
+        await restarted.start()
+        #expect(restarted.screen == nil)
+        #expect(restarted.isFinished)
+    }
+
+    /// Someone who did not draw before joining has no way past the gift but drawing back.
+    @Test func continuingIsRefusedWithoutADrawingBeforeJoining() async throws {
+        let store = TestPairingCelebrationStore()
+        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
+        let model = makeModel(store: store, loader: PostPairingFakeLoader(gift: .ready(.sample)))
+        model.prepare(context)
+        await model.start()
+        model.giftOpened()
+
+        model.giftContinued()
+
+        #expect(!model.isFinished)
+        #expect(model.screen == .gift)
+        #expect(try !#require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
+    }
+
     /// Drawing back is the only way past the gift, so closing the drawing screen without
     /// a send lands on the open gift again.
     @Test func closingTheDrawingScreenWithoutSendingStaysOnTheGift() async throws {
@@ -341,13 +382,14 @@ private extension AccessRouteResolution {
 
 private extension PostPairingGift {
     static let sample = PostPairingGift(drawing: PKDrawing())
+    static let sampleFromSomeoneWhoDrew = PostPairingGift(drawing: PKDrawing(), drewBeforeJoining: true)
 }
 
 private struct PostPairingFakeLoader: PostPairingDataLoading {
     var gift: PostPairingGiftLoad = .none
     var giftDelay: Duration = .zero
 
-    func partnerGift(partnerUserID _: UUID) async -> PostPairingGiftLoad {
+    func partnerGift(partnerUserID _: UUID, currentUserID _: UUID) async -> PostPairingGiftLoad {
         try? await Task.sleep(for: giftDelay)
         return gift
     }

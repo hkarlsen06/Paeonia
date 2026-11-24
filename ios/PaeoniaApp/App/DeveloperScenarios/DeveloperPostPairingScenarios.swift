@@ -5,13 +5,15 @@
 
   /// The celebration and the first day sequence after it, with local data. Alex joined
   /// with Robin's code: Alex unwraps Robin's heart, draws one back, and adds the widget.
-  /// In the app, today's question opens next.
+  /// In the app, today's question opens next. With `drewBeforeJoining`, Alex took the
+  /// inviter's path by mistake and drew first, so the gift starts open and offers Continue.
   @MainActor
   struct DeveloperPostPairingScenarioView: View {
+    var drewBeforeJoining = false
     @State private var run = 0
 
     var body: some View {
-      DeveloperPostPairingRun(onRestart: { run += 1 })
+      DeveloperPostPairingRun(drewBeforeJoining: drewBeforeJoining, onRestart: { run += 1 })
         .id(run)
     }
   }
@@ -46,7 +48,7 @@
     @State private var bannerCenter = PaeoniaBannerCenter()
     @State private var store: DeveloperLocalFlowCelebrationStore
     @State private var model: PostPairingFlowModel
-    @State private var isCelebrating = true
+    @State private var isCelebrating: Bool
     @State private var isFinished = false
 
     private static let context = PostPairingContext(
@@ -55,14 +57,22 @@
       coupleID: UUID(uuidString: "abababab-0000-4000-8000-000000000002") ?? UUID()
     )
 
-    init(onRestart: @escaping () -> Void) {
+    init(drewBeforeJoining: Bool, onRestart: @escaping () -> Void) {
       self.onRestart = onRestart
       let store = DeveloperLocalFlowCelebrationStore()
+      if drewBeforeJoining {
+        store.markCelebrationSeen(forCoupleID: Self.context.coupleID)
+        store.savePostPairingProgress(PostPairingProgress(openedGift: true), forCoupleID: Self.context.coupleID)
+      }
       _store = State(initialValue: store)
+      _isCelebrating = State(initialValue: !drewBeforeJoining)
       _model = State(
         initialValue: PostPairingFlowModel(
           store: store,
-          loader: DeveloperPostPairingLoader(gift: DeveloperPostPairingFixture.heart()),
+          loader: DeveloperPostPairingLoader(
+            gift: DeveloperPostPairingFixture.heart(),
+            drewBeforeJoining: drewBeforeJoining
+          ),
           widgetConfigurations: DeveloperNoWidgetConfigurations(),
           drawingViewModel: WidgetDrawingViewModel(
             authorName: "Alex",
@@ -144,10 +154,11 @@
   /// changes to name it.
   private struct DeveloperPostPairingLoader: PostPairingDataLoading {
     let gift: PKDrawing
+    let drewBeforeJoining: Bool
 
-    func partnerGift(partnerUserID _: UUID) async -> PostPairingGiftLoad {
+    func partnerGift(partnerUserID _: UUID, currentUserID _: UUID) async -> PostPairingGiftLoad {
       try? await Task.sleep(for: .seconds(1.5))
-      return .ready(PostPairingGift(drawing: gift))
+      return .ready(PostPairingGift(drawing: gift, drewBeforeJoining: drewBeforeJoining))
     }
   }
 

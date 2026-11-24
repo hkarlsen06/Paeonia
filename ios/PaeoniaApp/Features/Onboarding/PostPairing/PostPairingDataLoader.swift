@@ -6,11 +6,15 @@ import PencilKit
 nonisolated struct PostPairingGift: Sendable {
     let drawing: PKDrawing
     var accessibilityText: String?
+    /// This person made a first drawing before joining. It sits above the partner's on
+    /// the canvas, or waits on this phone for the couple's widget sync to send it. Either
+    /// way the partner gets it, and drawing one back would ask for it twice.
+    var drewBeforeJoining = false
 }
 
 /// What came of loading the partner's drawing.
 nonisolated enum PostPairingGiftLoad: Sendable {
-    /// The widget has no drawing, or the drawing on it is this person's own.
+    /// The canvas has no drawing from the partner.
     case none
     case ready(PostPairingGift)
     /// The partner made a drawing, but it did not download.
@@ -20,23 +24,44 @@ nonisolated enum PostPairingGiftLoad: Sendable {
 /// Reads the partner's drawing for the first day sequence. It never throws, so a
 /// failure ends the sequence instead of blocking it.
 nonisolated protocol PostPairingDataLoading: Sendable {
-    func partnerGift(partnerUserID: UUID) async -> PostPairingGiftLoad
+    func partnerGift(partnerUserID: UUID, currentUserID: UUID) async -> PostPairingGiftLoad
 }
 
 nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
     var gateway: any WidgetCanvasGateway = WidgetDrawingHistoryFactory.makeGateway()
     var downloader: any WidgetPayloadDownloading = URLSessionWidgetPayloadDownloader()
+    var pendingUploads: WidgetPendingUploadStore = .shared
 
-    func partnerGift(partnerUserID: UUID) async -> PostPairingGiftLoad {
-        // Without the canvas state there is no telling whether a gift exists, so
-        // a failure here ends the sequence quietly.
+    /// A person who joins with their own drawing on the canvas has it on top of the
+    /// partner's, so the gift sits a revision or two down.
+    private static let revisionsToSearch = 5
+
+    func partnerGift(partnerUserID: UUID, currentUserID: UUID) async -> PostPairingGiftLoad {
+        // A first drawing needs a subscription to reach the server before pairing, so one
+        // made on the way to the paywall is still waiting here. Read before the canvas: the
+        // marker clears only once the drawing is on the canvas, so one of the two shows it.
+        let firstDrawingWaits = pendingUploads.pendingSnapshot?.isFirstDay == true
+        // Without the canvas and its newest revisions there is no telling whether a
+        // gift exists, so a failure here ends the sequence quietly.
         guard let state = try? await gateway.getCanvasState(),
-              state.activeRevisionAuthorUserID == partnerUserID,
-              state.activeRevisionID != nil,
-              let mediaAssetID = state.payloadMediaAssetID
+              let revisions = try? await gateway.listRevisions(
+                  canvasID: state.canvasID,
+                  limit: Self.revisionsToSearch,
+                  createdBefore: nil,
+                  createdBeforeRevisionID: nil
+              )
         else {
             return .none
         }
+        let showable = revisions.filter { $0.payloadMediaAssetID != nil }
+        guard let giftIndex = showable.firstIndex(where: { $0.authorUserID == partnerUserID }),
+              let mediaAssetID = showable[giftIndex].payloadMediaAssetID
+        else {
+            return .none
+        }
+        let revision = showable[giftIndex]
+        let drewBeforeJoining = firstDrawingWaits
+            || showable[..<giftIndex].contains { $0.authorUserID == currentUserID }
 
         do {
             guard let url = try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID) else {
@@ -45,10 +70,11 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
             let data = try await downloader.download(from: url)
             let drawing = try PKDrawing(data: data)
             // Widget drawings keep the size of the canvas they were drawn on.
-            let side = state.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)
+            let side = revision.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)
             return .ready(PostPairingGift(
                 drawing: drawing.scaled(fromSide: CGFloat(side), toSide: GameCanvas.canonicalSide),
-                accessibilityText: state.bounds?.accessibilityText
+                accessibilityText: revision.bounds?.accessibilityText,
+                drewBeforeJoining: drewBeforeJoining
             ))
         } catch {
             return .failed(PaeoniaFailure(error))

@@ -4,8 +4,9 @@ import SwiftUI
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
 /// and plays back stroke by stroke, the way the partner drew it. Holding anywhere on
 /// the screen speeds it up. When the last stroke lands, petals burst and the step
-/// offers to draw one back, which is the only way on. A gift opened before an app kill
-/// shows the whole drawing at once.
+/// offers to draw one back, which is the only way on. Someone who drew before joining
+/// has already sent their drawing, so the step says so and offers Continue in its place.
+/// A gift opened before an app kill shows the whole drawing at once.
 ///
 /// Under Reduce Motion the envelope fades away and the finished drawing fades in.
 struct PostPairingGiftStep: View {
@@ -14,6 +15,7 @@ struct PostPairingGiftStep: View {
     /// The envelope was tapped. The caller saves that the gift was opened.
     let onOpen: () -> Void
     let onDrawBack: () -> Void
+    let onContinue: () -> Void
 
     @State private var stage: PostPairingEnvelopeStage
     /// The envelope's idle float, from 0 to 1.
@@ -33,12 +35,14 @@ struct PostPairingGiftStep: View {
         model: PostPairingGiftModel,
         partnerName: String,
         onOpen: @escaping () -> Void,
-        onDrawBack: @escaping () -> Void
+        onDrawBack: @escaping () -> Void,
+        onContinue: @escaping () -> Void
     ) {
         self.model = model
         self.partnerName = partnerName
         self.onOpen = onOpen
         self.onDrawBack = onDrawBack
+        self.onContinue = onContinue
         let isOpen = model.phase == .finished
         _stage = State(initialValue: isOpen ? .cardFull : .sealed)
         _glow = State(initialValue: isOpen ? Self.restingGlow : 0)
@@ -49,9 +53,7 @@ struct PostPairingGiftStep: View {
             title: title,
             message: message,
             placement: .standalone,
-            primary: model.phase == .finished
-                ? OnboardingStepAction(title: .onboardingFirstDayGiftDrawBackButton, action: onDrawBack)
-                : nil
+            primary: primaryAction
         ) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
@@ -106,9 +108,19 @@ struct PostPairingGiftStep: View {
 
     private var message: LocalizedStringResource? {
         switch model.phase {
-        case .wrapped, .opening, .finished: nil
+        case .wrapped, .opening: nil
         case .replaying: .onboardingFirstDayGiftHoldHint
+        case .finished: model.drewBeforeJoining ? .onboardingFirstDayGiftSentHint(partnerName) : nil
         }
+    }
+
+    private var primaryAction: OnboardingStepAction? {
+        guard model.phase == .finished else {
+            return nil
+        }
+        return model.drewBeforeJoining
+            ? OnboardingStepAction(title: .onboardingFirstDayGiftContinueButton, action: onContinue)
+            : OnboardingStepAction(title: .onboardingFirstDayGiftDrawBackButton, action: onDrawBack)
     }
 
     // MARK: Stage
@@ -305,7 +317,8 @@ private struct GiftAccessibility: ViewModifier {
         ),
         partnerName: "Hjalmar",
         onOpen: {},
-        onDrawBack: {}
+        onDrawBack: {},
+        onContinue: {}
     )
     .preferredColorScheme(.dark)
 }

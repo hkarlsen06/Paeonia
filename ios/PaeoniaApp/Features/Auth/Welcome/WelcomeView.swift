@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// The first signed-out screen. Under the wordmark, a partner's doodle draws itself
 /// onto a Home Screen widget (`WelcomeWidgetDoodle`), and one line says that is what
@@ -14,16 +13,9 @@ struct WelcomeView: View {
     let model: WelcomeFlowModel
     let onSubmitInviteCode: (String) -> Void
 
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isInviteSheetPresented = false
-    /// Whether the clipboard holds something that looks like a link. The `/join` web
-    /// page copies the invite link when a partner without the app taps "Install",
-    /// because the link itself is lost on the way through the App Store. Checking the
-    /// pattern does not read the clipboard, so iOS shows no paste prompt. Only the
-    /// system paste button reads it.
-    @State private var clipboardHasLink = false
-    /// What the person drew on the widget. Start our space takes it to the first
+    /// What the person drew on the widget. The start button takes it to the first
     /// drawing. Coming back to this screen starts a fresh widget, since the doodle
     /// is on the drawing by then.
     @State private var doodle: WelcomeCarriedDoodle?
@@ -46,15 +38,6 @@ struct WelcomeView: View {
             }
         }
         .background(PaeoniaGlowBackground())
-        // Checked again on return to the app, since the link may be copied after the
-        // welcome screen first appeared.
-        .task(id: scenePhase) {
-            guard scenePhase == .active else {
-                return
-            }
-            let patterns = try? await UIPasteboard.general.detectedPatterns(for: [\.probableWebURL])
-            clipboardHasLink = patterns?.contains(\.probableWebURL) ?? false
-        }
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
@@ -158,52 +141,19 @@ struct WelcomeView: View {
         }
     }
 
-    @ViewBuilder
     private var invitedChoice: some View {
-        if clipboardHasLink {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    invitePastePrompt
-                    invitePasteButton
-                }
-
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    invitePastePrompt
-                    invitePasteButton
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
-        } else {
+        InviteLinkPasteChoice(
+            minHeight: PaeoniaSpacing.buttonHeight,
+            pasteIdentifier: "welcome.paste",
+            onJoinLink: onSubmitInviteCode,
+            onOtherText: openInviteSheet
+        ) {
             Button(action: openInviteSheet) {
                 Text(.welcomeInvitedButton)
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
             .accessibilityIdentifier("welcome.invited")
         }
-    }
-
-    private var invitePastePrompt: some View {
-        Text(.welcomeInvitePastePrompt)
-            .font(PaeoniaTypography.bodyEmphasis)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .multilineTextAlignment(.center)
-    }
-
-    /// The system paste button reads the clipboard without a permission prompt. Anything
-    /// other than a Paeonia join link opens the code sheet, so the partner can still
-    /// type the code.
-    private var invitePasteButton: some View {
-        PasteButton(payloadType: String.self) { strings in
-            if let code = PairingInviteCode.joinLinkCode(in: strings.joined(separator: " ")) {
-                onSubmitInviteCode(code)
-            } else {
-                isInviteSheetPresented = true
-            }
-        }
-        .labelStyle(.titleAndIcon)
-        .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentSecondary)
-        .accessibilityIdentifier("welcome.paste")
     }
 
     private func openInviteSheet() {
