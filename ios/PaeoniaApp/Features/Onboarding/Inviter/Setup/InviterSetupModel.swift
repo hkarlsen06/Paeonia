@@ -24,8 +24,9 @@ nonisolated struct InviterSetupProgress: Codable, Equatable, Sendable {
 /// the widget with their first drawing on it, then answer the first question. The
 /// partner unwraps both when they join. A step that doesn't apply is passed over: the
 /// widget is on the Home Screen already or there is no drawing, or the question is
-/// answered. Every step can be skipped. When none is left, the welcome flow marks the
-/// steps finished and the root moves on to the paywall or the invite screen.
+/// answered. The widget can wait until later, and the question can't. When none is
+/// left, the welcome flow marks the steps finished and the root moves on to the paywall
+/// or the invite screen.
 @Observable
 final class InviterSetupModel {
     enum Screen: Equatable {

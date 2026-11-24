@@ -6,7 +6,9 @@ import UIKit
 ///
 /// The step looks for the widget when it appears and each time the app comes back to
 /// the front. Once it finds it, the step celebrates and offers Continue. Before that
-/// the only choice is the quiet "I'll do it later". `onFinish` gets whether the
+/// the only choice is the quiet Later, which waits until the person has left the app
+/// once or the how-to has played through, so the first thing they see is how to add
+/// it, not a way past it. `onFinish` gets whether the
 /// widget was added. To skip the step for someone who already has the widget, check
 /// `WidgetNudgeModel.isWidgetInstalled()` first.
 struct WidgetNudgeStep: View {
@@ -19,6 +21,7 @@ struct WidgetNudgeStep: View {
     @State private var activeStep = 0
     @State private var bloomStart: Date?
     @State private var hasFinished = false
+    @State private var offersLater = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -51,7 +54,7 @@ struct WidgetNudgeStep: View {
             primary: model.isAdded
                 ? OnboardingStepAction(title: .onboardingWidgetNudgeContinueButton) { finish(added: true) }
                 : nil,
-            secondary: model.isAdded
+            secondary: model.isAdded || !offersLater
                 ? nil
                 : OnboardingStepAction(title: .onboardingWidgetNudgeLaterButton) { finish(added: false) }
         ) {
@@ -89,6 +92,15 @@ struct WidgetNudgeStep: View {
         }
         .task(id: playsSteps) {
             await playSteps()
+        }
+        .task {
+            try? await Task.sleep(for: Self.stepInterval * WidgetNudgeHowTo.stepCount)
+            offersLater = true
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                offersLater = true
+            }
         }
     }
 

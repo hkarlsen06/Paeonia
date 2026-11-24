@@ -132,12 +132,14 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(app.textFields["auth.onboarding.displayName"].waitForExistence(timeout: 10))
     }
 
-    /// Before the paywall: Later on the widget with the drawing on it, then an answer to
-    /// the first question.
+    /// Before the paywall: Later on the widget with the drawing on it, which shows once
+    /// the how-to has played through, then an answer to the first question.
     @MainActor
     private func skipTheWidgetAndAnswerTheFirstQuestion(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Add the widget"].waitForExistence(timeout: 5))
-        app.buttons["Later"].firstMatch.tap()
+        let later = app.buttons["Later"].firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 20))
+        later.tap()
 
         let answerNow = app.buttons["Answer now"]
         XCTAssertTrue(answerNow.waitForExistence(timeout: 5))

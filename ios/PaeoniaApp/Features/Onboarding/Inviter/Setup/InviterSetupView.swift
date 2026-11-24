@@ -50,8 +50,8 @@ struct InviterSetupView: View {
 
 /// The first question before the paywall. It shows the question, and Answer opens the
 /// answer flow as a full-screen cover, as the invite screen does. Once the answer is
-/// saved and the flow closes, the step is over. Later skips it, and the invite screen
-/// still offers the question.
+/// saved and the flow closes, the step is over. It has no Later: the answer is the gift
+/// the partner unwraps, and it takes a moment. Closing the flow comes back here.
 struct InviterSetupQuestionStep: View {
     let model: InviterFirstDayModel
     let onFinish: () -> Void
@@ -69,9 +69,6 @@ struct InviterSetupQuestionStep: View {
             message: .inviterSetupQuestionMessage,
             primary: OnboardingStepAction(title: .inviterSetupQuestionAnswerButton, isLoading: isOpeningQuestions) {
                 openQuestions()
-            },
-            secondary: OnboardingStepAction(title: .inviterSetupQuestionLaterButton) {
-                finish()
             },
             isReady: model.hasLoaded
         ) {

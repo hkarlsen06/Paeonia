@@ -28773,24 +28773,6 @@
         }
       }
     },
-    "inviter.setup.question.laterButton" : {
-      "comment" : "Onboarding step before the paywall: quiet button that skips the first question. It can still be answered later on the invite screen.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senere"
-          }
-        }
-      }
-    },
     "inviter.setup.question.message" : {
       "comment" : "Onboarding step before the paywall: line under 'Answer your first question'. The partner has not joined yet.",
       "extractionState" : "manual",
