@@ -48,6 +48,7 @@ struct ThreadChatComposer: View {
     @State var callRecordHint: UUID?
     /// What the field held before an edit started, put back when the edit ends.
     @State private var draftBeforeEdit: String?
+    @Namespace private var glassNamespace
 
     static let controlHeight = PaeoniaSpacing.buttonHeight
     static let cornerRadius = PaeoniaRadius.radius24
@@ -91,7 +92,7 @@ struct ThreadChatComposer: View {
         .padding(.bottom, PaeoniaSpacing.space8)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: replyPreview)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: editingMessage?.id)
-        .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: mode)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: mode)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
         // Size every row to its content. ExyteChat offers the input the full screen height.
@@ -198,7 +199,11 @@ struct ThreadChatComposer: View {
     private var fieldScrollView: some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space8) {
-                field
+                GlassEffectContainer {
+                    // The modes overlap while they change, so the field's glass turns into the
+                    // recorder's in place.
+                    ZStack(alignment: .bottom) { field }
+                }
                 if staging.isDrawerOpen, mode == .text {
                     ThreadChatAttachmentDrawer(staging: staging)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -216,15 +221,6 @@ struct ThreadChatComposer: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder
-    private var field: some View {
-        switch mode {
-        case .text: textField
-        case .recording: recordingBar
-        case .review: reviewBar
-        }
-    }
-
     // MARK: - Text
 
     private var trimmedText: String {
@@ -237,20 +233,19 @@ struct ThreadChatComposer: View {
     }
 
     private var textField: some View {
-        GlassEffectContainer {
-            HStack(alignment: .bottom, spacing: PaeoniaSpacing.space8) {
-                // An edit only changes text, so there is nothing to attach.
-                if editingMessage == nil {
-                    Button { staging.isDrawerOpen.toggle() } label: {
-                        Image(systemName: staging.isDrawerOpen ? "xmark" : "plus")
-                            .font(.system(size: 16, weight: .bold))
-                    }
-                    .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                    .accessibilityLabel(Text(.dailyChatComposerAddPhoto))
-                    .padding(.bottom, 4)
+        HStack(alignment: .bottom, spacing: PaeoniaSpacing.space8) {
+            // An edit only changes text, so there is nothing to attach.
+            if editingMessage == nil {
+                Button { staging.isDrawerOpen.toggle() } label: {
+                    Image(systemName: staging.isDrawerOpen ? "xmark" : "plus")
+                        .font(.system(size: 16, weight: .bold))
                 }
-                composerCapsule
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .glassEffectID(Self.attachGlass, in: glassNamespace)
+                .accessibilityLabel(Text(.dailyChatComposerAddPhoto))
+                .padding(.bottom, 4)
             }
+            composerCapsule
         }
     }
 
@@ -281,6 +276,7 @@ struct ThreadChatComposer: View {
         .frame(minHeight: Self.controlHeight)
         .background { capsuleTapArea }
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .glassEffectID(Self.fieldGlass, in: glassNamespace)
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .stroke(Color.paeoniaAccentPrimary.opacity(isFocused ? 0.7 : 0), lineWidth: 1)
@@ -308,6 +304,19 @@ struct ThreadChatComposer: View {
 }
 
 extension ThreadChatComposer {
+    /// The capsule, the recording bar and the take share one glass, so each grows out of the last.
+    private static let fieldGlass = "field"
+    private static let attachGlass = "attach"
+
+    @ViewBuilder
+    private var field: some View {
+        switch mode {
+        case .text: textField
+        case .recording: recordingBar.glassEffectID(Self.fieldGlass, in: glassNamespace)
+        case .review: reviewBar.glassEffectID(Self.fieldGlass, in: glassNamespace)
+        }
+    }
+
     /// The whole capsule focuses the field, not just the text. The tap sits behind the field
     /// and hidden from VoiceOver, so the field stays a text field and VoiceOver focuses it directly.
     private var capsuleTapArea: some View {

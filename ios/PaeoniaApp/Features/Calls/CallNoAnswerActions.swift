@@ -12,6 +12,7 @@ struct CallNoAnswerActions: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Namespace private var glassNamespace
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -19,13 +20,19 @@ struct CallNoAnswerActions: View {
                 replyLine(reply)
             }
             notices
-            switch model.stage {
-            case .choices: choices.transition(.opacity)
-            case .recording: recordingBar.transition(.opacity)
-            case .review: reviewRow.transition(.opacity)
+            // Voice message's glass stretches into the recording bar, and the bar into the take.
+            // The stages overlap while they change, so it does so in place.
+            GlassEffectContainer {
+                ZStack {
+                    switch model.stage {
+                    case .choices: choices
+                    case .recording: recordingBar
+                    case .review: reviewRow
+                    }
+                }
             }
         }
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.stage)
+        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: model.stage)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.notice)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.shownReply)
         .onChange(of: model.recorder.phase) { model.recorderChanged() }
@@ -76,6 +83,7 @@ struct CallNoAnswerActions: View {
             discard: model.discardVoice,
             stop: model.stopVoice
         )
+        .glassEffectID(Self.voiceGlass, in: glassNamespace)
     }
 
     private var reviewRow: some View {
@@ -86,7 +94,10 @@ struct CallNoAnswerActions: View {
             discard: model.discardVoice,
             send: model.sendVoice
         )
+        .glassEffectID(Self.voiceGlass, in: glassNamespace)
     }
+
+    private static let voiceGlass = "voice"
 
     /// A scenario's recording shows a steady glow, since no microphone runs.
     private var level: () -> Double {
@@ -100,6 +111,7 @@ struct CallNoAnswerActions: View {
                 CallControlButton(
                     systemImage: "waveform", title: .callsNoAnswerVoiceMessage, isBusy: model.isPreparingVoice,
                     identifier: "calls.noAnswer.voiceMessage", action: model.startVoice)
+                .glassEffectID(Self.voiceGlass, in: glassNamespace)
             }
             CallControlButton(
                 systemImage: "phone.fill", title: .callsNoAnswerCallAgain, fill: .paeoniaSuccess,

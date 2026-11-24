@@ -17,6 +17,8 @@ struct CallTopBarButtons: View {
     let canOpenChat: Bool
     let openChat: () -> Void
 
+    @Namespace private var glassNamespace
+
     private var takesOverPartnersShare: Bool {
         session.isPartnerSharingScreen && (session.screenShare == .off || session.screenShare == .failed)
     }
@@ -26,6 +28,13 @@ struct CallTopBarButtons: View {
     }
 
     var body: some View {
+        // The shutter's glass grows out of the moon's when the partner's camera comes on.
+        GlassEffectContainer {
+            buttons
+        }
+    }
+
+    private var buttons: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             if canTakePhoto {
                 Button(action: engine.takePhoto) {
@@ -36,8 +45,8 @@ struct CallTopBarButtons: View {
                 .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
                 .accessibilityLabel(Text(.callsTakePhoto(partnerName)))
                 .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
+                .glassEffectID("photo", in: glassNamespace)
                 .accessibilityIdentifier("calls.takePhoto")
-                .transition(.opacity)
             }
 
             sleepButton
@@ -51,6 +60,7 @@ struct CallTopBarButtons: View {
                         .callTurned()
                 }
                 .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .glassEffectID("chat", in: glassNamespace)
                 .accessibilityLabel(Text(.callsOpenChat))
                 .accessibilityIdentifier("calls.openChat")
             }
@@ -66,6 +76,7 @@ struct CallTopBarButtons: View {
                 .callTurned()
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+        .glassEffectID("sleep", in: glassNamespace)
         .accessibilityLabel(Text(.callsSleepTurnOn))
         .accessibilityHint(Text(.callsSleepTurnOnHint))
         .accessibilityIdentifier("calls.sleep")
@@ -96,6 +107,7 @@ struct CallTopBarButtons: View {
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: PaeoniaSpacing.compactButtonHeight,
             glass: session.isSharingScreen ? .regular.tint(.white) : .regular))
+        .glassEffectID("share", in: glassNamespace)
         .accessibilityLabel(Text(shareLabel))
         .accessibilityHint(
             takesOverPartnersShare ? Text(.callsShareScreenPartnerSharingHint(partnerName)) : Text(verbatim: ""))
