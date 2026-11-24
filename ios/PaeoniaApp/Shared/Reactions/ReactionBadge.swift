@@ -9,6 +9,9 @@ struct ReactionBadge: View {
         case tag
         /// The reaction pill's glass, for where the user can't react and the pill takes no taps.
         case control
+        /// A dark circle in the corner of a photo, the size of the photo's other marks.
+        /// More than one emoji stretches it into a capsule.
+        case photo
     }
 
     let reactions: [EmojiReaction]
@@ -18,7 +21,7 @@ struct ReactionBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        styled(ReactionEmojis(reactions: reactions, font: style == .control ? .callout : PaeoniaTypography.body))
+        styled(ReactionEmojis(reactions: reactions, font: style == .tag ? PaeoniaTypography.body : .callout))
             // A reaction that changes while the badge shows pops its emoji in or out, and the
             // capsule grows or shrinks around it.
             .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: reactions)
@@ -38,6 +41,11 @@ struct ReactionBadge: View {
                 .overlay(Capsule().strokeBorder(Color.paeoniaBackgroundPrimary, lineWidth: 2))
         case .control:
             content.reactionPill(isInteractive: false)
+        case .photo:
+            content
+                .padding(.horizontal, 6)
+                .frame(minWidth: 32, minHeight: 32)
+                .background(.black.opacity(0.6), in: Capsule())
         }
     }
 

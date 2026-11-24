@@ -15,6 +15,7 @@ nonisolated enum MemoryDateStyle {
 struct MemoryCardView: View {
     let record: MemoryRecord
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(ReactionStore.self) private var reactionStore: ReactionStore?
     @ScaledMetric(relativeTo: .caption) private var dateShadowFeather = PaeoniaSpacing.space20
 
     var body: some View {
@@ -24,7 +25,9 @@ struct MemoryCardView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: contentAccessibilityLabel))
 
-                StoredReactionBadge(target: .memory(record.snapshot.memoryID))
+                if cover == nil {
+                    StoredReactionBadge(target: reactionTarget)
+                }
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
@@ -112,6 +115,10 @@ struct MemoryCardView: View {
                         .blur(radius: dateShadowFeather)
                 }
         }
+        .overlay(alignment: .bottomLeading) {
+            StoredReactionBadge(target: reactionTarget, style: .photo)
+                .padding(PaeoniaSpacing.space8)
+        }
         .overlay(alignment: .bottomTrailing) {
             if media.count > 1 {
                 Text("+\(media.count - 1)")
@@ -146,7 +153,18 @@ struct MemoryCardView: View {
         if let place = record.snapshot.place {
             parts.append(place.shortName)
         }
+        // The photo, and the reactions on it, are hidden from VoiceOver.
+        if cover != nil, let reactionStore {
+            let reactions = reactionStore.reactions(on: reactionTarget)
+            if !reactions.isEmpty {
+                parts.append(ReactionBadge.spokenDescription(of: reactions, participants: reactionStore.participants))
+            }
+        }
         return parts.joined(separator: ", ")
+    }
+
+    private var reactionTarget: ReactionTarget {
+        .memory(record.snapshot.memoryID)
     }
 
     private var dayStartUTC: Date {
