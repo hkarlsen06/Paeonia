@@ -17,7 +17,14 @@ extension HomeMapLibreView {
             didSet { reportLaunchFlight() }
         }
         /// From 0 to 1 as the intro carries the avatars to their places. 1 without an intro.
-        var introProgress: Double = 1
+        /// The map's fade reads it, so each change is published. The camera may not move,
+        /// and then MapLibre draws no frame that would publish it.
+        var introProgress: Double = 1 {
+            didSet {
+                guard introProgress != oldValue, let map else { return }
+                publishProjection(map)
+            }
+        }
         /// The intro's points on its first camera. They miss the waiting avatars only where
         /// the camera can't go: closer than street level, or wider than the whole world.
         var introStartPoints = HomeMapAvatarPoints(own: .zero, partner: .zero)
