@@ -24,6 +24,8 @@ extension MainTabView {
         presentingStreakMilestones(on: content)
             // The Home card waits for the flow to close before its seal breaks.
             .environment(\.dailyFlowIsPresented, isAnswerFlowPresented)
+            // Home's map credit waits until nothing covers Home.
+            .environment(\.homeIsCovered, rootCoversHome || isModalOpen || models.mail.presentation != nil)
             .fullScreenCover(isPresented: $isAnswerFlowPresented, onDismiss: offerNotificationsIfAnswered) {
                 dailyAnswerFlow(questionID: nil, onClose: closeAnswerFlow)
                     .onAppear { PresentingInPlace.end() }

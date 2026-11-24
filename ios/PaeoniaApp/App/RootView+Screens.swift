@@ -457,3 +457,11 @@ extension RootView {
         reduceMotion ? nil : PaeoniaMotion.pairedScreenTransition
     }
 }
+
+extension RootView {
+    /// A permission primer, the usage question or the data export is up over the app.
+    var isSheetOverApp: Bool {
+        permissionPrimerCoordinator.presentedPrimer != nil || usageSharingQuestionBinding.wrappedValue
+            || viewModel.isShowingDataExport
+    }
+}

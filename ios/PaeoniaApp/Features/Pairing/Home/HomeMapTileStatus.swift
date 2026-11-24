@@ -15,6 +15,9 @@ nonisolated enum HomeMapTiles: Equatable, Sendable {
 @Observable
 final class HomeMapTileStatus {
     private(set) var tiles: HomeMapTiles = .trying
+    /// MapLibre has finished drawing the map at least once, from the network or from tiles
+    /// saved on the phone. `tiles` says only whether the endpoints answer.
+    private(set) var hasDrawn = false
     let styleURL: URL
     @ObservationIgnored private let check: (URL) async throws -> Void
     @ObservationIgnored private var isChecking = false
@@ -49,6 +52,7 @@ final class HomeMapTileStatus {
     func mapLoaded() {
         loadRevision += 1
         Self.logger.notice("Map finished loading")
+        hasDrawn = true
         update(.available)
     }
 

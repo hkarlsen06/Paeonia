@@ -138,6 +138,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         .safeAreaBar(edge: .top) {
             topBar(couple)
         }
+        .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
         .onChange(of: hearts?.incomingBurst) { _, burst in
             // Hearts fly between the avatars wherever they can be sent. Otherwise only the
             // line in the bar tells the person.

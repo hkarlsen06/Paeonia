@@ -282,6 +282,8 @@ struct RootView: View {
                 .environment(\.launchContentRevealed, launchContentRevealed)
                 .environment(\.launchIntroComplete, isLaunchIntroComplete)
                 .environment(launchMapFlight)
+                // Home's map credit waits under the sheets the root opens over the app.
+                .environment(\.homeIsCovered, isSheetOverApp)
                 .zIndex(0)
 
             if isLaunchExperienceActive {

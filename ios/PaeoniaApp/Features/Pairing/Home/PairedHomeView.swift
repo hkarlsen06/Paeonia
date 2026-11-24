@@ -70,6 +70,7 @@ struct PairedHomeView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.homeIsCovered) private var tabsCoverHome
     /// iPad landscape: three columns that the cards fill left to right and then down,
     /// with a square map (`HomeWideLayout`).
     @State var isWideLayout = false
@@ -185,6 +186,7 @@ struct PairedHomeView: View {
         ScrollViewReader { proxy in
             homeContent
                 .environment(\.homeScrollProxy, proxy)
+                .environment(\.homeIsCovered, tabsCoverHome || isCovered || visitMemoryForm != nil)
                 .modifier(VisitMemoryFormSheet(
                     form: $visitMemoryForm, memories: memories, viewerID: currentUserID, onSaved: openSavedMemory
                 ))

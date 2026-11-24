@@ -239,6 +239,7 @@ struct MainTabView: View {
     @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
     @Environment(\.accessibilitySwitchControlEnabled) var switchControlEnabled
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.homeIsCovered) var rootCoversHome
     @Environment(CallCenter.self) var callCenter: CallCenter?
     /// False while the cold-launch intro still covers the app. The streak milestone
     /// moment waits for it.

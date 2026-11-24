@@ -236,6 +236,9 @@ fi
 # to one, so a recording asks for the screen people without one see.
 launch_args=(-paeonia-scenario "$scenario" -paeonia-scenario-hide-controls YES)
 [[ $record == 0 ]] || launch_args+=(-paeonia-scenario-assistive-technology none)
+# Home's map credit fades five seconds after launch, so a screenshot starts with it gone.
+# A recording shows it.
+[[ $record == 1 ]] || launch_args+=(-paeonia-scenario-map-credit-seen YES)
 # The app is installed fresh, so each game would open its how-to-play sheet over the scenario.
 while read -r kind; do
   launch_args+=("-paeonia.games.tutorialShown.v1.$kind" YES)

@@ -25645,74 +25645,20 @@
         }
       }
     },
-    "home.map.credits.label" : {
-      "comment" : "VoiceOver label of the small info button next to the distance on the Us tab's map. It opens who made the map.",
+    "home.map.credits.line" : {
+      "comment" : "Small line above the tab bar on the Us tab, shown for a few seconds when the map first appears after the app opens. It credits who made the map, which also stays in More > Licences. Keep both © signs and the names OpenMapTiles and OpenStreetMap.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "About the map"
+            "value" : "Map © OpenMapTiles © OpenStreetMap"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Om kartet"
-          }
-        }
-      }
-    },
-    "home.map.credits.openFreeMap" : {
-      "comment" : "Link in the map info popover on the Us tab to OpenFreeMap, the service that sends the map. Keep the name OpenFreeMap.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Map from OpenFreeMap"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kart fra OpenFreeMap"
-          }
-        }
-      }
-    },
-    "home.map.credits.openMapTiles" : {
-      "comment" : "Link in the Us tab's map credits to OpenMapTiles. Keep the copyright sign and the name OpenMapTiles.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Map design © OpenMapTiles"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kartdesign © OpenMapTiles"
-          }
-        }
-      }
-    },
-    "home.map.credits.openStreetMap" : {
-      "comment" : "Link in the map info popover on the Us tab to OpenStreetMap's copyright page. Keep the © sign and the name OpenStreetMap.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Map data © OpenStreetMap contributors"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kartdata © OpenStreetMap-bidragsytere"
+            "value" : "Kart © OpenMapTiles © OpenStreetMap"
           }
         }
       }
@@ -45601,6 +45547,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paeonia bruker åpen kildekode fra disse prosjektene."
+          }
+        }
+      }
+    },
+    "settings.licences.map.openFreeMap" : {
+      "comment" : "Link in More > Licences to OpenFreeMap, the service that sends the Us tab's map. Keep the name OpenFreeMap.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map from OpenFreeMap"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart fra OpenFreeMap"
+          }
+        }
+      }
+    },
+    "settings.licences.map.openMapTiles" : {
+      "comment" : "Link in More > Licences to OpenMapTiles, for the Us tab's map design. Keep the © sign and the name OpenMapTiles.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map design © OpenMapTiles"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartdesign © OpenMapTiles"
+          }
+        }
+      }
+    },
+    "settings.licences.map.openStreetMap" : {
+      "comment" : "Link in More > Licences to OpenStreetMap's copyright page, for the map on the Us tab. Keep the © sign and the name OpenStreetMap.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map data © OpenStreetMap contributors"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartdata © OpenStreetMap-bidragsytere"
+          }
+        }
+      }
+    },
+    "settings.licences.map.title" : {
+      "comment" : "Section header in More > Licences above the links to who made the map on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart"
           }
         }
       }

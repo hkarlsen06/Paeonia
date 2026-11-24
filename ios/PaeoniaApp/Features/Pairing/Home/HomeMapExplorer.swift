@@ -10,6 +10,8 @@ final class HomeMapExplorer {
     /// The map's zoom and direction when the person started moving it. Kept until the map
     /// lands back on the couple, so the avatars grow and turn with it on the way back.
     private(set) var start: (zoom: Double, direction: Double)?
+    /// Counts fingers that land on the open map. Home's map credit fades at the first one.
+    private(set) var openMapTouches = 0
     /// Set by the map once its intro has played. Gestures do nothing without it.
     @ObservationIgnored private(set) weak var map: MLNMapView?
     /// Moves the map back to the couple's framing.
@@ -80,6 +82,10 @@ final class HomeMapExplorer {
     /// One-finger drags belong to the map only above the cards.
     func isOverOpenMap(_ point: CGPoint) -> Bool {
         map != nil && areas["map"]?.contains(point) == true
+    }
+
+    func touchedOpenMap() {
+        openMapTouches += 1
     }
 
     func showBoth() {
@@ -236,7 +242,10 @@ final class HomeMapGestureTracker: NSObject, UIGestureRecognizerDelegate {
         if let pan = gestureRecognizer as? HomeMapPanRecognizer {
             let point = touch.location(in: nil)
             pan.touchedMap = pan.touchedMap || explorer.isOverMap(point)
-            pan.touchedOpenMap = pan.touchedOpenMap || explorer.isOverOpenMap(point)
+            if explorer.isOverOpenMap(point) {
+                pan.touchedOpenMap = true
+                explorer.touchedOpenMap()
+            }
         }
         return true
     }

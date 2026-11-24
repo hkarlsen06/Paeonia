@@ -50,7 +50,7 @@ struct HomeMapDistanceLine: View {
             ? String(localized: .homeMapTogether)
             : CoupleMapSnapshot.formattedDistance(from: current.coordinate, to: partnerCoordinate)
         let age = PartnerLocationRecordedStatus.shortAge(capturedAt: partner.capturedAt, now: date)
-        // The icon sits beside both lines, centered on them like the info button.
+        // The icon sits beside both lines, centered on them.
         return HStack(spacing: PaeoniaSpacing.space4) {
             // Apart, the arrow points up until the first compass reading.
             Image(systemName: isTogether ? "person.2.fill" : "location.north.fill")

@@ -1,12 +1,30 @@
 import SwiftUI
 
-/// The open source software Paeonia uses. Each licence asks that its text comes
-/// with the app, so every package opens its full licence.
+/// Who made the Us tab's map, and the open source software Paeonia uses. The map's
+/// credit shows on the Us tab only for a moment, so this is where a person finds it
+/// again (`HomeMapCredit`). Each software licence asks that its text comes with the
+/// app, so every package opens its full licence.
 struct LicencesView: View {
     @State private var packages: [PackageLicence] = []
 
     var body: some View {
         List {
+            Section {
+                ForEach(HomeMapCredit.allCases) { credit in
+                    if let url = credit.url {
+                        Link(destination: url) {
+                            Text(credit.title)
+                                .foregroundStyle(.paeoniaAccentPrimary)
+                        }
+                        .accessibilityIdentifier("licences.map.\(credit)")
+                    }
+                }
+            } header: {
+                Text(.settingsLicencesMapTitle)
+                    .textCase(nil)
+            }
+            .listRowBackground(Color.paeoniaSurfacePrimary)
+
             Section {
                 ForEach(packages) { package in
                     NavigationLink {

@@ -27,24 +27,16 @@ extension HomeMapLayout {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             } else if let couple {
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
-                    : AnyLayout(HStackLayout(spacing: 0))
-                layout {
-                    HomeMapDistanceLine(
-                        current: couple.current,
-                        partner: couple.partner,
-                        partnerCoordinate: couple.partner.coordinate,
-                        partnerWasStaleAtLastRefresh: couple.partnerWasStaleAtLastRefresh,
-                        partnerName: partnerName,
-                        compass: compass
-                    )
-                    .accessibilityAction(named: Text(.heartsSendAction)) { sendHeart() }
-                    HomeMapCreditsButton()
-                        .layoutPriority(1)
-                }
-                // A new place pans the map over `homeLayoutDuration`. The distance rolls to
-                // match, and the info button moves with the line's new width.
+                HomeMapDistanceLine(
+                    current: couple.current,
+                    partner: couple.partner,
+                    partnerCoordinate: couple.partner.coordinate,
+                    partnerWasStaleAtLastRefresh: couple.partnerWasStaleAtLastRefresh,
+                    partnerName: partnerName,
+                    compass: compass
+                )
+                .accessibilityAction(named: Text(.heartsSendAction)) { sendHeart() }
+                // A new place pans the map over `homeLayoutDuration`, and the distance rolls to match.
                 .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: [couple.current, couple.partner])
                 .transition(.opacity)
             }
