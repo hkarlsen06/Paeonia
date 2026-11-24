@@ -240,7 +240,6 @@ extension MainTabView {
                         viewModel: dependencies.widgetDrawingViewModel,
                         historyViewModel: dependencies.widgetHistoryViewModel,
                         historyThumbnailLoader: dependencies.widgetHistoryThumbnailLoader,
-                        showsSendWave: true,
                         onSentDrawing: { didSendWidgetDrawing = true }
                     )
                     .analyticsScreen("widget_drawing")

@@ -17,9 +17,8 @@ struct WidgetDrawingView: View {
     /// The "Not sent yet" pill above the canvas.
     private let showsSendStatus: Bool
     private let emptyCanvasHint: LocalizedStringResource?
-    /// Onboarding reuses this screen and moves on once the send finishes, while the
-    /// wave would still show this screen, so only the Us tab's drawing screen plays it.
-    private let showsSendWave: Bool
+    /// Runs once a send has saved the drawing and its wave is over, so a flow that moves
+    /// on then, such as onboarding, does not change the screen under the wave's picture.
     private let onSentDrawing: (() -> Void)?
     @State var isHistoryPresented = false
     @State private var isCompositionPresented = false
@@ -29,6 +28,9 @@ struct WidgetDrawingView: View {
     @State private var sendButtonFrame: CGRect = .zero
     /// The last send played a wave, whose own haptic was the send's.
     @State private var sendWavePlayed = false
+    @State private var sendWaveIsPlaying = false
+    /// The send finished while its wave still played, so `onSentDrawing` waits for the wave.
+    @State private var sentDrawingWaitsForWave = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(ReactionStore.self) var reactionStore: ReactionStore?
     @Environment(\.scenePhase) private var scenePhase
@@ -48,7 +50,6 @@ struct WidgetDrawingView: View {
         showsShareButton: Bool = true,
         showsSendStatus: Bool = true,
         emptyCanvasHint: LocalizedStringResource? = nil,
-        showsSendWave: Bool = false,
         onSentDrawing: (() -> Void)? = nil
     ) {
         _viewModel = State(
@@ -66,7 +67,6 @@ struct WidgetDrawingView: View {
         self.showsShareButton = showsShareButton
         self.showsSendStatus = showsSendStatus
         self.emptyCanvasHint = emptyCanvasHint
-        self.showsSendWave = showsSendWave
         self.onSentDrawing = onSentDrawing
         partnerName = WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
             ?? String(localized: .pairingCelebrationPartnerName)
@@ -177,7 +177,8 @@ struct WidgetDrawingView: View {
             case .sending:
                 // Only a send that starts plays the wave. A drawing too big to send
                 // fails before this, and its error banner must not sit under a wave.
-                sendWavePlayed = showsSendWave && screenWave(from: sendButtonFrame, style: .widgetDrawingSend)
+                sendWavePlayed = screenWave(from: sendButtonFrame, style: .widgetDrawingSend, onEnd: sendWaveEnded)
+                sendWaveIsPlaying = sendWavePlayed
             case .idle:
                 break
             }
@@ -192,6 +193,14 @@ struct WidgetDrawingView: View {
                 return
             }
             showBanner(for: failure)
+        }
+    }
+
+    private func sendWaveEnded() {
+        sendWaveIsPlaying = false
+        if sentDrawingWaitsForWave {
+            sentDrawingWaitsForWave = false
+            onSentDrawing?()
         }
     }
 
@@ -363,8 +372,14 @@ private extension WidgetDrawingView {
 
             Button {
                 Task {
+                    // A wave starts while the send is under way, so by the time it is done
+                    // either the wave plays or none will.
                     if await viewModel.save() {
-                        onSentDrawing?()
+                        if sendWaveIsPlaying {
+                            sentDrawingWaitsForWave = true
+                        } else {
+                            onSentDrawing?()
+                        }
                     }
                 }
             } label: {

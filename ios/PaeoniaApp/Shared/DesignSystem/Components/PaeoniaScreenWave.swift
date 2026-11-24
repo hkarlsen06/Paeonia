@@ -6,13 +6,20 @@ import SwiftUI
 /// coordinates). Read it with `@Environment(\.screenWave)`. It does nothing outside
 /// `PaeoniaScreenWaveHost`, and nothing under Reduce Motion or VoiceOver. The host sets
 /// the style's `cornerRadius` to the window's own, and plays the wave's own haptic with it,
-/// so a caller that gets `true` plays no haptic of its own for the same moment.
+/// so a caller that gets `true` plays no haptic of its own for the same moment. `onEnd`
+/// runs once a wave that played is over, however it ended, so a flow can move on then.
 struct ScreenWaveAction {
-    fileprivate var play: (_ source: CGRect, _ style: DistortionWaveStyle) -> Bool = { _, _ in false }
+    fileprivate var play: (
+        _ source: CGRect, _ style: DistortionWaveStyle, _ onEnd: @escaping () -> Void
+    ) -> Bool = { _, _, _ in false }
 
     @discardableResult
-    func callAsFunction(from source: CGRect, style: DistortionWaveStyle) -> Bool {
-        play(source, style)
+    func callAsFunction(
+        from source: CGRect,
+        style: DistortionWaveStyle,
+        onEnd: @escaping () -> Void = {}
+    ) -> Bool {
+        play(source, style, onEnd)
     }
 }
 
@@ -32,6 +39,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
         /// In the host's coordinates.
         let source: CGRect
         let style: DistortionWaveStyle
+        let onEnd: () -> Void
         var isRevealed = false
     }
 
@@ -51,7 +59,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
                     // Measured inside the safe area it ignores, so it is the window's frame.
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { newFrame in
                         // A picture of the old size would stretch, so a resize or a fold ends the wave.
-                        if newFrame.size != frame.size { run = nil }
+                        if newFrame.size != frame.size, let run { finish(run.id, animated: false) }
                         frame = newFrame
                     }
                     .overlay {
@@ -92,12 +100,17 @@ struct PaeoniaScreenWaveHost: ViewModifier {
             .accessibilityHidden(true)
     }
 
-    private func play(from source: CGRect, style: DistortionWaveStyle) -> Bool {
+    private func play(from source: CGRect, style: DistortionWaveStyle, onEnd: @escaping () -> Void) -> Bool {
         guard !reduceMotion, !voiceOverEnabled, run == nil,
               let picture = PaeoniaAppWindow.snapshot(of: frame) else { return false }
         var style = style
         style.cornerRadius = PaeoniaAppWindow.cornerRadius
-        let run = Run(picture: picture, source: source.offsetBy(dx: -frame.minX, dy: -frame.minY), style: style)
+        let run = Run(
+            picture: picture,
+            source: source.offsetBy(dx: -frame.minX, dy: -frame.minY),
+            style: style,
+            onEnd: onEnd
+        )
         self.run = run
         // The app takes no other touches until the wave ends, so its end must not hang on
         // the kit's callback alone.
@@ -108,13 +121,23 @@ struct PaeoniaScreenWaveHost: ViewModifier {
         return true
     }
 
-    private func finish(_ id: UUID) {
-        guard run?.id == id else { return }
+    private func finish(_ id: UUID, animated: Bool = true) {
+        guard let run, run.id == id else { return }
         try? haptic?.stop(atTime: CHHapticTimeImmediate)
         haptic = nil
+        guard animated else {
+            self.run = nil
+            run.onEnd()
+            return
+        }
         // The picture still shows the screen as it was at the start. A short fade hands
-        // over to the live screen instead of a cut.
-        withAnimation(PaeoniaMotion.easeOut(duration: 0.2)) { run = nil }
+        // over to the live screen instead of a cut. A flow that moves on at the end waits
+        // for the fade, or its next screen would start under the picture.
+        withAnimation(PaeoniaMotion.easeOut(duration: 0.2), completionCriteria: .removed) {
+            self.run = nil
+        } completion: {
+            run.onEnd()
+        }
     }
 }
 

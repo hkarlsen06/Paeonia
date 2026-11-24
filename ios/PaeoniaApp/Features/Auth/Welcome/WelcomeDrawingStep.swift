@@ -31,15 +31,13 @@ struct WelcomeDrawingStep: View {
             }
         }
         .animation(PaeoniaMotion.meaningfulMoment, value: landedDrawing != nil)
-        // The drawing is saved on this phone and marked to send after sign-in.
-        .onChange(of: drawingViewModel.delivery) { previous, delivery in
-            guard previous == .sending, delivery == .waiting || delivery == .sent else {
-                return
-            }
-            landedDrawing = drawingViewModel.widgetImage
-            if landedDrawing == nil {
-                model.finishDrawing()
-            }
+    }
+
+    /// The drawing is saved on this phone and marked to send after sign-in.
+    private func drawingSaved() {
+        landedDrawing = drawingViewModel.widgetImage
+        if landedDrawing == nil {
+            model.finishDrawing()
         }
     }
 
@@ -52,7 +50,8 @@ struct WelcomeDrawingStep: View {
                 // Nothing can be sent or shared before there is an account.
                 showsShareButton: false,
                 showsSendStatus: false,
-                emptyCanvasHint: .firstDayDrawingHint
+                emptyCanvasHint: .firstDayDrawingHint,
+                onSentDrawing: drawingSaved
             )
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

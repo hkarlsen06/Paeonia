@@ -49,7 +49,7 @@ struct PostPairingFlowView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: drawingPresented) {
                 if let drawingViewModel = model.drawingViewModel {
-                    WidgetDrawingView(viewModel: drawingViewModel)
+                    WidgetDrawingView(viewModel: drawingViewModel, onSentDrawing: drawingSent)
                 }
             }
         }
@@ -76,17 +76,6 @@ struct PostPairingFlowView: View {
             }
             showGiftFailure(failure)
             model.clearGiftFailure()
-        }
-        .onChange(of: model.drawingViewModel?.delivery) { oldDelivery, delivery in
-            // Only a send from this screen. Opening it can restore `.waiting` for
-            // an older drawing that is still queued.
-            guard oldDelivery == .sending, delivery == .sent || delivery == .waiting else {
-                return
-            }
-            Task {
-                try? await Task.sleep(for: Self.sentPause)
-                await model.drawingSent()
-            }
         }
     }
 
@@ -144,6 +133,13 @@ struct PostPairingFlowView: View {
                 }
             }
         )
+    }
+
+    private func drawingSent() {
+        Task {
+            try? await Task.sleep(for: Self.sentPause)
+            await model.drawingSent()
+        }
     }
 
     private func showGiftFailure(_ failure: PaeoniaFailure) {

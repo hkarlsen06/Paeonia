@@ -68,8 +68,7 @@
                 partnerDisplayName: "Robin"
               )
             ),
-            historyThumbnailLoader: NoOpWidgetRevisionThumbnailLoader(),
-            showsSendWave: true
+            historyThumbnailLoader: NoOpWidgetRevisionThumbnailLoader()
           )
         }
       }
