@@ -87,8 +87,9 @@ struct StoryTextItem: Identifiable, Equatable {
     /// How far the words are turned about their center, clockwise.
     var rotation: Angle = .zero
 
-    static let sizes: ClosedRange<CGFloat> = 0.04...0.16
-    static let defaultSize: CGFloat = 0.08
+    static let sizes: ClosedRange<CGFloat> = 0.03...0.16
+    /// About 18 points on a phone, close to the caption size other story apps start at.
+    static let defaultSize: CGFloat = 0.045
     /// Lines wrap at this share of the frame's width. A frame that fills the screen loses at
     /// most a quarter of its width (`StoryMediaFit`), so centered words stay on screen.
     static let maxWidth: CGFloat = 0.75
