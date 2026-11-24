@@ -294,6 +294,10 @@ final class CallOverlayModel {
         AppCovers.close { [presence] in presence.open(destination) }
     }
 
+    /// The app's scene phase, which this window's views read as `scenePhase`, because a window of
+    /// its own does not get it from the app's scene.
+    var scenePhase = ScenePhase.active
+
     /// The keyboard is up. It sits above this window and could cover a ring at the avatar, so a ring
     /// that is already there moves to the top.
     var keyboardIsUp = false {

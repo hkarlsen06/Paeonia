@@ -202,6 +202,7 @@ private struct CallOverlayHost: ViewModifier {
                 deepLink = nil
                 model.openFromDeepLink(video: link.video)
             }
+            .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhase = phase }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .background else { return }
                 starter.cancelRequest()
@@ -242,6 +243,7 @@ private struct CallOverlayRoot: View {
             layers(screenTravel: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
         }
         .environment(\.callMorph, morph)
+        .environment(\.scenePhase, model.scenePhase)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: model.shownLayer)
         .preferredColorScheme(.dark)
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
