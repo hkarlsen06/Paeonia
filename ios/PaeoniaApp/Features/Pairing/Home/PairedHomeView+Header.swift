@@ -49,8 +49,9 @@ extension PairedHomeView {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(height: Self.headerBarHeight)
-        // The cards' screen padding is wider than a navigation bar's edge inset.
-        .padding(.horizontal, Self.barEdgeInset - PaeoniaSpacing.screenHorizontalPadding)
+        // The cards' screen padding is wider than a navigation bar's edge inset, so the mark and
+        // the streak sit where the other tabs' bars put their items.
+        .navigationBarEdgeInset(alreadyPadded: PaeoniaSpacing.screenHorizontalPadding)
         // In an iPad window the close and resize controls sit in the top leading corner,
         // where the mark would be. The row starts after them, as a navigation bar's items do.
         .containerCornerOffset(.leading, sizeToFit: true)
@@ -60,9 +61,6 @@ extension PairedHomeView {
     /// The height of a navigation bar's row, so the mark and the streak sit where a bar
     /// would put them.
     private static let headerBarHeight = PaeoniaSpacing.compactButtonHeight
-    /// How far a navigation bar keeps its items from the screen edge, so the streak
-    /// doesn't shift when the user switches from a tab that has a bar.
-    private static let barEdgeInset: CGFloat = 16
     /// The mark's frame in the navigation bar, which draws it a little smaller.
     private static let barMarkHeight: CGFloat = 28
     /// The size the navigation bar drew the mark at, for the header Home draws itself.
