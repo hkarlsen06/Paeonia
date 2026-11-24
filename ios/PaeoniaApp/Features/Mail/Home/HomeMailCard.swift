@@ -108,6 +108,9 @@ struct HomeMailCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // On the map layout the envelope lines up with the calendar under it and the
+        // question's envelope above it, and the chevron with the drawing's right edge.
+        .narrowsToHomeTiles()
         .contentShape(Rectangle())
     }
 
