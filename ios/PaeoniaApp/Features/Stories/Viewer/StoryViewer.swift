@@ -225,6 +225,7 @@ struct StoryViewer: View {
                 guard let updated = latest.first(where: { $0.id == shown.id }) else { return shown }
                 var copy = shown
                 copy.accessibilityText = updated.accessibilityText
+                copy.isSending = updated.isSending
                 return copy
             }
         }
@@ -371,7 +372,8 @@ struct StoryViewer: View {
             if showsControls { navigationControls }
             MediaAlternativeReadout(
                 text: story.accessibilityText, isVoice: false,
-                editingTarget: people.isOwn(story) ? .story(storyID: story.id) : nil,
+                // A story still sending is not on the server, so its description can't change yet.
+                editingTarget: people.isOwn(story) && !story.isSending ? .story(storyID: story.id) : nil,
                 isCompact: true, onPresentationChanged: { isReadingDescription = $0 }
             )
             .padding(.horizontal, PaeoniaSpacing.space12)
@@ -408,15 +410,12 @@ struct StoryViewer: View {
     }
 
     private func ownFooter(for story: Story) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        let status = ownStatus(of: story)
+        return HStack(spacing: PaeoniaSpacing.space8) {
             Label {
-                Text(
-                    story.seenAt == nil
-                        ? .storiesViewerNotSeen(people.partnerName)
-                        : .storiesViewerSeen(people.partnerName)
-                )
+                Text(status.text)
             } icon: {
-                Image(systemName: story.seenAt == nil ? "eye.slash" : "eye")
+                Image(systemName: status.symbol)
                     .accessibilityHidden(true)
             }
             .font(PaeoniaTypography.body)
@@ -434,6 +433,13 @@ struct StoryViewer: View {
             }
             .disabled(isDeleting)
         }
+    }
+
+    /// Whether the partner opened your story, or that it is still on its way to the server.
+    private func ownStatus(of story: Story) -> (text: LocalizedStringResource, symbol: String) {
+        if story.isSending { return (.dailyChatStatusSending, "arrow.up.circle") }
+        if story.seenAt == nil { return (.storiesViewerNotSeen(people.partnerName), "eye.slash") }
+        return (.storiesViewerSeen(people.partnerName), "eye")
     }
 
     private func touchGesture(width: CGFloat) -> some Gesture {

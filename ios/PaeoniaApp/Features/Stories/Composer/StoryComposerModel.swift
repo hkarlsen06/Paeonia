@@ -117,8 +117,8 @@ final class StoryComposerModel {
         }
     }
 
-    /// Stops everything and deletes every file this composer made. A post that went
-    /// through already copied its video into `VideoFileCache`.
+    /// Stops everything and deletes every file this composer made. A shared story already
+    /// copied its video into the queue's folder (`StoriesViewModel.post`).
     func close() {
         isClosed = true
         holdTask?.cancel()

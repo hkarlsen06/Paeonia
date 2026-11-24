@@ -32,13 +32,15 @@ final class StoryReplies {
     private var storyID: UUID?
 
     /// Opens the chat of `story` from this phone's copy. Does nothing for the story already open.
+    /// A story still sending gets no chat, because a reply would name a story the server does
+    /// not have.
     func load(for story: Story, header: ThreadChatHeader, context: ThreadChatContext) async {
         guard story.id != storyID else { return }
         storyID = story.id
         chat = nil
         draft = drafts[story.id] ?? ""
         justSent = false
-        guard context.isAvailable else { return }
+        guard context.isAvailable, !story.isSending else { return }
         let session = privacySession
         let loaded = await context.makeViewModel(subject: .story(story.id), header: header)
         guard storyID == story.id, privacySession == session else { return }
