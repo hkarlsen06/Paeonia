@@ -23,6 +23,9 @@ struct StoryShutterButton: View {
 
     /// The camera app's shutter size.
     private static let size: CGFloat = 78
+    /// Touches this far outside the ring still land on it. As wide as the gap to the zoom
+    /// slider above, so the two never overlap.
+    private static let touchMargin: CGFloat = 16
     private static let ringWidth: CGFloat = 4
     /// The disc shrinks this much while the photo is taken.
     private static let pressedScale: CGFloat = 0.85
@@ -70,6 +73,9 @@ struct StoryShutterButton: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
+        // A finger that lands just outside the ring still takes the photo, instead of
+        // focusing the picture behind it.
+        .padding(Self.touchMargin)
         .contentShape(Circle())
         .shadow(color: .black.opacity(ThoughtBubbleMetrics.shadowOpacity), radius: PaeoniaSpacing.space8)
         .animation(PaeoniaMotion.buttonPress, value: shutter)
@@ -93,6 +99,8 @@ struct StoryShutterButton: View {
             }
         }
         .accessibilityIdentifier("story.composer.shutter")
+        // The margin takes touches without taking room, so the shutter sits where it did.
+        .padding(-Self.touchMargin)
     }
 
     private var discScale: CGFloat {
