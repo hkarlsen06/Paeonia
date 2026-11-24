@@ -25,18 +25,11 @@ extension PairedHomeView {
             HStack(spacing: 0) {
                 brandMark(height: Self.markHeight)
                 if dailyChallengeStreak.isVisible {
-                    // Flat beside the mark, with a dot between them so the flame doesn't read as
-                    // part of the logo. The label pads its own sides, so the dot pads only its left.
-                    Group {
-                        Circle()
-                            .fill(.paeoniaTextSecondary)
-                            .frame(width: 4, height: 4)
-                            .padding(.leading, PaeoniaSpacing.space8)
-                            .accessibilityHidden(true)
-                        DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak)
-                    }
-                    // Fades in once the streak is known instead of popping in.
-                    .transition(.opacity)
+                    // Flat beside the mark, with a gap so the flame doesn't read as part of the logo.
+                    DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak)
+                        .padding(.leading, PaeoniaSpacing.space12)
+                        // Fades in once the streak is known instead of popping in.
+                        .transition(.opacity)
                 }
             }
             title
