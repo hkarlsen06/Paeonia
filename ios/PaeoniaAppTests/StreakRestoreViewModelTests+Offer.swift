@@ -96,8 +96,8 @@ extension StreakRestoreViewModelTests {
         }
 
         #expect(left(86_399, "en") == "23:59:59")
-        #expect(left(86_400, "en") == "1 day 00:00:00")
-        #expect(left(29 * 86_400 + 17 * 3_600 + 28 * 60 + 41, "en") == "29 days 17:28:41")
-        #expect(left(2 * 86_400 + 3, "nb") == "2 dager 00:00:03")
+        #expect(left(86_400, "en") == "1 day, 00:00:00")
+        #expect(left(29 * 86_400 + 17 * 3_600 + 28 * 60 + 41, "en") == "29 days, 17:28:41")
+        #expect(left(2 * 86_400 + 3, "nb") == "2 dager, 00:00:03")
     }
 }

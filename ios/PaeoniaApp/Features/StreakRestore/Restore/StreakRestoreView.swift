@@ -253,7 +253,7 @@ nonisolated enum StreakRestoreDeadlineState: Equatable {
     }
 }
 
-/// "05:12:33" under a day, "2 days 05:12:33" from a day up, so a long window does not
+/// "05:12:33" under a day, "2 days, 05:12:33" from a day up, so a long window does not
 /// read as hundreds of hours.
 nonisolated enum StreakRestoreCountdownText {
     static func format(deadline: Date?, now: Date, locale: Locale = .current) -> String? {
