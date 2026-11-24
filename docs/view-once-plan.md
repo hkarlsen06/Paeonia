@@ -4,7 +4,7 @@ A person takes a photo or video in the couple chat with the story camera and edi
 
 ## Decisions
 
-- **Every chat.** The camera button sits next to the microphone in the chat composer, and it shows only when the microphone does. A view-once message is one photo or video, with no text, no reply and no edit.
+- **Every chat.** The camera button sits next to the microphone in the chat composer. It shows once the chat has its first message, because a view-once message goes to a chat the server already has. A view-once message is one photo or video, with no text, no reply and no edit. Nobody can reply to one either, since a quote would show the picture.
 - **One view.** The partner opens it once. There is no replay. The sender never sees the picture again after sending, unless someone keeps it.
 - **Keeping it.** The partner can keep it while it's open. The sender can keep it until the partner opens it, from the message's menu. Keeping turns it into a normal message for good. The server allows the partner's keep for 10 minutes after the open (`VIEW_ONCE_SAVE_WINDOW_MS`), so a keep queued offline behind its open still lands.
 - **Gone means gone.** Ten minutes after the open, unless it was kept, the server unlinks the media and queues it for storage deletion (`finish_view_once`). Both phones evict their cached copies when they see the message opened or expired. A signed URL is refused for an opened or expired message, and for the sender while it is unopened.
@@ -37,5 +37,5 @@ A person takes a photo or video in the couple chat with the story camera and edi
 ## App
 
 - `StoryComposerView` takes a destination (`StoryComposerDestination`), so the same camera and editor post a story or send a view-once message. The chat's destination turns the editor's `StoryPostMedia` into a `ThreadChatAttachment` and sends it with `viewOnce`.
-- `ThreadChatMessage` gains `viewOnce`, `savedByUserID` and `screenshotAt`. The pending operation `act_on_view_once_message` carries open, save and screenshot, and updates the local cache at once, so opening works offline.
-- The partner's phone downloads an unopened message's media when its row appears, so it opens without waiting and without a connection. The viewer fills the screen, shows "Save to chat", and closes on a tap or a swipe down. Closing it without keeping evicts the cached copy.
+- `ThreadChatMessage` gains `viewOnce`, `savedByUserID` and `screenshotAt`. The pending operation `act_on_view_once_message` carries open, save and screenshot, and updates the local cache at once, so opening works offline. A keep only adds "Saved by you" on the phone. The card stays until the server returns the message with its media, because neither phone may still have the file.
+- The partner's phone downloads an unopened message's media when its row appears, so it opens without waiting and without a connection. The viewer fills the screen, queues the open, and only then shows the picture and "Save to chat". It closes on a tap or a swipe down. Closing an opened one without keeping evicts the cached copy. A link signed before the open stops working at the open.
