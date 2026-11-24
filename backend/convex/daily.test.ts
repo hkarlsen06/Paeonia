@@ -758,6 +758,64 @@ describe("time zones and day boundaries", () => {
     await expect(submit(a, question.id, { text: "in time" }, "2026-10-10T21:59:00.000Z")).resolves.toEqual(expect.any(String));
   });
 
+  test("when the westmost partner moves further west, the rest of their day is a couple day of its own", async () => {
+    const { t, a, b, question } = await readyCouple();
+    vi.setSystemTime(new Date("2026-10-10T15:00:00.000Z"));
+    await setTimeZone(t, b.userId, "America/Los_Angeles");
+    // Midnight in Oslo ended the day that started there. In Los Angeles it is 15:30 on 10 October.
+    vi.setSystemTime(new Date("2026-10-10T22:30:00.000Z"));
+    const rest = currentOf(await start(b));
+    expect(rest).toMatchObject({ local_date: "2026-10-10", starts_at: "2026-10-10T22:00:00.000Z", ends_at: "2026-10-11T07:00:00.000Z" });
+    expect(rest.instance_id).not.toBe(question.id);
+    await submit(a, rest.instance_id, { text: "after midnight" });
+    const [snapshot] = await a.as.query(api.daily.get_today_daily_challenge_snapshot, {});
+    expect(snapshot).toMatchObject({ couple_day_id: rest.couple_day_id, streak: { current_user_contributed_today: true } });
+
+    vi.setSystemTime(new Date("2026-10-11T07:00:00.000Z"));
+    expect(currentOf(await start(a))).toMatchObject({
+      local_date: "2026-10-11",
+      starts_at: "2026-10-11T07:00:00.000Z",
+      ends_at: "2026-10-12T07:00:00.000Z",
+    });
+  });
+
+  test("both halves of a date after a move west count once for the streak", async () => {
+    const { t, a, b, question } = await readyCouple();
+    await submit(a, question.id, { text: "mine" });
+    await submit(b, question.id, { text: "yours" });
+    vi.setSystemTime(new Date("2026-10-10T15:00:00.000Z"));
+    await setTimeZone(t, b.userId, "America/Los_Angeles");
+    vi.setSystemTime(new Date("2026-10-10T22:30:00.000Z"));
+    const rest = currentOf(await start(b));
+    await submit(a, rest.instance_id, { text: "mine again" });
+    await submit(b, rest.instance_id, { text: "yours again" });
+    const [streak] = await a.as.query(api.streaks.get_couple_streak, {});
+    expect(streak).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-10" });
+
+    // Within the deadline the card shows, the next date carries the streak on.
+    const nextAt = new Date(Date.parse(streak.next_activity_deadline_at!) - 3_600_000).toISOString();
+    vi.setSystemTime(new Date(nextAt));
+    const next = currentOf(await start(a));
+    await submit(a, next.instance_id, { text: "next day" });
+    await submit(b, next.instance_id, { text: "next day too" });
+    expect((await a.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({ current_count: 2 });
+  });
+
+  test("when the westmost partner moves east, the next day starts where the day that started ends", async () => {
+    const LOS_ANGELES: [string, string] = ["America/Los_Angeles", "America/Los_Angeles"];
+    const { t, a, b, question } = await readyCouple({ timeZones: LOS_ANGELES });
+    vi.setSystemTime(new Date("2026-10-10T20:00:00.000Z"));
+    await setTimeZone(t, a.userId, "Europe/Oslo");
+    await setTimeZone(t, b.userId, "Europe/Oslo");
+    vi.setSystemTime(new Date("2026-10-11T07:00:00.000Z"));
+    const next = currentOf(await start(a));
+    expect(next).toMatchObject({ local_date: "2026-10-11", starts_at: "2026-10-11T07:00:00.000Z", ends_at: "2026-10-11T22:00:00.000Z" });
+    // Written at 01:00 in Oslo, while the Los Angeles day still ran, and sent later. It counts for that day.
+    await submit(a, question.id, { text: "late" }, "2026-10-10T23:00:00.000Z");
+    const activity = await t.run((ctx) => ctx.db.query("couple_activity_events").collect());
+    expect(activity.map((event) => event.couple_day_id)).toEqual([question.couple_day_id]);
+  });
+
   test("a start at the same instant lands on different couple days for different zones", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(12));

@@ -312,6 +312,7 @@ describe("Download my data", () => {
           member_ids: [couple.first.userId, couple.second.userId],
           time_zone: "UTC",
           source: 1,
+          part: 0,
           cursor: null,
           answered: [],
           answered_by_both: [],

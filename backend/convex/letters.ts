@@ -11,7 +11,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
-import { sharesLocationAsPartnerSees } from "./lib/locationPause";
+import { locationPreference, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import {
   deliverAtFor,
   DUE_LETTER_PAGE,
@@ -38,29 +38,48 @@ import { addDaysToDate, nowIso } from "./lib/time";
 import { isCoupleTogetherAt, todayOnStreakClock } from "./lib/together";
 import { openVisits } from "./lib/visits";
 
+/** Who reads a letter, and whether they may see times on their partner's clock. */
+type LetterViewer = { id: string; seesPartnerClock: boolean };
+
 /**
- * The letter as `viewerId` may see it, or null when they may not see it at all. The author sees
- * every letter they wrote. The recipient never sees a sealed letter, and sees a delivered one
- * only as arrived, without its words, card, image or written time, until they open it.
+ * The caller as a letter reader. The partner's clock shows only while the partner shares their
+ * location, read as the map reads it so a pause stays hidden, as `partner_time_zone_id` in
+ * `get_letter_delivery_options` does.
  */
-function letterForViewer(row: Doc<"letters">, viewerId: string) {
+async function letterViewer(ctx: ReaderCtx, coupleId: string, userId: string): Promise<LetterViewer> {
+  const partnerId = await partnerOf(ctx, coupleId, userId);
+  return {
+    id: userId,
+    seesPartnerClock: partnerId !== null && sharesLocationAsPartnerSees(await locationPreference(ctx, coupleId, partnerId)),
+  };
+}
+
+/**
+ * The letter as `viewer` may see it, or null when they may not see it at all. The author sees
+ * every letter they wrote. The recipient never sees a sealed letter, and sees a delivered one
+ * only as arrived, without its words, card, image or written time, until they open it. A morning
+ * letter arrives at 08:00 on the recipient's clock and a letter for the next meeting on a visit's
+ * evening on it, so the author gets neither time while the recipient's clock is hidden.
+ */
+function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
   if (row.deleted_at !== undefined) return null;
-  const isAuthor = row.author_user_id === viewerId;
-  if (!isAuthor && (row.recipient_user_id !== viewerId || row.state === "sealed" || row.moderation_status !== "visible")) {
+  const isAuthor = row.author_user_id === viewer.id;
+  if (!isAuthor && (row.recipient_user_id !== viewer.id || row.state === "sealed" || row.moderation_status !== "visible")) {
     return null;
   }
   const showsContent = isAuthor || row.state === "opened";
+  const hidesRecipientClock = isAuthor && !viewer.seesPartnerClock && (row.delivery_kind === "morning" || row.delivery_kind === "together");
   return {
     id: row.id,
     author_user_id: row.author_user_id,
     recipient_user_id: row.recipient_user_id,
-    template_key: showsContent ? row.template_key : null,
-    body: showsContent ? row.body : null,
+    template_key: showsContent ? row.template_key ?? null : null,
+    body: showsContent ? row.body ?? null : null,
     media_asset_id: showsContent ? row.media_asset_id ?? null : null,
     delivery_kind: isAuthor ? row.delivery_kind : null,
-    deliver_at: isAuthor ? row.deliver_at ?? null : null,
+    deliver_at: isAuthor && !hidesRecipientClock ? row.deliver_at ?? null : null,
     state: row.state,
-    delivered_at: row.delivered_at ?? null,
+    delivered_at: hidesRecipientClock ? null : row.delivered_at ?? null,
     opened_at: row.opened_at ?? null,
     created_at: showsContent ? row.created_at : null,
   };
@@ -89,18 +108,18 @@ type LetterCursor = { at: string; id: string };
 async function letterPage(
   ctx: ReaderCtx,
   coupleId: string,
-  userId: string,
+  viewer: LetterViewer,
   list: MailboxList,
   before: LetterCursor | null,
   limit: number,
 ) {
   const rows = list === "received"
     ? ctx.db.query("letters").withIndex("by_couple_id_recipient_user_id_deleted_at_delivered_at_id", (q) => {
-      const live = q.eq("couple_id", coupleId).eq("recipient_user_id", userId).eq("deleted_at", undefined);
+      const live = q.eq("couple_id", coupleId).eq("recipient_user_id", viewer.id).eq("deleted_at", undefined);
       return before === null ? live.gte("delivered_at", "") : live.gte("delivered_at", "").lte("delivered_at", before.at);
     })
     : ctx.db.query("letters").withIndex("by_couple_id_author_user_id_deleted_at_created_at_id", (q) => {
-      const live = q.eq("couple_id", coupleId).eq("author_user_id", userId).eq("deleted_at", undefined);
+      const live = q.eq("couple_id", coupleId).eq("author_user_id", viewer.id).eq("deleted_at", undefined);
       return before === null ? live : live.lte("created_at", before.at);
     });
   const page: NonNullable<ReturnType<typeof letterForViewer>>[] = [];
@@ -110,7 +129,7 @@ async function letterPage(
     // Letters that share the cursor's millisecond sort by id, so skip the ones already sent.
     if (before !== null && at === before.at && row.id >= before.id) continue;
     // The cursor names the last letter on the page, so a letter hidden from the reader never reaches it.
-    const letter = letterForViewer(row, userId);
+    const letter = letterForViewer(row, viewer);
     if (letter === null) continue;
     if (page.length === limit) {
       const last = page[limit - 1];
@@ -139,10 +158,11 @@ export const get_letters = query({
       .withIndex("by_couple_id_recipient_user_id_deleted_at_state_delivered_at", (q) =>
         q.eq("couple_id", coupleId).eq("recipient_user_id", userId).eq("deleted_at", undefined).eq("state", "delivered"))
       .take(MAX_WAITING_LETTERS);
+    const viewer = await letterViewer(ctx, coupleId, userId);
     return {
-      waiting: waiting.flatMap((row) => letterForViewer(row, userId) ?? []),
-      received: await letterPage(ctx, coupleId, userId, "received", null, MAILBOX_FIRST_PAGE),
-      sent: await letterPage(ctx, coupleId, userId, "sent", null, MAILBOX_FIRST_PAGE),
+      waiting: waiting.flatMap((row) => letterForViewer(row, viewer) ?? []),
+      received: await letterPage(ctx, coupleId, viewer, "received", null, MAILBOX_FIRST_PAGE),
+      sent: await letterPage(ctx, coupleId, viewer, "sent", null, MAILBOX_FIRST_PAGE),
     };
   },
 });
@@ -160,7 +180,8 @@ export const get_older_letters = query({
     if (args.p_list !== "received" && args.p_list !== "sent") return fail("23514", "mailbox list is not supported");
     if (!Number.isFinite(args.p_limit) || args.p_limit < 1) return fail("23514", "limit must be 1 or more");
     const before = { at: timestampArg(args.p_before_at), id: uuidArg(args.p_before_id) };
-    return await letterPage(ctx, coupleId, userId, args.p_list, before, Math.min(Math.floor(args.p_limit), MAX_OLDER_PAGE));
+    const viewer = await letterViewer(ctx, coupleId, userId);
+    return await letterPage(ctx, coupleId, viewer, args.p_list, before, Math.min(Math.floor(args.p_limit), MAX_OLDER_PAGE));
   },
 });
 
@@ -430,7 +451,7 @@ export const send_letter = mutation({
     });
     // Read after the operation, so a replay returns the letter as it is now.
     const letter = await getByUuid(ctx, "letters", letterId);
-    return letter && letter.couple_id === coupleId ? letterForViewer(letter, userId) : null;
+    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId)) : null;
   },
 });
 
@@ -561,7 +582,7 @@ export const edit_letter = mutation({
       return null;
     });
     const letter = await getByUuid(ctx, "letters", letterId);
-    return letter && letter.couple_id === coupleId ? letterForViewer(letter, userId) : null;
+    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId)) : null;
   },
 });
 
@@ -653,20 +674,23 @@ export const open_letter = mutation({
       return fail("42501", "letter is not available");
     }
     if (!letter || letter.deleted_at !== undefined) return fail("P0002", "letter was deleted");
-    if (letterForViewer(letter, userId) === null) return fail("42501", "letter is not available");
+    const viewer = await letterViewer(ctx, coupleId, userId);
+    if (letterForViewer(letter, viewer) === null) return fail("42501", "letter is not available");
     const state = nextLetterState(letter.state, "open");
-    if (state === null) return letterForViewer(letter, userId);
+    if (state === null) return letterForViewer(letter, viewer);
     const opened = { ...letter, state, opened_at: nowIso() };
     await ctx.db.patch(letter._id, { state, opened_at: opened.opened_at });
     await enqueueLetterNotification(ctx, opened, "letter_opened");
-    return letterForViewer(opened, userId);
+    return letterForViewer(opened, viewer);
   },
 });
 
 /**
  * Deletes the letter `p_letter_id` for both partners. Only its author may, and someone else's
  * letter fails with `42501` even when it is already deleted. A sealed letter is unsent, so it never
- * arrives. Its image is queued for deletion. A missing or already deleted letter of the caller's is fine.
+ * arrives. The row stays as a tombstone without its card, words or image, and the image is queued
+ * for deletion. A report keeps what it showed in its snapshot. A missing or already deleted letter
+ * of the caller's is fine.
  */
 export const delete_letter = mutation({
   args: { p_letter_id: v.string(), ...clientOperationArgs },
@@ -687,7 +711,8 @@ export const delete_letter = mutation({
       }
       if (!existing || existing.deleted_at !== undefined) return null;
       await cancelDelivery(ctx, existing);
-      await ctx.db.patch(existing._id, { deleted_at: nowIso() });
+      await ctx.db.patch(existing._id, { deleted_at: nowIso(), template_key: undefined, body: undefined, media_asset_id: undefined });
+      // After the patch above, so the image no longer counts as shown by this letter.
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);
       return null;
     });

@@ -446,6 +446,32 @@ describe("send_push through pushWorkpool", () => {
     expect(row.push_failures).toBeUndefined();
   });
 
+  test("BadDeviceToken from one host retires no device while the server cannot reach the other host", async () => {
+    const { t, user, device } = await setup();
+    configureApns();
+    const { sendWithEnvironmentFallback } = await vi.importActual<typeof import("./lib/apns")>("./lib/apns");
+    // The sandbox key does not load, and production does not know the sandbox token.
+    send.mockImplementation((request) =>
+      sendWithEnvironmentFallback(request, {
+        async providerToken(environment) {
+          if (environment === "sandbox") throw new Error("bad key");
+          return "jwt-production";
+        },
+        async post() {
+          return { status: 400, reason: "BadDeviceToken" };
+        },
+      }),
+    );
+    await queue(t, user, device, { dedupe: "unreached" });
+    await drain(t);
+
+    expect(send).toHaveBeenCalledTimes(5);
+    expect((await rowByDedupe(t, "unreached")).last_error).toContain("provider token: bad key");
+    const row = await deviceRow(t, device.id);
+    expect(row.disabled_at).toBeUndefined();
+    expect(row.push_failures).toBeUndefined();
+  });
+
   test("other failures retry, then fail the row once the five attempts are used", async () => {
     const { t, user, device } = await setup();
     configureApns();

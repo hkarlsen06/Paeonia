@@ -70,27 +70,52 @@ export function resolveCoupleDayAnchor(ctx: ReaderCtx, coupleId: string): Promis
   return resolveCoupleDayAnchorAt(ctx, coupleId, nowIso());
 }
 
-/** The couple day whose window contains `observedAt`, latest start first, or null. */
+/** The couple's latest day that starts at or before `at`, ended or not. */
+function lastDayStartedBy(ctx: ReaderCtx, coupleId: string, at: string): Promise<Doc<"couple_days"> | null> {
+  return ctx.db
+    .query("couple_days")
+    .withIndex("by_couple_id_starts_at", (q) => q.eq("couple_id", coupleId).lte("starts_at", at))
+    .order("desc")
+    .first();
+}
+
+/** The couple day whose window contains `observedAt`, or null. Days never overlap, so only the last to start can. */
 export async function findCoupleDayAt(
   ctx: ReaderCtx,
   coupleId: string,
   observedAt: string,
 ): Promise<Doc<"couple_days"> | null> {
-  // A couple day is one local day, so at most about 25 hours long. Rows that start
-  // more than 2 days before the instant cannot contain it.
-  const earliestStart = new Date(Date.parse(observedAt) - 2 * 86_400_000).toISOString();
-  const rows = ctx.db
-    .query("couple_days")
-    .withIndex("by_couple_id_starts_at", (q) =>
-      q.eq("couple_id", coupleId).gte("starts_at", earliestStart).lte("starts_at", observedAt),
-    )
-    .order("desc");
-  for await (const day of rows) {
-    if (observedAt >= day.starts_at && observedAt < day.ends_at) {
-      return day;
-    }
+  const day = await lastDayStartedBy(ctx, coupleId, observedAt);
+  return day !== null && observedAt < day.ends_at ? day : null;
+}
+
+/**
+ * The couple day that covers `observedAt`: the stored one, or the one `getOrCreateCoupleDayAt` would
+ * store, which has no `id` yet.
+ *
+ * A day keeps its window when a partner changes time zone, so the anchor's local day can reach into a
+ * stored neighbour. The new day then gets only the part the neighbours leave free. After the anchor
+ * moves west, that is the rest of a date that already had a day, so two days can share a `local_date`.
+ */
+export async function coupleDayAt(
+  ctx: ReaderCtx,
+  coupleId: string,
+  observedAt: string,
+): Promise<Doc<"couple_days"> | CoupleDayAnchor> {
+  const before = await lastDayStartedBy(ctx, coupleId, observedAt);
+  if (before !== null && observedAt < before.ends_at) {
+    return before;
   }
-  return null;
+  const after = await ctx.db
+    .query("couple_days")
+    .withIndex("by_couple_id_starts_at", (q) => q.eq("couple_id", coupleId).gt("starts_at", observedAt))
+    .first();
+  const anchor = await resolveCoupleDayAnchorAt(ctx, coupleId, observedAt);
+  return {
+    ...anchor,
+    starts_at: before !== null && before.ends_at > anchor.starts_at ? before.ends_at : anchor.starts_at,
+    ends_at: after !== null && after.starts_at < anchor.ends_at ? after.starts_at : anchor.ends_at,
+  };
 }
 
 /** Port of `internal.get_or_create_couple_day_at`. Returns the couple day id. */
@@ -102,31 +127,12 @@ export async function getOrCreateCoupleDayAt(
   if (!observedAt) {
     return fail("23514", "daily operation timestamp is required");
   }
-  const existing = await findCoupleDayAt(ctx, coupleId, observedAt);
-  if (existing) {
-    return existing.id;
-  }
-  const anchor = await resolveCoupleDayAnchorAt(ctx, coupleId, observedAt);
-  // (couple_id, local_date) is unique. A day that exists but does not contain the instant wins.
-  const sameDate = await ctx.db
-    .query("couple_days")
-    .withIndex("by_couple_id_local_date", (q) =>
-      q.eq("couple_id", coupleId).eq("local_date", anchor.local_date),
-    )
-    .unique();
-  if (sameDate) {
-    return sameDate.id;
+  const day = await coupleDayAt(ctx, coupleId, observedAt);
+  if ("id" in day) {
+    return day.id;
   }
   const id = newUuid();
-  await ctx.db.insert("couple_days", {
-    id,
-    couple_id: coupleId,
-    local_date: anchor.local_date,
-    anchor_time_zone_id: anchor.anchor_time_zone_id,
-    starts_at: anchor.starts_at,
-    ends_at: anchor.ends_at,
-    created_at: nowIso(),
-  });
+  await ctx.db.insert("couple_days", { id, couple_id: coupleId, ...day, created_at: nowIso() });
   return id;
 }
 

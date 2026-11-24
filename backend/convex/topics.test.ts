@@ -410,7 +410,7 @@ describe("private topics", () => {
     await consent(b);
     const shared = newUuid();
     const own = await answer(a, flirt.questionIds[0], "a flirts", shared);
-    await answer(b, flirt.questionIds[0], "b flirts", shared);
+    const partners = await answer(b, flirt.questionIds[0], "b flirts", shared);
     await answer(a, flirt.questionIds[1], "only a");
     await answer(a, travel.questionIds[0], "a travels");
     for (const [user, body] of [[a, "a writes"], [b, "b writes"]] as const) {
@@ -420,6 +420,12 @@ describe("private topics", () => {
     }
     await b.as.mutation(api.chatPresence.mark_daily_answer_seen, { p_instance_id: shared });
     await b.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: own.answer_id, p_emoji: "❤️" });
+    // What `a` did to the partner's things goes with what `a` wrote.
+    const partnersMessage = (await t.run((ctx) => ctx.db.query("thread_messages").collect())).find((row) => row.sender_user_id === b.userId)!;
+    await a.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: partners.answer_id, p_emoji: "🔥" });
+    await a.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: partnersMessage.id, p_emoji: "😘" });
+    await a.as.mutation(api.favorites.set_favorite, { p_kind: "daily_answer", p_target_id: partners.answer_id, p_favorited: true });
+    await a.as.mutation(api.favorites.set_favorite, { p_kind: "daily_question", p_target_id: flirt.questionIds[0], p_favorited: true });
 
     expect(await consent(a, false)).toEqual({ private_topics_consented: false });
 
@@ -430,6 +436,7 @@ describe("private topics", () => {
       messages: await ctx.db.query("thread_messages").collect(),
       seen: await ctx.db.query("daily_answer_seen_states").collect(),
       reactions: await ctx.db.query("reactions").collect(),
+      favorites: await ctx.db.query("favorites").collect(),
       profile: (await ctx.db.query("profiles").collect()).find((row) => row.user_id === a.userId),
     }));
     expect(stored.texts).toEqual(["a travels", "b flirts"]);
@@ -443,6 +450,7 @@ describe("private topics", () => {
     expect(messageOf(b).deleted_at).toBeUndefined();
     expect(stored.seen).toEqual([]);
     expect(stored.reactions).toEqual([]);
+    expect(stored.favorites).toEqual([]);
     expect(stored.profile?.private_topics_consent_at).toBeUndefined();
     expect(stored.profile?.private_topics_consent_notice).toBeUndefined();
 

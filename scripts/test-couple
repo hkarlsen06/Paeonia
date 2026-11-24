@@ -22,7 +22,6 @@ import hashlib
 import json
 import os
 import re
-import secrets
 import subprocess
 import urllib.error
 import urllib.parse
@@ -42,8 +41,6 @@ ACCOUNTS = [
     {"external_id": "paeonia-test-second", "name": "Panci", "email": "test-panci@paeonia.no",
      "photo": "scenario-memory-copenhagen-nyhavn.jpg"},
 ]
-# PairingInviteCode's alphabet: Crockford base32 without I, L and O.
-CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 # Cloudflare, in front of Clerk, refuses Python's default user agent.
 USER_AGENT = {"User-Agent": "paeonia-test-couple"}
 
@@ -186,9 +183,9 @@ def main() -> None:
         "p_granted_by": "scripts/test-couple", "p_expires_at": iso(datetime.now(timezone.utc) + timedelta(days=365))}))
     [access] = convex.call(first["token"], "query", "access:get_access_snapshot", {})
     if access["relationship_state"] is None:
-        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
-        convex.call(first["token"], "mutation", "pairing:create_pairing_invite", {"p_invite_code": code, **operation(3)})
-        convex.call(second["token"], "mutation", "pairing:accept_pairing_invite", {"p_invite_code": code, **operation(4)})
+        invite = convex.call(first["token"], "mutation", "pairing:create_pairing_invite", operation(3))
+        convex.call(second["token"], "mutation", "pairing:accept_pairing_invite",
+                    {"p_invite_code": invite["invite_code"], **operation(4)})
     for person in people:
         [access] = convex.call(person["token"], "query", "access:get_access_snapshot", {})
         couple = access["couple_entitlement"] or {}

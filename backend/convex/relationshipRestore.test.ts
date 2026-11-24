@@ -27,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   delete process.env.INVITE_CODE_PEPPER;
+  codes.clear();
 });
 
 let sequence = 0;
@@ -38,25 +39,30 @@ const operation = () => ({
 });
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
-async function invite(user: TestUser, code: string) {
-  return await user.as.mutation(api.pairing.create_pairing_invite, { p_invite_code: code, ...operation(), p_expires_at: inDays(7) });
+/** The codes the server made, by the name each test gives its invite. */
+const codes = new Map<string, string>();
+
+async function invite(user: TestUser, name: string) {
+  const created = await user.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_expires_at: inDays(7) });
+  codes.set(name, created.invite_code);
+  return created.invite_id;
 }
 
-async function accept(user: TestUser, code: string, restore?: boolean) {
+async function accept(user: TestUser, name: string, restore?: boolean) {
   return await user.as.mutation(api.pairing.accept_pairing_invite, {
-    p_invite_code: code,
+    p_invite_code: codes.get(name) ?? name,
     ...operation(),
     ...(restore === undefined ? {} : { p_restore: restore }),
   });
 }
 
-async function join(user: TestUser, code: string, restore?: boolean) {
-  return (await accept(user, code, restore)).couple_id;
+async function join(user: TestUser, name: string, restore?: boolean) {
+  return (await accept(user, name, restore)).couple_id;
 }
 
-/** Why the server would not let `user` join `code`. */
-async function refusal(user: TestUser, code: string, restore?: boolean) {
-  return (await accept(user, code, restore)).refusal;
+/** Why the server would not let `user` join the invite called `name`. */
+async function refusal(user: TestUser, name: string, restore?: boolean) {
+  return (await accept(user, name, restore)).refusal;
 }
 
 async function answer(user: TestUser, inviteId: string, requester: TestUser, restore: boolean) {
@@ -68,8 +74,8 @@ async function answer(user: TestUser, inviteId: string, requester: TestUser, res
   });
 }
 
-async function preview(user: TestUser, code: string) {
-  const [row] = await user.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
+async function preview(user: TestUser, name: string) {
+  const [row] = await user.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: codes.get(name) ?? name });
   return row;
 }
 

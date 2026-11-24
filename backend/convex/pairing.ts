@@ -12,7 +12,7 @@ import { fail, uniqueViolation } from "./lib/errors";
 import { newUuid, optionalDateArg, optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
-import { INVITE_CODE_PATTERN } from "./lib/inviteCodes";
+import { INVITE_CODE_ALPHABET, INVITE_CODE_PATTERN } from "./lib/inviteCodes";
 import { findActiveReviewAccessCode, redeemReviewAccess, REVIEW_DEMO_FIRST_DAY_GIFTS } from "./lib/reviewAccess";
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
@@ -30,11 +30,29 @@ export async function hashPairingInviteCode(code: string | null | undefined): Pr
   if (code === null || code === undefined || !INVITE_CODE_PATTERN.test(code)) {
     return fail("23514", "invalid invite code");
   }
+  return await hmacSha256Hex(inviteCodePepper(), code);
+}
+
+function inviteCodePepper(): string {
   const pepper = process.env.INVITE_CODE_PEPPER;
   if (!pepper) {
     return fail("22023", "invite code pepper is not configured");
   }
-  return await hmacSha256Hex(pepper, code);
+  return pepper;
+}
+
+/**
+ * The code for an invite: 30 bits of an HMAC of the invite id with the pepper, five bits per
+ * character. The server picks the code so that nobody can learn which codes exist by asking for
+ * one, and a replay rebuilds the same code from the stored invite id, so no table holds the code.
+ */
+async function pairingInviteCodeFor(inviteId: string): Promise<string> {
+  const bits = parseInt((await hmacSha256Hex(inviteCodePepper(), `pairing-invite-code:${inviteId}`)).slice(0, 8), 16);
+  let code = "";
+  for (let index = 0; index < 6; index += 1) {
+    code += INVITE_CODE_ALPHABET[(bits >>> (5 * index)) & 31];
+  }
+  return code;
 }
 
 /**
@@ -94,21 +112,23 @@ function checkExpiry(expiresAt: string): void {
   }
 }
 
-async function insertInvite(
-  ctx: MutationCtx,
-  userId: string,
-  codeHash: string,
-  expiresAt: string,
-): Promise<string> {
-  const id = newUuid();
-  const now = nowIso();
-  const taken = await ctx.db
-    .query("pairing_invite_secrets")
-    .withIndex("by_code_hash", (q) => q.eq("code_hash", codeHash))
-    .first();
-  if (taken) {
-    uniqueViolation("pairing_invite_secrets_code_hash_unique");
+/** A new invite id whose code no stored invite has, ended invites included. */
+async function unusedInviteId(ctx: MutationCtx): Promise<{ id: string; codeHash: string }> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const id = newUuid();
+    const codeHash = await hashPairingInviteCode(await pairingInviteCodeFor(id));
+    const taken = await ctx.db
+      .query("pairing_invite_secrets")
+      .withIndex("by_code_hash", (q) => q.eq("code_hash", codeHash))
+      .first();
+    if (!taken) return { id, codeHash };
   }
+  return uniqueViolation("pairing_invite_secrets_code_hash_unique");
+}
+
+async function insertInvite(ctx: MutationCtx, userId: string, expiresAt: string): Promise<string> {
+  const { id, codeHash } = await unusedInviteId(ctx);
+  const now = nowIso();
   // One pending invite per inviter, so the new code replaces any earlier one.
   const pending = await ctx.db
     .query("pairing_invites")
@@ -131,6 +151,10 @@ async function insertInvite(
   return id;
 }
 
+async function createdInvite(inviteId: string): Promise<{ invite_id: string; invite_code: string }> {
+  return { invite_id: inviteId, invite_code: await pairingInviteCodeFor(inviteId) };
+}
+
 const expiresAtArg = v.optional(v.union(v.null(), v.string()));
 
 function expiresAtOrDefault(value: string | null | undefined): string {
@@ -138,16 +162,15 @@ function expiresAtOrDefault(value: string | null | undefined): string {
 }
 
 export const create_pairing_invite = mutation({
-  args: { p_invite_code: v.string(), ...clientOperationArgs, p_expires_at: expiresAtArg },
+  args: { ...clientOperationArgs, p_expires_at: expiresAtArg },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const codeHash = await hashPairingInviteCode(args.p_invite_code);
     const expiresAt = expiresAtOrDefault(args.p_expires_at);
     const input = toClientOperation(args, {
       kind: "create_pairing_invite",
       scope: "pairing_invites",
       // A missing expiry defaults to now + 30 days, which differs per call. Hash a marker so a retry matches.
-      request: { kind: "create_pairing_invite", code_hash: codeHash, expires_at: args.p_expires_at ?? "default" },
+      request: { kind: "create_pairing_invite", expires_at: args.p_expires_at ?? "default" },
     });
     const outcome = await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "pairingInviteCreate", userId);
@@ -158,16 +181,15 @@ export const create_pairing_invite = mutation({
       if (await hasActiveCouple(ctx, userId)) {
         fail("23505", "user already has an active couple");
       }
-      return { invite_id: await insertInvite(ctx, userId, codeHash, expiresAt) };
+      return { invite_id: await insertInvite(ctx, userId, expiresAt) };
     });
-    return outcome.invite_id;
+    return await createdInvite(outcome.invite_id);
   },
 });
 
 export const rotate_pairing_invite = mutation({
   args: {
     p_current_invite_id: v.union(v.null(), v.string()),
-    p_invite_code: v.string(),
     ...clientOperationArgs,
     p_expires_at: expiresAtArg,
   },
@@ -177,7 +199,6 @@ export const rotate_pairing_invite = mutation({
       fail("23514", "current invite id is required");
     }
     const currentInviteId = uuidArg(args.p_current_invite_id);
-    const codeHash = await hashPairingInviteCode(args.p_invite_code);
     const expiresAt = expiresAtOrDefault(args.p_expires_at);
     const input = toClientOperation(args, {
       kind: "rotate_pairing_invite",
@@ -185,7 +206,6 @@ export const rotate_pairing_invite = mutation({
       request: {
         kind: "rotate_pairing_invite",
         current_invite_id: currentInviteId,
-        code_hash: codeHash,
         expires_at: args.p_expires_at ?? "default",
       },
     });
@@ -202,9 +222,9 @@ export const rotate_pairing_invite = mutation({
       if (await hasActiveCouple(ctx, userId)) {
         fail("23505", "user already has an active couple");
       }
-      return { invite_id: await insertInvite(ctx, userId, codeHash, expiresAt) };
+      return { invite_id: await insertInvite(ctx, userId, expiresAt) };
     });
-    return outcome.invite_id;
+    return await createdInvite(outcome.invite_id);
   },
 });
 

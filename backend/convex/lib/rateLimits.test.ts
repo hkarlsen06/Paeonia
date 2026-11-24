@@ -82,7 +82,7 @@ describe("limited writes", () => {
     await grantLifetime(t, user.userId);
     await drain(t, "pairingInviteCreate", user.userId);
     const error = await failure(
-      user.as.mutation(api.pairing.create_pairing_invite, { p_invite_code: "ABC123", ...op(), p_expires_at: null }),
+      user.as.mutation(api.pairing.create_pairing_invite, { ...op(), p_expires_at: null }),
     );
     expect(error).toEqual({ code: "53300", message: "too many requests: pairingInviteCreate" });
     expect(await t.run((ctx) => ctx.db.query("pairing_invites").collect())).toHaveLength(0);

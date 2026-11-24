@@ -131,6 +131,14 @@ function visitExport(row: Row, me: string): Row {
   return { ...without(row, ["memory_prompt_dismissed_user_ids"]), you_hid_the_photo_card: hiddenBy.includes(me) };
 }
 
+/**
+ * A morning letter arrives at 08:00 on the recipient's clock and a letter for the next meeting on a
+ * visit's evening on it, so their times could show the partner's time zone (`letterForViewer`).
+ */
+function letterExport(row: Row): Row {
+  return row.delivery_kind === "morning" || row.delivery_kind === "together" ? without(row, ["deliver_at", "delivered_at"]) : row;
+}
+
 /** A Draw & Guess round shows its word to the guesser only once the round is over. */
 function drawAndGuessRound(row: Row, me: string): Row {
   const over = row.state === "solved" || row.state === "missed";
@@ -602,10 +610,11 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   letters: yours("by_couple_id_created_at", "author_user_id", {
     group: "letters",
     about: {
-      en: "The letters you wrote: the words, the template, when each one arrived and when it was opened. The images are in the files folder. Letters your partner wrote to you are not included.",
-      nb: "Brevene du skrev: teksten, malen, når hvert brev kom fram og når det ble åpnet. Bildene ligger i mappen files. Brev partneren din skrev til deg er ikke med.",
+      en: "The letters you wrote: the words, the template, when each one arrived and when it was opened. A letter set to arrive in your partner's morning or when you next meet has no arrival time, because that time is on your partner's clock. The images are in the files folder. Letters your partner wrote to you are not included.",
+      nb: "Brevene du skrev: teksten, malen, når hvert brev kom fram og når det ble åpnet. Et brev som skulle komme fram om morgenen hos partneren din eller neste gang dere møtes, har ingen tid for når det kom fram, fordi den tiden følger partnerens klokke. Bildene ligger i mappen files. Brev partneren din skrev til deg er ikke med.",
     },
     hide: ["delivery_job_id"],
+    select: letterExport,
   }),
 
   // ---- drawings ----

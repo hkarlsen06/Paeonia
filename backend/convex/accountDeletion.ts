@@ -2,7 +2,7 @@ import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { findCurrentCouple } from "./lib/access";
 import { authProviderFromIdentity } from "./lib/auth";
@@ -28,10 +28,8 @@ import {
 import { removePresenceRooms } from "./lib/presence";
 import { pushStatus } from "./lib/pushStatus";
 import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
-import { reactionsByUser } from "./lib/reactions";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { deleteUserRelationshipRecords } from "./lib/relationshipRecords";
-import { listUserFavoriteRows } from "./lib/favoriteRows";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
 import { deleteUserWidgetPhotos } from "./lib/widgetPhotos";
@@ -354,15 +352,15 @@ const PUSH_HISTORY_TABLES = ["notification_outbox", "widget_push_outbox", "live_
 type PushHistoryTable = (typeof PUSH_HISTORY_TABLES)[number];
 // The server allows 4 MiB of writes a second for everything, so a page of deletes waits a second
 // for the next. Without the wait the pages and the push queue fail with "Too many writes per second".
-const PUSH_HISTORY_PAGE_SIZE = 500;
-const PUSH_HISTORY_PAGE_DELAY_MS = 1000;
+const DELETION_PAGE_SIZE = 500;
+const DELETION_PAGE_DELAY_MS = 1000;
 
 function isPendingActivityEnd(row: Doc<"live_activity_push_outbox">): boolean {
   return row.event === "end" && pushStatus(row) === "pending";
 }
 
 async function pushHistoryPage(ctx: MutationCtx, table: PushHistoryTable, userId: string, cursor: string | null) {
-  const paging = { numItems: PUSH_HISTORY_PAGE_SIZE, cursor };
+  const paging = { numItems: DELETION_PAGE_SIZE, cursor };
   switch (table) {
     case "notification_outbox":
       return await ctx.db
@@ -392,7 +390,7 @@ export const purge_push_history = internalMutation({
     for (const row of result.page) await ctx.db.delete(row._id);
     const table = result.isDone ? PUSH_HISTORY_TABLES[PUSH_HISTORY_TABLES.indexOf(args.table) + 1] : args.table;
     if (table) {
-      await ctx.scheduler.runAfter(PUSH_HISTORY_PAGE_DELAY_MS, internal.accountDeletion.purge_push_history, {
+      await ctx.scheduler.runAfter(DELETION_PAGE_DELAY_MS, internal.accountDeletion.purge_push_history, {
         user_id: args.user_id,
         table,
         cursor: result.isDone ? null : result.continueCursor,
@@ -500,6 +498,58 @@ export const auth_delete_finished = internalMutation({
   },
 });
 
+type UserRows = (ctx: MutationCtx, userId: string, limit: number) => Promise<{ _id: Id<TableNames> }[]>;
+
+// The rows of a deleted account that grow with how long it was used. They go in pages after the
+// deletion completes, because a heavy account has more than one mutation may delete, and the Clerk
+// user is gone by then, so a deletion that throws could never finish.
+const DELETED_USER_ROWS: UserRows[] = [
+  (ctx, userId, limit) => ctx.db.query("app_account_tokens").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
+  (ctx, userId, limit) =>
+    ctx.db
+      .query("daily_question_shuffles")
+      .withIndex("by_user_id_question_id_exclude_until", (q) => q.eq("user_id", userId))
+      .take(limit),
+  (ctx, userId, limit) => ctx.db.query("review_demo_partners").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
+  (ctx, userId, limit) => ctx.db.query("thread_read_states").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
+  (ctx, userId, limit) =>
+    ctx.db.query("daily_answer_seen_states").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
+  (ctx, userId, limit) => ctx.db.query("reactions").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
+  (ctx, userId, limit) => ctx.db.query("favorites").withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId)).take(limit),
+  // A block lasts until either of its two people deletes their account, as the privacy policy
+  // says. One against a deleted account protects no one, because that account cannot pair again.
+  (ctx, userId, limit) =>
+    ctx.db
+      .query("relationship_blocks")
+      .withIndex("by_blocked_by_user_id", (q) => q.eq("blocked_by_user_id", userId))
+      .take(limit),
+  (ctx, userId, limit) =>
+    ctx.db.query("relationship_blocks").withIndex("by_blocked_user_id", (q) => q.eq("blocked_user_id", userId)).take(limit),
+];
+
+/**
+ * Deletes up to a page of a deleted account's rows, from `step` of `DELETED_USER_ROWS` on, and runs
+ * again a second later from the step it stopped in. Each step reads only rows still there.
+ */
+export const purge_deleted_user_rows = internalMutation({
+  args: { user_id: v.string(), step: v.number() },
+  handler: async (ctx, args) => {
+    let left = DELETION_PAGE_SIZE;
+    for (let step = args.step; step < DELETED_USER_ROWS.length; step += 1) {
+      const rows = await DELETED_USER_ROWS[step](ctx, args.user_id, left);
+      for (const row of rows) await ctx.db.delete(row._id);
+      left -= rows.length;
+      if (left === 0) {
+        await ctx.scheduler.runAfter(DELETION_PAGE_DELAY_MS, internal.accountDeletion.purge_deleted_user_rows, {
+          user_id: args.user_id,
+          step,
+        });
+        return;
+      }
+    }
+  },
+});
+
 /**
  * What `ON DELETE CASCADE` from `auth.users` removed once the identity was
  * hard-deleted. The `users` row stays as a tombstone, so an unexpired token
@@ -513,32 +563,7 @@ async function removeDeletedUserRows(ctx: MutationCtx, userId: string): Promise<
     await ctx.db.delete(profile._id);
     await queueOldMediaAssetIfOrphaned(ctx, profile.profile_photo_asset_id, profile.provider_profile_photo_asset_id);
   }
-  const rows = [
-    ...(await ctx.db.query("app_account_tokens").withIndex("by_user_id", (q) => q.eq("user_id", userId)).collect()),
-    ...(await ctx.db
-      .query("daily_question_shuffles")
-      .withIndex("by_user_id_question_id_exclude_until", (q) => q.eq("user_id", userId))
-      .collect()),
-    ...(await ctx.db.query("review_demo_partners").withIndex("by_user_id", (q) => q.eq("user_id", userId)).collect()),
-    ...(await ctx.db.query("thread_read_states").withIndex("by_user_id", (q) => q.eq("user_id", userId)).collect()),
-    ...(await ctx.db
-      .query("daily_answer_seen_states")
-      .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-      .collect()),
-    ...(await reactionsByUser(ctx, userId)),
-    ...(await listUserFavoriteRows(ctx, userId)),
-    // A block lasts until either of its two people deletes their account, as the privacy policy
-    // says. One against a deleted account protects no one, because that account cannot pair again.
-    ...(await ctx.db
-      .query("relationship_blocks")
-      .withIndex("by_blocked_by_user_id", (q) => q.eq("blocked_by_user_id", userId))
-      .collect()),
-    ...(await ctx.db
-      .query("relationship_blocks")
-      .withIndex("by_blocked_user_id", (q) => q.eq("blocked_user_id", userId))
-      .collect()),
-  ];
-  for (const row of rows) await ctx.db.delete(row._id);
+  await ctx.scheduler.runAfter(0, internal.accountDeletion.purge_deleted_user_rows, { user_id: userId, step: 0 });
   // The record of each privacy request stays. What the person typed into it goes.
   const requests = await ctx.db
     .query("privacy_requests")
@@ -582,6 +607,7 @@ export const mark_account_deletion_completed = internalMutation({
         withTouch(request, {
           status: "completed" as const,
           completed_at: now,
+          closed_at: now,
           cancelled_at: undefined,
           visible_status_message: "Your Paeonia account has been deleted.",
         }),

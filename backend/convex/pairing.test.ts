@@ -42,12 +42,8 @@ async function inviter(t: TestConvex, name = "Inviter"): Promise<TestUser> {
   return user;
 }
 
-async function createInvite(user: TestUser, code = "ABC123", expiresAt = inDays(7)) {
-  return await user.as.mutation(api.pairing.create_pairing_invite, {
-    p_invite_code: code,
-    ...operation(),
-    p_expires_at: expiresAt,
-  });
+async function createInvite(user: TestUser, expiresAt = inDays(7)) {
+  return await user.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_expires_at: expiresAt });
 }
 
 /** Saves a first day answer and drawing for the user. The drawing has no media asset, because the preview only asks whether one waits. */
@@ -89,83 +85,66 @@ describe("invite code hash", () => {
 });
 
 describe("create_pairing_invite", () => {
-  test("stores the invite with a hashed code and replays by operation id", async () => {
+  test("makes the code, stores only its hash, and replays the same code by operation id", async () => {
     const t = newTest();
     const user = await inviter(t);
-    const op = operation();
-    const args = { p_invite_code: "ABC123", ...op, p_expires_at: inDays(7) };
-    const id = await user.as.mutation(api.pairing.create_pairing_invite, args);
-    expect(await user.as.mutation(api.pairing.create_pairing_invite, args)).toBe(id);
+    const args = { ...operation(), p_expires_at: inDays(7) };
+    const created = await user.as.mutation(api.pairing.create_pairing_invite, args);
+    expect(created.invite_code).toMatch(/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{6}$/);
+    expect(await user.as.mutation(api.pairing.create_pairing_invite, args)).toEqual(created);
     const rows = await t.run(async (ctx) => ({
       invites: await ctx.db.query("pairing_invites").collect(),
       secrets: await ctx.db.query("pairing_invite_secrets").collect(),
+      operations: await ctx.db.query("client_operations").collect(),
     }));
     expect(rows.invites).toHaveLength(1);
-    expect(rows.invites[0]).toMatchObject({ id, created_by_user_id: user.userId, status: "pending", expires_at: inDays(7) });
-    expect(rows.secrets).toEqual([expect.objectContaining({ invite_id: id, code_hash: await hashPairingInviteCode("ABC123") })]);
-    expect(JSON.stringify(rows)).not.toContain("ABC123");
+    expect(rows.invites[0]).toMatchObject({ id: created.invite_id, created_by_user_id: user.userId, status: "pending", expires_at: inDays(7) });
+    expect(rows.secrets).toEqual([
+      expect.objectContaining({ invite_id: created.invite_id, code_hash: await hashPairingInviteCode(created.invite_code) }),
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(created.invite_code);
   });
 
   test("a missing expiry defaults to thirty days and survives a retry", async () => {
     const t = newTest();
     const user = await inviter(t);
-    const args = { p_invite_code: "ABC123", ...operation() };
-    const id = await user.as.mutation(api.pairing.create_pairing_invite, args);
+    const args = operation();
+    const created = await user.as.mutation(api.pairing.create_pairing_invite, args);
     const timestamp = await transactionClock(t);
     vi.setSystemTime(new Date("2026-10-10T12:00:05.000Z"));
-    expect(await user.as.mutation(api.pairing.create_pairing_invite, args)).toBe(id);
+    expect(await user.as.mutation(api.pairing.create_pairing_invite, args)).toEqual(created);
     const invite = await t.run((ctx) => ctx.db.query("pairing_invites").first());
     expect(invite?.expires_at).toBe(timestamp(inDays(30)));
   });
 
-  test("rejects out of range expiry, bad codes, missing entitlement, and users who are already paired", async () => {
+  test("rejects out of range expiry, missing entitlement, and users who are already paired", async () => {
     const t = newTest();
     const user = await inviter(t);
-    await expectFail(createInvite(user, "ABC123", NOW), "23514", "invite expiration is out of range");
-    await expectFail(createInvite(user, "ABC123", inDays(32)), "23514", "invite expiration is out of range");
-    await expectFail(createInvite(user, "abc123"), "23514", "invalid invite code");
+    await expectFail(createInvite(user, NOW), "23514", "invite expiration is out of range");
+    await expectFail(createInvite(user, inDays(32)), "23514", "invite expiration is out of range");
     // The app asks for 30 calendar days, which is an hour longer across the end of summer time.
     const thirtyCalendarDays = new Date(Date.parse(inDays(30)) + 3_600_000).toISOString();
-    expect(await createInvite(user, "K7M2PQ", thirtyCalendarDays)).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await createInvite(user, thirtyCalendarDays)).invite_id).toMatch(/^[0-9a-f-]{36}$/);
 
     const unentitled = await createSignedInUser(t, {});
     await expectFail(createInvite(unentitled), "42501", "direct entitlement is required to create an invite");
-    await expectFail(
-      t.mutation(api.pairing.create_pairing_invite, { p_invite_code: "ABC123", ...operation() }),
-      "42501",
-      "authenticated user required",
-    );
+    await expectFail(t.mutation(api.pairing.create_pairing_invite, operation()), "42501", "authenticated user required");
 
     const couple = await createCouple(t);
     await expectFail(createInvite(couple.first), "23505", "user already has an active couple");
   });
 
-  test("a new invite revokes the inviter's earlier pending ones", async () => {
+  test("a new invite revokes the inviter's earlier pending ones and gets a code of its own", async () => {
     const t = newTest();
     const user = await inviter(t);
     const other = await inviter(t, "Other");
-    const othersInvite = await createInvite(other, "Z9Z9Z9");
-    const codes = ["AAA111", "BBB222", "CCC333"];
-    const ids: string[] = [];
-    for (const code of codes) ids.push(await createInvite(user, code));
+    const othersInvite = await createInvite(other);
+    const created = [await createInvite(user), await createInvite(user), await createInvite(user)];
     const invites = await t.run((ctx) => ctx.db.query("pairing_invites").collect());
     const statusOf = (id: string) => invites.find((invite) => invite.id === id)?.status;
-    expect(ids.map(statusOf)).toEqual(["revoked", "revoked", "pending"]);
-    expect(statusOf(othersInvite)).toBe("pending");
-  });
-
-  test("a code collision names the unique constraint the app matches on", async () => {
-    const t = newTest();
-    const first = await inviter(t, "First");
-    const second = await inviter(t, "Second");
-    await createInvite(first, "K7M2PQ");
-    const error = await createInvite(second, "K7M2PQ").then(
-      () => null,
-      (caught) => caught,
-    );
-    expect(error?.data.code).toBe("23505");
-    expect(String(error)).toContain("pairing_invite_secrets_code_hash_unique");
-    expect(await t.run((ctx) => ctx.db.query("pairing_invites").collect())).toHaveLength(1);
+    expect(created.map((invite) => statusOf(invite.invite_id))).toEqual(["revoked", "revoked", "pending"]);
+    expect(statusOf(othersInvite.invite_id)).toBe("pending");
+    expect(new Set([othersInvite, ...created].map((invite) => invite.invite_code)).size).toBe(4);
   });
 });
 
@@ -173,9 +152,9 @@ describe("preview_pairing_invite", () => {
   test("shows the inviter to another user", async () => {
     const t = newTest();
     const owner = await inviter(t, "Ada");
-    const id = await createInvite(owner);
+    const { invite_id: id, invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
-    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     expect(rows).toEqual([
       {
         invite_id: id,
@@ -194,10 +173,10 @@ describe("preview_pairing_invite", () => {
   test("names the first day drawing and answer that wait for the joiner, not what they hold", async () => {
     const t = newTest();
     const owner = await inviter(t, "Ada");
-    const id = await createInvite(owner);
+    const { invite_id: id, invite_code: code } = await createInvite(owner);
     await saveFirstDayGifts(t, owner);
     const guest = await createSignedInUser(t, {});
-    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     expect(rows).toEqual([
       {
         invite_id: id,
@@ -217,7 +196,7 @@ describe("preview_pairing_invite", () => {
     setMediaEnv();
     const t = newTest();
     const owner = await inviter(t, "Ada");
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     const photo = await uploadAsset(t, owner, {
       kind: "profile_photo",
       purpose: "profile_photo",
@@ -234,7 +213,7 @@ describe("preview_pairing_invite", () => {
       await ctx.db.patch(profile!._id, { profile_photo_asset_id: photo.assetId });
     });
     const guest = await createSignedInUser(t, {});
-    const [row] = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const [row] = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     const url = new URL(row.inviter_photo_url!);
     expect(url.pathname).toBe("/media");
     expect(url.searchParams.get("asset")).toBe(photo.assetId);
@@ -248,7 +227,7 @@ describe("preview_pairing_invite", () => {
   test("hides unknown, expired, revoked, and blocked invites and a hidden inviter name", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    const id = await createInvite(owner);
+    const { invite_id: id, invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
 
     expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ZZZZZZ" })).toEqual([]);
@@ -260,7 +239,7 @@ describe("preview_pairing_invite", () => {
         .unique();
       await ctx.db.patch(profile!._id, { moderation_status: "hidden" });
     });
-    const hidden = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const hidden = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     expect(hidden[0].inviter_display_name).toBeNull();
 
     // An active block between the two hides the invite.
@@ -276,10 +255,10 @@ describe("preview_pairing_invite", () => {
         created_at: NOW,
       });
     });
-    expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" })).toEqual([]);
+    expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toEqual([]);
 
     await revokeInvite(t, id);
-    expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" })).toEqual([]);
+    expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toEqual([]);
   });
 
   test.each([
@@ -289,7 +268,7 @@ describe("preview_pairing_invite", () => {
   ] as const)("warns the person who reported about a safety flag: reporter $reporter", async ({ reporter, warned }) => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     await saveFirstDayGifts(t, owner);
     const guest = await createSignedInUser(t, {});
     const [from, about] = reporter === "guest" ? [guest, owner] : [owner, guest];
@@ -313,7 +292,7 @@ describe("preview_pairing_invite", () => {
       });
       await ctx.db.insert("pair_safety_warning_flags", { id: newUuid(), pair_id: pairId, source_report_id: reportId, created_at: NOW });
     });
-    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const rows = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     expect(rows[0].has_safety_warning).toBe(warned);
     // A warned invite must not look inviting, so it names nothing that waits.
     expect(rows[0].first_day_gifts).toEqual(warned ? [] : ["drawing", "answer"]);
@@ -343,9 +322,9 @@ describe("preview_pairing_invite", () => {
   test("throttles a user after thirty tries in ten minutes, hits included", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
-    const preview = () => guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" });
+    const preview = () => guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
     for (let attempt = 0; attempt < 30; attempt += 1) {
       expect(await preview()).toHaveLength(1);
     }
@@ -357,10 +336,10 @@ describe("preview_pairing_invite", () => {
   test("only misses count toward the limit for one code", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
     for (let attempt = 0; attempt < 15; attempt += 1) {
-      expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ABC123" })).toHaveLength(1);
+      expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toHaveLength(1);
     }
   });
 
@@ -447,13 +426,13 @@ describe("accept_pairing_invite", () => {
   test("a guesser who is out of misses cannot join an invite they then hit", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
     const accept = (code: string) => guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
     for (let attempt = 0; attempt < 20; attempt += 1) {
       await accept(`Q${String(attempt).padStart(5, "0")}`);
     }
-    await expectFail(accept("ABC123"), "53300", "too many invite attempts");
+    await expectFail(accept(code), "53300", "too many invite attempts");
     expect(await t.run((ctx) => ctx.db.query("couples").collect())).toHaveLength(0);
   });
 
@@ -461,12 +440,12 @@ describe("accept_pairing_invite", () => {
     const t = newTest();
     const owner = await inviter(t);
     const guest = await createSignedInUser(t, {});
-    const inviteId = await createInvite(owner);
+    const { invite_id: inviteId, invite_code: code } = await createInvite(owner);
     const op = operation();
-    const joined = await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...op, p_started_on: "2024-02-29" });
+    const joined = await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...op, p_started_on: "2024-02-29" });
     const coupleId = joined.couple_id;
     expect(joined.refusal).toBeNull();
-    expect(await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...op, p_started_on: "2024-02-29" })).toEqual(joined);
+    expect(await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...op, p_started_on: "2024-02-29" })).toEqual(joined);
 
     const rows = await t.run(async (ctx) => ({
       couples: await ctx.db.query("couples").collect(),
@@ -501,15 +480,15 @@ describe("accept_pairing_invite", () => {
     const t = newTest();
     const owner = await inviter(t);
     const guest = await createSignedInUser(t, {});
-    const inviteId = await createInvite(owner);
-    const accept = (user: TestUser, code = "ABC123") =>
-      user.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
+    const { invite_id: inviteId, invite_code: code } = await createInvite(owner);
+    const accept = (user: TestUser, inviteCode = code) =>
+      user.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: inviteCode, ...operation() });
 
     expect((await accept(guest, "ZZZZZZ")).refusal).toBe("pairing invite is not available");
     await expectFail(accept(owner), "23514", "users cannot accept their own invite");
     await expectFail(accept(guest, "bad"), "23514", "invalid invite code");
     await expectFail(
-      t.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() }),
+      t.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() }),
       "42501",
       "authenticated user required",
     );
@@ -526,10 +505,10 @@ describe("accept_pairing_invite", () => {
   test("rejects when either user already has an active couple", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     const paired = await createCouple(t, { entitled: false });
     expect(
-      (await paired.first.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() })).refusal,
+      (await paired.first.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() })).refusal,
     ).toBe("one of the users already has an active couple");
 
     // The inviter paired with someone else after creating the invite.
@@ -557,7 +536,7 @@ describe("accept_pairing_invite", () => {
     const t = newTest();
     const owner = await inviter(t);
     const guest = await createSignedInUser(t, {});
-    await createInvite(owner);
+    const { invite_code: code } = await createInvite(owner);
     await t.run(async (ctx) => {
       const [low, high] = owner.userId < guest.userId ? [owner.userId, guest.userId] : [guest.userId, owner.userId];
       const pairId = newUuid();
@@ -571,13 +550,13 @@ describe("accept_pairing_invite", () => {
       });
     });
     expect(
-      (await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() })).refusal,
+      (await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() })).refusal,
     ).toBe("pairing invite is not available");
     await t.run(async (ctx) => {
       const block = (await ctx.db.query("relationship_blocks").first())!;
       await ctx.db.delete(block._id);
     });
-    const joined = await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() });
+    const joined = await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
     expect(joined).toEqual({ couple_id: expect.any(String), refusal: null });
   });
 
@@ -586,10 +565,10 @@ describe("accept_pairing_invite", () => {
     const owner = await inviter(t);
     const guest = await createSignedInUser(t, {});
     const other = await createSignedInUser(t, {});
-    await createInvite(owner);
-    await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() });
+    const { invite_code: code } = await createInvite(owner);
+    await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
     expect(
-      (await other.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "ABC123", ...operation() })).refusal,
+      (await other.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() })).refusal,
     ).toBe("pairing invite is not pending");
   });
 });
@@ -599,62 +578,60 @@ describe("validate and rotate", () => {
     const t = newTest();
     const owner = await inviter(t);
     const other = await createSignedInUser(t, {});
-    const id = await createInvite(owner);
+    const { invite_id: id, invite_code: code } = await createInvite(owner);
     const notFound = [{ invite_id: null, status: "not_found", expires_at: null }];
 
-    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "ABC123" })).toEqual([
+    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: code })).toEqual([
       { invite_id: id, status: "pending", expires_at: inDays(7) },
     ]);
-    expect(await other.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "ABC123" })).toEqual(notFound);
+    expect(await other.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: code })).toEqual(notFound);
     expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "ZZZZZZ" })).toEqual(notFound);
-    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: null, p_invite_code: "ABC123" })).toEqual(notFound);
+    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: null, p_invite_code: code })).toEqual(notFound);
     expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "  " })).toEqual(notFound);
     await expectFail(owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "bad" }), "23514");
 
     vi.setSystemTime(new Date(inDays(8)));
-    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "ABC123" })).toEqual([
+    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: code })).toEqual([
       { invite_id: id, status: "expired", expires_at: inDays(7) },
     ]);
     // The query does not write. The expiry cron persists the status.
     expect(await t.run((ctx) => ctx.db.query("pairing_invites").first())).toMatchObject({ status: "pending" });
     expect(await t.mutation(internal.pairing.expire_stale_pairing_invites, {})).toBe(1);
     expect(await t.run((ctx) => ctx.db.query("pairing_invites").first())).toMatchObject({ status: "expired" });
-    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: "ABC123" })).toEqual([
+    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: id, p_invite_code: code })).toEqual([
       { invite_id: id, status: "expired", expires_at: inDays(7) },
     ]);
   });
 
-  test("rotate_pairing_invite issues a new invite and revokes the old one", async () => {
+  test("rotate_pairing_invite issues a new invite with a new code and revokes the old one", async () => {
     const t = newTest();
     const owner = await inviter(t);
     const other = await inviter(t, "Other");
-    const oldId = await createInvite(owner);
-    const op = operation();
-    const args = { p_current_invite_id: oldId, p_invite_code: "K7M2PQ", ...op, p_expires_at: inDays(5) };
-    const newId = await owner.as.mutation(api.pairing.rotate_pairing_invite, args);
-    expect(newId).not.toBe(oldId);
-    expect(await owner.as.mutation(api.pairing.rotate_pairing_invite, args)).toBe(newId);
+    const old = await createInvite(owner);
+    const args = { p_current_invite_id: old.invite_id, ...operation(), p_expires_at: inDays(5) };
+    const rotated = await owner.as.mutation(api.pairing.rotate_pairing_invite, args);
+    expect(rotated.invite_id).not.toBe(old.invite_id);
+    expect(rotated.invite_code).not.toBe(old.invite_code);
+    expect(await owner.as.mutation(api.pairing.rotate_pairing_invite, args)).toEqual(rotated);
 
     const invites = await t.run((ctx) => ctx.db.query("pairing_invites").collect());
     const byId = Object.fromEntries(invites.map((invite) => [invite.id, invite]));
     const timestamp = await transactionClock(t);
-    expect(byId[oldId]).toMatchObject({ status: "revoked", revoked_at: timestamp(NOW) });
-    expect(byId[newId]).toMatchObject({ status: "pending", expires_at: inDays(5) });
+    expect(byId[old.invite_id]).toMatchObject({ status: "revoked", revoked_at: timestamp(NOW) });
+    expect(byId[rotated.invite_id]).toMatchObject({ status: "pending", expires_at: inDays(5) });
+    expect(await owner.as.query(api.pairing.validate_my_pairing_invite, { p_invite_id: rotated.invite_id, p_invite_code: rotated.invite_code })).toEqual([
+      { invite_id: rotated.invite_id, status: "pending", expires_at: inDays(5) },
+    ]);
 
     await expectFail(
-      other.as.mutation(api.pairing.rotate_pairing_invite, { p_current_invite_id: newId, p_invite_code: "N9N9N9", ...operation(), p_expires_at: inDays(5) }),
+      other.as.mutation(api.pairing.rotate_pairing_invite, { p_current_invite_id: rotated.invite_id, ...operation(), p_expires_at: inDays(5) }),
       "22023",
       "current invite is not available",
     );
     await expectFail(
-      owner.as.mutation(api.pairing.rotate_pairing_invite, { p_current_invite_id: null, p_invite_code: "N9N9N9", ...operation() }),
+      owner.as.mutation(api.pairing.rotate_pairing_invite, { p_current_invite_id: null, ...operation() }),
       "23514",
       "current invite id is required",
-    );
-    await expectFail(
-      owner.as.mutation(api.pairing.rotate_pairing_invite, { p_current_invite_id: newId, p_invite_code: "K7M2PQ", ...operation(), p_expires_at: inDays(5) }),
-      "23505",
-      "pairing_invite_secrets_code_hash_unique",
     );
   });
 });
@@ -663,7 +640,7 @@ describe("cleanup", () => {
   test("expire_stale_pairing_invites expires only pending invites past their expiry", async () => {
     const t = newTest();
     const owner = await inviter(t);
-    await createInvite(owner, "ABC123", inDays(1));
+    await createInvite(owner, inDays(1));
     expect(await t.mutation(internal.pairing.expire_stale_pairing_invites, {})).toBe(0);
     expect(await t.mutation(internal.pairing.expire_stale_pairing_invites, { p_now: inDays(2) })).toBe(1);
     expect(await t.mutation(internal.pairing.expire_stale_pairing_invites, { p_now: inDays(2) })).toBe(0);

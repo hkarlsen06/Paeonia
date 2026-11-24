@@ -95,7 +95,7 @@ export function storyShowsChat(story: Doc<"stories"> | null, coupleId: string): 
 }
 
 /** Whether the chat list shows the chat, as far as its subject decides (`isChatSubjectAvailable`). */
-async function subjectShowsChat(ctx: ReaderCtx, thread: Doc<"conversation_threads">): Promise<boolean> {
+export async function subjectShowsChat(ctx: ReaderCtx, thread: Doc<"conversation_threads">): Promise<boolean> {
   switch (thread.kind) {
     case "daily_question":
       return await questionChatIsOpen(ctx, thread);

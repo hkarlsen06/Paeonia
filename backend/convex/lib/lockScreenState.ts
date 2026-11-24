@@ -1,6 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { getEntitledCoupleIdForUser, listActiveMembers } from "./access";
-import { findCoupleDayAt, resolveCoupleDayAnchorAt, userLocalDate } from "./coupleDays";
+import { coupleDayAt, userLocalDate } from "./coupleDays";
 import { activeInstanceOfDay, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
@@ -151,9 +151,9 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
   const partnerProfile = partnerId === null ? null : await findProfile(ctx, partnerId);
   const partnerName = partnerId === null ? null : await nameAndSourceForViewer(ctx, userId, partnerId);
 
-  // The day row appears with the first activity of the day. Before that, the anchor gives the same window.
-  const existingDay = await findCoupleDayAt(ctx, coupleId, now);
-  const window = existingDay ?? (await resolveCoupleDayAnchorAt(ctx, coupleId, now));
+  // The day row appears with the first activity of the day. Before that, `coupleDayAt` gives its window.
+  const window = await coupleDayAt(ctx, coupleId, now);
+  const existingDay = "id" in window ? window : null;
   const participation = existingDay
     ? await getCoupleStreakParticipationForDay(ctx, coupleId, userId, existingDay.id)
     : { current_user_contributed_today: false, partner_contributed_today: false };

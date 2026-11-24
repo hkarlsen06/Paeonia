@@ -357,6 +357,16 @@ export async function applyCoupleActivity(
     return eventId;
   }
 
+  // After a move west, the rest of a date is a couple day of its own (`coupleDayAt`). The streak
+  // counts dates, so that day takes over as the last one without adding to the count.
+  if (coupleDay.local_date === existing.last_qualified_date) {
+    await ctx.db.patch(existing._id, withUpdatedAt({
+      last_qualified_couple_day_id: coupleDay.id,
+      next_activity_deadline_at: resolvedDeadline,
+    }));
+    return eventId;
+  }
+
   // A freeze the cron already spent on this gap, or one that is ready now, covers one missed day.
   const freezeOnGap = previousObservedAt !== null && freezeCoversGap(existing, previousObservedAt);
   let freezeUsedAt = existing.freeze_used_at;

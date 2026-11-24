@@ -25,9 +25,17 @@ export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string): Promis
   return [...byPhoto, ...byProvider].some((profile) => profile.deleted_at === undefined);
 }
 
-/** Port of `internal.media_asset_has_live_reference`. */
+/**
+ * Port of `internal.media_asset_has_live_reference`. A report's copy that is still to be made counts,
+ * so a file deleted right after the report stays until `copy_report_snapshot_asset` has read it.
+ */
 export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
   if (await profileShowsPhoto(ctx, assetId)) return true;
+  for await (const copy of ctx.db
+    .query("report_snapshot_assets")
+    .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", assetId))) {
+    if (copy.copy_status === "pending_copy") return true;
+  }
 
   const answerMedia = await ctx.db
     .query("daily_answer_media")
@@ -113,13 +121,20 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
  */
 export async function blobIsReferenced(ctx: ReaderCtx, storageId: Id<"_storage">): Promise<boolean> {
   return (
+    (await blobHoldsContent(ctx, storageId)) ||
+    (await ctx.db.query("data_export_parts").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
+    (await ctx.db.query("data_export_chunks").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null
+  );
+}
+
+/** `blobIsReferenced` without "Download my data" files, which only repackage the others. */
+export async function blobHoldsContent(ctx: ReaderCtx, storageId: Id<"_storage">): Promise<boolean> {
+  return (
     (await ctx.db.query("media_assets").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
     (await ctx.db
       .query("report_snapshot_assets")
       .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
       .first()) !== null ||
-    (await ctx.db.query("data_export_parts").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
-    (await ctx.db.query("data_export_chunks").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first()) !== null ||
     (await isStagedReviewDemoBlob(ctx, storageId))
   );
 }

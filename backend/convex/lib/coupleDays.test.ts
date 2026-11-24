@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createCouple, newTest } from "../test.setup";
+import { createCouple, newTest, setTimeZone } from "../test.setup";
 import {
   getOrCreateCoupleDayAt,
   getOrCreateTodayCoupleDay,
@@ -78,6 +78,23 @@ describe("get or create couple day", () => {
     expect(days.map((day) => day.local_date).sort()).toEqual(["2026-03-29", "2026-03-30"]);
     const spring = days.find((day) => day.local_date === "2026-03-29")!;
     expect(Date.parse(spring.ends_at) - Date.parse(spring.starts_at)).toBe(23 * 3_600_000);
+  });
+
+  test("a day made late for an earlier instant ends where the next stored day starts", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const osloDay = await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, "2026-10-11T10:00:00.000Z"));
+    await setTimeZone(t, couple.first.userId, "America/Los_Angeles");
+    // 14:00 on 10 October in Los Angeles, whose day would run until 07:00 UTC on the 11th.
+    const lateDay = await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, "2026-10-10T21:00:00.000Z"));
+    const days = await t.run((ctx) => ctx.db.query("couple_days").collect());
+    expect(days.find((day) => day.id === lateDay)).toMatchObject({
+      local_date: "2026-10-10",
+      anchor_time_zone_id: "America/Los_Angeles",
+      starts_at: "2026-10-10T07:00:00.000Z",
+      ends_at: "2026-10-10T22:00:00.000Z",
+    });
+    expect(await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, "2026-10-10T23:00:00.000Z"))).toBe(osloDay);
   });
 
   test("today's day uses the clock", async () => {

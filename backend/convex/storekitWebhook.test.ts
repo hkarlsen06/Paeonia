@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { api, internal } from "./_generated/api";
 import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
 import { newUuid } from "./lib/ids";
+import { rateLimiter } from "./lib/rateLimits";
 import { seedProducts } from "./storekit.testHelpers";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -265,6 +266,22 @@ describe("POST /apple/server-notifications", () => {
       body: { ok: false, error: "Invalid Apple notification" },
     });
     expect(await t.run((ctx) => ctx.db.query("storekit_notification_events").collect())).toHaveLength(0);
+  });
+
+  test("asks Apple to send again later once the server's notification budget is spent", async () => {
+    const { t, token } = await setup();
+    await t.run(async (ctx) => {
+      const { value } = await rateLimiter.getValue(ctx, "appleServerNotification");
+      expect((await rateLimiter.limit(ctx, "appleServerNotification", { count: Math.floor(value) })).ok).toBe(true);
+    });
+    const signedPayload = signedNotification(transactionPayload(token));
+    expect(await post(t, { signedPayload })).toEqual({ status: 429, body: { ok: false, error: "Too many requests" } });
+    expect(await t.run((ctx) => ctx.db.query("storekit_notification_events").collect())).toHaveLength(0);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    expect((await post(t, { signedPayload })).status).toBe(200);
+    vi.useRealTimers();
   });
 
   test("rejects another app's notification", async () => {

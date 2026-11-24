@@ -1,16 +1,19 @@
 import { paginationOptsValidator } from "convex/server";
 import type { Id } from "./_generated/dataModel";
 import { internalQuery, type QueryCtx } from "./_generated/server";
-import { blobIsReferenced, profileShowsPhoto } from "./lib/mediaOrphans";
+import { blobHoldsContent, profileShowsPhoto } from "./lib/mediaOrphans";
 
 /**
  * True when the backup keeps the file. A profile photo counts only while a profile shows it, because
  * an account without a subscription can upload them, and one nobody shows is deleted within a day.
+ * A "Download my data" zip is left out. It repackages files the backup already holds under a new
+ * hash, so three a day from someone with many videos would fill the backup, and after a restore the
+ * person asks for a new one.
  */
 async function isBackedUp(ctx: QueryCtx, storageId: Id<"_storage">): Promise<boolean> {
   const asset = await ctx.db.query("media_assets").withIndex("by_storage_id", (q) => q.eq("storage_id", storageId)).first();
   if (asset?.upload_purpose === "profile_photo") return await profileShowsPhoto(ctx, asset.id);
-  return await blobIsReferenced(ctx, storageId);
+  return await blobHoldsContent(ctx, storageId);
 }
 
 /**

@@ -680,15 +680,10 @@ describe("queue_subscription_trial_reminders", () => {
       p_client_sequence: ++sequence,
       p_local_created_at: new Date().toISOString(),
     });
-    const invite = async (payer: Seed, code: string) => {
-      await payer.user.as.mutation(api.pairing.create_pairing_invite, {
-        p_invite_code: code,
-        ...operation(),
-        p_expires_at: hoursFromNow(24 * 30),
-      });
-    };
-    const partnerJoins = async (payer: Seed, code: string) => {
-      await invite(payer, code);
+    const invite = async (payer: Seed) =>
+      await payer.user.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_expires_at: hoursFromNow(24 * 30) });
+    const partnerJoins = async (payer: Seed) => {
+      const { invite_code: code } = await invite(payer);
       const partner = await createSignedInUser(t, { name: "Partner" });
       await partner.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
     };
@@ -697,12 +692,12 @@ describe("queue_subscription_trial_reminders", () => {
     const paired = await trial(t, "paired", { expiresInHours: 48.5 });
     const joinsLater = await trial(t, "joins-later", { expiresInHours: 48.5 });
     const left = await trial(t, "left", { expiresInHours: 48.5 });
-    await invite(invited, "W4X9RT");
-    await partnerJoins(paired, "ABC123");
-    await partnerJoins(left, "H3N8VC");
+    await invite(invited);
+    await partnerJoins(paired);
+    await partnerJoins(left);
     expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, {})).toBe(6);
     // This partner joins after the reminder was queued, before it goes out.
-    await partnerJoins(joinsLater, "K7M2PQ");
+    await partnerJoins(joinsLater);
     // This payer's partner joined, and then the payer left. Nobody is on the way.
     await left.user.as.mutation(api.relationship.leave_relationship, operation());
 

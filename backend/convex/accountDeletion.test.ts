@@ -587,8 +587,8 @@ describe("delete_account action", () => {
 
     const job = await t.run((ctx) => ctx.db.query("account_deletion_jobs").first());
     expect(job).toMatchObject({ status: "completed", provider_revocation_status: "succeeded" });
-    expect(await t.run((ctx) => ctx.db.query("favorites").collect())).toEqual([]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("favorites").collect())).toEqual([]);
   });
 
   test("deletes the reactions the person made and keeps the partner's", async () => {
@@ -610,10 +610,40 @@ describe("delete_account action", () => {
       }
     });
     await couple.first.as.action(api.identity.delete_account, { appleAuthorizationCode: "auth-code" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
     const left = await t.run((ctx) => ctx.db.query("reactions").collect());
     expect(left.map((row) => row.user_id)).toEqual([couple.second.userId]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
+
+  test("deletes an account with more reactions than one mutation can remove", async () => {
+    const t = newTest({ enforceLimits: true });
+    await configureApple();
+    stubNetwork();
+    const couple = await appleCoupleWithData(t);
+    const reaction = (userId: string) => ({
+      target_kind: "story" as const,
+      target_id: newUuid(),
+      couple_id: couple.coupleId,
+      user_id: userId,
+      emoji: "❤️",
+      created_at: NOW,
+      updated_at: NOW,
+    });
+    // More rows than one mutation may write, so deleting them all at once fails.
+    for (let batch = 0; batch < 5; batch++) {
+      await t.run(async (ctx) => {
+        for (let index = 0; index < 3_300; index++) await ctx.db.insert("reactions", reaction(couple.first.userId));
+      });
+    }
+    await t.run((ctx) => ctx.db.insert("reactions", reaction(couple.second.userId)));
+
+    await couple.first.as.action(api.identity.delete_account, { appleAuthorizationCode: "auth-code" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const job = await t.run((ctx) => ctx.db.query("account_deletion_jobs").first());
+    expect(job).toMatchObject({ status: "completed" });
+    const left = await t.run((ctx) => ctx.db.query("reactions").collect());
+    expect(left.map((row) => row.user_id)).toEqual([couple.second.userId]);
+  }, 60_000);
 
   test("deletes the blocks the person made and the blocks made against them, and keeps other people's", async () => {
     const t = newTest();
@@ -637,9 +667,9 @@ describe("delete_account action", () => {
       }
     });
     await couple.first.as.action(api.identity.delete_account, { appleAuthorizationCode: "auth-code" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
     const left = await t.run((ctx) => ctx.db.query("relationship_blocks").collect());
     expect(left.map((row) => row.blocked_by_user_id)).toEqual([others.first.userId]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("deletes the person's own relationship rows at once, and the partner keeps the notice and can still report them", async () => {

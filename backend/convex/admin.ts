@@ -359,6 +359,7 @@ async function resolveCorrectionRequest(
     withTouch(request, {
       status: outcome,
       completed_at: outcome === "completed" ? now : undefined,
+      closed_at: now,
       visible_status_message: message,
     }),
   );

@@ -27,7 +27,7 @@ import {
 } from "./lib/subscriptionNotices";
 import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
-import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
+import { consumeGlobalRateLimit, consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import {
   findAppAccountTokenOwner,
   orphanedSubscriptionState,
@@ -499,6 +499,12 @@ export const queue_subscription_running_notices = internalMutation({
 
 // ---- Apple App Store Server Notifications webhook ----
 
+/** Takes one from the server-wide `appleServerNotification` bucket. False when it is empty. */
+export const take_server_notification = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<boolean> => (await rateLimiter.limit(ctx, "appleServerNotification")).ok,
+});
+
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
@@ -583,6 +589,9 @@ export const apple_server_notifications = httpAction(async (ctx, request) => {
     // Anyone can post here, and the signature check runs in a Node action, so junk stops first.
     if (!hasAppleJwsShape(signedPayload)) {
       return jsonResponse(400, { ok: false, error: "Invalid Apple notification" });
+    }
+    if (!(await ctx.runMutation(internal.storekit.take_server_notification, {}))) {
+      return jsonResponse(429, { ok: false, error: "Too many requests" });
     }
 
     const verification = await ctx.runAction(internal.storekitNode.verify_notification, { signedPayload });

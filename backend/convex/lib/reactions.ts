@@ -396,11 +396,3 @@ export async function deleteReactionsOfThread(ctx: WriterCtx, threadId: string):
     await deleteReactionsOf(ctx, "thread_message", message.id);
   }
 }
-
-/** Everything one person ever reacted with, for account deletion. */
-export async function reactionsByUser(ctx: ReaderCtx, userId: string): Promise<Doc<"reactions">[]> {
-  return await ctx.db
-    .query("reactions")
-    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-    .collect();
-}

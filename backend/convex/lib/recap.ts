@@ -18,7 +18,8 @@ const MAX_HIGHLIGHTS = 3;
 
 // A counting call reads whole sources while they fit in a page, and pages through at most one source
 // that does not, since Convex allows one `.paginate` per function. It stops before CALL_READS. A source
-// that reads another document for each row gets pages of PAGE / readsPerRow rows.
+// that reads another document for each row gets pages of PAGE / readsPerRow rows. A source with parts
+// reads one index range per part, in turn, and an empty range still costs a read.
 const PAGE = 400;
 const CALL_READS = 1_000;
 
@@ -142,6 +143,7 @@ export async function startRecap(
       member_ids: members.map((member) => member.user_id),
       time_zone: timeZone,
       source: 0,
+      part: 0,
       cursor: null,
       answered: [],
       answered_by_both: [],
@@ -175,12 +177,14 @@ type Rows<T> = {
 };
 
 type Source<T> = {
-  /** The rows to read, or null when there are none. */
-  rows: (step: Step) => Promise<Rows<T> | null>;
-  /** Adds one batch of rows to the counts. Batches come in index order. */
-  add: (step: Step, rows: T[]) => void | Promise<void>;
+  /** The rows of one part to read, or null when there are none. */
+  rows: (step: Step, part: number) => Promise<Rows<T> | null>;
+  /** Adds one batch of a part's rows to the counts. Batches come in index order. */
+  add: (step: Step, rows: T[], part: number) => void | Promise<void>;
   /** Reads per row, the row included, when `add` reads more documents. */
   readsPerRow?: number;
+  /** How many index ranges the source reads, one after another. One unless set. */
+  parts?: (step: Step) => number;
 };
 
 const source = <T>(spec: Source<T>): Source<unknown> => spec as Source<unknown>;
@@ -199,26 +203,6 @@ function answersOf(member: number, add: (step: Step, instanceIds: string[]) => v
         .withIndex("by_user_id_created_at", (q) =>
           q.eq("user_id", counting.member_ids[member]).gte("created_at", startAt).lt("created_at", endAt)),
     add: (step, answers) => add(step, answers.filter((answer) => isVisibleAnswer(answer)).map((answer) => answer.instance_id)),
-  });
-}
-
-function photosOf(member: number) {
-  return source<Doc<"memory_media">>({
-    rows: async ({ ctx, counting }) =>
-      ctx.db
-        .query("memory_media")
-        .withIndex("by_owner_user_id_memory_id", (q) => q.eq("owner_user_id", counting.member_ids[member])),
-    add: async ({ ctx, counting }, links) => {
-      const index = new Map(counting.memories.map((memory, at) => [memory.id, at]));
-      for (const link of links) {
-        const at = index.get(link.memory_id);
-        if (at === undefined || link.deleted_at !== undefined || link.moderation_status !== "visible") continue;
-        // Videos and voice notes share the table, and the recap counts photos.
-        if ((await getByUuid(ctx, "media_assets", link.media_asset_id))?.media_type !== "image") continue;
-        counting.memories[at].photos += 1;
-      }
-    },
-    readsPerRow: 2,
   });
 }
 
@@ -301,8 +285,24 @@ const SOURCES: Source<unknown>[] = [
       }
     },
   }),
-  photosOf(0),
-  photosOf(1),
+  // The shown photos of each memory the count found, one memory per part.
+  source<Doc<"memory_media">>({
+    parts: ({ counting }) => counting.memories.length,
+    rows: async ({ ctx, counting }, part) =>
+      ctx.db
+        .query("memory_media")
+        .withIndex("by_memory_id_moderation_status_deleted_at", (q) =>
+          q.eq("memory_id", counting.memories[part].id).eq("moderation_status", "visible").eq("deleted_at", undefined)),
+    add: async ({ ctx, counting }, links, part) => {
+      for (const link of links) {
+        // Videos and voice notes share the table, and the recap counts photos.
+        if ((await getByUuid(ctx, "media_assets", link.media_asset_id))?.media_type === "image") {
+          counting.memories[part].photos += 1;
+        }
+      }
+    },
+    readsPerRow: 2,
+  }),
   source<Doc<"stories">>({
     rows: async ({ ctx, recap, startAt, endAt }) =>
       ctx.db
@@ -436,25 +436,30 @@ export async function countRecapStep(
     endAt: startOfLocalDay(recap.period_end, counting.time_zone),
   };
   const next = () => {
-    counting.source += 1;
+    counting.part += 1;
     counting.cursor = null;
   };
   let read = 0;
   let paged = false;
   while (counting.source < SOURCES.length) {
-    const { rows, add, readsPerRow = 1 } = SOURCES[counting.source];
+    const { rows, add, readsPerRow = 1, parts } = SOURCES[counting.source];
+    if (counting.part >= (parts?.(step) ?? 1)) {
+      counting.source += 1;
+      counting.part = 0;
+      continue;
+    }
     const pageRows = Math.floor(PAGE / readsPerRow);
     if (counting.cursor === null) {
-      if (read + (pageRows + 1) * readsPerRow > CALL_READS) break;
-      const query = await rows(step);
+      if (read + 1 + (pageRows + 1) * readsPerRow > CALL_READS) break;
+      const query = await rows(step, counting.part);
       if (!query) {
         next();
         continue;
       }
       const all = await query.take(pageRows + 1);
-      read += all.length * readsPerRow;
+      read += 1 + all.length * readsPerRow;
       if (all.length <= pageRows) {
-        await add(step, all);
+        await add(step, all, counting.part);
         next();
         continue;
       }
@@ -462,9 +467,9 @@ export async function countRecapStep(
     // Too big for one read: page through it, one page per call.
     if (paged || read + pageRows * readsPerRow > CALL_READS) break;
     paged = true;
-    const page = await (await rows(step))!.paginate({ numItems: pageRows, cursor: counting.cursor });
+    const page = await (await rows(step, counting.part))!.paginate({ numItems: pageRows, cursor: counting.cursor });
     read += page.page.length * readsPerRow;
-    await add(step, page.page);
+    await add(step, page.page, counting.part);
     if (page.isDone) {
       next();
     } else {

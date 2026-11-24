@@ -483,7 +483,11 @@ async function applyQuestion(ctx: WriterCtx, question: QuestionPayload): Promise
           await ctx.db.patch(other._id, { status: "retired", retired_at: other.retired_at ?? nowIso() });
         }
       }
-      await ctx.db.patch(row._id, { status: "active", retired_at: undefined });
+      // A sync that changes nothing writes nothing, so the daily and topic queries every phone holds
+      // open do not run again.
+      if (row.status !== "active" || row.retired_at !== undefined) {
+        await ctx.db.patch(row._id, { status: "active", retired_at: undefined });
+      }
       // ponytail: before launch, every daily question shows the newest wording, so a fixed typo
       // reaches questions already handed out. Stop once real answers exist: an answer should keep
       // the version it was written for (docs/mvp-release-checklist.md).
@@ -500,15 +504,19 @@ async function applyQuestion(ctx: WriterCtx, question: QuestionPayload): Promise
         }
       }
     } else if (version.status === "retired") {
-      await ctx.db.patch(row._id, {
-        status: "retired",
-        retired_at: row.retired_at ?? (version.retired_at ? timestampArg(version.retired_at) : nowIso()),
-      });
+      if (row.status !== "retired" || row.retired_at === undefined) {
+        await ctx.db.patch(row._id, {
+          status: "retired",
+          retired_at: row.retired_at ?? (version.retired_at ? timestampArg(version.retired_at) : nowIso()),
+        });
+      }
     } else {
       if (row.retired_at !== undefined) {
         checkViolation("question_versions", "question_versions_retired_state_check");
       }
-      await ctx.db.patch(row._id, { status: version.status });
+      if (row.status !== version.status) {
+        await ctx.db.patch(row._id, { status: version.status });
+      }
     }
   }
 

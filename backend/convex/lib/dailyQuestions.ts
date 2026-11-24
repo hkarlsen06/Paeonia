@@ -416,17 +416,18 @@ export function subtractMonths(iso: string, months: number): string {
 export type QuestionHistory = Map<string, string>;
 
 /**
- * Reads the couple's daily instances, one per couple day plus skipped ones. Skipped questions
- * don't count, since a skip has its own exclusion window.
+ * Reads the couple's live instances: one per couple day, and at most one per topic question. Skipped
+ * questions don't count, since a skip has its own exclusion window, and the index leaves them out so
+ * skips never add to this read.
  */
 export async function loadCoupleQuestionHistory(ctx: ReaderCtx, coupleId: string): Promise<QuestionHistory> {
   const instances = await ctx.db
     .query("daily_question_instances")
-    .withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", coupleId))
+    .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
     .collect();
   const latest: QuestionHistory = new Map();
   for (const instance of instances) {
-    if (isTopicInstance(instance) || !isLive(instance)) continue;
+    if (isTopicInstance(instance)) continue;
     const seen = latest.get(instance.question_id);
     if (seen === undefined || instance.created_at > seen) latest.set(instance.question_id, instance.created_at);
   }

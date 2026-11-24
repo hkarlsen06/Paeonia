@@ -79,8 +79,9 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
           canvas.deleted_at !== undefined) return fail("42501", "media description is not writable");
       const asset = requireUsableAsset(await getByUuid(ctx, "media_assets", revision.payload_media_asset_id),
         userId, coupleId, ["drawing_payload"]);
+      // No path check: the inviter's first drawing keeps its drafts path (`materializeDrawing`).
       if (asset.reserved_parent_kind !== "widget_drawing_revision" || asset.reserved_parent_id !== revision.id ||
-          asset.upload_purpose !== "widget_drawing_payload" || asset.storage_path !== `${coupleId}/${canvas.id}/revisions/${revision.id}/drawing.pkdrawing`) {
+          asset.upload_purpose !== "widget_drawing_payload") {
         fail("42501", "media description is not writable");
       }
       return { kind: "widget", row: revision };

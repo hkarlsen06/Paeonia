@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
-import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
+import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 import { mutation } from "./lib/functions";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { isApnsToken } from "./lib/apns";
@@ -183,7 +183,12 @@ export const check_game_activities = internalMutation({
     if (args.cursor === undefined && (await chainIsRunning(ctx, "game_activities"))) return null;
     const at = nowIso();
     const page = await ctx.db.query("game_live_activities").paginate({ cursor: args.cursor ?? null, numItems: CHECK_PAGE });
-    for (const row of page.page) await checkGameActivity(ctx, row, at);
+    for (const row of page.page) {
+      const rowId = row._id;
+      await runCronItem("game_activities", row.id, () =>
+        ctx.runMutation(internal.liveActivities.check_game_activity, { row_id: rowId, at }),
+      );
+    }
     if (!page.isDone) {
       await recordChainPage(
         ctx,
@@ -191,6 +196,16 @@ export const check_game_activities = internalMutation({
         await ctx.scheduler.runAfter(0, internal.liveActivities.check_game_activities, { cursor: page.continueCursor }),
       );
     }
+    return null;
+  },
+});
+
+/** One activity of a `check_game_activities` page, in its own transaction. Skips one that ended meanwhile. */
+export const check_game_activity = internalMutation({
+  args: { row_id: v.id("game_live_activities"), at: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.row_id);
+    if (row) await checkGameActivity(ctx, row, args.at);
     return null;
   },
 });

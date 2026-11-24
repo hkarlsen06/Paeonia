@@ -522,7 +522,9 @@ export function environmentOrder(preferred: ApnsEnvironment): ApnsEnvironment[] 
 /**
  * Sends through the preferred host and falls back to the other one when APNs
  * says BadDeviceToken. A token is valid on exactly one host. 410 Unregistered,
- * or BadDeviceToken on the last host, marks the token dead. A token APNs refuses for
+ * or BadDeviceToken from both hosts, marks the token dead. BadDeviceToken from one
+ * host while the other could not be asked (its provider token failed) is a server
+ * problem, so the token stays and the send retries. A token APNs refuses for
  * itself alone (`DEVICE_REJECTIONS`) is not retried either. Any other failure
  * is not an environment mismatch, so pushWorkpool retries it later.
  */
@@ -532,6 +534,7 @@ export async function sendWithEnvironmentFallback(
 ): Promise<ApnsSendResult> {
   const order = environmentOrder(request.preferredEnvironment);
   let lastError = "no delivery attempt";
+  let unreachedHostError: string | null = null;
 
   for (let index = 0; index < order.length; index += 1) {
     const environment = order[index];
@@ -542,6 +545,7 @@ export async function sendWithEnvironmentFallback(
       jwt = await transport.providerToken(environment);
     } catch (error) {
       lastError = `provider token: ${errorMessage(error)}`;
+      unreachedHostError = lastError;
       continue;
     }
 
@@ -553,10 +557,12 @@ export async function sendWithEnvironmentFallback(
     const reason = response.reason || `status ${response.status}`;
     lastError = reason;
 
-    if (response.status === 400 && reason === "BadDeviceToken" && !isLastAttempt) {
-      continue;
+    if (response.status === 400 && reason === "BadDeviceToken") {
+      if (!isLastAttempt) continue;
+      if (unreachedHostError) return { ok: false, error: `${reason}, other host ${unreachedHostError}`, environment };
+      return { ok: false, error: reason, invalidToken: true, environment };
     }
-    if (response.status === 410 || (response.status === 400 && reason === "BadDeviceToken")) {
+    if (response.status === 410) {
       return { ok: false, error: reason, invalidToken: true, environment };
     }
     if (response.status === 400 && DEVICE_REJECTIONS.has(reason)) {

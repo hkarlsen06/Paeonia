@@ -183,18 +183,19 @@ async function questionCandidates(frame: Frame): Promise<Candidate[]> {
     }
   }
 
-  // Every round asked on an "on this day" date.
+  // Every round asked on an "on this day" date. A date can have two days when the couple's zone moved west.
   for (const date of onThisDayDates(frame)) {
-    const day = await ctx.db
+    const days = await ctx.db
       .query("couple_days")
       .withIndex("by_couple_id_local_date", (q) => q.eq("couple_id", frame.coupleId).eq("local_date", date))
-      .unique();
-    if (!day) continue;
-    const rows = await ctx.db
-      .query("daily_question_instances")
-      .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id))
-      .take(DAY_LIMIT);
-    for (const instance of rows) instances.set(instance.id, { instance, day });
+      .collect();
+    for (const day of days) {
+      const rows = await ctx.db
+        .query("daily_question_instances")
+        .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id))
+        .take(DAY_LIMIT);
+      for (const instance of rows) instances.set(instance.id, { instance, day });
+    }
   }
 
   const memberIds = members.map((member) => member.user_id);

@@ -81,6 +81,8 @@ const talkRecord = v.object({
   planned_for: optTs,
 });
 
+// Nothing clears `moderated_by` or `moderation_report_id` when the user or report it names goes, so
+// a report id can name a report that `pruneClosedReports` in `retention.ts` has deleted.
 const moderation = {
   moderation_status: moderationStatus,
   moderated_at: optTs,
@@ -238,7 +240,6 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_user_id_grant_kind_product_id", ["user_id", "grant_kind", "product_id"])
-    .index("by_product_id", ["product_id"])
     .index("by_source_review_session_id", ["source_review_session_id"])
     .index("by_status_expires_at", ["status", "expires_at"])
     .index("by_status_revoked_at", ["status", "revoked_at"])
@@ -304,7 +305,6 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_dedupe_key", ["dedupe_key"])
     .index("by_recipient_user_id_created_at", ["recipient_user_id", "created_at"])
-    .index("by_target_device_id", ["target_device_id"])
     .index("by_created_at", ["created_at"]),
 
   // FK: pair_id -> relationship_pairs restrict; source_report_id -> content_reports cascade
@@ -365,17 +365,10 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_uuid", ["id"])
-    .index("by_bucket_storage_path", ["bucket", "storage_path"])
-    .index("by_delete_after_storage_delete_status", ["delete_after", "storage_delete_status"])
     .index("by_report_id_source_media_asset_id", ["report_id", "source_media_asset_id"])
     .index("by_source_media_asset_id", ["source_media_asset_id"])
     .index("by_storage_id", ["storage_id"])
-    .index("by_storage_delete_status_delete_after", ["storage_delete_status", "delete_after"])
-    .index("by_storage_delete_status_storage_delete_attempts_updated_at", [
-      "storage_delete_status",
-      "storage_delete_attempts",
-      "updated_at",
-    ]),
+    .index("by_storage_delete_status_delete_after", ["storage_delete_status", "delete_after"]),
 
   // FK: report_id -> content_reports cascade
   report_snapshots: defineTable({
@@ -423,7 +416,6 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_code_id_redeemed_at", ["code_id", "redeemed_at"])
     .index("by_couple_id", ["couple_id"])
-    .index("by_entitlement_grant_id", ["entitlement_grant_id"])
     .index("by_user_id_redeemed_at", ["user_id", "redeemed_at"]),
 
   // FK: user_id -> users cascade
@@ -513,9 +505,8 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_environment_transaction_id", ["environment", "transaction_id"])
     .index("by_environment_original_transaction_id", ["environment", "original_transaction_id"])
-    .index("by_product_id_user_id", ["product_id", "user_id"])
     .index("by_raw_payload_id", ["raw_payload_id"])
-    .index("by_purchased_at", ["purchased_at"])
+    .index("by_purchased_at_created_at", ["purchased_at", "created_at"])
     .index("by_status_expires_at", ["status", "expires_at"])
     .index("by_is_free_trial_status_expires_at", ["is_free_trial", "status", "expires_at"])
     .index("by_auto_renew_off_status_expires_at", ["auto_renew_off", "status", "expires_at"])
@@ -542,8 +533,7 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_environment_transaction_id", ["environment", "transaction_id"])
     .index("by_couple_id_restored_at", ["couple_id", "restored_at"])
-    .index("by_product_id", ["product_id"])
-    .index("by_purchased_at", ["purchased_at"])
+    .index("by_purchased_at_created_at", ["purchased_at", "created_at"])
     .index("by_purchaser_user_id_restored_at", ["purchaser_user_id", "restored_at"])
     .index("by_raw_payload_id", ["raw_payload_id"]),
 
@@ -647,14 +637,13 @@ export default defineSchema({
     resolved_at: optTs,
   })
     .index("by_uuid", ["id"])
-    .index("by_couple_id_created_at", ["couple_id", "created_at"])
     .index("by_pair_id", ["pair_id"])
     .index("by_reported_user_id_created_at", ["reported_user_id", "created_at"])
     .index("by_reporter_user_id_created_at", ["reporter_user_id", "created_at"])
     .index("by_resolved_at", ["resolved_at"])
     .index("by_status_created_at", ["status", "created_at"]),
 
-  // FK: couple_id -> couples cascade; moderated_by -> users set null; moderation_report_id -> content_reports set null
+  // FK: couple_id -> couples cascade.
   conversation_threads: defineTable({
     id: uuid,
     couple_id: uuid,
@@ -677,12 +666,8 @@ export default defineSchema({
     .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])
     // The chats that wait for one person, for the app icon.
     .index("by_couple_id_unread_for_user_id", ["couple_id", "unread_for_user_id"])
-    .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"])
     // Finds the couple chat, the one `couple` thread a couple has. It needs no link table.
-    .index("by_couple_id_kind", ["couple_id", "kind"])
-    .index("by_created_by_user_id", ["created_by_user_id"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"]),
+    .index("by_couple_id_kind", ["couple_id", "kind"]),
 
   // FK: couple_id -> couples cascade; couple_day_id -> couple_days cascade. dedupe_key is unique.
   couple_activity_events: defineTable({
@@ -701,12 +686,12 @@ export default defineSchema({
     .index("by_couple_id_couple_day_id_activity_kind", ["couple_id", "couple_day_id", "activity_kind"])
     // Games played and daily questions answered during a call (`endCall` in lib/calls.ts).
     .index("by_couple_id_activity_kind_occurred_at", ["couple_id", "activity_kind", "occurred_at"])
-    .index("by_couple_day_id", ["couple_day_id"])
     // A person's first event of a couple day, so no read grows with how many events the day has.
     .index("by_couple_day_id_user_id_occurred_at", ["couple_day_id", "user_id", "occurred_at"])
     .index("by_user_id_created_at", ["user_id", "created_at"]),
 
-  // FK: couple_id -> couples cascade. (couple_id, local_date) is unique.
+  // FK: couple_id -> couples cascade. A couple's days never overlap. Two can share a local_date after
+  // the couple's zone moves west (`coupleDayAt` in `lib/coupleDays.ts`).
   couple_days: defineTable({
     id: uuid,
     couple_id: uuid,
@@ -799,8 +784,7 @@ export default defineSchema({
     answer_id: uuid,
     selected_user_id: uuid,
   })
-    .index("by_answer_id", ["answer_id"])
-    .index("by_selected_user_id", ["selected_user_id"]),
+    .index("by_answer_id", ["answer_id"]),
 
   // The option an `either_or` answer picked. FK: answer_id -> daily_question_answers cascade. answer_id is unique.
   daily_answer_option_choice: defineTable({
@@ -831,9 +815,7 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_instance_id_user_id", ["instance_id", "user_id"])
-    .index("by_user_id_created_at", ["user_id", "created_at"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"]),
+    .index("by_user_id_created_at", ["user_id", "created_at"]),
 
   // FK: couple_day_id -> couple_days cascade; question_version_id -> question_versions cascade; replaced_by_instance_id -> self set null.
   // A couple day has at most one active instance: the question both partners answer that day.
@@ -859,9 +841,9 @@ export default defineSchema({
     .index("by_couple_day_id_question_version_id", ["couple_day_id", "question_version_id"])
     .index("by_couple_id_question_id", ["couple_id", "question_id"])
     .index("by_couple_id", ["couple_id"])
+    .index("by_couple_id_status", ["couple_id", "status"])
     .index("by_couple_id_topic_collection_id", ["couple_id", "topic_collection_id"])
-    .index("by_question_version_id", ["question_version_id"])
-    .index("by_replaced_by_instance_id", ["replaced_by_instance_id"]),
+    .index("by_question_version_id", ["question_version_id"]),
 
   // FK: couple_id, couple_day_id, question_id, skipped_instance_id, replacement_instance_id, user_id all cascade
   daily_question_shuffles: defineTable({
@@ -879,9 +861,7 @@ export default defineSchema({
     .index("by_couple_day_id_user_id", ["couple_day_id", "user_id"])
     // A skipped question stays out of the couple's picks until exclude_until.
     .index("by_couple_id_question_id_exclude_until", ["couple_id", "question_id", "exclude_until"])
-    .index("by_question_id", ["question_id"])
     .index("by_replacement_instance_id", ["replacement_instance_id"])
-    .index("by_skipped_instance_id", ["skipped_instance_id"])
     .index("by_user_id_question_id_exclude_until", ["user_id", "question_id", "exclude_until"]),
 
   // One chat per question and couple, whatever version or instance the question comes back as.
@@ -1131,6 +1111,7 @@ export default defineSchema({
         member_ids: v.array(uuid),
         time_zone: v.string(),
         source: v.number(),
+        part: v.number(),
         cursor: v.union(v.string(), v.null()),
         answered: v.array(uuid),
         answered_by_both: v.array(uuid),
@@ -1186,7 +1167,7 @@ export default defineSchema({
   // A `together` letter has no deliver_at and arrives at the partners' next meeting (letters.ts).
   // The recipient never reads a sealed letter, nor the body, card, image or written time of one
   // they have not opened (`get_letters`, the image read check). Only the author deletes, which sets
-  // deleted_at. Each read range has deleted_at in its key, so deleted letters cost no reads, and
+  // deleted_at and clears the template, body and image (`delete_letter`). Each read range has deleted_at in its key, so deleted letters cost no reads, and
   // the recipient's ranges need delivered_at, so a sealed letter never re-runs their reads.
   // FK: couple_id -> couples cascade; author_user_id, recipient_user_id -> users cascade;
   // media_asset_id -> media_assets restrict.
@@ -1195,8 +1176,8 @@ export default defineSchema({
     couple_id: uuid,
     author_user_id: uuid,
     recipient_user_id: uuid,
-    template_key: literals(...LETTER_TEMPLATE_KEYS),
-    body: v.string(),
+    template_key: v.optional(literals(...LETTER_TEMPLATE_KEYS)),
+    body: v.optional(v.string()),
     media_asset_id: optUuid,
     delivery_kind: literals(...LETTER_DELIVERY_KINDS),
     deliver_at: optTs,
@@ -1272,7 +1253,7 @@ export default defineSchema({
     .index("by_user_id", ["user_id"])
     .index("by_paused_until", ["paused_until"]),
 
-  // FK: couple_id -> couples cascade; moderated_by -> users set null; moderation_report_id -> content_reports set null.
+  // FK: couple_id -> couples cascade.
   // (bucket, storage_path) is unique.
   media_assets: defineTable({
     id: uuid,
@@ -1339,17 +1320,8 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_bucket_storage_path", ["bucket", "storage_path"])
     .index("by_couple_id_created_at", ["couple_id", "created_at"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_owner_user_id_created_at", ["owner_user_id", "created_at"])
     .index("by_owner_user_id_upload_status_upload_purpose", ["owner_user_id", "upload_status", "upload_purpose"])
-    .index("by_reserved_parent_kind_reserved_parent_id", ["reserved_parent_kind", "reserved_parent_id"])
-    .index("by_sha256", ["sha256"])
-    .index("by_storage_delete_status_storage_delete_attempts_updated_at", [
-      "storage_delete_status",
-      "storage_delete_attempts",
-      "updated_at",
-    ])
     .index("by_storage_delete_status_updated_at", ["storage_delete_status", "updated_at"])
     .index("by_upload_status_upload_expires_at", ["upload_status", "upload_expires_at"])
     .index("by_storage_id", ["storage_id"])
@@ -1405,11 +1377,6 @@ export default defineSchema({
     .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])
     .index("by_couple_id_visit_id", ["couple_id", "visit_id"])
     .index("by_couple_id_call_id", ["couple_id", "call_id"])
-    .index("by_created_by_user_id", ["created_by_user_id"])
-    .index("by_last_edited_by_user_id", ["last_edited_by_user_id"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
-    .index("by_couple_id_moderation_status_deleted_at", ["couple_id", "moderation_status", "deleted_at"])
     .index("by_couple_id", ["couple_id"]),
 
   // FK: memory_id -> memories cascade; media_asset_id and motion_media_asset_id -> media_assets cascade.
@@ -1437,9 +1404,6 @@ export default defineSchema({
     .index("by_motion_media_asset_id", ["motion_media_asset_id"])
     .index("by_call_id_created_at", ["call_id", "created_at"])
     .index("by_memory_id_sort_order", ["memory_id", "sort_order"])
-    .index("by_memory_id_updated_at", ["memory_id", "updated_at"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_owner_user_id_memory_id", ["owner_user_id", "memory_id"])
     .index("by_memory_id_moderation_status_deleted_at", ["memory_id", "moderation_status", "deleted_at"]),
 
@@ -1459,8 +1423,6 @@ export default defineSchema({
     .index("by_memory_id_user_id", ["memory_id", "user_id"])
     .index("by_memory_id_updated_at", ["memory_id", "updated_at"])
     .index("by_memory_id_moderation_status_deleted_at", ["memory_id", "moderation_status", "deleted_at"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_user_id_updated_at", ["user_id", "updated_at"]),
 
   // FK: memory_id -> memories cascade; thread_id -> conversation_threads cascade. Both unique.
@@ -1555,6 +1517,8 @@ export default defineSchema({
     verified_at: optTs,
     completed_at: optTs,
     cancelled_at: optTs,
+    // When the request was completed, rejected or cancelled. The three years it is kept count from here.
+    closed_at: optTs,
     contact_email: optString,
     requester_note: optString,
     visible_status_message: optString,
@@ -1565,12 +1529,11 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_user_id_request_kind_status", ["user_id", "request_kind", "status"])
     .index("by_request_kind_status_requested_at", ["request_kind", "status", "requested_at"])
-    .index("by_status_updated_at", ["status", "updated_at"])
-    .index("by_user_id_requested_at", ["user_id", "requested_at"])
-    .index("by_user_id_updated_at_id", ["user_id", "updated_at", "id"]),
+    .index("by_closed_at", ["closed_at"])
+    .index("by_user_id_requested_at", ["user_id", "requested_at"]),
 
   // FK: user_id -> users cascade; profile_photo_asset_id -> media_assets set null;
-  // provider_profile_photo_asset_id -> media_assets restrict; moderation_report_id -> content_reports set null
+  // provider_profile_photo_asset_id -> media_assets restrict
   profiles: defineTable({
     avatar_decoration: v.optional(avatarDecoration),
     user_id: uuid,
@@ -1612,10 +1575,8 @@ export default defineSchema({
     })),
   })
     .index("by_user_id", ["user_id"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_profile_photo_asset_id", ["profile_photo_asset_id"])
     .index("by_provider_profile_photo_asset_id", ["provider_profile_photo_asset_id"])
-    .index("by_updated_at_user_id", ["updated_at", "user_id"])
     // The admin user search.
     .searchIndex("search_display_name", { searchField: "display_name" }),
 
@@ -1643,8 +1604,6 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_uuid", ["id"])
-    .index("by_couple_id", ["couple_id"])
-    .index("by_created_by_user_id", ["created_by_user_id"])
     .index("by_kind_status", ["kind", "status"])
     .index("by_kind_key", ["kind", "key"]),
 
@@ -1706,7 +1665,6 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_question_version_id_locale", ["question_version_id", "locale"])
-    .index("by_locale", ["locale"])
     // Content search over question wording (search.ts). The catalog is small, so one index serves every couple.
     .searchIndex("search_prompt", { searchField: "prompt", filterFields: ["locale"] }),
 
@@ -1740,8 +1698,7 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_collection_id_key", ["collection_id", "key"])
-    .index("by_collection_id_status", ["collection_id", "status"])
-    .index("by_created_by_user_id", ["created_by_user_id"]),
+    .index("by_collection_id_status", ["collection_id", "status"]),
 
   // FK: pair_id -> relationship_pairs restrict; source_report_id -> content_reports set null.
   // One block per (pair_id, blocked_by_user_id, blocked_user_id). An unblock deletes the row.
@@ -1830,7 +1787,6 @@ export default defineSchema({
     freeze_used_at: optTs,
   })
     .index("by_couple_id", ["couple_id"])
-    .index("by_last_qualified_couple_day_id", ["last_qualified_couple_day_id"])
     .index("by_next_activity_deadline_at", ["next_activity_deadline_at"]),
 
   // apple_product_id is unique.
@@ -2026,8 +1982,6 @@ export default defineSchema({
     ...moderation,
   })
     .index("by_uuid", ["id"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_sender_user_id_created_at", ["sender_user_id", "created_at"])
     .index("by_view_once_expires_at", ["view_once_expires_at"])
     .index("by_thread_id_created_at_id", ["thread_id", "created_at", "id"])
@@ -2064,7 +2018,6 @@ export default defineSchema({
     // A token works on one APNs host only, so the token alone finds its device.
     .index("by_push_token_hash_disabled_at", ["push_token_hash", "disabled_at"])
     .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
-    .index("by_user_id_updated_at_id", ["user_id", "updated_at", "id"])
     .index("by_disabled_at", ["disabled_at"]),
 
   // FK: couple_id -> couples cascade; active_revision_id -> widget_drawing_revisions set null. couple_id is unique.
@@ -2077,8 +2030,7 @@ export default defineSchema({
     deleted_at: optTs,
   })
     .index("by_uuid", ["id"])
-    .index("by_couple_id", ["couple_id"])
-    .index("by_active_revision_id", ["active_revision_id"]),
+    .index("by_couple_id", ["couple_id"]),
 
   // FK: canvas_id -> widget_canvases cascade; parent_revision_id -> self set null;
   // payload_media_asset_id -> media_assets cascade (unique)
@@ -2108,10 +2060,6 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_author_user_id_created_at", ["author_user_id", "created_at"])
     .index("by_canvas_id_created_at_id", ["canvas_id", "created_at", "id"])
-    .index("by_canvas_id_updated_at_id", ["canvas_id", "updated_at", "id"])
-    .index("by_moderated_by", ["moderated_by"])
-    .index("by_moderation_report_id", ["moderation_report_id"])
-    .index("by_parent_revision_id", ["parent_revision_id"])
     .index("by_payload_media_asset_id", ["payload_media_asset_id"])
     .index("by_canvas_id_moderation_status_deleted_at", ["canvas_id", "moderation_status", "deleted_at"]),
 

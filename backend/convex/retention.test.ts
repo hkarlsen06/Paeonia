@@ -229,22 +229,24 @@ describe("prune_kept_records", () => {
     vi.useFakeTimers();
     const t = newTest();
     const closedAt = "2026-10-10T12:00:00.000Z";
-    const request = (kind: "deletion" | "correction", status: "completed" | "cancelled" | "submitted") => ({
+    const request = (kind: "deletion" | "correction", status: "completed" | "cancelled" | "submitted" | "processing") => ({
       id: newUuid(),
       user_id: newUuid(),
       request_kind: kind,
       status,
       requested_at: closedAt,
+      ...(status === "completed" || status === "cancelled" ? { closed_at: closedAt } : {}),
       revision: 1,
       created_at: closedAt,
       updated_at: closedAt,
     });
-    const corrected = request("correction", "completed");
+    // An account deletion two years later cleared the note the person wrote in this one.
+    const corrected = { ...request("correction", "completed"), updated_at: "2028-10-10T12:00:00.000Z" };
     const withdrawn = request("correction", "cancelled");
     const waiting = request("correction", "submitted");
     const deletedAccount = request("deletion", "completed");
     // The Clerk delete of this one never went through, so its account is not gone.
-    const stuckDeletion = { ...request("deletion", "completed"), status: "processing" as const };
+    const stuckDeletion = request("deletion", "processing");
     const job = (row: { id: string; user_id: string }, status: "completed" | "attention_required") => ({
       id: newUuid(),
       request_id: row.id,
@@ -295,10 +297,13 @@ describe("prune_kept_records", () => {
       users: deletions.map((row) => row.user_id),
     });
 
+    // Three years after each closed, whenever the row last changed.
     await prune(t, "2029-10-10T12:00:01.000Z");
-    await prune(t, "2040-01-01T00:00:00.000Z");
     const kept = [waiting.id, stuckDeletion.id];
-    expect(await left()).toEqual({ requests: kept, events: kept, jobs: [stuckDeletion.id], users: [stuckDeletion.user_id] });
+    const keptRows = { requests: kept, events: kept, jobs: [stuckDeletion.id], users: [stuckDeletion.user_id] };
+    expect(await left()).toEqual(keptRows);
+    await prune(t, "2040-01-01T00:00:00.000Z");
+    expect(await left()).toEqual(keptRows);
   });
 
   test("deletes the admin log after three years and an ended grant after one, and keeps a live grant", async () => {
@@ -576,7 +581,8 @@ describe("prune_kept_records", () => {
       received_at: createdAt,
       created_at: createdAt,
     });
-    const purchase = (purchasedAt: string, rawPayloadId: string) => ({
+    // A purchase Apple sent without its purchase time counts from when it was recorded.
+    const purchase = (purchasedAt: string | undefined, rawPayloadId: string, createdAt = purchasedAt!) => ({
       id: newUuid(),
       user_id: newUuid(),
       product_id: newUuid(),
@@ -584,10 +590,10 @@ describe("prune_kept_records", () => {
       original_transaction_id: newUuid(),
       transaction_id: newUuid(),
       status: "expired" as const,
-      purchased_at: purchasedAt,
+      ...(purchasedAt ? { purchased_at: purchasedAt } : {}),
       raw_payload_id: rawPayloadId,
-      created_at: purchasedAt,
-      updated_at: purchasedAt,
+      created_at: createdAt,
+      updated_at: createdAt,
     });
     const oldPayload = payload(in2026);
     // Apple signed the 2027 purchase a moment before it started, so its data is older than it.
@@ -596,9 +602,10 @@ describe("prune_kept_records", () => {
     const restorePayload = payload(in2026);
     const old = purchase(in2026, oldPayload.id);
     const newer = purchase(in2027, earlyPayload.id);
+    const undated = purchase(undefined, oldPayload.id, in2026);
     await t.run(async (ctx) => {
       for (const row of [oldPayload, earlyPayload, noticePayload, restorePayload]) await ctx.db.insert("storekit_payloads", row);
-      for (const row of [old, newer]) await ctx.db.insert("storekit_transactions", row);
+      for (const row of [old, newer, undated]) await ctx.db.insert("storekit_transactions", row);
       await ctx.db.insert("storekit_notification_events", {
         id: newUuid(),
         notification_uuid: newUuid(),
@@ -608,20 +615,22 @@ describe("prune_kept_records", () => {
         received_at: in2026,
         created_at: in2026,
       });
-      await ctx.db.insert("streak_restorations", {
-        id: newUuid(),
-        couple_id: newUuid(),
-        purchaser_user_id: newUuid(),
-        product_id: newUuid(),
-        environment: "production",
-        transaction_id: newUuid(),
-        restored_count: 3,
-        purchased_at: in2026,
-        restored_at: in2026,
-        raw_payload_id: restorePayload.id,
-        status: "applied",
-        created_at: in2026,
-      });
+      for (const purchasedAt of [{ purchased_at: in2026 }, {}]) {
+        await ctx.db.insert("streak_restorations", {
+          id: newUuid(),
+          couple_id: newUuid(),
+          purchaser_user_id: newUuid(),
+          product_id: newUuid(),
+          environment: "production",
+          transaction_id: newUuid(),
+          restored_count: 3,
+          ...purchasedAt,
+          restored_at: in2026,
+          raw_payload_id: restorePayload.id,
+          status: "applied",
+          created_at: in2026,
+        });
+      }
     });
     const left = () =>
       t.run(async (ctx) => ({
@@ -634,10 +643,10 @@ describe("prune_kept_records", () => {
     // The last minute of 2029 in Norway: three years after the end of 2026 have not passed yet.
     await prune(t, "2029-12-31T22:59:00.000Z");
     expect(await left()).toEqual({
-      purchases: [old.id, newer.id],
+      purchases: [old.id, newer.id, undated.id],
       payloads: [oldPayload.id, earlyPayload.id, noticePayload.id, restorePayload.id],
       notices: 1,
-      restores: 1,
+      restores: 2,
     });
 
     // New Year 2030 in Norway. The 2027 purchase keeps its signed data for another year.

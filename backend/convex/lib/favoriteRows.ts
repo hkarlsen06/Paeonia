@@ -28,11 +28,6 @@ export function favoritesByOrdinalDesc(ctx: ReaderCtx, userId: string, kind: Fav
     .order("desc");
 }
 
-/** The rows of one person's favorites, for account deletion. */
-export async function listUserFavoriteRows(ctx: ReaderCtx, userId: string): Promise<Doc<"favorites">[]> {
-  return await ctx.db.query("favorites").withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId)).collect();
-}
-
 /**
  * Deletes everyone's favorites of one target in the couple, for a path that deletes the target
  * itself. The couple matters for a question, which many couples share.

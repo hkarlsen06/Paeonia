@@ -122,6 +122,11 @@ const LIMITS = {
   // account and signed up again (`adoptOrphanedSubscription`). The new account verifies it a few
   // times a day like any other, and accounts that replay one such transaction share this budget.
   orphanedPurchaseVerify: { kind: "token bucket", rate: 10, period: HOUR, capacity: 5 },
+  // One bucket for the whole server for `POST /apple/server-notifications`, which anyone can call.
+  // Each body shaped like Apple's starts a Node action that checks its signature. Apple sends a few
+  // notifications a month per subscriber and retries them, so this fits far more than real traffic.
+  // A refused one gets 429, and Apple sends it again over the next three days.
+  appleServerNotification: { kind: "token bucket", rate: 3600, period: HOUR, capacity: 600 },
   // One bucket for the whole server for `sync_sign_in_methods`' calls to Clerk's Backend API with
   // the server's key. Only an account with a Paeonia row takes from it. When it is empty the app
   // keeps the sync for its next launch.

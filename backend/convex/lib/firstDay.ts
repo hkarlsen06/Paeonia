@@ -202,8 +202,8 @@ async function materializeDrawing(ctx: WriterCtx, coupleId: string, draft: Draft
  * The first couple day at or after `from` that has no question yet. A couple that came back may
  * have today's question already. Its days may follow a zone the members have left, and the end of
  * such a day can fall on the same local date in the members' zone now, where `getOrCreateCoupleDayAt`
- * finds that day again. So each step moves to the later of the day's end and the end of the local
- * day the anchor sees, which always moves forward.
+ * would make the rest of that date a short day. So each step moves to the later of the day's end and
+ * the end of the local day the anchor sees, and a question lands on a whole local day.
  */
 async function firstFreeCoupleDay(ctx: WriterCtx, coupleId: string, from: string): Promise<Doc<"couple_days">> {
   let at = from;

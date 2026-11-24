@@ -243,41 +243,42 @@ async function pruneClosedReports(ctx: MutationCtx, now: string, page: PageArgs)
  * token lasts 15 minutes and the Clerk user is deleted, so three years later nothing can sign in
  * as that user. A deletion whose job is still open stays, because its account is not gone yet.
  */
-function pruneClosedPrivacyRequests(status: "completed" | "rejected" | "cancelled") {
-  return async (ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> => {
-    const cutoff = closedCaseCutoff(now);
-    const result = await ctx.db
-      .query("privacy_requests")
-      .withIndex("by_status_updated_at", (q) => q.eq("status", status).lt("updated_at", cutoff))
-      .paginate(page);
-    for (const request of result.page) {
-      const job = await ctx.db
-        .query("account_deletion_jobs")
-        .withIndex("by_request_id", (q) => q.eq("request_id", request.id))
-        .first();
-      if (job) {
-        if (job.status !== "completed") continue;
-        const user = await getByUuid(ctx, "users", job.user_id);
-        if (user) await ctx.db.delete(user._id);
-        await ctx.db.delete(job._id);
-      }
-      const events = await ctx.db
-        .query("privacy_request_events")
-        .withIndex("by_request_id_created_at", (q) => q.eq("request_id", request.id))
-        .collect();
-      for (const event of events) await ctx.db.delete(event._id);
-      await ctx.db.delete(request._id);
+async function pruneClosedPrivacyRequests(ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> {
+  const result = await ctx.db
+    .query("privacy_requests")
+    .withIndex("by_closed_at", (q) => q.gt("closed_at", "").lt("closed_at", closedCaseCutoff(now)))
+    .paginate(page);
+  for (const request of result.page) {
+    const job = await ctx.db
+      .query("account_deletion_jobs")
+      .withIndex("by_request_id", (q) => q.eq("request_id", request.id))
+      .first();
+    if (job) {
+      if (job.status !== "completed") continue;
+      const user = await getByUuid(ctx, "users", job.user_id);
+      if (user) await ctx.db.delete(user._id);
+      await ctx.db.delete(job._id);
     }
-    return result;
-  };
+    const events = await ctx.db
+      .query("privacy_request_events")
+      .withIndex("by_request_id_created_at", (q) => q.eq("request_id", request.id))
+      .collect();
+    for (const event of events) await ctx.db.delete(event._id);
+    await ctx.db.delete(request._id);
+  }
+  return result;
 }
 
-function pruneOldPurchases(table: "storekit_transactions" | "streak_restorations") {
+/** Apple leaves out the purchase time now and then. Such a purchase counts from when it was recorded. */
+function pruneOldPurchases(table: "storekit_transactions" | "streak_restorations", by: "purchased_at" | "created_at") {
   return async (ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> => {
     const cutoff = purchaseRecordCutoff(now);
     const result = await ctx.db
       .query(table)
-      .withIndex("by_purchased_at", (q) => q.gt("purchased_at", "").lt("purchased_at", cutoff))
+      .withIndex("by_purchased_at_created_at", (q) =>
+        by === "purchased_at"
+          ? q.gt("purchased_at", "").lt("purchased_at", cutoff)
+          : q.eq("purchased_at", undefined).lt("created_at", cutoff))
       .paginate(page);
     for (const row of result.page) await ctx.db.delete(row._id);
     return result;
@@ -430,11 +431,11 @@ export async function pruneOfflinePresence(ctx: MutationCtx, now: string, page: 
  */
 const RECORD_STEPS = [
   pruneClosedReports,
-  pruneClosedPrivacyRequests("completed"),
-  pruneClosedPrivacyRequests("rejected"),
-  pruneClosedPrivacyRequests("cancelled"),
-  pruneOldPurchases("storekit_transactions"),
-  pruneOldPurchases("streak_restorations"),
+  pruneClosedPrivacyRequests,
+  pruneOldPurchases("storekit_transactions", "purchased_at"),
+  pruneOldPurchases("storekit_transactions", "created_at"),
+  pruneOldPurchases("streak_restorations", "purchased_at"),
+  pruneOldPurchases("streak_restorations", "created_at"),
   pruneOldStoreNotices,
   pruneOldStorePayloads,
   pruneOldAdminLog,

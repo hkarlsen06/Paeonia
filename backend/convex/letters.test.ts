@@ -328,11 +328,21 @@ describe("morning delivery", () => {
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });
     const partnerZone = async () => ({ partner_time_zone_id: (await deliveryOptions(couple.first)).partner_time_zone_id });
     const sent = await send(t, couple, { delivery: "morning" });
-    expect(sent.letter?.deliver_at).toBe("2026-11-10T23:00:00.000Z");
+    expect((await letterRows(t))[0].deliver_at).toBe("2026-11-10T23:00:00.000Z");
     // The composer learns the partner's zone only while they share their location, as on a call.
     expect(await partnerZone()).toEqual({ partner_time_zone_id: null });
+    // 08:00 in Tokyo would tell the author the partner's zone, before and after it arrives.
+    expect(sent.letter).toMatchObject({ delivery_kind: "morning", deliver_at: null });
+    vi.setSystemTime(new Date("2026-11-10T23:00:00.000Z"));
+    await t.mutation(internal.letters.deliver_letter, { letter_id: sent.letterId });
+    expect(await lettersFor(couple.first)).toEqual([expect.objectContaining({ state: "delivered", deliver_at: null, delivered_at: null })]);
+    expect((await lettersFor(couple.second))[0].delivered_at).toEqual(expect.any(String));
+
     await share(couple.second, couple);
     expect(await partnerZone()).toEqual({ partner_time_zone_id: "Asia/Tokyo" });
+    expect(await lettersFor(couple.first)).toEqual([
+      expect.objectContaining({ deliver_at: "2026-11-10T23:00:00.000Z", delivered_at: expect.any(String) }),
+    ]);
 
     await addDevice(t, couple.second.userId, { timeZone: "America/Los_Angeles" });
     expect(await partnerZone()).toEqual({ partner_time_zone_id: "America/Los_Angeles" });
@@ -356,6 +366,8 @@ describe("delete_letter", () => {
     const [row] = await letterRows(t);
     expect(row.state).toBe("sealed");
     expect(row.delivered_at).toBeUndefined();
+    // The tombstone keeps none of what was written.
+    expect([row.template_key, row.body, row.media_asset_id]).toEqual([undefined, undefined, undefined]);
     expect(await lettersFor(couple.second)).toEqual([]);
     expect(await outbox(t)).toEqual([]);
     const asset = await t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", imageId!)).unique());
@@ -1116,7 +1128,8 @@ describe("edit_letter", () => {
     await remove(couple.first, letterId);
     expect((await failure(edit(couple, letterId, changed))).code).toBe("P0002");
 
-    expect((await letterRows(t)).map((row) => row.body)).toEqual([SECRET, SECRET]);
+    // The deleted letter lost its words to the delete, not to a refused edit.
+    expect((await letterRows(t)).map((row) => row.body)).toEqual([undefined, SECRET]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1212,6 +1225,7 @@ describe("edit_letter", () => {
   test("new words for a morning letter whose 08:00 came before its job ran keep that morning, and it arrives at once", async () => {
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await share(couple.second, couple);
     const { letterId, letter } = await send(t, couple, { delivery: "morning" });
     expect(letter?.deliver_at).toBe("2026-11-11T07:00:00.000Z");
 

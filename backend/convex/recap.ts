@@ -127,6 +127,7 @@ export const start_recap = internalMutation({
       await ctx.scheduler.runAfter(0, internal.recap.count_recap, {
         recap_id: recap._id,
         source: recap.counting.source,
+        part: recap.counting.part,
         cursor: recap.counting.cursor,
       });
     }
@@ -135,18 +136,24 @@ export const start_recap = internalMutation({
 
 /**
  * Counts the next page of a recap and schedules the page after it. Stops when the row is gone,
- * finished, or another caller has counted past `source` and `cursor`.
+ * finished, or another caller has counted past `source`, `part` and `cursor`.
  */
 export const count_recap = internalMutation({
-  args: { recap_id: v.id("anniversary_recaps"), source: v.number(), cursor: v.union(v.string(), v.null()) },
+  args: {
+    recap_id: v.id("anniversary_recaps"),
+    source: v.number(),
+    part: v.number(),
+    cursor: v.union(v.string(), v.null()),
+  },
   handler: async (ctx, args) => {
-    const before = await ctx.db.get(args.recap_id);
-    if (before?.counting?.source !== args.source || before.counting.cursor !== args.cursor) return;
+    const counting = (await ctx.db.get(args.recap_id))?.counting;
+    if (counting?.source !== args.source || counting.part !== args.part || counting.cursor !== args.cursor) return;
     const recap = await countRecapStep(ctx, args.recap_id);
     if (recap?.counting) {
       await ctx.scheduler.runAfter(0, internal.recap.count_recap, {
         recap_id: recap._id,
         source: recap.counting.source,
+        part: recap.counting.part,
         cursor: recap.counting.cursor,
       });
     }

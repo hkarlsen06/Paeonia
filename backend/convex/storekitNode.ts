@@ -5,22 +5,36 @@ import { internalAction } from "./_generated/server";
 import { appleBundleId } from "./lib/appleStoreKit";
 import { APPLE_ROOT_CA_URLS, verifyAppleJws, verifyAppleNotificationEnvelope } from "./lib/appleNotificationVerifier";
 
-let rootCertificates: Promise<Buffer[]> | null = null;
+/** How long a failed download of the root certificates stands before the next request tries again. */
+const ROOT_CERTIFICATE_RETRY_MS = 60_000;
 
-/** Apple's root certificates, fetched once per process. */
+let rootCertificates: Promise<Buffer[]> | null = null;
+let rootCertificatesRetryAt: number | null = null;
+
+/**
+ * Apple's root certificates, fetched once per process. A failed download fails every caller for a
+ * minute, so a stream of requests while Apple's site is down does not download them each time.
+ */
 function loadAppleRootCertificates(): Promise<Buffer[]> {
-  rootCertificates ??= Promise.all(
-    APPLE_ROOT_CA_URLS.map(async (url) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-      if (!response.ok) {
-        throw new Error(`Failed to fetch Apple root certificate: ${url}`);
-      }
-      return Buffer.from(await response.arrayBuffer());
-    }),
-  ).catch((error) => {
+  if (rootCertificatesRetryAt !== null && Date.now() >= rootCertificatesRetryAt) {
     rootCertificates = null;
-    throw error;
-  });
+    rootCertificatesRetryAt = null;
+  }
+  if (rootCertificates === null) {
+    const loading = Promise.all(
+      APPLE_ROOT_CA_URLS.map(async (url) => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) {
+          throw new Error(`Failed to fetch Apple root certificate: ${url}`);
+        }
+        return Buffer.from(await response.arrayBuffer());
+      }),
+    );
+    loading.catch(() => {
+      if (rootCertificates === loading) rootCertificatesRetryAt = Date.now() + ROOT_CERTIFICATE_RETRY_MS;
+    });
+    rootCertificates = loading;
+  }
   return rootCertificates;
 }
 

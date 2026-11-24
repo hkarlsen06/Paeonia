@@ -35,7 +35,7 @@ import {
 import { gameKind } from "./lib/validators";
 import { callOfMessage, projectThreadMessages } from "./lib/threadMessageProjection";
 import { talkOfMessage } from "./lib/talk";
-import { refreshThreadSummary } from "./lib/threadSummary";
+import { refreshThreadSummary, subjectShowsChat } from "./lib/threadSummary";
 import { saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS, viewOnceExpiryOf } from "./lib/viewOnce";
 import { topicOfQuestion } from "./lib/topics";
 
@@ -121,6 +121,8 @@ export async function insertConversationThread(
 /**
  * Port of the `handle_thread_message_created` trigger. Records the streak
  * activity, then queues the partner alert. Push problems never fail the send.
+ * A message to a chat the list hides, such as a memory moderation hid or a question
+ * whose answers are gone, is kept for when the chat shows again, but sends no push.
  */
 export async function handleThreadMessageCreated(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
   if (message.deleted_at !== undefined || message.moderation_status !== "visible") return;
@@ -138,6 +140,7 @@ export async function handleThreadMessageCreated(ctx: WriterCtx, message: Doc<"t
     dedupe_key: `thread_message_sent:${message.id}`,
     metadata: { thread_id: message.thread_id },
   });
+  if (!(await subjectShowsChat(ctx, thread))) return;
 
   const payload: Record<string, unknown> = {
     type: "thread_message_sent",

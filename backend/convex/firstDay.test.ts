@@ -218,17 +218,17 @@ describe("accept_pairing_invite with a first day draft", () => {
     }
     const drawing = await uploadDraftDrawing(t, creator);
     await creator.as.mutation(api.firstDay.save_first_day_drawing, drawingArgs(drawing));
-    await creator.as.mutation(api.pairing.create_pairing_invite, { ...op(), p_invite_code: "ABC123" });
+    const { invite_code: code } = await creator.as.mutation(api.pairing.create_pairing_invite, op());
     const partner = await createSignedInUser(t, { name: "Partner", timeZone: "Europe/Oslo" });
     await addDevice(t, partner.userId, { locale: "en" });
-    return { creator, partner, draft, drawing };
+    return { creator, partner, draft, drawing, code };
   }
 
   test("turns the draft into the couple's first day", async () => {
     const t = newTest();
-    const { creator, partner, draft, drawing } = await inviterWithDraft(t);
+    const { creator, partner, draft, drawing, code } = await inviterWithDraft(t);
 
-    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "ABC123" })).couple_id!;
+    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code })).couple_id!;
 
     const state = await t.run(async (ctx) => ({
       couple: await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", coupleId)).unique(),
@@ -275,10 +275,22 @@ describe("accept_pairing_invite with a first day draft", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("only the inviter can correct the first drawing's description after pairing", async () => {
+    const t = newTest();
+    const { creator, partner, drawing, code } = await inviterWithDraft(t);
+    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code });
+    const args = { ...op(), p_target: { kind: "widget_drawing", revision_id: drawing.parentId } as const, p_text: "Two hearts" };
+    expect(await failure(partner.as.mutation(api.media.update_accessibility_text, args))).toMatchObject({ code: "42501" });
+    await creator.as.mutation(api.media.update_accessibility_text, args);
+    const [canvas] = await partner.as.query(api.widget.get_widget_canvas, {});
+    expect(canvas.bounds).toMatchObject({ accessibilityText: "Two hearts" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("an answer saved after the partner joined goes to the couple's first day question", async () => {
     const t = newTest();
-    const { creator, partner, draft } = await inviterWithDraft(t, { answered: false });
-    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "ABC123" });
+    const { creator, partner, draft, code } = await inviterWithDraft(t, { answered: false });
+    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code });
     const save = (text: string) =>
       creator.as.mutation(api.firstDay.save_first_day_answer, {
         ...op(),
@@ -301,7 +313,7 @@ describe("accept_pairing_invite with a first day draft", () => {
 
   test("when both partners answered different first questions, neither answer is lost", async () => {
     const t = newTest();
-    const { creator, partner, draft } = await inviterWithDraft(t);
+    const { creator, partner, draft, code } = await inviterWithDraft(t);
     // The joining partner had started a couple too, and answered another question.
     await grantLifetime(t, partner.userId);
     let partnerDraft = await partner.as.mutation(api.firstDay.start_first_day_draft, {});
@@ -320,7 +332,7 @@ describe("accept_pairing_invite with a first day draft", () => {
       p_text: "Partner's first answer",
     });
 
-    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "ABC123" });
+    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code });
 
     // Today is the creator's question. The partner's answered question is the next day's.
     const [today] = await creator.as.query(api.daily.get_today_daily_challenge_snapshot, {});
@@ -343,8 +355,8 @@ describe("accept_pairing_invite with a first day draft", () => {
 
   test("a couple that comes back on a day it already has a question gets the new draft's answer the next day", async () => {
     const t = newTest();
-    const { creator, partner } = await inviterWithDraft(t);
-    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "ABC123" })).couple_id!;
+    const { creator, partner, code } = await inviterWithDraft(t);
+    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code })).couple_id!;
     await creator.as.mutation(api.relationship.leave_relationship, op());
     const draft = await creator.as.mutation(api.firstDay.start_first_day_draft, {});
     await creator.as.mutation(api.firstDay.save_first_day_answer, {
@@ -353,8 +365,8 @@ describe("accept_pairing_invite with a first day draft", () => {
       p_text: "Waiting answer",
     });
     vi.setSystemTime(new Date(Date.now() + 60_000));
-    const inviteId = await creator.as.mutation(api.pairing.create_pairing_invite, { ...op(), p_invite_code: "DEF456" });
-    expect((await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "DEF456", p_restore: true })).couple_id).toBeNull();
+    const { invite_id: inviteId, invite_code: newCode } = await creator.as.mutation(api.pairing.create_pairing_invite, op());
+    expect((await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: newCode, p_restore: true })).couple_id).toBeNull();
 
     expect(
       await creator.as.mutation(api.pairing.answer_relationship_restore, { ...op(), p_invite_id: inviteId, p_requester_user_id: partner.userId, p_restore: true }),
@@ -375,9 +387,9 @@ describe("accept_pairing_invite with a first day draft", () => {
 
   test("a couple that comes back after moving west gets the new draft's answer on its next local day", async () => {
     const t = newTest();
-    const { creator, partner } = await inviterWithDraft(t);
+    const { creator, partner, code } = await inviterWithDraft(t);
     // Today's couple day follows Oslo and ends at 22:00 UTC.
-    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "ABC123" })).couple_id!;
+    const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code })).couple_id!;
     await creator.as.mutation(api.relationship.leave_relationship, op());
     // In Los Angeles, the instant Oslo's day ends is still the same local date.
     await t.run(async (ctx) => {
@@ -392,8 +404,8 @@ describe("accept_pairing_invite with a first day draft", () => {
       p_text: "Waiting answer",
     });
     vi.setSystemTime(new Date(Date.now() + 60_000));
-    const inviteId = await creator.as.mutation(api.pairing.create_pairing_invite, { ...op(), p_invite_code: "DEF456" });
-    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: "DEF456", p_restore: true });
+    const { invite_id: inviteId, invite_code: newCode } = await creator.as.mutation(api.pairing.create_pairing_invite, op());
+    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: newCode, p_restore: true });
 
     expect(
       await creator.as.mutation(api.pairing.answer_relationship_restore, { ...op(), p_invite_id: inviteId, p_requester_user_id: partner.userId, p_restore: true }),
@@ -415,10 +427,10 @@ describe("accept_pairing_invite with a first day draft", () => {
 
   test("the start date passed to accept wins over the draft's", async () => {
     const t = newTest();
-    const { partner } = await inviterWithDraft(t);
+    const { partner, code } = await inviterWithDraft(t);
     const coupleId = (await partner.as.mutation(api.pairing.accept_pairing_invite, {
       ...op(),
-      p_invite_code: "ABC123",
+      p_invite_code: code,
       p_started_on: "2025-01-01",
     })).couple_id!;
     const couple = await t.run((ctx) => ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", coupleId)).unique());
