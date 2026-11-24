@@ -36984,7 +36984,7 @@
       }
     },
     "onboarding.firstDay.gift.holdHint" : {
-      "comment" : "Line under the title while the partner's drawing plays back line by line. Holding a finger on the drawing plays it faster.",
+      "comment" : "Line under the title while the partner's drawing plays back line by line. Holding a finger anywhere on the screen plays it faster.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

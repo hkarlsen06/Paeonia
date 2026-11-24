@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The partner's first drawing as a gift. It waits in a sealed envelope until the
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
-/// and plays back stroke by stroke, the way the partner drew it. Holding the drawing
-/// speeds it up. When the last stroke lands, petals burst and the step offers to
-/// draw one back.
+/// and plays back stroke by stroke, the way the partner drew it. Holding anywhere on
+/// the screen speeds it up. When the last stroke lands, petals burst and the step
+/// offers to draw one back.
 ///
 /// Under Reduce Motion the envelope fades away and the finished drawing fades in.
 struct PostPairingGiftStep: View {
@@ -21,6 +21,7 @@ struct PostPairingGiftStep: View {
     @State private var sealBloomStart: Date?
     @State private var finishBloomStart: Date?
     @State private var glow: Double = 0
+    @GestureState private var isPressing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The square stops growing here, like the widget canvas, so strokes keep their weight.
@@ -47,6 +48,24 @@ struct PostPairingGiftStep: View {
             EmptyView()
         }
         .animation(PaeoniaMotion.stateChange, value: model.phase)
+        // Hold anywhere to fast-forward. A clear layer over the whole step catches the
+        // press while the drawing plays, so the scroll view under it can't delay it.
+        // Nothing under it takes taps then.
+        .overlay {
+            if model.phase == .replaying {
+                Color.clear
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .updating($isPressing) { _, state, _ in state = true }
+                    )
+                    .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: isPressing) { _, pressing in
+            holdChanged(pressing)
+        }
         .onAppear {
             guard !reduceMotion else {
                 return
@@ -94,13 +113,6 @@ struct PostPairingGiftStep: View {
         .onTapGesture {
             Task { await open() }
         }
-        // Hold to fast-forward, only while it plays, so it never takes the tap that opens it.
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in holdChanged(true) }
-                .onEnded { _ in holdChanged(false) },
-            isEnabled: model.phase == .replaying
-        )
         .modifier(GiftAccessibility(model: model, partnerName: partnerName, open: { Task { await open() } }))
     }
 
