@@ -13,6 +13,7 @@ struct AvatarDecorationPicker: View {
     @State private var selection: AvatarDecoration
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var banners
 
     init(model: AvatarStylingModel, name: String, photoAssetID: UUID?, isSheet: Bool = false) {
@@ -26,10 +27,16 @@ struct AvatarDecorationPicker: View {
     var body: some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space24) {
+                // Over a plain avatar, so a new choice pops in only the decoration and the
+                // photo stays still.
                 PaeoniaDecoratedAvatar(
-                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaPartnerOne,
-                    size: 104, decoration: selection
+                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaPartnerOne, size: 104
                 )
+                .overlay {
+                    AvatarDecorationArtwork(decoration: selection, size: 104)
+                        .id(selection)
+                        .transition(.paeoniaPop)
+                }
                 .padding(.top, 104 * AvatarDecoration.maximumOutset)
                 .accessibilityLabel(Text(.avatarDecorationPreview))
                 .accessibilityValue(Text(selection.title))
@@ -43,6 +50,7 @@ struct AvatarDecorationPicker: View {
             .padding(PaeoniaSpacing.screenHorizontalPadding)
             .paeoniaReadableWidth()
         }
+        .sensoryFeedback(.selection, trigger: selection)
         .paeoniaScreenBackground()
         .paeoniaBanner(banners)
         .navigationTitle(Text(.avatarDecorationTitle))
@@ -95,7 +103,13 @@ struct AvatarDecorationPicker: View {
         if isSheet {
             dismiss()
         } else {
-            selection = model.decorations.own
+            choose(model.decorations.own)
+        }
+    }
+
+    private func choose(_ decoration: AvatarDecoration) {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+            selection = decoration
         }
     }
 
@@ -105,7 +119,7 @@ struct AvatarDecorationPicker: View {
 
     private func choice(_ decoration: AvatarDecoration) -> some View {
         Button {
-            selection = decoration
+            choose(decoration)
         } label: {
             VStack(spacing: PaeoniaSpacing.space12) {
                 PaeoniaDecoratedAvatar(
@@ -118,7 +132,9 @@ struct AvatarDecorationPicker: View {
                 HStack(spacing: PaeoniaSpacing.space8) {
                     Text(decoration.title)
                     if selection == decoration {
-                        Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                        Image(systemName: "checkmark.circle.fill")
+                            .accessibilityHidden(true)
+                            .transition(.paeoniaPop)
                     }
                 }
                 .font(PaeoniaTypography.body)

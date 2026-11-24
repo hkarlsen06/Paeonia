@@ -45,7 +45,8 @@ struct SettingsToggleRow<Details: View>: View {
             // Reaches into the row's padding like the icon tile, so the row is as tall as
             // the menu's other rows.
             .padding(.vertical, -PaeoniaSpacing.space4)
-            .opacity(isLoaded ? 1 : 0)
+            // Scoped to the opacity, so a value that loads with it doesn't slide the knob.
+            .animation(PaeoniaMotion.stateChange) { $0.opacity(isLoaded ? 1 : 0) }
             .accessibilityHidden(!isLoaded)
             .disabled(!isLoaded || isSaving)
         }

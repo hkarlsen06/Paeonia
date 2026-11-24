@@ -9,6 +9,7 @@ struct ReportAndLeaveView: View {
     @State private var viewModel: ReportAndLeaveViewModel
     @State private var isConfirmingSubmission = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @MainActor
     init(
@@ -67,6 +68,12 @@ struct ReportAndLeaveView: View {
             .padding(.bottom, PaeoniaSpacing.space40)
             .paeoniaReadableWidth(alignment: .leading)
         }
+        // A reason that may need emergency help adds a line to the card. Animating the whole
+        // page moves the card's edge and everything below it with that line.
+        .animation(
+            reduceMotion ? nil : PaeoniaMotion.stateChange,
+            value: viewModel.selectedReason?.suggestsEmergencyHelp == true
+        )
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneToolbar()

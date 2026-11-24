@@ -92,7 +92,7 @@ struct SettingsCoupleHeader: View {
     ) -> some View {
         if let action {
             Button(action: action) { content }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaSquish)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(label)
                 .accessibilityIdentifier(identifier)
@@ -108,6 +108,7 @@ struct SettingsCoupleHeader: View {
             PaeoniaDecoratedAvatar(
                 mediaAssetID: photo, name: name, tint: tint, size: avatarSize, decoration: decoration
             )
+            .squishesWhenPressed(anchor: .center)
             .padding(.vertical, decorationClearance)
             .accessibilityHidden(true)
 
