@@ -33,8 +33,9 @@ final class PaeoniaAppUITests: XCTestCase {
     }
 
     /// The person who starts the couple picks the date and makes the first drawing
-    /// before there is an account, then signs in, sets up the profile, sees that the
-    /// drawing is ready on the paywall, and reaches the invite screen.
+    /// before there is an account, then signs in, sets up the profile, is asked for the
+    /// widget, answers the first question, sees that the drawing is ready on the
+    /// paywall, and reaches the invite screen with the question answered.
     @MainActor
     func testInteractiveLocalFlowStartsACoupleFromWelcomeIntoPairing() throws {
         let app = XCUIApplication()
@@ -88,13 +89,17 @@ final class PaeoniaAppUITests: XCTestCase {
         // The keyboard covers the complete button. Its continue key does the same.
         nameField.typeText("Alex\n")
 
+        skipTheWidgetAndAnswerTheFirstQuestion(app)
+
         let purchaseButton = app.buttons["paywall.primaryAction"]
         XCTAssertTrue(purchaseButton.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Your drawing is ready"].exists)
         purchaseButton.tap()
 
         XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["inviter.questions"].waitForExistence(timeout: 5))
+        let questionRow = app.buttons["inviter.questions"]
+        XCTAssertTrue(questionRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(questionRow.label.contains("Answered"), questionRow.label)
     }
 
     /// Email sign-in: the address, then the 6-digit code, then profile setup.
@@ -125,6 +130,28 @@ final class PaeoniaAppUITests: XCTestCase {
         app.typeText("123456")
 
         XCTAssertTrue(app.textFields["auth.onboarding.displayName"].waitForExistence(timeout: 10))
+    }
+
+    /// Before the paywall: Later on the widget with the drawing on it, then an answer to
+    /// the first question.
+    @MainActor
+    private func skipTheWidgetAndAnswerTheFirstQuestion(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["Add the widget"].waitForExistence(timeout: 5))
+        app.buttons["Later"].firstMatch.tap()
+
+        let answerNow = app.buttons["Answer now"]
+        XCTAssertTrue(answerNow.waitForExistence(timeout: 5))
+        answerNow.tap()
+        let answer = app.descendants(matching: .any)["daily.answer.text"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        answer.tap()
+        answer.typeText("The voice note from the train.")
+        app.buttons["firstDay.questions.continue"].tap()
+        let notNow = app.buttons["Not now"]
+        if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
     }
 
     /// Welcome, Start our space, the date with its days count, then a drawing that lands

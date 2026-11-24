@@ -1,0 +1,111 @@
+import SwiftUI
+
+/// The screens in the root's frame between sign-in and the paired app, which
+/// `RootView+Screens.swift` routes to.
+extension RootView {
+    /// The single-purpose notices about the account or the relationship.
+    @ViewBuilder
+    func accountNoticeScreen(_ screen: RootFramedScreen) -> some View {
+        switch screen {
+        case .relationshipEnded:
+            RelationshipEndedNoticeView(
+                isWorking: viewModel.isWorking,
+                onAcknowledge: acknowledgeRelationshipEnded
+            )
+        case .accountClosed:
+            AccountClosedView(
+                isWorking: viewModel.isWorking,
+                onSignOut: signOut,
+                onDeleteAccount: deleteAccount
+            )
+        default:
+            AuthDeletingAccountView()
+        }
+    }
+
+    /// A former partner used this person's code and asked to bring back what they had.
+    @ViewBuilder
+    var restoreRequestScreen: some View {
+        if let request = viewModel.currentRestoreRequest {
+            RelationshipRestoreRequestView(
+                request: request,
+                session: viewModel.currentSession,
+                model: featureDependencies.restoreRequestModel,
+                onAnswered: refreshPairing
+            )
+        }
+    }
+
+    @ViewBuilder
+    var inviterSetupScreen: some View {
+        if let userID = viewModel.currentSession?.id {
+            InviterSetupView(
+                model: inviterSetup,
+                welcomeFlow: viewModel.welcomeFlow,
+                ownerUserID: userID,
+                authorName: viewModel.currentSession?.displayName,
+                firstDay: featureDependencies.inviterFirstDayModel
+            )
+        }
+    }
+
+    var paywallScreen: some View {
+        PaywallView(
+            session: viewModel.currentSession,
+            audience: paywallAudience,
+            isCheckingAccess: viewModel.route.isResolvingAccess,
+            onPurchaseConfirmed: subscriptionChanged,
+            joinCodeSubmission: joinCodeSubmission,
+            onSignOut: signOut,
+            onUnpaired: refreshPairing,
+            onDeleteAccount: deleteAccount,
+            viewModel: featureDependencies.paywallViewModel,
+            presentationOverride: featureDependencies.paywallPresentationOverride
+        )
+    }
+
+    /// A paired-but-unentitled couple gets the paired paywall (clear partner
+    /// context plus an unpair action), worded for whether this person paid;
+    /// everyone else on the paywall is a signed-in user who is not paired yet,
+    /// told so when their first drawing waits to send.
+    var paywallAudience: PaywallAudience {
+        switch viewModel.state {
+        case .pairedPaywalled:
+            .paired(partnerName: viewModel.currentPartnerDisplayName, lapsedAccess: viewModel.currentLapsedAccess)
+        default:
+            viewModel.welcomeFlow.hasWaitingDrawing ? .unpairedWithDrawing : .unpaired
+        }
+    }
+
+    /// A subscribed user who is not paired yet.
+    var pairingScreen: some View {
+        PairingInviteView(
+            session: viewModel.currentSession,
+            viewModel: featureDependencies.pairingInviteViewModel,
+            firstDayModel: featureDependencies.inviterFirstDayModel,
+            showsManageSubscription: viewModel.currentOwnAccess == .appStoreSubscription,
+            joinCodeSubmission: joinCodeSubmission,
+            onRefreshAccess: refreshPairing
+        )
+        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { isOpen in
+            inviterTaskIsOpen = isOpen
+        })
+    }
+
+    /// Someone with a partner's code from a link, the welcome screen, the paywall
+    /// or the invite screen. Without a subscription of their own it replaces the
+    /// paywall.
+    var joinScreen: some View {
+        PairingJoinView(
+            viewModel: pairingJoinViewModel,
+            code: pendingJoinInviteCode,
+            session: viewModel.currentSession,
+            replacesPaywall: viewModel.state == .limitedAuthenticated,
+            joinCodeSubmission: joinCodeSubmission,
+            onAccepted: inviteAccepted,
+            onForgetCode: { pendingJoinInviteCode = nil },
+            onSignOut: signOut,
+            onDeleteAccount: deleteAccount
+        )
+    }
+}

@@ -28,8 +28,8 @@ struct WelcomeCarriedDoodle: Codable, Equatable {
 
 /// What the signed-out flow keeps on this phone between launches: the start date picked
 /// before an account exists, whether anyone signed in here before, the made-up ID the
-/// unsent welcome drawing is kept under, and a welcome doodle that has not reached the
-/// drawing screen yet.
+/// unsent welcome drawing is kept under, a welcome doodle that has not reached the
+/// drawing screen yet, and the steps that follow profile setup on the start path.
 protocol WelcomeFlowStoring: AnyObject {
     var startDate: PairingStartDate? { get set }
     var hasSignedInBefore: Bool { get set }
@@ -39,6 +39,8 @@ protocol WelcomeFlowStoring: AnyObject {
     /// Strokes drawn on the welcome widget before Start our space, until the drawing
     /// screen adds them to its draft. Never sent anywhere on their own.
     var carriedDoodle: WelcomeCarriedDoodle? { get set }
+    /// The steps before the paywall for the person who signed in to start a couple.
+    var inviterSetup: InviterSetupProgress? { get set }
 }
 
 final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
@@ -47,6 +49,7 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
     private let signedInKey = "paeonia.welcome.hasSignedInBefore"
     private let drawingDraftIDKey = "paeonia.welcome.drawingDraftID"
     private let carriedDoodleKey = "paeonia.welcome.carriedDoodle"
+    private let inviterSetupKey = "paeonia.welcome.inviterSetup"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -75,6 +78,15 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
         }
         set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: carriedDoodleKey) }
     }
+
+    var inviterSetup: InviterSetupProgress? {
+        get {
+            defaults.data(forKey: inviterSetupKey).flatMap { data in
+                try? JSONDecoder().decode(InviterSetupProgress.self, from: data)
+            }
+        }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: inviterSetupKey) }
+    }
 }
 
 final class InMemoryWelcomeFlowStore: WelcomeFlowStoring {
@@ -82,4 +94,5 @@ final class InMemoryWelcomeFlowStore: WelcomeFlowStoring {
     var hasSignedInBefore = false
     var drawingDraftID: UUID?
     var carriedDoodle: WelcomeCarriedDoodle?
+    var inviterSetup: InviterSetupProgress?
 }

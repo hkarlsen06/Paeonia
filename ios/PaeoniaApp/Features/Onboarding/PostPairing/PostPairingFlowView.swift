@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first day sequence after the pairing celebration: unwrap what the partner
-/// made, draw back or add the widget, and answer. Each step
+/// made, draw back and add the widget, and answer. Each step
 /// crossfades into the next, and every step can be skipped. The onboarding progress
 /// bar stays above the steps and fills as each one passes. The root shows this in
 /// place of the tabs until `onFinish`.
@@ -63,7 +63,7 @@ struct PostPairingFlowView: View {
             guard hasFullWidth else {
                 return
             }
-            await model.start(acceptedInvite: acceptedInvite)
+            await model.start()
         }
         .onChange(of: model.outcome) { _, outcome in
             if let outcome {

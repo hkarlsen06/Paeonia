@@ -3,7 +3,8 @@ import SwiftUI
 /// The inviter answers their first question before the partner joins, on a page like
 /// the daily answer flow's. Then it asks when questions should arrive, unless the
 /// reminder is on already, and ends on a small finish. Shown as a full-screen cover
-/// from the invite screen. `onClose` gets the question with its saved answer.
+/// from the step before the paywall and from the invite screen. `onClose` gets the
+/// question with its saved answer.
 struct FirstDayQuestionsFlow: View {
     @Bindable var model: FirstDayQuestionsModel
     let onClose: (FirstDayQuestion) -> Void

@@ -38,9 +38,17 @@ enum WelcomeSignInMode: Equatable {
 /// until the drawing screen has loaded, which adds it to the draft one stroke at a time,
 /// so undo takes it off like strokes drawn there. Choosing to join or to sign in to an
 /// existing account drops it with the first drawing.
+///
+/// Signing in on the start path also makes the steps after profile setup due for that
+/// account (`inviterSetup`, run by `InviterSetupModel`): adding the widget and answering
+/// the first question, before the paywall.
 @Observable
 final class WelcomeFlowModel {
     private(set) var step: WelcomeStep
+    /// The steps before the paywall for the person who signed in to start a couple.
+    private(set) var inviterSetup: InviterSetupProgress? {
+        didSet { store.inviterSetup = inviterSetup }
+    }
 
     @ObservationIgnored private let store: any WelcomeFlowStoring
     /// The first drawing's canvas and marker before sign-in.
@@ -77,6 +85,7 @@ final class WelcomeFlowModel {
         // Someone who signed in on this phone before gets sign-in for returning. A saved
         // invite code moves on to sign-in for joining (`inviteCodeSaved`).
         step = store.hasSignedInBefore ? .signIn(.returning) : .welcome
+        inviterSetup = store.inviterSetup
     }
 
     // MARK: Welcome
@@ -175,7 +184,17 @@ final class WelcomeFlowModel {
     /// The waiting first drawing as the widget shows it, for the sign-in step. Nil when
     /// no first drawing waits or it no longer decodes.
     func waitingDrawingImage() async -> UIImage? {
-        guard drawingWaitsForAccount, let snapshot = await canvas.loadSavedSnapshot() else {
+        drawingWaitsForAccount ? await image(on: canvas) : nil
+    }
+
+    /// The first drawing on the widget's canvas after sign-in, as the widget shows it.
+    /// Nil when there is none or it no longer decodes.
+    func firstDrawingImage() async -> UIImage? {
+        await image(on: widgetCanvas)
+    }
+
+    private func image(on canvas: any WidgetCanvasManaging) async -> UIImage? {
+        guard let snapshot = await canvas.loadSavedSnapshot() else {
             return nil
         }
         return await rasterizer.renderPNG(
@@ -184,6 +203,25 @@ final class WelcomeFlowModel {
             pixelWidth: 900
         )
         .flatMap(UIImage.init(data:))
+    }
+
+    // MARK: Steps after profile setup
+
+    /// The steps before the paywall wait for `userID`.
+    func inviterSetupIsDue(for userID: String?) -> Bool {
+        guard let inviterSetup, !inviterSetup.isFinished else {
+            return false
+        }
+        return inviterSetup.ownerUserID == userID
+    }
+
+    func finishInviterSetupStep(_ step: InviterSetupStep) {
+        inviterSetup?.finishedSteps.insert(step)
+    }
+
+    /// Every step is done or skipped, so the paywall or the invite screen comes next.
+    func finishInviterSetup() {
+        inviterSetup?.isFinished = true
     }
 
     // MARK: Sign-in
@@ -217,6 +255,9 @@ final class WelcomeFlowModel {
     /// is signed in.
     func sessionStarted(ownerUserID: String) async {
         store.hasSignedInBefore = true
+        if case .signIn(.start) = step, inviterSetup?.ownerUserID != ownerUserID {
+            inviterSetup = InviterSetupProgress(ownerUserID: ownerUserID)
+        }
         await handOverSentDrawing()
         forgetUnsentDrawing()
         guard let startDate = store.startDate, let ownerUserID = UUID(uuidString: ownerUserID) else {
@@ -241,6 +282,7 @@ final class WelcomeFlowModel {
     /// reaches whoever signs in next.
     func sessionEnded() {
         store.startDate = nil
+        inviterSetup = nil
         forgetDrawing()
         step = store.hasSignedInBefore ? .signIn(.returning) : .welcome
     }

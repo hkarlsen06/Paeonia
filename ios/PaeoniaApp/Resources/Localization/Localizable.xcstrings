@@ -28755,6 +28755,78 @@
         }
       }
     },
+    "inviter.setup.question.answerButton" : {
+      "comment" : "Onboarding step before the paywall: button that opens the first question so the person can write an answer",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar nå"
+          }
+        }
+      }
+    },
+    "inviter.setup.question.laterButton" : {
+      "comment" : "Onboarding step before the paywall: quiet button that skips the first question. It can still be answered later on the invite screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senere"
+          }
+        }
+      }
+    },
+    "inviter.setup.question.message" : {
+      "comment" : "Onboarding step before the paywall: line under 'Answer your first question'. The partner has not joined yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner gets the same question when they join."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din får det samme spørsmålet når dere kobles sammen."
+          }
+        }
+      }
+    },
+    "inviter.setup.question.title" : {
+      "comment" : "Onboarding step before the paywall for the person who starts the couple: title above the first daily question they can answer now",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer your first question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar på det første spørsmålet"
+          }
+        }
+      }
+    },
     "location.permissionPrimer.exact.detail" : {
       "comment" : "Detail under the exact-location row in the location-sharing explanation.",
       "extractionState" : "manual",

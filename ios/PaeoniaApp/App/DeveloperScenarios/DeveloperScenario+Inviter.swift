@@ -2,18 +2,28 @@
   import SwiftUI
 
   /// The inviter's path before their partner joins: the start date step before
-  /// sign-in, and the invite screen with the first question answered. `Pairing invite ·
-  /// ready` shows it unanswered. The rest of the path runs in `Local flow · fresh
-  /// install` and `Local flow · onboarding`.
+  /// sign-in, the widget and first question steps before the paywall, and the invite
+  /// screen with the first question answered. `Pairing invite · ready` shows it
+  /// unanswered. The rest of the path runs in `Local flow · fresh install` and
+  /// `Local flow · onboarding`.
   nonisolated extension DeveloperScenario {
     static let inviter: [DeveloperScenario] = [
-      welcomeStartDate, pairingInviteFirstDayDone, pairingInviteFirstDrawing,
+      welcomeStartDate, inviterSetupWidget, inviterSetupQuestion, pairingInviteFirstDayDone,
+      pairingInviteFirstDrawing,
     ]
 
     static let welcomeStartDate = DeveloperScenario(
       "welcome-start-date", "Welcome · start date",
       "When did you get together, then the days count-up", .launchAndAuth
     ) { _ in DeveloperStartDateScenarioView() }
+    static let inviterSetupWidget = DeveloperScenario(
+      "inviter-setup-widget", "Before the paywall · widget",
+      "Add the widget with the first drawing on it", .pairing
+    ) { _ in DeveloperInviterSetupScenarioView(finished: []) }
+    static let inviterSetupQuestion = DeveloperScenario(
+      "inviter-setup-question", "Before the paywall · first question",
+      "Answer the first question, then the paywall", .pairing
+    ) { _ in DeveloperInviterSetupScenarioView(finished: [.widget]) }
     static let pairingInviteFirstDayDone = DeveloperScenario(
       "pairing-invite-first-day-done", "Pairing invite · first question answered",
       "First answer saved", .pairing
@@ -31,6 +41,59 @@
         WelcomeStartDateStep(onBack: {}, onSave: { _ in }, onSkip: {}, onFinish: {})
       }
     }
+  }
+
+  /// The steps before the paywall with a local drawing and first day draft. The steps
+  /// start over once they finish.
+  private struct DeveloperInviterSetupScenarioView: View {
+    let finished: Set<InviterSetupStep>
+
+    @State private var model: InviterSetupModel?
+    @State private var welcomeFlow: WelcomeFlowModel?
+    @State private var run = 0
+
+    private var ownerUserID: String { DeveloperScenarioFixture.currentUserID.uuidString }
+
+    var body: some View {
+      PaeoniaScreenFrame(progress: progress) {
+        if let model, let welcomeFlow, welcomeFlow.inviterSetupIsDue(for: ownerUserID) {
+          InviterSetupView(
+            model: model,
+            welcomeFlow: welcomeFlow,
+            ownerUserID: ownerUserID,
+            authorName: "Alex",
+            firstDay: DeveloperInviterFixture.firstDayModel(answered: false)
+          )
+          .id(run)
+        } else {
+          Button { restart() } label: { Text(verbatim: "Start again") }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .frame(maxHeight: .infinity)
+        }
+      }
+      .task { if model == nil { restart() } }
+    }
+
+    private var progress: Double? {
+      model.flatMap { OnboardingProgress.fraction(path: .starting, stage: $0.onboardingStage) }
+    }
+
+    private func restart() {
+      let store = InMemoryWelcomeFlowStore()
+      store.inviterSetup = InviterSetupProgress(ownerUserID: ownerUserID, finishedSteps: finished)
+      let flow = WelcomeFlowModel(store: store)
+      welcomeFlow = flow
+      model = InviterSetupModel(
+        widgetConfigurations: DeveloperInviterNoWidgets(),
+        loadDrawing: { UIImage(resource: .placeholderSketch) }
+      )
+      run += 1
+    }
+  }
+
+  private struct DeveloperInviterNoWidgets: WidgetConfigurationProviding {
+    // swiftlint:disable:next async_without_await
+    func installedWidgetKinds() async throws -> [String] { [] }
   }
 
   /// The invite screen with a local invite and a local first day draft.

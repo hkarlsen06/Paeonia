@@ -159,11 +159,6 @@
       return gift.map { .ready(PostPairingGift(drawing: $0)) } ?? .none
     }
 
-    // swiftlint:disable:next async_without_await
-    func ownDrawingImage(currentUserID _: UUID) async -> UIImage? {
-      nil
-    }
-
     func partnerAnswersWaiting(currentUserID _: UUID) async -> Bool {
       try? await Task.sleep(for: .milliseconds(200))
       return partnerAnswersWaiting

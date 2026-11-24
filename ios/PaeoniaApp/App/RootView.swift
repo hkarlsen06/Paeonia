@@ -26,6 +26,9 @@ struct RootView: View {
     /// The first day sequence after the pairing celebration. It starts loading
     /// while the celebration plays.
     @State var postPairingFlow: PostPairingFlowModel
+    /// The widget and the first question between profile setup and the paywall, for
+    /// someone who signed in to start a couple.
+    @State var inviterSetup = InviterSetupModel()
     @State var hasFinishedPostLaunchWork = false
     /// The running foreground pass. A second activation while it runs is
     /// skipped instead of starting an overlapping pass.

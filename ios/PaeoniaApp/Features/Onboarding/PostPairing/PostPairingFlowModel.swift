@@ -20,16 +20,15 @@ enum PostPairingOutcome: Equatable {
 /// Runs the first day sequence between the pairing celebration and the tabs.
 ///
 /// `prepare` starts loading while the celebration still plays: the partner's widget
-/// drawing, this person's own drawing for the widget, and today's question. `start` then decides
-/// the steps from what loaded (`PostPairingPlan`) and from this phone's progress for
-/// the couple, so a step the person already moved past never comes back. A load that
-/// fails or takes too long only skips its own step.
+/// drawing and today's question. `start` then decides the steps from what loaded
+/// (`PostPairingPlan`) and from this phone's progress for the couple, so a step the
+/// person already moved past never comes back. A load that fails or takes too long
+/// only skips its own step.
 @Observable
 final class PostPairingFlowModel {
     enum Screen: Equatable {
         case gift
-        /// For someone without the widget: after a drawing back, or the first drawing
-        /// the person made before sign-in.
+        /// For someone without the widget, after a drawing back.
         case widgetNudge
         case answerInvite
     }
@@ -44,8 +43,7 @@ final class PostPairingFlowModel {
     private(set) var gift: PostPairingGiftModel?
     /// The drawing screen opened from the gift, while it is open.
     private(set) var drawingViewModel: WidgetDrawingViewModel?
-    /// This person's drawing for the widget nudge: the one they sent back, or their
-    /// first drawing.
+    /// The drawing this person sent back, for the widget nudge.
     private(set) var nudgeDrawing: UIImage?
     /// The partner's drawing did not load. The view shows the banner and clears it.
     private(set) var giftFailure: PaeoniaFailure?
@@ -128,8 +126,7 @@ final class PostPairingFlowModel {
     private func load(_ context: PostPairingContext) async {
         async let giftLoaded: Void = loadGift(context)
         async let answersLoaded: Void = loadAnswersWaiting(context)
-        async let widgetLoaded: Void = loadOwnDrawingForWidget(context)
-        _ = await (giftLoaded, answersLoaded, widgetLoaded)
+        _ = await (giftLoaded, answersLoaded)
         guard isCurrent(context) else {
             return
         }
@@ -142,22 +139,6 @@ final class PostPairingFlowModel {
             return
         }
         facts.partnerAnswersWaiting = isWaiting
-    }
-
-    /// Only loads the drawing when the widget is missing.
-    private func loadOwnDrawingForWidget(_ context: PostPairingContext) async {
-        guard !(await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)) else {
-            return
-        }
-        let image = await loader.ownDrawingImage(currentUserID: context.currentUserID)
-        guard isCurrent(context), let image else {
-            return
-        }
-        // A drawing sent back after the gift replaces it.
-        if nudgeDrawing == nil {
-            nudgeDrawing = image
-        }
-        facts.ownDrawingNeedsWidget = true
     }
 
     /// The celebration names the gift as soon as it is here.
@@ -185,7 +166,7 @@ final class PostPairingFlowModel {
 
     /// Decides the steps and shows the first one, or ends the sequence when none
     /// apply. Waits up to `loadTimeout` for loads that are still running.
-    func start(acceptedInvite: Bool) async {
+    func start() async {
         guard !hasStarted, let context else {
             return
         }
@@ -196,7 +177,6 @@ final class PostPairingFlowModel {
         hasStarted = true
 
         let progress = store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
-        facts.acceptedInvite = acceptedInvite
         queue = PostPairingPlan.steps(for: facts, finished: progress.finishedSteps)
         if !progress.finishedSteps.contains(.gift) {
             giftFailure = pendingGiftFailure
@@ -213,8 +193,7 @@ final class PostPairingFlowModel {
         }
     }
 
-    /// Shows the next planned step. A step finished since the plan was made, such as
-    /// the widget asked for after a drawing back, is passed over.
+    /// Shows the next planned step. A step finished since the plan was made is passed over.
     private func advance() {
         let finished = context.flatMap { store.postPairingProgress(forCoupleID: $0.coupleID) }?.finishedSteps ?? []
         queue.removeAll(where: finished.contains)
@@ -272,7 +251,6 @@ final class PostPairingFlowModel {
     private static func screen(for step: PostPairingStep) -> Screen {
         switch step {
         case .gift: .gift
-        case .widget: .widgetNudge
         case .answerInvite: .answerInvite
         }
     }
@@ -354,7 +332,6 @@ extension PostPairingFlowModel {
     }
 
     func widgetNudgeFinished() {
-        complete(.widget)
         nudgeDrawing = nil
         advance()
     }

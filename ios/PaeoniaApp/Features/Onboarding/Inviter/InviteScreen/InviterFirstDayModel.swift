@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// The first question on the invite screen: the inviter answers it while the code is
-/// out. When the partner joins, it is the couple's question for their first day, and the
-/// partner sees the answer once they have answered it too.
+/// The first question, which the inviter answers before the paywall (`InviterSetupModel`)
+/// or later on the invite screen. When the partner joins, it is the couple's question for
+/// their first day, and the partner sees the answer once they have answered it too.
 ///
 /// `load` makes sure the server has a draft, which also picks the question, and reads
 /// whether it is answered. It also sends the first drawing for the partner, made
@@ -87,6 +87,13 @@ final class InviterFirstDayModel {
         hasLoaded = true
         await refreshNotificationPermission()
         await retryDrawingUpload()
+    }
+
+    /// Loads only the draft and its question, for the step before the paywall, where the
+    /// first drawing can't go out yet.
+    func loadQuestion() async {
+        await loadDraft()
+        hasLoaded = true
     }
 
     /// The app came back to the front: notifications may have been turned on in

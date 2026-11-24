@@ -3,6 +3,8 @@ import SwiftUI
 /// The screens between sign-in and the paired app.
 enum RootFramedScreen: Hashable {
     case onboarding
+    /// The widget and the first question before the paywall, for someone who starts the couple.
+    case inviterSetup
     case paywall
     case pairing
     /// Joining a partner through their code, in place of the paywall or pairing.
@@ -84,6 +86,14 @@ extension RootView {
             return .join
         }
 
+        // Someone who signed in to start a couple adds the widget and answers the first
+        // question before the paywall or the invite screen.
+        if viewModel.state == .limitedAuthenticated || viewModel.state == .unpaired
+            || viewModel.state == .invitePending,
+            viewModel.welcomeFlow.inviterSetupIsDue(for: viewModel.currentSession?.id) {
+            return .inviterSetup
+        }
+
         return switch viewModel.state {
         case .onboarding:
             .onboarding
@@ -108,6 +118,8 @@ extension RootView {
         let stage: OnboardingStage? = switch screen {
         case .onboarding:
             .profile
+        case .inviterSetup:
+            inviterSetup.onboardingStage
         case .paywall:
             // The paired paywall is not part of onboarding.
             viewModel.state == .limitedAuthenticated ? .access : nil
@@ -139,6 +151,8 @@ extension RootView {
                 onSignOut: signOut,
                 onDeleteAccount: deleteAccount
             )
+        case .inviterSetup:
+            inviterSetupScreen
         case .paywall:
             paywallScreen
         case .pairing:
@@ -149,39 +163,6 @@ extension RootView {
             restoreRequestScreen
         case .relationshipEnded, .accountClosed, .deletingAccount:
             accountNoticeScreen(screen)
-        }
-    }
-
-    /// The single-purpose notices about the account or the relationship.
-    @ViewBuilder
-    private func accountNoticeScreen(_ screen: RootFramedScreen) -> some View {
-        switch screen {
-        case .relationshipEnded:
-            RelationshipEndedNoticeView(
-                isWorking: viewModel.isWorking,
-                onAcknowledge: acknowledgeRelationshipEnded
-            )
-        case .accountClosed:
-            AccountClosedView(
-                isWorking: viewModel.isWorking,
-                onSignOut: signOut,
-                onDeleteAccount: deleteAccount
-            )
-        default:
-            AuthDeletingAccountView()
-        }
-    }
-
-    /// A former partner used this person's code and asked to bring back what they had.
-    @ViewBuilder
-    private var restoreRequestScreen: some View {
-        if let request = viewModel.currentRestoreRequest {
-            RelationshipRestoreRequestView(
-                request: request,
-                session: viewModel.currentSession,
-                model: featureDependencies.restoreRequestModel,
-                onAnswered: refreshPairing
-            )
         }
     }
 
@@ -214,66 +195,6 @@ extension RootView {
             onVerifyEmailCode: viewModel.signInWithEmailCode,
             onSubmitInviteCode: captureInviteCode,
             onForgetInviteCode: { pendingJoinInviteCode = nil }
-        )
-    }
-
-    private var paywallScreen: some View {
-        PaywallView(
-            session: viewModel.currentSession,
-            audience: paywallAudience,
-            isCheckingAccess: viewModel.route.isResolvingAccess,
-            onPurchaseConfirmed: subscriptionChanged,
-            joinCodeSubmission: joinCodeSubmission,
-            onSignOut: signOut,
-            onUnpaired: refreshPairing,
-            onDeleteAccount: deleteAccount,
-            viewModel: featureDependencies.paywallViewModel,
-            presentationOverride: featureDependencies.paywallPresentationOverride
-        )
-    }
-
-    /// A paired-but-unentitled couple gets the paired paywall (clear partner
-    /// context plus an unpair action), worded for whether this person paid;
-    /// everyone else on the paywall is a signed-in user who is not paired yet,
-    /// told so when their first drawing waits to send.
-    private var paywallAudience: PaywallAudience {
-        switch viewModel.state {
-        case .pairedPaywalled:
-            .paired(partnerName: viewModel.currentPartnerDisplayName, lapsedAccess: viewModel.currentLapsedAccess)
-        default:
-            viewModel.welcomeFlow.hasWaitingDrawing ? .unpairedWithDrawing : .unpaired
-        }
-    }
-
-    /// A subscribed user who is not paired yet.
-    private var pairingScreen: some View {
-        PairingInviteView(
-            session: viewModel.currentSession,
-            viewModel: featureDependencies.pairingInviteViewModel,
-            firstDayModel: featureDependencies.inviterFirstDayModel,
-            showsManageSubscription: viewModel.currentOwnAccess == .appStoreSubscription,
-            joinCodeSubmission: joinCodeSubmission,
-            onRefreshAccess: refreshPairing
-        )
-        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { isOpen in
-            inviterTaskIsOpen = isOpen
-        })
-    }
-
-    /// Someone with a partner's code from a link, the welcome screen, the paywall
-    /// or the invite screen. Without a subscription of their own it replaces the
-    /// paywall.
-    private var joinScreen: some View {
-        PairingJoinView(
-            viewModel: pairingJoinViewModel,
-            code: pendingJoinInviteCode,
-            session: viewModel.currentSession,
-            replacesPaywall: viewModel.state == .limitedAuthenticated,
-            joinCodeSubmission: joinCodeSubmission,
-            onAccepted: inviteAccepted,
-            onForgetCode: { pendingJoinInviteCode = nil },
-            onSignOut: signOut,
-            onDeleteAccount: deleteAccount
         )
     }
 

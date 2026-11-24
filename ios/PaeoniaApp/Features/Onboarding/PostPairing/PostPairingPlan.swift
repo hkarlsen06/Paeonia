@@ -3,11 +3,10 @@ import Foundation
 /// A step of the first day sequence that follows the pairing celebration. The order
 /// here is the order they play in.
 nonisolated enum PostPairingStep: String, Codable, CaseIterable, Sendable {
-    /// Unwrap the drawing the partner made, then maybe draw one back.
+    /// Unwrap the drawing the partner made, then maybe draw one back, which asks for
+    /// the widget when it is missing. The person who started the couple was asked for
+    /// it before the paywall (`InviterSetupModel`).
     case gift
-    /// Add the widget, for the person who started the couple and drew the first
-    /// drawing before sign-in. Someone who draws back after the gift is asked there.
-    case widget
     /// The partner answered questions that wait for this person.
     case answerInvite
 }
@@ -27,11 +26,6 @@ nonisolated struct PostPairingProgress: Codable, Equatable, Sendable {
 nonisolated struct PostPairingFacts: Equatable, Sendable {
     /// The couple's active widget drawing is the partner's and has loaded.
     var hasGift = false
-    /// This person joined with the partner's code.
-    var acceptedInvite = false
-    /// This person's own drawing is on the couple's widget, and the widget is not on
-    /// their Home Screen.
-    var ownDrawingNeedsWidget = false
     var partnerAnswersWaiting = false
 }
 
@@ -45,9 +39,6 @@ nonisolated enum PostPairingPlan {
         switch step {
         case .gift:
             facts.hasGift
-        case .widget:
-            // With a gift, drawing back asks for the widget there, and Later skips it.
-            !facts.hasGift && !facts.acceptedInvite && facts.ownDrawingNeedsWidget
         case .answerInvite:
             facts.partnerAnswersWaiting
         }

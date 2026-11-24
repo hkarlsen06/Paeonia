@@ -12,6 +12,9 @@ nonisolated enum OnboardingPath: Equatable, Sendable {
 nonisolated enum OnboardingStage: Equatable, Sendable {
     /// Profile setup.
     case profile
+    /// The widget and the first question before the paywall, for someone who starts the
+    /// couple: the steps moved past out of the steps planned.
+    case inviterSetup(finished: Int, total: Int)
     /// The paywall for someone who starts the couple, the join screen for someone who joins.
     case access
     /// The invite screen. Only someone who starts the couple sees it.
@@ -29,6 +32,7 @@ nonisolated enum OnboardingProgress {
         case partnerCode
         case signIn
         case profile
+        case inviterSetup
         case access
         case invite
         case firstDay
@@ -38,7 +42,7 @@ nonisolated enum OnboardingProgress {
     private static func steps(for path: OnboardingPath) -> [Step] {
         switch path {
         case .starting:
-            [.startDate, .firstDrawing, .signIn, .profile, .access, .invite, .firstDay]
+            [.startDate, .firstDrawing, .signIn, .profile, .inviterSetup, .access, .invite, .firstDay]
         case .joining:
             [.partnerCode, .signIn, .profile, .access, .firstDay]
         }
@@ -52,8 +56,13 @@ nonisolated enum OnboardingProgress {
             return nil
         }
         var done = Double(index)
-        if case let .firstDay(finished, total) = stage, total > 0 {
-            done += Double(min(finished, total)) / Double(total)
+        switch stage {
+        case let .inviterSetup(finished, total), let .firstDay(finished, total):
+            if total > 0 {
+                done += Double(min(finished, total)) / Double(total)
+            }
+        case .profile, .access, .invite:
+            break
         }
         return done / Double(steps.count)
     }
@@ -61,6 +70,7 @@ nonisolated enum OnboardingProgress {
     private static func step(for stage: OnboardingStage) -> Step {
         switch stage {
         case .profile: .profile
+        case .inviterSetup: .inviterSetup
         case .access: .access
         case .invite: .invite
         case .firstDay: .firstDay
