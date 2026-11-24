@@ -385,7 +385,9 @@ extension StoryEditorModel {
 
     /// Keeps the words' middle on the part of the frame the screen shows.
     func moveText(_ id: UUID, to center: CGPoint) {
-        updateText(id) { $0.center = Self.clamped(center, to: layout.visiblePart(of: screen)) }
+        // Read before the change: `layout` reads `edits`, which the change holds.
+        let visible = layout.visiblePart(of: screen)
+        updateText(id) { $0.center = Self.clamped(center, to: visible) }
     }
 
     private func updateText(_ id: UUID, _ change: (inout StoryTextItem) -> Void) {
