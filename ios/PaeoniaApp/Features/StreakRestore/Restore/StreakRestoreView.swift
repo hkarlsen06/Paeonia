@@ -148,12 +148,12 @@ struct StreakRestoreView: View {
         }
     }
 
-    /// "23 hours, 41 minutes left", rounded up to the minute so VoiceOver does not
+    /// "2 days, 23 hours, 41 minutes left", rounded up to the minute so VoiceOver does not
     /// read a changing number of seconds.
     private func spokenTimeLeft(until deadline: Date, now: Date) -> String {
         let minutesLeft = Int(ceil(max(0, deadline.timeIntervalSince(now)) / 60))
         let duration = Duration.seconds(minutesLeft * 60)
-        let text = duration.formatted(.units(allowed: [.hours, .minutes], width: .wide))
+        let text = duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
         return String(localized: .streakRestoreCountdownAccessibilityLabel(text))
     }
 
@@ -253,12 +253,21 @@ nonisolated enum StreakRestoreDeadlineState: Equatable {
     }
 }
 
+/// "05:12:33" under a day, "2 days 05:12:33" from a day up, so a long window does not
+/// read as hundreds of hours.
 nonisolated enum StreakRestoreCountdownText {
-    static func format(deadline: Date?, now: Date) -> String? {
+    static func format(deadline: Date?, now: Date, locale: Locale = .current) -> String? {
         guard let deadline else { return nil }
 
         let secondsRemaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
-        return Duration.seconds(secondsRemaining).formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2)))
+        let days = secondsRemaining / 86_400
+        let clock = Duration.seconds(secondsRemaining % 86_400)
+            .formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2)))
+        guard days > 0 else { return clock }
+
+        var text = LocalizedStringResource.streakRestoreCountdownDays(days: days, clock)
+        text.locale = locale
+        return String(localized: text)
     }
 }
 
