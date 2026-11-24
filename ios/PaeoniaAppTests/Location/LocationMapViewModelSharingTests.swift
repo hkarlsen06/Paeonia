@@ -204,4 +204,56 @@ struct LocationMapViewModelSharingTests {
         #expect(secondWrite.count == 1)
         #expect(secondWrite != firstWrite)
     }
+
+    /// Turning sharing on from the map card says it is finding you until the map can
+    /// show, instead of flashing the prompt, the empty map, and the partner's waiting notice
+    /// on the way.
+    @Test
+    func turningSharingOnSaysFindingYouUntilThePartnersPlaceArrives() async throws {
+        let ownerUserID = locationTestUUID("11111111-1111-1111-1111-111111111111")
+        let coupleID = locationTestUUID("22222222-2222-2222-2222-222222222222")
+        let visibilityStore = InMemoryLocationVisibilityRepository()
+        try await visibilityStore.save(LocationVisibilitySnapshot(
+            ownerUserID: ownerUserID, coupleID: coupleID, viewerUserID: ownerUserID,
+            partnerUserID: locationTestUUID("33333333-3333-3333-3333-333333333333"),
+            visibilityState: .disabled, viewerSharingEnabled: false, partnerSharingEnabled: true,
+            partnerLocation: nil, partnerLocationIsStale: false, updatedAt: Date(), refreshedAt: Date()
+        ))
+        let locationCapture = SuspendedLocationCapture()
+        let viewModel = LocationMapViewModel(
+            visibilityStore: visibilityStore,
+            ownLocationStore: InMemoryOwnLocationSnapshotRepository(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            operationProvider: UniqueOperationProvider(),
+            locationCapture: locationCapture
+        )
+        await viewModel.configure(identity: LocationIdentity(currentUserID: ownerUserID, coupleID: coupleID))
+        #expect(viewModel.mapState == .currentUnknown)
+
+        let shown = MapStateRecorder()
+        let recording = Task { await shown.record(viewModel) }
+        let sharing = Task { await viewModel.setSharingEnabled(true) }
+        await locationCapture.waitUntilRequested()
+        locationCapture.finish(with: LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: Date()))
+        await sharing.value
+        for _ in 0..<100 { await Task.yield() }
+        recording.cancel()
+
+        #expect(shown.states == [.currentUnknown, .locatingCurrent])
+    }
+}
+
+/// Every map state that lasts past a suspension point, so it could reach the screen.
+@MainActor
+private final class MapStateRecorder {
+    private(set) var states: [CoupleMapState] = []
+
+    func record(_ viewModel: LocationMapViewModel) async {
+        while !Task.isCancelled {
+            if states.last != viewModel.mapState {
+                states.append(viewModel.mapState)
+            }
+            await Task.yield()
+        }
+    }
 }
