@@ -21,14 +21,13 @@ struct CoupleChatSwipeHint: View {
             Text(.chatsCoupleChatSwipeHint)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 200)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             TimelineView(.animation) { context in
-                HStack(spacing: PaeoniaSpacing.space2) {
+                HStack(spacing: 0) {
                     ForEach(0..<Self.arrows, id: \.self) { index in
                         Image(systemName: "chevron.left")
-                            .font(.footnote.weight(.bold))
+                            .font(.title3.weight(.bold))
                             .foregroundStyle(.paeoniaAccentPrimary)
                             .accessibilityHidden(true)
                             // The arrow beside the edge lights first.

@@ -349,7 +349,8 @@ extension CoupleChatSlideOver {
             .onTapGesture { isPresented = true }
             .shadow(color: .black.opacity(0.3), radius: 16)
             .overlay(alignment: .leading) {
-                // Room left of the strip, with the hint ending a little before the strip's edge.
+                // Room left of the strip, with the hint ending a little before the strip's edge. It
+                // spans the whole screen's height, as the strip does, so it centers on the avatar.
                 Color.clear
                     .frame(width: Self.lessonHintRoom)
                     .overlay(alignment: .trailing) {
@@ -360,6 +361,7 @@ extension CoupleChatSlideOver {
                         }
                     }
                     .offset(x: -Self.lessonHintRoom)
+                    .ignoresSafeArea()
             }
             .modifier(PanelSlide(offset: offset, axis: .horizontal))
             .accessibilityHidden(true)
