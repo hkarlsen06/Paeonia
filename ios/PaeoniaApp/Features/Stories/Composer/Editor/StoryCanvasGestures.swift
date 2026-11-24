@@ -25,10 +25,18 @@ enum StoryCanvasEvent {
     case move(UUID, translation: CGSize, windowLocation: CGPoint)
     /// One finger pulls the media down, in window points, which do not move with the media.
     case pull(translation: CGFloat, velocity: CGFloat)
-    /// Two fingers on words: how much they spread and how far their middle moved.
-    case resize(UUID, scale: CGFloat, translation: CGSize)
+    /// Two fingers on words: how much they spread and twist, and how far their middle moved.
+    case resize(UUID, StoryWordChange)
     /// Two fingers on the media: how much they spread, and their middle at the start and now.
     case crop(scale: CGFloat, start: CGPoint, location: CGPoint)
+}
+
+/// What two fingers did to placed words since they started.
+struct StoryWordChange {
+    var scale: CGFloat = 1
+    /// Clockwise.
+    var rotation = Angle.zero
+    var translation = CGSize.zero
 }
 
 /// Where a finger takes placed words, in window points.
@@ -37,9 +45,10 @@ struct StoryWordArea: Equatable {
     let frame: CGRect
 }
 
-/// Every touch on the canvas, in one place. A tap, a one-finger pan and a pinch share one
-/// coordinator, which picks each gesture's target and tells the editor what happens. UIKit
-/// reports a gesture that stops early as cancelled, so nothing stays half done.
+/// Every touch on the canvas, in one place. A tap, a one-finger pan, a pinch and a twist share one
+/// coordinator, which picks each gesture's target and tells the editor what happens. The pinch
+/// and the twist are one two-finger gesture, which starts when either does. UIKit reports a
+/// gesture that stops early as cancelled, so nothing stays half done.
 struct StoryCanvasGestureSurface: UIViewRepresentable {
     /// Placed words, topmost last.
     let wordAreas: [StoryWordArea]
@@ -75,8 +84,8 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// What the fingers on the canvas are doing. The pan owns a move or a pull, the pinch
-        /// owns a resize or a crop, and only the owner's end finishes it.
+        /// What the fingers on the canvas are doing. The pan owns a move or a pull, two fingers
+        /// own a resize or a crop, and only the owner's end finishes it.
         private enum Session {
             case none
             case moving(UUID)
@@ -93,14 +102,19 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         private let tap = UITapGestureRecognizer()
         private let pan = UIPanGestureRecognizer()
         private let pinch = StoryPinchRecognizer()
+        private let twist = UIRotationGestureRecognizer()
         private var session = Session.none
         private var panTarget = StoryCanvasTarget.media
         private var isPanning = false
         private var isPinching = false
+        private var isTwisting = false
+        /// The spread and the twist so far, kept while the other recognizer of the two runs on.
+        private var spread: CGFloat = 1
+        private var turn: CGFloat = 0
         /// The tap's finger and where it landed. A tap reports where it landed, not where it lifted.
         private weak var tapTouch: UITouch?
         private var tapStart = CGPoint.zero
-        /// Where the pinch's middle started, on the stage and in the window. The stage moves
+        /// Where the two fingers' middle started, on the stage and in the window. The stage moves
         /// while a pull springs back, so the fingers' travel is measured in the window.
         private var pinchStart = (stage: CGPoint.zero, window: CGPoint.zero)
 
@@ -113,12 +127,14 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         func install(on view: UIView) {
             tap.addTarget(self, action: #selector(tapped))
             pan.addTarget(self, action: #selector(panned))
-            pinch.addTarget(self, action: #selector(pinched))
+            pinch.addTarget(self, action: #selector(twoFingersMoved))
+            twist.addTarget(self, action: #selector(twoFingersMoved))
             pan.maximumNumberOfTouches = 1
-            // A pinch or a drag that ends where it started is never a tap.
+            // A pinch, a twist or a drag that ends where it started is never a tap.
             tap.require(toFail: pan)
             tap.require(toFail: pinch)
-            for recognizer in [tap, pan, pinch] as [UIGestureRecognizer] {
+            tap.require(toFail: twist)
+            for recognizer in [tap, pan, pinch, twist] as [UIGestureRecognizer] {
                 recognizer.delegate = self
                 view.addGestureRecognizer(recognizer)
             }
@@ -132,10 +148,14 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
             words(at: windowPoint).map(StoryCanvasTarget.words) ?? .media
         }
 
-        /// Words under either finger of the pinch, or the media.
-        private var pinchTarget: StoryCanvasTarget {
-            let touched = (0 ..< pinch.numberOfTouches).lazy
-                .compactMap { self.words(at: self.pinch.location(ofTouch: $0, in: nil), reach: Self.pinchReach) }
+        private var isTransforming: Bool {
+            isPinching || isTwisting
+        }
+
+        /// Words under either of two fingers, or the media.
+        private func twoFingerTarget(_ recognizer: UIGestureRecognizer) -> StoryCanvasTarget {
+            let touched = (0 ..< recognizer.numberOfTouches).lazy
+                .compactMap { self.words(at: recognizer.location(ofTouch: $0, in: nil), reach: Self.pinchReach) }
                 .first
             return touched.map(StoryCanvasTarget.words) ?? .media
         }
@@ -161,17 +181,19 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         /// any way, and the media only starts a pull that goes down.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer === pan else { return true }
-            guard case .none = session, !isPinching, pinch.numberOfTouches < 2 else { return false }
+            guard case .none = session, !isTransforming, pinch.numberOfTouches < 2 else { return false }
             guard panTarget == .media else { return true }
             let translation = pan.translation(in: nil)
             return translation.y > abs(translation.x)
         }
 
+        /// The pan, the pinch and the twist run together. The tap waits for all three to fail.
         func gestureRecognizer(
             _ recognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool {
-            (recognizer === pan && other === pinch) || (recognizer === pinch && other === pan)
+            let together: [UIGestureRecognizer] = [pan, pinch, twist]
+            return together.contains { $0 === recognizer } && together.contains { $0 === other }
         }
 
         // MARK: Actions
@@ -226,38 +248,54 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
             }
         }
 
-        @objc private func pinched() {
-            switch pinch.state {
+        /// The pinch's and the twist's actions. Whichever begins first starts the session, and
+        /// the last to end finishes it.
+        @objc private func twoFingersMoved(_ recognizer: UIGestureRecognizer) {
+            switch recognizer.state {
             case .began:
-                isPinching = true
-                pinchStart = (pinch.location(in: pinch.view), pinch.location(in: nil))
-                beginPinch()
+                let wasTransforming = isTransforming
+                setTransforming(recognizer, true)
+                guard !wasTransforming else { return }
+                pinchStart = (recognizer.location(in: recognizer.view), recognizer.location(in: nil))
+                spread = 1
+                turn = 0
+                beginTwoFingers(recognizer)
             case .changed:
-                guard !pinch.hasLostTouch, pinch.numberOfTouches >= 2 else {
-                    // A finger lifted. The pinch ends here, so a finger put back down elsewhere
-                    // can't make the words or the picture jump.
-                    sendPinch(.ended)
-                    if case .resizing = session { session = .spent }
-                    if case .cropping = session { session = .spent }
-                    return
+                if pinch.hasLostTouch || recognizer.numberOfTouches < 2 {
+                    fingerLifted(from: recognizer)
+                } else {
+                    sendTwoFingers(.changed, from: recognizer)
                 }
-                sendPinch(.changed)
-            case .ended:
-                sendPinch(.ended)
-                isPinching = false
-                settle()
-            case .cancelled, .failed:
-                sendPinch(.cancelled)
-                isPinching = false
+            case .ended, .cancelled, .failed:
+                let phase: StoryCanvasPhase = recognizer.state == .ended ? .ended : .cancelled
+                setTransforming(recognizer, false)
+                guard !isTransforming else { return }
+                sendTwoFingers(phase, from: recognizer)
                 settle()
             default:
                 break
             }
         }
 
-        /// A second finger on moving words sizes the same words. On a pull it lets the media go
-        /// back and sizes the words under the fingers, or crops.
-        private func beginPinch() {
+        /// The gesture ends here, so a finger put back down elsewhere can't make the words or
+        /// the picture jump.
+        private func fingerLifted(from recognizer: UIGestureRecognizer) {
+            switch session {
+            case .resizing, .cropping:
+                sendTwoFingers(.ended, from: recognizer)
+                session = .spent
+            default:
+                break
+            }
+        }
+
+        private func setTransforming(_ recognizer: UIGestureRecognizer, _ isActive: Bool) {
+            if recognizer === pinch { isPinching = isActive } else { isTwisting = isActive }
+        }
+
+        /// A second finger on moving words changes the same words. On a pull it lets the media go
+        /// back and changes the words under the fingers, or crops.
+        private func beginTwoFingers(_ recognizer: UIGestureRecognizer) {
             let target: StoryCanvasTarget
             switch session {
             case let .moving(id):
@@ -268,32 +306,35 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
                 // The stage springs back to rest at the window's origin, so the spot under the
                 // fingers is where they are in the window.
                 pinchStart.stage = pinchStart.window
-                target = pinchTarget
+                target = twoFingerTarget(recognizer)
             case .none:
-                target = pinchTarget
+                target = twoFingerTarget(recognizer)
             default:
                 return
             }
             switch target {
             case let .words(id):
                 session = .resizing(id)
-                onEvent(.resize(id, scale: 1, translation: .zero), .began)
+                onEvent(.resize(id, StoryWordChange()), .began)
             case .media:
                 session = .cropping
                 onEvent(.crop(scale: 1, start: pinchStart.stage, location: pinchStart.stage), .began)
             }
         }
 
-        private func sendPinch(_ phase: StoryCanvasPhase) {
-            let window = pinch.location(in: nil)
+        private func sendTwoFingers(_ phase: StoryCanvasPhase, from recognizer: UIGestureRecognizer) {
+            if isPinching { spread = pinch.scale }
+            if isTwisting { turn = twist.rotation }
+            let window = recognizer.location(in: nil)
             let travel = CGSize(width: window.x - pinchStart.window.x, height: window.y - pinchStart.window.y)
             switch session {
             case let .resizing(id):
-                onEvent(.resize(id, scale: pinch.scale, translation: travel), phase)
+                let change = StoryWordChange(scale: spread, rotation: .radians(Double(turn)), translation: travel)
+                onEvent(.resize(id, change), phase)
             case .cropping:
                 let start = pinchStart.stage
                 let location = CGPoint(x: start.x + travel.width, y: start.y + travel.height)
-                onEvent(.crop(scale: pinch.scale, start: start, location: location), phase)
+                onEvent(.crop(scale: spread, start: start, location: location), phase)
             default:
                 break
             }
@@ -304,11 +345,11 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
         private func settle() {
             switch session {
             case .moving, .pulling:
-                if !isPanning { session = isPinching ? .spent : .none }
+                if !isPanning { session = isTransforming ? .spent : .none }
             case .resizing, .cropping:
-                if !isPinching { session = isPanning ? .spent : .none }
+                if !isTransforming { session = isPanning ? .spent : .none }
             case .spent:
-                if !isPanning, !isPinching { session = .none }
+                if !isPanning, !isTransforming { session = .none }
             case .none:
                 break
             }

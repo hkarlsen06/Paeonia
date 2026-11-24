@@ -84,6 +84,8 @@ struct StoryTextItem: Identifiable, Equatable {
     var center: CGPoint
     /// A rounded box behind each line, or none.
     var box: StoryTextBox?
+    /// How far the words are turned about their center, clockwise.
+    var rotation: Angle = .zero
 
     static let sizes: ClosedRange<CGFloat> = 0.04...0.16
     static let defaultSize: CGFloat = 0.08

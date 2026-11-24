@@ -404,6 +404,19 @@ extension StoryEditorModel {
         updateText(id) { $0.size = size }
     }
 
+    /// Two fingers twisting placed words. Close to level, they settle level.
+    func rotateText(_ id: UUID, to angle: Angle) {
+        guard takesCanvasGestures else { return }
+        // Within -180...180 degrees, so the snap finds level from either side.
+        var degrees = angle.degrees.truncatingRemainder(dividingBy: 360)
+        if degrees > 180 { degrees -= 360 } else if degrees < -180 { degrees += 360 }
+        let rotation = Angle.degrees(abs(degrees) < Self.levelSnap ? 0 : degrees)
+        updateText(id) { $0.rotation = rotation }
+    }
+
+    /// Words turned less than this many degrees settle level.
+    private static let levelSnap: Double = 4
+
     /// Words a finger picks up go on top of the others, where they stay.
     func raiseText(_ id: UUID) {
         guard takesCanvasGestures, edits.texts.last?.id != id,

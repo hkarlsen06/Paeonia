@@ -12,6 +12,7 @@ struct StoryEditsOverlay<Label: View>: View {
         ZStack(alignment: .topLeading) {
             ForEach(edits.texts) { item in
                 label(item)
+                    .rotationEffect(item.rotation)
                     .position(x: item.center.x * edits.frameSize.width, y: item.center.y * edits.frameSize.height)
             }
             if let drawingImage {

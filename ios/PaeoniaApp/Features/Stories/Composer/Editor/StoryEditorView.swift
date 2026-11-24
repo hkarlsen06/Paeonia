@@ -324,8 +324,8 @@ extension StoryEditorView {
             move(id, by: translation, finger: windowLocation, phase)
         case let .pull(translation, velocity):
             pull(translation, velocity: velocity, phase)
-        case let .resize(id, scale, translation):
-            resize(id, by: scale, moving: translation, phase)
+        case let .resize(id, change):
+            resize(id, by: change, phase)
         case let .crop(scale, start, location):
             crop(by: scale, from: start, to: location, phase)
         }
@@ -367,16 +367,17 @@ extension StoryEditorView {
         }
     }
 
-    /// Two fingers on words size them from where the pinch started, and their middle moves them.
-    private func resize(_ id: UUID, by scale: CGFloat, moving translation: CGSize, _ phase: StoryCanvasPhase) {
+    /// Two fingers on words size and turn them from where they started, and their middle moves them.
+    private func resize(_ id: UUID, by change: StoryWordChange, _ phase: StoryCanvasPhase) {
         switch phase {
         case .began:
             editor.raiseText(id)
             wordsStart = editor.edits.texts.first { $0.id == id }
         case .changed:
             guard let start = wordsStart else { return }
-            editor.resizeText(id, from: start.size, by: scale)
-            editor.moveText(id, to: moved(start.center, by: translation))
+            editor.resizeText(id, from: start.size, by: change.scale)
+            editor.rotateText(id, to: start.rotation + change.rotation)
+            editor.moveText(id, to: moved(start.center, by: change.translation))
         case .ended, .cancelled:
             wordsStart = nil
         }
