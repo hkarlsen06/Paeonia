@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Zooms the back camera during a video call, counted as the Camera app counts it. The slider
-/// moves on a log scale, so 0.5× to 1× takes as much room as 1× to 2×. The phone taps as the
-/// slider passes one of the camera's stops, such as 1× and 2×, and tapping the number zooms
+/// Zooms a camera, in a video call or the story camera, counted as the Camera app counts it. The
+/// slider moves on a log scale, so 0.5× to 1× takes as much room as 1× to 2×. The phone taps as
+/// the slider passes one of the camera's stops, such as 1× and 2×, and tapping the number zooms
 /// back to 1×.
-struct CallZoomSlider: View {
-    let zoom: CallCameraZoom
+struct CameraZoomSlider: View {
+    let zoom: CameraZoom
+    let identifier: String
     let setZoom: (Double) -> Void
-    let onEditingChanged: (Bool) -> Void
+    var onEditingChanged: (Bool) -> Void = { _ in }
 
     /// Counts the stops reached, so each one plays the haptic.
     @State private var stopsReached = 0
@@ -31,16 +32,16 @@ struct CallZoomSlider: View {
                 onEditingChanged: onEditingChanged
             )
             .tint(.white)
-            .accessibilityLabel(Text(.callsZoom))
+            .accessibilityLabel(Text(.cameraZoom))
             .accessibilityValue(Text(verbatim: Self.label(zoom.factor)))
-            .accessibilityAction(named: Text(.callsZoomReset)) { changeZoom(to: 1) }
-            .accessibilityIdentifier("calls.zoom")
+            .accessibilityAction(named: Text(.cameraZoomReset)) { changeZoom(to: 1) }
+            .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .glassEffect(.regular, in: Capsule())
         .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
-        // Flipping to the front camera mid-drag removes the slider before the drag can end.
+        // Flipping to a camera that can't zoom mid-drag removes the slider before the drag can end.
         .onDisappear { onEditingChanged(false) }
     }
 

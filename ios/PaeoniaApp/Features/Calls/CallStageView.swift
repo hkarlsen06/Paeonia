@@ -27,7 +27,7 @@ struct CallStageView: View {
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
     /// The back camera's zoom while it sends. Nil while a pinch can't zoom.
-    let zoom: CallCameraZoom?
+    let zoom: CameraZoom?
     /// A pinch on the person's own camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
 
@@ -148,8 +148,7 @@ struct CallStageView: View {
                 guard let zoom else { return }
                 let from = start ?? zoom.factor
                 start = from
-                let factor = from * value.magnification
-                engine.setBackCameraZoom(min(max(factor, zoom.range.lowerBound), zoom.range.upperBound))
+                engine.setBackCameraZoom(zoom.clamped(from * value.magnification))
             }
     }
 

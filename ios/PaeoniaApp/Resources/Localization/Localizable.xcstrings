@@ -8929,8 +8929,8 @@
         }
       }
     },
-    "calls.zoom" : {
-      "comment" : "VoiceOver label of the slider on the call screen that zooms the back camera during a video call.",
+    "camera.zoom" : {
+      "comment" : "VoiceOver label of the slider that zooms the camera, on the call screen during a video call and in the story camera.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8947,8 +8947,8 @@
         }
       }
     },
-    "calls.zoom.reset" : {
-      "comment" : "VoiceOver action on the call screen's zoom slider that zooms the back camera back to 1×, the normal zoom.",
+    "camera.zoom.reset" : {
+      "comment" : "VoiceOver action on the camera's zoom slider, in a video call or the story camera, that zooms back to 1×, the normal zoom.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

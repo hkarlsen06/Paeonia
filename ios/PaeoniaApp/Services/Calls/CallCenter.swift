@@ -44,7 +44,7 @@ protocol CallEngineActions: AnyObject {
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()
-    /// Zooms the back camera. `factor` counts the way `CallCameraZoom` does.
+    /// Zooms the back camera. `factor` counts the way `CameraZoom` does.
     func setBackCameraZoom(_ factor: Double)
     /// Turns the back camera's flashlight on or off. `CallCenter.backCamera` shows it once it does.
     func setBackCameraTorch(_ isOn: Bool)

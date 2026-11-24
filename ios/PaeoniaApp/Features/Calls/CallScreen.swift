@@ -14,7 +14,7 @@ import SwiftUI
 /// a touch, so nothing covers the video, and a tap brings them back. The partner's shared screen is the
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
-/// sits above them (`CallZoomSlider`), and a pinch on the person's own camera zooms too. A double-tap
+/// sits above them (`CameraZoomSlider`), and a pinch on the person's own camera zooms too. A double-tap
 /// on the person's own camera while it fills the screen flips it, and one on the partner sends a heart
 /// (`CallDoubleTap`, `CallHeartPulse`). A phone held on its
 /// side turns the videos and the symbols the way it is held, while the screen stays upright

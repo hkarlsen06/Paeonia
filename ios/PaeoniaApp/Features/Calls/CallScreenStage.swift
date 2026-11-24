@@ -19,7 +19,7 @@ struct CallScreenStage: View {
     let sharedScreen: CallSharedScreenMode
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
-    let zoom: CallCameraZoom?
+    let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
 
     var body: some View {

@@ -8,8 +8,6 @@ final class CallCamera {
     private static let targetPixels = 1_920 * 1_080
     /// The partner shows the camera small beside a shared screen, and dimmed in sleep mode.
     private static let smallPixels = 640 * 480
-    /// Past this the picture is too soft to be worth sending.
-    private static let maxZoom = 10.0
 
     /// True when iOS stops the running camera for now, such as when the app leaves the screen
     /// without Picture in Picture or another app takes the camera, and false when it sends again.
@@ -150,20 +148,7 @@ final class CallCamera {
     /// Zooms the back camera to `factor`, kept inside its range. Returns the zoom it set, or nil
     /// when the back camera is not running or would not take it.
     func setZoom(_ factor: Double) -> Double? {
-        guard let backCamera, let range = Self.zoomRange(of: backCamera) else { return nil }
-        let applied = min(max(factor, range.lowerBound), range.upperBound)
-        do {
-            try backCamera.lockForConfiguration()
-        } catch {
-            return nil
-        }
-        // Kept inside the device's own range too, because one outside it throws.
-        backCamera.videoZoomFactor = min(
-            max(CGFloat(applied) / backCamera.displayVideoZoomFactorMultiplier, backCamera.minAvailableVideoZoomFactor),
-            backCamera.maxAvailableVideoZoomFactor
-        )
-        backCamera.unlockForConfiguration()
-        return applied
+        backCamera?.setZoom(factor)
     }
 
     /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
@@ -199,13 +184,8 @@ final class CallCamera {
 
     private func startedBackCamera() -> CallBackCamera? {
         guard let backCamera else { return nil }
-        let state = CallBackCamera(zoom: zoomToMainLens(), isTorchOn: backCamera.hasTorch ? false : nil)
+        let state = CallBackCamera(zoom: backCamera.zoomToMainLens(), isTorchOn: backCamera.hasTorch ? false : nil)
         return state == CallBackCamera() ? nil : state
-    }
-
-    private func zoomToMainLens() -> CallCameraZoom? {
-        guard let backCamera, let range = Self.zoomRange(of: backCamera), let factor = setZoom(1) else { return nil }
-        return CallCameraZoom(range: range, stops: Self.zoomStops(of: backCamera, in: range), factor: factor)
     }
 
     /// The front camera, or the back camera that joins the most lenses, so zooming out reaches the
@@ -214,42 +194,17 @@ final class CallCamera {
     /// Not `LKRTCCameraVideoCapturer.captureDevices()`, which lists only single wide lenses, so the
     /// back camera could not zoom below 1×.
     private static func camera(front: Bool, small: Bool) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
-        let devices = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
-            mediaType: .video,
-            position: .unspecified
-        ).devices
-        let matching = devices.filter { $0.position == (front ? .front : .back) }
-        let candidates = front
-            ? Array(matching.prefix(1))
-            : matching.sorted { $0.constituentDevices.count > $1.constituentDevices.count }
-        for device in candidates.isEmpty ? Array(devices.prefix(1)) : candidates {
+        let frontCameras = [AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)]
+            .compactMap(\.self)
+        let backCameras = AVCaptureDevice.backCameras()
+        let candidates = front ? frontCameras : backCameras
+        let other = front ? backCameras : frontCameras
+        for device in candidates.isEmpty ? Array(other.prefix(1)) : candidates {
             if let format = format(for: device, small: small) {
                 return (device, format)
             }
         }
         return nil
-    }
-
-    /// In the Camera app's units. Nil when the camera cannot zoom.
-    private static func zoomRange(of device: AVCaptureDevice) -> ClosedRange<Double>? {
-        let multiplier = device.displayVideoZoomFactorMultiplier
-        let lower = Double(device.minAvailableVideoZoomFactor * multiplier)
-        let upper = min(Double(device.maxAvailableVideoZoomFactor * multiplier), maxZoom)
-        return lower < upper ? lower...upper : nil
-    }
-
-    /// The main lens at 1×, its 2× crop, which every Camera app since the iPhone 14 Pro offers, and
-    /// each lens the camera switches to as it zooms, inside the ends of `range`.
-    private static func zoomStops(of device: AVCaptureDevice, in range: ClosedRange<Double>) -> [Double] {
-        let multiplier = Double(device.displayVideoZoomFactorMultiplier)
-        // Rounded, so a lens at 0.999× counts as the 1× stop.
-        let lenses = device.virtualDeviceSwitchOverVideoZoomFactors.map {
-            ($0.doubleValue * multiplier * 100).rounded() / 100
-        }
-        return Set([1, 2] + lenses)
-            .filter { range.lowerBound < $0 && $0 < range.upperBound }
-            .sorted()
     }
 
     /// The format nearest 1080p, or for a small capture the one nearest 640x480 in that format's

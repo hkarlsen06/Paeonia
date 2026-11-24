@@ -16,7 +16,10 @@ struct CallBackCameraControls: View {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
             }
             if let zoom = backCamera.zoom {
-                CallZoomSlider(zoom: zoom, setZoom: engine.setBackCameraZoom, onEditingChanged: onZoomEditingChanged)
+                CameraZoomSlider(
+                    zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
+                    onEditingChanged: onZoomEditingChanged
+                )
             }
         }
         .padding(.horizontal, CallControls.circleInset(rowWidth: width))
