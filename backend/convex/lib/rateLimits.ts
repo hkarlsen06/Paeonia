@@ -150,6 +150,10 @@ const LIMITS = {
   // Each one rewrites the call row that both phones watch. A dropped call that comes back a few
   // times uses a handful.
   callJoin: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
+  // A callee phone reporting that it showed the ring (`calls:ring_reached`). Every phone of the
+  // person sends one per ring, and only the first writes. A person has a few phones, and a loop of
+  // rings is already stopped by `callRing`.
+  callRingReached: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
   // A join of a presence room (`setPresent`): the app opening, a game screen, a chat screen or the
   // first keystroke of a message. Each one reruns the partner's presence queries. A heartbeat that
   // keeps someone in a room is free. A lively chat starts typing a few hundred times an hour.

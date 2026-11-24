@@ -15,6 +15,7 @@ import {
   liveCallOfCouple,
   MAX_CALL_MS,
   RING_MS,
+  RING_REACH_GRACE_MS,
 } from "./lib/calls";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
@@ -196,6 +197,55 @@ export const answer_call = mutation({
   },
 });
 
+/**
+ * A phone of the callee's reports that it showed the ring, from a VoIP push or from the live query.
+ * The first report keeps the call from ending as unreachable (`ring_sent`). Refuses with 42501
+ * unless the viewer is the call's callee. Does nothing once the call is gone or stops ringing, or
+ * after the first report.
+ */
+export const ring_reached = mutation({
+  args: { p_call_id: v.string(), p_device_id: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    uuidArg(args.p_device_id);
+    const call = await memberCallOrNull(ctx, userId, uuidArg(args.p_call_id));
+    if (!call) return null;
+    if (call.callee_user_id !== userId) return fail("42501", "only the callee can report a ring");
+    await consumeRateLimit(ctx, "callRingReached", userId);
+    if (call.state === "ringing" && call.callee_rang_at === undefined) {
+      await ctx.db.patch(call._id, { callee_rang_at: nowIso() });
+    }
+    return null;
+  },
+});
+
+/**
+ * Called by `push:send_call_ring` after the ring pushes: `reached` is how many phones APNs accepted
+ * one for. When none did, the callee's app can still ring from the live query, so the call gets
+ * `RING_REACH_GRACE_MS` from its start to hear `ring_reached` before it ends.
+ */
+export const ring_sent = internalMutation({
+  args: { call_id: v.string(), reached: v.number() },
+  handler: async (ctx, args) => {
+    const call = await getByUuid(ctx, "calls", args.call_id);
+    if (args.reached > 0 || call?.state !== "ringing" || call.callee_rang_at !== undefined) return null;
+    await ctx.scheduler.runAt(Date.parse(call.created_at) + RING_REACH_GRACE_MS, internal.calls.end_unrung_call, {
+      call_id: call.id,
+    });
+    return null;
+  },
+});
+
+/** Ends a ring that nothing reached as unreachable. Scheduled by `ring_sent`. */
+export const end_unrung_call = internalMutation({
+  args: { call_id: v.string() },
+  handler: async (ctx, args) => {
+    const call = await getByUuid(ctx, "calls", args.call_id);
+    if (call?.state === "ringing" && call.callee_rang_at === undefined) await endCall(ctx, call, "unreachable");
+    return null;
+  },
+});
+
 /** The longest reply a decline carries, the limit of any chat message. */
 const MAX_REPLY_LENGTH = 4000;
 
@@ -338,19 +388,21 @@ export const get_live_call = query({
  * How the ring of call `p_call_id` ended, for a phone of the viewer's that rang until the call's
  * row went away. Read from the row the call left in the couple chat. `declined_elsewhere` goes only
  * to the person called, when they declined on another of their devices. Everything else is
- * `missed`, so the caller cannot tell a decline from a ring that ran out. Fails with 42501 for
+ * `missed`, so the caller cannot tell a decline from a ring that ran out. The one exception is
+ * `unreachable` for the caller, when no phone of the callee's could ring. Fails with 42501 for
  * anyone outside the call's couple, and for a call that left no row.
  */
 export const get_ring_outcome = query({
   args: { p_call_id: v.string() },
-  handler: async (ctx, args): Promise<{ outcome: "declined_elsewhere" | "missed" }> => {
+  handler: async (ctx, args): Promise<{ outcome: "declined_elsewhere" | "missed" | "unreachable" }> => {
     const userId = await requireUserId(ctx);
     const row = await getByUuid(ctx, "thread_messages", uuidArg(args.p_call_id));
     const couple = await findCurrentCouple(ctx, userId);
     if (!row?.call || couple?.id !== row.couple_id) return fail("42501", "call access is required");
     // The row's sender is the caller.
-    const declinedByViewer = row.sender_user_id !== userId && row.call.end === "declined";
-    return { outcome: declinedByViewer ? "declined_elsewhere" : "missed" };
+    const isCaller = row.sender_user_id === userId;
+    if (isCaller && row.call.end === "unreachable") return { outcome: "unreachable" };
+    return { outcome: !isCaller && row.call.end === "declined" ? "declined_elsewhere" : "missed" };
   },
 });
 

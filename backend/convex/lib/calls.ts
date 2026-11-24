@@ -37,19 +37,27 @@ export const MAX_CALL_MS = 12 * 60 * 60_000;
  * the call's row.
  */
 export const QUICK_CANCEL_MS = 5_000;
+/**
+ * How long a ring that no phone of the callee's received by push waits for the callee's app to say
+ * it showed the ring. A phone with Paeonia open rings from the live query, and that plus its ack
+ * (`calls:ring_reached`) takes about a second. Past this the call ends as `unreachable`, so the
+ * caller does not hear a ringback for a phone that cannot ring.
+ */
+export const RING_REACH_GRACE_MS = 5_000;
 
 /**
  * Why a call ended. A missed call that the callee did not choose (`canceled` by the caller, or
- * `timed_out`) sends the callee a missed-call push, unless the caller canceled within
- * `QUICK_CANCEL_MS`. `declined` and `left` (sign-out, leaving the relationship, account deletion)
- * send none. `too_long` is a running call that reached `MAX_CALL_MS`.
+ * `timed_out`, or `unreachable` when no phone of theirs could ring) sends the callee a missed-call
+ * push, unless the caller canceled within `QUICK_CANCEL_MS`. `declined` and `left` (sign-out,
+ * leaving the relationship, account deletion) send none. `too_long` is a running call that reached
+ * `MAX_CALL_MS`.
  */
-export type CallEnd = "declined" | "canceled" | "timed_out" | "hung_up" | "lost" | "too_long" | "left";
+export type CallEnd = "declined" | "canceled" | "timed_out" | "unreachable" | "hung_up" | "lost" | "too_long" | "left";
 
 /**
  * How a ring ended without an answer, kept on the missed call's row in the chat. The caller never
- * reads it, so a decline looks to them like a ring that ran out (`callOfMessage`,
- * `calls:get_ring_outcome`).
+ * reads it from the chat, so a decline looks to them like a ring that ran out (`callOfMessage`).
+ * `calls:get_ring_outcome` tells the caller only `unreachable`, which ends the ring at once.
  */
 export type RingEnd = Exclude<CallEnd, "hung_up" | "lost" | "too_long">;
 
@@ -142,7 +150,7 @@ export async function endCall(
   }
 
   const quickCancel = reason === "canceled" && Date.parse(now) - Date.parse(call.created_at) < QUICK_CANCEL_MS;
-  if (record.outcome === "missed" && (reason === "timed_out" || (reason === "canceled" && !quickCancel))) {
+  if (record.outcome === "missed" && (reason === "timed_out" || reason === "unreachable" || (reason === "canceled" && !quickCancel))) {
     try {
       await enqueueNotificationForUser(ctx, {
         recipient_user_id: call.callee_user_id,

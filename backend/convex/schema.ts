@@ -62,7 +62,7 @@ const optString = v.optional(v.string());
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
-  end: v.optional(literals("declined", "canceled", "timed_out", "left")),
+  end: v.optional(literals("declined", "canceled", "timed_out", "unreachable", "left")),
   is_video: v.optional(v.literal(true)),
   asleep: v.optional(v.literal(true)),
   games: v.optional(v.array(gameKind)),
@@ -1956,6 +1956,9 @@ export default defineSchema({
     // Goes up by one each time either device changes, so a phone can tell a newer row from an older one.
     devices_version: v.number(),
     ring_expires_at: ts,
+    // When the first of the callee's phones showed the ring (`calls:ring_reached`), by push or from
+    // the live query. A ring nothing reached by push ends as unreachable unless this is set in time.
+    callee_rang_at: optTs,
     answered_at: optTs,
     // Each member's last heartbeat while the call runs. The heartbeat sweep ends a call that lost one.
     caller_seen_at: optTs,

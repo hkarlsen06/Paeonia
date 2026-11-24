@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Voice and video calls: who may do what, every call state in docs/calling-plan.md, and what an
 // ended call leaves in the couple chat.
 import { api, internal } from "./_generated/api";
+import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
@@ -19,6 +20,14 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+// Stands in for APNs, for the one test that rings a phone. Without the APNs settings no push is sent.
+const apnsSend = vi.hoisted(() => vi.fn<(request: ApnsSendRequest) => Promise<ApnsSendResult>>());
+vi.mock("./lib/apns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/apns")>()),
+  sendWithEnvironmentFallback: (request: ApnsSendRequest) => apnsSend(request),
+}));
+const APNS_ENV = ["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY"] as const;
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
@@ -918,6 +927,68 @@ describe("ringing", () => {
     const [thread] = await couple.second.as.query(api.threads.get_conversation_threads, {});
     expect(thread.last_message_call).toMatchObject({ outcome: "completed", is_video: true });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  describe("a ring no phone can show", () => {
+    /** Runs the ring's push, then lets `ms` pass, the way the server's scheduler would. */
+    async function letTimePass(t: TestConvex, ms: number) {
+      for (const step of [0, ms, 0]) {
+        vi.advanceTimersByTime(step);
+        await t.finishInProgressScheduledFunctions();
+      }
+    }
+
+    test("ends as unreachable after the grace, tells only the caller, and sends the missed-call push", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      await letTimePass(t, 4_000);
+      expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "ringing" }]);
+      await letTimePass(t, 2_000);
+      expect(await liveCalls(t)).toEqual([]);
+      expect(await callRows(t)).toMatchObject([{ id: callId, call: { outcome: "missed", end: "unreachable" } }]);
+      expect(await couple.first.as.query(api.calls.get_ring_outcome, { p_call_id: callId })).toEqual({ outcome: "unreachable" });
+      expect(await couple.second.as.query(api.calls.get_ring_outcome, { p_call_id: callId })).toEqual({ outcome: "missed" });
+      expect(await missedCallPushes(t)).toHaveLength(1);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    });
+
+    test("keeps ringing once the callee's app shows the ring", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      await letTimePass(t, 1_000);
+      await couple.second.as.mutation(api.calls.ring_reached, { p_call_id: callId, p_device_id: newUuid() });
+      await letTimePass(t, 10_000);
+      expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "ringing", callee_rang_at: expect.any(String) }]);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    });
+
+    test("a ring a push reached rings for the full time", async () => {
+      const { t, couple } = await setup();
+      const phone = await addDevice(t, couple.second.userId);
+      await t.run((ctx) => ctx.db.patch(phone._id, { voip_push_token: "voip-token" }));
+      for (const name of APNS_ENV) process.env[name] = "test-value";
+      try {
+        apnsSend.mockResolvedValue({ ok: true, providerMessageId: "apns-ok", environment: "sandbox" });
+        const callId = await call(couple);
+        await letTimePass(t, 10_000);
+        expect(apnsSend).toHaveBeenCalledTimes(1);
+        expect(await liveCalls(t)).toMatchObject([{ id: callId, state: "ringing" }]);
+      } finally {
+        for (const name of APNS_ENV) delete process.env[name];
+        apnsSend.mockReset();
+      }
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    });
+
+    test("only the callee may report a ring", async () => {
+      const { t, couple } = await setup();
+      const callId = await call(couple);
+      const args = { p_call_id: callId, p_device_id: newUuid() };
+      expect((await failure(couple.first.as.mutation(api.calls.ring_reached, args))).code).toBe("42501");
+      const stranger = await createSignedInUser(t, {});
+      expect((await failure(stranger.as.mutation(api.calls.ring_reached, args))).code).toBe("42501");
+      expect((await liveCalls(t))[0].callee_rang_at).toBeUndefined();
+    });
   });
 });
 

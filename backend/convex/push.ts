@@ -6,7 +6,7 @@
 import { v } from "convex/values";
 import { connect, type ClientHttp2Session } from "node:http2";
 import { internal } from "./_generated/api";
-import { internalAction } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import type { PushOutcome } from "./pushQueue";
 import {
   apnsHeaders,
@@ -174,6 +174,15 @@ export const send_push = internalAction({
   },
 });
 
+/** Tells the call how many phones APNs accepted a ring for. A problem here never breaks the send. */
+async function reportRingSent(ctx: ActionCtx, callId: string, reached: number): Promise<void> {
+  try {
+    await ctx.runMutation(internal.calls.ring_sent, { call_id: callId, reached });
+  } catch (error) {
+    console.error("call ring report failed", { error: String(error) });
+  }
+}
+
 /**
  * Rings the callee's phones for a call that `calls:start_call` started: one PushKit push to each active
  * phone with a VoIP token, sent once. It has no outbox row and no retry, because a late ring is worse
@@ -187,10 +196,15 @@ export const send_call_ring = internalAction({
     const config = readApnsConfig(process.env);
     if (config.missing.length > 0) {
       console.error("call ring delivery is not configured", { missing: config.missing });
+      await reportRingSent(ctx, call_id, 0);
       return null;
     }
     const rings = await ctx.runQuery(internal.calls.prepare_call_ring, { call_id });
-    if (rings.length === 0) return null;
+    if (rings.length === 0) {
+      await reportRingSent(ctx, call_id, 0);
+      return null;
+    }
+    let reached = 0;
     const transport = createTransport(config);
     const deadTokens: { device_id: string; voip_push_token: string }[] = [];
     try {
@@ -199,7 +213,8 @@ export const send_call_ring = internalAction({
           try {
             const result = await sendWithEnvironmentFallback(buildVoipRequest(ring, config.bundleId), transport);
             if (result.invalidToken) deadTokens.push({ device_id: ring.device_id, voip_push_token: ring.voip_push_token });
-            else if (!result.ok) console.error("call ring failed", { error: result.error });
+            else if (result.ok) reached += 1;
+            else console.error("call ring failed", { error: result.error });
           } catch (error) {
             console.error("call ring failed", { error: String(error) });
           }
@@ -211,6 +226,7 @@ export const send_call_ring = internalAction({
     if (deadTokens.length > 0) {
       await ctx.runMutation(internal.pushQueue.clear_dead_voip_tokens, { devices: deadTokens });
     }
+    await reportRingSent(ctx, call_id, reached);
     return null;
   },
 });
