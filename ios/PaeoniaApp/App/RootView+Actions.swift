@@ -100,6 +100,9 @@ extension RootView {
     /// `MainTabView` opens in place for the deep link. The sequence stays over the tabs
     /// until then (`showsFirstDay`).
     func finishFirstDay(_ outcome: PostPairingOutcome) {
+        // The first answer, its ending and the things to try come next, so the Just us
+        // swipe waits for another day.
+        SwipeLessons[.justUs].holdPeeks(on: .now)
         if outcome == .answerQuestions {
             deepLink = .firstDayAnswer
         }

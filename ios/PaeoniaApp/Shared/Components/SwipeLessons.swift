@@ -41,6 +41,12 @@ nonisolated struct SwipeLessons: Codable, Equatable {
         lastPeek = date
     }
 
+    /// No peek on the day of `date`, as if one had shown, without using one up. The day
+    /// onboarding ends has its own moments on screen.
+    mutating func holdPeeks(on date: Date) {
+        lastPeek = date
+    }
+
     mutating func taught() {
         lessonShown = true
     }
