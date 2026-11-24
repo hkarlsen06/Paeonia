@@ -54,11 +54,9 @@ struct WelcomeSignInStep: View {
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
-                submitTitle: .welcomeInviteCodeContinue
-            ) { code in
-                onSubmitInviteCode(code)
-                return true
-            }
+                submitTitle: .welcomeInviteCodeContinue,
+                submission: PairingCodeSubmission(accept: onSubmitInviteCode)
+            )
         }
         .sheet(isPresented: $isEmailSheetPresented) {
             EmailSignInSheet(onSendCode: onSendEmailCode, onVerifyCode: onVerifyEmailCode)

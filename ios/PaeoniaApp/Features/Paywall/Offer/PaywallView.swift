@@ -17,8 +17,8 @@ struct PaywallView: View {
 
     let onPurchaseConfirmed: () -> Void
     /// Checks a partner's code typed in the code sheet. If it works the root saves
-    /// it and shows the join screen. Returns false to keep the sheet open.
-    let onSubmitInviteCode: (String) async -> Bool
+    /// it and shows the join screen.
+    let joinCodeSubmission: PairingCodeSubmission
     let audience: PaywallAudience
     let onSignOut: () -> Void
     let onUnpaired: () -> Void
@@ -52,7 +52,7 @@ struct PaywallView: View {
         audience: PaywallAudience,
         isCheckingAccess: Bool = false,
         onPurchaseConfirmed: @escaping () -> Void,
-        onSubmitInviteCode: @escaping (String) async -> Bool,
+        joinCodeSubmission: PairingCodeSubmission,
         onSignOut: @escaping () -> Void,
         onUnpaired: @escaping () -> Void,
         onDeleteAccount: @escaping () -> Void,
@@ -74,7 +74,7 @@ struct PaywallView: View {
         self.isCheckingAccess = isCheckingAccess
         self.audience = audience
         self.onPurchaseConfirmed = onPurchaseConfirmed
-        self.onSubmitInviteCode = onSubmitInviteCode
+        self.joinCodeSubmission = joinCodeSubmission
         self.onSignOut = onSignOut
         self.onUnpaired = onUnpaired
         self.onDeleteAccount = onDeleteAccount
@@ -121,7 +121,7 @@ struct PaywallView: View {
                 title: .pairingCodeEntryTitle,
                 message: .paywallInviteSheetMessage,
                 submitTitle: .pairingCodeEntrySubmit,
-                onSubmit: { await onSubmitInviteCode($0) }
+                submission: joinCodeSubmission
             )
         }
         .sheet(isPresented: $isShowingDataExport) {

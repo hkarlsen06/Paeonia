@@ -51,7 +51,7 @@
           ),
           firstDayModel: DeveloperInviterFixture.firstDayModel(answered: answered, drawing: drawing),
           showsManageSubscription: true,
-          onSubmitJoinCode: { _ in true },
+          joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
           onRefreshAccess: {}
         )
       }

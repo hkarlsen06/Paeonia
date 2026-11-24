@@ -13,7 +13,7 @@ import SwiftUI
             ),
             audience: .unpaired,
             onPurchaseConfirmed: {},
-            onSubmitInviteCode: { _ in false },
+            joinCodeSubmission: PairingCodeSubmission(check: { _ in false }, accept: { _ in }),
             onSignOut: {},
             onUnpaired: {},
             onDeleteAccount: {}

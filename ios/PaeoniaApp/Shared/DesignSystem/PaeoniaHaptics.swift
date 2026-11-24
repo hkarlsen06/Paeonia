@@ -28,6 +28,35 @@ enum PaeoniaHaptics {
         impact(.light)
     }
 
+    /// A character landed in one of the code cells: a light tick, like a key clicking
+    /// into place.
+    static func codeCharacterEntered() {
+        impact(.light, intensity: 0.6)
+    }
+
+    /// The code sheet took a partner's code. A soft tap for each cell as the cells light
+    /// up `step` seconds apart, each firmer than the last, then a success as the wave
+    /// ends.
+    static func pairingCodeAccepted(cells: Int, every step: TimeInterval) {
+        impact(.soft, intensity: 0.4)
+        Task { @MainActor in
+            for cell in 1..<cells {
+                try? await Task.sleep(for: .seconds(step))
+                guard !Task.isCancelled else {
+                    return
+                }
+
+                impact(.soft, intensity: 0.4 + 0.5 * CGFloat(cell) / CGFloat(cells - 1))
+            }
+            try? await Task.sleep(for: .seconds(step))
+            guard !Task.isCancelled else {
+                return
+            }
+
+            notify(.success)
+        }
+    }
+
     static func pairingLinkBuildUp(intensity: CGFloat) {
         impact(.soft, intensity: intensity)
     }

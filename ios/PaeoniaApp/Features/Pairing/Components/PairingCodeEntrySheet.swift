@@ -1,21 +1,56 @@
 import SwiftUI
 
-/// A sheet for typing or pasting a partner's invite code. The welcome screen and the
-/// invite screen both use it. It only collects the code. The caller decides what to do
-/// with it in `onSubmit`, which gets a normalized 6-character code and returns `true`
-/// when the sheet should close. On `false` the sheet stays open with the keyboard up,
-/// so the user can fix the code. The caller reports why through the banner.
+/// What happens to a code typed in `PairingCodeEntrySheet`. Both closures get a
+/// normalized 6-character code.
+struct PairingCodeSubmission {
+    /// Asks whether the code works before the sheet takes it. On `false` the cells shake
+    /// and the sheet stays open with the keyboard up, so the user can fix the code. The
+    /// check says why through the banner. Nil takes every code.
+    var check: ((String) async -> Bool)?
+    /// Keeps the code. The sheet calls it once it has closed. A caller that moves to
+    /// another screen here takes the sheet with it, so any earlier would cut off the lit
+    /// cells or the sheet sliding away.
+    let accept: (String) -> Void
+}
+
+/// Where the code in `PairingCodeEntrySheet` stands. Its cells draw each state.
+enum PairingCodeEntryState: Equatable {
+    case editing
+    /// The submission's check is running.
+    case checking
+    /// The sheet took the code. The cells light up one after another before it closes.
+    case accepted
+    /// The check turned the code down. The cells stay marked until the next edit.
+    case refused
+
+    /// The code can't change while it is checked or after the sheet took it.
+    var locksCode: Bool {
+        self == .checking || self == .accepted
+    }
+}
+
+/// A sheet for typing or pasting a partner's invite code. The welcome, paywall, invite
+/// and join screens use it. Each character pops into its cell with a light tick. A full
+/// code submits itself, and the caller's `submission` decides what happens to it. A code
+/// the sheet takes lights the cells up left to right with rising taps and a success
+/// haptic, and the sheet holds that for a moment before it closes.
 struct PairingCodeEntrySheet: View {
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
     let submitTitle: LocalizedStringResource
-    let onSubmit: (String) async -> Bool
+    let submission: PairingCodeSubmission
+
+    /// How long the lit cells stay on screen before the sheet closes. Long enough for
+    /// the wave to reach the last cell and settle.
+    private static let acceptedHold: Duration = .milliseconds(650)
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var code = ""
-    @State private var isSubmitting = false
+    @State private var state = PairingCodeEntryState.editing
     @State private var submittedCode: String?
+    @State private var refusals = 0
     @FocusState private var fieldFocused: Bool
 
     private var isComplete: Bool {
@@ -66,12 +101,35 @@ struct PairingCodeEntrySheet: View {
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(state == .accepted)
         .onAppear { fieldFocused = true }
+        .onDisappear {
+            if state == .accepted, let submittedCode {
+                submission.accept(submittedCode)
+            }
+        }
     }
 
     private var codeField: some View {
         PairingCodeCellLayout { index in
-            PairingCodeCell(code: code, index: index, isFocused: fieldFocused)
+            PairingCodeCell(code: code, index: index, isFocused: fieldFocused, state: state)
+        }
+        .keyframeAnimator(
+            initialValue: 0.0,
+            // Reduce Motion never starts the keyframes. The red edges still say no.
+            trigger: reduceMotion ? 0 : refusals
+        ) { cells, offset in
+            cells.offset(x: offset)
+        } keyframes: { _ in
+            // The same damped "no" as the photo nudge on profile setup.
+            KeyframeTrack {
+                CubicKeyframe(-15, duration: 0.07)
+                CubicKeyframe(13, duration: 0.09)
+                CubicKeyframe(-9, duration: 0.09)
+                CubicKeyframe(5, duration: 0.08)
+                CubicKeyframe(-2, duration: 0.07)
+                CubicKeyframe(0, duration: 0.08)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -88,18 +146,7 @@ struct PairingCodeEntrySheet: View {
                 .tint(.clear)
                 .opacity(0.01)
                 .allowsHitTesting(false)
-                .onChange(of: code) { _, newValue in
-                    let cleaned = PairingInviteCode.entryText(newValue)
-                    if cleaned != newValue {
-                        code = cleaned
-                        return
-                    }
-                    // A seventh character is trimmed back to the same six, which must not
-                    // send a code that was just turned down again.
-                    if isComplete, cleaned != submittedCode {
-                        submit()
-                    }
-                }
+                .onChange(of: code, codeChanged)
                 .onSubmit(submit)
                 .codeFieldAccessibility(
                     label: .pairingInviteCodeLabel,
@@ -125,13 +172,44 @@ struct PairingCodeEntrySheet: View {
         Button(action: submit) {
             Text(submitTitle)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSubmitting))
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: state == .checking))
         .disabled(!isComplete)
         .accessibilityIdentifier("pairing.codeEntry.submit")
     }
 
+    private func codeChanged(from oldValue: String, to newValue: String) {
+        if state.locksCode {
+            if let submittedCode, newValue != submittedCode {
+                code = submittedCode
+            }
+            return
+        }
+
+        let cleaned = PairingInviteCode.entryText(newValue)
+        if cleaned != newValue {
+            code = cleaned
+            return
+        }
+        // A seventh character is trimmed back to the same six. That is no edit, so it
+        // must not send a code that was just turned down again.
+        let previous = PairingInviteCode.entryText(oldValue)
+        guard cleaned != previous else {
+            return
+        }
+
+        if state == .refused {
+            state = .editing
+        }
+        if cleaned.count > previous.count {
+            PaeoniaHaptics.codeCharacterEntered()
+        }
+        if isComplete, cleaned != submittedCode {
+            submit()
+        }
+    }
+
     private func submit() {
-        guard !isSubmitting else {
+        guard !state.locksCode else {
             return
         }
 
@@ -141,58 +219,133 @@ struct PairingCodeEntrySheet: View {
             return
         }
 
-        isSubmitting = true
         submittedCode = entry
+        guard let check = submission.check else {
+            accept()
+            return
+        }
+
+        state = .checking
         Task {
-            let shouldDismiss = await onSubmit(entry)
-            isSubmitting = false
-            if shouldDismiss {
-                dismiss()
+            if await check(entry) {
+                accept()
             } else {
-                fieldFocused = true
+                refuse()
             }
         }
+    }
+
+    /// The submission's `accept` runs in `onDisappear`, after the sheet has closed.
+    private func accept() {
+        state = .accepted
+        PaeoniaHaptics.pairingCodeAccepted(cells: PairingInviteCode.length, every: PairingCodeCell.waveStep)
+        Task {
+            try? await Task.sleep(for: Self.acceptedHold)
+            dismiss()
+        }
+    }
+
+    private func refuse() {
+        state = .refused
+        refusals += 1
+        PaeoniaHaptics.validationError()
+        fieldFocused = true
     }
 }
 
 /// One character of a typed code. The cell where the next character goes is outlined
-/// while the field has focus. The email sign-in sheet uses it for its code too.
+/// while the field has focus, and a character that lands pops its cell. The email
+/// sign-in sheet uses it for its code too. The pairing code sheet also passes its
+/// `state`: a taken code fills the cells with the accent color in a wave from the
+/// first, and a refused one edges them in red. Reduce Motion keeps the colors and
+/// drops the pops and the wave.
 struct PairingCodeCell: View {
     let code: String
     let index: Int
     let isFocused: Bool
+    var state = PairingCodeEntryState.editing
 
+    /// How long after the cell before it each cell lights up when a code is taken.
+    static let waveStep: TimeInterval = 0.05
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title2) private var height: CGFloat = 56
+    @State private var pops = 0
+
+    private var isFilled: Bool {
+        index < code.count
+    }
+
+    private var isLit: Bool {
+        state == .accepted
+    }
 
     var body: some View {
         let characters = Array(code)
-        let isFilled = index < characters.count
-        let isCurrent = isFocused && index == characters.count
+        let isCurrent = isFocused && state == .editing && index == characters.count
+        // A keyframe of no length makes the scale undefined and hid the first cell.
+        let waveDelay = max(Double(index) * Self.waveStep, 0.01)
 
         Text(isFilled ? String(characters[index]) : "")
             .font(.system(.title2, design: .rounded).weight(.semibold))
-            .foregroundStyle(.paeoniaTextPrimary)
+            .foregroundStyle(isLit ? Color.paeoniaTextInverse : .paeoniaTextPrimary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: height)
-            .background(Color.paeoniaBackgroundElevated)
+            .background(isLit ? Color.paeoniaAccentPrimary : .paeoniaBackgroundElevated)
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
                     .strokeBorder(
-                        borderColor(isCurrent: isCurrent, isFilled: isFilled),
-                        lineWidth: isCurrent ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
+                        borderColor(isCurrent: isCurrent),
+                        lineWidth: isCurrent || state != .editing
+                            ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
                     )
+            }
+            .shadow(color: .paeoniaAccentPrimary.opacity(isLit ? 0.55 : 0), radius: 12)
+            .animation(
+                isLit && !reduceMotion
+                    ? PaeoniaMotion.stateChange.delay(waveDelay) : PaeoniaMotion.stateChange,
+                value: state
+            )
+            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? 0 : pops) { cell, scale in
+                cell.scaleEffect(scale)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    SpringKeyframe(1.12, duration: 0.08, spring: .snappy)
+                    SpringKeyframe(1, duration: 0.3, spring: .bouncy)
+                }
+            }
+            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isLit) { cell, scale in
+                cell.scaleEffect(scale)
+            } keyframes: { [waveDelay] _ in
+                KeyframeTrack {
+                    LinearKeyframe(1, duration: waveDelay)
+                    SpringKeyframe(1.1, duration: 0.12, spring: .snappy)
+                    SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+                }
+            }
+            .onChange(of: isFilled) { _, filled in
+                if filled {
+                    pops += 1
+                }
             }
     }
 
-    private func borderColor(isCurrent: Bool, isFilled: Bool) -> Color {
-        if isCurrent {
+    private func borderColor(isCurrent: Bool) -> Color {
+        switch state {
+        case .refused:
+            return .paeoniaError
+        case .checking, .accepted:
             return .paeoniaAccentPrimary
+        case .editing:
+            if isCurrent {
+                return .paeoniaAccentPrimary
+            }
+            if isFilled {
+                return Color.paeoniaAccentPrimary.opacity(0.4)
+            }
+            return Color.paeoniaTextTertiary.opacity(0.25)
         }
-        if isFilled {
-            return Color.paeoniaAccentPrimary.opacity(0.4)
-        }
-        return Color.paeoniaTextTertiary.opacity(0.25)
     }
 }
 
@@ -295,7 +448,7 @@ struct PairingCodeCellLayout<Cell: View>: View {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
                 submitTitle: .welcomeInviteCodeContinue,
-                onSubmit: { _ in true }
+                submission: PairingCodeSubmission(accept: { _ in })
             )
             .environment(PaeoniaBannerCenter())
         }

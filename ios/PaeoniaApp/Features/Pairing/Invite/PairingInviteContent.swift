@@ -10,7 +10,7 @@ struct PairingInviteContent: View {
     let firstDay: InviterFirstDayModel?
     /// Adds the button that opens Apple's subscription sheet, below the first screen.
     let showsManageSubscription: Bool
-    let onSubmitJoinCode: (String) async -> Bool
+    let joinCodeSubmission: PairingCodeSubmission
     let onRefreshAccess: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -52,7 +52,7 @@ struct PairingInviteContent: View {
                 PairingCodeEntrySheet(
                     title: .pairingCodeEntryTitle,
                     submitTitle: .pairingCodeEntrySubmit,
-                    onSubmit: { await onSubmitJoinCode($0) }
+                    submission: joinCodeSubmission
                 )
             }
     }

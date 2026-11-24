@@ -23,20 +23,23 @@ extension RootView {
         pendingJoinInviteCode = code
     }
 
-    /// A code typed on the paywall, the invite screen or the join screen. Once it
-    /// checks out it becomes the pending code, which shows the join screen for it.
-    /// Otherwise the banner says why, and the code sheet stays open.
-    func submitJoinCode(_ code: String) async -> Bool {
-        guard await pairingJoinViewModel.checkCode(code, currentUserID: viewModel.currentSession?.id),
-              let checkedCode = pairingJoinViewModel.checkedCode
-        else {
+    /// A code typed on the paywall, the invite screen or the join screen. The server
+    /// checks it. A code that does not work keeps the code sheet open, and the banner
+    /// says why. Once the sheet takes a code it becomes the pending code, which shows
+    /// the join screen for it.
+    var joinCodeSubmission: PairingCodeSubmission {
+        PairingCodeSubmission(check: checkJoinCode) { code in
+            pendingJoinInviteCode = pairingJoinViewModel.checkedCode ?? code
+        }
+    }
+
+    private func checkJoinCode(_ code: String) async -> Bool {
+        guard await pairingJoinViewModel.checkCode(code, currentUserID: viewModel.currentSession?.id) else {
             if let error = pairingJoinViewModel.lastError {
                 bannerCenter.show(.error(message: String(localized: error.message)))
             }
             return false
         }
-
-        pendingJoinInviteCode = checkedCode
         return true
     }
 

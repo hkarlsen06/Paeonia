@@ -54,11 +54,11 @@
 
     var body: some View {
       switch scenario {
-      case .pairingJoin:
+      case .pairingJoin, .pairingJoinRefused:
         PairingCodeEntrySheet(
           title: .welcomeInviteCodeTitle,
           submitTitle: .welcomeInviteCodeContinue,
-          onSubmit: { _ in true }
+          submission: scenario == .pairingJoinRefused ? refusingSubmission : PairingCodeSubmission(accept: { _ in })
         )
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(.paeoniaBackgroundPrimary)
@@ -99,11 +99,22 @@
             viewModel: inviteViewModel,
             firstDayModel: DeveloperInviterFixture.firstDayModel(answered: false),
             showsManageSubscription: true,
-            onSubmitJoinCode: { _ in true },
+            joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
             onRefreshAccess: {}
           )
         }
       }
+    }
+
+    /// Turns every code down after a moment, like a server that does not know it.
+    private var refusingSubmission: PairingCodeSubmission {
+      PairingCodeSubmission(
+        check: { _ in
+          try? await Task.sleep(for: .milliseconds(600))
+          return false
+        },
+        accept: { _ in }
+      )
     }
 
     private var joinMode: DeveloperScenarioPairingService.Mode {
@@ -164,7 +175,7 @@
           code: "LOVE26",
           session: DeveloperScenarioFixture.photoSession,
           replacesPaywall: true,
-          onSubmitCode: { _ in true },
+          joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
           onAccepted: {},
           onForgetCode: {},
           onSignOut: {},
@@ -263,7 +274,7 @@
             session: DeveloperScenarioFixture.completeSession,
             audience: audience,
             onPurchaseConfirmed: {},
-            onSubmitInviteCode: { _ in true },
+            joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
             onSignOut: {},
             onUnpaired: {},
             onDeleteAccount: {},

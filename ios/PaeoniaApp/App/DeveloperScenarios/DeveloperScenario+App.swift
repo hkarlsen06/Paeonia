@@ -19,8 +19,8 @@
       homeMailWaiting,
       homeLaunchDuringReveal, homeLaunchLocationFirst, homeLaunchCalendarFirst, homeLaunchOverlapping,
       homeAfterRestore, homeLaunchOneByOne,
-      pairingInviteReady, pairingJoin, pairingJoinPartner, pairingInviteExpired, pairingSafetyWarning,
-      pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
+      pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingInviteExpired,
+      pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
       pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayInvited, firstDayEnding,
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
@@ -159,6 +159,10 @@
     )
     static let pairingJoin = pairing(
       "pairing-join", "Pairing · enter invite", "Six-character invite entry before authentication"
+    )
+    static let pairingJoinRefused = pairing(
+      "pairing-join-refused", "Pairing · invite turned down",
+      "Invite entry whose check turns every code down, to see the shake"
     )
     static let pairingJoinPartner = pairing(
       "pairing-join-partner", "Pairing · join partner",

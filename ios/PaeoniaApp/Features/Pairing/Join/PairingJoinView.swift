@@ -15,8 +15,8 @@ struct PairingJoinView: View {
     /// paywall's sign out and delete account actions in its More options menu.
     let replacesPaywall: Bool
     /// Checks a code typed in the code sheet and, if it works, saves it as the
-    /// partner code. Returns false to keep the sheet open.
-    let onSubmitCode: (String) async -> Bool
+    /// partner code.
+    let joinCodeSubmission: PairingCodeSubmission
     let onAccepted: () -> Void
     /// Forgets the saved code.
     let onForgetCode: () -> Void
@@ -88,7 +88,7 @@ struct PairingJoinView: View {
             PairingCodeEntrySheet(
                 title: .pairingCodeEntryTitle,
                 submitTitle: .pairingCodeEntrySubmit,
-                onSubmit: { await onSubmitCode($0) }
+                submission: joinCodeSubmission
             )
         }
         .alert(Text(.authDeleteAccountConfirmTitle), isPresented: $isConfirmingDelete) {

@@ -223,7 +223,7 @@ extension RootView {
             audience: paywallAudience,
             isCheckingAccess: viewModel.route.isResolvingAccess,
             onPurchaseConfirmed: subscriptionChanged,
-            onSubmitInviteCode: submitJoinCode,
+            joinCodeSubmission: joinCodeSubmission,
             onSignOut: signOut,
             onUnpaired: refreshPairing,
             onDeleteAccount: deleteAccount,
@@ -252,7 +252,7 @@ extension RootView {
             viewModel: featureDependencies.pairingInviteViewModel,
             firstDayModel: featureDependencies.inviterFirstDayModel,
             showsManageSubscription: viewModel.currentOwnAccess == .appStoreSubscription,
-            onSubmitJoinCode: submitJoinCode,
+            joinCodeSubmission: joinCodeSubmission,
             onRefreshAccess: refreshPairing
         )
         .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { isOpen in
@@ -269,7 +269,7 @@ extension RootView {
             code: pendingJoinInviteCode,
             session: viewModel.currentSession,
             replacesPaywall: viewModel.state == .limitedAuthenticated,
-            onSubmitCode: submitJoinCode,
+            joinCodeSubmission: joinCodeSubmission,
             onAccepted: inviteAccepted,
             onForgetCode: { pendingJoinInviteCode = nil },
             onSignOut: signOut,
