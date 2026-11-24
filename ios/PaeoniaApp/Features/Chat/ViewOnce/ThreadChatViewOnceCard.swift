@@ -42,12 +42,10 @@ struct ThreadChatViewOnceCard: View {
     private var content: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(canOpen ? Color.white : Color.paeoniaAccentPrimary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(symbolColor)
                 .frame(width: 36, height: 36)
-                .background(
-                    canOpen ? Color.paeoniaAccentPrimary : Color.paeoniaAccentPrimary.opacity(0.14), in: Circle()
-                )
+                .background(symbolFill, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -74,6 +72,21 @@ struct ThreadChatViewOnceCard: View {
         case .expired: "clock"
         case .unopened, nil: isVideo ? "video.fill" : "photo.fill"
         }
+    }
+
+    /// Opened and expired ones are spent, so their symbol goes quiet.
+    private var isSpent: Bool {
+        message.viewOnce == .opened || message.viewOnce == .expired
+    }
+
+    private var symbolColor: Color {
+        if canOpen { return .white }
+        return isSpent ? .paeoniaTextSecondary : .paeoniaAccentPrimary
+    }
+
+    private var symbolFill: Color {
+        if canOpen { return .paeoniaAccentPrimary }
+        return isSpent ? Color.paeoniaTextPrimary.opacity(0.08) : Color.paeoniaAccentPrimary.opacity(0.14)
     }
 
     private var title: LocalizedStringResource {
