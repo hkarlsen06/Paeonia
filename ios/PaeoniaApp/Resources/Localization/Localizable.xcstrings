@@ -6536,19 +6536,19 @@
       }
     },
     "calls.noAnswer.video" : {
-      "comment" : "Button on the call screen after the partner did not answer. It opens the camera to record a short video for the partner.",
+      "comment" : "Button on the call screen after the partner did not answer. It opens the camera to record a short video message for the partner, not a video call.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video"
+            "value" : "Video message"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video"
+            "value" : "Videomelding"
           }
         }
       }

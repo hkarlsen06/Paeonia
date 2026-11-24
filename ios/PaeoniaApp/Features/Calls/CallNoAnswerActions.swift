@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// What the call screen offers after the partner did not answer: Call again, a voice message
-/// recorded right here with the chat composer's recording bar, and Video, which opens the camera
-/// over the screen (`CallVideoMessageRecorder`). The partner's reply from "Just us" shows above
+/// recorded right here with the chat composer's recording bar, and Video message, which opens the
+/// camera over the screen (`CallVideoMessageRecorder`). The partner's reply from "Just us" shows above
 /// them, such as the message they declined with.
 struct CallNoAnswerActions: View {
     let model: CallFollowUpModel
