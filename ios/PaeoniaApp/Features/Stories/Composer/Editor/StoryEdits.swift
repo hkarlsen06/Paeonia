@@ -52,7 +52,7 @@ struct StoryEdits: Equatable {
                 y: (old.minY + item.center.y * old.height - new.minY) / new.height
             )
             // A band stays across the middle.
-            if item.style == .band { item.center.x = 0.5 }
+            if item.style.isBand { item.center.x = 0.5 }
             // Not clamped: a crop and its undo must bring the words back as they were.
             item.size *= old.width / new.width
             return item
@@ -100,32 +100,69 @@ struct StoryTextItem: Identifiable, Equatable {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    var box: StoryTextBox? {
-        if case let .box(box) = style { box } else { nil }
+    var box: StoryTextFill? {
+        if case let .box(fill) = style { fill } else { nil }
     }
 }
 
-/// What sits behind a story's words. Words started with a tap get the band, and the style
-/// button goes from the band to a box to nothing and back.
+/// What sits behind a story's words. Words started with a tap get the band.
 enum StoryTextStyle: Equatable {
-    /// See-through plum across the whole frame. Words on it stay in the middle, level, and
-    /// move only up and down.
-    case band
-    case box(StoryTextBox)
+    /// Across the whole frame. Words on it stay in the middle, level, and move only up and down.
+    case band(StoryTextFill)
+    /// Behind each line.
+    case box(StoryTextFill)
     case plain
 
+    enum Kind: CaseIterable {
+        case plain, band, box
+    }
+
     /// The app's plum, not the black other story apps use.
-    static let bandColor = UIColor(PaeoniaPalette.plum).withAlphaComponent(0.7).cgColor
+    static let defaultBand = StoryTextStyle.band(
+        StoryTextFill(color: UIColor(PaeoniaPalette.plum).cgColor, opacity: 0.7)
+    )
+
+    var kind: Kind {
+        switch self {
+        case .band: .band
+        case .box: .box
+        case .plain: .plain
+        }
+    }
+
+    var fill: StoryTextFill? {
+        switch self {
+        case let .band(fill), let .box(fill): fill
+        case .plain: nil
+        }
+    }
+
+    var isBand: Bool {
+        kind == .band
+    }
+
+    /// The same style in `fill`.
+    func filled(_ fill: StoryTextFill) -> StoryTextStyle {
+        switch self {
+        case .band: .band(fill)
+        case .box: .box(fill)
+        case .plain: .plain
+        }
+    }
 }
 
-/// The box behind a story's words. The lines' boxes join into one shape, so the box is as
-/// see-through where two lines meet as anywhere else.
-struct StoryTextBox: Equatable {
+/// The color behind a story's words, on a band or a box. A box's lines join into one shape,
+/// so it is as see-through where two lines meet as anywhere else.
+struct StoryTextFill: Equatable {
     var color: CGColor
     var opacity: CGFloat
 
     static let opacities: ClosedRange<CGFloat> = 0.2...1
-    static let defaultOpacity: CGFloat = 0.6
+
+    init(color: CGColor, opacity: CGFloat) {
+        self.color = color
+        self.opacity = opacity
+    }
 
     /// Black behind light words and white behind dark ones.
     init(behind textColor: CGColor) {
@@ -134,14 +171,15 @@ struct StoryTextBox: Equatable {
         rgb.getRed(&red, green: &green, blue: &blue, alpha: nil)
         let isLight = 0.299 * red + 0.587 * green + 0.114 * blue > 0.5
         color = isLight ? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : StoryEditorColors.white
-        opacity = Self.defaultOpacity
+        opacity = 0.6
     }
 }
 
-/// Which part of the words being typed the color row and the slider change.
+/// Which part of the words being typed the color row and the slider change. The background
+/// part shows the three styles.
 enum StoryTextPart: Equatable {
     case words
-    case box
+    case background
 }
 
 /// What the editor is doing. It decides which controls show and which gestures work.

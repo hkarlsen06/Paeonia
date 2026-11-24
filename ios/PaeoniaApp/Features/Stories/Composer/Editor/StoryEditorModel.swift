@@ -33,8 +33,6 @@ final class StoryEditorModel {
 
     @ObservationIgnored private var textColor = StoryEditorColors.white
     @ObservationIgnored private var textSize = StoryTextItem.defaultSize
-    /// Words typed next take the style the last words had.
-    @ObservationIgnored private var textStyle = StoryTextStyle.band
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
@@ -322,9 +320,9 @@ extension StoryEditorModel {
         var item = StoryTextItem(
             id: UUID(), text: "", color: textColor, size: textSize,
             center: Self.clamped(point ?? CGPoint(x: reachable.midX, y: reachable.midY), to: reachable),
-            style: textStyle
+            style: .defaultBand
         )
-        if item.style == .band { item.center.x = 0.5 }
+        item.center.x = 0.5
         edits.texts.append(item)
         textPart = .words
         mode = .editingText(item.id)
@@ -365,40 +363,43 @@ extension StoryEditorModel {
         textPart = .words
     }
 
-    /// The style button. A band becomes a box, which the color row and the slider then change,
-    /// a box they change goes, and plain words get the band again. While they change the
-    /// words, a tap on a box makes them change the box instead.
-    func changeTextStyle() {
+    /// Shows the three styles, and the color row and the slider change the background. Words
+    /// without one get the band, so there is something to change.
+    func editBackground() {
+        guard case .editingText = mode, let item = editedText else { return }
+        if item.style == .plain { setTextStyle(.band) }
+        textPart = .background
+    }
+
+    /// Words without a background have nothing for the color row and the slider to change
+    /// there, so they go back to the words.
+    func setTextStyle(_ kind: StoryTextStyle.Kind) {
         guard case let .editingText(id) = mode, let item = editedText else { return }
-        switch item.style {
-        case .band:
-            textStyle = .box(StoryTextBox(behind: item.color))
-            textPart = .box
-        case .box where textPart == .words:
-            textStyle = item.style
-            textPart = .box
-        case .box:
-            textStyle = .plain
-            textPart = .words
-        case .plain:
-            textStyle = .band
-            textPart = .words
-        }
-        let style = textStyle
+        textPart = kind == .plain ? .words : .background
+        guard kind != item.style.kind else { return }
         updateText(id) { item in
-            item.style = style
-            if style == .band {
+            switch kind {
+            case .band:
+                item.style = .defaultBand
                 item.center.x = 0.5
                 item.rotation = .zero
+            case .box:
+                item.style = .box(StoryTextFill(behind: item.color))
+            case .plain:
+                item.style = .plain
             }
         }
     }
 
-    func setBoxOpacity(_ opacity: CGFloat) {
-        guard case let .editingText(id) = mode, var box = editedText?.box else { return }
-        box.opacity = min(max(opacity, StoryTextBox.opacities.lowerBound), StoryTextBox.opacities.upperBound)
-        textStyle = .box(box)
-        updateText(id) { $0.style = .box(box) }
+    func setBackgroundOpacity(_ opacity: CGFloat) {
+        let opacities = StoryTextFill.opacities
+        updateFill { $0.opacity = min(max(opacity, opacities.lowerBound), opacities.upperBound) }
+    }
+
+    private func updateFill(_ change: (inout StoryTextFill) -> Void) {
+        guard case let .editingText(id) = mode, var fill = editedText?.style.fill else { return }
+        change(&fill)
+        updateText(id) { $0.style = $0.style.filled(fill) }
     }
 
     /// Keeps the words' middle on the part of the frame the screen shows, away from its edges.
@@ -408,7 +409,7 @@ extension StoryEditorModel {
         let reachable = reachablePart
         updateText(id) { item in
             item.center = Self.clamped(center, to: reachable)
-            if item.style == .band { item.center.x = 0.5 }
+            if item.style.isBand { item.center.x = 0.5 }
         }
     }
 
@@ -426,7 +427,7 @@ extension StoryEditorModel {
     /// Two fingers twisting placed words. Close to level, they settle level.
     /// A band stays level.
     func rotateText(_ id: UUID, to angle: Angle) {
-        guard takesCanvasGestures, edits.texts.first(where: { $0.id == id })?.style != .band else { return }
+        guard takesCanvasGestures, edits.texts.first(where: { $0.id == id })?.style.isBand != true else { return }
         // Within -180...180 degrees, so the snap finds level from either side.
         var degrees = angle.degrees.truncatingRemainder(dividingBy: 360)
         if degrees > 180 { degrees -= 360 } else if degrees < -180 { degrees += 360 }
@@ -481,7 +482,7 @@ extension StoryEditorModel: WidgetDrawingColorControlling {
 
     var selectedCGColor: CGColor {
         guard let item = editedText else { return pen.selectedCGColor }
-        return textPart == .box ? item.box?.color ?? item.color : item.color
+        return textPart == .background ? item.style.fill?.color ?? item.color : item.color
     }
 
     var selectedColorChoiceID: String? {
@@ -505,10 +506,8 @@ extension StoryEditorModel: WidgetDrawingColorControlling {
         let color = UIColor.paeoniaDrawingColor(from: color).cgColor
         switch mode {
         case let .editingText(id):
-            if textPart == .box, var box = editedText?.box {
-                box.color = color
-                textStyle = .box(box)
-                updateText(id) { $0.style = .box(box) }
+            if textPart == .background, editedText?.style.fill != nil {
+                updateFill { $0.color = color }
             } else {
                 textColor = color
                 updateText(id) { $0.color = color }

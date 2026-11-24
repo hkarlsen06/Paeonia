@@ -200,12 +200,12 @@ struct StoryTextEditingControls: View {
 
     @ViewBuilder
     private func slider(_ item: StoryTextItem) -> some View {
-        if editor.textPart == .box, let box = item.box {
+        if editor.textPart == .background, let fill = item.style.fill {
             StoryEditorSlider(
-                value: box.opacity, range: StoryTextBox.opacities, label: .storiesEditorBoxOpacity,
+                value: fill.opacity, range: StoryTextFill.opacities, label: .storiesEditorBackgroundOpacity,
                 smallSymbol: "square.dashed", largeSymbol: "square.fill"
-            ) { editor.setBoxOpacity($0) }
-            .accessibilityIdentifier("story.editor.boxOpacity")
+            ) { editor.setBackgroundOpacity($0) }
+            .accessibilityIdentifier("story.editor.backgroundOpacity")
         } else {
             StoryEditorSlider(
                 value: item.size, range: StoryTextItem.sizes, label: .storiesEditorTextSize,
@@ -244,51 +244,59 @@ struct StoryTextEditingControls: View {
     }
 }
 
-/// Picks what the color row and the slider change while words are typed. The style button
-/// goes from the band to a box to nothing (`StoryEditorModel.changeTextStyle`).
+/// Picks what the color row and the slider change while words are typed: the words, or their
+/// background. The background button opens into the three styles, and the words button or no
+/// background closes it again, so the slider keeps its room while the words change.
 private struct StoryTextPartPicker: View {
     let editor: StoryEditorModel
     let style: StoryTextStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             part("textformat", label: .storiesEditorWords, isSelected: editor.textPart == .words) {
-                editor.editWords()
+                animate { editor.editWords() }
             }
             .accessibilityAddTraits(editor.textPart == .words ? .isSelected : [])
             .accessibilityIdentifier("story.editor.words")
-            part(styleSymbol, label: .storiesEditorTextStyle, isSelected: editor.textPart == .box) {
-                editor.changeTextStyle()
+            if editor.textPart == .background {
+                ForEach(StoryTextStyle.Kind.allCases, id: \.self) { kind in
+                    part(Self.symbol(kind), label: Self.name(kind), isSelected: style.kind == kind) {
+                        animate { editor.setTextStyle(kind) }
+                    }
+                    .accessibilityAddTraits(style.kind == kind ? .isSelected : [])
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            } else {
+                part(Self.symbol(style.kind), label: .storiesEditorTextStyle, isSelected: false) {
+                    animate { editor.editBackground() }
+                }
+                .accessibilityValue(Text(Self.name(style.kind)))
+                .accessibilityHint(Text(style == .plain ? .storiesEditorBandAddHint : .storiesEditorTextStyleHint))
+                .accessibilityIdentifier("story.editor.textStyle")
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
-            // What a tap does next is the hint.
-            .accessibilityValue(Text(styleValue))
-            .accessibilityHint(Text(styleHint))
-            .accessibilityIdentifier("story.editor.textStyle")
         }
         .glassEffect(.regular, in: Capsule())
     }
 
-    private var styleSymbol: String {
-        switch style {
+    private func animate(_ change: () -> Void) {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange, change)
+    }
+
+    private static func symbol(_ kind: StoryTextStyle.Kind) -> String {
+        switch kind {
+        case .plain: "square.slash"
         case .band: "rectangle.fill"
         case .box: "a.square.fill"
-        case .plain: "a.square"
         }
     }
 
-    private var styleValue: LocalizedStringResource {
-        switch style {
+    private static func name(_ kind: StoryTextStyle.Kind) -> LocalizedStringResource {
+        switch kind {
+        case .plain: .storiesEditorTextStylePlain
         case .band: .storiesEditorTextStyleBand
         case .box: .storiesEditorTextStyleBox
-        case .plain: .storiesEditorTextStylePlain
-        }
-    }
-
-    private var styleHint: LocalizedStringResource {
-        switch style {
-        case .band: .storiesEditorBoxFromBandHint
-        case .box: editor.textPart == .box ? .storiesEditorBoxRemoveHint : .storiesEditorBoxChangeHint
-        case .plain: .storiesEditorBandAddHint
         }
     }
 

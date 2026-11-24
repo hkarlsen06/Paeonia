@@ -15,7 +15,7 @@ struct StoryEditsOverlay<Label: View>: View {
                     .rotationEffect(item.rotation)
                     // A band spans the frame, so it sits in its middle whatever the words' center says.
                     .position(
-                        x: (item.style == .band ? 0.5 : item.center.x) * edits.frameSize.width,
+                        x: (item.style.isBand ? 0.5 : item.center.x) * edits.frameSize.width,
                         y: item.center.y * edits.frameSize.height
                     )
             }
@@ -43,6 +43,7 @@ struct StoryTextLabel: View {
         let pointSize = item.size * frameWidth
         let padding = StoryTextBoxRenderer.padding(pointSize: pointSize)
         let isPlain = item.style == .plain
+        let band: StoryTextFill? = if case let .band(fill) = item.style { fill } else { nil }
         Text(StoryTextLines.wrapped(item, frameWidth: frameWidth))
             .storyTextFont(item, frameWidth: frameWidth)
             .foregroundStyle(Color(cgColor: item.color))
@@ -50,9 +51,9 @@ struct StoryTextLabel: View {
             // The lines are already wrapped where the field wraps them.
             .fixedSize()
             .padding(.horizontal, item.box == nil ? 0 : padding.width)
-            .padding(.vertical, isPlain ? 0 : padding.height * (item.style == .band ? 2.5 : 1))
-            .frame(width: item.style == .band ? frameWidth : nil)
-            .background(item.style == .band ? Color(cgColor: StoryTextStyle.bandColor) : .clear)
+            .padding(.vertical, isPlain ? 0 : padding.height * (band == nil ? 1 : 2.5))
+            .frame(width: band == nil ? nil : frameWidth)
+            .background(band.map { Color(cgColor: $0.color).opacity($0.opacity) } ?? .clear)
             .shadow(color: .black.opacity(isPlain ? 0.35 : 0), radius: pointSize * 0.12, y: pointSize * 0.04)
             .padding(inset)
             .contentShape(Rectangle())
@@ -108,7 +109,7 @@ enum StoryTextLines {
 
 /// Draws a rounded box behind each line, joined into one shape so overlaps don't darken.
 struct StoryTextBoxRenderer: TextRenderer {
-    let box: StoryTextBox?
+    let box: StoryTextFill?
     let pointSize: CGFloat
 
     /// How far the box reaches past a line's letters.

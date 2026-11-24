@@ -50342,92 +50342,38 @@
         }
       }
     },
+    "stories.editor.backgroundOpacity" : {
+      "comment" : "VoiceOver label of the slider that makes the bar or box behind the words on a new story more see-through or more solid.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How solid the background is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvor tett bakgrunnen er"
+          }
+        }
+      }
+    },
     "stories.editor.bandAddHint" : {
-      "comment" : "VoiceOver hint of the text background button while nothing sits behind the words on a new story. A tap puts a see-through bar across the photo behind them.",
+      "comment" : "VoiceOver hint of the text background button while nothing sits behind the words on a new story. A tap puts a see-through bar across the photo behind them and shows the three choices (none, bar, box).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puts a bar across the photo behind the text."
+            "value" : "Puts a bar across the photo behind the text, and shows the other choices."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legger en stripe over bildet bak teksten."
-          }
-        }
-      }
-    },
-    "stories.editor.boxChangeHint" : {
-      "comment" : "VoiceOver hint of the text background button while the words on a new story have a box and the color row and slider change the words. A tap makes them change the box.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lets you change the box's color and how see-through it is."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lar deg endre fargen på boksen og hvor gjennomsiktig den er."
-          }
-        }
-      }
-    },
-    "stories.editor.boxFromBandHint" : {
-      "comment" : "VoiceOver hint of the text background button while the words on a new story sit on a bar across the photo. A tap swaps the bar for a box behind each line.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puts a box behind each line instead."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legger en boks bak hver linje i stedet."
-          }
-        }
-      }
-    },
-    "stories.editor.boxOpacity" : {
-      "comment" : "VoiceOver label of the slider that makes the box behind the words on a new story more see-through or more solid.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How solid the box is"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hvor tett boksen er"
-          }
-        }
-      }
-    },
-    "stories.editor.boxRemoveHint" : {
-      "comment" : "VoiceOver hint of the text background button while the color row and slider change the box behind the words on a new story. A tap removes the box, leaving nothing behind the words.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Removes the background."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fjerner bakgrunnen."
+            "value" : "Legger en stripe over bildet bak teksten, og viser de andre valgene."
           }
         }
       }
@@ -50775,7 +50721,7 @@
       }
     },
     "stories.editor.textStyle" : {
-      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that changes what sits behind the words: a bar across the photo, a box behind each line, or nothing. Its value says which one is on now.",
+      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that shows the choices for what sits behind the words: nothing, a bar across the photo, or a box behind each line. Its value says which one is on now.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50793,7 +50739,7 @@
       }
     },
     "stories.editor.textStyleBand" : {
-      "comment" : "VoiceOver value of the text background button on a new story: a see-through bar runs across the whole photo behind the words.",
+      "comment" : "VoiceOver label of the button that puts a see-through bar across the whole photo behind the words on a new story, and the value of the text background button when the bar is on.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50811,7 +50757,7 @@
       }
     },
     "stories.editor.textStyleBox" : {
-      "comment" : "VoiceOver value of the text background button on a new story: a see-through rounded box sits behind each line of the words.",
+      "comment" : "VoiceOver label of the button that puts a see-through rounded box behind each line of the words on a new story, and the value of the text background button when the box is on.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50828,20 +50774,38 @@
         }
       }
     },
-    "stories.editor.textStylePlain" : {
-      "comment" : "VoiceOver value of the text background button on a new story: nothing sits behind the words.",
+    "stories.editor.textStyleHint" : {
+      "comment" : "VoiceOver hint of the text background button while the words on a new story have a bar or a box behind them. A tap shows the three choices (none, bar, box), and the color row and slider then change the background.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None"
+            "value" : "Shows the background choices, and lets you change its color and how see-through it is."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ingen"
+            "value" : "Viser valgene for bakgrunnen, og lar deg endre fargen og hvor gjennomsiktig den er."
+          }
+        }
+      }
+    },
+    "stories.editor.textStylePlain" : {
+      "comment" : "VoiceOver label of the button that leaves nothing behind the words on a new story, and the value of the text background button when nothing is behind them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No background"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen bakgrunn"
           }
         }
       }

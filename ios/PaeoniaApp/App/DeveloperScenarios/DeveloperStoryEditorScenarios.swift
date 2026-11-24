@@ -54,7 +54,7 @@
           StoryEditorView(
             model: model, destination: viewModel, partnerName: "Robin",
             explainer: start == .photo ? .storiesComposerExplainer("Robin") : nil,
-            onPosted: {}, edits: edits, mode: mode, textPart: start == .textBox ? .box : .words
+            onPosted: {}, edits: edits, mode: mode, textPart: start == .textBox ? .background : .words
           )
         }
       }
@@ -73,7 +73,7 @@
         id: Self.textID, text: "Wish you were here", color: StoryEditorColors.white, size: 0.09,
         center: CGPoint(x: 0.5, y: 0.3)
       )]
-      var box = StoryTextBox(behind: StoryEditorColors.white)
+      var box = StoryTextFill(behind: StoryEditorColors.white)
       box.opacity = 0.55
       edits.texts.append(StoryTextItem(
         id: Self.boxedTextID, text: "Day three in Bergen and it is still snowing", color: StoryEditorColors.white,
