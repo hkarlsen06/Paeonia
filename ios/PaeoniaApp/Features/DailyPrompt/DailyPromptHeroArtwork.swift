@@ -20,12 +20,12 @@ struct DailyPromptHeroArtwork: View {
             DailyPromptHeroScene(progress: progress, sealBreak: sealBreak, seal: seal, opening: opening)
         }
         // The envelope that shrinks into the short row starts here. Outside the scene,
-        // whose scale a matched frame doesn't see.
+        // whose scale the spot's frame would not include.
         .overlay {
             GeometryReader { proxy in
                 let frame = GameHubCanvasPlacement(width: proxy.size.width, layout: layout)
                     .rect(DailyPromptHeroScene.envelopeFrame)
-                DailyPromptEnvelopeSpot(width: frame.width)
+                DailyPromptEnvelopeSpot(width: frame.width, shape: .hero)
                     .position(x: frame.midX, y: frame.midY)
             }
         }

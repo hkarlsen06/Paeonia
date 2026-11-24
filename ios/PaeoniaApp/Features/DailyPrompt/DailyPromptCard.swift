@@ -58,7 +58,6 @@ struct DailyPromptCard: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dailyFlowIsPresented) private var flowIsPresented
     @Environment(\.dailyPromptIsInline) private var isInline
-    @Namespace private var envelopeSpace
     @State private var hold = DailyPromptCardHold()
     @State private var phase = MomentPhase.idle
     @State private var sealBreak = 0.0
@@ -104,8 +103,9 @@ struct DailyPromptCard: View {
                 card(shown: shown, art: art, copy: copy)
             }
         }
-        .overlay { envelope(art: art, isLoading: copy.isLoading) }
-        .environment(\.dailyPromptEnvelopeSpace, envelopeSpace)
+        .overlayPreferenceValue(DailyPromptEnvelopeSpots.self) { spots in
+            envelope(art: art, spots: spots, isLoading: copy.isLoading)
+        }
         // The partner's answer arrives while the question waits on screen, so its title and seal change in
         // view. The short row has its own envelope moment for it.
         .animation(
@@ -330,23 +330,34 @@ extension DailyPromptCard {
     /// `DailyPromptEnvelopeSpot`. The picture card draws its own envelope in its scene, so
     /// there this one stays hidden until the card shrinks. It then covers the picture's
     /// envelope at once and shrinks while the picture fades out under it.
-    fileprivate func envelope(art: DailyPromptCardArt, isLoading: Bool) -> some View {
+    ///
+    /// The spots come from the same layout pass, so the envelope is drawn on a spot or not at all.
+    /// It never takes the size of the whole card while it waits for one.
+    fileprivate func envelope(art: DailyPromptCardArt, spots: DailyPromptEnvelopeSpots.Value, isLoading: Bool)
+        -> some View {
+        GeometryReader { proxy in
+            if let spot = spots[art.shape] {
+                envelope(art: art, in: proxy[spot], isLoading: isLoading)
+            }
+        }
+    }
+
+    private func envelope(art: DailyPromptCardArt, in spot: CGRect, isLoading: Bool) -> some View {
         let isHero = art.shape == .hero
         let drawnWidth = Self.envelopeDrawnWidth
         let pictureDrawsItsOwn = isHero && !isInline
-        return GeometryReader { proxy in
-            // Drawn at one size and scaled, so it shrinks as one picture. Drawn at each
-            // size, its layers come apart on the way, and the letter shows through the pocket.
-            DailyPromptSealedEnvelope(
-                width: drawnWidth,
-                seal: art.seal,
-                sealBreak: isHero ? sealBreak : compactSealBreak,
-                opening: isHero ? envelopeOpening : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
-            )
-            .scaleEffect(proxy.size.width / drawnWidth, anchor: .topLeading)
-            .shadow(color: .black.opacity(isHero && isInline ? 0.3 : 0), radius: 14, y: 8)
-        }
-        .matchedGeometryEffect(id: DailyPromptEnvelopeSpot.id, in: envelopeSpace, isSource: false)
+        // Drawn at one size and scaled, so it shrinks as one picture. Drawn at each
+        // size, its layers come apart on the way, and the letter shows through the pocket.
+        return DailyPromptSealedEnvelope(
+            width: drawnWidth,
+            seal: art.seal,
+            sealBreak: isHero ? sealBreak : compactSealBreak,
+            opening: isHero ? envelopeOpening : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
+        )
+        .scaleEffect(spot.width / drawnWidth, anchor: .topLeading)
+        .shadow(color: .black.opacity(isHero && isInline ? 0.3 : 0), radius: 14, y: 8)
+        .frame(width: spot.width, height: spot.height, alignment: .topLeading)
+        .offset(x: spot.minX, y: spot.minY)
         // With Reduce Motion each shape has its own envelope, and they crossfade.
         .id(reduceMotion ? art.shape : .hero)
         .allowsHitTesting(false)

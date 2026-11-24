@@ -89,7 +89,7 @@ struct DailyPromptCompactCard: View {
     /// `DailyPromptCard` draws the envelope on the spot.
     private var envelope: some View {
         let envelopeHeight = Self.envelopeSize / PaeoniaEnvelopeLayer.aspect
-        return DailyPromptEnvelopeSpot(width: Self.envelopeSize)
+        return DailyPromptEnvelopeSpot(width: Self.envelopeSize, shape: .compact)
             .frame(width: Self.envelopeSize, height: Self.envelopeSize, alignment: .bottom)
             .alignmentGuide(VerticalAlignment.center) { dimensions in
                 dimensions.height - envelopeHeight / 2

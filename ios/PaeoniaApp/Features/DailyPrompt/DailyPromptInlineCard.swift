@@ -115,7 +115,7 @@ struct DailyPromptInlineCard: View {
     private var envelope: some View {
         let width = isCompact ? Self.compactEnvelopeWidth : isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth
         let height = width / PaeoniaEnvelopeLayer.aspect
-        return DailyPromptEnvelopeSpot(width: width)
+        return DailyPromptEnvelopeSpot(width: width, shape: art.shape)
             .frame(width: width, height: isCompact ? width : height, alignment: .bottom)
             .alignmentGuide(VerticalAlignment.center) { dimensions in
                 dimensions.height - height / 2
@@ -218,31 +218,31 @@ struct DailyPromptSealedEnvelope: View {
     }
 }
 
-extension EnvironmentValues {
-    /// Set by `DailyPromptCard`, so its shapes' envelope spots and the one envelope it
-    /// draws share a frame.
-    @Entry var dailyPromptEnvelopeSpace: Namespace.ID?
-}
-
 /// Where a shape of the daily card puts its envelope, `width` wide. The spot is empty.
 /// `DailyPromptCard` draws one envelope that follows the spot of the shape it shows, so
 /// when the card changes shape the same envelope moves and shrinks or grows into its new
 /// place instead of one envelope fading out while another fades in.
 struct DailyPromptEnvelopeSpot: View {
-    static let id = "dailyPromptEnvelope"
-
     let width: CGFloat
-
-    @Environment(\.dailyPromptEnvelopeSpace) private var space
+    let shape: DailyPromptCardArt.Shape
 
     var body: some View {
-        let spot = Color.clear
+        Color.clear
             .frame(width: width, height: width / PaeoniaEnvelopeLayer.aspect)
             .contentShape(Rectangle())
-        if let space {
-            spot.matchedGeometryEffect(id: Self.id, in: space)
-        } else {
-            spot
-        }
+            .anchorPreference(key: DailyPromptEnvelopeSpots.self, value: .bounds) { [shape: $0] }
+    }
+}
+
+/// Each shape's envelope spot in the layout pass that placed it. The card reads them in that same
+/// pass, so its envelope is drawn on a spot or not at all.
+struct DailyPromptEnvelopeSpots: PreferenceKey {
+    static var defaultValue: [DailyPromptCardArt.Shape: Anchor<CGRect>] { [:] }
+
+    static func reduce(
+        value: inout [DailyPromptCardArt.Shape: Anchor<CGRect>],
+        nextValue: () -> [DailyPromptCardArt.Shape: Anchor<CGRect>]
+    ) {
+        value.merge(nextValue()) { $1 }
     }
 }
