@@ -224,6 +224,8 @@ describe("update_latest_partner_location", () => {
     await expect(call({ p_accuracy_m: 100001 })).rejects.toThrow(/location payload is out of range/);
     await expect(call({ p_captured_at: "2026-06-28T12:36:00.000Z" })).rejects.toThrow(/location payload is out of range/);
     await expect(call({ p_latitude: null })).rejects.toThrow(/location payload is out of range/);
+    await expect(call({ p_latitude: Number.NaN })).rejects.toThrow(/location payload is out of range/);
+    await expect(call({ p_accuracy_m: Number.NaN })).rejects.toThrow(/location payload is out of range/);
 
     const outsider = (await createCouple(t, { entitled: true })).first;
     await expect(call({}, outsider)).rejects.toThrow(/42501.*active entitled couple access is required/);

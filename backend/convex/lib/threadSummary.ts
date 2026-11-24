@@ -23,22 +23,16 @@ import { getByUuid, withUpdatedAt } from "./db";
 export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Promise<void> {
   const thread = await getByUuid(ctx, "conversation_threads", threadId);
   if (!thread) return;
-  const newest = await ctx.db
-    .query("thread_messages")
-    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
-    .order("desc")
-    .first();
-  // Every new message comes through here, so the stored id is the newest counted one whenever the
-  // newest message does not mark the chat unread. An ask that closed stops counting, so when the
-  // stored message is one, the newest counted message before it is looked up again.
-  let counted = newest && marksUnread(newest) ? newest : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
-  if (counted && !marksUnread(counted)) {
-    const recent = await ctx.db
-      .query("thread_messages")
-      .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).lte("created_at", counted!.created_at))
-      .order("desc")
-      .take(RECOUNT_LIMIT);
-    counted = recent.find(marksUnread) ?? null;
+  const messages = () =>
+    ctx.db.query("thread_messages").withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id)).order("desc");
+  const newest = await messages().first();
+  let counted = newest && marksUnread(newest) ? newest : null;
+  if (newest && !counted) {
+    // An older message can count: the newest was taken back or hidden, an ask closed, or moderation
+    // showed an older message again. Past the window, the stored message still counts if it did.
+    counted = (await messages().take(RECOUNT_LIMIT)).find(marksUnread) ?? null;
+    const stored = counted ? null : await getByUuid(ctx, "thread_messages", thread.counted_message_id);
+    if (stored && marksUnread(stored)) counted = stored;
   }
   await ctx.db.patch(thread._id, withUpdatedAt({
     counted_message_id: counted?.id,
@@ -46,15 +40,16 @@ export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Pr
   }));
 }
 
-/** How far back `refreshThreadSummary` looks for a counted message when the stored one stopped counting. */
+/** How far back `refreshThreadSummary` looks for a counted message when the newest one does not count. */
 const RECOUNT_LIMIT = 50;
 
 /**
- * Whether a message can make its chat wait for the other member. A completed call and a declined
- * one never do: the person called chose to decline, and the caller sent the row. An ask to talk does
- * only while it is open.
+ * Whether a message can make its chat wait for the other member. A taken back or hidden one never
+ * does, so an older unread message counts again. A completed call and a declined one never do: the
+ * person called chose to decline, and the caller sent the row. An ask to talk does only while it is open.
  */
 function marksUnread(message: Doc<"thread_messages">): boolean {
+  if (message.deleted_at !== undefined || message.moderation_status !== "visible") return false;
   if (message.call) return message.call.outcome !== "completed" && message.call.end !== "declined";
   if (message.talk) return message.talk.state === "asked";
   return true;

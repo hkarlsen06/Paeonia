@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, query } from "./_generated/server";
-import { getCurrentEntitledCoupleId } from "./lib/access";
+import { coupleHasEntitledMember, getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { getByUuid } from "./lib/db";
@@ -254,6 +254,8 @@ async function remindPartners(
   if (couple?.status !== "active" || state.restorable_count !== 0 || deadline === undefined) {
     return 0;
   }
+  // A couple without a subscription sees only the paywall, so it cannot keep the streak going.
+  if (!(await coupleHasEntitledMember(ctx, state.couple_id))) return 0;
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))

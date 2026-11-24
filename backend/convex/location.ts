@@ -116,12 +116,10 @@ export const update_latest_partner_location = mutation({
     const capturedAtInput = optionalTimestampArg(args.p_captured_at);
     if (
       latitude === null ||
-      latitude < -90 ||
-      latitude > 90 ||
+      !(latitude >= -90 && latitude <= 90) ||
       longitude === null ||
-      longitude < -180 ||
-      longitude > 180 ||
-      (accuracy !== null && (accuracy < 0 || accuracy > 100000)) ||
+      !(longitude >= -180 && longitude <= 180) ||
+      (accuracy !== null && !(accuracy >= 0 && accuracy <= 100000)) ||
       capturedAtInput === undefined ||
       capturedAtInput > addMs(nowIso(), 5 * 60_000)
     ) {

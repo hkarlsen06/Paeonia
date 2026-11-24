@@ -443,6 +443,21 @@ describe("enqueue_due_streak_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("reminds nobody once the couple's subscription has ended", async () => {
+    const { t, a, b } = await streakCouple();
+    await addDevice(t, a.userId);
+    await addDevice(t, b.userId);
+    await answerAll(t, a);
+    await answerAll(t, b);
+    for (const grant of await t.run((ctx) => ctx.db.query("entitlement_grants").collect())) {
+      await t.mutation(internal.entitlementGrants.revoke_entitlement_grant, { p_grant_id: grant.id, p_reason: "test" });
+    }
+    vi.setSystemTime(new Date("2026-10-11T21:30:00.000Z"));
+    expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, { p_now: "2026-10-11T21:30:00Z" })).toBe(0);
+    expect(await t.mutation(internal.streaks.enqueue_evening_streak_reminders, { p_now: "2026-10-11T18:30:00Z" })).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("a day with thousands of chat messages is read one row per partner", async () => {
     // Before the fix the reminder read every event of the day, so 3,000 messages broke this limit.
     const t = newTest({ enforceLimits: { documentsRead: 2000 } });

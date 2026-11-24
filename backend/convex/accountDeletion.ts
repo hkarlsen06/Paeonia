@@ -288,17 +288,22 @@ export async function requestAccountDeletion(
     });
   }
 
-  // Queue abandoned uploads and every profile photo this user owns for storage deletion.
+  // Queue abandoned uploads and every profile photo this user owns for storage deletion. Read
+  // through the status index, because a long-time user owns far more finished files than one
+  // transaction may read.
   const assets = await ctx.db
     .query("media_assets")
-    .withIndex("by_owner_user_id_created_at", (q) => q.eq("owner_user_id", userId))
+    .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) =>
+      q.eq("owner_user_id", userId).eq("upload_status", "finalized").eq("upload_purpose", "profile_photo"))
     .collect();
+  for (const status of ["pending", "failed", "expired"] as const) {
+    assets.push(...(await ctx.db
+      .query("media_assets")
+      .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) => q.eq("owner_user_id", userId).eq("upload_status", status))
+      .collect()));
+  }
   for (const asset of assets) {
-    if (
-      asset.storage_delete_status !== "deleted" &&
-      asset.upload_purpose !== "report_snapshot" &&
-      (asset.upload_purpose === "profile_photo" || asset.upload_status !== "finalized")
-    ) {
+    if (asset.storage_delete_status !== "deleted" && asset.upload_purpose !== "report_snapshot") {
       await ctx.db.patch(
         asset._id,
         withUpdatedAt({

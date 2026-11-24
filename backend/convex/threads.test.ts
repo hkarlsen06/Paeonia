@@ -1102,6 +1102,30 @@ describe("the chat list's kept state", () => {
   }
   const badge = async (user: TestUser) => (await user.as.query(api.badges.get_badges, {})).questions;
 
+  test("taking back the newest message keeps the chat unread while an older message waits", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const [first] = await memoryThread(couple.first, await createMemory(couple.first), "first");
+    tick(1);
+    const [second] = await send(couple.first, first.thread_id, { p_body: "second" });
+    tick(1);
+    await couple.first.as.mutation(api.threads.delete_thread_message, { ...op(), p_message_id: second.message_id });
+    const [cursor] = await changesAfter(couple.second);
+    expect(cursor).toMatchObject({ thread_id: first.thread_id, has_unread: true });
+    expect(await badge(couple.second)).toBe(1);
+
+    // Hidden and shown again behind the taken back message, the older message waits again.
+    const moderateFirst = (moderation_status: "hidden" | "visible") => t.run(async (ctx) => {
+      const row = (await ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", first.message_id)).unique())!;
+      await ctx.db.patch(row._id, { moderation_status });
+      await refreshThreadSummary(ctx, first.thread_id);
+    });
+    await moderateFirst("hidden");
+    expect(await badge(couple.second)).toBe(0);
+    await moderateFirst("visible");
+    expect(await badge(couple.second)).toBe(1);
+  });
+
   test("send, edit, read, delete and a closed question chat each send the chat again with the right state", async () => {
     const t = newTest();
     const couple = await createCouple(t);
