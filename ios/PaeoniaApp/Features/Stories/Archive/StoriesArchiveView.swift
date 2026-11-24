@@ -227,7 +227,7 @@ struct MemoriesStoriesRow: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityElement(children: .combine)
     }
 

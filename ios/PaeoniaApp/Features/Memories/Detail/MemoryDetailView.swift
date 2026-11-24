@@ -118,6 +118,11 @@ struct MemoryDetailView: View {
 
                 MemoryCommentsSection(record: record, viewModel: viewModel)
             }
+            // A note or photo the partner adds, or an edit saved from the sheet, fades in while
+            // the rest makes room. Nothing changes on the first frame, so the zoom stays the
+            // only entrance.
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             .padding(.top, PaeoniaSpacing.space16)
@@ -317,7 +322,7 @@ extension MemoryDetailView {
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaMemory)
 
-            if let visit = visits?.state.visits.first(where: { $0.id == record.snapshot.visitID }) {
+            if let visit = visit(for: record) {
                 Text(.memoriesDetailVisit(visit.dateRangeText()))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
@@ -353,6 +358,10 @@ extension MemoryDetailView {
         ) {
             withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { shownPhotoID = partnerPhotoID }
         }
+    }
+
+    private func visit(for record: MemoryRecord) -> Visit? {
+        visits?.state.visits.first { $0.id == record.snapshot.visitID }
     }
 
     /// The photo the carousel shows, which the partner sees this person on. Nil without photos.
@@ -414,5 +423,24 @@ private struct MemoryLivePhotoPreview: View {
         return aspect >= Self.bounds.width / Self.bounds.height
             ? CGSize(width: Self.bounds.width, height: Self.bounds.width / aspect)
             : CGSize(width: Self.bounds.height * aspect, height: Self.bounds.height)
+    }
+}
+
+/// What a memory's page shows, so a sync that only moves timestamps or revisions animates nothing.
+private struct MemoryDetailShown: Equatable {
+    let title: String?
+    let memoryDate: String
+    let place: MemoryPlace?
+    let ownNote: String?
+    let partnerNote: String?
+    let mediaAssetIDs: [UUID]
+
+    init(_ snapshot: MemorySnapshot) {
+        title = snapshot.title
+        memoryDate = snapshot.memoryDate
+        place = snapshot.place
+        ownNote = snapshot.ownNote?.visibleBody
+        partnerNote = snapshot.partnerNote?.visibleBody
+        mediaAssetIDs = snapshot.visibleMediaAssetIDs
     }
 }

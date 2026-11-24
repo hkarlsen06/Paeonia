@@ -195,7 +195,7 @@ struct MemoriesScreen: View {
                 MemoryCardView(record: record)
                     .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .zoomSource(
                 record.snapshot.memoryID,
                 in: reduceMotion ? nil : memoryZoom,

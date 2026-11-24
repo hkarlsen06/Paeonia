@@ -9,6 +9,7 @@ struct MemoryCommentsSection: View {
     let viewModel: MemoriesViewModel
 
     @Environment(\.threadChatContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chat: ThreadChatViewModel?
     @State private var isShowingChat = false
 
@@ -60,10 +61,11 @@ struct MemoryCommentsSection: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if context.summaries?.isUnread(subject) ?? false {
+            if isUnread {
                 Circle()
                     .fill(.paeoniaAccentPrimary)
                     .frame(width: 8, height: 8)
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
                     .accessibilityHidden(true)
             }
             Image(systemName: "chevron.right")
@@ -74,12 +76,20 @@ struct MemoryCommentsSection: View {
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .contentShape(Rectangle())
+        // A message that arrives while the memory is open crossfades into the preview.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: previewLine)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isUnread)
+    }
+
+    private var isUnread: Bool {
+        context.summaries?.isUnread(subject) ?? false
     }
 
     @ViewBuilder
     private var previewText: some View {
         if let line = previewLine {
             Text(verbatim: line)
+                .contentTransition(.opacity)
         } else {
             Text(.memoriesCommentsRowEmpty)
         }
