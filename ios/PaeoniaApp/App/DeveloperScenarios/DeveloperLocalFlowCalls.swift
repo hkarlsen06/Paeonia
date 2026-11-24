@@ -321,6 +321,7 @@
       } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
+      center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
       center.callToRejoin = callToRejoin
       _center = State(initialValue: center)
       let starter = CallStarter(center: center, nightPrompt: nightPrompt, busyPrompt: busyPrompt)

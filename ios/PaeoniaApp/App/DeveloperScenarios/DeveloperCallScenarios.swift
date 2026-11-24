@@ -604,8 +604,10 @@
 
     // swiftlint:disable:next async_without_await
     func partnerTimeZone() async -> TimeZone? {
-      TimeZone(identifier: "Europe/Oslo")
+      Self.partnerTimeZone
     }
+
+    static let partnerTimeZone = TimeZone(identifier: "Europe/Oslo")
 
     func startScreenShare() {
       center?.session?.screenShare = .on
@@ -669,6 +671,7 @@
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
+      center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
       engine.center = center
       _center = State(initialValue: center)
       _deepLink = State(initialValue: readyToCall.map { CallDeepLink(video: $0.video) })

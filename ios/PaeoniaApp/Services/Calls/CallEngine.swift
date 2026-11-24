@@ -98,9 +98,6 @@ final class CallEngine {
     /// The newest `calls:get_live_call` result, so the call to rejoin can be worked out again when
     /// a run ends without a new one.
     var latestLiveCall: LiveCall?
-    /// The partner's time zone from the last read, nil when unknown or while their location
-    /// sharing is off.
-    var knownPartnerTimeZone: TimeZone?
     var partnerTimeZoneRefresh: Task<Void, Never>?
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?

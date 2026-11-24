@@ -55,7 +55,6 @@ struct CallScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @AccessibilityPresentation(.controls) private var showsControls
-    @State private var partnerTimeZone: TimeZone?
     @State private var dragOffset: CGFloat = 0
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
@@ -147,7 +146,7 @@ struct CallScreen: View {
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .callSleepScreen(
             session: session, engine: center.engine, partnerName: participants.partnerName,
-            partnerTimeZone: partnerTimeZone, minimize: shrink)
+            partnerTimeZone: center.partnerTimeZone, minimize: shrink)
         .offset(y: dragOffset)
         // A pinch and a recording on the no-answer screen keep the swipe down off, so they end only
         // by their own buttons and fingers.
@@ -157,9 +156,7 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
-        .task(id: session.id) {
-            partnerTimeZone = await center.engine.partnerTimeZone()
-        }
+        .task(id: session.id) { center.engine.refreshCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
         )) {
@@ -206,7 +203,7 @@ struct CallScreen: View {
                     engine: center.engine,
                     session: session,
                     participants: participants,
-                    partnerTimeZone: partnerTimeZone,
+                    partnerTimeZone: center.partnerTimeZone,
                     place: place,
                     openPlace: openPlace
                 )

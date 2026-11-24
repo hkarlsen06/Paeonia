@@ -87,15 +87,15 @@ extension CallEngine: CallEngineActions {
     /// in the background for the next call. Only a cold first call waits briefly.
     func partnerTimeZone() async -> TimeZone? {
         refreshCallContext()
-        if let knownPartnerTimeZone {
-            return knownPartnerTimeZone
+        if let known = center?.partnerTimeZone {
+            return known
         }
         let deadline = ContinuousClock.now + .milliseconds(1_500)
         // Waiting on the read's task cannot stop early, so check every 50 ms.
         while partnerTimeZoneRefresh != nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        return knownPartnerTimeZone
+        return center?.partnerTimeZone
     }
 
     func refreshCallContext() {
@@ -104,7 +104,8 @@ extension CallEngine: CallEngineActions {
         partnerTimeZoneRefresh = Task {
             defer { partnerTimeZoneRefresh = nil }
             do {
-                knownPartnerTimeZone = try await backend.partnerTimeZoneID().flatMap(TimeZone.init(identifier:))
+                let zone = try await backend.partnerTimeZoneID().flatMap(TimeZone.init(identifier:))
+                center?.partnerTimeZone = zone
             } catch {
                 // Keep the last zone the server sent.
             }

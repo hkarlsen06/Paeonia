@@ -32,7 +32,6 @@ struct CallReadyScreen: View {
     let dismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var partnerTimeZone: TimeZone?
     @State private var dragOffset: CGFloat = 0
 
     private static let avatarSize: CGFloat = 132
@@ -71,9 +70,7 @@ struct CallReadyScreen: View {
         }
         .offset(y: dragOffset)
         .gesture(swipeDown)
-        .task {
-            partnerTimeZone = await center.engine.partnerTimeZone()
-        }
+        .task { center.engine.refreshCallContext() }
         .accessibilityAction(.escape) { close() }
     }
 
@@ -146,7 +143,7 @@ struct CallReadyScreen: View {
 
     @ViewBuilder
     private var partnerTime: some View {
-        if let partnerTimeZone {
+        if let partnerTimeZone = center.partnerTimeZone {
             CallPartnerTime(timeZone: partnerTimeZone, partnerName: participants.partnerName)
                 .padding(.top, PaeoniaSpacing.space12)
         }

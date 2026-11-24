@@ -71,7 +71,7 @@ protocol CallEngineActions: AnyObject {
 }
 
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from
-/// the environment. Only the engine changes `session` and `backCamera`.
+/// the environment. Only the engine changes `session`, `backCamera` and `partnerTimeZone`.
 @MainActor
 @Observable
 final class CallCenter {
@@ -95,6 +95,10 @@ final class CallCenter {
     /// Nil unless the back camera is on and sending. Kept out of `session`, because the call
     /// screen animates every change to it, and the zoom slider would then lag behind the finger.
     var backCamera: CallBackCamera?
+    /// The partner's time zone from the engine's last read, nil when unknown or while their
+    /// location sharing is off. The call screens show the partner's time from it, so the time is
+    /// there in the screen's first frame and slides up with it.
+    var partnerTimeZone: TimeZone?
     /// Saves a photo from the call, and its moving part when there is one, in a memory of the
     /// signed-in person's on the phone, the same memory for every photo of the call, and returns
     /// the memory's id, or nil when it did not save. The app sets it while someone is signed in.
