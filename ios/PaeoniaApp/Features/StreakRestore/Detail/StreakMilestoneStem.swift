@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The streak sheet's milestone block: how many days are left to the next
-/// milestone, and a stem with a flower for each milestone around it. The stem grows
-/// as far as the current streak, and a mark shows the couple's record when it is
-/// longer. Tapping a flower the streak reached showers petals.
+/// The streak sheet's milestone block: a stem with a flower for each milestone
+/// around the current streak. The stem grows as far as the current streak, and a
+/// mark shows the couple's record when it is longer. Tapping a flower the streak
+/// reached showers petals.
 struct StreakMilestoneStem: View {
     let currentCount: Int
     let longestCount: Int
@@ -19,11 +19,10 @@ struct StreakMilestoneStem: View {
     var body: some View {
         let stem = StreakMilestones.stem(currentCount: currentCount, longestCount: longestCount)
         VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.streakDetailNextFlower(stem.daysToNext))
+            // An empty line of text keeps breathing room above the stem.
+            Text(verbatim: " ")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
 
             VStack(spacing: PaeoniaSpacing.space2) {
                 if let record = stem.record {

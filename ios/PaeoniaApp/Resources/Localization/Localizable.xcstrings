@@ -53378,48 +53378,6 @@
         }
       }
     },
-    "streakDetail.nextFlower" : {
-      "comment" : "Heading over the row of milestone flowers on the streak sheet. Each milestone the couple reaches opens a flower. %lld is how many days are left until the next one opens.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Next flower in %lld day"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Next flower in %lld days"
-                }
-              }
-            }
-          }
-        },
-        "nb" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Neste blomst om %lld dag"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Neste blomst om %lld dager"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "streakDetail.nextMilestone.days" : {
       "comment" : "Name of a streak milestone counted in days, such as 3 or 100, under its flower on the streak sheet and in the line that counts the days to it. %lld is its number of days.",
       "extractionState" : "manual",

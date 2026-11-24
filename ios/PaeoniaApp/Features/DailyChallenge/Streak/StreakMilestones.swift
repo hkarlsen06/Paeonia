@@ -74,7 +74,6 @@ nonisolated enum StreakMilestones {
         }
         return StreakStem(
             nodes: nodes,
-            daysToNext: upcoming - currentCount,
             growth: line.position(of: currentCount),
             record: longestCount > currentCount
                 ? StreakStem.Record(days: longestCount, position: line.position(of: longestCount))
@@ -135,7 +134,6 @@ nonisolated struct StreakStem: Equatable, Sendable {
     }
 
     let nodes: [Node]
-    let daysToNext: Int
     /// Where the current streak sits along the stem.
     let growth: Double
     /// The longest streak, only while it is longer than the current one.
