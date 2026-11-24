@@ -6,6 +6,8 @@ struct StoryEditorButton: View {
     let label: LocalizedStringResource
     /// A spinner takes the symbol's place.
     var isWorking = false
+    /// Colors the glass, for a setting that is off, like muted sound.
+    var tint: Color?
     let action: () -> Void
 
     static let size: CGFloat = 44
@@ -23,7 +25,7 @@ struct StoryEditorButton: View {
                 }
                 .frame(width: Self.size, height: Self.size)
                 .background {
-                    Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle())
+                    Circle().fill(.clear).glassEffect(.regular.tint(tint).interactive(), in: Circle())
                 }
                 .contentShape(Circle())
         }

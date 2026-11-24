@@ -64,7 +64,8 @@ struct StoryEditorIdleControls: View {
             if editor.isVideo {
                 StoryEditorButton(
                     systemImage: editor.edits.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    label: .storiesEditorSound
+                    label: .storiesEditorSound,
+                    tint: editor.edits.isMuted ? .red.opacity(0.6) : nil
                 ) { editor.toggleSound() }
                 .accessibilityAddTraits(editor.edits.isMuted ? .isToggle : [.isToggle, .isSelected])
                 .accessibilityIdentifier("story.editor.sound")
@@ -178,8 +179,10 @@ struct StoryTextEditingControls: View {
         .padding(.top, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space8 + keyboardInset)
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
-        .ignoresSafeArea(.keyboard)
+        // Inside the space that reaches under the keyboard. Outside, the frame stops at the
+        // keyboard once SwiftUI makes room for it, and the keyboard seems to reach nothing.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { space = $0 }
+        .ignoresSafeArea(.keyboard)
     }
 
     private func keyboardDidMove(_ notification: Notification) {
