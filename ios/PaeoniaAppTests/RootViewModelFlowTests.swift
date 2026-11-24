@@ -89,9 +89,11 @@ struct RootViewModelFlowTests {
         #expect(!viewModel.isFirstDayPresented)
     }
 
-    @Test func newMemberSeesTheFirstDayAndFinishingItTellsTheServer() async {
+    @Test func partnerWhoJoinedSeesTheFirstDayAndFinishingItTellsTheServer() async {
         let coupleID = UUID()
-        let access = ScriptedAccessRouteService([.pairedForFlowTest(ownerUserID: userID, coupleID: coupleID)])
+        let access = ScriptedAccessRouteService([
+            .pairedForFlowTest(ownerUserID: userID, coupleID: coupleID, acceptedInvite: true)
+        ])
         let viewModel = makeViewModel(auth: FlowAuthService(signInSession: completeSession), access: access)
         await viewModel.start()
 
@@ -115,7 +117,9 @@ struct RootViewModelFlowTests {
         let newCoupleID = UUID()
         let celebrationStore = TestPairingCelebrationStore(seenCoupleIDs: [oldCoupleID])
         celebrationStore.savePostPairingProgress(PostPairingProgress(isFinished: true), forCoupleID: oldCoupleID)
-        let access = ScriptedAccessRouteService([.pairedForFlowTest(ownerUserID: userID, coupleID: newCoupleID)])
+        let access = ScriptedAccessRouteService([
+            .pairedForFlowTest(ownerUserID: userID, coupleID: newCoupleID, acceptedInvite: true)
+        ])
         let viewModel = makeViewModel(
             auth: FlowAuthService(signInSession: completeSession),
             access: access,

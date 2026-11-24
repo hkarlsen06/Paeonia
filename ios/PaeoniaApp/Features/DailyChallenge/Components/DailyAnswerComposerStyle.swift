@@ -41,7 +41,8 @@ extension AnyTransition {
 struct DailyAnswerFlowHeader: View {
     let question: DailyChallengeQuestion?
     let participants: DailyChallengeParticipants
-    let onClose: () -> Void
+    /// Nil hides Close, for a question that must be answered before the flow closes.
+    let onClose: (() -> Void)?
     var canSkip = false
     var skipTitle: LocalizedStringResource?
     var isSkipDisabled = false
@@ -58,12 +59,14 @@ struct DailyAnswerFlowHeader: View {
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
+            if let onClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .accessibilityLabel(Text(.dailyChallengeFlowClose))
+                .accessibilityIdentifier("daily.flow.close")
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .accessibilityLabel(Text(.dailyChallengeFlowClose))
-            .accessibilityIdentifier("daily.flow.close")
 
             ZStack {
                 if let sentNote {

@@ -10,34 +10,32 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
     let coupleID: UUID
 }
 
-/// How the sequence ended.
-enum PostPairingOutcome: Equatable {
-    case us
-    /// "Answer now" on the answer invitation.
-    case answerQuestions
-}
-
-/// Runs the first day sequence between the pairing celebration and the tabs.
+/// Runs the first day sequence between the pairing celebration and the tabs, for
+/// someone who joined with the partner's code: unwrap the drawing the partner made,
+/// draw one back, and add the widget when it is missing. It always ends on today's
+/// question, which the root opens next and which must be answered. The person who
+/// started the couple made their gifts before the paywall (`InviterSetupModel`) and
+/// has no sequence.
 ///
-/// `prepare` starts loading while the celebration still plays: the partner's widget
-/// drawing and today's question. `start` then decides the steps from what loaded
-/// (`PostPairingPlan`) and from this phone's progress for the couple, so a step the
-/// person already moved past never comes back. A load that fails or takes too long
-/// only skips its own step.
+/// `prepare` starts loading the partner's drawing while the celebration still plays.
+/// `start` then decides from what loaded and from this phone's progress for the couple
+/// (`PostPairingProgress`). A gift that was opened but has no drawing back yet shows
+/// again already open, so the drawing back is never skipped. Once a drawing went back
+/// the gift never shows again. A gift that fails to load or takes too long ends the
+/// sequence at once.
 @Observable
 final class PostPairingFlowModel {
     enum Screen: Equatable {
         case gift
         /// For someone without the widget, after a drawing back.
         case widgetNudge
-        case answerInvite
     }
 
     private(set) var screen: Screen?
     /// Steps shown so far, the one on screen included.
     private(set) var shownStepCount = 0
-    /// Steps shown so far plus the planned steps still to come. A step can join late,
-    /// such as the widget asked for after a drawing back.
+    /// Steps shown so far plus the steps still to come. The widget step joins late,
+    /// once a drawing went back.
     private(set) var stepCount = 0
     /// The partner's drawing, set once it has loaded.
     private(set) var gift: PostPairingGiftModel?
@@ -47,7 +45,8 @@ final class PostPairingFlowModel {
     private(set) var nudgeDrawing: UIImage?
     /// The partner's drawing did not load. The view shows the banner and clears it.
     private(set) var giftFailure: PaeoniaFailure?
-    private(set) var outcome: PostPairingOutcome?
+    /// The sequence is over, and today's question opens next.
+    private(set) var isFinished = false
 
     private(set) var context: PostPairingContext?
     @ObservationIgnored private let store: any PairingCelebrationStoring
@@ -56,16 +55,10 @@ final class PostPairingFlowModel {
     @ObservationIgnored private let loadTimeout: Duration
     @ObservationIgnored private let injectedDrawingViewModel: WidgetDrawingViewModel?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var facts = PostPairingFacts()
     @ObservationIgnored private var pendingGiftFailure: PaeoniaFailure?
-    @ObservationIgnored private var queue: [PostPairingStep] = []
     @ObservationIgnored private var hasStarted = false
-    /// Every load for the current context has settled.
+    /// The gift's load for the current context has settled.
     @ObservationIgnored private var isLoaded = false
-    /// Whether the partner answered while the sequence ran, started as the last
-    /// planned step shows (see `advance`).
-    @ObservationIgnored private var lateAnswersCheck: Task<Void, Never>?
-    @ObservationIgnored private var lateAnswersWaiting = false
 
     init(
         store: any PairingCelebrationStoring,
@@ -92,7 +85,7 @@ final class PostPairingFlowModel {
         reset()
         self.context = context
         loadTask = Task { [weak self] in
-            await self?.load(context)
+            await self?.loadGift(context)
         }
     }
 
@@ -101,9 +94,6 @@ final class PostPairingFlowModel {
     func reset() {
         loadTask?.cancel()
         loadTask = nil
-        lateAnswersCheck?.cancel()
-        lateAnswersCheck = nil
-        lateAnswersWaiting = false
         gift?.stop()
         context = nil
         screen = nil
@@ -113,35 +103,14 @@ final class PostPairingFlowModel {
         drawingViewModel = nil
         nudgeDrawing = nil
         giftFailure = nil
-        outcome = nil
-        facts = PostPairingFacts()
+        isFinished = false
         pendingGiftFailure = nil
-        queue = []
         hasStarted = false
         isLoaded = false
     }
 
-    /// Each load publishes its result as soon as it settles, so a slow one doesn't hold
-    /// back the steps of the others when `start` stops waiting.
-    private func load(_ context: PostPairingContext) async {
-        async let giftLoaded: Void = loadGift(context)
-        async let answersLoaded: Void = loadAnswersWaiting(context)
-        _ = await (giftLoaded, answersLoaded)
-        guard isCurrent(context) else {
-            return
-        }
-        isLoaded = true
-    }
-
-    private func loadAnswersWaiting(_ context: PostPairingContext) async {
-        let isWaiting = await loader.partnerAnswersWaiting(currentUserID: context.currentUserID)
-        guard isCurrent(context) else {
-            return
-        }
-        facts.partnerAnswersWaiting = isWaiting
-    }
-
-    /// The celebration names the gift as soon as it is here.
+    /// The celebration names the gift as soon as it is here. A gift opened before an
+    /// app kill comes back open.
     private func loadGift(_ context: PostPairingContext) async {
         let giftLoad = await loader.partnerGift(partnerUserID: context.partnerUserID)
         guard isCurrent(context) else {
@@ -151,11 +120,11 @@ final class PostPairingFlowModel {
         case .none:
             break
         case let .ready(loadedGift):
-            gift = PostPairingGiftModel(gift: loadedGift)
-            facts.hasGift = true
+            gift = PostPairingGiftModel(gift: loadedGift, isOpened: progress(for: context).openedGift)
         case let .failed(failure):
             pendingGiftFailure = failure
         }
+        isLoaded = true
     }
 
     private func isCurrent(_ context: PostPairingContext) -> Bool {
@@ -164,79 +133,47 @@ final class PostPairingFlowModel {
 
     // MARK: Steps
 
-    /// Decides the steps and shows the first one, or ends the sequence when none
-    /// apply. Waits up to `loadTimeout` for loads that are still running.
+    /// Shows the gift, or ends the sequence when there is none or it went back
+    /// already. Waits up to `loadTimeout` for the gift.
     func start() async {
         guard !hasStarted, let context else {
             return
         }
-        await waitForLoads()
+        await waitForLoad()
         guard !Task.isCancelled, self.context == context, !hasStarted else {
             return
         }
         hasStarted = true
 
-        let progress = store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
-        queue = PostPairingPlan.steps(for: facts, finished: progress.finishedSteps)
-        if !progress.finishedSteps.contains(.gift) {
-            giftFailure = pendingGiftFailure
+        guard !progress(for: context).drewBack else {
+            finish()
+            return
         }
-        advance()
+        guard gift != nil else {
+            giftFailure = pendingGiftFailure
+            finish()
+            return
+        }
+        show(.gift)
     }
 
     /// Awaiting the load task itself would outlast the timeout, since waiting on a
     /// task's value ignores cancellation, so this checks a flag instead.
-    private func waitForLoads() async {
+    private func waitForLoad() async {
         let deadline = ContinuousClock.now + loadTimeout
         while !isLoaded, !Task.isCancelled, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
-    /// Shows the next planned step. A step finished since the plan was made is passed over.
-    private func advance() {
-        let finished = context.flatMap { store.postPairingProgress(forCoupleID: $0.coupleID) }?.finishedSteps ?? []
-        queue.removeAll(where: finished.contains)
-        guard !queue.isEmpty else {
-            finish()
-            return
-        }
-        show(Self.screen(for: queue.removeFirst()))
-        if queue.isEmpty {
-            startLateAnswersCheck()
-        }
-    }
-
-    /// The partner may answer the first question after the sequence decided its
-    /// steps, such as an inviter who was still answering when the partner joined.
-    /// The check runs while the last step shows, so ending doesn't wait on it.
-    /// An answer that comes later still shows up on today's question.
-    private func startLateAnswersCheck() {
-        guard let context, !facts.partnerAnswersWaiting, screen != .answerInvite else {
-            return
-        }
-        let loader = loader
-        lateAnswersCheck = Task { [weak self] in
-            let waiting = await loader.partnerAnswersWaiting(currentUserID: context.currentUserID)
-            guard let self, self.isCurrent(context), self.outcome == nil else { return }
-            self.lateAnswersWaiting = waiting
-        }
-    }
-
     private func finish() {
-        lateAnswersCheck?.cancel()
-        lateAnswersCheck = nil
-        if lateAnswersWaiting, screen != .answerInvite {
-            show(.answerInvite)
-        } else {
-            outcome = .us
-        }
+        isFinished = true
     }
 
     private func show(_ next: Screen) {
         screen = next
         shownStepCount += 1
-        stepCount = shownStepCount + queue.count
+        stepCount = shownStepCount
     }
 
     /// Where the sequence is for the onboarding progress bar. The steps shown before
@@ -248,21 +185,18 @@ final class PostPairingFlowModel {
         return .firstDay(finished: shownStepCount - 1, total: stepCount)
     }
 
-    private static func screen(for step: PostPairingStep) -> Screen {
-        switch step {
-        case .gift: .gift
-        case .answerInvite: .answerInvite
-        }
+    private func progress(for context: PostPairingContext) -> PostPairingProgress {
+        store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
     }
 
-    /// Saves that the person moved past `step` for this couple.
-    private func complete(_ step: PostPairingStep) {
+    /// Saves how far the person got for this couple.
+    private func saveProgress(_ change: (inout PostPairingProgress) -> Void) {
         guard let context else {
             return
         }
-        var progress = store.postPairingProgress(forCoupleID: context.coupleID) ?? PostPairingProgress()
-        progress.finishedSteps.insert(step)
-        store.savePostPairingProgress(progress, forCoupleID: context.coupleID)
+        var updated = progress(for: context)
+        change(&updated)
+        store.savePostPairingProgress(updated, forCoupleID: context.coupleID)
     }
 
     func clearGiftFailure() {
@@ -275,12 +209,7 @@ extension PostPairingFlowModel {
 
     /// The envelope was tapped. Saved right away, so the gift never plays twice.
     func giftOpened() {
-        complete(.gift)
-    }
-
-    func giftLater() {
-        complete(.gift)
-        advance()
+        saveProgress { $0.openedGift = true }
     }
 
     /// Opens the drawing screen.
@@ -297,13 +226,14 @@ extension PostPairingFlowModel {
     }
 
     /// The drawing went out, or is waiting for a connection. Shows the widget nudge
-    /// with it unless the widget is already on the Home Screen. The next step goes in
-    /// under the drawing screen first, so closing it lands there instead of passing
-    /// the gift on the way.
+    /// with it unless the widget is already on the Home Screen, and otherwise ends.
+    /// The next step goes in under the drawing screen first, so closing it lands there
+    /// instead of passing the gift on the way.
     func drawingSent() async {
         guard let sent = drawingViewModel else {
             return
         }
+        saveProgress { $0.drewBack = true }
         let image = sent.widgetImage
         let isInstalled = await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
         guard drawingViewModel === sent, screen == .gift else {
@@ -313,33 +243,20 @@ extension PostPairingFlowModel {
             nudgeDrawing = image
             show(.widgetNudge)
         } else {
-            advance()
+            finish()
         }
         try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow))
         drawingViewModel = nil
     }
 
-    /// The drawing screen closed without a drawing sent. A close after a send has
-    /// already moved on.
+    /// The drawing screen closed. Without a drawing sent, the gift stays open under it
+    /// and Draw back stays the way on.
     func drawingClosed() {
-        guard drawingViewModel != nil else {
-            return
-        }
         drawingViewModel = nil
-        if screen == .gift {
-            advance()
-        }
     }
 
     func widgetNudgeFinished() {
         nudgeDrawing = nil
-        advance()
-    }
-
-    // MARK: Answer invitation
-
-    func answerInviteFinished(answerNow: Bool) {
-        complete(.answerInvite)
-        outcome = answerNow ? .answerQuestions : .us
+        finish()
     }
 }

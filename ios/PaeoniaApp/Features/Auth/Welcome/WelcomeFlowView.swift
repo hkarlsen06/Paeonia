@@ -54,7 +54,7 @@ struct WelcomeFlowView: View {
             }
             .transition(.opacity)
         case .drawing:
-            WelcomeDrawingStep(model: model)
+            FirstDrawingStep(drawingViewModel: model.drawingViewModel(), onBack: back, onFinish: model.finishDrawing)
                 .transition(.opacity)
         case let .signIn(mode):
             PaeoniaScreenFrame {

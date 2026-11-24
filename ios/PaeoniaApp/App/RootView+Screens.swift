@@ -3,7 +3,8 @@ import SwiftUI
 /// The screens between sign-in and the paired app.
 enum RootFramedScreen: Hashable {
     case onboarding
-    /// The widget and the first question before the paywall, for someone who starts the couple.
+    /// The first drawing, the widget and the first question before the paywall, for a new
+    /// account without a partner.
     case inviterSetup
     case paywall
     case pairing
@@ -22,12 +23,16 @@ extension RootView {
     /// The routed surfaces crossfade into each other instead of swapping in one
     /// frame. The screens between sign-in and the paired app share one frame, so
     /// from profile setup through the paywall to pairing the background stays and
-    /// only the content changes. A fade only, so Reduce Motion needs no branch.
-    /// Under the launch overlay the first screen appears whole instead, so it is all
-    /// there when the overlay fades.
+    /// only the content changes. The drawing step before the paywall fills the screen,
+    /// as the drawing step before sign-in does, so it goes without the frame. A fade
+    /// only, so Reduce Motion needs no branch. Under the launch overlay the first screen
+    /// appears whole instead, so it is all there when the overlay fades.
     var routedRootContent: some View {
         ZStack {
-            if let framedScreen {
+            if let framedScreen, framedScreen == .inviterSetup, inviterSetup.screen == .drawing {
+                framedContent(framedScreen)
+                    .transition(routeTransition)
+            } else if let framedScreen {
                 PaeoniaScreenFrame(progress: onboardingProgress(framedScreen)) {
                     framedContent(framedScreen)
                         .id(framedScreen)
@@ -42,6 +47,7 @@ extension RootView {
         .animation(PaeoniaMotion.meaningfulMoment, value: viewModel.state)
         // Saving or forgetting a partner's code swaps screens without a state change.
         .animation(PaeoniaMotion.meaningfulMoment, value: framedScreen)
+        .animation(PaeoniaMotion.meaningfulMoment, value: inviterSetup.screen == .drawing)
         .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
@@ -86,8 +92,8 @@ extension RootView {
             return .join
         }
 
-        // Someone who signed in to start a couple adds the widget and answers the first
-        // question before the paywall or the invite screen.
+        // A new account without a partner makes the first drawing, adds the widget and
+        // answers the first question before the paywall or the invite screen.
         if viewModel.state == .limitedAuthenticated || viewModel.state == .unpaired
             || viewModel.state == .invitePending,
             viewModel.welcomeFlow.inviterSetupIsDue(for: viewModel.currentSession?.id) {
@@ -246,16 +252,17 @@ extension RootView {
         }
     }
 
-    /// The first day sequence is up. After "Answer now" it stays over the tabs until they
-    /// have opened today's question in its place, so Home never shows in between.
+    /// The first day sequence is up. Once it ends it stays over the tabs until they have
+    /// opened today's question in its place, so Home never shows in between.
     private var showsFirstDay: Bool {
         viewModel.isFirstDayPresented || deepLink == .firstDayAnswer
     }
 
-    /// Who the first day sequence is for, while the celebration or the sequence is up.
-    /// A reunion has no first day sequence.
+    /// Who the first day sequence is for, while the celebration that leads to it or the
+    /// sequence is up. Nil for the person who started the couple and for a reunion,
+    /// which have no first day sequence.
     private var postPairingContext: PostPairingContext? {
-        guard (viewModel.isPairingCelebrationPresented && !viewModel.isReunionCelebration)
+        guard (viewModel.isPairingCelebrationPresented && viewModel.celebrationLeadsToFirstDay)
             || viewModel.isFirstDayPresented,
               let currentUserID = viewModel.currentSession.flatMap({ UUID(uuidString: $0.id) }),
               let partnerUserID = viewModel.currentPartnerUserID,
@@ -275,7 +282,6 @@ extension RootView {
             model: postPairingFlow,
             partnerName: partnerNameForCopy,
             currentDisplayName: viewModel.currentSession?.displayName,
-            acceptedInvite: viewModel.currentRelationshipAcceptedInvite,
             onFinish: finishFirstDay
         )
     }

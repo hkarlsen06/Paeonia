@@ -16,14 +16,28 @@ extension AccessRouteResolution {
         )
     )
 
+    /// `acceptedInvite` for someone who joined with the partner's code.
     static func pairedForFlowTest(
         ownerUserID: UUID,
         coupleID: UUID = UUID(),
+        acceptedInvite: Bool = false,
         firstDayFinishedAt: Date? = nil
     ) -> AccessRouteResolution {
         let snapshot = AccessSyncSnapshot.testPaired(ownerUserID: ownerUserID, coupleID: coupleID)
-        var relationshipState = snapshot.relationshipState
-        relationshipState?.firstDayFinishedAt = firstDayFinishedAt
+        var relationshipState = RemoteRelationshipState(
+            coupleID: coupleID,
+            relationshipStatus: .active,
+            memberStatus: .active,
+            acceptedInvite: acceptedInvite,
+            partnerUserID: snapshot.relationshipState?.partnerUserID,
+            partnerAccountName: "Partner",
+            partnerProfilePhotoAssetID: nil,
+            startedOn: "2026-06-24",
+            endedAt: nil,
+            deleteAfter: nil,
+            endedNoticeSeenAt: nil
+        )
+        relationshipState.firstDayFinishedAt = firstDayFinishedAt
         return AccessRouteResolution(
             route: .paired,
             snapshot: AccessRouteSnapshot(

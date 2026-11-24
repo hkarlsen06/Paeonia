@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The first day sequence after the pairing celebration: unwrap what the partner
-/// made, draw back and add the widget, and answer. Each step
-/// crossfades into the next, and every step can be skipped. The onboarding progress
-/// bar stays above the steps and fills as each one passes. The root shows this in
-/// place of the tabs until `onFinish`.
+/// The first day sequence after the pairing celebration, for someone who joined with
+/// the partner's code: unwrap what the partner made, draw one back, and add the widget
+/// when it is missing. Each step crossfades into the next. The drawing back has no way
+/// past it, and the widget can wait until later. The onboarding progress bar stays
+/// above the steps and fills as each one passes. The root shows this in place of the
+/// tabs until `onFinish`, and then opens today's question.
 struct PostPairingFlowView: View {
     let model: PostPairingFlowModel
     let partnerName: String
     let currentDisplayName: String?
-    /// This person joined with the partner's code.
-    let acceptedInvite: Bool
-    let onFinish: (PostPairingOutcome) -> Void
+    let onFinish: () -> Void
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var width: CGFloat = 0
@@ -47,11 +46,7 @@ struct PostPairingFlowView: View {
             // back lands on it instead of watching the gift fade out.
             .animation(model.drawingViewModel == nil ? PaeoniaMotion.meaningfulMoment : nil, value: model.screen)
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: drawingPresented) {
-                if let drawingViewModel = model.drawingViewModel {
-                    WidgetDrawingView(viewModel: drawingViewModel, onSentDrawing: drawingSent)
-                }
-            }
+            .navigationDestination(isPresented: drawingPresented) { drawingScreen }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             self.width = width
@@ -65,9 +60,9 @@ struct PostPairingFlowView: View {
             }
             await model.start()
         }
-        .onChange(of: model.outcome) { _, outcome in
-            if let outcome {
-                onFinish(outcome)
+        .onChange(of: model.isFinished) { _, isFinished in
+            if isFinished {
+                onFinish()
             }
         }
         .onChange(of: model.giftFailure) { _, failure in
@@ -81,7 +76,7 @@ struct PostPairingFlowView: View {
 
     private var progress: Double? {
         model.onboardingStage.flatMap { stage in
-            OnboardingProgress.fraction(path: acceptedInvite ? .joining : .starting, stage: stage)
+            OnboardingProgress.fraction(path: .joining, stage: stage)
         }
     }
 
@@ -103,8 +98,7 @@ struct PostPairingFlowView: View {
                     model: gift,
                     partnerName: partnerName,
                     onOpen: { model.giftOpened() },
-                    onDrawBack: { model.drawBack(authorName: currentDisplayName) },
-                    onLater: { model.giftLater() }
+                    onDrawBack: { model.drawBack(authorName: currentDisplayName) }
                 )
             }
         case .widgetNudge:
@@ -116,14 +110,21 @@ struct PostPairingFlowView: View {
                     onFinish: { _ in model.widgetNudgeFinished() }
                 )
             }
-        case .answerInvite:
-            PostPairingAnswerInviteStep(partnerName: partnerName) { answerNow in
-                model.answerInviteFinished(answerNow: answerNow)
-            }
         }
     }
 
-    /// Open while the drawing screen is. Going back without sending moves on.
+    @ViewBuilder
+    private var drawingScreen: some View {
+        if let drawingViewModel = model.drawingViewModel {
+            WidgetDrawingView(
+                viewModel: drawingViewModel,
+                emptyCanvasHint: .onboardingFirstDayDrawBackHint(partnerName),
+                onSentDrawing: drawingSent
+            )
+        }
+    }
+
+    /// Open while the drawing screen is. Going back without sending returns to the gift.
     private var drawingPresented: Binding<Bool> {
         Binding(
             get: { model.drawingViewModel != nil },

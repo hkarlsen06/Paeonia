@@ -17,22 +17,19 @@ nonisolated enum PostPairingGiftLoad: Sendable {
     case failed(PaeoniaFailure)
 }
 
-/// Reads what the first day steps are decided from. Each read settles on its own
-/// and never throws, so one failure only skips its own step.
+/// Reads the partner's drawing for the first day sequence. It never throws, so a
+/// failure ends the sequence instead of blocking it.
 nonisolated protocol PostPairingDataLoading: Sendable {
     func partnerGift(partnerUserID: UUID) async -> PostPairingGiftLoad
-    /// The partner answered questions today that this person can answer too.
-    func partnerAnswersWaiting(currentUserID: UUID) async -> Bool
 }
 
 nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
     var gateway: any WidgetCanvasGateway = WidgetDrawingHistoryFactory.makeGateway()
     var downloader: any WidgetPayloadDownloading = URLSessionWidgetPayloadDownloader()
-    var dailyChallenge: any DailyChallengeServicing = DailyChallengeServiceFactory.makeDefault()
 
     func partnerGift(partnerUserID: UUID) async -> PostPairingGiftLoad {
         // Without the canvas state there is no telling whether a gift exists, so
-        // a failure here skips the step quietly.
+        // a failure here ends the sequence quietly.
         guard let state = try? await gateway.getCanvasState(),
               state.activeRevisionAuthorUserID == partnerUserID,
               state.activeRevisionID != nil,
@@ -56,10 +53,5 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
         } catch {
             return .failed(PaeoniaFailure(error))
         }
-    }
-
-    func partnerAnswersWaiting(currentUserID: UUID) async -> Bool {
-        let today = try? await dailyChallenge.loadToday(currentUserID: currentUserID)
-        return today?.snapshot.hasQuestionsAwaitingAnswer ?? false
     }
 }

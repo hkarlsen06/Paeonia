@@ -21,7 +21,7 @@
       homeAfterRestore, homeLaunchOneByOne,
       pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingInviteExpired,
       pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
-      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayInvited, firstDayEnding,
+      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayEnding,
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
@@ -197,12 +197,8 @@
     )
     static let firstDayJoined = DeveloperScenario(
       "first-day-joined", "First day · joined partner",
-      "Celebration, then unwrap the gift, draw back and answer", .pairing
-    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: true) }
-    static let firstDayInvited = DeveloperScenario(
-      "first-day-invited", "First day · inviter",
-      "Celebration, then the partner's drawing back", .pairing
-    ) { _ in DeveloperPostPairingScenarioView(acceptedInvite: false) }
+      "Celebration, then unwrap the gift, draw back and add the widget", .pairing
+    ) { _ in DeveloperPostPairingScenarioView() }
     static let firstDayEnding = DeveloperScenario(
       "first-day-ending", "First day · ending",
       "After the first reveal, for someone iOS already asked about notifications", .pairing
@@ -534,10 +530,11 @@
   }
 
   /// The signed-out flow with local stores that count nothing and keep the drawing in
-  /// memory, opened at welcome or at sign-in.
-  private struct DeveloperWelcomeScenarioView: View {
+  /// memory, opened at welcome, at the first drawing or at sign-in.
+  struct DeveloperWelcomeScenarioView: View {
     enum Entry {
       case welcome
+      case drawing
       case returning
       case joining
     }
@@ -554,7 +551,13 @@
           key: WelcomeDrawingStorage.pendingUploadKey
         )
       )
-      if entry == .returning {
+      switch entry {
+      case .welcome, .joining:
+        break
+      case .drawing:
+        model.chooseStart(carrying: nil)
+        model.finishStartDate()
+      case .returning:
         model.chooseReturning()
       }
       _model = State(initialValue: model)

@@ -83,6 +83,7 @@ extension RootViewModel {
                 timeZoneID: timeZoneID,
                 profilePhotoData: profilePhotoData
             )
+            welcomeFlow.profileCompleted(ownerUserID: session.id)
             await apply(AuthRoute(session: session))
             await startSyncIfNeeded()
         }

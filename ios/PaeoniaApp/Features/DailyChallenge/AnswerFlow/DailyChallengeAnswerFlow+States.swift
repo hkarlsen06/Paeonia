@@ -20,7 +20,7 @@ extension DailyChallengeAnswerFlow {
             DailyAnswerFlowHeader(
                 question: currentQuestion,
                 participants: viewModel.participants,
-                onClose: dismiss,
+                onClose: headerClose,
                 canSkip: canSkipCurrent,
                 isSkipDisabled: isSkipBlockedForCurrent || isSubmittingCurrent,
                 isSkipping: isShufflingCurrent,
@@ -48,6 +48,13 @@ extension DailyChallengeAnswerFlow {
         .padding(.top, PaeoniaSpacing.space8)
         // A skipped question drifts up and away as the new one rises into its place.
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: shownQuestion?.id)
+    }
+
+    private var headerClose: (() -> Void)? {
+        guard canClose else {
+            return nil
+        }
+        return dismiss
     }
 
     private var shownQuestion: DailyChallengeQuestion? {

@@ -1,13 +1,15 @@
 import Foundation
 
-/// The drawing screen's uploader before sign-in. There is no account to send to, so a
-/// send only marks the drawing as the first-day drawing that waits, in the welcome
-/// flow's own marker (`WelcomeDrawingStorage`). At sign-in `WelcomeFlowModel` moves it
-/// to the marker `FirstDayDrawingUploadService` reads, and the invite screen sends the
-/// drawing to the first day draft.
+/// The first drawing's uploader, before there is a couple to send to. A send only marks
+/// the drawing as the first-day drawing that waits, in `pendingStore`. Before sign-in
+/// that is the welcome flow's own marker (`WelcomeDrawingStorage`), which
+/// `WelcomeFlowModel` moves at sign-in to the marker `FirstDayDrawingUploadService`
+/// reads. A drawing made after sign-in (`WelcomeFlowModel.setupDrawingViewModel`) is
+/// marked there directly. Either way the invite screen sends it to the first day draft.
 ///
 /// To the drawing screen a send is done, and nothing is pending. Its waiting state says
-/// the drawing goes out once the phone is online, which is not true before sign-in.
+/// the drawing goes out once the phone is online, which is not true before the invite
+/// screen.
 actor WelcomeDrawingUploader: WidgetCanvasUploading {
     private let pendingStore: WidgetPendingUploadStore
 

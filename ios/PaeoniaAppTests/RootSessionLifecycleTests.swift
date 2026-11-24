@@ -305,7 +305,7 @@ struct RootAccountSwitchFirstDrawingTests {
         drawingScreen.updateDrawing(firstDayStroke())
         await drawingScreen.save()
         welcome.finishDrawing()
-        #expect(welcome.step == .signIn(.start(hasDrawing: true)))
+        #expect(welcome.step == .signIn(.start))
         // Nothing of the previous person's changed before sign-in.
         #expect(await phone.widgetCanvas.loadSavedDrawing() == previousDrawing)
         return try #require(await phone.welcomeCanvas.loadSavedDrawing())

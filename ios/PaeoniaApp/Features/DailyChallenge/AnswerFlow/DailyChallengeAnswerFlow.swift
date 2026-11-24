@@ -4,9 +4,14 @@ import SwiftUI
 /// the conversation in the same cover. Otherwise it closes, and the daily card shows
 /// that the answer is on its way. An answered question opened later still opens its
 /// conversation.
+///
+/// With `requiresAnswer`, as for the first day's question, the flow has no Close and no
+/// swipe to close until an answer is sent. A question that can't load still closes, so
+/// nobody is stuck on an error.
 struct DailyChallengeAnswerFlow: View {
     let viewModel: DailyChallengeViewModel
     var questionID: UUID?
+    var requiresAnswer = false
     var onClose: () -> Void = {}
     var privacySafetyService: (any PrivacySafetyServicing)?
     var privacyOperationProvider: (any SyncClientOperationProviding)?
@@ -36,6 +41,10 @@ struct DailyChallengeAnswerFlow: View {
         if heldQuestion != nil || currentQuestion != nil { return .answering }
         if viewModel.isStarting || viewModel.isLoading { return .loading }
         return .unavailable
+    }
+
+    var canClose: Bool {
+        !requiresAnswer || sentQuestionID != nil || phase == .unavailable
     }
 
     var body: some View {
@@ -79,7 +88,7 @@ struct DailyChallengeAnswerFlow: View {
             .paeoniaReadableWidth()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { PaeoniaGlowBackground() }
-            .closesOnSwipeRight(perform: dismiss)
+            .closesOnSwipeRight(isEnabled: canClose, perform: dismiss)
     }
 }
 

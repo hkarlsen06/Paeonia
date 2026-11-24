@@ -12,14 +12,15 @@ nonisolated enum OnboardingPath: Equatable, Sendable {
 nonisolated enum OnboardingStage: Equatable, Sendable {
     /// Profile setup.
     case profile
-    /// The widget and the first question before the paywall, for someone who starts the
-    /// couple: the steps moved past out of the steps planned.
+    /// The first drawing, the widget and the first question before the paywall, for a new
+    /// account without a partner: the steps moved past out of the steps planned.
     case inviterSetup(finished: Int, total: Int)
     /// The paywall for someone who starts the couple, the join screen for someone who joins.
     case access
     /// The invite screen. Only someone who starts the couple sees it.
     case invite
-    /// The first day sequence after pairing: the steps moved past out of the steps planned.
+    /// The first day sequence after pairing, for someone who joins: the steps moved past
+    /// out of the steps planned.
     case firstDay(finished: Int, total: Int)
 }
 
@@ -42,7 +43,7 @@ nonisolated enum OnboardingProgress {
     private static func steps(for path: OnboardingPath) -> [Step] {
         switch path {
         case .starting:
-            [.startDate, .firstDrawing, .signIn, .profile, .inviterSetup, .access, .invite, .firstDay]
+            [.startDate, .firstDrawing, .signIn, .profile, .inviterSetup, .access, .invite]
         case .joining:
             [.partnerCode, .signIn, .profile, .access, .firstDay]
         }

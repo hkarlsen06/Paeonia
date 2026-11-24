@@ -4,7 +4,8 @@ import SwiftUI
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
 /// and plays back stroke by stroke, the way the partner drew it. Holding anywhere on
 /// the screen speeds it up. When the last stroke lands, petals burst and the step
-/// offers to draw one back.
+/// offers to draw one back, which is the only way on. A gift opened before an app kill
+/// shows the whole drawing at once.
 ///
 /// Under Reduce Motion the envelope fades away and the finished drawing fades in.
 struct PostPairingGiftStep: View {
@@ -13,19 +14,35 @@ struct PostPairingGiftStep: View {
     /// The envelope was tapped. The caller saves that the gift was opened.
     let onOpen: () -> Void
     let onDrawBack: () -> Void
-    let onLater: () -> Void
 
-    @State private var stage = PostPairingEnvelopeStage.sealed
+    @State private var stage: PostPairingEnvelopeStage
     /// The envelope's idle float, from 0 to 1.
     @State private var float: CGFloat = 0
     @State private var sealBloomStart: Date?
     @State private var finishBloomStart: Date?
-    @State private var glow: Double = 0
+    @State private var glow: Double
     @GestureState private var isPressing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The square stops growing here, like the widget canvas, so strokes keep their weight.
     private static let maxSide: CGFloat = 340
+    /// How much the square glows once the drawing is done.
+    private static let restingGlow = 0.25
+
+    init(
+        model: PostPairingGiftModel,
+        partnerName: String,
+        onOpen: @escaping () -> Void,
+        onDrawBack: @escaping () -> Void
+    ) {
+        self.model = model
+        self.partnerName = partnerName
+        self.onOpen = onOpen
+        self.onDrawBack = onDrawBack
+        let isOpen = model.phase == .finished
+        _stage = State(initialValue: isOpen ? .cardFull : .sealed)
+        _glow = State(initialValue: isOpen ? Self.restingGlow : 0)
+    }
 
     var body: some View {
         OnboardingStepScaffold(
@@ -34,9 +51,6 @@ struct PostPairingGiftStep: View {
             placement: .standalone,
             primary: model.phase == .finished
                 ? OnboardingStepAction(title: .onboardingFirstDayGiftDrawBackButton, action: onDrawBack)
-                : nil,
-            secondary: model.phase == .finished
-                ? OnboardingStepAction(title: .onboardingFirstDayLaterButton, action: onLater)
                 : nil
         ) {
             Color.clear
@@ -67,7 +81,7 @@ struct PostPairingGiftStep: View {
             holdChanged(pressing)
         }
         .onAppear {
-            guard !reduceMotion else {
+            guard !reduceMotion, model.phase == .wrapped else {
                 return
             }
             withAnimation(PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: true)) {
@@ -218,7 +232,7 @@ struct PostPairingGiftStep: View {
             glow = 0.55
         }
         withAnimation(PaeoniaMotion.standardCurve(duration: 1.2).delay(PaeoniaMotion.motionFast)) {
-            glow = 0.25
+            glow = Self.restingGlow
         }
         AccessibilityNotification.Announcement(
             String(localized: .onboardingFirstDayGiftFinishedTitle(partnerName))
@@ -291,8 +305,7 @@ private struct GiftAccessibility: ViewModifier {
         ),
         partnerName: "Hjalmar",
         onOpen: {},
-        onDrawBack: {},
-        onLater: {}
+        onDrawBack: {}
     )
     .preferredColorScheme(.dark)
 }

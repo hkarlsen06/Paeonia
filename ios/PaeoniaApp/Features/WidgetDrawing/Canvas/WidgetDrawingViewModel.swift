@@ -132,7 +132,8 @@ final class WidgetDrawingViewModel {
     @ObservationIgnored var drawingCanvasSide: CGFloat?
     /// The side of the square the canvas has on screen right now.
     @ObservationIgnored var laidOutCanvasSide: CGFloat?
-    @ObservationIgnored var isDrawingStroke = false
+    /// A finger or pencil is on the canvas.
+    var isDrawingStroke = false
     /// The `drawingRevision` the canvas view shows. Until it catches up with a
     /// replace, the canvas holds an older drawing than `drawing`.
     @ObservationIgnored var canvasDrawingRevision: Int?

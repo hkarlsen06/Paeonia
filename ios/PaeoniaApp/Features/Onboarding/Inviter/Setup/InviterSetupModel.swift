@@ -1,10 +1,13 @@
 import Observation
 import UIKit
 
-/// A step between profile setup and the paywall for the person who starts the couple.
+/// A step between profile setup and the paywall for a new account without a partner.
 /// The order here is the order they play in.
 nonisolated enum InviterSetupStep: String, Codable, CaseIterable, Sendable {
-    /// Add the widget, which shows the first drawing made before sign-in.
+    /// Make the first drawing, for someone who signed in without one, such as through
+    /// "I already have an account".
+    case drawing
+    /// Add the widget, which shows the first drawing.
     case widget
     /// Answer the couple's first question.
     case question
@@ -20,21 +23,19 @@ nonisolated struct InviterSetupProgress: Codable, Equatable, Sendable {
     var isFinished = false
 }
 
-/// Runs the steps before the paywall for someone who signed in to start a couple: add
-/// the widget with their first drawing on it, then answer the first question. The
-/// partner unwraps both when they join. A step that doesn't apply is passed over: the
-/// widget is on the Home Screen already or there is no drawing, or the question is
-/// answered. The widget can wait until later, and the question can't. When none is
-/// left, the welcome flow marks the steps finished and the root moves on to the paywall
-/// or the invite screen.
+/// Runs the steps before the paywall for a new account without a partner: make the
+/// first drawing, add the widget with it on, then answer the first question. The
+/// partner unwraps the drawing and the answer when they join. A step that doesn't apply
+/// is passed over: a first drawing already waits (someone who made it before sign-in),
+/// the widget is on the Home Screen already or its drawing doesn't load, or the question
+/// is answered. The widget can wait until later, and the drawing and the question can't.
+/// When none is left, the welcome flow marks the steps finished and the root moves on to
+/// the paywall or the invite screen.
 @Observable
 final class InviterSetupModel {
-    enum Screen: Equatable {
-        case widget
-        case question
-    }
-
-    private(set) var screen: Screen?
+    private(set) var screen: InviterSetupStep?
+    /// The drawing screen, for the drawing step.
+    private(set) var drawingViewModel: WidgetDrawingViewModel?
     /// The first drawing as the widget shows it, for the widget step.
     private(set) var drawing: UIImage?
     /// The first question, loaded as the steps start.
@@ -51,7 +52,10 @@ final class InviterSetupModel {
     @ObservationIgnored private let loadDrawing: (@MainActor () async -> UIImage?)?
     @ObservationIgnored private let loadTimeout: Duration
     @ObservationIgnored private var ownerUserID: String?
+    @ObservationIgnored private var authorName: String?
     @ObservationIgnored private var queue: [InviterSetupStep] = []
+    /// A finished step is moving on, which can wait for the widget's drawing.
+    @ObservationIgnored private var isAdvancing = false
 
     init(
         widgetConfigurations: any WidgetConfigurationProviding = WidgetCenterConfigurations(),
@@ -67,22 +71,30 @@ final class InviterSetupModel {
     /// first one, or finishes when none apply. Waits up to `loadTimeout` for the question.
     /// One that has not loaded by then still gets its step, and opening it tries again.
     /// The same person again does nothing.
-    func start(ownerUserID: String, firstDay: InviterFirstDayModel, welcomeFlow: WelcomeFlowModel) async {
+    func start(
+        ownerUserID: String,
+        authorName: String?,
+        firstDay: InviterFirstDayModel,
+        welcomeFlow: WelcomeFlowModel
+    ) async {
         guard ownerUserID != self.ownerUserID else {
             return
         }
         self.ownerUserID = ownerUserID
+        self.authorName = authorName
         self.firstDay = firstDay
         self.welcomeFlow = welcomeFlow
         screen = nil
         shownStepCount = 0
+        drawingViewModel = nil
         drawing = nil
 
         let finished = welcomeFlow.inviterSetup?.finishedSteps ?? []
         Task { await firstDay.loadQuestion() }
-        if !finished.contains(.widget),
-           !(await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)) {
-            drawing = if let loadDrawing { await loadDrawing() } else { await welcomeFlow.firstDrawingImage() }
+        let isWidgetInstalled = if finished.contains(.widget) {
+            false
+        } else {
+            await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
         }
         await waitForQuestion()
         guard ownerUserID == self.ownerUserID else {
@@ -93,12 +105,13 @@ final class InviterSetupModel {
                 return false
             }
             return switch step {
-            case .widget: drawing != nil
+            case .drawing: !welcomeFlow.hasWaitingDrawing
+            case .widget: !isWidgetInstalled
             case .question: !firstDay.hasAnsweredQuestion
             }
         }
         stepCount = queue.count
-        advance()
+        await advance()
     }
 
     /// Awaiting the load would outlast the timeout, so this checks the model's flag.
@@ -109,27 +122,58 @@ final class InviterSetupModel {
         }
     }
 
-    func widgetFinished() {
-        welcomeFlow?.finishInviterSetupStep(.widget)
-        drawing = nil
-        advance()
-    }
-
-    func questionFinished() {
-        welcomeFlow?.finishInviterSetupStep(.question)
-        advance()
-    }
-
-    private func advance() {
-        guard !queue.isEmpty else {
-            welcomeFlow?.finishInviterSetup()
+    /// The step on screen is done. Saved, so it never shows again for this account.
+    func finish(_ step: InviterSetupStep) async {
+        guard screen == step, !isAdvancing else {
             return
         }
-        screen = switch queue.removeFirst() {
-        case .widget: .widget
-        case .question: .question
+        isAdvancing = true
+        welcomeFlow?.finishInviterSetupStep(step)
+        await advance()
+        isAdvancing = false
+    }
+
+    /// Shows the next step. The widget step loads its drawing first and is passed over
+    /// when there is none.
+    private func advance() async {
+        let owner = ownerUserID
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            switch next {
+            case .drawing:
+                guard let ownerUserID, let userID = UUID(uuidString: ownerUserID) else {
+                    stepCount -= 1
+                    continue
+                }
+                drawingViewModel = welcomeFlow?.setupDrawingViewModel(ownerUserID: userID, authorName: authorName)
+            case .widget:
+                let image = if let loadDrawing { await loadDrawing() } else { await welcomeFlow?.firstDrawingImage() }
+                guard owner == ownerUserID else {
+                    return
+                }
+                guard let image else {
+                    stepCount -= 1
+                    continue
+                }
+                drawing = image
+            case .question:
+                break
+            }
+            show(next)
+            return
         }
+        welcomeFlow?.finishInviterSetup()
+    }
+
+    private func show(_ step: InviterSetupStep) {
+        screen = step
         shownStepCount += 1
+        if step != .drawing {
+            drawingViewModel = nil
+        }
+        if step != .widget {
+            drawing = nil
+        }
     }
 
     /// Where the steps are for the onboarding progress bar. The steps shown before the

@@ -41,10 +41,6 @@ nonisolated struct DailyChallengeSnapshot: Equatable, Sendable {
             .sorted(by: Self.dayOrder)
     }
 
-    var hasQuestionsAwaitingAnswer: Bool {
-        questions.contains(where: \.isAwaitingCurrentUserAnswer)
-    }
-
     /// The questions from earlier days that wait for the user's answer. The cards list
     /// them under today's question, which the card itself stands for.
     var earlierQuestionsAwaitingAnswer: [DailyChallengeQuestion] {

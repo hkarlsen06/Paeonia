@@ -1,22 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// The second step of starting a couple, before sign-in: a first drawing for the
-/// partner's Home Screen, on the same drawing screen used every day. Send saves it on
-/// this phone and then shows it landing on a picture of a Home Screen. It goes out
-/// after sign-in, from the invite screen. Skip moves on without a drawing.
-struct WelcomeDrawingStep: View {
-    let model: WelcomeFlowModel
+/// The first drawing for the partner's Home Screen, on the same drawing screen used
+/// every day. Send saves it on this phone and then shows it landing on a picture of a
+/// Home Screen. It goes out from the invite screen. A drawing is needed to go on.
+///
+/// Someone starting a couple makes it before sign-in, from the welcome flow, with Back
+/// to the start date. Someone who signed in another way makes it in the steps before
+/// the paywall (`InviterSetupView`), where nothing comes before it, so `onBack` is nil.
+struct FirstDrawingStep: View {
+    let drawingViewModel: WidgetDrawingViewModel
+    let onBack: (() -> Void)?
+    let onFinish: () -> Void
 
-    @State private var drawingViewModel: WidgetDrawingViewModel
     /// The sent drawing, once it shows on the Home Screen picture.
     @State private var landedDrawing: UIImage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(model: WelcomeFlowModel) {
-        self.model = model
-        _drawingViewModel = State(initialValue: model.drawingViewModel())
-    }
 
     var body: some View {
         ZStack {
@@ -33,11 +32,11 @@ struct WelcomeDrawingStep: View {
         .animation(PaeoniaMotion.meaningfulMoment, value: landedDrawing != nil)
     }
 
-    /// The drawing is saved on this phone and marked to send after sign-in.
+    /// The drawing is saved on this phone and marked as the first drawing that waits.
     private func drawingSaved() {
         landedDrawing = drawingViewModel.widgetImage
         if landedDrawing == nil {
-            model.finishDrawing()
+            onFinish()
         }
     }
 
@@ -45,28 +44,25 @@ struct WelcomeDrawingStep: View {
         NavigationStack {
             WidgetDrawingView(
                 viewModel: drawingViewModel,
-                // Back and Skip fill the bar, and the hint on the canvas says what to do.
+                // The hint on the canvas says what to do.
                 title: nil,
                 showsHistory: false,
-                // Nothing can be sent or shared before there is an account.
+                // Nothing can be shared before there is a couple, and the send only
+                // marks the drawing to go out from the invite screen.
                 showsShareButton: false,
                 showsSendStatus: false,
                 emptyCanvasHint: .firstDayDrawingHint,
                 onSentDrawing: drawingSaved
             )
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: { model.back(onForgetInviteCode: {}) }) {
-                        Image(systemName: "chevron.left")
+                if let onBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: onBack) {
+                            Image(systemName: "chevron.left")
+                        }
+                        .accessibilityLabel(Text(.onboardingStartDateBackButton))
+                        .accessibilityIdentifier("welcome.drawing.back")
                     }
-                    .accessibilityLabel(Text(.onboardingStartDateBackButton))
-                    .accessibilityIdentifier("welcome.drawing.back")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: model.skipDrawing) {
-                        Text(.welcomeDrawingSkipButton)
-                    }
-                    .accessibilityIdentifier("welcome.drawing.skip")
                 }
             }
         }
@@ -86,7 +82,7 @@ struct WelcomeDrawingStep: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .paeoniaBottomBar(spacing: 0) {
-            Button(action: model.finishDrawing) {
+            Button(action: onFinish) {
                 Text(.authOnboardingCompleteButton)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())

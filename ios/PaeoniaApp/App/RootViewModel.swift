@@ -255,11 +255,6 @@ final class RootViewModel {
         celebration.consumeIntro()
     }
 
-    func dismissPairingCelebration() {
-        celebration.dismiss(currentResolution: route.accessResolution)
-        recordSeenReunionIfNeeded()
-    }
-
     func refreshAfterInviteAccepted() async {
         guard let session = currentSession else {
             await refreshAuthRoute()
@@ -312,6 +307,7 @@ final class RootViewModel {
     /// one-time pairing celebration should be presented above the paired screen.
     func applyAccessResolution(_ resolution: AccessRouteResolution, for session: AuthSession) {
         celebration.update(for: resolution)
+        welcomeFlow.accessChanged(to: resolution.route, ownerUserID: session.id)
         if resolution.route != .paired {
             clearPendingWidgetDrawingOpen()
         }
@@ -372,6 +368,20 @@ final class RootViewModel {
 // MARK: - First day
 
 extension RootViewModel {
+    /// Dismissing the celebration leads to the first day sequence, which only someone
+    /// who joined with the partner's code has.
+    var celebrationLeadsToFirstDay: Bool {
+        celebration.leadsToFirstDay(route.accessResolution)
+    }
+
+    /// The person who started the couple lands on Home, and their first day is
+    /// recorded as finished at once.
+    func dismissPairingCelebration() {
+        celebration.dismiss(currentResolution: route.accessResolution)
+        recordFinishedFirstDayIfNeeded()
+        recordSeenReunionIfNeeded()
+    }
+
     func finishFirstDay() {
         celebration.finishFirstDay(currentResolution: route.accessResolution)
         recordFinishedFirstDayIfNeeded()

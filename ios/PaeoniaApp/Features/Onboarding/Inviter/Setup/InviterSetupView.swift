@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The steps before the paywall for the person who starts the couple, in the screen
-/// frame between profile setup and the paywall. Each step crossfades into the next.
-/// `InviterSetupModel` decides them.
+/// The steps before the paywall for a new account without a partner, between profile
+/// setup and the paywall. Each step crossfades into the next. `InviterSetupModel`
+/// decides them. The drawing step fills the screen, so the root shows it outside the
+/// screen frame that the other steps sit in.
 struct InviterSetupView: View {
     let model: InviterSetupModel
     let welcomeFlow: WelcomeFlowModel
@@ -14,17 +15,26 @@ struct InviterSetupView: View {
     var body: some View {
         ZStack {
             switch model.screen {
+            case .drawing:
+                if let drawingViewModel = model.drawingViewModel {
+                    FirstDrawingStep(drawingViewModel: drawingViewModel, onBack: nil) {
+                        finish(.drawing)
+                    }
+                    .transition(.opacity)
+                }
             case .widget:
                 if let drawing = model.drawing {
                     WidgetNudgeStep(drawing: drawing, authorName: authorName) { _ in
-                        model.widgetFinished()
+                        finish(.widget)
                     }
                     .transition(.opacity)
                 }
             case .question:
                 if let firstDay = model.firstDay {
-                    InviterSetupQuestionStep(model: firstDay, onFinish: model.questionFinished)
-                        .transition(.opacity)
+                    InviterSetupQuestionStep(model: firstDay) {
+                        finish(.question)
+                    }
+                    .transition(.opacity)
                 }
             case nil:
                 ProgressView()
@@ -38,6 +48,7 @@ struct InviterSetupView: View {
         .task(id: ownerUserID) {
             await model.start(
                 ownerUserID: ownerUserID,
+                authorName: authorName,
                 firstDay: firstDay ?? InviterFirstDayModel(
                     ownerUserID: UUID(uuidString: ownerUserID),
                     authorName: authorName
@@ -45,6 +56,10 @@ struct InviterSetupView: View {
                 welcomeFlow: welcomeFlow
             )
         }
+    }
+
+    private func finish(_ step: InviterSetupStep) {
+        Task { await model.finish(step) }
     }
 }
 

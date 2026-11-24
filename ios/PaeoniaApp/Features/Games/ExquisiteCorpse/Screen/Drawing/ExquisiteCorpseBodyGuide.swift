@@ -6,18 +6,9 @@ struct ExquisiteCorpseBodyGuide: View {
 
     var body: some View {
         ExquisiteCorpseBodyGuideShape(part: part)
-            .stroke(.paeoniaTextTertiary.opacity(0.45), style: Self.style)
+            .dottedGuide()
             .frame(width: side, height: side)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
-
-    private static let style = StrokeStyle(
-        lineWidth: PaeoniaRadius.strokeEmphasis,
-        lineCap: .round,
-        lineJoin: .round,
-        dash: [6, 4]
-    )
 }
 
 nonisolated struct ExquisiteCorpseBodyGuideShape: Shape {

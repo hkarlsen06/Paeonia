@@ -106,11 +106,13 @@ extension MainTabView {
 
     /// The daily answer flow for one question, or today's question when `questionID` is nil.
     /// It ends in the question's chat inside the same cover, so closing returns the user
-    /// to the screen that opened it.
+    /// to the screen that opened it. Today's question opened for the first day can't be
+    /// closed before it is answered.
     private func dailyAnswerFlow(questionID: UUID?, onClose: @escaping () -> Void) -> some View {
         DailyChallengeAnswerFlow(
             viewModel: dailyChallengeViewModel,
             questionID: questionID,
+            requiresAnswer: questionID == nil && firstDayQuestionOpenedAt != nil,
             onClose: onClose,
             privacySafetyService: dependencies.settingsPrivacyService,
             privacyOperationProvider: dependencies.settingsPrivacyOperationProvider,
@@ -342,10 +344,10 @@ extension MainTabView {
     }
 
     /// Opens Home. A link to one story also opens it in the viewer, once the stories are read.
-    /// The dates timeline opens on top for a date reminder. "Answer now" after the first day
-    /// opens today's question in place at once. The root keeps the first day sequence over
-    /// the tabs until this link is done, so Home never shows in between, and closing the
-    /// question shows the things to try on Home.
+    /// The dates timeline opens on top for a date reminder. The end of the first day
+    /// sequence opens today's question in place at once, to be answered before it closes.
+    /// The root keeps the first day sequence over the tabs until this link is done, so Home
+    /// never shows in between, and closing the question shows the things to try on Home.
     private func openUs(for deepLink: PaeoniaDeepLink) async {
         selection.wrappedValue = .us
         if deepLink == .dates {

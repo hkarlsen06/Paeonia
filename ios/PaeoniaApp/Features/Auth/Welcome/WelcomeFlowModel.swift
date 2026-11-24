@@ -14,8 +14,8 @@ enum WelcomeStep: Equatable {
 
 /// Why the person is signing in, which picks the sign-in step's headline.
 enum WelcomeSignInMode: Equatable {
-    /// Starting a couple. `hasDrawing` when a first drawing waits to be sent.
-    case start(hasDrawing: Bool)
+    /// Starting a couple, with a first drawing that waits to be sent.
+    case start
     /// A partner's invite code is saved.
     case joining
     case returning
@@ -39,13 +39,14 @@ enum WelcomeSignInMode: Equatable {
 /// so undo takes it off like strokes drawn there. Choosing to join or to sign in to an
 /// existing account drops it with the first drawing.
 ///
-/// Signing in on the start path also makes the steps after profile setup due for that
-/// account (`inviterSetup`, run by `InviterSetupModel`): adding the widget and answering
-/// the first question, before the paywall.
+/// Signing in on the start path, or finishing profile setup for a new account, makes
+/// the steps after profile setup due for that account (`inviterSetup`, run by
+/// `InviterSetupModel`): the first drawing when none waits, adding the widget and
+/// answering the first question, before the paywall. Pairing ends them for good.
 @Observable
 final class WelcomeFlowModel {
     private(set) var step: WelcomeStep
-    /// The steps before the paywall for the person who signed in to start a couple.
+    /// The steps before the paywall for a new account that has no partner yet.
     private(set) var inviterSetup: InviterSetupProgress? {
         didSet { store.inviterSetup = inviterSetup }
     }
@@ -162,12 +163,8 @@ final class WelcomeFlowModel {
         return viewModel
     }
 
-    func skipDrawing() {
-        finishDrawing()
-    }
-
     func finishDrawing() {
-        step = .signIn(.start(hasDrawing: drawingWaitsForAccount))
+        step = .signIn(.start)
     }
 
     /// A first drawing sent on the drawing step waits for an account.
@@ -206,6 +203,44 @@ final class WelcomeFlowModel {
     }
 
     // MARK: Steps after profile setup
+
+    /// A new account finished profile setup. It gets the steps before the paywall even
+    /// when it came in through "I already have an account" or let go of a partner's code.
+    /// While a code is saved, the join screen shows in their place.
+    func profileCompleted(ownerUserID: String) {
+        startInviterSetup(for: ownerUserID)
+    }
+
+    /// Once the person has a partner, the steps before the paywall never show for this
+    /// account again, also after a breakup.
+    func accessChanged(to route: AccessRoute, ownerUserID: String) {
+        guard route == .paired || route == .pairedPaywalled, inviterSetup?.ownerUserID == ownerUserID else {
+            return
+        }
+        finishInviterSetup()
+    }
+
+    private func startInviterSetup(for ownerUserID: String) {
+        guard inviterSetup?.ownerUserID != ownerUserID else {
+            return
+        }
+        inviterSetup = InviterSetupProgress(ownerUserID: ownerUserID)
+    }
+
+    /// The drawing screen for the first drawing after sign-in. It saves to the widget's
+    /// canvas and marker, where `sessionStarted` puts a drawing made before sign-in, so
+    /// the invite screen sends either one the same way.
+    func setupDrawingViewModel(ownerUserID: UUID, authorName: String?) -> WidgetDrawingViewModel {
+        WidgetDrawingViewModel(
+            ownerUserID: ownerUserID,
+            coupleID: ownerUserID,
+            authorName: authorName,
+            service: widgetCanvas,
+            uploader: WelcomeDrawingUploader(pendingStore: widgetPendingUploads),
+            draftStore: drawingDrafts,
+            live: nil
+        )
+    }
 
     /// The steps before the paywall wait for `userID`.
     func inviterSetupIsDue(for userID: String?) -> Bool {
@@ -255,8 +290,8 @@ final class WelcomeFlowModel {
     /// is signed in.
     func sessionStarted(ownerUserID: String) async {
         store.hasSignedInBefore = true
-        if case .signIn(.start) = step, inviterSetup?.ownerUserID != ownerUserID {
-            inviterSetup = InviterSetupProgress(ownerUserID: ownerUserID)
+        if case .signIn(.start) = step {
+            startInviterSetup(for: ownerUserID)
         }
         await handOverSentDrawing()
         forgetUnsentDrawing()

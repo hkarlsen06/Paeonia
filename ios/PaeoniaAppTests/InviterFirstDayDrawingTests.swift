@@ -167,7 +167,7 @@ struct InviterFirstDayModelTests {
         welcome.finishDrawing()
 
         #expect(drawingViewModel.delivery == .sent)
-        #expect(welcome.step == .signIn(.start(hasDrawing: true)))
+        #expect(welcome.step == .signIn(.start))
         #expect(await canvas.loadSavedDrawing() == nil)
 
         await welcome.sessionStarted(ownerUserID: firstDayUUID(100).uuidString)

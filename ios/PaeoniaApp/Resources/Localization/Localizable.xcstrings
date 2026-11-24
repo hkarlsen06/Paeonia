@@ -36785,56 +36785,20 @@
         }
       }
     },
-    "onboarding.firstDay.answers.message" : {
-      "comment" : "Line under the title. The partner's answer stays hidden until the person answers too. %@ is the partner's name.",
+    "onboarding.firstDay.drawBack.hint" : {
+      "comment" : "Drawing screen where the person who joined draws something back for their partner on the first day: hint on the empty canvas. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Answer to see what %@ said."
+            "value" : "Draw something back for %@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar for å se hva %@ svarte."
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.answers.now.button" : {
-      "comment" : "Button that opens the daily question so the person can answer it right away.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Answer now"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Svar nå"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.answers.title" : {
-      "comment" : "Title when the partner has already answered the couple's first daily question. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ answered the first question"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ har svart på det første spørsmålet"
+            "value" : "Tegn noe tilbake til %@."
           }
         }
       }
@@ -37033,24 +36997,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fra %@"
-          }
-        }
-      }
-    },
-    "onboarding.firstDay.later.button" : {
-      "comment" : "Quiet button that skips a step of the first day after pairing, so the person can do it later.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senere"
           }
         }
       }
@@ -56824,24 +56770,6 @@
         }
       }
     },
-    "welcome.drawing.skip.button" : {
-      "comment" : "First drawing before sign-in: toolbar button that moves on to sign-in without a drawing.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hopp over"
-          }
-        }
-      }
-    },
     "welcome.feature.drawing.title" : {
       "comment" : "Welcome screen feature title: send drawings to the partner's Home Screen widget",
       "extractionState" : "manual",
@@ -57126,24 +57054,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Velkommen tilbake"
-          }
-        }
-      }
-    },
-    "welcome.signIn.start.title" : {
-      "comment" : "Sign-in step title for someone starting a couple without a drawing. 'Space' is the couple's private place in the app.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create your account"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opprett konto"
           }
         }
       }

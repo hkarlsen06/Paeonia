@@ -23,7 +23,8 @@ struct PostPairingGiftEffects {
 /// The partner's drawing as a wrapped gift: it waits to be opened, then plays back
 /// stroke by stroke at the pace it was drawn, with a soft tick as each stroke lands.
 /// A drawing that took longer than `longestReplay` plays faster, so it fits. Holding
-/// speeds it up, as in Draw & Guess.
+/// speeds it up, as in Draw & Guess. A gift opened before an app kill starts finished,
+/// with the whole drawing showing.
 @Observable
 final class PostPairingGiftModel {
     enum Phase: Equatable {
@@ -53,6 +54,7 @@ final class PostPairingGiftModel {
 
     init(
         gift: PostPairingGift,
+        isOpened: Bool = false,
         effects: PostPairingGiftEffects = .live,
         monotonicNow: @escaping @Sendable () -> TimeInterval = { CACurrentMediaTime() }
     ) {
@@ -60,6 +62,13 @@ final class PostPairingGiftModel {
         accessibilityText = gift.accessibilityText
         self.effects = effects
         self.monotonicNow = monotonicNow
+        if isOpened {
+            let wall = monotonicNow()
+            var finished = GameReplayClock(duration: timeline.duration, replayTime: 0, rate: 1, at: wall)
+            finished.finish(at: wall)
+            clock = finished
+            phase = .finished
+        }
     }
 
     /// Returns false when the gift was already opened.

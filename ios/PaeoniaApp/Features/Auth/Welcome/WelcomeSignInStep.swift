@@ -20,7 +20,7 @@ struct WelcomeSignInStep: View {
     let onVerifyEmailCode: (String) async -> EmailSignInError?
     /// Saves a replacement invite code.
     let onSubmitInviteCode: (String) -> Void
-    /// The waiting first drawing as an image, for `.start(hasDrawing: true)`.
+    /// The waiting first drawing as an image, for `.start`.
     let loadDrawing: () async -> UIImage?
 
     @State private var isInviteSheetPresented = false
@@ -47,7 +47,7 @@ struct WelcomeSignInStep: View {
         }
         .closesOnSwipeRight(isEnabled: !isWorking, perform: onBack)
         .task(id: mode) {
-            guard mode == .start(hasDrawing: true), drawing == nil else { return }
+            guard mode == .start, drawing == nil else { return }
             drawing = await loadDrawing()
             hasLoadedDrawing = true
         }
@@ -157,7 +157,7 @@ struct WelcomeSignInStep: View {
     }
 
     private var isLoadingDrawing: Bool {
-        mode == .start(hasDrawing: true) && !hasLoadedDrawing
+        mode == .start && !hasLoadedDrawing
     }
 
     /// The drawing when one waits and drew into an image, the peonies otherwise.
@@ -165,7 +165,7 @@ struct WelcomeSignInStep: View {
         if isLoadingDrawing {
             return .loadingDrawing
         }
-        if mode == .start(hasDrawing: true), let drawing {
+        if mode == .start, let drawing {
             return .drawing(drawing)
         }
         return .hero
@@ -173,8 +173,7 @@ struct WelcomeSignInStep: View {
 
     private var title: LocalizedStringResource {
         switch mode {
-        case .start(hasDrawing: true): .welcomeSignInDrawingTitle
-        case .start(hasDrawing: false): .welcomeSignInStartTitle
+        case .start: .welcomeSignInDrawingTitle
         case .joining: .welcomeSignInJoiningTitle
         case .returning: .welcomeSignInReturningTitle
         }
@@ -182,8 +181,8 @@ struct WelcomeSignInStep: View {
 
     private var message: LocalizedStringResource? {
         switch mode {
-        case .start(hasDrawing: true): .welcomeSignInDrawingMessage
-        case .start(hasDrawing: false), .joining, .returning: nil
+        case .start: .welcomeSignInDrawingMessage
+        case .joining, .returning: nil
         }
     }
 
@@ -423,7 +422,7 @@ private struct WelcomeSignInButtonStyle: ButtonStyle {
 #Preview {
     PaeoniaScreenFrame {
         WelcomeSignInStep(
-            mode: .start(hasDrawing: true),
+            mode: .start,
             isWorking: false,
             signingInWith: nil,
             onBack: {},

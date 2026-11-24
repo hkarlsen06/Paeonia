@@ -96,16 +96,14 @@ extension RootView {
         }
     }
 
-    /// The first day sequence ended. "Answer now" goes on to the answer flow, which
-    /// `MainTabView` opens in place for the deep link. The sequence stays over the tabs
-    /// until then (`showsFirstDay`).
-    func finishFirstDay(_ outcome: PostPairingOutcome) {
+    /// The first day sequence ended. Today's question comes next, which `MainTabView`
+    /// opens in place for the deep link. The sequence stays over the tabs until then
+    /// (`showsFirstDay`).
+    func finishFirstDay() {
         // The first answer, its ending and the things to try come next, so the Just us
         // swipe waits for another day.
         SwipeLessons[.justUs].holdPeeks(on: .now)
-        if outcome == .answerQuestions {
-            deepLink = .firstDayAnswer
-        }
+        deepLink = .firstDayAnswer
         withAnimation(pairedScreenAnimation) {
             viewModel.finishFirstDay()
         }

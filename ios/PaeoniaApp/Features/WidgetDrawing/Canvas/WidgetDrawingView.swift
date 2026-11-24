@@ -439,19 +439,10 @@ private extension WidgetDrawingView {
         )
     }
 
-    /// A line on the empty canvas that says who the drawing is for. It fades out
-    /// with the first stroke.
     @ViewBuilder
     var emptyCanvasHintView: some View {
         if let emptyCanvasHint {
-            Text(emptyCanvasHint)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .multilineTextAlignment(.center)
-                .padding(PaeoniaSpacing.space32)
-                .opacity(viewModel.drawing.strokes.isEmpty ? 1 : 0)
-                .animation(PaeoniaMotion.stateChange, value: viewModel.drawing.strokes.isEmpty)
-                .allowsHitTesting(false)
+            WidgetDrawingEmptyCanvasHint(hint: emptyCanvasHint, viewModel: viewModel)
         }
     }
 

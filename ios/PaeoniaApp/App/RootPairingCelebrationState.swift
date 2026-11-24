@@ -2,8 +2,11 @@ import Foundation
 
 /// Decides when the one-time pairing celebration, and the first day sequence
 /// that follows it, cover the paired screen. `RootViewModel` owns one and feeds
-/// it every committed access resolution. After a restore brings a couple back,
-/// the same celebration plays once more as a reunion, without the first day.
+/// it every committed access resolution. Only someone who joined with the partner's
+/// code gets the first day sequence. The person who started the couple made their
+/// gifts before the paywall, so their first day ends when they dismiss the
+/// celebration, and they land on Home. After a restore brings a couple back, the same
+/// celebration plays once more as a reunion, without the first day.
 struct RootPairingCelebrationState {
     private let store: any PairingCelebrationStoring
 
@@ -22,6 +25,9 @@ struct RootPairingCelebrationState {
     /// The user dismissed the celebration before the couple id was known. The
     /// next paired resolution records it as seen instead of showing it again.
     private var marksSeenWhenCoupleIDArrives = false
+    /// This person just accepted the partner's invite, known before the access
+    /// snapshot says so.
+    private var joinedWithCode = false
 
     init(store: any PairingCelebrationStoring) {
         self.store = store
@@ -35,13 +41,20 @@ struct RootPairingCelebrationState {
         isFirstDayPresented = false
         isReunion = false
         marksSeenWhenCoupleIDArrives = false
+        joinedWithCode = true
+    }
+
+    /// Dismissing the celebration leads to the first day sequence.
+    func leadsToFirstDay(_ resolution: AccessRouteResolution?) -> Bool {
+        !isReunion && (joinedWithCode || resolution?.acceptedInvite == true)
     }
 
     mutating func consumeIntro() {
         playsIntro = false
     }
 
-    /// Ends the celebration and starts the first day sequence. A reunion ends on Home.
+    /// Ends the celebration and starts the first day sequence for someone who joined.
+    /// The person who started the couple and a reunion end on Home.
     mutating func dismiss(currentResolution: AccessRouteResolution?) {
         if isReunion {
             if let reunion = currentResolution?.dueReunionCelebration {
@@ -52,7 +65,7 @@ struct RootPairingCelebrationState {
         }
         playsIntro = false
         isPresented = false
-        isFirstDayPresented = true
+        isFirstDayPresented = leadsToFirstDay(currentResolution)
         if let currentResolution, markSeen(currentResolution) {
             marksSeenWhenCoupleIDArrives = false
         } else {
@@ -63,13 +76,9 @@ struct RootPairingCelebrationState {
     /// Ends the first day sequence for good.
     mutating func finishFirstDay(currentResolution: AccessRouteResolution?) {
         isFirstDayPresented = false
-        guard let coupleID = currentResolution?.activeCoupleID,
-              var progress = store.postPairingProgress(forCoupleID: coupleID)
-        else {
-            return
+        if let coupleID = currentResolution?.activeCoupleID {
+            saveFirstDayFinished(forCoupleID: coupleID)
         }
-        progress.isFinished = true
-        store.savePostPairingProgress(progress, forCoupleID: coupleID)
     }
 
     mutating func clear() {
@@ -78,6 +87,7 @@ struct RootPairingCelebrationState {
         isFirstDayPresented = false
         isReunion = false
         marksSeenWhenCoupleIDArrives = false
+        joinedWithCode = false
     }
 
     /// Applies a committed access resolution. A person the server says finished
@@ -171,15 +181,26 @@ struct RootPairingCelebrationState {
         return reunion
     }
 
-    /// Records the celebration as seen and starts the couple's first day progress.
+    /// Records the celebration as seen. Starts the couple's first day progress for
+    /// someone who joined, and finishes it for the person who started the couple.
     private func markSeen(_ resolution: AccessRouteResolution) -> Bool {
         guard let coupleID = resolution.activeCoupleID else {
             return false
         }
 
         store.markCelebrationSeen(forCoupleID: coupleID)
-        startProgressIfNeeded(forCoupleID: coupleID)
+        if leadsToFirstDay(resolution) {
+            startProgressIfNeeded(forCoupleID: coupleID)
+        } else {
+            saveFirstDayFinished(forCoupleID: coupleID)
+        }
         return true
+    }
+
+    private func saveFirstDayFinished(forCoupleID coupleID: UUID) {
+        var progress = store.postPairingProgress(forCoupleID: coupleID) ?? PostPairingProgress()
+        progress.isFinished = true
+        store.savePostPairingProgress(progress, forCoupleID: coupleID)
     }
 
     private func startProgressIfNeeded(forCoupleID coupleID: UUID) {

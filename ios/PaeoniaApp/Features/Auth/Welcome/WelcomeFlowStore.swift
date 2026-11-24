@@ -29,7 +29,7 @@ struct WelcomeCarriedDoodle: Codable, Equatable {
 /// What the signed-out flow keeps on this phone between launches: the start date picked
 /// before an account exists, whether anyone signed in here before, the made-up ID the
 /// unsent welcome drawing is kept under, a welcome doodle that has not reached the
-/// drawing screen yet, and the steps that follow profile setup on the start path.
+/// drawing screen yet, and the steps that follow profile setup for a new account.
 protocol WelcomeFlowStoring: AnyObject {
     var startDate: PairingStartDate? { get set }
     var hasSignedInBefore: Bool { get set }
