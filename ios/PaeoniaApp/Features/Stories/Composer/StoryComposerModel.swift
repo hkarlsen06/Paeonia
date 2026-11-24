@@ -154,13 +154,19 @@ final class StoryComposerModel {
         Task.detached { await Self.deleteFiles() }
     }
 
-    /// The camera runs only while the viewfinder shows and the app is in front.
+    /// The camera runs while the composer is open and the app is in front, also behind a photo
+    /// or video in the editor, so the viewfinder is live the moment one is thrown away. It rests
+    /// while a video is made ready, and the flashlight is on only in the viewfinder.
     func updateCamera(isAppActive: Bool) {
         self.isAppActive = isAppActive
-        if isViewfinderLive {
-            camera.start()
-        } else {
+        guard isCameraArmed else {
             stopCamera()
+            return
+        }
+        camera.start()
+        if isTorchOn, !isViewfinderLive {
+            isTorchOn = false
+            Task { _ = await camera.setTorch(false) }
         }
     }
 
@@ -481,8 +487,12 @@ extension StoryComposerModel {
         isTorchOn = isOn && isViewfinderLive
     }
 
+    private var isCameraArmed: Bool {
+        !isClosed && !isPreparing && failedRecording == nil && availability == .ready && isAppActive
+    }
+
     private var isViewfinderLive: Bool {
-        !isClosed && media == nil && !isPreparing && failedRecording == nil && availability == .ready && isAppActive
+        isCameraArmed && media == nil
     }
 
     /// The flashlight goes off with the camera.

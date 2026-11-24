@@ -4,12 +4,13 @@ import UIKit
 /// Shares a photo or a short video over the whole screen, as a story or as a view-once message in
 /// a chat (`StoryComposerDestination`). It opens straight into the camera (`StoryViewfinder`). A
 /// taken or picked photo or video opens in the editor (`StoryEditorView`), which shares it. A
-/// swipe from the left edge of the screen closes the composer, in both steps. When it holds a
-/// photo or video, the swipe asks first. It slides in from the right and always leaves that way,
-/// so the presenter opens it without the cover's slide up (`withoutCoverSlide`). It waits off the
-/// screen until the cover has appeared and leaves the screen before the cover goes, so a slide
-/// the system still gives the cover, or a wave that pictures the screen as it closes, never shows
-/// it.
+/// swipe to the right closes the composer: from anywhere on the camera's picture, and from the
+/// left edge of the screen in both steps, since the editor's canvas takes other drags. When it
+/// holds a photo or video, the swipe asks first. It slides in from the right and always leaves
+/// that way, so the presenter opens it without the cover's slide up (`withoutCoverSlide`). It
+/// waits off the screen until the cover has appeared and leaves the screen before the cover goes,
+/// so a slide the system still gives the cover, or a wave that pictures the screen as it closes,
+/// never shows it.
 /// A failed post keeps the media and its words here, and the error shows in the banner.
 struct StoryComposerView: View {
     let destination: any StoryComposerDestination
@@ -42,7 +43,7 @@ struct StoryComposerView: View {
             Color.black
                 .ignoresSafeArea()
             if model.media == nil {
-                StoryViewfinder(model: model, onClose: requestClose)
+                StoryViewfinder(model: model, closeSwipe: swipe(startsAnywhere: true), onClose: requestClose)
             } else {
                 StoryEditorView(
                     model: model, destination: destination, partnerName: partnerName, explainer: explainer
@@ -64,12 +65,7 @@ struct StoryComposerView: View {
         .background(AfterAppearance {
             withAnimation(reduceMotion ? nil : Self.slide) { isEntered = true }
         })
-        .gesture(EdgeSwipe(
-            isEnabled: allowsEdgeSwipe && !destination.isPosting,
-            wordAreas: wordAreas,
-            onChange: { swipeOffset = $0 },
-            onEnd: edgeSwipeEnded
-        ))
+        .gesture(swipe(startsAnywhere: false))
         .onPreferenceChange(StoryComposerAllowsEdgeSwipeKey.self) { allowsEdgeSwipe = $0 }
         .onPreferenceChange(StoryComposerWordAreasKey.self) { wordAreas = $0 }
         .accessibilityAction(.escape, requestClose)
@@ -96,6 +92,16 @@ struct StoryComposerView: View {
         .onAppear { explainer = destination.explainer(partnerName: partnerName) }
     }
 
+    private func swipe(startsAnywhere: Bool) -> StoryComposerSwipe {
+        StoryComposerSwipe(
+            startsAnywhere: startsAnywhere,
+            isEnabled: allowsEdgeSwipe && !destination.isPosting,
+            wordAreas: wordAreas,
+            onChange: { swipeOffset = $0 },
+            onEnd: swipeEnded
+        )
+    }
+
     /// A photo, a video, a recording or a running post can't be thrown away by accident.
     private func requestClose() {
         guard !destination.isPosting else { return }
@@ -119,7 +125,7 @@ struct StoryComposerView: View {
 
     /// Closes past a third of the screen or on a fast fling, sliding the rest of the way.
     /// Otherwise, or when the composer holds a photo or video, it springs back.
-    private func edgeSwipeEnded(translation: CGFloat, velocity: CGFloat) {
+    private func swipeEnded(translation: CGFloat, velocity: CGFloat) {
         let closes = translation > 0 && (translation > width / 3 || velocity > Self.closingSpeed)
         guard closes, !model.holdsMedia, !destination.isPosting else {
             withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { swipeOffset = 0 }
@@ -187,18 +193,27 @@ struct StoryComposerAllowsEdgeSwipeKey: PreferenceKey {
     }
 }
 
-/// A swipe that starts at the left edge of the screen, as its rightward travel. The system's edge
-/// recognizer, so a touch anywhere else never waits for it and taps near the edge still land.
-private struct EdgeSwipe: UIGestureRecognizerRepresentable {
+/// A swipe to the right, as its travel. At the edge it is the system's edge recognizer, so a touch
+/// anywhere else never waits for it and taps near the edge still land. Anywhere, it starts only
+/// for one finger that moves more right than up or down. Only one of the two runs at a time.
+struct StoryComposerSwipe: UIGestureRecognizerRepresentable {
+    let startsAnywhere: Bool
     let isEnabled: Bool
     /// Touches on placed words move them instead, in window points.
     let wordAreas: [CGRect]
     let onChange: (CGFloat) -> Void
     let onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
 
-    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
-        let swipe = UIScreenEdgePanGestureRecognizer()
-        swipe.edges = .left
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let swipe: UIPanGestureRecognizer
+        if startsAnywhere {
+            swipe = UIPanGestureRecognizer()
+            swipe.maximumNumberOfTouches = 1
+        } else {
+            let edgeSwipe = UIScreenEdgePanGestureRecognizer()
+            edgeSwipe.edges = .left
+            swipe = edgeSwipe
+        }
         swipe.delegate = context.coordinator
         return swipe
     }
@@ -212,6 +227,13 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var wordAreas: [CGRect] = []
 
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let swipe = recognizer as? UIPanGestureRecognizer, !(swipe is UIScreenEdgePanGestureRecognizer)
+            else { return true }
+            let velocity = swipe.velocity(in: nil)
+            return velocity.x > abs(velocity.y)
+        }
+
         func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let point = touch.location(in: nil)
             return !wordAreas.contains { $0.contains(point) }
@@ -223,11 +245,11 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
             _: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool {
-            !(other.delegate is StoryCanvasGestureSurface.Coordinator)
+            !(other.delegate is StoryCanvasGestureSurface.Coordinator || other.delegate is Coordinator)
         }
     }
 
-    func updateUIGestureRecognizer(_ swipe: UIScreenEdgePanGestureRecognizer, context: Context) {
+    func updateUIGestureRecognizer(_ swipe: UIPanGestureRecognizer, context: Context) {
         context.coordinator.wordAreas = wordAreas
         // Turning it off mid-swipe cancels it, and the cancel moves the composer, which can't
         // happen during this update.
@@ -237,7 +259,7 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
         }
     }
 
-    func handleUIGestureRecognizerAction(_ swipe: UIScreenEdgePanGestureRecognizer, context _: Context) {
+    func handleUIGestureRecognizerAction(_ swipe: UIPanGestureRecognizer, context _: Context) {
         let translation = swipe.translation(in: swipe.view).x
         switch swipe.state {
         case .began, .changed:
