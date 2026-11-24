@@ -75,9 +75,7 @@ private struct HomeMapCreditLine: ViewModifier {
     let explorer: HomeMapExplorer
 
     @Environment(\.launchContentRevealed) private var launchContentRevealed
-    @Environment(\.launchIntroComplete) private var launchIntroComplete
     @Environment(\.homeIsCovered) private var homeIsCovered
-    @Environment(LaunchMapFlight.self) private var launchMapFlight: LaunchMapFlight?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
@@ -101,11 +99,10 @@ private struct HomeMapCreditLine: ViewModifier {
         callStarter?.tonightAsk != nil || callStarter?.planEditor != nil
     }
 
-    /// After the launch screen has faded and the map has flown in, so all five seconds show. The
-    /// flight can start after the intro, when the places arrive late.
+    /// As soon as the launch screen starts to fade, with the map flying in, so the line is gone
+    /// again soon after the app opens.
     private var isShowing: Bool {
-        !wasSeen && isMapShown && isOnScreen && launchContentRevealed && launchIntroComplete
-            && launchMapFlight?.isPlaying != true
+        !wasSeen && isMapShown && isOnScreen && launchContentRevealed
             && scenePhase == .active && !homeIsCovered && !callSheetIsUp && !AppLockModel.shared.isCovering
             && !stripIsTaken
     }
