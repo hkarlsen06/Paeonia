@@ -15,13 +15,14 @@ enum PaeoniaAppWindow {
         window?.rootViewController
     }
 
-    /// The app's screens as they are on screen now within `frame`, in window coordinates, or nil
-    /// when the window could not be drawn whole.
-    static func snapshot(of frame: CGRect) -> UIImage? {
+    /// The app's screens within `frame`, in window coordinates, or nil when the window could not
+    /// be drawn whole. They are as the screen last showed them, or with `afterChanges`, as they
+    /// are now: a cover that just closed may still show on the screen after a stall.
+    static func snapshot(of frame: CGRect, afterChanges: Bool = false) -> UIImage? {
         guard frame.width > 0, frame.height > 0, let window else { return nil }
         var drewWhole = false
         let image = UIGraphicsImageRenderer(bounds: frame).image { _ in
-            drewWhole = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            drewWhole = window.drawHierarchy(in: window.bounds, afterScreenUpdates: afterChanges)
         }
         return drewWhole ? image : nil
     }

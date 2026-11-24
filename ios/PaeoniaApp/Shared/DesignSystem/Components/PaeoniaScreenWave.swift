@@ -102,7 +102,9 @@ struct PaeoniaScreenWaveHost: ViewModifier {
 
     private func play(from source: CGRect, style: DistortionWaveStyle, onEnd: @escaping () -> Void) -> Bool {
         guard !reduceMotion, !voiceOverEnabled, run == nil,
-              let picture = PaeoniaAppWindow.snapshot(of: frame) else { return false }
+              // As the screen is now. What it last showed can still hold a cover that has just
+              // closed, such as the story composer partway off the edge.
+              let picture = PaeoniaAppWindow.snapshot(of: frame, afterChanges: true) else { return false }
         var style = style
         style.cornerRadius = PaeoniaAppWindow.cornerRadius
         let run = Run(
