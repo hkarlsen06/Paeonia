@@ -18,6 +18,7 @@ struct StoryEditorView: View {
 
     @State private var editor: StoryEditorModel
     @State private var isShowingDescription = false
+    @State private var isConfirmingDiscard = false
     /// How far a swipe down has moved the media.
     @State private var dismissal: CGFloat = 0
     @GestureState private var textDrag: TextDrag?
@@ -63,6 +64,13 @@ struct StoryEditorView: View {
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $isShowingDescription) {
             StoryDescriptionSheet(text: $editor.accessibilityText)
+        }
+        .alert(Text(.storiesComposerDiscardTitle), isPresented: $isConfirmingDiscard) {
+            Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
+            Button(role: .destructive) { editor.discard() } label: { Text(.storiesComposerDiscardAction) }
+                .accessibilityIdentifier("story.editor.discard")
+        } message: {
+            Text(.storiesComposerDiscardMessage(partnerName))
         }
         .onAppear { editor.didAppear() }
         // A call or Control Center can cut a swipe down off before it ends. The media comes back
@@ -190,7 +198,7 @@ struct StoryEditorView: View {
     // MARK: - Gestures
 
     /// The media follows the finger down and shrinks a little. Past a quarter of the screen, or
-    /// on a quick flick, it goes, as the discard button does.
+    /// on a quick flick, it goes, as the discard button does. Edited media springs back and asks first.
     private var swipeDown: some Gesture {
         // Global, because the media moves under the finger as it drags.
         DragGesture(minimumDistance: PaeoniaSpacing.space12, coordinateSpace: .global)
@@ -201,8 +209,10 @@ struct StoryEditorView: View {
             .onEnded { value in
                 guard dismissal > 0 else { return }
                 let height = max(editor.screen.height, 1)
-                guard dismissal > height / 4 || value.velocity.height > 800 else {
+                let discards = dismissal > height / 4 || value.velocity.height > 800
+                guard discards, editor.edits.isEmpty else {
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dismissal = 0 }
+                    if discards { isConfirmingDiscard = true }
                     return
                 }
                 guard !reduceMotion else { return editor.discard() }
@@ -236,7 +246,8 @@ struct StoryEditorView: View {
         case .idle:
             StoryEditorIdleControls(
                 editor: editor, viewModel: viewModel, partnerName: partnerName, showsExplainer: showsExplainer,
-                isShowingDescription: $isShowingDescription, startText: { startText(at: nil) }, onPosted: onPosted
+                isShowingDescription: $isShowingDescription, startText: { startText(at: nil) },
+                discard: requestDiscard, onPosted: onPosted
             )
             .opacity(1 - min(dismissal / 120, 1))
             // Share can't start while the media is pulled away.
@@ -256,6 +267,11 @@ struct StoryEditorView: View {
 
     static func animate(_ reduceMotion: Bool, _ change: () -> Void) {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange, change)
+    }
+
+    /// Edits can't be thrown away by accident.
+    private func requestDiscard() {
+        if editor.edits.isEmpty { editor.discard() } else { isConfirmingDiscard = true }
     }
 
     private func startText(at point: CGPoint?) {

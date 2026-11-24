@@ -9,6 +9,7 @@ struct StoryEditorIdleControls: View {
     let showsExplainer: Bool
     @Binding var isShowingDescription: Bool
     let startText: () -> Void
+    let discard: () -> Void
     let onPosted: () -> Void
 
     @AccessibilityPresentation(.media) private var showsMediaDescriptions
@@ -19,8 +20,9 @@ struct StoryEditorIdleControls: View {
             HStack(alignment: .top) {
                 StoryEditorButton(
                     systemImage: "xmark",
-                    label: editor.isVideo ? .storiesEditorDiscardVideo : .storiesEditorDiscardPhoto
-                ) { editor.discard() }
+                    label: editor.isVideo ? .storiesEditorDiscardVideo : .storiesEditorDiscardPhoto,
+                    action: discard
+                )
                 .accessibilityIdentifier("story.composer.discardMedia")
                 Spacer()
                 rail
