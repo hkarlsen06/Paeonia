@@ -27,9 +27,9 @@ nonisolated enum CallEvent: Equatable, Sendable {
     case hangUp
     /// The call ended somewhere the server already knows about, such as an answer that came too late.
     case ended(CallEndReason)
-    /// The server's answer to `askRingOutcome`: whether this person declined the ring on another
-    /// device. It counts only while the machine still waits for that same `ask`.
-    case ringOutcome(declinedElsewhere: Bool, ask: Int)
+    /// The server's answer to `askRingOutcome`, nil when the request failed. It counts only while
+    /// the machine still waits for that same `ask`.
+    case ringOutcome(CallBackend.RingOutcome?, ask: Int)
     /// Sleep mode turned on or off, or its timer changed (`CallSleep`). `endsAt` is when the call
     /// ends by itself, nil without a timer.
     case sleepChanged(isOn: Bool, endsAt: Date?)
@@ -243,9 +243,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
             return finish(.hungUp, server: serverEnd, isHere: true)
         case let .ended(reason):
             return finish(reason, server: nil)
-        case let .ringOutcome(declinedElsewhere, ask):
+        case let .ringOutcome(outcome, ask):
             guard isAskingRingOutcome, ask == ringOutcomeAsk, phase == .ringing else { return [] }
-            return finish(declinedElsewhere ? .declinedElsewhere : .missed, server: nil)
+            return finish(endReason(for: outcome), server: nil)
         case let .sleepChanged(isOn, endsAt):
             return changeSleep(isOn: isOn, endsAt: endsAt, now: now)
         case let .failed(failure):
@@ -377,12 +377,11 @@ nonisolated struct CallMachine: Equatable, Sendable {
     private mutating func rowWentAway(now: Date) -> [CallEffect] {
         guard hasSeenLiveCall else { return [] }
         switch (phase, direction) {
-        case (.ringing, .outgoing):
-            return finish(.noAnswer, server: nil)
-        case (.ringing, .incoming):
-            // The row goes away the same for a decline on this person's other device, a cancel
-            // and a ring that ran out, and only the first is not a missed call. The phone rings
-            // on until the server says which, or `ringOutcomeTimeout` passes.
+        case (.ringing, .outgoing), (.ringing, .incoming):
+            // The row goes away the same for every way a ring ends. Only the person called can
+            // tell a decline on their other device from a miss, and only the caller can be told
+            // that no phone of the partner's could ring. The phone rings on until the server says
+            // which, or `ringOutcomeTimeout` passes.
             guard !isAskingRingOutcome else { return [] }
             isAskingRingOutcome = true
             ringOutcomeAsk += 1
@@ -404,13 +403,23 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case (.ring, .ringing):
             return ringRanOut()
         case (.ringOutcome, .ringing) where isAskingRingOutcome:
-            return ringRanOut()
+            return finish(endReason(for: nil), server: nil)
         case (.connect, .connecting), (.reconnect, .reconnecting):
             return finish(.failed(.couldNotConnect), server: serverEnd)
         case (.audioActivation, _) where !hasAudio:
             return finish(.failed(.other), server: serverEnd)
         default:
             return []
+        }
+    }
+
+    /// How the ring that just lost its row ended for this person, from the server's answer.
+    private func endReason(for outcome: CallBackend.RingOutcome?) -> CallEndReason {
+        switch (direction, outcome) {
+        case (.outgoing, .unreachable): .couldNotRing
+        case (.outgoing, _): .noAnswer
+        case (.incoming, .declinedElsewhere): .declinedElsewhere
+        case (.incoming, _): .missed
         }
     }
 

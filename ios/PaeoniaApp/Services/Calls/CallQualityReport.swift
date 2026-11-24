@@ -20,7 +20,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         init(_ reason: CallEndReason) {
             self = switch reason {
             case .hungUp: .hungUp
-            case .noAnswer: .noAnswer
+            case .noAnswer, .couldNotRing: .noAnswer
             case .missed: .missed
             case .answeredElsewhere: .answeredElsewhere
             case .declinedElsewhere: .declinedElsewhere

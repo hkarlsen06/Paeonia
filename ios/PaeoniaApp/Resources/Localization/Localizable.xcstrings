@@ -5941,6 +5941,24 @@
         }
       }
     },
+    "calls.ended.couldNotRing" : {
+      "comment" : "Call screen line when the partner's phone could not ring at all: no phone of theirs could be woken and Paeonia was not open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their phone can't ring right now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ringer ikke hos dem akkurat nå"
+          }
+        }
+      }
+    },
     "calls.ended.declinedElsewhere" : {
       "comment" : "Call screen line when the person declined the partner's call on another of their devices, so this device stopped ringing.",
       "extractionState" : "manual",

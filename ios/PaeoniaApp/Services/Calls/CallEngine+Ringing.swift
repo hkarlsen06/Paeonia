@@ -266,21 +266,24 @@ extension CallEngine {
     private func reportToSystem(_ run: CallRun, from handle: Handle, isVideo: Bool) async {
         do {
             try await system.reportIncoming(run.conversationID, from: handle, isVideo: isVideo)
+            let (backend, callID, deviceID) = (backend, run.callID, deviceID)
+            Task { await backend.ringReached(callID: callID, deviceID: deviceID) }
         } catch {
             // The system did not ring, such as under a Focus that silences calls.
             send(.ended(.missed), to: run)
         }
     }
 
-    /// Asks the server how an incoming ring ended once its row is gone, so a ring this person
-    /// declined on their other device does not end as a missed call. A request that fails counts
-    /// as missed, and the machine stops waiting after `CallMachine.ringOutcomeTimeout`.
+    /// Asks the server how a ring ended once its row is gone, so a ring this person declined on
+    /// their other device does not end as a missed call, and a caller learns that no phone of the
+    /// partner's could ring. A request that fails counts as missed or unanswered, and the machine
+    /// stops waiting after `CallMachine.ringOutcomeTimeout`.
     func askRingOutcome(_ ask: Int, of run: CallRun) {
         let callID = run.callID
         Task { [weak self, weak run, backend] in
             let outcome = try? await backend.ringOutcome(callID: callID)
             guard let self, let run else { return }
-            send(.ringOutcome(declinedElsewhere: outcome == .declinedElsewhere, ask: ask), to: run)
+            send(.ringOutcome(outcome, ask: ask), to: run)
         }
     }
 

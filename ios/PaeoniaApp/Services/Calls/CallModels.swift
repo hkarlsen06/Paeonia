@@ -76,7 +76,7 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// This person's call rang out with no answer, so its ended screen stays and offers to call
     /// again or leave a voice message or a video.
     var offersFollowUp: Bool {
-        direction == .outgoing && phase == .ended(.noAnswer)
+        direction == .outgoing && (phase == .ended(.noAnswer) || phase == .ended(.couldNotRing))
     }
 
     /// The partner's video has a window: their camera sends, or iOS paused it for a moment.
@@ -175,6 +175,8 @@ nonisolated enum CallEndReason: Equatable, Sendable {
     case hungUp
     /// The partner did not answer, declined, or the ring ran out.
     case noAnswer
+    /// No phone of the partner's could ring: the server woke none and Paeonia was not open on any.
+    case couldNotRing
     /// You did not answer an incoming call before it stopped ringing.
     case missed
     /// Another of your devices answered.

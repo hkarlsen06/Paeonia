@@ -335,7 +335,7 @@ struct CallScreen: View {
             .buttonStyle(PaeoniaQuietButtonStyle())
         case .ended(.failed(.other)):
             PaeoniaSupportLink()
-        case .ended(.noAnswer):
+        case .ended(.noAnswer), .ended(.couldNotRing):
             if session.offersFollowUp, let followUp {
                 CallNoAnswerActions(model: followUp, partnerName: participants.partnerName, callAgain: callAgain)
             }

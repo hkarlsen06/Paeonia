@@ -434,6 +434,8 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         case declined
         case canceled
         case timedOut = "timed_out"
+        /// No phone of the callee's could ring. Only the callee reads it.
+        case unreachable
         /// The caller signed out or left the relationship while it rang.
         case left
     }

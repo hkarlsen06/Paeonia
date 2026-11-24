@@ -130,8 +130,34 @@ struct CallMachineTests {
 
         _ = machine.reduce(.liveCall(row(.ringing)), now: start + 2)
         let effects = machine.reduce(.liveCall(nil), now: start + 30)
-        #expect(machine.phase == .ended(.noAnswer))
-        #expect(effects == [.finish(.noAnswer, server: nil)])
+        #expect(effects == [.startTimer(.ringOutcome, fireAt: start + 31), .askRingOutcome(1)])
+        #expect(machine.phase == .ringing)
+    }
+
+    @Test func anOutgoingRingWhoseRowGoesAwayAsksIfThePartnerCouldBeRung() {
+        var unreachable = outgoing()
+        _ = unreachable.reduce(started(.ringing), now: start)
+        _ = unreachable.reduce(.liveCall(row(.ringing)), now: start + 1)
+        _ = unreachable.reduce(.liveCall(nil), now: start + 5)
+        let ended = unreachable.reduce(.ringOutcome(.unreachable, ask: 1), now: start + 5.3)
+        #expect(ended == [.finish(.couldNotRing, server: nil)])
+        #expect(unreachable.phase == .ended(.couldNotRing))
+        #expect(unreachable.reduce(.timerFired(.ringOutcome), now: start + 6).isEmpty)
+
+        // The caller cannot tell a decline from a ring that ran out, and a failed request is no answer.
+        for outcome: CallBackend.RingOutcome? in [.missed, nil] {
+            var machine = outgoing()
+            _ = machine.reduce(started(.ringing), now: start)
+            _ = machine.reduce(.liveCall(row(.ringing)), now: start + 1)
+            _ = machine.reduce(.liveCall(nil), now: start + 5)
+            #expect(machine.reduce(.ringOutcome(outcome, ask: 1), now: start + 5.3) == [.finish(.noAnswer, server: nil)])
+        }
+
+        var silent = outgoing()
+        _ = silent.reduce(started(.ringing), now: start)
+        _ = silent.reduce(.liveCall(row(.ringing)), now: start + 1)
+        _ = silent.reduce(.liveCall(nil), now: start + 5)
+        #expect(silent.reduce(.timerFired(.ringOutcome), now: start + 6) == [.finish(.noAnswer, server: nil)])
     }
 
     @Test func theRowGoingAwayDuringACallIsAHangUp() {
@@ -161,14 +187,14 @@ struct CallMachineTests {
         #expect(declined.phase == .ringing)
         // The ring watch reads the missing row again while the answer is on its way.
         #expect(declined.reduce(.liveCall(nil), now: start + 10.5).isEmpty)
-        let ended = declined.reduce(.ringOutcome(declinedElsewhere: true, ask: 1), now: start + 10.6)
+        let ended = declined.reduce(.ringOutcome(.declinedElsewhere, ask: 1), now: start + 10.6)
         #expect(ended == [.finish(.declinedElsewhere, server: nil)])
         #expect(declined.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
         #expect(declined.phase == .ended(.declinedElsewhere))
 
         var missed = incoming()
         _ = missed.reduce(.liveCall(nil), now: start + 10)
-        let missedEnd = missed.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 10.2)
+        let missedEnd = missed.reduce(.ringOutcome(.missed, ask: 1), now: start + 10.2)
         #expect(missedEnd == [.finish(.missed, server: nil)])
 
         // A server that does not answer in time leaves a missed call.
@@ -182,7 +208,7 @@ struct CallMachineTests {
         var stale = incoming()
         _ = stale.reduce(.liveCall(nil), now: start + 10)
         #expect(stale.reduce(.liveCall(row(.ringing)), now: start + 10.2) == [.cancelTimer(.ringOutcome)])
-        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 10.4).isEmpty)
+        #expect(stale.reduce(.ringOutcome(.missed, ask: 1), now: start + 10.4).isEmpty)
         #expect(stale.reduce(.timerFired(.ringOutcome), now: start + 11).isEmpty)
         #expect(stale.phase == .ringing)
 
@@ -190,8 +216,8 @@ struct CallMachineTests {
         // was asked. Only the second answer counts.
         let askedAgain = stale.reduce(.liveCall(nil), now: start + 12)
         #expect(askedAgain == [.startTimer(.ringOutcome, fireAt: start + 13), .askRingOutcome(2)])
-        #expect(stale.reduce(.ringOutcome(declinedElsewhere: false, ask: 1), now: start + 12.2).isEmpty)
-        let declinedNow = stale.reduce(.ringOutcome(declinedElsewhere: true, ask: 2), now: start + 12.4)
+        #expect(stale.reduce(.ringOutcome(.missed, ask: 1), now: start + 12.2).isEmpty)
+        let declinedNow = stale.reduce(.ringOutcome(.declinedElsewhere, ask: 2), now: start + 12.4)
         #expect(declinedNow == [.finish(.declinedElsewhere, server: nil)])
     }
 
@@ -335,7 +361,10 @@ struct CallMachineTests {
     @Test func aRingMovedHereEndsWhenItsRowGoesAway() {
         var ipad = outgoing()
         _ = ipad.reduce(started(.ringing, id: UUID(), version: 2), now: start)
-        #expect(ipad.reduce(.liveCall(nil), now: start + 10) == [.finish(.noAnswer, server: nil)])
+        #expect(ipad.reduce(.liveCall(nil), now: start + 10) == [
+            .startTimer(.ringOutcome, fireAt: start + 11), .askRingOutcome(1),
+        ])
+        #expect(ipad.reduce(.ringOutcome(.missed, ask: 1), now: start + 10) == [.finish(.noAnswer, server: nil)])
     }
 
     @Test func theRingTimerEndsAnUnansweredCall() {

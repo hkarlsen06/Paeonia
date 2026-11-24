@@ -49,6 +49,7 @@ struct CallStatusLine: View {
         switch reason {
         case .hungUp: .callsEndedHungUp
         case .noAnswer: .callsEndedNoAnswer
+        case .couldNotRing: .callsEndedCouldNotRing
         case .missed: .callsEndedMissed
         case .answeredElsewhere: .callsEndedAnsweredElsewhere
         case .declinedElsewhere: .callsEndedDeclinedElsewhere

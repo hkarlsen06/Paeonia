@@ -208,6 +208,15 @@ nonisolated struct CallBackend: Sendable {
         try await client().query("calls:get_live_call")
     }
 
+    /// The callee's phone showed the ring (`calls:ring_reached`), so the server does not end the
+    /// call as unreachable. Fire and forget: a failure only means the ring may end early.
+    func ringReached(callID: UUID, deviceID: UUID) async {
+        try? await client().mutation(
+            "calls:ring_reached",
+            args: ["p_call_id": callID.uuidString, "p_device_id": deviceID.uuidString]
+        )
+    }
+
     /// How a ring that stopped on this phone ended (`calls:get_ring_outcome`). The server refuses
     /// when the call left no row in the chat.
     func ringOutcome(callID: UUID) async throws -> RingOutcome {
@@ -292,6 +301,8 @@ nonisolated struct CallBackend: Sendable {
         case declinedElsewhere = "declined_elsewhere"
         /// Nobody answered: the caller gave up, the ring ran out, or the call ended another way.
         case missed
+        /// Only the caller hears it: no phone of the partner's could ring.
+        case unreachable
     }
 
     private nonisolated struct RingOutcomeResult: Decodable {

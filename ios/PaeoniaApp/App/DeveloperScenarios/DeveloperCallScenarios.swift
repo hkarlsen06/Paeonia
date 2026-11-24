@@ -12,7 +12,8 @@
       callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
       callReconnecting,
-      callEnded, callEndedNoAnswer, callNoAnswerReply, callNoAnswerRecording, callFailedOffline, callRejoin,
+      callEnded, callEndedNoAnswer, callEndedCouldNotRing, callNoAnswerReply, callNoAnswerRecording,
+      callFailedOffline, callRejoin,
       callBubbleVoiceGame, callBubbleVideoGame,
       callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
@@ -110,6 +111,10 @@
     static let callEndedNoAnswer = screen(
       "call-ended-no-answer", "Call · no answer", "Robin did not answer, with Voice message and Call again",
       phase: .ended(.noAnswer))
+    static let callEndedCouldNotRing = screen(
+      "call-ended-could-not-ring", "Call · could not ring",
+      "Robin's phone could not ring, with Voice message and Call again",
+      phase: .ended(.couldNotRing))
     static let callNoAnswerReply = screen(
       "call-no-answer-reply", "Call · no answer with a reply",
       "Robin declined with a message, which shows above Voice message and Call again",
