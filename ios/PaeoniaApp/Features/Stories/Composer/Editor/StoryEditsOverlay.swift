@@ -13,7 +13,11 @@ struct StoryEditsOverlay<Label: View>: View {
             ForEach(edits.texts) { item in
                 label(item)
                     .rotationEffect(item.rotation)
-                    .position(x: item.center.x * edits.frameSize.width, y: item.center.y * edits.frameSize.height)
+                    // A band spans the frame, so it sits in its middle whatever the words' center says.
+                    .position(
+                        x: (item.style == .band ? 0.5 : item.center.x) * edits.frameSize.width,
+                        y: item.center.y * edits.frameSize.height
+                    )
             }
             if let drawingImage {
                 Image(uiImage: drawingImage)
@@ -27,8 +31,8 @@ struct StoryEditsOverlay<Label: View>: View {
     }
 }
 
-/// Words on a story: semibold type in their color, centered, with a soft shadow so white
-/// reads on a bright photo, or on their box. `inset` widens where a finger can grab them
+/// Words on a story: semibold type in their color, centered, on their band or box, or with a
+/// soft shadow so white reads on a bright photo. `inset` widens where a finger can grab them
 /// without changing how they wrap.
 struct StoryTextLabel: View {
     let item: StoryTextItem
@@ -38,6 +42,7 @@ struct StoryTextLabel: View {
     var body: some View {
         let pointSize = item.size * frameWidth
         let padding = StoryTextBoxRenderer.padding(pointSize: pointSize)
+        let isPlain = item.style == .plain
         Text(StoryTextLines.wrapped(item, frameWidth: frameWidth))
             .storyTextFont(item, frameWidth: frameWidth)
             .foregroundStyle(Color(cgColor: item.color))
@@ -45,8 +50,10 @@ struct StoryTextLabel: View {
             // The lines are already wrapped where the field wraps them.
             .fixedSize()
             .padding(.horizontal, item.box == nil ? 0 : padding.width)
-            .padding(.vertical, item.box == nil ? 0 : padding.height)
-            .shadow(color: .black.opacity(item.box == nil ? 0.35 : 0), radius: pointSize * 0.12, y: pointSize * 0.04)
+            .padding(.vertical, isPlain ? 0 : padding.height * (item.style == .band ? 2.5 : 1))
+            .frame(width: item.style == .band ? frameWidth : nil)
+            .background(item.style == .band ? Color(cgColor: StoryTextStyle.bandColor) : .clear)
+            .shadow(color: .black.opacity(isPlain ? 0.35 : 0), radius: pointSize * 0.12, y: pointSize * 0.04)
             .padding(inset)
             .contentShape(Rectangle())
     }

@@ -166,7 +166,7 @@ struct StoryTextEditingControls: View {
             Group {
                 if let item = editor.editedText {
                     HStack(spacing: PaeoniaSpacing.space8) {
-                        StoryTextPartPicker(editor: editor, hasBox: item.box != nil)
+                        StoryTextPartPicker(editor: editor, style: item.style)
                         slider(item)
                     }
                 }
@@ -244,11 +244,11 @@ struct StoryTextEditingControls: View {
     }
 }
 
-/// Picks what the color row and the slider change while words are typed. The box button adds a
-/// box, and takes it away again when tapped while the box is being changed.
+/// Picks what the color row and the slider change while words are typed. The style button
+/// goes from the band to a box to nothing (`StoryEditorModel.changeTextStyle`).
 private struct StoryTextPartPicker: View {
     let editor: StoryEditorModel
-    let hasBox: Bool
+    let style: StoryTextStyle
 
     var body: some View {
         HStack(spacing: 0) {
@@ -257,20 +257,39 @@ private struct StoryTextPartPicker: View {
             }
             .accessibilityAddTraits(editor.textPart == .words ? .isSelected : [])
             .accessibilityIdentifier("story.editor.words")
-            part(hasBox ? "a.square.fill" : "a.square", label: .storiesEditorBox, isSelected: editor.textPart == .box) {
-                editor.editBox()
+            part(styleSymbol, label: .storiesEditorTextStyle, isSelected: editor.textPart == .box) {
+                editor.changeTextStyle()
             }
-            // On while the words have a box. What a tap does next is the hint.
-            .accessibilityAddTraits(hasBox ? [.isToggle, .isSelected] : .isToggle)
-            .accessibilityHint(Text(boxHint))
-            .accessibilityIdentifier("story.editor.box")
+            // What a tap does next is the hint.
+            .accessibilityValue(Text(styleValue))
+            .accessibilityHint(Text(styleHint))
+            .accessibilityIdentifier("story.editor.textStyle")
         }
         .glassEffect(.regular, in: Capsule())
     }
 
-    private var boxHint: LocalizedStringResource {
-        if !hasBox { return .storiesEditorBoxAddHint }
-        return editor.textPart == .box ? .storiesEditorBoxRemoveHint : .storiesEditorBoxChangeHint
+    private var styleSymbol: String {
+        switch style {
+        case .band: "rectangle.fill"
+        case .box: "a.square.fill"
+        case .plain: "a.square"
+        }
+    }
+
+    private var styleValue: LocalizedStringResource {
+        switch style {
+        case .band: .storiesEditorTextStyleBand
+        case .box: .storiesEditorTextStyleBox
+        case .plain: .storiesEditorTextStylePlain
+        }
+    }
+
+    private var styleHint: LocalizedStringResource {
+        switch style {
+        case .band: .storiesEditorBoxFromBandHint
+        case .box: editor.textPart == .box ? .storiesEditorBoxRemoveHint : .storiesEditorBoxChangeHint
+        case .plain: .storiesEditorBandAddHint
+        }
     }
 
     /// Selected is the part the color row and the slider change.

@@ -51,6 +51,8 @@ struct StoryEdits: Equatable {
                 x: (old.minX + item.center.x * old.width - new.minX) / new.width,
                 y: (old.minY + item.center.y * old.height - new.minY) / new.height
             )
+            // A band stays across the middle.
+            if item.style == .band { item.center.x = 0.5 }
             // Not clamped: a crop and its undo must bring the words back as they were.
             item.size *= old.width / new.width
             return item
@@ -82,8 +84,8 @@ struct StoryTextItem: Identifiable, Equatable {
     var size: CGFloat
     /// Center in 0...1 of the frame.
     var center: CGPoint
-    /// A rounded box behind each line, or none.
-    var box: StoryTextBox?
+    /// A band across the frame, a box behind each line, or nothing.
+    var style: StoryTextStyle = .plain
     /// How far the words are turned about their center, clockwise.
     var rotation: Angle = .zero
 
@@ -97,6 +99,23 @@ struct StoryTextItem: Identifiable, Equatable {
     var isBlank: Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+
+    var box: StoryTextBox? {
+        if case let .box(box) = style { box } else { nil }
+    }
+}
+
+/// What sits behind a story's words. Words started with a tap get the band, and the style
+/// button goes from the band to a box to nothing and back.
+enum StoryTextStyle: Equatable {
+    /// See-through plum across the whole frame. Words on it stay in the middle, level, and
+    /// move only up and down.
+    case band
+    case box(StoryTextBox)
+    case plain
+
+    /// The app's plum, not the black other story apps use.
+    static let bandColor = UIColor(PaeoniaPalette.plum).withAlphaComponent(0.7).cgColor
 }
 
 /// The box behind a story's words. The lines' boxes join into one shape, so the box is as

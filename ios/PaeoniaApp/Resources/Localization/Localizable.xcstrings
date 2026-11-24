@@ -50342,44 +50342,26 @@
         }
       }
     },
-    "stories.editor.box" : {
-      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that puts a see-through rounded box behind each line of the words.",
+    "stories.editor.bandAddHint" : {
+      "comment" : "VoiceOver hint of the text background button while nothing sits behind the words on a new story. A tap puts a see-through bar across the photo behind them.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Box behind text"
+            "value" : "Puts a bar across the photo behind the text."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boks bak teksten"
-          }
-        }
-      }
-    },
-    "stories.editor.boxAddHint" : {
-      "comment" : "VoiceOver hint of the box button while the words on a new story have no box.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puts a box behind the text."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legger en boks bak teksten."
+            "value" : "Legger en stripe over bildet bak teksten."
           }
         }
       }
     },
     "stories.editor.boxChangeHint" : {
-      "comment" : "VoiceOver hint of the box button while the words have a box and the color row and slider change the words. A tap makes them change the box.",
+      "comment" : "VoiceOver hint of the text background button while the words on a new story have a box and the color row and slider change the words. A tap makes them change the box.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50392,6 +50374,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lar deg endre fargen på boksen og hvor gjennomsiktig den er."
+          }
+        }
+      }
+    },
+    "stories.editor.boxFromBandHint" : {
+      "comment" : "VoiceOver hint of the text background button while the words on a new story sit on a bar across the photo. A tap swaps the bar for a box behind each line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puts a box behind each line instead."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legger en boks bak hver linje i stedet."
           }
         }
       }
@@ -50415,19 +50415,19 @@
       }
     },
     "stories.editor.boxRemoveHint" : {
-      "comment" : "VoiceOver hint of the box button while the color row and slider change the box. A tap removes the box.",
+      "comment" : "VoiceOver hint of the text background button while the color row and slider change the box behind the words on a new story. A tap removes the box, leaving nothing behind the words.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removes the box."
+            "value" : "Removes the background."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fjerner boksen."
+            "value" : "Fjerner bakgrunnen."
           }
         }
       }
@@ -50770,6 +50770,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tekststørrelse"
+          }
+        }
+      }
+    },
+    "stories.editor.textStyle" : {
+      "comment" : "VoiceOver label of the button, next to the slider while typing words on a new story, that changes what sits behind the words: a bar across the photo, a box behind each line, or nothing. Its value says which one is on now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text background"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekstbakgrunn"
+          }
+        }
+      }
+    },
+    "stories.editor.textStyleBand" : {
+      "comment" : "VoiceOver value of the text background button on a new story: a see-through bar runs across the whole photo behind the words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bar across the photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stripe over bildet"
+          }
+        }
+      }
+    },
+    "stories.editor.textStyleBox" : {
+      "comment" : "VoiceOver value of the text background button on a new story: a see-through rounded box sits behind each line of the words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box behind each line"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boks bak hver linje"
+          }
+        }
+      }
+    },
+    "stories.editor.textStylePlain" : {
+      "comment" : "VoiceOver value of the text background button on a new story: nothing sits behind the words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen"
           }
         }
       }

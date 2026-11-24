@@ -77,7 +77,7 @@
       box.opacity = 0.55
       edits.texts.append(StoryTextItem(
         id: Self.boxedTextID, text: "Day three in Bergen and it is still snowing", color: StoryEditorColors.white,
-        size: 0.06, center: CGPoint(x: 0.5, y: 0.62), box: box
+        size: 0.06, center: CGPoint(x: 0.5, y: 0.62), style: .box(box)
       ))
       switch start {
       case .photo, .text, .textBox:

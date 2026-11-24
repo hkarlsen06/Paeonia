@@ -33,7 +33,8 @@ final class StoryEditorModel {
 
     @ObservationIgnored private var textColor = StoryEditorColors.white
     @ObservationIgnored private var textSize = StoryTextItem.defaultSize
-    @ObservationIgnored private var textBox: StoryTextBox?
+    /// Words typed next take the style the last words had.
+    @ObservationIgnored private var textStyle = StoryTextStyle.band
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
@@ -318,10 +319,12 @@ extension StoryEditorModel {
     func startText(at point: CGPoint?) {
         guard takesCanvasGestures else { return }
         let reachable = reachablePart
-        let item = StoryTextItem(
+        var item = StoryTextItem(
             id: UUID(), text: "", color: textColor, size: textSize,
-            center: Self.clamped(point ?? CGPoint(x: reachable.midX, y: reachable.midY), to: reachable), box: textBox
+            center: Self.clamped(point ?? CGPoint(x: reachable.midX, y: reachable.midY), to: reachable),
+            style: textStyle
         )
+        if item.style == .band { item.center.x = 0.5 }
         edits.texts.append(item)
         textPart = .words
         mode = .editingText(item.id)
@@ -362,35 +365,51 @@ extension StoryEditorModel {
         textPart = .words
     }
 
-    /// Words without a box get one, and the color row and the slider change it. Tapped again
-    /// while they change it, the box goes.
-    func editBox() {
+    /// The style button. A band becomes a box, which the color row and the slider then change,
+    /// a box they change goes, and plain words get the band again. While they change the
+    /// words, a tap on a box makes them change the box instead.
+    func changeTextStyle() {
         guard case let .editingText(id) = mode, let item = editedText else { return }
-        if item.box == nil {
-            textBox = StoryTextBox(behind: item.color)
+        switch item.style {
+        case .band:
+            textStyle = .box(StoryTextBox(behind: item.color))
             textPart = .box
-        } else if textPart == .words {
-            textBox = item.box
+        case .box where textPart == .words:
+            textStyle = item.style
             textPart = .box
-        } else {
-            textBox = nil
+        case .box:
+            textStyle = .plain
+            textPart = .words
+        case .plain:
+            textStyle = .band
             textPart = .words
         }
-        updateText(id) { $0.box = textBox }
+        let style = textStyle
+        updateText(id) { item in
+            item.style = style
+            if style == .band {
+                item.center.x = 0.5
+                item.rotation = .zero
+            }
+        }
     }
 
     func setBoxOpacity(_ opacity: CGFloat) {
         guard case let .editingText(id) = mode, var box = editedText?.box else { return }
         box.opacity = min(max(opacity, StoryTextBox.opacities.lowerBound), StoryTextBox.opacities.upperBound)
-        textBox = box
-        updateText(id) { $0.box = box }
+        textStyle = .box(box)
+        updateText(id) { $0.style = .box(box) }
     }
 
     /// Keeps the words' middle on the part of the frame the screen shows, away from its edges.
+    /// Words on a band move only up and down.
     func moveText(_ id: UUID, to center: CGPoint) {
         guard takesCanvasGestures else { return }
         let reachable = reachablePart
-        updateText(id) { $0.center = Self.clamped(center, to: reachable) }
+        updateText(id) { item in
+            item.center = Self.clamped(center, to: reachable)
+            if item.style == .band { item.center.x = 0.5 }
+        }
     }
 
     /// A pinch on placed words, from their size when it started. A crop can leave words
@@ -405,8 +424,9 @@ extension StoryEditorModel {
     }
 
     /// Two fingers twisting placed words. Close to level, they settle level.
+    /// A band stays level.
     func rotateText(_ id: UUID, to angle: Angle) {
-        guard takesCanvasGestures else { return }
+        guard takesCanvasGestures, edits.texts.first(where: { $0.id == id })?.style != .band else { return }
         // Within -180...180 degrees, so the snap finds level from either side.
         var degrees = angle.degrees.truncatingRemainder(dividingBy: 360)
         if degrees > 180 { degrees -= 360 } else if degrees < -180 { degrees += 360 }
@@ -487,8 +507,8 @@ extension StoryEditorModel: WidgetDrawingColorControlling {
         case let .editingText(id):
             if textPart == .box, var box = editedText?.box {
                 box.color = color
-                textBox = box
-                updateText(id) { $0.box = box }
+                textStyle = .box(box)
+                updateText(id) { $0.style = .box(box) }
             } else {
                 textColor = color
                 updateText(id) { $0.color = color }
@@ -499,18 +519,4 @@ extension StoryEditorModel: WidgetDrawingColorControlling {
             break
         }
     }
-}
-
-/// White and black first, for words on any photo, then the drawing palette.
-enum StoryEditorColors {
-    static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-
-    static let choices: [WidgetDrawingColorChoice] = [
-        WidgetDrawingColorChoice(
-            id: "white", color: .white, uiColor: .white, accessibilityLabel: .storiesEditorColorWhite
-        ),
-        WidgetDrawingColorChoice(
-            id: "black", color: .black, uiColor: .black, accessibilityLabel: .storiesEditorColorBlack
-        ),
-    ] + WidgetDrawingColorChoice.palette
 }
