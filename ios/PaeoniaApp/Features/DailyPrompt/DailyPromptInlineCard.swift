@@ -94,13 +94,19 @@ struct DailyPromptInlineCard: View {
         .accessibilityIdentifier(waitsForPartner ? "home.dailyPrompt.action" : "home.dailyPrompt.question")
     }
 
+    /// The short row's envelope stands on the line under the title, as if it were a word
+    /// on that line. The picture card's words center on its taller envelope.
     private var envelopeAndWords: some View {
         let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: centersWords ? .center : .leading, spacing: PaeoniaSpacing.space12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
-        return layout {
-            envelope
-            words
+            : AnyLayout(HStackLayout(
+                alignment: isCompact ? .lastTextBaseline : .center, spacing: PaeoniaSpacing.space16
+            ))
+        return HStack(spacing: PaeoniaSpacing.space16) {
+            layout {
+                envelope
+                words
+            }
             if waitsForPartner && !isStacked {
                 Image(systemName: "chevron.right")
                     .font(PaeoniaTypography.caption.weight(.semibold))
@@ -111,7 +117,8 @@ struct DailyPromptInlineCard: View {
     }
 
     /// On the short row the envelope sits at the bottom of a square, leaving room above for
-    /// the letter to rise. The words center on the envelope itself, not on the room above it.
+    /// the letter to rise. The picture card's words center on the envelope itself, not on
+    /// the room above it.
     private var envelope: some View {
         let width = isCompact ? Self.compactEnvelopeWidth : isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth
         let height = width / PaeoniaEnvelopeLayer.aspect
