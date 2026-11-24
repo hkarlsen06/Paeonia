@@ -36,6 +36,8 @@ extension PairedHomeView {
                 }
                 if dailyChallengeStreak.isVisible {
                     DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
+                        // A cut-off count says nothing, so the distance gives way first.
+                        .fixedSize()
                         // Fades in once the streak is known instead of popping in.
                         .transition(.opacity)
                 }
@@ -129,10 +131,12 @@ private struct HeaderRowLayout: Layout {
         let titleWidth = min(title.sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
         let centered = bounds.midX - titleWidth / 2
         let x = min(max(centered, start), end - titleWidth)
+        // All the room from `x` to the trailing side, not exactly the width just measured, which rounds
+        // to the pixel and can leave a line of several texts a hair short, so one of them truncates.
         title.place(
             at: CGPoint(x: x, y: bounds.midY),
             anchor: .leading,
-            proposal: ProposedViewSize(width: titleWidth, height: bounds.height)
+            proposal: ProposedViewSize(width: end - x, height: bounds.height)
         )
     }
 }
