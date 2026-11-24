@@ -166,12 +166,15 @@ struct HomeStoriesStrip: View {
     }
 
     /// A wave from a cover would play under it, so the story's wave waits for the composer to
-    /// close and rings out from your avatar, which now shows the new story.
+    /// close and rings out from your avatar, which now shows the new story. It starts a beat
+    /// later: starting the wave holds the app for about a tenth of a second, and right as the
+    /// cover closes, the composer's last frames had not reached the screen yet, so it stopped
+    /// short of the edge until the wave began.
     private func playPostedWave() {
         guard hasPostedStory else { return }
         hasPostedStory = false
-        if !screenWave(from: ownAvatarFrame, style: .storyPosted) {
-            PaeoniaHaptics.storyShared()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if !screenWave(from: ownAvatarFrame, style: .storyPosted) { PaeoniaHaptics.storyShared() }
         }
     }
 
