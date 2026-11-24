@@ -358,14 +358,12 @@ struct CoupleMapSnapshot: View {
         Self.formattedDistance(from: currentCoordinate, to: partnerCoordinate)
     }
 
-    /// The road distance between two points as shown on the map pill. The card also
-    /// reads it out through VoiceOver, so both use this one formatter.
+    /// The distance between two points as Home's bar, the map card and VoiceOver show it.
     static func formattedDistance(
         from origin: CLLocationCoordinate2D,
         to destination: CLLocationCoordinate2D
     ) -> String {
-        Measurement(value: distanceMeters(origin, destination), unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
+        CoupleDistanceText.format(meters: distanceMeters(origin, destination))
     }
 
     static func distanceMeters(
