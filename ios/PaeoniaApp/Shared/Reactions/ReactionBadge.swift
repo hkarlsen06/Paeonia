@@ -7,7 +7,7 @@ struct ReactionBadge: View {
         /// A small tag that overlaps the corner of a card or a chat bubble, ringed in the
         /// background color so it stands apart from what it covers.
         case tag
-        /// Glass as tall as the reaction button beside it, and round while it holds one emoji.
+        /// The reaction pill's glass, for where the user can't react and the pill takes no taps.
         case control
     }
 
@@ -17,32 +17,14 @@ struct ReactionBadge: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `PaeoniaGlassCircleButtonStyle`'s face, so the badge matches the button next to it.
-    private static let controlHeight: CGFloat = 32
-
     var body: some View {
-        styled(HStack(spacing: 2) {
-            ForEach(emojiCounts, id: \.emoji) { item in
-                Text(verbatim: item.emoji)
-                    .font(style == .control ? .callout : PaeoniaTypography.body)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .transition(.paeoniaPop)
-                if item.count > 1 {
-                    Text(item.count, format: .number)
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .contentTransition(.numericText(value: Double(item.count)))
-                        .transition(.paeoniaPop)
-                }
-            }
-        })
-        // A reaction that changes while the badge shows pops its emoji in or out, and the
-        // capsule grows or shrinks around it.
-        .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: reactions)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: label))
+        styled(ReactionEmojis(reactions: reactions, font: style == .control ? .callout : PaeoniaTypography.body))
+            // A reaction that changes while the badge shows pops its emoji in or out, and the
+            // capsule grows or shrinks around it.
+            .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: reactions)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: Self.spokenDescription(of: reactions, participants: participants)))
     }
 
     @ViewBuilder
@@ -55,10 +37,41 @@ struct ReactionBadge: View {
                 .background(.paeoniaSurfaceSecondary, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.paeoniaBackgroundPrimary, lineWidth: 2))
         case .control:
-            content
-                .padding(.horizontal, emojiCounts.count > 1 ? PaeoniaSpacing.space8 : 0)
-                .frame(minWidth: Self.controlHeight, minHeight: Self.controlHeight)
-                .glassEffect(.regular, in: Capsule())
+            content.reactionPill(isInteractive: false)
+        }
+    }
+
+    /// "Robin reacted ❤️, You reacted 😂", for VoiceOver.
+    static func spokenDescription(of reactions: [EmojiReaction], participants: ReactionParticipants) -> String {
+        reactions.map { reaction in
+            reaction.userID == participants.currentUserID
+                ? String(localized: .reactionsYou(reaction.emoji))
+                : String(localized: .reactionsPartner(participants.partnerName, reaction.emoji))
+        }.joined(separator: ", ")
+    }
+}
+
+/// Each emoji in `reactions` once, with a 2 where both people chose it.
+struct ReactionEmojis: View {
+    let reactions: [EmojiReaction]
+    let font: Font
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(emojiCounts, id: \.emoji) { item in
+                Text(verbatim: item.emoji)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .transition(.paeoniaPop)
+                if item.count > 1 {
+                    Text(item.count, format: .number)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .contentTransition(.numericText(value: Double(item.count)))
+                        .transition(.paeoniaPop)
+                }
+            }
         }
     }
 
@@ -73,13 +86,14 @@ struct ReactionBadge: View {
         }
         return counts
     }
+}
 
-    private var label: String {
-        reactions.map { reaction in
-            reaction.userID == participants.currentUserID
-                ? String(localized: .reactionsYou(reaction.emoji))
-                : String(localized: .reactionsPartner(participants.partnerName, reaction.emoji))
-        }.joined(separator: ", ")
+extension View {
+    /// Glass as tall as `PaeoniaGlassCircleButtonStyle`'s face, and round around one emoji.
+    func reactionPill(isInteractive: Bool) -> some View {
+        padding(.horizontal, 6)
+            .frame(minWidth: 32, minHeight: 32)
+            .glassEffect(isInteractive ? .regular.interactive() : .regular, in: Capsule())
     }
 }
 

@@ -116,14 +116,17 @@ struct ReactionPickerRow: View {
     }
 }
 
-/// A small round button for tight places: it shows the user's own reaction, or a smiling face
-/// before they react, and opens `ReactionPickerRow` in a popover.
+/// A small button for tight places that opens `ReactionPickerRow` in a popover. Its face shows
+/// the user's own reaction, or a smiling face before they react.
 struct ReactionPickerButton: View {
     enum Style {
         /// A round glass button, for a corner of a card or a row.
         case floating
         /// The bare glyph, for the navigation bar, which draws the button's glass itself.
         case toolbar
+        /// A glass pill with both people's reactions, and a small smiling face while the user
+        /// has none, so one control both shows the reactions and takes the user's.
+        case pill
     }
 
     let target: ReactionTarget
@@ -137,9 +140,16 @@ struct ReactionPickerButton: View {
             styled(Button {
                 isPickerOpen = true
             } label: {
-                glyph(own: store.ownReaction(on: target))
+                if style == .pill {
+                    pillFace(store: store)
+                } else {
+                    glyph(own: store.ownReaction(on: target))
+                }
             })
             .accessibilityLabel(Text(.reactionsButton))
+            .accessibilityValue(Text(verbatim: ReactionBadge.spokenDescription(
+                of: store.reactions(on: target), participants: store.participants
+            )))
             .popover(isPresented: $isPickerOpen) {
                 ReactionPickerRow(target: target, isFramed: false) { isPickerOpen = false }
                     .padding(PaeoniaSpacing.space4)
@@ -153,6 +163,34 @@ struct ReactionPickerButton: View {
         switch style {
         case .floating: button.buttonStyle(PaeoniaGlassCircleButtonStyle())
         case .toolbar: button.buttonStyle(.plain)
+        case .pill: button.buttonStyle(PillStyle())
+        }
+    }
+
+    @ViewBuilder
+    private func pillFace(store: ReactionStore) -> some View {
+        let reactions = store.reactions(on: target)
+        if reactions.isEmpty {
+            glyph(own: nil)
+        } else {
+            HStack(spacing: PaeoniaSpacing.space4) {
+                ReactionEmojis(reactions: reactions, font: .callout)
+                if store.ownReaction(on: target) == nil {
+                    Image(systemName: "face.smiling")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .transition(.paeoniaPop)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private struct PillStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .reactionPill(isInteractive: true)
+                .paeoniaTapTarget()
         }
     }
 
@@ -170,8 +208,9 @@ struct ReactionPickerButton: View {
     }
 }
 
-/// The reactions on `target` and, where the user may react, the button for adding one. Used
-/// where a row, a card or a header has little room.
+/// The reactions on `target` in one pill. Where the user may react, a tap on it opens the emoji
+/// row. Where they can't, it shows only once someone has reacted. Used where a row, a card or a
+/// header has little room.
 struct ReactionControl: View {
     let target: ReactionTarget
     var canReact = true
@@ -180,13 +219,17 @@ struct ReactionControl: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
-            StoredReactionBadge(target: target, style: .control)
-            if canReact {
-                ReactionPickerButton(target: target)
+        if let store {
+            Group {
+                if canReact {
+                    ReactionPickerButton(target: target, style: .pill)
+                        .clearsDeliveredReactions(on: store.partnerReaction(on: target) == nil ? nil : target)
+                } else {
+                    StoredReactionBadge(target: target, style: .control)
+                }
             }
+            // The pill grows or shrinks around an emoji that pops in or out.
+            .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: store.reactions(on: target))
         }
-        // The button slides aside as the badge beside it pops in, grows or goes.
-        .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: store?.reactions(on: target))
     }
 }
