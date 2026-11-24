@@ -183,6 +183,10 @@ nonisolated enum CoupleMapState: Equatable, Sendable {
     case loading
     /// You are not sharing your location.
     case currentUnknown
+    /// You tapped share a moment ago. The card keeps its prompt with the button busy, so a
+    /// quick answer goes straight to the map. It says it is finding you only once that takes
+    /// longer (`LocationMapViewModel.findingYouDelay`).
+    case startingToShare
     /// You asked to share and the phone is looking up where you are.
     case locatingCurrent
     /// You share, but no location has been found yet. The card offers a retry.

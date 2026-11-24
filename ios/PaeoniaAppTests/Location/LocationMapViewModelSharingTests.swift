@@ -205,11 +205,11 @@ struct LocationMapViewModelSharingTests {
         #expect(secondWrite != firstWrite)
     }
 
-    /// Turning sharing on from the map card says it is finding you until the map can
-    /// show, instead of flashing the prompt, the empty map, and the partner's waiting notice
-    /// on the way.
+    /// Turning sharing on from the map card keeps the prompt, with its button busy, until the
+    /// map can show, instead of flashing the prompt, the empty map, and the partner's waiting
+    /// notice on the way.
     @Test
-    func turningSharingOnSaysFindingYouUntilThePartnersPlaceArrives() async throws {
+    func turningSharingOnKeepsThePromptBusyUntilThePartnersPlaceArrives() async throws {
         let ownerUserID = locationTestUUID("11111111-1111-1111-1111-111111111111")
         let coupleID = locationTestUUID("22222222-2222-2222-2222-222222222222")
         let visibilityStore = InMemoryLocationVisibilityRepository()
@@ -239,7 +239,7 @@ struct LocationMapViewModelSharingTests {
         for _ in 0..<100 { await Task.yield() }
         recording.cancel()
 
-        #expect(shown.states == [.currentUnknown, .locatingCurrent])
+        #expect(shown.states == [.currentUnknown, .startingToShare])
     }
 }
 

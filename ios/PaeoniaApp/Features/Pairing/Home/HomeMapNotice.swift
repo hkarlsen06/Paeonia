@@ -10,6 +10,9 @@ struct HomeMapNotice {
     var actionTitle: LocalizedStringResource?
     var actionSystemImage: String?
     var action: Action?
+    /// The action is under way, so its button shows a spinner in place of its icon. A second
+    /// tap meanwhile does nothing (`LocationMapViewModel.promptForCurrentLocation`).
+    var actionIsBusy = false
     var showsProgress = false
 
     enum Action {
@@ -27,7 +30,8 @@ struct HomeMapNotice {
     private static func id(for state: CoupleMapState) -> String {
         switch state {
         case .loading: "loading"
-        case .currentUnknown: "currentUnknown"
+        // The same prompt, so "Not now" hides both.
+        case .currentUnknown, .startingToShare: "currentUnknown"
         case .locatingCurrent: "locatingCurrent"
         case .currentLocationMissing: "currentLocationMissing"
         case .sharingPaused: "sharingPaused"
@@ -43,7 +47,7 @@ struct HomeMapNotice {
         switch state {
         case .loading, .ready:
             return nil
-        case .currentUnknown:
+        case .currentUnknown, .startingToShare:
             self.init(
                 title: .homeMapCurrentUnknownTitle,
                 message: .homeMapCurrentUnknownMessage,
@@ -52,6 +56,7 @@ struct HomeMapNotice {
                 actionSystemImage: "location.fill",
                 action: .promptCurrentLocation(onPromptCurrentLocation)
             )
+            actionIsBusy = state == .startingToShare
         case .locatingCurrent:
             self.init(
                 title: .homeMapLocatingTitle,
@@ -179,8 +184,7 @@ struct HomeMapNoticeView: View {
                     Text(title)
                 } icon: {
                     if let image = notice.actionSystemImage {
-                        Image(systemName: image)
-                            .accessibilityHidden(true)
+                        BusyIcon(systemName: image, isBusy: notice.actionIsBusy)
                     }
                 }
                 .font(PaeoniaTypography.caption.weight(.semibold))
@@ -190,6 +194,7 @@ struct HomeMapNoticeView: View {
                 .background(.paeoniaAccentPrimary, in: Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(notice.actionIsBusy ? Text(.homeMapLocatingTitle) : Text(verbatim: ""))
             .padding(.top, PaeoniaSpacing.space8)
         }
     }
@@ -203,5 +208,25 @@ struct HomeMapNoticeView: View {
                 openURL(url)
             }
         }
+    }
+}
+
+/// A button's icon, or a spinner in its place while the button's action runs. The icon keeps
+/// its room, so the button does not change size.
+struct BusyIcon: View {
+    let systemName: String
+    let isBusy: Bool
+
+    var body: some View {
+        Image(systemName: systemName)
+            .opacity(isBusy ? 0 : 1)
+            .overlay {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.paeoniaTextInverse)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }

@@ -60,12 +60,19 @@ final class LocationMapViewModel {
     /// has a phone that is sending its first place, so the map waits for it until this
     /// time before it says the partner has not opened Paeonia yet.
     private var partnerLocationDue: Date?
-    /// Sharing was just turned on here. The card says it is finding you until the map can
-    /// show both places, or the partner's place is overdue, so it does not pass through
-    /// the states in between (`setSharingEnabled`).
-    private var isTurningSharingOn = false {
+    /// Sharing was just turned on here (`setSharingEnabled`). Until the map can show both
+    /// places, or the partner's place is overdue, the card keeps its prompt with the button
+    /// busy, then says it is finding you. It does not pass through the states in between.
+    private enum SharingStart {
+        case tapped
+        case findingYou
+    }
+
+    private var sharingStart: SharingStart? {
         didSet { publishMapState() }
     }
+    @ObservationIgnored private var findingYouTask: Task<Void, Never>?
+    static let findingYouDelay: Duration = .seconds(1)
     @ObservationIgnored private var partnerLocationDueTask: Task<Void, Never>?
     static let partnerLocationGrace: TimeInterval = 5
     private var hasLoadedSnapshots: Bool { readiness == .loaded }
@@ -226,7 +233,7 @@ final class LocationMapViewModel {
         loadedVisibility = nil
         loadedOwnLocation = nil
         readiness = .loading
-        isTurningSharingOn = false
+        endSharingStart()
         lastLookupFailed = false
         mapState = .loading
         sharingEnabled = false
@@ -276,25 +283,15 @@ final class LocationMapViewModel {
 
     private func publishMapState() {
         guard hasLoadedSnapshots else { return }
-        mapState = Self.resolveMapState(
+        let state = Self.resolveMapState(
             visibility: loadedVisibility,
             ownLocation: loadedOwnLocation,
             authorization: authorizationState,
-            isLocating: locatingCount > 0 || isTurningSharingOn,
+            isLocating: locatingCount > 0 || sharingStart != nil,
             lastLookupFailed: lastLookupFailed,
             partnerLocationDue: partnerLocationDue
         )
-    }
-
-    /// Sharing was just turned on and saved. The server sends the partner's place a moment
-    /// after it hears that you share, so the card keeps finding you until then. Without a
-    /// place of your own, it says so at once.
-    func waitForPartnerLocationAfterTurningSharingOn() {
-        if lastLookupFailed {
-            isTurningSharingOn = false
-        } else {
-            expectPartnerLocation(until: Date().addingTimeInterval(Self.partnerLocationGrace))
-        }
+        mapState = state == .locatingCurrent && sharingStart == .tapped ? .startingToShare : state
     }
 
     /// Shows the waiting notice at `due` if the partner's place has not come by then.
@@ -305,13 +302,43 @@ final class LocationMapViewModel {
             try? await Task.sleep(for: .seconds(due.timeIntervalSinceNow))
             guard !Task.isCancelled, let self else { return }
             partnerLocationDue = nil
-            isTurningSharingOn = false
+            endSharingStart()
             publishMapState()
         }
     }
 
     func syncAfterLocalChange() async {
         await localChangeSyncHandler?()
+    }
+}
+
+// MARK: Turning sharing on
+
+extension LocationMapViewModel {
+    /// Sharing was just turned on and saved. The server sends the partner's place a moment
+    /// after it hears that you share, so the card keeps finding you until then. Without a
+    /// place of your own, it says so at once.
+    func waitForPartnerLocationAfterTurningSharingOn() {
+        if lastLookupFailed {
+            endSharingStart()
+        } else {
+            expectPartnerLocation(until: Date().addingTimeInterval(Self.partnerLocationGrace))
+        }
+    }
+
+    private func startSharingStart() {
+        findingYouTask?.cancel()
+        sharingStart = .tapped
+        findingYouTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.findingYouDelay)
+            guard !Task.isCancelled, let self, sharingStart == .tapped else { return }
+            sharingStart = .findingYou
+        }
+    }
+
+    private func endSharingStart() {
+        findingYouTask?.cancel()
+        sharingStart = nil
     }
 }
 
@@ -377,13 +404,17 @@ extension LocationMapViewModel {
     func showSharingChoice(_ enabled: Bool) {
         sharingEnabled = enabled
         hasResolvedSharingPreference = true
-        isTurningSharingOn = enabled
+        if enabled {
+            startSharingStart()
+        } else {
+            endSharingStart()
+        }
     }
 
     /// Puts the switch back after a sharing choice could not be saved.
     func restoreSharingValue(_ enabled: Bool) {
         sharingEnabled = enabled
-        isTurningSharingOn = false
+        endSharingStart()
     }
 
     func show(_ newNotice: Notice) {

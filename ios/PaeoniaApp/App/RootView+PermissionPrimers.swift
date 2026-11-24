@@ -211,7 +211,8 @@ extension RootView {
     /// so after a second it stops waiting.
     private func waitForMapToLand() async {
         let model = locationViewModel
-        for await state in Observations({ model.mapState }) where state != .locatingCurrent && state != .loading {
+        let findingYou: [CoupleMapState] = [.startingToShare, .locatingCurrent, .loading]
+        for await state in Observations({ model.mapState }) where !findingYou.contains(state) {
             break
         }
         guard case .ready = model.mapState else { return }

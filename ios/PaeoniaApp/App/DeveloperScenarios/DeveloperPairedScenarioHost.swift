@@ -155,6 +155,7 @@
       switch UserDefaults.standard.string(forKey: "proto.home.mapState") {
       case "loading": .loading
       case "currentUnknown": .currentUnknown
+      case "startingToShare": .startingToShare
       case "locatingCurrent": .locatingCurrent
       case "currentLocationMissing": .currentLocationMissing
       case "sharingPaused": .sharingPaused(until: .now.addingTimeInterval(3 * 3_600))
@@ -263,8 +264,8 @@
         .task {
           if sharesLocationLater {
             try? await Task.sleep(for: .seconds(6))
-            shareLocationState = .locatingCurrent
-            try? await Task.sleep(for: .seconds(1.5))
+            shareLocationState = .startingToShare
+            try? await Task.sleep(for: .seconds(0.5))
             shareLocationState = readyMapState
             return
           }

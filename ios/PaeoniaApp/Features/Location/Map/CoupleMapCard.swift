@@ -47,7 +47,7 @@ struct CoupleMapCard: View {
                 Color.paeoniaBackgroundSecondary
             }
             .accessibilityHidden(true)
-        case .currentUnknown:
+        case .currentUnknown, .startingToShare:
             emptyCard(
                 MapEmptyState(
                     title: .homeMapCurrentUnknownTitle,
@@ -55,7 +55,8 @@ struct CoupleMapCard: View {
                     systemImage: "location.slash.fill",
                     actionTitle: .homeMapCurrentUnknownButton,
                     actionSystemImage: "location.fill",
-                    action: onPromptCurrentLocation
+                    action: onPromptCurrentLocation,
+                    actionIsBusy: state == .startingToShare
                 )
             )
         case .locatingCurrent:
