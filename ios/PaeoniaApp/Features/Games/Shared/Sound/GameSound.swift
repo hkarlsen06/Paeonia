@@ -6,8 +6,8 @@ import Foundation
 nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// A wooden tap for picking something: a tile, a word, a board.
     case tap = "Tap"
-    /// The tap, one note higher for each step in a row, climbing the F major pentatonic
-    /// scale. Pass the step as `variation`, from 0. Steps past the top note hold it.
+    /// Rising chromatic note (G4 to E5) for each letter placed in a row, leading into Chime's F5 release.
+    /// Pass the step as `variation`, from 0. Steps past the top note hold it.
     case climb = "Climb"
     /// A tiny click for counting up and for sliding between choices.
     case tick = "Tick"

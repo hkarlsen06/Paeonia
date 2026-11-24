@@ -12,7 +12,7 @@ Paths and commands in the linked guides are relative to the repository root. Rea
 
 ## Game audio
 
-Before adding or changing game, call or pairing sounds, read [the audio standard](../docs/game-audio.md). Every bundled sound comes from `ios/Scripts/app-sounds.json` through `python3 ios/Scripts/app-sounds.py`, which uses earshot and normalizes the files. Use the shared `GameSound` levels for playback.
+Before adding or changing game, call or pairing sounds, read [the audio standard](../docs/game-audio.md). The 13 melodic game and call cues are rendered deterministically by `swift ios/Scripts/melodic-sounds.swift` (GS piano + felt filter + normalization); remaining non-recorded sounds come from `ios/Scripts/app-sounds.json` through `python3 ios/Scripts/app-sounds.py`. Use the shared `GameSound` levels for playback.
 
 ## Libraries.dev effects
 
