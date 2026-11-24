@@ -1,9 +1,17 @@
 import SwiftUI
 
 extension ThreadChatComposer {
-    /// The microphone, with the camera for a view-once photo or video beside it.
+    /// The microphone, with the camera for a view-once photo or video after it. Each circle sits
+    /// in a 44 point target, so with no spacing the gap between them matches their inset from
+    /// the end of the field.
     var microphoneAndCamera: some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
+        HStack(spacing: 0) {
+            roundButton(
+                systemImage: "mic.fill",
+                label: .dailyChatComposerRecord,
+                isProminent: false,
+                action: startRecording
+            )
             if let onOpenViewOnceCamera {
                 roundButton(
                     systemImage: "camera.fill",
@@ -13,12 +21,6 @@ extension ThreadChatComposer {
                 )
                 .accessibilityIdentifier("chat.composer.viewOnceCamera")
             }
-            roundButton(
-                systemImage: "mic.fill",
-                label: .dailyChatComposerRecord,
-                isProminent: false,
-                action: startRecording
-            )
         }
     }
 

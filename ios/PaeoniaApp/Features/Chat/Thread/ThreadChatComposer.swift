@@ -329,7 +329,7 @@ extension ThreadChatComposer {
             .accessibilityHidden(true)
     }
 
-    /// The mic while the field is empty, with the view-once camera beside it, and the send
+    /// The mic while the field is empty, with the view-once camera after it, and the send
     /// button otherwise. A full-height slot centers it on one line and keeps it at the bottom
     /// when the text grows.
     private var trailingButton: some View {
