@@ -197,6 +197,8 @@ struct MainTabView: View {
     @State var isCoupleChatRequested = false
     /// The couple chat is open over the tabs, pulled in from the right edge.
     @State var isCoupleChatSlidOver = false
+    /// Counts the taps on the Just us button that start the swipe lesson (`tapJustUsButton`).
+    @State var justUsLessons = 0
     /// What the Questions tab has pushed: the Topics shelf and a topic.
     @State var questionsPath: [QuestionsDestination] = []
     /// The private topic the person tapped before saying yes to private topics.
@@ -234,6 +236,8 @@ struct MainTabView: View {
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
+    @Environment(\.accessibilitySwitchControlEnabled) var switchControlEnabled
     @Environment(\.scenePhase) var scenePhase
     @Environment(CallCenter.self) var callCenter: CallCenter?
     /// False while the cold-launch intro still covers the app. The streak milestone

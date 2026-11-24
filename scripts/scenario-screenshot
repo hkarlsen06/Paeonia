@@ -242,7 +242,7 @@ while read -r kind; do
 done < <(sed -nE 's/^ *case [A-Za-z]+ = "([a-z_]+)"$/\1/p' ios/PaeoniaApp/Features/Games/Models/GameKind.swift)
 # The game chat would peek up under each game screen once, and Just us would peek in
 # from the right edge on Home, as on a new phone (SwipeLessons).
-learned_swipe="<$(printf '%s' '{"peekCount":0,"hasSwiped":true,"buttonOpensAfterPeeks":0,"tipIsDue":false,"tipShown":false}' | xxd -p | tr -d '\n')>"
+learned_swipe="<$(printf '%s' '{"peekCount":0,"hasSwiped":true,"buttonOpensAfterPeeks":0,"tipIsDue":false,"tipShown":false,"lessonShown":true}' | xxd -p | tr -d '\n')>"
 launch_args+=(-paeonia.games.chatSwipeLessons.v1 "$learned_swipe" -paeonia.chats.justUsSwipeLessons.v1 "$learned_swipe")
 launch() {
   xcrun simctl launch --terminate-running-process "$sim" "$bundle_id" \

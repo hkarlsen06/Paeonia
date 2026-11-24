@@ -18,7 +18,8 @@ extension MainTabView {
         tabNavigation
             .coupleChatSlideOver(
                 isPresented: $isCoupleChatSlidOver, isEnabled: allowsCoupleChatSwipe, peeks: coupleChatPeekIsWelcome,
-                partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome
+                partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome,
+                lessons: justUsLessons
             )
             .callOverlay(
                 participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,

@@ -1,7 +1,3 @@
-import MapKit
-import MapLibre
-import PencilKit
-import RealityKit
 import SwiftUI
 import UIKit
 
@@ -18,13 +14,18 @@ extension View {
     /// `partnerOpened` grows while `partnerPeeks` is true, however well the person knows the
     /// swipe, because the partner is in the chat now. A tap on the edge while it shows slides
     /// the chat in, and a swipe that starts on it pulls the chat from there.
-    func coupleChatSlideOver(
-        isPresented: Binding<Bool>, isEnabled: Bool, peeks: Bool, partnerOpened: Int, partnerPeeks: Bool
+    ///
+    /// Each time `lessons` grows the edge plays the swipe lesson: it springs in, tugs inward in
+    /// time with three arrows and the words beside it, holds, and goes back. The Just us button's
+    /// first tap starts it. When the lesson can't play, the chat opens.
+    func coupleChatSlideOver( // swiftlint:disable:this function_parameter_count
+        isPresented: Binding<Bool>, isEnabled: Bool, peeks: Bool, partnerOpened: Int, partnerPeeks: Bool,
+        lessons: Int
     ) -> some View {
         modifier(
             CoupleChatSlideOver(
                 isPresented: isPresented, isEnabled: isEnabled, peeks: peeks, partnerOpened: partnerOpened,
-                partnerPeeks: partnerPeeks
+                partnerPeeks: partnerPeeks, lessons: lessons
             )
         )
     }
@@ -37,7 +38,7 @@ private enum CoupleChatSlidePosition: Equatable {
     case peeking
     /// Following a finger, with the chat this far in from the right edge. The finger came in
     /// from the screen's right edge to open it, or from the chat's left edge to close it.
-    case dragging(CGFloat, from: EdgeSwipe.Edge)
+    case dragging(CGFloat, from: CoupleChatEdgeSwipe.Edge)
     case shown
 }
 
@@ -47,12 +48,17 @@ private struct CoupleChatSlideOver: ViewModifier {
     private static let settleFraction: CGFloat = 1 / 3
     /// How much of the chat shows while it peeks in.
     private static let peekWidth: CGFloat = 64
+    /// How far the strip is pulled in past `peekWidth` during the lesson.
+    private static let lessonTugDistance: CGFloat = 5
+    /// The width the lesson's words and arrows may take left of the strip.
+    fileprivate static let lessonHintRoom: CGFloat = 280
 
     @Binding var isPresented: Bool
     let isEnabled: Bool
     let peeks: Bool
     let partnerOpened: Int
     let partnerPeeks: Bool
+    let lessons: Int
 
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,12 +79,18 @@ private struct CoupleChatSlideOver: ViewModifier {
     @State private var chatHasKeyboard = false
     /// The peek for the partner opening the chat, which the screen changing ends early.
     @State private var partnerPeek: Task<Void, Never>?
+    /// The swipe lesson, from the first frame of the strip to its going back.
+    @State private var lessonTask: Task<Void, Never>?
+    /// How far past its resting place the strip is pulled in during the lesson, in time with the arrows.
+    @State private var lessonTug: CGFloat = 0
+    /// Shows the words and arrows beside the strip, from when their first pulse starts.
+    @State private var lessonHintStart: Date?
 
     private var slide: Animation? {
         reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
     }
 
-    private var draggingEdge: EdgeSwipe.Edge? {
+    private var draggingEdge: CoupleChatEdgeSwipe.Edge? {
         if case .dragging(_, let edge) = position { return edge }
         return nil
     }
@@ -91,7 +103,7 @@ private struct CoupleChatSlideOver: ViewModifier {
     private var offset: CGFloat {
         switch position {
         case .hidden: width
-        case .peeking: width - Self.peekWidth
+        case .peeking: width - Self.peekWidth - lessonTug
         case .dragging(let distance, _): max(0, width - distance)
         case .shown: 0
         }
@@ -101,13 +113,20 @@ private struct CoupleChatSlideOver: ViewModifier {
         // The screens under the chat keep their layout while its keyboard is up, so a game
         // or a drawing is not squeezed, and drawn again smaller, out of sight.
         let keyboardIsChats = (isMounted && !showsPeek) || chatHasKeyboard
-        content
-            .environment(\.keyboardBelongsElsewhere, keyboardIsChats)
-            .ignoresSafeArea(.keyboard, edges: keyboardIsChats ? .bottom : [])
-            .accessibilityHidden(position == .shown)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .background { edgeSwipes }
-            .overlay { if isMounted { slideOver } }
+        return reacting(
+            to: content
+                .environment(\.keyboardBelongsElsewhere, keyboardIsChats)
+                .ignoresSafeArea(.keyboard, edges: keyboardIsChats ? .bottom : [])
+                .accessibilityHidden(position == .shown)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .background { edgeSwipes }
+                .overlay { if isMounted { slideOver } }
+        )
+    }
+
+    /// What starts and ends the peeks and the lesson, and follows the keyboard and the couple.
+    private func reacting(to view: some View) -> some View {
+        view
             .task(id: peeks && isEnabled && chatContext.isAvailable) { await peek(teaches: true) }
             .task(id: PrewarmKey(
                 isEnabled: isEnabled, isAvailable: chatContext.isAvailable, coupleID: chatContext.coupleID
@@ -121,6 +140,13 @@ private struct CoupleChatSlideOver: ViewModifier {
             }
             .onChange(of: partnerPeeks && isEnabled) { _, welcome in
                 if !welcome { partnerPeek?.cancel() }
+            }
+            .onChange(of: lessons) { _, _ in
+                lessonTask?.cancel()
+                lessonTask = Task { await teachSwipe() }
+            }
+            .onChange(of: peeks && isEnabled) { _, welcome in
+                if !welcome, lessonTask != nil { endLesson() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 if isMounted, !showsPeek { chatHasKeyboard = true }
@@ -145,17 +171,17 @@ private struct CoupleChatSlideOver: ViewModifier {
         ZStack {
             // Off while the chat is open, so its own swipes near the edge work, but on for the
             // whole of a swipe, which shows the chat and so ends the screen's `isEnabled`.
-            EdgeSwipe(
+            CoupleChatEdgeSwipe(
                 edge: .right,
                 isEnabled: draggingEdge == .right || showsPeek
                     || (isEnabled && chatContext.isAvailable && !isMounted),
-                reach: showsPeek ? Self.peekWidth : EdgeSwipe.edgeWidth,
+                reach: showsPeek ? Self.peekWidth : CoupleChatEdgeSwipe.edgeWidth,
                 onBegan: begin,
                 onChanged: { position = .dragging(swipeStart + $0, from: .right) },
                 onEnded: { end(projectedDistance: swipeStart + $0) }
             )
             // Like the system's back swipe, which a chat at the root of its stack doesn't have.
-            EdgeSwipe(
+            CoupleChatEdgeSwipe(
                 edge: .left,
                 isEnabled: isOpen,
                 onBegan: { position = .dragging(width, from: .left) },
@@ -172,11 +198,7 @@ private struct CoupleChatSlideOver: ViewModifier {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             if showsPeek {
-                CoupleChatPeekStrip(participants: chatContext.participants, width: Self.peekWidth)
-                    .onTapGesture { isPresented = true }
-                    .shadow(color: .black.opacity(0.3), radius: 16)
-                    .modifier(PanelSlide(offset: offset, axis: .horizontal))
-                    .accessibilityHidden(true)
+                peekStrip
             } else {
                 Group {
                     if let chat {
@@ -218,14 +240,7 @@ private struct CoupleChatSlideOver: ViewModifier {
             withAnimation(slide) { position = .peeking }
             try? await Task.sleep(for: .seconds(1.4))
         }
-        guard position == .peeking || position == .hidden, showsPeek else { return }
-        withAnimation(slide) {
-            position = .hidden
-        } completion: {
-            guard position == .hidden else { return }
-            isMounted = false
-            showsPeek = false
-        }
+        retractPeek()
     }
 
     private struct PrewarmKey: Equatable {
@@ -247,6 +262,7 @@ private struct CoupleChatSlideOver: ViewModifier {
     }
 
     private func begin() {
+        stopLesson()
         PaeoniaKeyboard.dismiss()
         swipeStart = position == .peeking ? Self.peekWidth : 0
         showsPeek = false
@@ -327,6 +343,88 @@ private struct CoupleChatSlideOver: ViewModifier {
     }
 }
 
+extension CoupleChatSlideOver {
+    private var peekStrip: some View {
+        CoupleChatPeekStrip(participants: chatContext.participants, width: Self.peekWidth)
+            .onTapGesture { isPresented = true }
+            .shadow(color: .black.opacity(0.3), radius: 16)
+            .overlay(alignment: .leading) {
+                // Room left of the strip, with the hint ending a little before the strip's edge.
+                Color.clear
+                    .frame(width: Self.lessonHintRoom)
+                    .overlay(alignment: .trailing) {
+                        if let lessonHintStart {
+                            CoupleChatSwipeHint(startedAt: lessonHintStart)
+                                .padding(.trailing, PaeoniaSpacing.space8)
+                                .transition(.opacity)
+                        }
+                    }
+                    .offset(x: -Self.lessonHintRoom)
+            }
+            .modifier(PanelSlide(offset: offset, axis: .horizontal))
+            .accessibilityHidden(true)
+    }
+
+    /// Takes the strip back and unmounts it, unless a swipe or a tap has taken it over.
+    private func retractPeek() {
+        guard position == .peeking || position == .hidden, showsPeek else { return }
+        withAnimation(slide) {
+            position = .hidden
+        } completion: {
+            guard position == .hidden else { return }
+            isMounted = false
+            showsPeek = false
+        }
+    }
+
+    /// The first tap on the Just us button shows the swipe in the strip itself, so the person sees
+    /// what to do and where. It springs in past its place, tugs inward three times as the arrows
+    /// light up toward the middle of the screen, holds, and goes back. A tap or a swipe on the
+    /// strip, or a second tap on the button, opens the chat from there (`begin`). If the strip
+    /// can't show, the tap opens the chat.
+    private func teachSwipe() async {
+        guard isEnabled, chatContext.isAvailable, !reduceMotion, !isMounted, !PaeoniaAppWindow.isCovered else {
+            isPresented = true
+            return
+        }
+        SwipeLessons[.justUs].taught()
+        showsPeek = true
+        isMounted = true
+        await Self.waitUntilMounted()
+        guard !Task.isCancelled, position == .hidden else { return }
+        // Enough bounce to pass the strip's place by about a fifth of its width.
+        withAnimation(.spring(duration: 0.55, bounce: 0.5)) { position = .peeking }
+        let pulsesStart = Date.now.addingTimeInterval(0.55)
+        withAnimation(.easeOut(duration: 0.3)) { lessonHintStart = pulsesStart }
+        do {
+            try await Task.sleep(for: .milliseconds(550))
+            for _ in 0..<CoupleChatSwipeHint.cycles {
+                withAnimation(.easeInOut(duration: 0.5)) { lessonTug = Self.lessonTugDistance }
+                try await Task.sleep(for: .milliseconds(500))
+                withAnimation(.spring(duration: 0.5, bounce: 0.35)) { lessonTug = 0 }
+                try await Task.sleep(for: .seconds(CoupleChatSwipeHint.cycle - 0.5))
+            }
+            try await Task.sleep(for: .seconds(2.2))
+        } catch {
+            return
+        }
+        endLesson()
+    }
+
+    /// Stops the lesson and takes the strip back.
+    private func endLesson() {
+        stopLesson()
+        retractPeek()
+    }
+
+    private func stopLesson() {
+        lessonTask?.cancel()
+        lessonTask = nil
+        withAnimation(.easeOut(duration: 0.2)) { lessonHintStart = nil }
+        lessonTug = 0
+    }
+}
+
 /// The chat's left edge while it peeks in: the partner's face on the chat's background, so it
 /// reads as the chat the swipe opens.
 private struct CoupleChatPeekStrip: View {
@@ -348,156 +446,5 @@ private struct CoupleChatPeekStrip: View {
                 .frame(width: width)
             }
             .ignoresSafeArea()
-    }
-}
-
-/// A swipe that starts at one edge of the screen and moves away from it. It sits on the window,
-/// because the tabs are UIKit containers with SwiftUI inside, and takes only touches on the
-/// screens under this view, never on a sheet over them. At the edge it wins over the
-/// scrolling, dragging and buttons under the finger, as the system's back swipe does.
-private struct EdgeSwipe: UIViewRepresentable {
-    enum Edge {
-        /// Opens the chat over the screens.
-        case right
-        /// Closes the chat that covers them.
-        case left
-    }
-
-    /// A touch this close to the edge can start the swipe. The finger lands about this far in
-    /// when it comes in from the side of the phone.
-    static let edgeWidth: CGFloat = 24
-
-    let edge: Edge
-    let isEnabled: Bool
-    /// How far from the edge a touch can start the swipe.
-    var reach = edgeWidth
-    let onBegan: () -> Void
-    /// How far from the edge the finger has come.
-    let onChanged: (CGFloat) -> Void
-    /// The finger left. Says how far from the edge it was, counting where its speed would carry it.
-    let onEnded: (CGFloat) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(edge: edge)
-    }
-
-    func makeUIView(context _: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.onBegan = onBegan
-        context.coordinator.onChanged = onChanged
-        context.coordinator.onEnded = onEnded
-        context.coordinator.isEnabled = isEnabled
-        context.coordinator.reach = reach
-        // The window is there once this view is in it.
-        DispatchQueue.main.async {
-            context.coordinator.install(from: uiView)
-        }
-    }
-
-    static func dismantleUIView(_: UIView, coordinator: Coordinator) {
-        coordinator.remove()
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let edge: Edge
-        var reach = EdgeSwipe.edgeWidth
-        var onBegan: () -> Void = {}
-        var onChanged: (CGFloat) -> Void = { _ in }
-        var onEnded: (CGFloat) -> Void = { _ in }
-        var isEnabled = false {
-            didSet { recognizer?.isEnabled = isEnabled }
-        }
-        /// The screens this swipe works on. A sheet or cover is outside it.
-        private weak var screens: UIView?
-        private var recognizer: UIPanGestureRecognizer?
-
-        /// Moving away from the right edge is moving left.
-        private var away: CGFloat { edge == .right ? -1 : 1 }
-
-        init(edge: Edge) {
-            self.edge = edge
-        }
-
-        func install(from view: UIView) {
-            guard recognizer == nil, let window = view.window else { return }
-            screens = window.rootViewController?.view
-            let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
-            recognizer.maximumNumberOfTouches = 1
-            recognizer.delegate = self
-            recognizer.isEnabled = isEnabled
-            window.addGestureRecognizer(recognizer)
-            self.recognizer = recognizer
-        }
-
-        func remove() {
-            guard let recognizer else { return }
-            recognizer.view?.removeGestureRecognizer(recognizer)
-            self.recognizer = nil
-        }
-
-        @objc private func handle(_ recognizer: UIPanGestureRecognizer) {
-            let distance = away * recognizer.translation(in: nil).x
-            switch recognizer.state {
-            case .began:
-                onBegan()
-                onChanged(max(0, distance))
-            case .changed:
-                onChanged(max(0, distance))
-            case .ended:
-                onEnded(distance + away * recognizer.velocity(in: nil).x * 0.15)
-            case .cancelled, .failed:
-                onEnded(0)
-            default:
-                break
-            }
-        }
-
-        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            let point = touch.location(in: nil)
-            guard touch.type == .direct, let screens, let window = screens.window, let view = touch.view,
-                view.isDescendant(of: screens)
-            else { return false }
-            switch edge {
-            case .right:
-                // A drawing, a map, a game's 3D scene or board, and a slider keep a drag that
-                // starts on them, even at the edge.
-                guard point.x >= window.bounds.maxX - reach, !GameDragRegionView.holds(point)
-                else { return false }
-                return !touch.startsInView { view in
-                    (view is PKCanvasView && view.isUserInteractionEnabled) || view is MKMapView
-                        || view is MLNMapView || view is ARView || view is UISlider
-                }
-            case .left:
-                // A screen pushed inside the chat, such as a report, keeps the system's back swipe.
-                let stack = sequence(first: view as UIResponder, next: \.next)
-                    .first { $0 is UINavigationController } as? UINavigationController
-                return point.x <= window.bounds.minX + reach && (stack?.viewControllers.count ?? 0) <= 1
-            }
-        }
-
-        /// The finger moves mostly away from the edge. A drag up or down at the edge still scrolls.
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let velocity = pan.velocity(in: nil)
-            return ThreadChatPanGestureResolver.hasDirectionalHorizontalIntent(
-                velocity: CGSize(width: velocity.x, height: velocity.y),
-                direction: edge == .right ? .left : .right
-            )
-        }
-
-        /// A pan under the finger waits until this swipe has failed. Only a touch at the
-        /// edge reaches this swipe, so nothing else waits.
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            otherGestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer !== gestureRecognizer
-        }
     }
 }

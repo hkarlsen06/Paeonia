@@ -33,6 +33,8 @@ struct PairedHomeView: View {
     var hearts: HeartsViewModel?
     var onOpenGame: (GamesDestination) -> Void = { _ in }
     var onTapStreak: (() -> Void)?
+    /// Opens "Just us" from the button in the header.
+    var onOpenJustUs: () -> Void = {}
     var onOpenDailyChallenge: () -> Void = {}
     /// Opens the answer flow of an earlier question shown as a locked row on the daily card.
     var onOpenPartnerQuestion: (UUID) -> Void = { _ in }
@@ -119,6 +121,7 @@ struct PairedHomeView: View {
         hearts: HeartsViewModel? = nil,
         onOpenGame: @escaping (GamesDestination) -> Void = { _ in },
         onTapStreak: (() -> Void)? = nil,
+        onOpenJustUs: @escaping () -> Void = {},
         onOpenDailyChallenge: @escaping () -> Void = {},
         onOpenPartnerQuestion: @escaping (UUID) -> Void = { _ in },
         firstSteps: HomeFirstSteps? = nil,
@@ -161,6 +164,7 @@ struct PairedHomeView: View {
         self.hearts = hearts
         self.onOpenGame = onOpenGame
         self.onTapStreak = onTapStreak
+        self.onOpenJustUs = onOpenJustUs
         self.onOpenDailyChallenge = onOpenDailyChallenge
         self.onOpenPartnerQuestion = onOpenPartnerQuestion
         self.firstSteps = firstSteps
@@ -318,7 +322,7 @@ extension PairedHomeView {
             onPromptCurrentLocation: onPromptCurrentLocation,
             onRefresh: onRefresh
         ) { title in
-            markAndStreakRow(title: title)
+            markAndActionsRow(title: title)
         } sheet: {
             // One pop-up card at most above the tiles, so the map keeps its height. A planned
             // call goes above the tiles too, because it is the one thing here with a time.

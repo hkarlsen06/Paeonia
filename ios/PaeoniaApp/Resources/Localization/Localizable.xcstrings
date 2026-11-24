@@ -9631,6 +9631,24 @@
         }
       }
     },
+    "chats.coupleChat.swipeHint" : {
+      "comment" : "Words beside the edge of Just us while it peeks in from the right on Us, after the first tap on the Just us button. Three arrows next to them light up toward the screen's middle. Teaches that the chat opens by swiping in from the screen's edge.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe from the edge anytime"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sveip inn fra kanten når som helst"
+          }
+        }
+      }
+    },
     "chats.coupleChat.swipeTip" : {
       "comment" : "Tip that shows once on the Chats tab, as Just us closes, after the person has opened Just us with its card several times and never with the swipe in from the right edge",
       "extractionState" : "manual",
@@ -18626,7 +18644,7 @@
       }
     },
     "games.conversation.partnerInChat" : {
-      "comment" : "Spoken on a game's chat button while the partner has that chat open, and shown beside the partner's photo when the chat peeks up under the game because they opened it. %@ is the partner's name.",
+      "comment" : "Spoken on a chat button (a game's chat, or Just us on the Us tab) while the partner has that chat open, and shown beside the partner's photo when a game's chat peeks up under the game because they opened it. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

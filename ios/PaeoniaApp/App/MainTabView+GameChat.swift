@@ -258,6 +258,19 @@ extension MainTabView {
         withTransaction(transaction) { gamesPath = visit.originGamesPath }
     }
 
+    /// The Just us button on Us. The first tap teaches the swipe in from the edge instead of opening
+    /// the chat, and the next tap opens it. A phone that can't show the lesson, or a person who
+    /// can't swipe, opens the chat at once.
+    func tapJustUsButton() {
+        let lessonCanRun = !reduceMotion && !voiceOverEnabled && !switchControlEnabled
+            && allowsCoupleChatSwipe && !isCoupleChatSlidOver
+        guard lessonCanRun, SwipeLessons[.justUs].lessonIsDue else {
+            showCoupleChat()
+            return
+        }
+        justUsLessons += 1
+    }
+
     /// Shows "Just us" after a tap inside the app: Message or a callout on the partner's avatar,
     /// the call's message button, or a message's banner. Already on screen, it stays. With no chat
     /// on screen, or only the game's chat that it closes, it slides over what is there. Another
