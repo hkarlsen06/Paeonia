@@ -49,6 +49,7 @@ extension PairedHomeView {
                 CallButton()
                 JustUsButton(action: onOpenJustUs)
             }
+            .environment(\.toolbarIconRoom, PaeoniaSpacing.space12)
             .padding(.horizontal, PaeoniaSpacing.space4)
             .glassEffect(.regular.interactive(), in: Capsule())
         }

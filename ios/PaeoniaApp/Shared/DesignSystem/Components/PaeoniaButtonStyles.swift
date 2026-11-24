@@ -275,12 +275,18 @@ struct PaeoniaDestructiveButtonStyle: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// The room on each side of a toolbar icon's symbol (`paeoniaToolbarIconFrame`). A navigation
+    /// bar spaces its items itself, so it stays 0 there. A pill of glass that a screen draws itself
+    /// sets it, so each icon gets a full tap target and the same room from the pill's edge.
+    @Entry var toolbarIconRoom: CGFloat = 0
+}
+
 extension View {
-    /// The tap target for an icon in a toolbar or a pill of glass, with the same room on each
-    /// side of the symbol. A fixed 44-point square leaves more room around a narrow symbol than a
-    /// wide one, so a phone beside chat bubbles sat further from the pill's edge than they did.
-    /// `widestSymbol` is the widest symbol the button switches between, so the frame keeps its
-    /// size when the symbol changes. Set the font outside this, so the measuring symbol gets it.
+    /// The tap target for an icon in a toolbar or a pill of glass. `widestSymbol` is the widest
+    /// symbol the button switches between, so the frame keeps its size when the symbol changes, and
+    /// a narrow phone gets the same room beside it as wide chat bubbles. Set the font outside this,
+    /// so the measuring symbol gets it.
     func paeoniaToolbarIconFrame(widestSymbol: String) -> some View {
         paeoniaToolbarIconFrame(widestSymbol: widestSymbol) { EmptyView() }
     }
@@ -288,16 +294,27 @@ extension View {
     /// The same, with `badge` centred on the symbol's top trailing corner, so a dot sits on the
     /// icon and not out at the edge of the tap target.
     func paeoniaToolbarIconFrame(widestSymbol: String, @ViewBuilder badge: () -> some View) -> some View {
+        modifier(PaeoniaToolbarIconFrame(widestSymbol: widestSymbol, badge: badge()))
+    }
+}
+
+private struct PaeoniaToolbarIconFrame<Badge: View>: ViewModifier {
+    let widestSymbol: String
+    let badge: Badge
+
+    @Environment(\.toolbarIconRoom) private var room
+
+    func body(content: Content) -> some View {
         ZStack {
             Image(systemName: widestSymbol).hidden()
-            self
+            content
         }
         .overlay(alignment: .topTrailing) {
-            badge()
+            badge
                 .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                 .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
         }
-        .padding(.horizontal, PaeoniaSpacing.space12)
+        .padding(.horizontal, room)
         .frame(height: PaeoniaSpacing.compactButtonHeight)
     }
 }
