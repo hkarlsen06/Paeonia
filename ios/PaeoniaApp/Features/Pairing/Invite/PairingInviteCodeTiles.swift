@@ -73,17 +73,13 @@ private struct PairingInviteCodeCharacterTile: View {
             return
         }
 
-        let delay = Double(index) * 0.035
+        // Silent: the sound engine is cold when this screen appears, so six clicks
+        // 35 ms apart queued behind its start and played as one glitchy burst.
         withAnimation(
             .spring(response: 0.42, dampingFraction: 0.58)
-            .delay(delay)
+            .delay(Double(index) * 0.035)
         ) {
             isSettled = true
-        }
-        // A quiet click as each tile lands, so the six make a short run.
-        Task {
-            try? await Task.sleep(for: .seconds(delay + 0.12))
-            GameSound.tick.play()
         }
     }
 }
