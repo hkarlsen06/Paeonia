@@ -10,6 +10,9 @@ protocol StoryComposerDestination: AnyObject {
     /// The line above Share, or nil when there is nothing to explain.
     func explainer(partnerName: String) -> LocalizedStringResource?
     func shareLabel(partnerName: String) -> LocalizedStringResource
+    /// True when the viewer lets media close to the screen's shape fill it (`StoryMediaFit`).
+    /// The editor then shows it the same way, so it never shows more than the partner sees.
+    var mediaMayFill: Bool { get }
     /// The question before the photo or video is thrown away.
     var discardTitle: LocalizedStringResource { get }
     /// Returns true once the queue holds it. The composer then closes. On false the composer
@@ -26,6 +29,8 @@ extension StoriesViewModel: StoryComposerDestination {
     func shareLabel(partnerName: String) -> LocalizedStringResource {
         .storiesComposerShare(partnerName)
     }
+
+    var mediaMayFill: Bool { true }
 
     var discardTitle: LocalizedStringResource { .storiesComposerDiscardTitle }
 }

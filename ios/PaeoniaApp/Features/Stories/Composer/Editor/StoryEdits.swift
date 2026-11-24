@@ -140,10 +140,12 @@ nonisolated struct StoryEditorLayout: Equatable {
     /// The kept part on screen.
     let frame: CGRect
 
-    init(sourceSize: CGSize, crop: CGRect?, screen: CGSize) {
+    /// `mayFill` lets media close to the screen's shape fill it (`StoryMediaFit`), as the
+    /// story viewer shows it. Otherwise the whole kept part shows.
+    init(sourceSize: CGSize, crop: CGRect?, screen: CGSize, mayFill: Bool) {
         let kept = crop ?? Self.whole
         let frameSize = CGSize(width: sourceSize.width * kept.width, height: sourceSize.height * kept.height)
-        frame = StoryMediaFit.fills(frameSize, in: screen)
+        frame = mayFill && StoryMediaFit.fills(frameSize, in: screen)
             ? Self.filled(frameSize, in: CGRect(origin: .zero, size: screen))
             : Self.fitted(frameSize, in: CGRect(origin: .zero, size: screen))
         let width = frame.width / kept.width

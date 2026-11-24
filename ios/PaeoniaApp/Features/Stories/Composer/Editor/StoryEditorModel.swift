@@ -17,6 +17,8 @@ final class StoryEditorModel {
     /// The photo's or the video's upright size. Its shape and the crop decide the frame's.
     let sourceSize: CGSize
     let isVideo: Bool
+    /// The destination's `mediaMayFill`.
+    let mediaMayFill: Bool
     private(set) var edits: StoryEdits
     private(set) var mode: StoryEditorMode
     /// The crop being dragged while cropping, in 0...1 of the source.
@@ -35,12 +37,15 @@ final class StoryEditorModel {
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
+    /// The crop when the pinch started.
+    @ObservationIgnored private var pinchStart: CGRect?
 
     init(
-        composer: StoryComposerModel, edits: StoryEdits = StoryEdits(), mode: StoryEditorMode = .idle,
-        textPart: StoryTextPart = .words
+        composer: StoryComposerModel, mediaMayFill: Bool, edits: StoryEdits = StoryEdits(),
+        mode: StoryEditorMode = .idle, textPart: StoryTextPart = .words
     ) {
         self.composer = composer
+        self.mediaMayFill = mediaMayFill
         switch composer.media {
         case let .photo(_, preview):
             sourceSize = preview.size
@@ -67,7 +72,11 @@ final class StoryEditorModel {
     }
 
     var layout: StoryEditorLayout {
-        StoryEditorLayout(sourceSize: sourceSize, crop: edits.crop, screen: screen)
+        layout(cropping: edits.crop)
+    }
+
+    private func layout(cropping crop: CGRect?) -> StoryEditorLayout {
+        StoryEditorLayout(sourceSize: sourceSize, crop: crop, screen: screen, mayFill: mediaMayFill)
     }
 
     var editedText: StoryTextItem? {
@@ -165,11 +174,39 @@ final class StoryEditorModel {
             && abs(draftCrop.width - whole.width) < 0.001 && abs(draftCrop.height - whole.height) < 0.001
         let crop = isWhole ? nil : draftCrop
         if crop != edits.crop {
-            let frameSize = StoryEditorLayout(sourceSize: sourceSize, crop: crop, screen: screen).frame.size
+            let frameSize = layout(cropping: crop).frame.size
             edits = edits.cropped(to: crop, frameSize: frameSize)
             syncPen()
         }
         mode = .idle
+    }
+
+    // MARK: - Pinch
+
+    /// A pinch zooms the picture in its frame, which crops it. The frame keeps its shape and
+    /// the words and the drawing stay where they are on it. The spot under the fingers when
+    /// the pinch started follows them, so moving both fingers moves the picture. `start` and
+    /// `location` are in 0...1 of the frame.
+    func pinch(by scale: CGFloat, from start: CGPoint, to location: CGPoint) {
+        guard mode == .idle, scale > 0 else { return }
+        let old = pinchStart ?? edits.crop ?? StoryEditorLayout.whole
+        pinchStart = old
+        // Out as far as the picture reaches, in as far as the crop tool goes.
+        let widest = 1 / max(old.width, old.height)
+        let narrowest = StoryCropHandle.minimumShare / min(old.width, old.height)
+        let factor = min(max(1 / scale, narrowest), widest)
+        let size = CGSize(width: old.width * factor, height: old.height * factor)
+        let spot = CGPoint(x: old.minX + start.x * old.width, y: old.minY + start.y * old.height)
+        let crop = CGRect(
+            x: min(max(spot.x - location.x * size.width, 0), 1 - size.width),
+            y: min(max(spot.y - location.y * size.height, 0), 1 - size.height),
+            width: size.width, height: size.height
+        )
+        edits.crop = crop.width > 0.999 && crop.height > 0.999 ? nil : crop
+    }
+
+    func endPinch() {
+        pinchStart = nil
     }
 
     // MARK: - Sound
@@ -299,8 +336,15 @@ extension StoryEditorModel {
         mode = .idle
     }
 
-    /// All the words together fit in a caption, which VoiceOver reads in their place.
+    func text(of id: UUID) -> String {
+        edits.texts.first { $0.id == id }?.text ?? ""
+    }
+
+    /// All the words together fit in a caption, which VoiceOver reads in their place. Only the
+    /// words being typed change: a field that is going away can still write, and must not
+    /// empty words that are done.
     func setText(_ text: String, for id: UUID) {
+        guard mode == .editingText(id) else { return }
         let room = Story.maxCaptionLength - captionLines(without: id).reduce(0) { $0 + $1.count + 1 }
         updateText(id) { $0.text = String(text.prefix(max(room, 0))) }
     }

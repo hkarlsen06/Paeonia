@@ -16,13 +16,15 @@ final class ThreadChatViewOnceDestination: StoryComposerDestination {
 
     func takeComposerDraft() -> StoryDraft? { nil }
 
-    func explainer(partnerName: String) -> LocalizedStringResource? {
-        .chatViewOnceComposerExplainer(partnerName)
-    }
+    /// None: what view once means is learned by sending one.
+    func explainer(partnerName: String) -> LocalizedStringResource? { nil }
 
     func shareLabel(partnerName: String) -> LocalizedStringResource {
         .chatViewOnceComposerSend(partnerName)
     }
+
+    /// The viewer shows the whole picture (`ThreadChatViewOnceViewer`).
+    var mediaMayFill: Bool { false }
 
     var discardTitle: LocalizedStringResource { .chatViewOnceComposerDiscardTitle }
 

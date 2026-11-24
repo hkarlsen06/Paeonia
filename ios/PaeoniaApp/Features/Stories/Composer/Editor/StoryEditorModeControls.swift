@@ -135,7 +135,7 @@ struct StoryTextEditingControls: View {
             // instead of pushing the controls off the top.
             VStack(spacing: PaeoniaSpacing.space12) {
                 Group {
-                    WidgetDrawingColorControlsView(viewModel: editor)
+                    WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
                     if let item = editor.editedText {
                         HStack(spacing: PaeoniaSpacing.space8) {
                             StoryTextPartPicker(editor: editor, hasBox: item.box != nil)
@@ -179,7 +179,8 @@ struct StoryTextEditingControls: View {
     private func field(_ item: StoryTextItem) -> some View {
         let frameWidth = editor.edits.frameSize.width
         return PaeoniaMultilineTextField(
-            text: Binding(get: { editor.editedText?.text ?? "" }, set: { editor.setText($0, for: item.id) }),
+            // Its own item, by id: while it fades out nothing is being edited any more.
+            text: Binding(get: { editor.text(of: item.id) }, set: { editor.setText($0, for: item.id) }),
             label: .storiesEditorTextField
         )
         .storyTextFont(item, frameWidth: frameWidth)
@@ -274,7 +275,7 @@ struct StoryDrawingControls: View {
                 .controlSize(.large)
                 .accessibilityIdentifier("story.editor.drawDone")
             }
-            WidgetDrawingColorControlsView(viewModel: editor)
+            WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
             Spacer()
         }
         .padding(.horizontal, PaeoniaSpacing.space16)

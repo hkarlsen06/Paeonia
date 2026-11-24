@@ -9217,24 +9217,6 @@
         }
       }
     },
-    "chat.viewOnce.composerExplainer" : {
-      "comment" : "Line above the send button in the camera editor opened from a chat. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ can open this once. Then it's gone from the chat, unless one of you saves it."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ kan åpne dette én gang. Så forsvinner det fra chatten, med mindre en av dere lagrer det."
-          }
-        }
-      }
-    },
     "chat.viewOnce.composerSend" : {
       "comment" : "Button in the camera editor that sends the photo or video to the chat, to view once. %@ is the partner's name.",
       "extractionState" : "manual",

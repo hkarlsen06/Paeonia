@@ -51,6 +51,8 @@ extension WidgetDrawingViewModel: WidgetDrawingToolControlling {}
 /// is cut in half, and the side with more colors fades out.
 struct WidgetDrawingColorControlsView: View {
     let viewModel: any WidgetDrawingColorControlling
+    /// Glass, for a row over a photo or video, in place of the plum surface.
+    var isGlass = false
 
     static let swatchSize: CGFloat = 30
     private static let hitTarget: CGFloat = 44
@@ -91,8 +93,9 @@ struct WidgetDrawingColorControlsView: View {
             .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
         }
         .frame(height: Self.hitTarget)
-        .background(.paeoniaSurfaceSecondary)
+        .background(isGlass ? .clear : .paeoniaSurfaceSecondary)
         .clipShape(Capsule(style: .continuous))
+        .glassEffect(isGlass ? .regular : .identity, in: Capsule(style: .continuous))
         .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.52)
     }
 

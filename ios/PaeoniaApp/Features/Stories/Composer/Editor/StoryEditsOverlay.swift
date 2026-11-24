@@ -26,7 +26,7 @@ struct StoryEditsOverlay<Label: View>: View {
     }
 }
 
-/// Words on a story: bold rounded type in their color, centered, with a soft shadow so white
+/// Words on a story: semibold type in their color, centered, with a soft shadow so white
 /// reads on a bright photo, or on their box. `inset` widens where a finger can grab them
 /// without changing how they wrap.
 struct StoryTextLabel: View {
@@ -56,7 +56,7 @@ extension View {
     /// share of the frame's width, so it does not follow Dynamic Type: the words are part of
     /// the picture.
     func storyTextFont(_ item: StoryTextItem, frameWidth: CGFloat) -> some View {
-        font(.system(size: item.size * frameWidth, weight: .bold, design: .rounded))
+        font(Font(StoryTextLines.font(pointSize: item.size * frameWidth)))
             .multilineTextAlignment(.center)
     }
 }
@@ -64,6 +64,11 @@ extension View {
 /// Where a text field breaks a story's words into lines. SwiftUI's `Text` balances the lines
 /// of a paragraph, so the label gets them already broken and shows what was typed.
 enum StoryTextLines {
+    /// The words' type: the system's sans serif, semibold, as most story apps set words.
+    static func font(pointSize: CGFloat) -> UIFont {
+        UIFont.systemFont(ofSize: pointSize, weight: .semibold)
+    }
+
     /// Where lines break. A box stays inside it too.
     static func width(_ item: StoryTextItem, frameWidth: CGFloat) -> CGFloat {
         let box = item.box == nil ? 0 : StoryTextBoxRenderer.padding(pointSize: item.size * frameWidth).width * 2
@@ -73,9 +78,7 @@ enum StoryTextLines {
     static func wrapped(_ item: StoryTextItem, frameWidth: CGFloat) -> String {
         let pointSize = item.size * frameWidth
         guard !item.text.isEmpty, pointSize > 0 else { return item.text }
-        let font = UIFont.systemFont(ofSize: pointSize, weight: .bold)
-        let rounded = font.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: pointSize) } ?? font
-        let storage = NSTextStorage(string: item.text, attributes: [.font: rounded])
+        let storage = NSTextStorage(string: item.text, attributes: [.font: font(pointSize: pointSize)])
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
         let container = NSTextContainer(
