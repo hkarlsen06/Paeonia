@@ -186,8 +186,13 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
     }
 
     func updateUIGestureRecognizer(_ swipe: UIScreenEdgePanGestureRecognizer, context: Context) {
-        swipe.isEnabled = isEnabled
         context.coordinator.wordAreas = wordAreas
+        // Turning it off mid-swipe cancels it, and the cancel moves the composer, which can't
+        // happen during this update.
+        let isEnabled = isEnabled
+        DispatchQueue.main.async {
+            if swipe.isEnabled != isEnabled { swipe.isEnabled = isEnabled }
+        }
     }
 
     func handleUIGestureRecognizerAction(_ swipe: UIScreenEdgePanGestureRecognizer, context _: Context) {

@@ -1,5 +1,5 @@
 import SwiftUI
-import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// What a gesture on the story editor's canvas acts on. It is picked when the gesture starts and
 /// kept until every finger lifts.
@@ -92,7 +92,7 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
 
         private let tap = UITapGestureRecognizer()
         private let pan = UIPanGestureRecognizer()
-        private let pinch = UIPinchGestureRecognizer()
+        private let pinch = StoryPinchRecognizer()
         private var session = Session.none
         private var panTarget = StoryCanvasTarget.media
         private var isPanning = false
@@ -233,7 +233,7 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
                 pinchStart = (pinch.location(in: pinch.view), pinch.location(in: nil))
                 beginPinch()
             case .changed:
-                guard pinch.numberOfTouches >= 2 else {
+                guard !pinch.hasLostTouch, pinch.numberOfTouches >= 2 else {
                     // A finger lifted. The pinch ends here, so a finger put back down elsewhere
                     // can't make the words or the picture jump.
                     sendPinch(.ended)
@@ -265,6 +265,9 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
                 target = .words(id)
             case .pulling:
                 sendPan(.cancelled)
+                // The stage springs back to rest at the window's origin, so the spot under the
+                // fingers is where they are in the window.
+                pinchStart.stage = pinchStart.window
                 target = pinchTarget
             case .none:
                 target = pinchTarget
@@ -310,6 +313,31 @@ struct StoryCanvasGestureSurface: UIViewRepresentable {
                 break
             }
         }
+    }
+}
+
+/// A pinch that knows a finger lifted, even when UIKit reports nothing until another lands.
+private final class StoryPinchRecognizer: UIPinchGestureRecognizer {
+    private(set) var hasLostTouch = false
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        noteLift()
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        noteLift()
+        super.touchesCancelled(touches, with: event)
+    }
+
+    /// Only a finger that leaves a running pinch counts.
+    private func noteLift() {
+        if state == .began || state == .changed { hasLostTouch = true }
+    }
+
+    override func reset() {
+        hasLostTouch = false
+        super.reset()
     }
 }
 

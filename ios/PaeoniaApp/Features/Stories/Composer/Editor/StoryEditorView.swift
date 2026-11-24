@@ -93,9 +93,9 @@ struct StoryEditorView: View {
         .onAppear { editor.didAppear() }
         .sensoryFeedback(.impact(weight: .medium), trigger: isPastDismissal) { _, isPast in isPast }
         .sensoryFeedback(.impact(weight: .light), trigger: isOverBin) { _, isOver in isOver }
-        // A stroke, a crop handle or the color row may start at the left edge, and a story that
-        // renders can't be thrown away.
-        .preference(key: StoryComposerAllowsEdgeSwipeKey.self, value: editor.takesCanvasGestures)
+        // A stroke, a crop handle or the color row may start at the left edge, a story that
+        // renders can't be thrown away, and a gesture on the canvas finishes first.
+        .preference(key: StoryComposerAllowsEdgeSwipeKey.self, value: isAtRest)
         // Words at the left edge move instead of closing the composer.
         .preference(key: StoryComposerWordAreasKey.self, value: wordAreas.map(\.frame))
     }
@@ -103,6 +103,11 @@ struct StoryEditorView: View {
     /// Taps and drags on the canvas work only while nothing else is going on.
     private var takesGestures: Bool {
         editor.takesCanvasGestures && !destination.isPosting && !isDiscarding
+    }
+
+    /// Nothing is going on: no mode, no work, and no gesture on the canvas.
+    private var isAtRest: Bool {
+        takesGestures && dismissal == 0 && wordsStart == nil && cropStart == nil
     }
 
     /// Placed words in the order they are drawn, topmost last, where they show.
