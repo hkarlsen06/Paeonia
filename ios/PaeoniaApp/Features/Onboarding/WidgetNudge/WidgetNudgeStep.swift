@@ -46,7 +46,7 @@ struct WidgetNudgeStep: View {
     var body: some View {
         OnboardingStepScaffold(
             title: model.isAdded ? .onboardingWidgetNudgeAddedTitle : .onboardingWidgetNudgeTitle,
-            message: model.isAdded ? .onboardingWidgetNudgeAddedMessage : .onboardingWidgetNudgeMessage,
+            message: model.isAdded ? .onboardingWidgetNudgeAddedMessage : nil,
             placement: placement,
             primary: model.isAdded
                 ? OnboardingStepAction(title: .onboardingWidgetNudgeContinueButton) { finish(added: true) }

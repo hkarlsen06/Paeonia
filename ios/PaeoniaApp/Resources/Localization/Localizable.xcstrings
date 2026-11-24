@@ -37505,24 +37505,6 @@
         }
       }
     },
-    "onboarding.widgetNudge.message" : {
-      "comment" : "Onboarding message under the title. Asks the person to add the Paeonia widget to their iPhone Home Screen.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add the Paeonia widget to your Home Screen to see drawings from your partner."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til Paeonia-widgeten på Hjem-skjermen for å se tegninger fra partneren din."
-          }
-        }
-      }
-    },
     "onboarding.widgetNudge.mock.accessibility" : {
       "comment" : "VoiceOver label for a picture of an iPhone Home Screen with the Paeonia widget on it.",
       "extractionState" : "manual",

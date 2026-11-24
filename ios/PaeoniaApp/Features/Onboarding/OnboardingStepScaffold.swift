@@ -235,7 +235,6 @@ private struct OnboardingStepColumn: ViewModifier {
     PaeoniaScreenFrame {
         OnboardingStepScaffold(
             title: .onboardingWidgetNudgeTitle,
-            message: .onboardingWidgetNudgeMessage,
             secondary: OnboardingStepAction(title: .onboardingWidgetNudgeLaterButton) {}
         ) {
             Text(verbatim: "Step content")
