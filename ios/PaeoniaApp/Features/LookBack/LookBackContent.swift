@@ -51,7 +51,7 @@ struct LookBackContent<Header: View>: View {
             header
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
                 Text(verbatim: question.shortPrompt(for: locale))
-                    .font(PaeoniaTypography.bodyEmphasis)
+                    .font(PaeoniaTypography.collectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(showsFullText ? nil : 3)
                 LookBackAnswerRow(
