@@ -37,8 +37,6 @@ final class StoryEditorModel {
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
-    /// The crop when the pinch started.
-    @ObservationIgnored private var pinchStart: CGRect?
 
     init(
         composer: StoryComposerModel, mediaMayFill: Bool, edits: StoryEdits = StoryEdits(),
@@ -86,13 +84,15 @@ final class StoryEditorModel {
 
     /// The words for search and VoiceOver: a reopened post's words, then the new ones.
     var caption: String {
-        captionLines(without: nil).joined(separator: "\n")
-    }
-
-    private func captionLines(without id: UUID?) -> [String] {
-        ([composer.restoredCaption] + edits.texts.filter { $0.id != id }.map(\.text))
+        ([composer.restoredCaption] + edits.texts.map(\.text))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// Nothing would be lost by throwing the media away: no words, no drawing, no description.
+    var isUntouched: Bool {
+        edits.isEmpty && accessibilityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The screen changed size, such as an iPad turning. The drawing follows the frame.
@@ -183,14 +183,22 @@ final class StoryEditorModel {
 
     // MARK: - Pinch
 
+    /// The crop a pinch on the media starts from.
+    var crop: CGRect {
+        edits.crop ?? StoryEditorLayout.whole
+    }
+
+    /// True while gestures on the canvas may change the edits.
+    var takesCanvasGestures: Bool {
+        mode == .idle && work == .idle
+    }
+
     /// A pinch zooms the picture in its frame, which crops it. The frame keeps its shape and
     /// the words and the drawing stay where they are on it. The spot under the fingers when
-    /// the pinch started follows them, so moving both fingers moves the picture. `start` and
-    /// `location` are in 0...1 of the frame.
-    func pinch(by scale: CGFloat, from start: CGPoint, to location: CGPoint) {
-        guard mode == .idle, scale > 0 else { return }
-        let old = pinchStart ?? edits.crop ?? StoryEditorLayout.whole
-        pinchStart = old
+    /// the pinch started follows them, so moving both fingers moves the picture. `old` is the
+    /// crop when the pinch started, and `start` and `location` are in 0...1 of the frame.
+    func pinch(from old: CGRect, by scale: CGFloat, start: CGPoint, location: CGPoint) {
+        guard takesCanvasGestures, scale > 0, old.width > 0, old.height > 0 else { return }
         // Out as far as the picture reaches, in as far as the crop tool goes.
         let widest = 1 / max(old.width, old.height)
         let narrowest = StoryCropHandle.minimumShare / min(old.width, old.height)
@@ -203,10 +211,6 @@ final class StoryEditorModel {
             width: size.width, height: size.height
         )
         edits.crop = crop.width > 0.999 && crop.height > 0.999 ? nil : crop
-    }
-
-    func endPinch() {
-        pinchStart = nil
     }
 
     // MARK: - Sound
@@ -312,11 +316,11 @@ private struct DrawingImageKey: Equatable {
 extension StoryEditorModel {
     /// New words at `point`, in 0...1 of the frame, or in the middle of what the screen shows.
     func startText(at point: CGPoint?) {
-        guard mode == .idle else { return }
-        let visible = layout.visiblePart(of: screen)
+        guard takesCanvasGestures else { return }
+        let reachable = reachablePart
         let item = StoryTextItem(
             id: UUID(), text: "", color: textColor, size: textSize,
-            center: Self.clamped(point ?? CGPoint(x: visible.midX, y: visible.midY), to: visible), box: textBox
+            center: Self.clamped(point ?? CGPoint(x: reachable.midX, y: reachable.midY), to: reachable), box: textBox
         )
         edits.texts.append(item)
         textPart = .words
@@ -340,13 +344,12 @@ extension StoryEditorModel {
         edits.texts.first { $0.id == id }?.text ?? ""
     }
 
-    /// All the words together fit in a caption, which VoiceOver reads in their place. Only the
-    /// words being typed change: a field that is going away can still write, and must not
-    /// empty words that are done.
+    /// Only the words being typed change: a field that is going away can still write, and must
+    /// not empty words that are done. Nothing typed is dropped. The destination shortens the
+    /// caption the words make, if it must.
     func setText(_ text: String, for id: UUID) {
         guard mode == .editingText(id) else { return }
-        let room = Story.maxCaptionLength - captionLines(without: id).reduce(0) { $0 + $1.count + 1 }
-        updateText(id) { $0.text = String(text.prefix(max(room, 0))) }
+        updateText(id) { $0.text = text }
     }
 
     func setTextSize(_ size: CGFloat) {
@@ -383,16 +386,48 @@ extension StoryEditorModel {
         updateText(id) { $0.box = box }
     }
 
-    /// Keeps the words' middle on the part of the frame the screen shows.
+    /// Keeps the words' middle on the part of the frame the screen shows, away from its edges.
     func moveText(_ id: UUID, to center: CGPoint) {
-        // Read before the change: `layout` reads `edits`, which the change holds.
-        let visible = layout.visiblePart(of: screen)
-        updateText(id) { $0.center = Self.clamped(center, to: visible) }
+        guard takesCanvasGestures else { return }
+        let reachable = reachablePart
+        updateText(id) { $0.center = Self.clamped(center, to: reachable) }
     }
 
+    /// A pinch on placed words. Words typed next start at this size too.
+    func resizeText(_ id: UUID, to size: CGFloat) {
+        guard takesCanvasGestures else { return }
+        textSize = min(max(size, StoryTextItem.sizes.lowerBound), StoryTextItem.sizes.upperBound)
+        let size = textSize
+        updateText(id) { $0.size = size }
+    }
+
+    /// Words a finger picks up go on top of the others, where they stay.
+    func raiseText(_ id: UUID) {
+        guard takesCanvasGestures, edits.texts.last?.id != id,
+              let index = edits.texts.firstIndex(where: { $0.id == id }) else { return }
+        var texts = edits.texts
+        texts.append(texts.remove(at: index))
+        edits.texts = texts
+    }
+
+    /// Words dropped on the bin.
+    func removeText(_ id: UUID) {
+        guard takesCanvasGestures else { return }
+        edits.texts.removeAll { $0.id == id }
+    }
+
+    /// Where words may be placed or moved: what the screen shows of the frame, less a margin so
+    /// words never sit half off it.
+    private var reachablePart: CGRect {
+        layout.visiblePart(of: screen).insetBy(dx: 0.06, dy: 0.04)
+    }
+
+    /// Copies the words out and back, so no access to `edits` is open while `change` runs.
     private func updateText(_ id: UUID, _ change: (inout StoryTextItem) -> Void) {
         guard let index = edits.texts.firstIndex(where: { $0.id == id }) else { return }
-        change(&edits.texts[index])
+        var item = edits.texts[index]
+        change(&item)
+        edits.texts[index] = item
     }
 
     private static func clamped(_ point: CGPoint, to rect: CGRect) -> CGPoint {

@@ -26,6 +26,7 @@ struct StoryComposerView: View {
     @State private var isEntered = false
     @State private var width: CGFloat = 0
     @State private var allowsEdgeSwipe = true
+    @State private var wordAreas: [CGRect] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,10 +63,12 @@ struct StoryComposerView: View {
         }
         .gesture(EdgeSwipe(
             isEnabled: allowsEdgeSwipe && !destination.isPosting,
+            wordAreas: wordAreas,
             onChange: { swipeOffset = $0 },
             onEnd: edgeSwipeEnded
         ))
         .onPreferenceChange(StoryComposerAllowsEdgeSwipeKey.self) { allowsEdgeSwipe = $0 }
+        .onPreferenceChange(StoryComposerWordAreasKey.self) { wordAreas = $0 }
         .accessibilityAction(.escape, requestClose)
         .preferredColorScheme(.dark)
         .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
@@ -146,6 +149,8 @@ struct StoryComposerAllowsEdgeSwipeKey: PreferenceKey {
 /// recognizer, so a touch anywhere else never waits for it and taps near the edge still land.
 private struct EdgeSwipe: UIGestureRecognizerRepresentable {
     let isEnabled: Bool
+    /// Touches on placed words move them instead, in window points.
+    let wordAreas: [CGRect]
     let onChange: (CGFloat) -> Void
     let onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
 
@@ -162,6 +167,13 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
 
     /// Runs alongside the editor's own drags, which would otherwise take a touch at the edge first.
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var wordAreas: [CGRect] = []
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let point = touch.location(in: nil)
+            return !wordAreas.contains { $0.contains(point) }
+        }
+
         func gestureRecognizer(
             _: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
@@ -170,8 +182,9 @@ private struct EdgeSwipe: UIGestureRecognizerRepresentable {
         }
     }
 
-    func updateUIGestureRecognizer(_ swipe: UIScreenEdgePanGestureRecognizer, context _: Context) {
+    func updateUIGestureRecognizer(_ swipe: UIScreenEdgePanGestureRecognizer, context: Context) {
         swipe.isEnabled = isEnabled
+        context.coordinator.wordAreas = wordAreas
     }
 
     func handleUIGestureRecognizerAction(_ swipe: UIScreenEdgePanGestureRecognizer, context _: Context) {

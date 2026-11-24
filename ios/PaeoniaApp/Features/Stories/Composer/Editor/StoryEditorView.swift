@@ -5,8 +5,10 @@ import SwiftUI
 /// The composer's second step, over a taken or picked photo or video. It shows the media as
 /// the destination's viewer will (`StoryComposerDestination.mediaMayFill`), and the keyboard
 /// never moves it. A tap puts words where it lands, a pinch crops, the rail on the right draws,
-/// crops and turns a video's sound off, and a swipe down throws the media away. Share makes
-/// the result (`StoryRender`) and hands it to the queue, and Save puts the same result in Photos.
+/// crops and turns a video's sound off, and a swipe down throws the media away. Words move with
+/// one finger, change size with two, and go away in the bin. Every touch goes through one
+/// gesture surface (`StoryCanvasGestureSurface`). Share makes the result (`StoryRender`) and
+/// hands it to the queue, and Save puts the same result in Photos.
 struct StoryEditorView: View {
     let model: StoryComposerModel
     let destination: any StoryComposerDestination
@@ -21,23 +23,23 @@ struct StoryEditorView: View {
     @State private var isConfirmingDiscard = false
     /// How far a swipe down has moved the media.
     @State private var dismissal: CGFloat = 0
-    @State private var isPinching = false
-    /// A swipe down that a pinch joined never throws the media away.
-    @State private var dragSawPinch = false
-    @GestureState private var textDrag: TextDrag?
+    /// Letting go now throws the media away. It turns off a little above where it turned on,
+    /// so a finger resting on the line doesn't buzz.
+    @State private var isPastDismissal = false
+    /// Where each label's touch area is, in window points.
+    @State private var wordFrames: [UUID: CGRect] = [:]
+    /// The words under a move or a resize, as they were when it started.
+    @State private var wordsStart: StoryTextItem?
+    /// Words that one finger moves. The bin shows while they move.
+    @State private var movingID: UUID?
+    @State private var binFrame = CGRect.zero
+    @State private var isOverBin = false
+    /// The crop when a pinch on the media started.
+    @State private var cropStart: CGRect?
     @FocusState private var focusedTextID: UUID?
     @Namespace private var textSpace
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
-    /// A drag that starts this close to the leading edge belongs to the composer, which closes on it.
-    private static let edgeWidth: CGFloat = 24
-
-    private struct TextDrag {
-        let id: UUID
-        let start: CGPoint
-    }
 
     /// `edits`, `mode` and `textPart` open the editor partway through, for developer scenarios.
     init(
@@ -65,6 +67,13 @@ struct StoryEditorView: View {
             stage
                 .ignoresSafeArea()
             controls
+                // Out of the way while words move or change size, so the bin and the words show.
+                .opacity(wordsStart == nil ? 1 : 0)
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: wordsStart == nil)
+            if movingID != nil {
+                bin
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            }
         }
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $isShowingDescription) {
@@ -78,19 +87,23 @@ struct StoryEditorView: View {
             Text(.storiesComposerDiscardMessage(partnerName))
         }
         .onAppear { editor.didAppear() }
-        // A call or Control Center can cut a swipe down off before it ends. The media comes back
-        // unless it is already on its way out.
-        .onChange(of: scenePhase) {
-            if scenePhase != .active, dismissal < editor.screen.height { dismissal = 0 }
-        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: isPastDismissal) { _, isPast in isPast }
+        .sensoryFeedback(.impact(weight: .light), trigger: isOverBin) { _, isOver in isOver }
         // A stroke, a crop handle or the color row may start at the left edge, and a story that
         // renders can't be thrown away.
-        .preference(key: StoryComposerAllowsEdgeSwipeKey.self, value: editor.mode == .idle && editor.work == .idle)
+        .preference(key: StoryComposerAllowsEdgeSwipeKey.self, value: editor.takesCanvasGestures)
+        // Words at the left edge move instead of closing the composer.
+        .preference(key: StoryComposerWordAreasKey.self, value: wordAreas.map(\.frame))
     }
 
-    /// Taps and drags on the media work only while nothing else is going on.
+    /// Taps and drags on the canvas work only while nothing else is going on.
     private var takesGestures: Bool {
-        editor.mode == .idle && editor.work == .idle && !destination.isPosting
+        editor.takesCanvasGestures && !destination.isPosting
+    }
+
+    /// Placed words in the order they are drawn, topmost last.
+    private var wordAreas: [StoryWordArea] {
+        editor.edits.texts.compactMap { item in wordFrames[item.id].map { StoryWordArea(id: item.id, frame: $0) } }
     }
 
     // MARK: - Stage
@@ -103,7 +116,8 @@ struct StoryEditorView: View {
             if editor.mode != .cropping {
                 ZStack(alignment: .topLeading) {
                     media(layout)
-                    tapArea
+                    StoryCanvasGestureSurface(wordAreas: wordAreas, isEnabled: takesGestures, onEvent: handle)
+                        .accessibilityHidden(true)
                     overlay
                         .offset(x: layout.frame.minX, y: layout.frame.minY)
                     if editor.mode == .drawing {
@@ -118,7 +132,6 @@ struct StoryEditorView: View {
         .overlay { dismissFeedback }
         .scaleEffect(1 - progress * 0.2)
         .offset(y: dismissal)
-        .sensoryFeedback(.impact(weight: .medium), trigger: isPastDismissal) { _, isPast in isPast }
     }
 
     /// While a swipe down pulls the media, the media dims and an xmark grows over it. Past the
@@ -143,10 +156,6 @@ struct StoryEditorView: View {
     /// How far a swipe down pulls the media before letting go throws it away.
     private var dismissThreshold: CGFloat {
         max(editor.screen.height / 4, 1)
-    }
-
-    private var isPastDismissal: Bool {
-        dismissal >= dismissThreshold
     }
 
     private func media(_ layout: StoryEditorLayout) -> some View {
@@ -179,38 +188,27 @@ struct StoryEditorView: View {
         return Text(verbatim: VideoBadge.accessibilityLabel(durationMs: video.durationMs))
     }
 
-    /// A tap puts new words where it lands, a pinch crops, and a drag down throws the media away.
-    private var tapArea: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture { location in
-                let frame = editor.layout.frame
-                guard frame.width > 0, frame.height > 0 else { return }
-                startText(at: CGPoint(
-                    x: (location.x - frame.minX) / frame.width, y: (location.y - frame.minY) / frame.height
-                ))
-            }
-            .gesture(swipeDown)
-            .gesture(StoryPinchGesture(onChange: pinch, onEnd: endPinch))
-            .allowsHitTesting(takesGestures)
-            .accessibilityHidden(true)
-    }
-
     private var overlay: some View {
         StoryEditsOverlay(
             edits: editor.edits,
             drawingImage: editor.mode == .drawing ? nil : editor.drawingImage(scale: displayScale)
         ) { item in
             if editor.mode != .editingText(item.id) {
+                let isBinned = isOverBin && movingID == item.id
                 StoryTextLabel(item: item, frameWidth: editor.edits.frameSize.width, inset: PaeoniaSpacing.space12)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wordFrames[item.id] = $0 }
+                    .onDisappear { wordFrames[item.id] = nil }
+                    .scaleEffect(isBinned ? 0.5 : 1)
+                    .opacity(isBinned ? 0.6 : 1)
+                    .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isBinned)
                     .matchedGeometryEffect(id: item.id, in: textSpace, properties: .position)
                     .transition(.opacity)
-                    .onTapGesture { edit(item.id) }
-                    .gesture(textMove(item))
-                    .allowsHitTesting(takesGestures)
+                    // The gesture surface under the words takes their touches.
+                    .allowsHitTesting(false)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { edit(item.id) }
                     .accessibilityAction(named: Text(.storiesEditorEditText)) { edit(item.id) }
+                    .accessibilityAction(named: Text(.storiesEditorDeleteText)) { remove(item.id) }
             }
         }
         .accessibilityHidden(editor.mode != .idle)
@@ -243,8 +241,8 @@ struct StoryEditorView: View {
                 discard: requestDiscard, onPosted: onPosted
             )
             .opacity(1 - min(dismissal / 120, 1))
-            // Share can't start while the media is pulled away.
-            .allowsHitTesting(dismissal == 0)
+            // Share can't start while the media is pulled away or words move.
+            .allowsHitTesting(dismissal == 0 && wordsStart == nil)
         case .editingText:
             StoryTextEditingControls(
                 editor: editor, textSpace: textSpace, focusedTextID: $focusedTextID, endEditing: endEditing
@@ -264,7 +262,7 @@ struct StoryEditorView: View {
 
     /// Edits can't be thrown away by accident.
     private func requestDiscard() {
-        if editor.edits.isEmpty { editor.discard() } else { isConfirmingDiscard = true }
+        if editor.isUntouched { editor.discard() } else { isConfirmingDiscard = true }
     }
 
     private func startText(at point: CGPoint?) {
@@ -279,59 +277,122 @@ struct StoryEditorView: View {
         focusedTextID = nil
         Self.animate(reduceMotion) { editor.endEditing() }
     }
+
+    private func remove(_ id: UUID) {
+        Self.animate(reduceMotion) { editor.removeText(id) }
+    }
 }
 
 // MARK: - Gestures
 
 extension StoryEditorView {
+    private func handle(_ event: StoryCanvasEvent, _ phase: StoryCanvasPhase) {
+        switch event {
+        case let .tap(point, target):
+            tap(at: point, on: target)
+        case let .move(id, translation, windowLocation):
+            move(id, by: translation, finger: windowLocation, phase)
+        case let .pull(translation, velocity):
+            pull(translation, velocity: velocity, phase)
+        case let .resize(id, scale, translation):
+            resize(id, by: scale, moving: translation, phase)
+        case let .crop(scale, start, location):
+            crop(by: scale, from: start, to: location, phase)
+        }
+    }
+
+    /// Words open to edit. The picture gets new words where the tap lands, and the black bands
+    /// around a picture that doesn't fill the screen do nothing.
+    private func tap(at point: CGPoint, on target: StoryCanvasTarget) {
+        switch target {
+        case let .words(id):
+            edit(id)
+        case .media:
+            let frame = editor.layout.frame
+            guard frame.width > 0, frame.height > 0, frame.contains(point) else { return }
+            startText(at: CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height))
+        }
+    }
+
+    /// The words follow the finger. Let go over the bin and they are gone.
+    private func move(_ id: UUID, by translation: CGSize, finger: CGPoint, _ phase: StoryCanvasPhase) {
+        switch phase {
+        case .began:
+            editor.raiseText(id)
+            wordsStart = editor.edits.texts.first { $0.id == id }
+            Self.animate(reduceMotion) { movingID = id }
+        case .changed:
+            guard let start = wordsStart else { return }
+            editor.moveText(id, to: moved(start.center, by: translation))
+            isOverBin = binFrame.insetBy(dx: -PaeoniaSpacing.space16, dy: -PaeoniaSpacing.space16).contains(finger)
+        case .ended, .cancelled:
+            // Dropped words leave the screen as they look over the bin, small. A removed view
+            // keeps its last look, so `isOverBin` can change in the same update.
+            if phase == .ended, isOverBin { remove(id) }
+            wordsStart = nil
+            isOverBin = false
+            Self.animate(reduceMotion) { movingID = nil }
+        }
+    }
+
+    /// Two fingers on words size them from where the pinch started, and their middle moves them.
+    private func resize(_ id: UUID, by scale: CGFloat, moving translation: CGSize, _ phase: StoryCanvasPhase) {
+        switch phase {
+        case .began:
+            editor.raiseText(id)
+            wordsStart = editor.edits.texts.first { $0.id == id }
+        case .changed:
+            guard let start = wordsStart else { return }
+            editor.resizeText(id, to: start.size * scale)
+            editor.moveText(id, to: moved(start.center, by: translation))
+        case .ended, .cancelled:
+            wordsStart = nil
+        }
+    }
+
+    /// `center` moved by `translation` points, in 0...1 of the frame.
+    private func moved(_ center: CGPoint, by translation: CGSize) -> CGPoint {
+        let frame = editor.edits.frameSize
+        guard frame.width > 0, frame.height > 0 else { return center }
+        return CGPoint(x: center.x + translation.width / frame.width, y: center.y + translation.height / frame.height)
+    }
+
     /// The media follows the finger down and shrinks a little. Past a quarter of the screen it
-    /// holds back and a tap is felt. Let go there, or flick, and it goes, as the discard button
-    /// does. Edited media springs back and asks first.
-    private var swipeDown: some Gesture {
-        // Global, because the media moves under the finger as it drags.
-        DragGesture(minimumDistance: PaeoniaSpacing.space12, coordinateSpace: .global)
-            .onChanged { value in
-                guard value.startLocation.x > Self.edgeWidth else { return }
-                if isPinching { dragSawPinch = true }
-                guard !dragSawPinch else { return }
-                dismissal = Self.resisted(max(0, value.translation.height), past: dismissThreshold)
+    /// holds back and a tap is felt. Let go there, or flick down, and it goes, as the discard
+    /// button does. Edited media springs back and asks first.
+    private func pull(_ translation: CGFloat, velocity: CGFloat, _ phase: StoryCanvasPhase) {
+        switch phase {
+        case .began:
+            break
+        case .changed:
+            dismissal = Self.resisted(max(0, translation), past: dismissThreshold)
+            if dismissal >= dismissThreshold {
+                isPastDismissal = true
+            } else if dismissal < dismissThreshold - PaeoniaSpacing.space20 {
+                isPastDismissal = false
             }
-            .onEnded { value in
-                if dragSawPinch { dragSawPinch = false }
-                guard dismissal > 0 else { return }
-                let height = max(editor.screen.height, 1)
-                let discards = isPastDismissal || value.velocity.height > 800
-                guard discards, editor.edits.isEmpty else {
-                    withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dismissal = 0 }
-                    if discards { isConfirmingDiscard = true }
-                    return
-                }
-                guard !reduceMotion else { return editor.discard() }
-                withAnimation(.easeIn(duration: PaeoniaMotion.motionFast)) {
-                    dismissal = height
-                } completion: {
-                    editor.discard()
-                }
-            }
+        case .ended:
+            // A finger that turns back up before letting go keeps the media.
+            let discards = (isPastDismissal && velocity > -300) || (dismissal > 60 && velocity > 800)
+            endPull(discarding: discards)
+        case .cancelled:
+            endPull(discarding: false)
+        }
     }
 
-    /// `start` and `location` are on the screen. The frame stays put while a pinch crops.
-    private func pinch(scale: CGFloat, start: CGPoint, location: CGPoint) {
-        if !isPinching {
-            isPinching = true
+    private func endPull(discarding discards: Bool) {
+        guard discards, editor.isUntouched else {
+            isPastDismissal = false
             withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dismissal = 0 }
+            if discards { isConfirmingDiscard = true }
+            return
         }
-        let frame = editor.layout.frame
-        guard frame.width > 0, frame.height > 0 else { return }
-        func inFrame(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
+        guard !reduceMotion else { return editor.discard() }
+        withAnimation(.easeIn(duration: PaeoniaMotion.motionFast)) {
+            dismissal = max(editor.screen.height, 1)
+        } completion: {
+            editor.discard()
         }
-        editor.pinch(by: scale, from: inFrame(start), to: inFrame(location))
-    }
-
-    private func endPinch() {
-        isPinching = false
-        editor.endPinch()
     }
 
     /// Past `limit` the media follows the finger less and less, at most `give` further.
@@ -341,51 +402,37 @@ extension StoryEditorView {
         return limit + give * over / (over + give)
     }
 
-    private func textMove(_ item: StoryTextItem) -> some Gesture {
-        DragGesture(minimumDistance: PaeoniaSpacing.space4, coordinateSpace: .global)
-            .updating($textDrag) { value, drag, _ in
-                let frame = editor.edits.frameSize
-                guard frame.width > 0, frame.height > 0 else { return }
-                let start = drag.flatMap { $0.id == item.id ? $0.start : nil } ?? item.center
-                drag = TextDrag(id: item.id, start: start)
-                editor.moveText(item.id, to: CGPoint(
-                    x: start.x + value.translation.width / frame.width,
-                    y: start.y + value.translation.height / frame.height
-                ))
-            }
-    }
-}
-
-/// Two fingers on the media. It reports where they were when the pinch started and where
-/// they are now, which a SwiftUI `MagnifyGesture` does not.
-private struct StoryPinchGesture: UIGestureRecognizerRepresentable {
-    let onChange: (_ scale: CGFloat, _ start: CGPoint, _ location: CGPoint) -> Void
-    let onEnd: () -> Void
-
-    final class Coordinator {
-        var start = CGPoint.zero
-    }
-
-    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator()
-    }
-
-    func makeUIGestureRecognizer(context _: Context) -> UIPinchGestureRecognizer {
-        UIPinchGestureRecognizer()
-    }
-
-    func handleUIGestureRecognizerAction(_ pinch: UIPinchGestureRecognizer, context: Context) {
-        let location = context.converter.localLocation
-        switch pinch.state {
+    /// `start` and `location` are on the stage. The frame stays put while a pinch crops.
+    private func crop(by scale: CGFloat, from start: CGPoint, to location: CGPoint, _ phase: StoryCanvasPhase) {
+        switch phase {
         case .began:
-            context.coordinator.start = location
-            onChange(pinch.scale, location, location)
+            cropStart = editor.crop
         case .changed:
-            onChange(pinch.scale, context.coordinator.start, location)
-        case .ended, .cancelled, .failed:
-            onEnd()
-        default:
-            break
+            let frame = editor.layout.frame
+            guard let cropStart, frame.width > 0, frame.height > 0 else { return }
+            func inFrame(_ point: CGPoint) -> CGPoint {
+                CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
+            }
+            editor.pinch(from: cropStart, by: scale, start: inFrame(start), location: inFrame(location))
+        case .ended, .cancelled:
+            cropStart = nil
         }
+    }
+
+    /// Where moving words go to be removed. It grows while they are over it.
+    private var bin: some View {
+        Image(systemName: "trash")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 56, height: 56)
+            .glassEffect(.regular.tint(isOverBin ? .red.opacity(0.6) : nil), in: Circle())
+            .scaleEffect(isOverBin ? 1.2 : 1)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isOverBin)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { binFrame = $0 }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, PaeoniaSpacing.space24)
+            .allowsHitTesting(false)
+            // VoiceOver removes words with their Delete action.
+            .accessibilityHidden(true)
     }
 }

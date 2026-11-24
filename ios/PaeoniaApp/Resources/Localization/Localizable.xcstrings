@@ -50522,6 +50522,24 @@
         }
       }
     },
+    "stories.editor.deleteText" : {
+      "comment" : "VoiceOver action on words placed on a new story or a view-once photo. It removes them. Sighted people drag the words to the bin.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete text"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett teksten"
+          }
+        }
+      }
+    },
     "stories.editor.description" : {
       "comment" : "Button and sheet title in a new story's editor for the written description of the photo or video, which VoiceOver reads.",
       "extractionState" : "manual",

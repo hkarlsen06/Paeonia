@@ -51,8 +51,8 @@ struct StoryEdits: Equatable {
                 x: (old.minX + item.center.x * old.width - new.minX) / new.width,
                 y: (old.minY + item.center.y * old.height - new.minY) / new.height
             )
-            let size = item.size * old.width / new.width
-            item.size = min(max(size, StoryTextItem.sizes.lowerBound), StoryTextItem.sizes.upperBound)
+            // Not clamped: a crop and its undo must bring the words back as they were.
+            item.size *= old.width / new.width
             return item
         }
         if frameSize.width > 0, frameSize.height > 0 {
