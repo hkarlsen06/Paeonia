@@ -2,14 +2,18 @@ import SwiftUI
 
 extension HomeMapLayout {
     func topBar(_ couple: HomeMapCouple?) -> some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            header(hasTitle(couple) && !dynamicTypeSize.isAccessibilitySize ? AnyView(title(couple)) : nil)
-                .frame(height: PaeoniaSpacing.compactButtonHeight)
-            if dynamicTypeSize.isAccessibilitySize, hasTitle(couple) {
-                title(couple)
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+        // A day-old place stops reading as together while the screen stays open.
+        TimelineView(.everyMinute) { context in
+            let hasTitle = hasTitle(couple, at: context.date)
+            VStack(spacing: PaeoniaSpacing.space8) {
+                header(hasTitle && !dynamicTypeSize.isAccessibilitySize ? AnyView(title(couple)) : nil)
+                    .frame(height: PaeoniaSpacing.compactButtonHeight)
+                if dynamicTypeSize.isAccessibilitySize, hasTitle {
+                    title(couple)
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
@@ -18,8 +22,9 @@ extension HomeMapLayout {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
     }
 
-    private func hasTitle(_ couple: HomeMapCouple?) -> Bool {
-        hearts?.incomingLine != nil || couple != nil
+    /// Together, the map's heart between the avatars says it, so the bar leaves the distance out.
+    private func hasTitle(_ couple: HomeMapCouple?, at now: Date) -> Bool {
+        hearts?.incomingLine != nil || couple.map { !$0.isTogether(at: now) } == true
     }
 
     /// The partner's hearts while they play, otherwise how far apart the couple is.

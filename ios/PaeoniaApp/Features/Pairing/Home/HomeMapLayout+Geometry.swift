@@ -134,6 +134,18 @@ struct HomeMapCouple {
     let partnerWasStaleAtLastRefresh: Bool
 
     /// Close enough that the map shows one city, so both avatars sit side by side in the middle.
+    /// Within a stone's throw on fresh places. A place from a day ago or more says nothing about now,
+    /// so it never reads as together.
+    func isTogether(at now: Date) -> Bool {
+        CoupleMapFraming.areTogether(
+            current: current.coordinate,
+            partner: partner.coordinate,
+            partnerIsStale: LocationDisplayRecency.resolve(
+                capturedAt: partner.capturedAt, now: now, wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh
+            ) == .stale
+        )
+    }
+
     var isNear: Bool {
         CLLocation(latitude: currentCoordinate.latitude, longitude: currentCoordinate.longitude)
             .distance(from: CLLocation(latitude: partnerCoordinate.latitude, longitude: partnerCoordinate.longitude))

@@ -1,8 +1,9 @@
 import CoreLocation
 import SwiftUI
 
-/// "Sammen" or "306 km" on one line in the middle of Home's bar, after the arrow that points to
-/// the partner. How old their place is shows under their avatar (`PartnerLocationAge`).
+/// "306 km" on one line in the middle of Home's bar, after the arrow that points to the partner.
+/// The bar shows it only while the couple is apart (`HomeMapCouple.isTogether`). How old the
+/// partner's place is shows under their avatar (`PartnerLocationAge`).
 struct HomeMapDistanceLine: View {
     let current: LocationPoint
     let partner: LocationPoint
@@ -16,20 +17,11 @@ struct HomeMapDistanceLine: View {
     @State private var rotation: Double?
 
     var body: some View {
+        // VoiceOver hears how old the partner's place is, which changes with the clock.
         TimelineView(.everyMinute) { context in
-            // A place from a day ago or more says nothing about now, so it never reads as together.
-            let isTogether = CoupleMapFraming.areTogether(
-                current: current.coordinate,
-                partner: partnerCoordinate,
-                partnerIsStale: LocationDisplayRecency.resolve(
-                    capturedAt: partner.capturedAt,
-                    now: context.date,
-                    wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh
-                ) == .stale
-            )
-            line(isTogether: isTogether, at: context.date)
-                .task(id: scenePhase == .active && !isTogether) {
-                    if scenePhase == .active && !isTogether { compass.start() } else { compass.stop() }
+            line(at: context.date)
+                .task(id: scenePhase == .active) {
+                    if scenePhase == .active { compass.start() } else { compass.stop() }
                 }
         }
         .onChange(of: direction, initial: true) { _, direction in
@@ -44,23 +36,20 @@ struct HomeMapDistanceLine: View {
         .onDisappear { compass.stop() }
     }
 
-    private func line(isTogether: Bool, at date: Date) -> some View {
+    private func line(at date: Date) -> some View {
         let meters = CoupleMapSnapshot.distanceMeters(current.coordinate, partnerCoordinate)
-        let distance = isTogether
-            ? String(localized: .homeMapTogether)
-            : CoupleMapSnapshot.formattedDistance(from: current.coordinate, to: partnerCoordinate)
+        let distance = CoupleMapSnapshot.formattedDistance(from: current.coordinate, to: partnerCoordinate)
         return HStack(spacing: PaeoniaSpacing.space4) {
-            // Apart, the arrow points up until the first compass reading.
-            Image(systemName: isTogether ? "person.2.fill" : "location.north.fill")
+            // The arrow points up until the first compass reading.
+            Image(systemName: "location.north.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.paeoniaAccentPrimary)
-                .contentTransition(.symbolEffect(.replace))
-                .rotationEffect(.degrees(isTogether ? 0 : rotation ?? 0))
+                .rotationEffect(.degrees(rotation ?? 0))
                 .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: rotation)
                 .accessibilityHidden(true)
             // Rolls up when the partner moves away and down when they come closer.
             Text(distance)
-                .contentTransition(.numericText(value: isTogether ? 0 : meters))
+                .contentTransition(.numericText(value: meters))
         }
         // The distance changes on its own as either phone moves.
         .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: distance)
@@ -70,7 +59,7 @@ struct HomeMapDistanceLine: View {
         .foregroundStyle(.paeoniaTextPrimary)
         // One sentence, the same as the map card's, instead of "306 km" and "3 min" read apart.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(isTogether ? .homeMapTogetherAccessibility : .homeMapDistanceAccessibility(distance)))
+        .accessibilityLabel(Text(.homeMapDistanceAccessibility(distance)))
         .accessibilityValue(Text(PartnerLocationRecordedStatus.accessibilityText(
             partnerName: partnerName,
             capturedAt: partner.capturedAt,
