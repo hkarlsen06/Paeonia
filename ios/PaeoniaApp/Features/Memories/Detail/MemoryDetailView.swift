@@ -310,6 +310,10 @@ private struct EditedMemory: Identifiable {
 // MARK: - Derived
 
 extension MemoryDetailView {
+    private static let widestPillReactions = [
+        EmojiReaction(userID: UUID(), emoji: "😂"), EmojiReaction(userID: UUID(), emoji: "😍")
+    ]
+
     private func header(for record: MemoryRecord) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Group {
@@ -336,8 +340,15 @@ extension MemoryDetailView {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
 
-                // The reaction is on the whole memory, so it sits with its title.
-                ReactionControl(target: .memory(record.snapshot.memoryID))
+                // The reaction is on the whole memory, so it sits with its title. Its slot is as wide
+                // as a pill with two emoji, so a reaction that widens the pill never re-wraps the title.
+                ZStack(alignment: .topTrailing) {
+                    ReactionEmojis(reactions: Self.widestPillReactions, font: .callout)
+                        .reactionPill(isInteractive: false)
+                        .hidden()
+                        .accessibilityHidden(true)
+                    ReactionControl(target: .memory(record.snapshot.memoryID))
+                }
             }
         }
         .accessibilityElement(children: .contain)
