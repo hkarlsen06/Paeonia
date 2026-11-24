@@ -22,12 +22,12 @@ struct PartnerChatButton: View {
 
     var body: some View {
         // A plain button with its own drawing, because a toolbar keeps only a label's symbol name and
-        // drops its effects. The fixed frame keeps what sits beside it still when the state changes.
+        // drops its effects.
         Button(action: action) {
             icon
-                .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(partnerIsInChat ? .paeoniaPresence : .paeoniaTextPrimary)
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                .paeoniaToolbarIconFrame(widestSymbol: "bubble.left.and.bubble.right")
+                .font(.system(size: 19, weight: .medium))
                 .overlay(alignment: .topTrailing) {
                     if hasUnreadMessage {
                         Circle()

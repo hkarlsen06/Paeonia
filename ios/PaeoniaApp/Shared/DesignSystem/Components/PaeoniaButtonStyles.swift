@@ -274,3 +274,19 @@ struct PaeoniaDestructiveButtonStyle: ButtonStyle {
         return isPressed ? .paeoniaErrorPressed : .paeoniaError
     }
 }
+
+extension View {
+    /// The tap target for an icon in a toolbar or a pill of glass, with the same room on each
+    /// side of the symbol. A fixed 44-point square leaves more room around a narrow symbol than a
+    /// wide one, so a phone beside chat bubbles sat further from the pill's edge than they did.
+    /// `widestSymbol` is the widest symbol the button switches between, so the frame keeps its
+    /// size when the symbol changes. Set the font outside this, so the measuring symbol gets it.
+    func paeoniaToolbarIconFrame(widestSymbol: String) -> some View {
+        ZStack {
+            Image(systemName: widestSymbol).hidden()
+            self
+        }
+        .padding(.horizontal, PaeoniaSpacing.space12)
+        .frame(height: PaeoniaSpacing.compactButtonHeight)
+    }
+}

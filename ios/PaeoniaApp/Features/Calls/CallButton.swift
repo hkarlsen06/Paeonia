@@ -110,10 +110,10 @@ struct CallButton: View {
 
     private var phone: some View {
         Image(systemName: isInCall || canRejoin ? "phone.fill" : "phone")
-            .font(.system(size: 19, weight: .medium))
             .foregroundStyle(isInCall || canRejoin ? .paeoniaPresence : .paeoniaTextPrimary)
             .contentTransition(.symbolEffect(.replace))
-            .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+            .paeoniaToolbarIconFrame(widestSymbol: "phone")
+            .font(.system(size: 19, weight: .medium))
             .contentShape(Rectangle())
             .accessibilityHidden(true)
     }
