@@ -57,8 +57,8 @@ final class StoryComposerModel {
     @ObservationIgnored var onMessage: (PaeoniaBannerContent) -> Void = { _ in }
 
     @ObservationIgnored private var holdTask: Task<Void, Never>?
-    /// The sound a press on the shutter got ready before it knew photo or video.
-    @ObservationIgnored private var soundTask: Task<Void, Never>?
+    /// The sound a held press gets ready before it knows photo or video. True once it is ready.
+    @ObservationIgnored private var soundTask: Task<Bool, Never>?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private var isClosed = false
@@ -72,6 +72,11 @@ final class StoryComposerModel {
 
     /// A touch held this long is a video, not a photo.
     static let holdThreshold: Duration = .milliseconds(300)
+    /// A touch held this long gets the sound ready for a video. A tap has lifted by then, so a
+    /// photo never waits for the microphone to join and leave the camera, which added about
+    /// 600 ms to each photo on an iPhone 18 Pro Max. A video starts about 60 ms later than
+    /// when the sound got ready at the touch.
+    static let soundThreshold: Duration = .milliseconds(150)
 
     /// Where the composer keeps recordings and prepared videos. Inside the outgoing media
     /// folder, so the privacy purge clears it too.
@@ -275,7 +280,12 @@ extension StoryComposerModel {
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         shutter = .pressed
         if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-            soundTask = Task { await camera.prepareSound() }
+            soundTask = Task {
+                try? await Task.sleep(for: Self.soundThreshold)
+                guard !Task.isCancelled else { return false }
+                await camera.prepareSound()
+                return true
+            }
         }
         holdTask = Task {
             try? await Task.sleep(for: Self.holdThreshold)
@@ -302,13 +312,14 @@ extension StoryComposerModel {
         }
     }
 
-    /// Waits for the sound the press got ready, so the release comes after it.
+    /// Stops a press from getting the sound ready, or waits for the sound it got ready so the
+    /// release comes after it.
     private func releaseSound() {
         guard let soundTask else { return }
         self.soundTask = nil
+        soundTask.cancel()
         Task {
-            await soundTask.value
-            camera.releaseSound()
+            if await soundTask.value { camera.releaseSound() }
         }
     }
 
@@ -343,7 +354,7 @@ extension StoryComposerModel {
         let preparedSound = soundTask
         soundTask = nil
         let withSound = await microphoneForRecording()
-        await preparedSound?.value
+        _ = await preparedSound?.value
         guard shutter == .startingVideo, !isClosed else { return }
         shutter = .recording(since: .now, isLocked: !isHeld)
         PaeoniaHaptics.selection()

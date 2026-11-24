@@ -123,7 +123,12 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 }
                 self.matchViewfinder(connection)
                 self.photoRequest = PhotoRequest(continuation: continuation)
-                self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+                // Skips the multi-frame processing that took about 170 ms of each photo on an
+                // iPhone 18 Pro Max, the way a camera in a chat app does. A photo in dim light
+                // gets a little more grain.
+                let settings = AVCapturePhotoSettings()
+                settings.photoQualityPrioritization = .speed
+                self.photoOutput.capturePhoto(with: settings, delegate: self)
             }
         }
     }
