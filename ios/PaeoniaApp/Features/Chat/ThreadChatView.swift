@@ -349,6 +349,10 @@ struct ThreadChatView: View {
         // Rows sit at the bottom, where the chat stacks them, so they stay put when the
         // partner's answer arrives and the page turns into the chat.
         .defaultScrollAnchor(.bottom)
+        // The chat's own back swipe sits on its message list, which this page has none of.
+        // A chat that closes itself, as an answer flow's does, closes on a swipe right here
+        // too. A pushed chat keeps the system's back swipe.
+        .closesOnSwipeRight(isEnabled: onClose != nil, perform: close)
     }
 
     private func showBanner(for notice: ThreadChatViewModel.Notice?) {
