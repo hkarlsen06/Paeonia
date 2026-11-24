@@ -69,6 +69,39 @@ describe("get_couple_streak", () => {
     ]);
   });
 
+  test("an offer without a save deadline is neither shown nor sold", async () => {
+    const { t, a, couple } = await streakCouple();
+    const now = new Date().toISOString();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("streak_states", {
+        couple_id: couple.coupleId,
+        current_count: 0,
+        longest_count: 12,
+        restorable_count: 12,
+        restorable_through_date: "2026-10-01",
+        restore_deadline: new Date(Date.parse(now) + 86_400_000).toISOString(),
+        updated_at: now,
+      });
+    });
+
+    expect((await a.as.query(api.streaks.get_couple_streak, {}))[0]).toMatchObject({
+      restore_available: false,
+      restorable_count: 0,
+      restore_deadline: null,
+    });
+    const result = await t.run((ctx) =>
+      applyStreakRestore(ctx, {
+        couple_id: couple.coupleId,
+        purchaser_user_id: a.userId,
+        product_id: newUuid(),
+        environment: "sandbox",
+        transaction_id: "restore-half-offer",
+      }),
+    );
+    expect(result).toEqual({ ok: false, error: "No streak is available to restore", status: 409 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("needs a signed-in user in an entitled couple", async () => {
     const t = newTest();
     await expect(t.query(api.streaks.get_couple_streak, {})).rejects.toThrow(/42501.*authenticated user required/);

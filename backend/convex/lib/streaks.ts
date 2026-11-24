@@ -182,14 +182,25 @@ async function currentOffer(
   return offerNow(offer, restsAfter(days, qualifiedAt), freezeCoversGap(state, qualifiedAt));
 }
 
-/** True when the broken streak can still come back at `at`, free or bought. */
-function offerOpenAt(offer: StreakOffer, at: string): boolean {
-  return offer.restorable_count > 0 && offer.restore_deadline !== undefined && at < offer.restore_deadline;
+/**
+ * True when the broken streak can still come back at `at`, free or bought. An offer without both
+ * deadlines is no offer, so no read shows one that `applyStreakRestore` would refuse.
+ */
+function offerOpenAt(
+  offer: StreakOffer,
+  at: string,
+): offer is StreakOffer & { save_deadline: string; restore_deadline: string } {
+  return (
+    offer.restorable_count > 0 &&
+    offer.save_deadline !== undefined &&
+    offer.restore_deadline !== undefined &&
+    at < offer.restore_deadline
+  );
 }
 
 /** True when the broken streak can be bought back at `at`: its offer is open and the free save day has ended. */
 function purchaseOpenAt(offer: StreakOffer, at: string): boolean {
-  return offerOpenAt(offer, at) && offer.save_deadline !== undefined && at >= offer.save_deadline;
+  return offerOpenAt(offer, at) && at >= offer.save_deadline;
 }
 
 /**
