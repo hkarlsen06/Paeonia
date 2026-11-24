@@ -17,12 +17,10 @@ struct HomeMapCreditsButton: View {
                 // A round outline reads closer to the text than the filled icon on the other side does,
                 // so it gets 2 points more.
                 .padding(.leading, PaeoniaSpacing.space4 + PaeoniaSpacing.space2)
-                .frame(
-                    minWidth: PaeoniaSpacing.compactButtonHeight,
-                    minHeight: PaeoniaSpacing.compactButtonHeight,
-                    alignment: .leading
-                )
-                .contentShape(Rectangle())
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                // The tap area reaches past the icon without widening the row, so the bar centers
+                // the distance on what it shows rather than on empty room after the icon.
+                .contentShape(Rectangle().inset(by: -PaeoniaSpacing.space12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.homeMapCreditsLabel))
