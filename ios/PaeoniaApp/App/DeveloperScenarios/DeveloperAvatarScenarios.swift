@@ -68,6 +68,7 @@ enum DeveloperAvatarFixture {
         let cache = DeveloperAvatarStoriesCache(snapshot)
         let viewModel = StoriesViewModel(
             cache: cache, gateway: DeveloperAvatarStoriesGateway(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
             operationProvider: DeveloperScenarioOperationProvider(), defaults: defaults
         )
         return (viewModel, cache)
@@ -143,10 +144,9 @@ actor DeveloperAvatarStoriesCache: StoriesCaching {
 // Protocol methods replace the network boundary with local results.
 // swiftlint:disable async_without_await
 struct DeveloperAvatarStoriesGateway: StoriesGateway {
-    func post(id: UUID, media: MemoryUploadMedia, caption: String?, coupleID: UUID,
-              operations: StoryPostOperations) async throws -> Story? {
+    func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story? {
         Story(id: id, authorUserID: DeveloperScenarioFixture.currentUserID,
-              mediaAssetID: DeveloperAvatarFixture.storyPhoto, caption: caption, createdAt: .now, seenAt: nil)
+              mediaAssetID: mediaAssetID, caption: caption, createdAt: .now, seenAt: nil)
     }
     func delete(id: UUID, operation: SyncClientOperation) async throws {}
     func markSeen(id: UUID) async throws {}

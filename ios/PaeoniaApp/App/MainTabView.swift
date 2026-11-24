@@ -425,6 +425,7 @@ struct MainTabView: View {
             await memoriesViewModel.observeStoreChanges()
         }
         .task(id: identity.currentUserID) {
+            storiesViewModel.setSyncAfterLocalChange { await actions.syncAfterLocalChange() }
             await storiesViewModel.configure(ownerUserID: identity.currentUserID, coupleID: identity.coupleID)
             await storiesViewModel.observeStoreChanges()
         }

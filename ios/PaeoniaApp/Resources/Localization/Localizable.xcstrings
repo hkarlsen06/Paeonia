@@ -50108,20 +50108,20 @@
         }
       }
     },
-    "stories.error.postOffline" : {
-      "comment" : "Banner when a story could not be shared because the phone is offline.",
+    "stories.error.postRefused" : {
+      "comment" : "Banner when the server would never take a story that was sending, so it was not shared.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline. Connect to the internet and try again."
+            "value" : "Your story couldn't be shared. Try posting it again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ikke på nett. Koble til internett og prøv igjen."
+            "value" : "Storyen din kunne ikke deles. Prøv å legge den ut igjen."
           }
         }
       }

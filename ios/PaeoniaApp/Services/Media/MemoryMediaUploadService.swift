@@ -73,22 +73,6 @@ nonisolated struct MemoryUploadMedia: Sendable, Equatable {
     }
 }
 
-nonisolated extension MemoryUploadMedia {
-    /// Maps the prepared file instead of reading it into memory.
-    init(video: PreparedVideo, purpose: MemoryMediaPurpose, accessibilityText: String? = nil) throws {
-        try self.init(
-            data: Data(contentsOf: video.fileURL, options: .mappedIfSafe),
-            purpose: purpose,
-            mimeType: MediaUpload.videoMimeType,
-            fileExtension: MediaUpload.videoFileExtension,
-            width: video.width,
-            height: video.height,
-            durationMs: video.durationMs,
-            accessibilityText: accessibilityText
-        )
-    }
-}
-
 nonisolated struct MemoryMediaUploadResult: Equatable, Sendable {
     let memoryMediaID: UUID
     let mediaAssetID: UUID

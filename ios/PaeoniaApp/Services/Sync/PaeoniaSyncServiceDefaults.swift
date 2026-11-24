@@ -50,6 +50,11 @@ nonisolated enum PaeoniaSyncServiceDefaults {
         defaultHandlers += heartsAndDatesHandlers(client: client)
         defaultHandlers += GamesPendingOperationRegistry.handlers(client: client)
         defaultHandlers += favoritesHandlers(client: client)
+        defaultHandlers.append(PostStoryPendingOperationHandler(
+            gateway: LiveStoriesGateway(client: client),
+            uploader: LiveMemoryMediaUploadService(client: client),
+            cache: FileStoriesCache.shared
+        ))
         defaultHandlers.append(MediaAlternativePendingOperationHandler(
             gateway: LiveMediaAlternativeGateway(client: client), cache: .live
         ))

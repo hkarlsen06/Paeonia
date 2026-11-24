@@ -1,17 +1,11 @@
 import Foundation
 
-/// The story backend functions (`backend/convex/stories.ts`). Posting needs a connection,
-/// because the photo or video goes up first, like a memory's.
+/// The story backend functions (`backend/convex/stories.ts`). A post goes through the queue
+/// (`PostStoryPendingOperationHandler`), which uploads the photo or video first.
 nonisolated protocol StoriesGateway: Sendable {
-    /// Uploads the photo or video and posts the story. Returns the story as stored, or nil when it
-    /// was deleted before a retry of the same post arrived.
-    func post(
-        id: UUID,
-        media: MemoryUploadMedia,
-        caption: String?,
-        coupleID: UUID,
-        operations: StoryPostOperations
-    ) async throws -> Story?
+    /// Posts the story with its uploaded photo or video. Returns the story as stored, or nil when
+    /// it was deleted before a retry of the same post arrived.
+    func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story?
     /// Deletes one of this person's stories for both partners.
     func delete(id: UUID, operation: SyncClientOperation) async throws
     /// Tells the server the partner's story was opened. The server keeps the first time.
@@ -20,44 +14,18 @@ nonisolated protocol StoriesGateway: Sendable {
     func setNote(_ text: String?, operation: SyncClientOperation) async throws -> StoryNote?
 }
 
-/// The client operations of one post. A retry after a failure reuses them, so the
-/// server sees the same reservation and the same post again.
-nonisolated struct StoryPostOperations: Sendable {
-    let reserve: SyncClientOperation
-    let finalize: SyncClientOperation
-    let post: SyncClientOperation
-}
-
 nonisolated struct LiveStoriesGateway: StoriesGateway {
     let client: PaeoniaConvexClient
-    let uploader: any MemoryMediaUploading
 
     static func live() throws -> LiveStoriesGateway {
-        let client = try PaeoniaConvexClientProvider.shared.client()
-        return LiveStoriesGateway(client: client, uploader: LiveMemoryMediaUploadService(client: client))
+        LiveStoriesGateway(client: try PaeoniaConvexClientProvider.shared.client())
     }
 
-    func post(
-        id: UUID,
-        media: MemoryUploadMedia,
-        caption: String?,
-        coupleID: UUID,
-        operations: StoryPostOperations
-    ) async throws -> Story? {
-        let upload = try await uploader.uploadMedia(
-            media,
-            memoryMediaID: id,
-            coupleID: coupleID,
-            reserveOperation: operations.reserve,
-            finalizeOperation: operations.finalize
-        )
-        return try await client.mutation(
+    func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story? {
+        try await client.mutation(
             "stories:post_story",
             args: PostStoryRequest(
-                id: id,
-                mediaAssetID: upload.mediaAssetID,
-                caption: caption,
-                operation: ClientOperationFields(operations.post)
+                id: id, mediaAssetID: mediaAssetID, caption: caption, operation: ClientOperationFields(operation)
             )
         )
     }

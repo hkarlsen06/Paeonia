@@ -11,7 +11,8 @@ nonisolated struct MemoryQueuedUpload: Codable, Equatable, Sendable {
     enum Local: Codable, Equatable, Sendable {
         /// A compressed photo, kept in the queued write.
         case photo(Data, mimeType: String, fileExtension: String)
-        /// A prepared video, by its file name in `MemoryDraftMedia.videoDirectoryURL()`.
+        /// A prepared video, by its file name in `MemoryDraftMedia.videoDirectoryURL()`. A queued
+        /// story keeps its video there too.
         case video(fileName: String)
     }
 
@@ -77,16 +78,18 @@ nonisolated enum MemoryQueuedUploads {
     )
     #endif
 
-    /// Sends each upload in order. A video whose file is gone from this phone is skipped, since
-    /// nothing can send it any more. Upload errors throw, so the queued write retries later.
+    /// Sends each upload in order, as a memory photo unless `purpose` says otherwise. A video whose
+    /// file is gone from this phone is skipped, since nothing can send it any more. Upload errors
+    /// throw, so the queued write retries later.
     static func send(
         _ uploads: [MemoryQueuedUpload],
+        purpose: MemoryMediaPurpose = .photo,
         with uploader: (any MemoryMediaUploading)?
     ) async throws {
         guard !uploads.isEmpty else { return }
         guard let uploader else { throw MemoryQueuedUploadError.unavailable }
         for upload in uploads {
-            guard let media = try uploadMedia(for: upload) else {
+            guard let media = try uploadMedia(for: upload, purpose: purpose) else {
                 #if DEBUG
                 logger.error("A queued memory video is no longer on this phone")
                 #endif
@@ -136,7 +139,8 @@ nonisolated enum MemoryQueuedUploads {
         }
     }
 
-    /// The queued uploads of a create or attach write, for the handlers and the outgoing media sweep.
+    /// The queued uploads of a memory create or attach, or of a story post, for the handlers and the
+    /// outgoing media sweep.
     static func uploads(in operation: PendingSyncOperationSnapshot) -> [MemoryQueuedUpload] {
         guard let data = operation.requestData else { return [] }
         let decoder = JSONDecoder()
@@ -145,12 +149,17 @@ nonisolated enum MemoryQueuedUploads {
             return (try? decoder.decode(CreateMemoryOperationPayload.self, from: data))?.uploads ?? []
         case .attachMemoryMedia:
             return (try? decoder.decode(AttachMemoryMediaOperationPayload.self, from: data))?.uploads ?? []
+        case .postStory:
+            return (try? decoder.decode(PostStoryOperationPayload.self, from: data)).map { [$0.upload] } ?? []
         default:
             return []
         }
     }
 
-    private static func uploadMedia(for upload: MemoryQueuedUpload) throws -> MemoryUploadMedia? {
+    private static func uploadMedia(
+        for upload: MemoryQueuedUpload,
+        purpose: MemoryMediaPurpose
+    ) throws -> MemoryUploadMedia? {
         let data: Data
         let mimeType: String
         let fileExtension: String
@@ -164,7 +173,7 @@ nonisolated enum MemoryQueuedUploads {
         }
         return MemoryUploadMedia(
             data: data,
-            purpose: .photo,
+            purpose: purpose,
             mimeType: mimeType,
             fileExtension: fileExtension,
             width: upload.width,

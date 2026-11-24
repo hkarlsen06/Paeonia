@@ -26,7 +26,7 @@ actor FileStoriesCache: StoriesCaching {
 
     /// Bump when a stored type gains a required field. A file with another
     /// version reads as empty.
-    private static let schemaVersion = 2
+    private static let schemaVersion = 3
 
     private let directoryURL: URL
     private let mediaCache: (any MediaCacheEvicting)?

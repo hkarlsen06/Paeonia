@@ -169,6 +169,7 @@ nonisolated enum SyncPendingOperationKind: String, Codable, CaseIterable, Sendab
     case setTogetherItemDone = "set_together_item_done"
     case deleteTogetherItem = "delete_together_item"
     case setFavorite = "set_favorite"
+    case postStory = "post_story"
     // Board games (Connect Four, Dots and Boxes, Ultimate Tic-Tac-Toe)
     case boardGameMove = "board_game_move"
     case boardGameRematch = "board_game_rematch"

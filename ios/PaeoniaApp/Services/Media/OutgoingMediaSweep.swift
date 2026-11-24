@@ -1,15 +1,16 @@
 import Darwin
 import Foundation
 
-/// Deletes chat GIFs and videos and memory videos waiting to be sent that nothing names any
-/// more, and videos left half prepared. A file can lose its last reference without being
-/// deleted, such as when the app quits between preparing a video and saving the draft that
-/// names it, or while a memory form held picks.
+/// Deletes chat GIFs and videos and memory and story videos waiting to be sent that nothing
+/// names any more, and videos left half prepared. A file can lose its last reference without
+/// being deleted, such as when the app quits between preparing a video and saving the draft
+/// that names it, or while a memory form held picks.
 ///
-/// A file stays when a queued send or memory save, a chat message still sending or failed, or a
-/// saved chat or memory draft names it, and when it changed after this app process started, because
-/// something open now may name it. Runs once per launch, for the signed-in account. Signing
-/// out clears the whole folder, so another account's sends and messages name nothing here.
+/// A file stays when a queued send, memory save or story post, a chat message still sending or
+/// failed, or a saved chat or memory draft names it, and when it changed after this app process
+/// started, because something open now may name it. Runs once per launch, for the signed-in
+/// account. Signing out clears the whole folder, so another account's sends and messages name
+/// nothing here.
 enum OutgoingMediaSweep {
     static func run(
         ownerUserID: UUID,
@@ -36,7 +37,7 @@ enum OutgoingMediaSweep {
         )
         await deleteFiles(in: ThreadChatMediaFiles.directory, except: chatNames, changedBefore: processStart)
         var memoryNames = memoryDrafts.videoFileNamesInAllDrafts()
-        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia] {
+        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia, .postStory] {
             guard let operations = try? await pendingOperationStore.inFlightOperations(
                 ownerUserID: ownerUserID,
                 kind: kind

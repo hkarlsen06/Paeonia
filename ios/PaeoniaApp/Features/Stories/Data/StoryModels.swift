@@ -18,6 +18,9 @@ nonisolated struct Story: Codable, Equatable, Identifiable, Sendable {
     var height: Int?
     /// Set for a video.
     var durationMs: Int?
+    /// This person shared it on this phone and the server does not have it yet. Never stored:
+    /// such a story is built from its queued post (`PostStoryOperationPayload`).
+    var isSending = false
 
     /// How long a story shows on Home.
     static let lifetime: TimeInterval = 24 * 60 * 60
@@ -89,6 +92,11 @@ nonisolated struct StoriesSnapshot: Codable, Equatable, Sendable {
     var notes: [StoryNote] = []
     /// The last story the live feed got. Nil before the first page.
     var cursor: StoriesFeedCursor?
+    /// Posts the server refused for good since the person was last told.
+    var refusedPosts = 0
+    /// Stories the person deleted while their post was still queued, after a try that may have
+    /// reached the server. Their queued post deletes them instead, and nothing shows them.
+    var takenBackPostIDs: Set<UUID> = []
 
     /// `userID`'s note while it is still on Home.
     func note(of userID: UUID?, at now: Date) -> StoryNote? {
@@ -230,5 +238,14 @@ nonisolated enum StoryTimeline {
     /// or the first one when all were opened.
     static func startIndex(in stories: [Story]) -> Int {
         stories.firstIndex { $0.seenAt == nil } ?? 0
+    }
+
+    /// The cached stories and `author`'s queued posts the cache does not hold yet, newest first.
+    /// A post the person took back shows nowhere.
+    static func shown(_ cached: StoriesSnapshot, queued: [PostStoryOperationPayload], author: UUID) -> [Story] {
+        let kept = cached.stories.filter { !cached.takenBackPostIDs.contains($0.id) }
+        let known = Set(kept.map(\.id)).union(cached.takenBackPostIDs)
+        let sending = queued.filter { !known.contains($0.storyID) }.map { $0.sendingStory(by: author) }
+        return (sending + kept).sorted { $0.createdAt > $1.createdAt }
     }
 }

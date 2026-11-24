@@ -7,11 +7,12 @@ import OSLog
 /// The couple's stories for the Home ring and the Stories archive in Memories, and both
 /// partners' notes for the bubbles over the Home avatars.
 ///
-/// `stories` is the cached server list, newest first, so both screens show it offline and
-/// either partner's story arrives through the live feed. Posting and deleting need a
-/// connection: the photo or video goes up first, and a failed post keeps the composer open so
-/// nothing is lost. Opening the partner's story marks it seen on this phone at once and
-/// tells the server in the background.
+/// `stories` is the cached server list with this person's queued posts on top, newest first, so
+/// both screens show it offline and either partner's story arrives through the live feed. A post
+/// shows at once as sending and goes through the queue (`PostStoryPendingOperationHandler`), so it
+/// works offline and survives the app closing. Deleting needs a connection, except for a story
+/// still sending, whose queued post is taken back. Opening the partner's story marks it seen on
+/// this phone at once and tells the server in the background.
 /// A push asked to open one story. Each request is its own value, so asking for the same story twice
 /// opens it twice.
 struct StoryOpenRequest: Equatable {
@@ -38,15 +39,15 @@ final class StoriesViewModel {
     private(set) var hasLoaded = false
 
     @ObservationIgnored private let cache: any StoriesCaching
-    /// Nil when the server client can't be set up (previews), so posting reports a failure.
+    /// Nil when the server client can't be set up (previews), so deleting and notes report a failure.
     @ObservationIgnored private let gateway: (any StoriesGateway)?
+    @ObservationIgnored private let pendingOperationStore: any PendingSyncOperationPersisting
+    @ObservationIgnored private let imageCache: (any MemoryMediaImageCacheWriting)?
     @ObservationIgnored private let operationProvider: any SyncClientOperationProviding
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var ownerUserID: UUID?
     @ObservationIgnored private var coupleID: UUID?
-    /// The last post that failed, so trying again sends the same story and the server
-    /// runs it once even when the first answer was lost on the way back.
-    @ObservationIgnored private var failedPost: FailedPost?
+    @ObservationIgnored private var syncAfterLocalChange: @MainActor () async -> Void = {}
     /// Drops a reload that finished after a newer one started or the account changed.
     @ObservationIgnored private var reloadGeneration = 0
     #if DEBUG
@@ -61,13 +62,22 @@ final class StoriesViewModel {
     init(
         cache: (any StoriesCaching)? = nil,
         gateway: (any StoriesGateway)? = nil,
+        pendingOperationStore: (any PendingSyncOperationPersisting)? = nil,
+        imageCache: (any MemoryMediaImageCacheWriting)? = MemoryMediaImageDiskCache(),
         operationProvider: (any SyncClientOperationProviding)? = nil,
         defaults: UserDefaults = .standard
     ) {
         self.cache = cache ?? FileStoriesCache.shared
         self.gateway = gateway ?? (try? LiveStoriesGateway.live())
+        self.pendingOperationStore = pendingOperationStore
+            ?? SwiftDataPendingSyncOperationRepository(container: PaeoniaLocalStore.shared.container)
+        self.imageCache = imageCache
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
         self.defaults = defaults
+    }
+
+    func setSyncAfterLocalChange(_ handler: @escaping @MainActor () async -> Void) {
+        syncAfterLocalChange = handler
     }
 
     /// Asks the Home strip to open `storyID` in the viewer, with its replies when `showsReplies`.
@@ -99,7 +109,6 @@ final class StoriesViewModel {
         if self.ownerUserID != ownerUserID {
             stories = []
             notes = []
-            failedPost = nil
             hasLoaded = false
         }
         self.ownerUserID = ownerUserID
@@ -112,8 +121,9 @@ final class StoriesViewModel {
         self.coupleID = coupleID
     }
 
+    /// Follows the live feed and the queue, which holds the stories still sending.
     func observeStoreChanges() async {
-        for await change in LocalStoreChanges.changes(in: .stories) {
+        for await change in LocalStoreChanges.changes(in: .stories, .pendingOperations) {
             guard !Task.isCancelled else { return }
             guard change.ownerUserID == nil || change.ownerUserID == ownerUserID else { continue }
             await reload()
@@ -128,74 +138,71 @@ final class StoriesViewModel {
             notes = []
             return
         }
+        let stamp = await writeStamp()
         let cached = await cache.snapshot(ownerUserID: ownerUserID)
+        let queued = await queuedPosts(ownerUserID: ownerUserID).map(\.payload)
         guard generation == reloadGeneration, self.ownerUserID == ownerUserID else { return }
-        stories = cached.stories
+        stories = StoryTimeline.shown(cached, queued: queued, author: ownerUserID)
         notes = cached.notes
         hasLoaded = true
+        if cached.refusedPosts > 0 {
+            error = .postRefused
+            await save(stamp: stamp) { $0.refusedPosts = 0 }
+        }
     }
 
-    /// Shares a photo or a prepared video with an optional caption. Returns false and sets
-    /// `error` when it could not be sent, so the composer stays open with the media and caption.
+    /// Shares a photo or a prepared video with an optional caption. The story is saved on this
+    /// phone and shows at once as sending, and the queue sends it. Returns false and sets `error`
+    /// when the media can't be read or saved, so the composer stays open with it.
     func post(_ media: StoryPostMedia, caption: String, accessibilityText: String = "") async -> Bool {
         guard !isPosting else { return false }
-        guard ownerUserID != nil, let coupleID, let gateway else {
+        guard let ownerUserID, let coupleID else {
             error = .postFailed
             return false
         }
-        let caption = Self.cleanCaption(caption)
         isPosting = true
         defer { isPosting = false }
 
-        let stamp = await writeStamp()
-        // Read before the upload, so a purge while it runs keeps the video out of the cache.
-        let videoCache = VideoFileCache.shared
-        let videoGeneration = await videoCache?.privacyGeneration ?? 0
-        guard let upload = await Self.upload(media, accessibilityText: accessibilityText) else {
+        let privacy = LocalPrivacyWriteGuard.shared.token(ownerUserID: ownerUserID)
+        // Read before the caches are written, so a purge meanwhile keeps the video out.
+        let videoGeneration = await VideoFileCache.shared?.privacyGeneration ?? 0
+        let mediaAssetID = UUID()
+        guard let prepared = await StoryQueuedMedia.prepare(media, mediaAssetID: mediaAssetID) else {
             error = media.isVideo ? .videoUnreadable : .photoUnreadable
             return false
         }
-        let attempt = postAttempt(media: media, caption: caption, accessibilityText: accessibilityText)
-        do {
-            let story = try await gateway.post(
-                id: attempt.id,
-                media: upload,
-                caption: caption,
-                coupleID: coupleID,
-                operations: attempt.operations
-            )
-            if case let .video(video) = media, let story {
-                // The sender plays their own video from this copy instead of downloading it.
-                await videoCache?.store(video.fileURL, for: story.mediaAssetID, privacyGeneration: videoGeneration)
-            }
-            await finishPost(story, stamp: stamp)
-            return true
-        } catch {
-            #if DEBUG
-            logger.error("Posting a story failed: \(String(describing: error))")
-            #endif
-            failedPost = attempt
-            self.error = PaeoniaFailure(error) == .offline ? .postOffline : .postFailed
-            return false
-        }
-    }
-
-    /// Shows the new story at once, before the live feed brings it. The photo itself
-    /// downloads like any other, so nothing is written outside the purgeable cache.
-    private func finishPost(_ story: Story?, stamp: WriteStamp) async {
-        failedPost = nil
+        let payload = makePayload(
+            prepared, mediaAssetID: mediaAssetID, coupleID: coupleID,
+            caption: caption, accessibilityText: accessibilityText
+        )
+        guard await enqueue(payload, ownerUserID: ownerUserID, privacy: privacy) else { return false }
+        await cacheOwnCopy(of: payload.upload, videoGeneration: videoGeneration)
         defaults.set(true, forKey: Self.hasPostedKey)
-        guard let story else { return }
-        await save(stamp: stamp) { snapshot in
-            snapshot.stories.removeAll { $0.id == story.id }
-            snapshot.stories.insert(story, at: 0)
-        }
+        await reload()
+        // Its own task, so closing the composer doesn't cancel the send.
+        let sync = syncAfterLocalChange
+        Task { await sync() }
+        return true
     }
 
-    /// Deletes one of this person's stories for both partners.
+    /// Deletes one of this person's stories for both partners. A story still sending is taken
+    /// back from the queue instead, because a delete that reached the server before its post
+    /// would let the post make it again.
     func delete(_ story: Story) async -> Bool {
-        guard story.authorUserID == ownerUserID, let gateway else { return false }
+        guard let ownerUserID, story.authorUserID == ownerUserID else { return false }
         let stamp = await writeStamp()
+        if await !cache.snapshot(ownerUserID: ownerUserID).stories.contains(where: { $0.id == story.id }) {
+            guard let queued = try? await pendingOperationStore.inFlightOperations(
+                ownerUserID: ownerUserID, kind: .postStory
+            ) else {
+                error = .deleteFailed
+                return false
+            }
+            if let post = queued.compactMap(QueuedPost.init).first(where: { $0.payload.storyID == story.id }) {
+                return await takeBack(post, stamp: stamp)
+            }
+        }
+        guard let gateway else { return false }
         do {
             try await gateway.delete(id: story.id, operation: operationProvider.makeOperation())
             await save(stamp: stamp) { snapshot in snapshot.stories.removeAll { $0.id == story.id } }
@@ -265,7 +272,7 @@ final class StoriesViewModel {
     }
 
     /// Who started a write and which purge it saw, read before the server call.
-    private struct WriteStamp {
+    fileprivate struct WriteStamp {
         let ownerUserID: UUID?
         let generation: Int
     }
@@ -282,26 +289,6 @@ final class StoriesViewModel {
         LocalStoreChanges.post(.stories, ownerUserID: owner)
     }
 
-    /// The failed post again when the media and words are unchanged, otherwise a new one.
-    private func postAttempt(media: StoryPostMedia, caption: String?, accessibilityText: String) -> FailedPost {
-        if let failedPost, failedPost.media == media, failedPost.caption == caption,
-           failedPost.accessibilityText == accessibilityText {
-            return failedPost
-        }
-        return FailedPost(
-            media: media, caption: caption, accessibilityText: accessibilityText,
-            id: UUID(), operations: makeOperations()
-        )
-    }
-
-    private func makeOperations() -> StoryPostOperations {
-        StoryPostOperations(
-            reserve: operationProvider.makeOperation(),
-            finalize: operationProvider.makeOperation(),
-            post: operationProvider.makeOperation()
-        )
-    }
-
     nonisolated static func cleanNote(_ note: String) -> String? {
         let trimmed = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(StoryNote.maxLength))
         return trimmed.isEmpty ? nil : trimmed
@@ -311,39 +298,119 @@ final class StoriesViewModel {
         let trimmed = String(caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Story.maxCaptionLength))
         return trimmed.isEmpty ? nil : trimmed
     }
+}
 
-    /// Compressing a full camera photo takes a noticeable moment, so it runs off the
-    /// main actor and the post spinner keeps moving. A video is already prepared, and
-    /// its file is mapped rather than read.
-    @concurrent
-    private nonisolated static func upload(
-        _ media: StoryPostMedia,
+// MARK: - Posting and taking a post back
+
+private extension StoriesViewModel {
+    /// The story's one upload, with every id and operation picked here, so each try sends the
+    /// same story.
+    func makePayload(
+        _ prepared: StoryQueuedMedia,
+        mediaAssetID: UUID,
+        coupleID: UUID,
+        caption: String,
         accessibilityText: String
-    ) async -> MemoryUploadMedia? {
-        switch media {
-        case let .photo(photo):
-            guard let compressed = ImageCompressor.compress(photo) else { return nil }
-            return MemoryUploadMedia(
-                data: compressed.data,
-                purpose: .story,
-                mimeType: compressed.mediaType,
-                fileExtension: compressed.fileExtension,
-                width: compressed.width,
-                height: compressed.height,
-                accessibilityText: accessibilityText
-            )
-        case let .video(video):
-            return try? MemoryUploadMedia(video: video, purpose: .story, accessibilityText: accessibilityText)
+    ) -> PostStoryOperationPayload {
+        let storyID = UUID()
+        return PostStoryOperationPayload(
+            storyID: storyID,
+            caption: Self.cleanCaption(caption),
+            upload: MemoryQueuedUpload(
+                mediaAssetID: mediaAssetID,
+                memoryMediaID: storyID,
+                coupleID: coupleID,
+                local: prepared.local,
+                width: prepared.width,
+                height: prepared.height,
+                durationMs: prepared.durationMs,
+                accessibilityText: accessibilityText,
+                reserveOperation: operationProvider.makeOperation(),
+                finalizeOperation: operationProvider.makeOperation()
+            ),
+            createdAt: Date(),
+            deleteOperation: operationProvider.makeOperation()
+        )
+    }
+
+    /// Saves the post in the queue. Returns false and sets `error` when the phone could not.
+    func enqueue(
+        _ payload: PostStoryOperationPayload,
+        ownerUserID: UUID,
+        privacy: LocalPrivacyWriteGuard.Token
+    ) async -> Bool {
+        do {
+            try await pendingOperationStore.enqueue(PendingSyncOperationRequest(
+                ownerUserID: ownerUserID,
+                operation: operationProvider.makeOperation(),
+                operationKind: .postStory,
+                idempotencyScope: "story:\(payload.storyID.uuidString.lowercased())",
+                requestData: try JSONEncoder().encode(payload),
+                privacyToken: privacy
+            ))
+            return true
+        } catch {
+            #if DEBUG
+            logger.error("Saving a story to send failed: \(String(describing: error))")
+            #endif
+            MemoryQueuedUploads.deleteFiles(of: [payload.upload])
+            self.error = .postFailed
+            return false
         }
     }
 
-    /// A video compares by its prepared file, never by its bytes.
-    private struct FailedPost {
-        let media: StoryPostMedia
-        let caption: String?
-        let accessibilityText: String
-        let id: UUID
-        let operations: StoryPostOperations
+    /// The person sees their own photo or video from these copies, before and after it uploads.
+    func cacheOwnCopy(of upload: MemoryQueuedUpload, videoGeneration: UInt64) async {
+        switch upload.local {
+        case let .photo(data, _, _):
+            await imageCache?.cacheImageData(data, for: upload.mediaAssetID)
+        case .video:
+            if let file = upload.videoFileURL {
+                await VideoFileCache.shared?.store(file, for: upload.mediaAssetID, privacyGeneration: videoGeneration)
+            }
+        }
+    }
+
+    /// A queued post and its payload.
+    struct QueuedPost {
+        let operation: PendingSyncOperationSnapshot
+        let payload: PostStoryOperationPayload
+
+        init?(_ operation: PendingSyncOperationSnapshot) {
+            guard let payload = PostStoryOperationPayload.decoded(from: operation) else { return nil }
+            self.operation = operation
+            self.payload = payload
+        }
+    }
+
+    func queuedPosts(ownerUserID: UUID) async -> [QueuedPost] {
+        let operations = (try? await pendingOperationStore.inFlightOperations(
+            ownerUserID: ownerUserID, kind: .postStory
+        )) ?? []
+        return operations.compactMap(QueuedPost.init)
+    }
+
+    /// A post never tried leaves the queue with its files. One that was tried may be on the
+    /// server already, so it is marked taken back, and its next try deletes the story.
+    func takeBack(_ post: QueuedPost, stamp: WriteStamp) async -> Bool {
+        do {
+            if try await pendingOperationStore.discardUnsent(clientOperationID: post.operation.operation.id) {
+                MemoryQueuedUploads.deleteFiles(of: [post.payload.upload])
+            } else {
+                await save(stamp: stamp) { $0.takenBackPostIDs.insert(post.payload.storyID) }
+                // Stops a try that is sending now (`PostStoryPendingOperationHandler.isTakenBack`).
+                LocalStoreChanges.post(.pendingOperations, ownerUserID: post.operation.ownerUserID)
+            }
+        } catch {
+            self.error = .deleteFailed
+            return false
+        }
+        let mediaAssetID = post.payload.upload.mediaAssetID
+        await MemoryMediaImageService.shared?.evict(mediaAssetIDs: [mediaAssetID])
+        await VideoFileCache.shared?.evict(mediaAssetIDs: [mediaAssetID])
+        await reload()
+        PaeoniaHaptics.destructiveActionConfirmed()
+        return true
     }
 }
 
@@ -358,8 +425,9 @@ nonisolated enum StoryPostMedia: Equatable, Sendable {
 }
 
 nonisolated enum StoriesError: Equatable, Sendable {
-    case postOffline
     case postFailed
+    /// The server refused a queued post for good, so it was dropped.
+    case postRefused
     case photoUnreadable
     case videoUnreadable
     case deleteOffline
@@ -369,10 +437,10 @@ nonisolated enum StoriesError: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .postOffline:
-            String(localized: .storiesErrorPostOffline)
         case .postFailed:
             String(localized: .storiesErrorPostFailed)
+        case .postRefused:
+            String(localized: .storiesErrorPostRefused)
         case .photoUnreadable:
             String(localized: .storiesErrorPhotoUnreadable)
         case .videoUnreadable:
