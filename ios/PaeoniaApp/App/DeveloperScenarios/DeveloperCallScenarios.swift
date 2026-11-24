@@ -597,6 +597,14 @@
 
     func shareTogether(_: CallTogether) {}
 
+    /// Robin talks without a pause, in syllables about four times a second, so any screenshot shows the ring.
+    func partnerVoice() -> CallVoiceSample? {
+      let now = Date.now.timeIntervalSinceReferenceDate
+      let syllable = 0.2 + 0.8 * abs(sin(2 * .pi * 2 * now))
+      return CallVoiceSample(
+        level: 0.1 * syllable, rtpTimestamp: UInt32(truncatingIfNeeded: Int(now * 48_000)))
+    }
+
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
     func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }

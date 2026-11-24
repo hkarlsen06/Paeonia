@@ -5,6 +5,7 @@ import ThinkingOrbsKit
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
 /// The face wears the partner's place badge, as their avatar does, because the call covers the avatar.
 /// A double-tap on the face sends the partner a heart, which pulses over it (`CallHeartPulse`).
+/// While the call is under way a ring around the face grows with the partner's voice (`CallVoiceRing`).
 struct CallIdentity: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -72,9 +73,9 @@ struct CallIdentity: View {
             )
             .accessibilityHidden(true)
         }
-        // The glow and the web grow and move with the photo.
+        // The glow, the web and the voice ring grow and move with the photo.
         .background {
-            waitingDecoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
+            decoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: Self.avatarSize * 0.6) }
         // A single tap on the face does nothing, so the first tap waits for nothing.
@@ -99,9 +100,10 @@ struct CallIdentity: View {
     }
 
     /// A soft glow that breathes while the call rings. While the phones connect, a web of
-    /// dots links up around the photo instead.
+    /// dots links up around the photo instead. Once the call is under way, a ring follows the
+    /// partner's voice.
     @ViewBuilder
-    private var waitingDecoration: some View {
+    private var decoration: some View {
         let glow = Circle().fill(Color.paeoniaPartnerTwo.opacity(0.22))
         switch session.phase {
         case .connecting, .reconnecting:
@@ -119,6 +121,11 @@ struct CallIdentity: View {
                     PaeoniaMotion.standardCurve(duration: 1.1)
                 }
             }
+        // The sleep screen covers this face without removing it, so the ring would read the voice
+        // all night for nobody.
+        case .active where !session.sleep.isOn:
+            CallVoiceRing(engine: engine, avatarSize: Self.avatarSize, glowSize: Self.glowSize)
+                .transition(.opacity)
         case .active, .ended:
             EmptyView()
         }

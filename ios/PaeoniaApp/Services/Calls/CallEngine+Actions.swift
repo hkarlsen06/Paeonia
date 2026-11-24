@@ -83,6 +83,10 @@ extension CallEngine: CallEngineActions {
         run?.media?.setBackCameraTorch(isOn)
     }
 
+    func partnerVoice() -> CallVoiceSample? {
+        run?.media?.partnerVoice()
+    }
+
     /// Returns the partner's time zone at once when already known and refreshes it
     /// in the background for the next call. Only a cold first call waits briefly.
     func partnerTimeZone() async -> TimeZone? {

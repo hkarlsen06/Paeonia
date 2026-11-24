@@ -1,5 +1,5 @@
 // Runs a call between two WebRTC connections in one Mac process, with the app's real
-// CallCodecs.swift and CallStatsLog.swift, and checks how the call compresses its media.
+// CallCodecs.swift, CallStatsLog.swift and CallVoiceLevel.swift, and checks how the call compresses its media.
 // Run it through scripts/call-media-probe, which finds the pinned LiveKitWebRTC build.
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
@@ -35,7 +35,7 @@ enum CallMediaProbe {
             + "for \(Int(callSeconds)) s.")
 
         let peers = [caller, partner]
-        let call = await run(peers, microphone)
+        let (call, voice) = await run(peers, microphone)
         say("Sharing the caller's \(ScreenSource.width)x\(ScreenSource.height) screen of scrolling text with a video "
             + "playing on it, at about 48 fps at uneven gaps, beside its camera, for \(Int(screenSeconds)) s on a "
             + "cool phone's limits, then on a warm one's and on a hot one's.")
@@ -52,6 +52,7 @@ enum CallMediaProbe {
             Check("the answer asks for Opus DTX (usedtx=1)", .tuning, holds: opusAsksForDTX(answer)),
         ]
             + peers.flatMap { checks($0, call[$0.name] ?? []) }
+            + voiceChecks(voice)
             + screenChecks(caller, shownBy: partner, screenPhases)
             + afterVoiceChecks(afterVoice)
             + [encoderLimitsCheck(limits)]
@@ -61,12 +62,28 @@ enum CallMediaProbe {
         exit(passed ? 0 : 1)
     }
 
-    /// Runs the call and returns each peer's samples.
-    static func run(_ peers: [Peer], _ microphone: FakeMicrophone) async -> [String: [Timed]] {
+    /// Runs the call and returns each peer's samples, and what the partner's voice ring showed.
+    /// The ring reads every `CallVoiceMeter.interval`, as the call screen does, apart from the
+    /// stats samples' `sampleInterval`.
+    static func run(_ peers: [Peer], _ microphone: FakeMicrophone) async -> ([String: [Timed]], [VoiceReading]) {
         let statsLog = CallStatsLog { say("CallStatsLog caller: \($0)") }
         statsLog.start(peers[0].connection)
         defer { statsLog.stop() }
-        return await record(peers, for: callSeconds, microphone) { _, _ in }
+        let partner = peers[1]
+        let reader = Task {
+            var meter = CallVoiceMeter()
+            var readings: [VoiceReading] = []
+            while !Task.isCancelled {
+                let sample = CallVoiceSample.read(partner.connection)
+                let ring = meter.add(sample)
+                readings.append(VoiceReading(microphoneSeconds: microphone.seconds, sample: sample, ring: ring))
+                try? await Task.sleep(for: CallVoiceMeter.interval)
+            }
+            return readings
+        }
+        let samples = await record(peers, for: callSeconds, microphone) { _, _ in }
+        reader.cancel()
+        return (samples, await reader.value)
     }
 
     /// Samples each peer's stats every `sampleInterval` for `seconds`.
@@ -175,6 +192,36 @@ enum CallMediaProbe {
             Check("\(name)'s sent video stays under 4.4 Mbps over every 10 s", .always, holds: peak.ten < 4_400_000),
             Check("\(name)'s sent video reaches over 1 Mbps", .always, holds: peak.two > 1_000_000),
             Check("\(name) shows over 100 frames of the partner's video", .always, holds: shown.frames > 100),
+        ]
+    }
+
+    /// What the partner's voice ring would show against what the fake microphone sent. Skips the
+    /// first 0.4 s of each turn, as `AudioTurns` does, and the ring's half second fall can still
+    /// show in the first part of a silent turn.
+    static func voiceChecks(_ readings: [VoiceReading]) -> [Check] {
+        let settled = readings.filter { $0.microphoneSeconds.truncatingRemainder(dividingBy: 1) > 0.4 }
+        let speech = settled.filter { FakeMicrophone.isSpeech(at: $0.microphoneSeconds) }
+        let silence = settled.filter { !FakeMicrophone.isSpeech(at: $0.microphoneSeconds) }
+        func mean(_ values: [Double]) -> Double { values.reduce(0, +) / Double(max(values.count, 1)) }
+        func decibels(_ group: [VoiceReading]) -> Double {
+            mean(group.compactMap { $0.sample }.map { 20 * log10(max($0.level, 1e-5)) })
+        }
+        let speechRing = mean(speech.map(\.ring))
+        let silenceRing = mean(silence.map(\.ring))
+        say("partner voice: \(readings.count) reads, \(readings.compactMap(\.sample).count) with a level. In speech "
+            + String(format: "%.1f dB raw, ring %.2f; in silence %.1f dB raw, ring %.2f", decibels(speech), speechRing,
+                     decibels(silence), silenceRing))
+        return [
+            Check(
+                "the partner's voice level shows in the audio it receives",
+                .always,
+                holds: readings.contains { ($0.sample?.level ?? 0) > 0 }
+            ),
+            Check(
+                "the voice ring is over 0.6 on average in speech and under 0.15 in silence",
+                .always,
+                holds: speechRing > 0.6 && silenceRing < 0.15
+            ),
         ]
     }
 
@@ -529,6 +576,13 @@ struct Timed {
         self.microphoneSeconds = microphoneSeconds
         self.sample = sample
     }
+}
+
+/// One read of the partner's voice, with where the fake microphone was and what the ring showed.
+struct VoiceReading {
+    let microphoneSeconds: Double
+    let sample: CallVoiceSample?
+    let ring: Double
 }
 
 /// What the audio sent in the speech turns and in the silent turns. Skips the first 0.4 s of
@@ -1028,5 +1082,38 @@ nonisolated final class FakeMicrophone: NSObject, LKRTCAudioDevice, @unchecked S
         return Int16(max(-1, min(1, 0.25 * syllable * value)) * Double(Int16.max))
     }
 }
-// One script, so scripts/call-media-probe compiles it with only the two app files it checks.
+
+/// Stands in for app types whose files need iOS (`CallAudio`'s session, `CallPowerState`'s
+/// UIKit, `CallCameraEffects`' camera, `CallEndReason`'s whole call model), which the call's
+/// stats types name. The probe's fake microphone plays and records.
+nonisolated enum CallAudio {
+    struct EngineState: Sendable {
+        var isPlaying: Bool
+        var isRecording: Bool
+    }
+
+    // swiftlint:disable:next async_without_await
+    static func engineState() async -> EngineState { EngineState(isPlaying: true, isRecording: true) }
+}
+
+nonisolated struct CallPowerState: Equatable, Sendable {
+    var thermalState: ProcessInfo.ThermalState
+    var isLowPowerMode: Bool
+    var batteryLevel: Float?
+    var isPluggedIn: Bool
+}
+
+nonisolated enum CallCameraEffects {
+    struct Flags: Encodable, Equatable, Sendable {}
+}
+
+nonisolated enum CallEndReason: Equatable, Sendable {
+    case hungUp, noAnswer, couldNotRing, missed, answeredElsewhere, declinedElsewhere, movedElsewhere
+    case failed(CallFailure)
+}
+
+nonisolated enum CallFailure: Equatable, Sendable {
+    case offline, couldNotConnect, microphoneDenied, notPartner, other
+}
+// One script, so scripts/call-media-probe compiles it with only the app files it checks.
 // swiftlint:disable:this file_length

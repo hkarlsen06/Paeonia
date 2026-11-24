@@ -32,6 +32,8 @@ protocol CallEngineActions: AnyObject {
     /// Sends the partner a heart while the call is under way, at most 3 a second, and says whether it
     /// went. Call hearts do not count toward the Us tab's hearts.
     @discardableResult func sendHeart() -> Bool
+    /// How loudly the partner's voice plays right now, or nil while no sound has arrived.
+    func partnerVoice() -> CallVoiceSample?
     /// Tells the partner this person opened `together` while the call is under way. Something they
     /// just told the partner about, or that the partner just told them about, says nothing.
     func shareTogether(_ together: CallTogether)

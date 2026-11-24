@@ -210,6 +210,9 @@ final class CallMediaSession {
         return peerConnection
     }
 
+    /// Read from the current connection each time, because a reconnect swaps it.
+    func partnerVoice() -> CallVoiceSample? { CallVoiceSample.read(peerConnection) }
+
     func start() {
         applyMute()
         relay.start()
