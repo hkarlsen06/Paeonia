@@ -64,6 +64,11 @@ struct StoryComposerView: View {
         .task {
             model.onMessage = { bannerCenter.show($0) }
             await model.open()
+            if let draft = viewModel.takeComposerDraft() {
+                model.restore(draft.media)
+                caption = draft.caption
+                accessibilityText = draft.accessibilityText
+            }
             model.updateCamera(isAppActive: scenePhase == .active)
         }
         .onDisappear { model.close() }

@@ -32,6 +32,24 @@ nonisolated struct PostStoryOperationPayload: Codable, Equatable, Sendable {
         )
     }
 
+    /// What the composer opens with to try a refused post again. Nil when its video is gone.
+    var draft: StoryDraft? {
+        let media: StoryPostMedia
+        switch upload.local {
+        case let .photo(data, _, _):
+            media = .photo(data)
+        case .video:
+            guard let url = upload.videoFileURL,
+                  let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+            else { return nil }
+            media = .video(PreparedVideo(
+                fileURL: url, width: upload.width ?? 0, height: upload.height ?? 0,
+                durationMs: upload.durationMs ?? 0, byteSize: size.int64Value
+            ))
+        }
+        return StoryDraft(media: media, caption: caption ?? "", accessibilityText: upload.accessibilityText)
+    }
+
     static func decoded(from operation: PendingSyncOperationSnapshot) -> Self? {
         operation.requestData.flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
     }
@@ -80,10 +98,10 @@ nonisolated struct StoryQueuedMedia: Sendable {
 /// Sends a queued story: its photo or video first, then the story. The server's story goes into
 /// the cache before the write leaves the queue, so it never drops out of Home in between.
 ///
-/// A refusal a retry can't fix drops the write and counts it in the cache, so the person hears
-/// that it did not go. Every other failure keeps retrying. A post the person took back after it
-/// was tried may be on the server already, so it deletes the story instead. Sending the delete
-/// from here keeps it after every try of the post.
+/// A refusal a retry can't fix drops the write and keeps the post in the cache, so the person
+/// hears that it did not go and can try again from the composer. Every other failure keeps
+/// retrying. A post the person took back after it was tried may be on the server already, so it
+/// deletes the story instead. Sending the delete from here keeps it after every try of the post.
 struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .postStory
 
@@ -112,7 +130,7 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
             return try await deleteTakenBack(payload, ownerUserID: owner, generation: generation)
         }
         if let file = payload.upload.videoFileURL, !FileManager.default.fileExists(atPath: file.path) {
-            await recordRefusal(ownerUserID: owner, generation: generation)
+            await recordRefusal(payload, ownerUserID: owner, generation: generation)
             return .terminalFailure("The story's video is no longer on this phone")
         }
         do {
@@ -135,7 +153,7 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
             }
             return .succeeded
         } catch let error as PaeoniaConvexError where Self.isPermanentRefusal(error) {
-            await recordRefusal(ownerUserID: owner, generation: generation)
+            await recordRefusal(payload, ownerUserID: owner, generation: generation)
             return .terminalFailure(error.description)
         }
     }
@@ -177,8 +195,13 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         return .succeeded
     }
 
-    private func recordRefusal(ownerUserID: UUID, generation: Int) async {
-        await apply(ownerUserID: ownerUserID, generation: generation) { $0.refusedPosts += 1 }
+    /// Keeps the refused post, with its files, for the composer. Only the newest is kept.
+    private func recordRefusal(_ payload: PostStoryOperationPayload, ownerUserID: UUID, generation: Int) async {
+        let earlier = await cache.snapshot(ownerUserID: ownerUserID).refusedPost
+        if let earlier, earlier.storyID != payload.storyID {
+            MemoryQueuedUploads.deleteFiles(of: [earlier.upload])
+        }
+        await apply(ownerUserID: ownerUserID, generation: generation) { $0.refusedPost = payload }
     }
 
     private func apply(

@@ -244,6 +244,14 @@ final class StoryComposerModel {
         }
     }
 
+    /// Shows a story the server refused, to post it again.
+    func restore(_ draft: StoryPostMedia) {
+        switch draft {
+        case let .photo(data): setPhoto(data)
+        case let .video(video): show(video)
+        }
+    }
+
     private func show(_ video: PreparedVideo) {
         guard !isClosed, !Task.isCancelled else {
             try? FileManager.default.removeItem(at: video.fileURL)

@@ -6,11 +6,11 @@ import Foundation
 /// being deleted, such as when the app quits between preparing a video and saving the draft
 /// that names it, or while a memory form held picks.
 ///
-/// A file stays when a queued send, memory save or story post, a chat message still sending or
-/// failed, or a saved chat or memory draft names it, and when it changed after this app process
-/// started, because something open now may name it. Runs once per launch, for the signed-in
-/// account. Signing out clears the whole folder, so another account's sends and messages name
-/// nothing here.
+/// A file stays when a queued send, memory save or story post, a refused story post kept to try
+/// again, a chat message still sending or failed, or a saved chat or memory draft names it, and
+/// when it changed after this app process started, because something open now may name it.
+/// Runs once per launch, for the signed-in account. Signing out clears the whole folder, so
+/// another account's sends and messages name nothing here.
 enum OutgoingMediaSweep {
     static func run(
         ownerUserID: UUID,
@@ -18,7 +18,8 @@ enum OutgoingMediaSweep {
             SwiftDataPendingSyncOperationRepository(container: PaeoniaLocalStore.shared.container),
         chatCache: any ThreadChatCaching = FileThreadChatCache.shared,
         chatDrafts: FileThreadChatAttachmentDraftStore = .shared,
-        memoryDrafts: LocalMemoryDraftStore = .shared
+        memoryDrafts: LocalMemoryDraftStore = .shared,
+        storiesCache: any StoriesCaching = FileStoriesCache.shared
     ) async {
         guard let processStart = processStartDate() else { return }
         var chatNames = chatDrafts.fileNamesInAllDrafts()
@@ -45,6 +46,9 @@ enum OutgoingMediaSweep {
             memoryNames.formUnion(
                 operations.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.fileURLs).map(\.lastPathComponent)
             )
+        }
+        if let refused = await storiesCache.snapshot(ownerUserID: ownerUserID).refusedPost {
+            memoryNames.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
         }
         await deleteFiles(in: MemoryDraftMedia.videoDirectoryURL(), except: memoryNames, changedBefore: processStart)
         // Preparing a video never outlives its process, so an older file here is from one that never finished.

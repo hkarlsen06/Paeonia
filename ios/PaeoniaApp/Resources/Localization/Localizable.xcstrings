@@ -50109,19 +50109,19 @@
       }
     },
     "stories.error.postRefused" : {
-      "comment" : "Banner when the server would never take a story that was sending, so it was not shared.",
+      "comment" : "Banner when the server would never take a story that was sending. Tapping it opens the composer with the same photo or video and caption.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your story couldn't be shared. Try posting it again."
+            "value" : "Your story couldn't be shared. Tap to try again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Storyen din kunne ikke deles. Prøv å legge den ut igjen."
+            "value" : "Storyen din kunne ikke deles. Trykk for å prøve igjen."
           }
         }
       }

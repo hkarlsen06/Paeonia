@@ -122,7 +122,7 @@ struct StoryPostQueueTests {
         #expect(!FileManager.default.fileExists(atPath: queuedFile.path))
     }
 
-    @Test func aStoryTheServerWillNeverTakeIsDroppedAndThePersonIsTold() async throws {
+    @Test func aStoryTheServerWillNeverTakeOpensAgainInTheComposerWithTheSameMedia() async throws {
         let model = await makeModel()
         _ = await model.post(.photo(Self.photo), caption: "hi")
         let operation = try await queued()
@@ -136,9 +136,23 @@ struct StoryPostQueueTests {
         try await store.markTerminalFailure(clientOperationID: operation.operation.id, errorDescription: "", at: Date())
         await model.reload()
 
-        #expect(model.error == .postRefused)
+        let payload = try #require(PostStoryOperationPayload.decoded(from: operation))
+        #expect(model.refusedPostID == payload.storyID)
         #expect(model.stories.isEmpty)
-        #expect(await cache.snapshot(ownerUserID: owner).refusedPosts == 0)
+
+        await model.retryRefusedPost()
+
+        let draft = try #require(model.takeComposerDraft())
+        guard case let .photo(queuedBytes, _, _) = payload.upload.local,
+              case let .photo(draftBytes) = draft.media else {
+            Issue.record("Expected the refused photo back")
+            return
+        }
+        #expect(draftBytes == queuedBytes)
+        #expect(draft.caption == "hi")
+        #expect(model.isComposerRequested)
+        #expect(model.refusedPostID == nil)
+        #expect(await cache.snapshot(ownerUserID: owner).refusedPost == nil)
     }
 
     @Test func deletingAStoryThatWasNeverTriedTakesItOutOfTheQueue() async throws {

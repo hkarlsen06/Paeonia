@@ -35,6 +35,10 @@ final class StoriesViewModel {
     /// Home asks the strip to open the composer, as if the plus on your avatar was tapped.
     /// The strip clears it once the composer is open.
     private(set) var isComposerRequested = false
+    /// A post the server refused for good. Home offers to try it again until the person does.
+    private(set) var refusedPostID: UUID?
+    /// What the composer opens with, taken once by `takeComposerDraft`.
+    @ObservationIgnored private var composerDraft: StoryDraft?
     /// `stories` holds this person's cached stories, so an empty list means there are none.
     private(set) var hasLoaded = false
 
@@ -97,6 +101,27 @@ final class StoriesViewModel {
         isComposerRequested = false
     }
 
+    func takeComposerDraft() -> StoryDraft? {
+        defer { composerDraft = nil }
+        return composerDraft
+    }
+
+    /// Opens the composer with the refused post's photo or video and words, so nothing has to
+    /// be taken again. The post leaves the cache, and the composer holds it from here.
+    func retryRefusedPost() async {
+        guard let ownerUserID else { return }
+        let stamp = await writeStamp()
+        guard let refused = await cache.snapshot(ownerUserID: ownerUserID).refusedPost else { return }
+        await save(stamp: stamp) { $0.refusedPost = nil }
+        refusedPostID = nil
+        guard let draft = refused.draft else {
+            error = .videoUnreadable
+            return
+        }
+        composerDraft = draft
+        requestComposer()
+    }
+
     /// False until this person has shared a story, so the composer explains how stories work once.
     var hasPostedBefore: Bool {
         defaults.bool(forKey: Self.hasPostedKey)
@@ -109,6 +134,8 @@ final class StoriesViewModel {
         if self.ownerUserID != ownerUserID {
             stories = []
             notes = []
+            refusedPostID = nil
+            composerDraft = nil
             hasLoaded = false
         }
         self.ownerUserID = ownerUserID
@@ -138,17 +165,13 @@ final class StoriesViewModel {
             notes = []
             return
         }
-        let stamp = await writeStamp()
         let cached = await cache.snapshot(ownerUserID: ownerUserID)
         let queued = await queuedPosts(ownerUserID: ownerUserID).map(\.payload)
         guard generation == reloadGeneration, self.ownerUserID == ownerUserID else { return }
         stories = StoryTimeline.shown(cached, queued: queued, author: ownerUserID)
         notes = cached.notes
         hasLoaded = true
-        if cached.refusedPosts > 0 {
-            error = .postRefused
-            await save(stamp: stamp) { $0.refusedPosts = 0 }
-        }
+        refusedPostID = cached.refusedPost?.storyID
     }
 
     /// Shares a photo or a prepared video with an optional caption. The story is saved on this
@@ -414,6 +437,13 @@ private extension StoriesViewModel {
     }
 }
 
+/// A story to post again, as the composer shows it.
+nonisolated struct StoryDraft: Sendable {
+    let media: StoryPostMedia
+    let caption: String
+    let accessibilityText: String
+}
+
 /// What a story shares: a photo as it was taken or picked, or a video the composer prepared.
 nonisolated enum StoryPostMedia: Equatable, Sendable {
     case photo(Data)
@@ -426,8 +456,6 @@ nonisolated enum StoryPostMedia: Equatable, Sendable {
 
 nonisolated enum StoriesError: Equatable, Sendable {
     case postFailed
-    /// The server refused a queued post for good, so it was dropped.
-    case postRefused
     case photoUnreadable
     case videoUnreadable
     case deleteOffline
@@ -439,8 +467,6 @@ nonisolated enum StoriesError: Equatable, Sendable {
         switch self {
         case .postFailed:
             String(localized: .storiesErrorPostFailed)
-        case .postRefused:
-            String(localized: .storiesErrorPostRefused)
         case .photoUnreadable:
             String(localized: .storiesErrorPhotoUnreadable)
         case .videoUnreadable:

@@ -92,8 +92,9 @@ nonisolated struct StoriesSnapshot: Codable, Equatable, Sendable {
     var notes: [StoryNote] = []
     /// The last story the live feed got. Nil before the first page.
     var cursor: StoriesFeedCursor?
-    /// Posts the server refused for good since the person was last told.
-    var refusedPosts = 0
+    /// The last post the server refused for good, kept with its media so the person can try
+    /// again from the composer. Its video file stays until then (`OutgoingMediaSweep`).
+    var refusedPost: PostStoryOperationPayload?
     /// Stories the person deleted while their post was still queued, after a try that may have
     /// reached the server. Their queued post deletes them instead, and nothing shows them.
     var takenBackPostIDs: Set<UUID> = []
