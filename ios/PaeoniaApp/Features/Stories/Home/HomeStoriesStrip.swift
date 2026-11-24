@@ -93,7 +93,7 @@ struct HomeStoriesStrip: View {
         }
         // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
         .fullScreenCover(isPresented: $isComposing, onDismiss: playPostedWave) {
-            StoryComposerView(viewModel: viewModel, partnerName: people.partnerName) {
+            StoryComposerView(destination: viewModel, partnerName: people.partnerName) {
                 hasPostedStory = true
             }
             .analyticsScreen("story_composer")

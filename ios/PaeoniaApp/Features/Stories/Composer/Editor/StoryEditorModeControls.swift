@@ -4,9 +4,9 @@ import SwiftUI
 /// top right, and Save and Share at the bottom.
 struct StoryEditorIdleControls: View {
     let editor: StoryEditorModel
-    let viewModel: StoriesViewModel
+    let destination: any StoryComposerDestination
     let partnerName: String
-    let showsExplainer: Bool
+    let explainer: LocalizedStringResource?
     @Binding var isShowingDescription: Bool
     let startText: () -> Void
     let discard: () -> Void
@@ -28,8 +28,8 @@ struct StoryEditorIdleControls: View {
                 rail
             }
             Spacer()
-            if showsExplainer {
-                Text(.storiesComposerExplainer(partnerName))
+            if let explainer {
+                Text(explainer)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.6), radius: 4)
@@ -46,7 +46,7 @@ struct StoryEditorIdleControls: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .disabled(editor.work != .idle || viewModel.isPosting)
+        .disabled(editor.work != .idle || destination.isPosting)
     }
 
     private var rail: some View {
@@ -81,14 +81,14 @@ struct StoryEditorIdleControls: View {
     }
 
     private var shareButton: some View {
-        let isSharing = editor.work == .sharing || viewModel.isPosting
+        let isSharing = editor.work == .sharing || destination.isPosting
         return Button {
             Task {
-                if await editor.share(to: viewModel) { onPosted() }
+                if await editor.share(to: destination) { onPosted() }
             }
         } label: {
             HStack(spacing: PaeoniaSpacing.space8) {
-                Text(.storiesComposerShare(partnerName))
+                Text(destination.shareLabel(partnerName: partnerName))
                     .lineLimit(1)
                 Image(systemName: "paperplane.fill")
                     .accessibilityHidden(true)

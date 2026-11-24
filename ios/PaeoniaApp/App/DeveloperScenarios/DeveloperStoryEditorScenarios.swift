@@ -52,7 +52,8 @@
         Color.black.ignoresSafeArea()
         if model.media != nil {
           StoryEditorView(
-            model: model, viewModel: viewModel, partnerName: "Robin", showsExplainer: start == .photo,
+            model: model, destination: viewModel, partnerName: "Robin",
+            explainer: start == .photo ? .storiesComposerExplainer("Robin") : nil,
             onPosted: {}, edits: edits, mode: mode, textPart: start == .textBox ? .box : .words
           )
         }

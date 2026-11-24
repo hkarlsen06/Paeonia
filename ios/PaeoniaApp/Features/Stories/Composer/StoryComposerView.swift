@@ -1,20 +1,22 @@
 import SwiftUI
 import UIKit
 
-/// Shares a photo or a short video as a story, over the whole screen. It opens straight into the
-/// camera (`StoryViewfinder`). A taken or picked photo or video opens in the editor
-/// (`StoryEditorView`), which shares it. A swipe from the left edge of the screen closes the
-/// composer, in both steps. When it holds a photo or video, the swipe asks first. A failed post
-/// keeps the media and its words here, and the error shows in the banner.
+/// Shares a photo or a short video over the whole screen, as a story or as a view-once message in
+/// a chat (`StoryComposerDestination`). It opens straight into the camera (`StoryViewfinder`). A
+/// taken or picked photo or video opens in the editor (`StoryEditorView`), which shares it. A
+/// swipe from the left edge of the screen closes the composer, in both steps. When it holds a
+/// photo or video, the swipe asks first. A failed post keeps the media and its words here, and
+/// the error shows in the banner.
 struct StoryComposerView: View {
-    let viewModel: StoriesViewModel
+    let destination: any StoryComposerDestination
     let partnerName: String
-    /// Called once the story is posted, before the composer closes. The caller plays its
-    /// haptic, with the wave that follows.
+    /// Called once it is posted, before the composer closes. The caller plays its haptic, with
+    /// the wave that follows.
     let onPosted: () -> Void
 
     @State private var model = StoryComposerModel()
-    @State private var showsExplainer = false
+    /// Read once, so the line does not go away the moment the first story is shared.
+    @State private var explainer: LocalizedStringResource?
     @State private var isConfirmingDiscard = false
     /// How far the left edge swipe has moved the composer to the right.
     @State private var swipeOffset: CGFloat = 0
@@ -36,7 +38,7 @@ struct StoryComposerView: View {
                 StoryViewfinder(model: model, onClose: requestClose)
             } else {
                 StoryEditorView(
-                    model: model, viewModel: viewModel, partnerName: partnerName, showsExplainer: showsExplainer
+                    model: model, destination: destination, partnerName: partnerName, explainer: explainer
                 ) {
                     onPosted()
                     dismiss()
@@ -48,14 +50,14 @@ struct StoryComposerView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .offset(x: swipeOffset)
         .gesture(EdgeSwipe(
-            isEnabled: allowsEdgeSwipe && !viewModel.isPosting,
+            isEnabled: allowsEdgeSwipe && !destination.isPosting,
             onChange: { swipeOffset = $0 },
             onEnd: edgeSwipeEnded
         ))
         .onPreferenceChange(StoryComposerAllowsEdgeSwipeKey.self) { allowsEdgeSwipe = $0 }
         .accessibilityAction(.escape, requestClose)
         .preferredColorScheme(.dark)
-        .alert(Text(.storiesComposerDiscardTitle), isPresented: $isConfirmingDiscard) {
+        .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
             Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
             Button(role: .destructive) { dismiss() } label: { Text(.storiesComposerDiscardAction) }
                 .accessibilityIdentifier("story.composer.discard")
@@ -65,7 +67,7 @@ struct StoryComposerView: View {
         .task {
             model.onMessage = { bannerCenter.show($0) }
             await model.open()
-            if let draft = viewModel.takeComposerDraft() {
+            if let draft = destination.takeComposerDraft() {
                 model.restore(draft.media)
                 model.restoredCaption = draft.caption
                 model.restoredAccessibilityText = draft.accessibilityText
@@ -74,12 +76,12 @@ struct StoryComposerView: View {
         }
         .onDisappear { model.close() }
         .onChange(of: scenePhase) { _, phase in model.updateCamera(isAppActive: phase == .active) }
-        .onAppear { showsExplainer = !viewModel.hasPostedBefore }
+        .onAppear { explainer = destination.explainer(partnerName: partnerName) }
     }
 
     /// A photo, a video, a recording or a running post can't be thrown away by accident.
     private func requestClose() {
-        guard !viewModel.isPosting else { return }
+        guard !destination.isPosting else { return }
         if model.holdsMedia { isConfirmingDiscard = true } else { dismiss() }
     }
 
@@ -87,7 +89,7 @@ struct StoryComposerView: View {
     /// Otherwise, or when the composer holds a photo or video, it springs back.
     private func edgeSwipeEnded(translation: CGFloat, velocity: CGFloat) {
         let closes = translation > 0 && (translation > width / 3 || velocity > Self.closingSpeed)
-        guard closes, !model.holdsMedia, !viewModel.isPosting else {
+        guard closes, !model.holdsMedia, !destination.isPosting else {
             withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { swipeOffset = 0 }
             if closes { requestClose() }
             return

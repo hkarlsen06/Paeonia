@@ -9,10 +9,10 @@ import SwiftUI
 /// puts the same result in Photos.
 struct StoryEditorView: View {
     let model: StoryComposerModel
-    let viewModel: StoriesViewModel
+    let destination: any StoryComposerDestination
     let partnerName: String
-    /// The first time, it explains that a story shows on Home for a day and then stays in Memories.
-    let showsExplainer: Bool
+    /// The line above Share (`StoryComposerDestination.explainer`).
+    let explainer: LocalizedStringResource?
     /// Called once the story is posted. The composer then closes.
     let onPosted: () -> Void
 
@@ -39,18 +39,18 @@ struct StoryEditorView: View {
     /// `edits`, `mode` and `textPart` open the editor partway through, for developer scenarios.
     init(
         model: StoryComposerModel,
-        viewModel: StoriesViewModel,
+        destination: any StoryComposerDestination,
         partnerName: String,
-        showsExplainer: Bool,
+        explainer: LocalizedStringResource?,
         onPosted: @escaping () -> Void,
         edits: StoryEdits = StoryEdits(),
         mode: StoryEditorMode = .idle,
         textPart: StoryTextPart = .words
     ) {
         self.model = model
-        self.viewModel = viewModel
+        self.destination = destination
         self.partnerName = partnerName
-        self.showsExplainer = showsExplainer
+        self.explainer = explainer
         self.onPosted = onPosted
         _editor = State(initialValue: StoryEditorModel(composer: model, edits: edits, mode: mode, textPart: textPart))
     }
@@ -65,7 +65,7 @@ struct StoryEditorView: View {
         .sheet(isPresented: $isShowingDescription) {
             StoryDescriptionSheet(text: $editor.accessibilityText)
         }
-        .alert(Text(.storiesComposerDiscardTitle), isPresented: $isConfirmingDiscard) {
+        .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
             Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
             Button(role: .destructive) { editor.discard() } label: { Text(.storiesComposerDiscardAction) }
                 .accessibilityIdentifier("story.editor.discard")
@@ -85,7 +85,7 @@ struct StoryEditorView: View {
 
     /// Taps and drags on the media work only while nothing else is going on.
     private var takesGestures: Bool {
-        editor.mode == .idle && editor.work == .idle && !viewModel.isPosting
+        editor.mode == .idle && editor.work == .idle && !destination.isPosting
     }
 
     // MARK: - Stage
@@ -245,7 +245,7 @@ struct StoryEditorView: View {
         switch editor.mode {
         case .idle:
             StoryEditorIdleControls(
-                editor: editor, viewModel: viewModel, partnerName: partnerName, showsExplainer: showsExplainer,
+                editor: editor, destination: destination, partnerName: partnerName, explainer: explainer,
                 isShowingDescription: $isShowingDescription, startText: { startText(at: nil) },
                 discard: requestDiscard, onPosted: onPosted
             )

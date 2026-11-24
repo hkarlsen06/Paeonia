@@ -182,12 +182,12 @@ final class StoryEditorModel {
     // MARK: - Share, save and discard
 
     /// True once the queue holds the story. The composer then closes.
-    func share(to viewModel: StoriesViewModel) async -> Bool {
+    func share(to destination: any StoryComposerDestination) async -> Bool {
         guard work == .idle else { return false }
         work = .sharing
         defer { work = .idle }
         guard let media = await renderedMedia(), isStillWanted else { return false }
-        return await viewModel.post(media, caption: caption, accessibilityText: accessibilityText)
+        return await destination.post(media, caption: caption, accessibilityText: accessibilityText)
     }
 
     func save() async {
