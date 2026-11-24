@@ -15,7 +15,7 @@ struct RootView: View {
     @State var bannerCenter = PaeoniaBannerCenter()
     @State var isLaunchExperienceActive = true
     @State var launchContentRevealed = false
-    @State private var launchMapFlight = LaunchMapFlight()
+    @State var launchMapFlight = LaunchMapFlight()
     /// The overlay has faded and the Home map's flight has landed. Stays true.
     @State var isLaunchIntroComplete = false
     @State var permissionPrimerCoordinator: RootPairingPermissionPrimerCoordinator

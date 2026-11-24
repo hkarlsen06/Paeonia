@@ -5,7 +5,8 @@ extension LocationMapViewModel {
     /// you share, iOS lets Paeonia read your location, and the server reports
     /// the partner as visible, so the map is never one-sided. Until `partnerLocationDue`,
     /// a partner who shares but has sent no place yet still counts as loading, because
-    /// their phone is about to send it (`LocationMapViewModel.partnerLocationGrace`).
+    /// their phone is about to send it (`LocationMapViewModel.partnerLocationGrace`). Right
+    /// after you turn sharing on, the card keeps saying it is finding you meanwhile.
     static func resolveMapState(
         visibility: LocationVisibilitySnapshot?,
         ownLocation: OwnLocationSnapshot?,
@@ -43,7 +44,7 @@ extension LocationMapViewModel {
 
         let state = partnerState(visibility: visibility, current: current, now: now)
         if state == .waitingForPartnerLocation, let partnerLocationDue, partnerLocationDue > now {
-            return .loading
+            return isLocating ? .locatingCurrent : .loading
         }
         return state
     }

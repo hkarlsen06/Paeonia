@@ -60,6 +60,12 @@ final class LocationMapViewModel {
     /// has a phone that is sending its first place, so the map waits for it until this
     /// time before it says the partner has not opened Paeonia yet.
     private var partnerLocationDue: Date?
+    /// Sharing was just turned on here. The card says it is finding you until the map can
+    /// show both places, or the partner's place is overdue, so it does not pass through
+    /// the states in between (`setSharingEnabled`).
+    private var isTurningSharingOn = false {
+        didSet { publishMapState() }
+    }
     @ObservationIgnored private var partnerLocationDueTask: Task<Void, Never>?
     static let partnerLocationGrace: TimeInterval = 5
     private var hasLoadedSnapshots: Bool { readiness == .loaded }
@@ -220,6 +226,7 @@ final class LocationMapViewModel {
         loadedVisibility = nil
         loadedOwnLocation = nil
         readiness = .loading
+        isTurningSharingOn = false
         lastLookupFailed = false
         mapState = .loading
         sharingEnabled = false
@@ -273,10 +280,21 @@ final class LocationMapViewModel {
             visibility: loadedVisibility,
             ownLocation: loadedOwnLocation,
             authorization: authorizationState,
-            isLocating: locatingCount > 0,
+            isLocating: locatingCount > 0 || isTurningSharingOn,
             lastLookupFailed: lastLookupFailed,
             partnerLocationDue: partnerLocationDue
         )
+    }
+
+    /// Sharing was just turned on and saved. The server sends the partner's place a moment
+    /// after it hears that you share, so the card keeps finding you until then. Without a
+    /// place of your own, it says so at once.
+    func waitForPartnerLocationAfterTurningSharingOn() {
+        if lastLookupFailed {
+            isTurningSharingOn = false
+        } else {
+            expectPartnerLocation(until: Date().addingTimeInterval(Self.partnerLocationGrace))
+        }
     }
 
     /// Shows the waiting notice at `due` if the partner's place has not come by then.
@@ -287,6 +305,7 @@ final class LocationMapViewModel {
             try? await Task.sleep(for: .seconds(due.timeIntervalSinceNow))
             guard !Task.isCancelled, let self else { return }
             partnerLocationDue = nil
+            isTurningSharingOn = false
             publishMapState()
         }
     }
@@ -358,11 +377,13 @@ extension LocationMapViewModel {
     func showSharingChoice(_ enabled: Bool) {
         sharingEnabled = enabled
         hasResolvedSharingPreference = true
+        isTurningSharingOn = enabled
     }
 
     /// Puts the switch back after a sharing choice could not be saved.
     func restoreSharingValue(_ enabled: Bool) {
         sharingEnabled = enabled
+        isTurningSharingOn = false
     }
 
     func show(_ newNotice: Notice) {

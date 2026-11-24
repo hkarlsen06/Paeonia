@@ -188,8 +188,8 @@ extension RootView {
     }
 
     /// Turns sharing on, asking iOS for While Using first. Once that is
-    /// allowed, iOS asks right away whether Paeonia may also share while closed.
-    /// When iOS already allows Always, the app asks that itself.
+    /// allowed, the app asks whether Paeonia may also share while closed, after
+    /// the map has flown in so the question does not cover it.
     /// A plain retry, with sharing and access already on, asks nothing.
     func shareLocation() async {
         let wasAlreadyAllowed = locationViewModel.sharingEnabled
@@ -201,7 +201,29 @@ extension RootView {
         else {
             return
         }
+        await waitForMapToLand()
+        guard locationViewModel.sharingEnabled else { return }
         LocationUpdateController.shared.offerUpdatesWhileClosed()
+    }
+
+    /// Waits while the card still finds you, then for the map's flight in. The flight
+    /// starts a moment after the map gets both places. With Reduce Motion there is none,
+    /// so after a second it stops waiting.
+    private func waitForMapToLand() async {
+        let model = locationViewModel
+        for await state in Observations({ model.mapState }) where state != .locatingCurrent && state != .loading {
+            break
+        }
+        guard case .ready = model.mapState else { return }
+        let flight = launchMapFlight
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !flight.isPlaying, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard flight.isPlaying else { return }
+        for await isPlaying in Observations({ flight.isPlaying }) where !isPlaying {
+            break
+        }
     }
 
     /// The app's own question about sharing while closed, for when iOS already

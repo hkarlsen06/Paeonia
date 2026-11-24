@@ -35,6 +35,9 @@ extension LocationMapViewModel {
 
             await syncAfterLocalChange()
             try requireCurrent(operationID, identity: operationIdentity)
+            if enabled {
+                waitForPartnerLocationAfterTurningSharingOn()
+            }
             await reload()
         } catch LocationOperationAbort.superseded {
             return
