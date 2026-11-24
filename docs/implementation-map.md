@@ -380,6 +380,7 @@ Do not discard a last-known partner location merely because it is old. Current p
 
 - `ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings`: ordinary app strings.
 - `ios/PaeoniaApp/Resources/Localization/InfoPlist.xcstrings`: system permission copy.
+- `ios/PaeoniaApp/Resources/Localization/{en,nb}.lproj/AppIntentVocabulary.plist`: Siri's example call phrases for the Siri call handler. A String Catalog cannot hold them.
 - `scripts/xcstrings-set`: preferred helper for ordinary plain string entries.
 - `scripts/xcstrings-get`: prints a key prefix's or a phrase's entries as plain text.
 
