@@ -146,6 +146,8 @@ struct StreakDetailView: View {
                 }
                 if !isSaveDay {
                     StreakMilestoneStem(currentCount: streak.currentCount, longestCount: streak.longestCount)
+                        // The thread row above needs air below it.
+                        .padding(.top, PaeoniaSpacing.space24)
                 }
                 if let freezeNoteText {
                     freezeNote(freezeNoteText)

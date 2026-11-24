@@ -1,31 +1,34 @@
 import SwiftUI
 
-/// Today on the streak sheet: both partners' photos inside one ring, and who still
-/// has to do something before the day ends. Each half of the ring belongs to one
-/// partner. It turns solid once that partner has done something, and until then
-/// it burns down toward the deadline like a fuse.
+/// Today on the streak sheet: both partners' photos with a thread between them, and
+/// who still has to do something before the day ends. Each half of the thread
+/// belongs to one partner. It lights up in their colour once they have done
+/// something, and until then it burns down toward their photo like a fuse. The
+/// thread hangs slack and pulls tight as they show up, and glows once both have.
 struct StreakTodayRow: View {
     let streak: CoupleStreak
     let people: StreakPeople
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// False until the sheet has had a beat to land, so the thread starts slack and
+    /// pulls tight in front of the couple.
+    @State private var settled = false
 
-    private static let avatarSize: CGFloat = 40
-    private static let ringGap: CGFloat = 3
-    private static let ringWidth: CGFloat = 2.5
+    private static let avatarSize: CGFloat = 44
+    private static let threadLength: CGFloat = 136
+    private static let threadWidth: CGFloat = 2
     private static let sparkWidth: CGFloat = 6
+    private static let knotSize: CGFloat = 7
+    /// How far the thread hangs below the photos' centres when neither has shown up.
+    private static let slack: CGFloat = 18
     /// A full fuse is a whole day.
     private static let fuseLength: TimeInterval = 86_400
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             let today = streak.today(at: timeline.date)
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
-                : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-            layout {
-                ring(today, now: timeline.date)
+            VStack(spacing: PaeoniaSpacing.space16) {
+                thread(today, now: timeline.date)
                     .accessibilityHidden(true)
                 lines(today, now: timeline.date)
             }
@@ -33,37 +36,48 @@ struct StreakTodayRow: View {
             .accessibilityElement(children: .combine)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: today)
         }
+        .onAppear(perform: settle)
     }
 
-    private func ring(_ today: StreakToday, now: Date) -> some View {
+    private func thread(_ today: StreakToday, now: Date) -> some View {
         let fuse = today.deadline.map { min(max($0.timeIntervalSince(now) / Self.fuseLength, 0), 1) } ?? 0
         let bothDone = today.ownDone && today.partnerDone
-        return HStack(spacing: Self.ringGap) {
+        let doneCount = [today.ownDone, today.partnerDone].filter { $0 }.count
+        let sag = settled ? Self.slack * [1, 0.55, 0][doneCount] : Self.slack
+        return HStack(spacing: 0) {
             avatar(people.currentName, people.currentPhotoAssetID, tint: .paeoniaPartnerOne, done: today.ownDone)
+            ZStack {
+                threadHalf(.leading, sag: sag, done: today.ownDone, tint: .paeoniaPartnerOne, fuse: fuse)
+                threadHalf(.trailing, sag: sag, done: today.partnerDone, tint: .paeoniaPartnerTwo, fuse: fuse)
+                // The knot where the two halves meet, once the thread is tight.
+                Circle()
+                    .fill(.paeoniaAccentPrimary)
+                    .frame(width: Self.knotSize, height: Self.knotSize)
+                    .shadow(color: .paeoniaAccentPrimary.opacity(0.9), radius: 5)
+                    .scaleEffect(bothDone && settled ? 1 : 0.01)
+                    .opacity(bothDone && settled ? 1 : 0)
+            }
+            .frame(width: Self.threadLength, height: Self.avatarSize)
+            .shadow(color: .paeoniaAccentPrimary.opacity(bothDone && settled ? 0.6 : 0), radius: 6)
             avatar(people.partnerName, people.partnerPhotoAssetID, tint: .paeoniaPartnerTwo, done: today.partnerDone)
         }
-        .padding(Self.ringGap + Self.ringWidth)
-        .background {
-            ZStack {
-                ringHalf(.leading, done: today.ownDone, tint: .paeoniaPartnerOne, fuse: fuse)
-                ringHalf(.trailing, done: today.partnerDone, tint: .paeoniaPartnerTwo, fuse: fuse)
-            }
-            .padding(Self.ringWidth / 2)
-            .shadow(color: .paeoniaAccentPrimary.opacity(bothDone ? 0.6 : 0), radius: 6)
-        }
+        // Room below for the slack thread, so it does not run into the words.
+        .padding(.bottom, Self.slack / 2)
     }
 
     @ViewBuilder
-    private func ringHalf(_ side: StreakRingHalf.Side, done: Bool, tint: Color, fuse: Double) -> some View {
-        let half = StreakRingHalf(side: side)
+    private func threadHalf(
+        _ side: StreakThreadHalf.Side, sag: CGFloat, done: Bool, tint: Color, fuse: Double
+    ) -> some View {
+        let half = StreakThreadHalf(side: side, sag: sag)
         if done {
-            half.stroke(tint, lineWidth: Self.ringWidth)
+            half.stroke(tint, style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round))
         } else {
             ZStack {
-                half.stroke(.paeoniaBorder, lineWidth: Self.ringWidth)
+                half.stroke(.paeoniaBorder, style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round))
                 if fuse > 0 {
                     half.trim(from: 0, to: fuse)
-                        .stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
+                        .stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round))
                     // A dot of round cap at the burning end.
                     half.trim(from: max(fuse - 0.001, 0), to: fuse)
                         .stroke(.paeoniaAccentPrimary, style: StrokeStyle(lineWidth: Self.sparkWidth, lineCap: .round))
@@ -79,8 +93,19 @@ struct StreakTodayRow: View {
             .opacity(done ? 1 : 0.55)
     }
 
+    private func settle() {
+        guard !settled else { return }
+        if reduceMotion {
+            settled = true
+        } else {
+            withAnimation(PaeoniaMotion.meaningfulMoment.delay(0.35)) {
+                settled = true
+            }
+        }
+    }
+
     private func lines(_ today: StreakToday, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+        VStack(spacing: PaeoniaSpacing.space2) {
             Text(headline(today))
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
@@ -96,7 +121,7 @@ struct StreakTodayRow: View {
                 .foregroundStyle(.paeoniaTextSecondary)
             }
         }
-        .multilineTextAlignment(.leading)
+        .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -111,33 +136,33 @@ struct StreakTodayRow: View {
     }
 }
 
-/// One partner's half of the capsule around both photos. It runs from the top
-/// centre round its own end to the bottom centre, so a trimmed half shrinks back
-/// toward the top.
-nonisolated struct StreakRingHalf: Shape {
+/// One partner's half of the thread, from their photo to the middle. The whole
+/// thread is one curve that hangs `sag` points below the ends at its middle, and
+/// each half starts at its photo, so a trimmed half burns back toward the photo.
+nonisolated struct StreakThreadHalf: Shape {
     enum Side { case leading, trailing }
 
     let side: Side
+    var sag: CGFloat
+
+    var animatableData: CGFloat {
+        get { sag }
+        set { sag = newValue }
+    }
 
     func path(in rect: CGRect) -> Path {
-        let radius = rect.height / 2
+        let start = CGPoint(x: rect.minX, y: rect.midY)
+        let end = CGPoint(x: rect.maxX, y: rect.midY)
+        // A quadratic curve's middle sits halfway to its control point.
+        let control = CGPoint(x: rect.midX, y: rect.midY + sag * 2)
+        let middle = CGPoint(x: rect.midX, y: rect.midY + sag)
+        let photo = side == .leading ? start : end
         var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        switch side {
-        case .leading:
-            path.addLine(to: CGPoint(x: rect.minX + radius, y: rect.minY))
-            path.addArc(
-                center: CGPoint(x: rect.minX + radius, y: rect.midY), radius: radius,
-                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: true
-            )
-        case .trailing:
-            path.addLine(to: CGPoint(x: rect.maxX - radius, y: rect.minY))
-            path.addArc(
-                center: CGPoint(x: rect.maxX - radius, y: rect.midY), radius: radius,
-                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false
-            )
-        }
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.move(to: photo)
+        path.addQuadCurve(
+            to: middle,
+            control: CGPoint(x: (photo.x + control.x) / 2, y: (photo.y + control.y) / 2)
+        )
         return path
     }
 }
