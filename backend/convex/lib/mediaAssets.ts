@@ -7,6 +7,7 @@ import { canReadCorpseAsset } from "./exquisiteCorpse"; // Exquisite corpse
 import { canReadGuessMySpotPhoto } from "./guessMySpot"; // Guess my spot
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { isAskedToRestoreBy } from "./relationshipRestore";
+import { nowIso } from "./time";
 
 /**
  * Port of `internal.media_byte_limit`. A profile photo is the one upload an account without a
@@ -143,7 +144,13 @@ async function canReadThreadMessageMedia(ctx: ReaderCtx, userId: string, asset: 
       !message ||
       asset.reserved_parent_id !== message.id ||
       message.deleted_at !== undefined ||
-      message.moderation_status !== "visible"
+      message.moderation_status !== "visible" ||
+      // A view-once file is seen once on the partner's phone, which downloads it before the open.
+      message.view_once === "opened" ||
+      message.view_once === "expired" ||
+      (message.view_once === "unopened" &&
+        // Past 30 days it is gone, though the hourly cron may not have marked it yet.
+        (message.sender_user_id === userId || (message.view_once_expires_at ?? "") <= nowIso()))
     ) {
       continue;
     }

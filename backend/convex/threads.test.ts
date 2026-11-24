@@ -1047,6 +1047,9 @@ describe("reads", () => {
       reactions: [],
       call: null,
       talk: null,
+      view_once: null,
+      saved_by_user_id: null,
+      screenshot_at: null,
     });
     expect(rows[1]).toMatchObject({ body: null, moderation_status: "hidden" });
   });

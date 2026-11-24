@@ -618,6 +618,11 @@ export const get_media_serve_target = internalQuery({
     if (asset.couple_id !== undefined && (await getByUuid(ctx, "couples", asset.couple_id))?.status !== "active") {
       return null;
     }
+    // A link signed before a view-once message was opened stops working at the open.
+    if (asset.reserved_parent_kind === "thread_message_media") {
+      const viewOnce = (await getByUuid(ctx, "thread_messages", asset.reserved_parent_id))?.view_once;
+      if (viewOnce === "opened" || viewOnce === "expired") return null;
+    }
     return { storage_id: asset.storage_id, mime_type: asset.mime_type ?? "application/octet-stream" };
   },
 });

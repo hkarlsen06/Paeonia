@@ -208,7 +208,13 @@ export async function deleteThreadOfSubject(
  * its reactions and its media files go.
  */
 export async function tombstoneThreadMessage(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
-  await ctx.db.patch(message._id, withUpdatedAt({ deleted_at: nowIso(), body: undefined, edited_at: undefined }));
+  await ctx.db.patch(message._id, withUpdatedAt({
+      deleted_at: nowIso(),
+      body: undefined,
+      edited_at: undefined,
+      // Out of the expiry cron's index: nothing is left to expire.
+      view_once_expires_at: undefined,
+    }));
   await refreshThreadSummary(ctx, message.thread_id);
   await deleteReactionsOf(ctx, "thread_message", message.id);
   // After the patch above, so the media no longer counts as shown by a live message.

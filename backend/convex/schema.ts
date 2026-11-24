@@ -2010,6 +2010,15 @@ export default defineSchema({
     // Set on an ask to talk (`talk.ts`). Like a call's row it has no body and cannot be edited,
     // replied to, reacted to or reported.
     talk: v.optional(talkRecord),
+    // A view-once photo or video (`lib/viewOnce.ts`). `view_once` is absent on a normal message and
+    // on one that was kept. `view_once_expires_at` is set only while it is unopened.
+    view_once: v.optional(literals("unopened", "opened", "expired")),
+    view_once_expires_at: optTs,
+    view_once_opened_at: optTs,
+    // Who kept a view-once message in the chat. Set for good, and the message is a normal one from then on.
+    saved_by_user_id: optUuid,
+    // The first time the partner took a screenshot or recorded the screen while it was open.
+    screenshot_at: optTs,
     created_at: ts,
     updated_at: ts,
     edited_at: optTs,
@@ -2020,6 +2029,7 @@ export default defineSchema({
     .index("by_moderated_by", ["moderated_by"])
     .index("by_moderation_report_id", ["moderation_report_id"])
     .index("by_sender_user_id_created_at", ["sender_user_id", "created_at"])
+    .index("by_view_once_expires_at", ["view_once_expires_at"])
     .index("by_thread_id_created_at_id", ["thread_id", "created_at", "id"])
     .index("by_thread_id_moderation_status_deleted_at_created_at", [
       "thread_id",

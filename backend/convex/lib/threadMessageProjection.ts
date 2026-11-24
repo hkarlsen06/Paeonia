@@ -161,15 +161,22 @@ export async function projectThreadMessages(
         reactions: [],
         call: null,
         talk: null,
+        view_once: null,
+        saved_by_user_id: null,
+        screenshot_at: null,
       });
       continue;
     }
     const messageVisible = threadVisible && message.deleted_at === undefined && message.moderation_status === "visible";
+    // An opened or expired view-once message shows no media, and the link can outlive the open by the save window.
+    const mediaGone = message.view_once === "opened" || message.view_once === "expired";
     const links = (
-      await ctx.db
-        .query("thread_message_media")
-        .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", message.id))
-        .collect()
+      mediaGone
+        ? []
+        : await ctx.db
+            .query("thread_message_media")
+            .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", message.id))
+            .collect()
     ).sort((a, b) => a.sort_order - b.sort_order || (a.media_asset_id < b.media_asset_id ? -1 : 1));
     const mediaAssetIds: string[] = [];
     // The shown attachments with what the app needs to lay them out before downloading.
@@ -224,6 +231,9 @@ export async function projectThreadMessages(
       reactions,
       call: messageVisible ? await callDetailOfMessage(ctx, thread, message, viewerUserId, questionReader) : null,
       talk: messageVisible ? talkOfMessage(message) : null,
+      view_once: message.view_once ?? null,
+      saved_by_user_id: message.saved_by_user_id ?? null,
+      screenshot_at: message.screenshot_at ?? null,
     });
   }
   return rows;

@@ -121,6 +121,10 @@ crons.cron("prune-kept-records", "40 3 * * *", internal.retention.prune_kept_rec
 // deletes everyone it has not heard from in 12 months, early on the 1st of each month. See analytics.ts.
 crons.cron("delete-inactive-analytics-persons", "0 4 1 * *", internal.analytics.delete_inactive_analytics_persons, {});
 
+// New in Convex: expires view-once photos and videos that stayed unopened for 30 days and deletes
+// their files. Hourly, 50 per mutation. See viewOnce.ts.
+crons.interval("expire-view-once-messages", { hours: 1 }, internal.viewOnce.expire_view_once_messages, {});
+
 // New in Convex: deletes the files of "Download my data" copies three days after they are ready, and gives
 // up on builds that never finished. See dataExport.ts.
 crons.interval("expire-data-exports", { hours: 1 }, internal.dataExport.expire_data_exports, {});

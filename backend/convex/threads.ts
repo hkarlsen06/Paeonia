@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
@@ -35,6 +36,7 @@ import { gameKind } from "./lib/validators";
 import { callOfMessage, projectThreadMessages } from "./lib/threadMessageProjection";
 import { talkOfMessage } from "./lib/talk";
 import { refreshThreadSummary } from "./lib/threadSummary";
+import { saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS, viewOnceExpiryOf } from "./lib/viewOnce";
 import { topicOfQuestion } from "./lib/topics";
 
 import { finishedGameForChat, gameChatSource, gameChatSubjectId, normalizeGameChatSource, type GameChatSource } from "./lib/gameChatSubjects";
@@ -205,6 +207,8 @@ async function assertReplyTargetAllowed(ctx: ReaderCtx, threadId: string, replyT
   if (target.deleted_at !== undefined || target.moderation_status !== "visible") {
     fail("23514", "reply target is not available");
   }
+  // A quote would show the picture without opening it.
+  if (target.view_once !== undefined) fail("23514", "a view-once message cannot be replied to");
 }
 
 /**
@@ -261,7 +265,7 @@ export async function canWriteInThread(
 /**
  * Port of `internal.insert_thread_message`. Returns the new message id. `fixed` gives a text
  * message the id and the time its caller already chose, as a reply sent with a declined call does
- * (`calls:decline_call`).
+ * (`calls:decline_call`). `viewOnce` makes the message one photo or video that the partner opens once.
  */
 export async function insertThreadMessage(
   ctx: WriterCtx,
@@ -271,6 +275,7 @@ export async function insertThreadMessage(
   mediaAssetIds: string[] | null | undefined,
   reply: ThreadMessageReply = {},
   fixed: { id?: string; createdAt?: string } = {},
+  viewOnce = false,
 ): Promise<string> {
   const thread = await getByUuid(ctx, "conversation_threads", threadId);
   if (!thread || !(await canWriteInThread(ctx, userId, thread))) {
@@ -291,6 +296,15 @@ export async function insertThreadMessage(
     const firstAsset = await getByUuid(ctx, "media_assets", mediaIds[0]);
     if (!firstAsset) fail("23514", "thread message media asset is not usable");
     messageId = firstAsset.reserved_parent_id;
+    if (viewOnce && firstAsset.media_type !== "image" && firstAsset.media_type !== "video") {
+      fail("23514", "a view-once message must be a photo or a video");
+    }
+  }
+  if (viewOnce) {
+    const hasReply = [reply.messageId, reply.answerId, reply.gameResultSource].some(target => target !== undefined);
+    if (normalizedBody !== null || mediaIds.length !== 1 || hasReply) {
+      fail("23514", "a view-once message is one photo or video, with no text and no reply");
+    }
   }
 
   await assertThreadMessageAllowed(ctx, thread.id, userId);
@@ -311,6 +325,7 @@ export async function insertThreadMessage(
     reply_to_message_id: reply.messageId,
     reply_to_answer_id: reply.answerId,
     reply_to_game_result_source: reply.gameResultSource,
+    ...(viewOnce ? { view_once: "unopened" as const, view_once_expires_at: viewOnceExpiryOf(now) } : {}),
     moderation_status: "visible",
     created_at: now,
     updated_at: now,
@@ -351,11 +366,13 @@ export const send_thread_message = mutation({
     p_reply_to_game_result_source: v.optional(v.union(v.null(), gameChatSource)),
     p_reply_to_message_id: v.optional(v.union(v.null(), v.string())),
     p_reply_to_answer_id: v.optional(v.union(v.null(), v.string())),
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const threadId = uuidArg(args.p_thread_id);
+    const viewOnce = args.p_view_once === true;
     const reply = {
       gameResultSource: args.p_reply_to_game_result_source ? normalizeGameChatSource(args.p_reply_to_game_result_source) : undefined,
       messageId: optionalUuidArg(args.p_reply_to_message_id),
@@ -379,11 +396,12 @@ export const send_thread_message = mutation({
           threadId,
           ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
           ...replyFingerprint(reply),
+          ...(viewOnce ? ["view_once"] : []),
         ],
       }),
       async () => {
         await consumeRateLimit(ctx, "threadMessage", userId);
-        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply);
+        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce);
         return { thread_id: threadId, message_id: messageId };
       },
     );
@@ -482,6 +500,94 @@ export const delete_thread_message = mutation({
         if (message.deleted_at !== undefined) return null;
         await tombstoneThreadMessage(ctx, message);
         await withdrawMessageAlert(ctx, thread, message);
+        return null;
+      },
+    );
+    return null;
+  },
+});
+
+/**
+ * What a person does to a view-once message. Replaying an operation, or a repeat of what is already
+ * done, changes nothing.
+ * - `open`: the partner opens it, once. Ten minutes later `finish_view_once` removes the media unless
+ *   someone kept it.
+ * - `save`: keeps it as a normal message. The sender can until the partner opens it, and the partner
+ *   until the save window after the open ends. Later, or on an expired message, it fails with
+ *   `view_once_gone`.
+ * - `screenshot`: the partner took a screenshot or recorded the screen while it was open.
+ * The row's `updated_at` and the chat's summary move, so both phones see the change live.
+ */
+export const act_on_view_once_message = mutation({
+  args: {
+    p_message_id: v.string(),
+    p_action: v.union(v.literal("open"), v.literal("save"), v.literal("screenshot")),
+    ...clientOperationArgs,
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const messageId = uuidArg(args.p_message_id);
+    await runClientOperation(
+      ctx,
+      userId,
+      toClientOperation(args, {
+        kind: "act_on_view_once_message",
+        scope: `thread_message:${messageId}`,
+        request: ["act_on_view_once_message", messageId, args.p_action],
+      }),
+      async () => {
+        await consumeRateLimit(ctx, "viewOnceAction", userId);
+        const message = await getByUuid(ctx, "thread_messages", messageId);
+        const thread = message ? await getByUuid(ctx, "conversation_threads", message.thread_id) : null;
+        if (!message || !thread || !(await canWriteInThread(ctx, userId, thread))) {
+          return fail("42501", "active entitled thread access is required");
+        }
+        if (message.deleted_at !== undefined || message.moderation_status !== "visible") {
+          return fail("23514", "message is not available");
+        }
+        if (message.view_once === undefined && message.saved_by_user_id === undefined) {
+          return fail("23514", "message is not a view-once message");
+        }
+        // Kept: nothing is left to do, as when a keep arrives twice.
+        if (message.view_once === undefined) return null;
+        const isSender = message.sender_user_id === userId;
+        if (args.p_action !== "save" && isSender) fail("42501", "only the partner can open a view-once message");
+
+        const now = nowIso();
+        const expired =
+          message.view_once === "expired" ||
+          (message.view_once === "unopened" && message.view_once_expires_at !== undefined && message.view_once_expires_at <= now);
+        if (expired) fail("view_once_gone", "this message is gone");
+
+        switch (args.p_action) {
+          case "open":
+            if (message.view_once === "opened") return null;
+            await ctx.db.patch(
+              message._id,
+              withUpdatedAt({ view_once: "opened" as const, view_once_opened_at: now, view_once_expires_at: undefined }),
+            );
+            await ctx.scheduler.runAfter(VIEW_ONCE_SAVE_WINDOW_MS, internal.viewOnce.finish_view_once, { message_id: message.id });
+            break;
+          case "save":
+            if (message.view_once === "opened" && (isSender || saveWindowHasEnded(message, now))) {
+              fail("view_once_gone", "this message is gone");
+            }
+            await ctx.db.patch(
+              message._id,
+              withUpdatedAt({
+                view_once: undefined,
+                view_once_expires_at: undefined,
+                view_once_opened_at: undefined,
+                saved_by_user_id: userId,
+              }),
+            );
+            break;
+          case "screenshot":
+            if (message.screenshot_at !== undefined) return null;
+            await ctx.db.patch(message._id, withUpdatedAt({ screenshot_at: now }));
+            break;
+        }
+        await refreshThreadSummary(ctx, message.thread_id);
         return null;
       },
     );
