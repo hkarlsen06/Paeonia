@@ -5,8 +5,9 @@ import UIKit
 
 /// The story viewer's one video player. The viewer owns it for as long as it is open
 /// and loads each video story into it, so moving between stories never makes a new
-/// player. It plays in the app's resting `.ambient` audio session, so the person's music
-/// keeps playing and the silent switch mutes the story. During a call it stays silent.
+/// player. A video loops until the person moves on. It plays in the app's resting `.ambient`
+/// audio session, so the person's music keeps playing and the silent switch mutes the story.
+/// During a call it stays silent.
 @Observable
 final class StoryVideoPlayback {
     enum Phase: Equatable {
@@ -19,8 +20,6 @@ final class StoryVideoPlayback {
 
     let player = AVPlayer()
     private(set) var phase = Phase.idle
-    /// The current video played to its end.
-    private(set) var hasEnded = false
     /// The ready video's picture size, for `StoryMediaFit`.
     private(set) var videoSize = CGSize.zero
 
@@ -29,7 +28,8 @@ final class StoryVideoPlayback {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init() {
-        player.actionAtItemEnd = .pause
+        // The end seeks back to the start instead (`restart()`), so the video loops.
+        player.actionAtItemEnd = .none
         player.allowsExternalPlayback = false
     }
 
@@ -94,7 +94,7 @@ final class StoryVideoPlayback {
             NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.hasEnded = true }
+                MainActor.assumeIsolated { self?.restart() }
             },
             // A file that stops decoding partway shows the retry button, like one that
             // did not load.
@@ -126,10 +126,9 @@ final class StoryVideoPlayback {
         applyPlaying()
     }
 
-    /// Back to the first frame, playing if it was meant to be.
+    /// Back to the first frame, playing if it was meant to be. A video that ends starts again here.
     func restart() {
-        hasEnded = false
-        player.seek(to: .zero)
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         applyPlaying()
     }
 
@@ -150,7 +149,7 @@ final class StoryVideoPlayback {
     }
 
     private func applyPlaying() {
-        guard wantsPlaying, case .ready = phase, !hasEnded else {
+        guard wantsPlaying, case .ready = phase else {
             player.pause()
             return
         }
@@ -164,7 +163,6 @@ final class StoryVideoPlayback {
         player.pause()
         for observer in itemObservers { NotificationCenter.default.removeObserver(observer) }
         itemObservers = []
-        hasEnded = false
         player.replaceCurrentItem(with: nil)
     }
 }

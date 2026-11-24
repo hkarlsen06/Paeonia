@@ -36,7 +36,8 @@ struct StoryViewer: View {
 
     @State private var stories: [Story]
     @State private var index: Int
-    /// 0 to 1 through the current story on Home. A video's follows its playback.
+    /// 0 to 1 through the current story on Home. A video's follows its playback and starts over
+    /// each time the video does.
     @State private var progress: Double = 0
     @State private var isAutoAdvancePaused = false
     /// The story whose photo or first video frame showed. The timer waits for it.
@@ -160,7 +161,7 @@ struct StoryViewer: View {
 
     /// Reading and scanning must not race a timer. The same controls remain available
     /// when automatic advance is off, including when a system preference changes here.
-    /// A video still plays then, and stays on its last frame at the end.
+    /// A video still plays then, and loops like it does on its own.
     private var playsOnItsOwn: Bool {
         content.mode == .home && !assistiveTechnologyEnabled && !reduceMotion && !isAutoAdvancePaused
     }
@@ -380,13 +381,17 @@ struct StoryViewer: View {
         .accessibilityAction(named: Text(.storiesViewerRepliesOpenAccessibility)) { openReplies() }
     }
 
+    /// The story's words come first. They are part of the picture, so VoiceOver reads them here.
     private func mediaDescription(of story: Story) -> String {
-        guard story.isVideo else { return PhotoDescription.label(story.accessibilityText) }
-        return VideoBadge.accessibilityLabel(durationMs: story.durationMs, description: story.accessibilityText)
+        let media = story.isVideo
+            ? VideoBadge.accessibilityLabel(durationMs: story.durationMs, description: story.accessibilityText)
+            : PhotoDescription.label(story.accessibilityText)
+        guard let caption = story.caption?.trimmedNonEmpty else { return media }
+        return "\(caption)\n\(media)"
     }
 
-    /// The bars and header at the top of the card, and the caption and reactions at its
-    /// bottom, each over a shade that keeps the white on it readable on any photo.
+    /// The bars and header at the top of the card, and the reactions at its bottom, each over
+    /// a shade that keeps the white on it readable on any photo.
     private func overlay(for story: Story) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             StoryViewerTopBar(
@@ -405,14 +410,6 @@ struct StoryViewer: View {
             .padding(.horizontal, PaeoniaSpacing.space12)
             .background(.black.opacity(0.6), in: Capsule())
             Spacer(minLength: 0)
-            if let caption = story.caption {
-                Text(caption)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
-                    .padding(.horizontal, PaeoniaSpacing.space8)
-            }
             StoryReactionBar(story: story, people: people)
         }
         .padding(PaeoniaSpacing.space12)
@@ -542,7 +539,7 @@ struct StoryViewer: View {
 
     /// Fills the current bar while the photo shows, then moves on. Starts again from
     /// where it was after the delete question closes. A video plays while nothing pauses
-    /// the story, and its bar follows the video's time.
+    /// the story, and its bar follows the video's time. It loops, so only a tap moves on from it.
     private func runTimer() async {
         guard let story, isMediaShown else { return }
         if story.isVideo {
@@ -562,13 +559,10 @@ struct StoryViewer: View {
         let plays = !isPaused && scenePhase == .active
         videoPlayback.setPlaying(plays)
         guard plays, playsOnItsOwn else { return }
-        while !videoPlayback.hasEnded {
+        while !Task.isCancelled {
             progress = videoPlayback.progress
             try? await Task.sleep(for: .seconds(Self.tick))
-            guard !Task.isCancelled else { return }
         }
-        progress = 1
-        goForward()
     }
 
     private func goForward() {
