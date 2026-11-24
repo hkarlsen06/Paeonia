@@ -5,6 +5,9 @@ struct HomeMapAvatarPoints: Equatable {
     let own: CGPoint
     let partner: CGPoint
 
+    /// The side of the partner's portrait away from yours, where their status bubbles go.
+    var partnerOuterEdge: HorizontalEdge { partner.x < own.x ? .leading : .trailing }
+
     /// Holds each avatar inside the open map. Only a couple on opposite sides of the world
     /// can be too far apart for the widest zoom, and then an avatar waits at the edge, on
     /// the side its partner is.

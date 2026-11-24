@@ -323,8 +323,8 @@ extension PairedHomeView {
             mapTiles: mapTiles,
             onPromptCurrentLocation: onPromptCurrentLocation,
             onRefresh: onRefresh
-        ) { title in
-            markAndActionsRow(title: title)
+        ) { place in
+            markAndActionsRow(place: place)
         } sheet: {
             // One pop-up card at most above the tiles, so the map keeps its height. A planned
             // call goes above the tiles too, because it is the one thing here with a time.

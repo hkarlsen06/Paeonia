@@ -132,6 +132,9 @@ struct StreakPillState: Equatable {
 struct DailyStreakToolbarLabel: View {
     let state: StreakPillState
     var onTap: (() -> Void)?
+    /// In a line of text, such as Home's bar after the distance, the label takes that line's
+    /// font and drops the room it keeps for a toolbar's glass capsule.
+    var isInline = false
 
     /// Flame glyph height, matched to the toolbar brand mark (`height: 28`) so the
     /// streak badge reads at the same scale as the logo. Grows with Dynamic Type
@@ -193,14 +196,19 @@ struct DailyStreakToolbarLabel: View {
                     .accessibilityHidden(true)
             }
         }
-        .font(.system(.subheadline, design: .rounded).weight(.bold))
+        .font(isInline ? PaeoniaTypography.bodyEmphasis : .system(.subheadline, design: .rounded).weight(.bold))
         // A slipped streak is dimmed, not crossed out. It is a streak waiting to be
         // lit again, not a failure.
         .foregroundStyle(state.isPaused ? .paeoniaTextSecondary : .paeoniaTextPrimary)
         // Breathing room so the toolbar's glass capsule doesn't crowd the flame and count.
-        .padding(.horizontal, PaeoniaSpacing.space8)
+        .padding(.horizontal, isInline ? 0 : PaeoniaSpacing.space8)
         .padding(.vertical, PaeoniaSpacing.space4)
-        .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
+        // Inline, the flame starts where the line puts it, and a short count's extra tap room trails it.
+        .frame(
+            minWidth: PaeoniaSpacing.compactButtonHeight,
+            minHeight: PaeoniaSpacing.compactButtonHeight,
+            alignment: isInline ? .leading : .center
+        )
         // Make the whole pill a tap target, not just the flame's opaque pixels. The
         // capsule hugs this padded frame, so the shape lines up with the visible glass.
         .contentShape(Capsule())

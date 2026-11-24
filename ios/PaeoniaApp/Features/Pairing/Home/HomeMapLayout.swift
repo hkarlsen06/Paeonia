@@ -19,8 +19,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     let mapTiles: HomeMapTileStatus
     let onPromptCurrentLocation: () -> Void
     let onRefresh: () async -> Void
-    /// The bar's row, which places the map's title between its buttons.
-    @ViewBuilder let header: (AnyView) -> Header
+    /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
+    @ViewBuilder let header: (AnyView?) -> Header
     @ViewBuilder let sheet: Sheet
     @ViewBuilder let footer: Footer
 
@@ -246,16 +246,17 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                         HomeMapBand { bandHeight in
                             let metrics = metrics(couple, screen, bandHeight: bandHeight)
                             let points = points(couple, metrics)
-                            let scale = avatarScale
-                            own.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.own))
+                            own.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.own))
                                 .position(points.own)
-                            partner.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.partner))
+                            partner.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.partner))
+                                .environment(\.partnerStatusEdge, points.partnerOuterEdge)
                                 .position(points.partner)
                         }
                     )
                 } : nil,
                 middle: !reservesMapSpace && hearts != nil && canSendHearts ? AnyView(rowHeart) : nil,
                 middleOverlap: Self.heartOverlap,
+                partnerLocationCapturedAt: reservesMapSpace ? couple?.partner.capturedAt : nil,
                 onMarkerMeasurements: { markerMeasurements = $0 }
             )
             // The row sits below the bar. The map, and the avatars on it, start at the top of

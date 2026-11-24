@@ -1,28 +1,33 @@
 import SwiftUI
 
-/// The partner's weather and battery as glass bubbles under their portrait on the Us tab. While
-/// they show as busy, "Busy" comes first in the battery's place. A tap opens what the partner has right now
-/// (`PartnerStatusSheet`). Nothing shows while there is none of these, or outside a couple's tabs,
-/// which own the status model.
+/// The partner's battery and weather as two drops of glass on the edge of their portrait on the
+/// Us tab: the battery icon at the upper corner and the temperature at the lower one, on the side
+/// away from your own avatar (`partnerStatusEdge`). While they show as busy, "Busy" takes the
+/// battery's corner. A tap on either opens what the partner has right now (`PartnerStatusSheet`), and
+/// so does a tap on the portrait while the partner has no story to open. No bubble shows while there
+/// is none of these. Nothing shows outside a couple's tabs, which own the status model.
 struct PartnerStatusBadge: View {
     let partnerName: String
-    /// The bubbles' height, 0 while there are none, so the story pill under the portrait can make
-    /// room for them.
-    var onBubbleHeight: (CGFloat) -> Void = { _ in }
+    /// The portrait's frame, which the bubbles sit on the edge of.
+    let diameter: CGFloat
+    /// The partner has no story, so the portrait under the badge opens the sheet too.
+    var opensFromPortrait = false
 
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
+    @Environment(\.partnerStatusEdge) private var edge
     @State private var isShowingSheet = false
+
+    /// iOS turns its own battery red from here.
+    private static let lowBattery = 20
 
     var body: some View {
         if let status {
             TimelineView(.everyMinute) { context in
                 let summary = PartnerStatusSummary(status.reading, now: context.date)
-                if summary.hasBadge {
-                    button(summary, now: context.date)
+                if summary.hasBadge || opensFromPortrait {
+                    corners(summary)
                 }
             }
-            // The timeline lives as long as the badge, so it reports 0 when the bubbles go.
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onBubbleHeight($0) }
             .sheet(isPresented: $isShowingSheet) {
                 PartnerStatusSheet(status: status, partnerName: partnerName)
             }
@@ -30,48 +35,76 @@ struct PartnerStatusBadge: View {
         }
     }
 
-    private func button(_ summary: PartnerStatusSummary, now: Date) -> some View {
-        Button {
-            isShowingSheet = true
-        } label: {
-            GlassEffectContainer(spacing: PaeoniaSpacing.space4) {
-                HStack(spacing: PaeoniaSpacing.space4) {
-                    if summary.isBusy {
-                        BusyBubble()
-                    }
-                    if case let .current(temperature, symbol, _) = summary.weather {
-                        StatusBubble {
-                            Image(systemName: symbol)
-                                .symbolRenderingMode(.multicolor)
-                                .accessibilityHidden(true)
-                            Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
-                        }
-                    }
-                    // Two bubbles fit beside the story pill, so busy takes the battery's place.
-                    // The sheet still shows the battery.
-                    if !summary.isBusy, case let .level(percent, isCharging) = summary.battery {
-                        StatusBubble {
-                            Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
-                                .accessibilityHidden(true)
-                            Text(verbatim: LockScreenBattery.percentText(percent, locale: .current))
-                        }
+    private func open() {
+        isShowingSheet = true
+    }
+
+    private func corners(_ summary: PartnerStatusSummary) -> some View {
+        // On the portrait's edge, 45 degrees above and below its middle.
+        let reach = diameter / 2 * 0.5.squareRoot()
+        let x = edge == .leading ? -reach : reach
+        return ZStack {
+            if opensFromPortrait {
+                Button(action: open) {
+                    Color.clear.contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            upper(summary)
+                .offset(x: x, y: -reach)
+            if case let .current(temperature, _, _) = summary.weather {
+                bubbleButton {
+                    StatusBubble {
+                        Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                     }
                 }
+                .offset(x: x, y: reach)
             }
-            .fixedSize()
-            // The layout takes the bubbles' own height, so the story pill can sit right under them.
-            // The tap area reaches past them to a comfortable size.
-            .contentShape(.rect.inset(by: -PaeoniaSpacing.space12))
         }
-        .buttonStyle(.plain)
+        .frame(width: diameter, height: diameter)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
         .accessibilityValue(Text(PartnerStatusText.spoken(summary)))
         .accessibilityHint(Text(.homePartnerStatusHint))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
         .accessibilityIdentifier("home.partnerStatus")
+    }
+
+    @ViewBuilder
+    private func upper(_ summary: PartnerStatusSummary) -> some View {
+        if summary.isBusy {
+            bubbleButton { BusyBubble() }
+        } else if case let .level(percent, isCharging) = summary.battery {
+            bubbleButton {
+                StatusBubble {
+                    Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
+                        .accessibilityHidden(true)
+                        .foregroundStyle(
+                            percent <= Self.lowBattery && !isCharging ? .paeoniaError : .paeoniaTextPrimary
+                        )
+                }
+            }
+        }
+    }
+
+    private func bubbleButton(@ViewBuilder label: () -> some View) -> some View {
+        Button(action: open) {
+            label()
+                .fixedSize()
+                // A little past the bubble, so a small drop is still easy to hit.
+                .contentShape(.rect.inset(by: -PaeoniaSpacing.space4))
+        }
+        .buttonStyle(.plain)
     }
 }
 
-/// One value under a portrait on the Us tab in its own drop of glass, so the map shows through.
+extension EnvironmentValues {
+    /// The side of the partner's portrait their status bubbles sit on, away from your own avatar.
+    @Entry var partnerStatusEdge: HorizontalEdge = .trailing
+}
+
+/// One value by a portrait on the Us tab in its own drop of glass, so the map shows through.
 struct StatusBubble<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -87,7 +120,7 @@ struct StatusBubble<Content: View>: View {
     }
 }
 
-/// "Busy" with a red dot, the same under either partner's portrait.
+/// "Busy" with a red dot, the same by either partner's portrait.
 struct BusyBubble: View {
     var body: some View {
         StatusBubble {

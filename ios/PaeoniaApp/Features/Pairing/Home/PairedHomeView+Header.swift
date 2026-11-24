@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The mark, the call button and the Just us button, in the navigation bar or in the header Home draws itself.
+/// The mark, the streak, the call button and the Just us button, in the navigation bar or in Home's own header.
 extension PairedHomeView {
     /// The brand mark and the buttons at the corners, and both partners with their stories
     /// in the middle. The note bubbles over the avatars rise up beside the mark and the
@@ -18,30 +18,37 @@ extension PairedHomeView {
         }
     }
 
-    /// The mark and the streak on the leading side, the call button and the Just us button on the
-    /// trailing side, and `title` between them (`HeaderRowLayout`).
-    func markAndActionsRow(title: some View = EmptyView()) -> some View {
+    /// The mark on the leading side, the call button and the Just us button on the trailing side,
+    /// and between them `place` (the distance on the map layout), a dot and the streak, centred on
+    /// the row (`HeaderRowLayout`).
+    func markAndActionsRow(place: AnyView? = nil) -> some View {
         HeaderRowLayout(spacing: PaeoniaSpacing.space8) {
-            HStack(spacing: 0) {
-                brandMark(height: Self.markHeight)
+            brandMark(height: Self.markHeight)
+            HStack(spacing: PaeoniaSpacing.space8) {
+                if let place {
+                    place
+                    if dailyChallengeStreak.isVisible {
+                        Text(verbatim: "·")
+                            .font(PaeoniaTypography.bodyEmphasis)
+                            .foregroundStyle(.paeoniaTextSecondary)
+                            .accessibilityHidden(true)
+                    }
+                }
                 if dailyChallengeStreak.isVisible {
-                    // Flat beside the mark, with a gap so the flame doesn't read as part of the logo.
-                    DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak)
-                        .padding(.leading, PaeoniaSpacing.space12)
+                    DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
                         // Fades in once the streak is known instead of popping in.
                         .transition(.opacity)
                 }
             }
-            title
-            GlassEffectContainer {
-                HStack {
-                    // Calls the partner, on the side of the row nearest their avatar.
-                    CallButton()
-                        .glassEffect(.regular.interactive(), in: Circle())
-                    JustUsButton(action: onOpenJustUs)
-                        .glassEffect(.regular.interactive(), in: Circle())
-                }
+            .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+            // One pill of glass for both buttons, as a navigation bar groups the items beside each other.
+            HStack(spacing: 0) {
+                // Calls the partner, on the side of the row nearest their avatar.
+                CallButton()
+                JustUsButton(action: onOpenJustUs)
             }
+            .padding(.horizontal, PaeoniaSpacing.space4)
+            .glassEffect(.regular.interactive(), in: Capsule())
         }
         .frame(height: Self.headerBarHeight)
         // The cards' screen padding is wider than a navigation bar's edge inset, so the mark and
@@ -71,10 +78,10 @@ extension PairedHomeView {
         .sharedBackgroundVisibility(.hidden)
 
         if dailyChallengeStreak.isVisible {
-            ToolbarItem(placement: .topBarLeading) {
-                DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak)
+            ToolbarItem(placement: .principal) {
+                DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
             }
-            // Flat beside the mark, as on the iPhone's header.
+            // Flat in the middle, as on the iPhone's header.
             .sharedBackgroundVisibility(.hidden)
         }
 

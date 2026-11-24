@@ -9,6 +9,9 @@ extension HomeStoriesStrip {
         return pillClearance(decoration) + statusHeight + Self.avatarGap
     }
 
+    /// The portrait's frame, with the gap the ring keeps around the photo.
+    var portraitDiameter: CGFloat { avatarSize + 2 * StoryRingAvatar.ringGap }
+
     /// The gap between a portrait, its decoration included, and the note bubble above it or the pills
     /// below it, and between two rows of pills.
     static let avatarGap = PaeoniaSpacing.space8
@@ -35,14 +38,14 @@ extension HomeStoriesStrip {
             .padding(.bottom, noteClearance(decoration))
     }
 
-    /// The partner's weather and battery, or your own Busy, in the slot under the portrait, where the
+    /// How old the partner's place is, or your own Busy, in the slot under the portrait, where the
     /// first pill goes, and centred so it stays on screen when the portrait sits near the edge. The
     /// pill moves one row down (`pillClearance(_:below:)`). It sits over the avatar's button, not in
-    /// it, so a tap on it opens the status and not the stories.
+    /// it, so a tap on Busy opens its menu and not the stories.
     func statusSlot(
         height: CGFloat, decoration: AvatarDecoration, @ViewBuilder badge: () -> some View
     ) -> some View {
-        let diameter = avatarSize + 2 * StoryRingAvatar.ringGap
+        let diameter = portraitDiameter
         let drop = height / 2 + pillClearance(decoration)
         return Color.clear
             .frame(width: diameter, height: diameter)

@@ -3,10 +3,11 @@ import SwiftUI
 extension HomeMapLayout {
     func topBar(_ couple: HomeMapCouple?) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
-            header(AnyView(Group { if !dynamicTypeSize.isAccessibilitySize { title(couple) } }))
+            header(hasTitle(couple) && !dynamicTypeSize.isAccessibilitySize ? AnyView(title(couple)) : nil)
                 .frame(height: PaeoniaSpacing.compactButtonHeight)
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize, hasTitle(couple) {
                 title(couple)
+                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -15,6 +16,10 @@ extension HomeMapLayout {
         // Leave room below the pill for the bar's glass.
         .padding(.bottom, PaeoniaSpacing.space12)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
+    }
+
+    private func hasTitle(_ couple: HomeMapCouple?) -> Bool {
+        hearts?.incomingLine != nil || couple != nil
     }
 
     /// The partner's hearts while they play, otherwise how far apart the couple is.
