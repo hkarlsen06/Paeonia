@@ -343,7 +343,8 @@ extension PairedHomeView {
             .environment(\.dailyPromptIsInline, true)
             .sharesHomeTileExtent()
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-            .padding(.bottom, PaeoniaSpacing.space16)
+            // Room above the tab bar for the map's credit line, so it never sits on the tiles.
+            .padding(.bottom, PaeoniaSpacing.space32)
         } footer: {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 laterPopUps(popUps)
