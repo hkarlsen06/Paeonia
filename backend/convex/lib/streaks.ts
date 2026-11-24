@@ -187,6 +187,11 @@ function offerOpenAt(offer: StreakOffer, at: string): boolean {
   return offer.restorable_count > 0 && offer.restore_deadline !== undefined && at < offer.restore_deadline;
 }
 
+/** True when the broken streak can be bought back at `at`: its offer is open and the free save day has ended. */
+function purchaseOpenAt(offer: StreakOffer, at: string): boolean {
+  return offerOpenAt(offer, at) && offer.save_deadline !== undefined && at >= offer.save_deadline;
+}
+
 /**
  * True when the streak that ends on the last qualified day already broke and its offer is stored.
  * While the offer is open, both partners can start a new streak. Its days move the last qualified
@@ -679,7 +684,7 @@ export async function readCoupleStreak(
     longest_count: state?.longest_count ?? 0,
     last_qualified_date: state?.last_qualified_date ?? null,
     save_available: saveOpen,
-    restore_available: offerOpen && !saveOpen,
+    restore_available: purchaseOpenAt(offer, now),
     restorable_count: offerOpen ? offer.restorable_count : 0,
     save_deadline: offerOpen ? (offer.save_deadline ?? null) : null,
     restore_deadline: offerOpen ? (offer.restore_deadline ?? null) : null,
@@ -869,7 +874,7 @@ export async function applyStreakRestore(
   const days = state ? await togetherDaysAfter(ctx, args.couple_id, state.last_qualified_date) : null;
   const offer = state ? await currentOffer(ctx, state, days) : NO_OFFER;
   // The first day after the missed one is the free save, so a purchase counts only on the two days after it.
-  if (!state || !offerOpenAt(offer, now) || offer.save_deadline === undefined || now < offer.save_deadline) {
+  if (!state || !purchaseOpenAt(offer, now)) {
     return { ok: false, error: "No streak is available to restore", status: 409 };
   }
 

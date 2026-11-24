@@ -220,13 +220,15 @@ export async function redeemReviewAccess(
     updated_at: now,
   });
 
-  // A broken streak with a 30 day restore window, so streak restore is reachable during review.
+  // A broken streak whose free save day is over and whose restore window lasts 30 days, so the
+  // reviewer can buy it back during review.
   await ctx.db.insert("streak_states", {
     couple_id: coupleId,
     current_count: 0,
     longest_count: DEMO_RESTORABLE_COUNT,
     restorable_count: DEMO_RESTORABLE_COUNT,
     restorable_through_date: addDaysToDate(today, -2),
+    save_deadline: now,
     restore_deadline: addDaysToInstant(now, 30),
     updated_at: now,
   });

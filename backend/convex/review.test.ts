@@ -5,6 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { seedCatalog } from "./daily.setup";
 import { getOrCreateTodayCoupleDay } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
+import { applyStreakRestore } from "./lib/streaks";
 import { REVIEW_DEMO_MEDIA, REVIEW_DEMO_MEDIA_KEYS, type ReviewDemoMediaKey } from "./lib/reviewDemoMedia";
 import { sweepOrphanStorage } from "./media";
 import { failure, op, setMediaEnv, storeBlob } from "./media.testing";
@@ -124,6 +125,24 @@ describe("redeem_review_access", () => {
     const [snapshot] = await reviewer.as.query(api.access.get_access_snapshot, {});
     expect(snapshot.relationship_state).toMatchObject({ couple_id: coupleId, partner_user_id: partner.userId, partner_account_name: "Alex" });
     expect(snapshot.couple_entitlement).toMatchObject({ couple_id: coupleId, is_entitled: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the demo streak can be bought back", async () => {
+    const t = newTest();
+    const { reviewer, codeId } = await demoSetup(t);
+    const coupleId = await redeem(t, codeId, reviewer.userId);
+
+    const result = await t.run((ctx) =>
+      applyStreakRestore(ctx, {
+        couple_id: coupleId,
+        purchaser_user_id: reviewer.userId,
+        product_id: newUuid(),
+        environment: "sandbox",
+        transaction_id: "review-demo-restore",
+      }),
+    );
+    expect(result).toEqual({ ok: true, restoredCount: 12, replayed: false });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
