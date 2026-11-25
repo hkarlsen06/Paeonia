@@ -44,6 +44,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   widget_photo_updated: ["type", "couple_id", "actor_user_id", "route", "deeplink"],
   location_updated: ["type", "couple_id", "actor_user_id", "route", "captured_at"],
   location_pause_ended: ["type", "couple_id"],
+  // The partner is looking at this person's battery, which is old (`memberStatus:refresh_partner_status`).
+  battery_wake: ["type", "couple_id", "expires_at"],
   subscription_trial_reminder: ["type", "route", "deeplink", "subscription_id", "trial_ends_at", "days_left"],
   subscription_payment_failed: ["type", "route", "deeplink", "subscription_id"],
   subscription_ending: ["type", "couple_id", "route", "deeplink", "ends_at", "days_left", "own_subscription"],

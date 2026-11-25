@@ -9,7 +9,7 @@ struct TalkStatusOutboxTests {
         private(set) var sent: [TalkStatusChange] = []
 
         func reportBattery(_: OwnBatteryReport) {}
-        func reportWeather(_: OwnWeatherReport) {}
+        func refreshPartnerStatus() {}
         func setSharesBattery(_ shares: Bool) -> Bool { shares }
 
         func setTalkStatus(_ change: TalkStatusChange) -> TalkStatus {

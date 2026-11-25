@@ -29050,13 +29050,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your phone asks Apple Weather for it."
+            "value" : "Paeonia asks Apple Weather for it, using only a rough location."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefonen din spør Apple Weather om det."
+            "value" : "Paeonia spør Apple Weather om det, med bare et omtrentlig sted."
           }
         }
       }

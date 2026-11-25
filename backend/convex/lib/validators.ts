@@ -92,6 +92,7 @@ export const notificationKind = literals(
   "widget_photo_updated",
   "location_updated",
   "location_pause_ended",
+  "battery_wake",
   "subscription_trial_reminder",
   "subscription_payment_failed",
   "subscription_ending",

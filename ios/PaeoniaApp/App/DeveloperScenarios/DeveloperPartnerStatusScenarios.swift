@@ -7,7 +7,7 @@
 
     func reportBattery(_: OwnBatteryReport) {}
 
-    func reportWeather(_: OwnWeatherReport) {}
+    func refreshPartnerStatus() {}
 
     func setSharesBattery(_ shares: Bool) -> Bool { shares }
 

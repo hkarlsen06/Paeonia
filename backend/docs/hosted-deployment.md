@@ -80,6 +80,7 @@ Set them with `npx convex env set` and never commit values. Most are the `proces
 - `CLERK_DEV_JWT_ISSUER_DOMAIN` and `CLERK_DEV_SECRET_KEY` are stored on `api.paeonia.no` only for `scripts/local-backend`, `scripts/test-couple` and `scripts/sim-sign-in`. The deployment itself ignores them.
 - While `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` are unset, `calls:get_call_ice_servers` returns no ICE servers. A local backend leaves them unset.
 - `POSTHOG_PERSONAL_API_KEY` has only `person:write` and `query:read`. While it is unset, PostHog deletes wait in `admin:operator_inbox` and account deletion still finishes.
+- `WEATHERKIT_KEY_ID`, `WEATHERKIT_TEAM_ID`, `WEATHERKIT_SERVICE_ID` and `WEATHERKIT_PRIVATE_KEY` are a WeatherKit key from the Apple Developer account (Certificates, Identifiers & Profiles, a key with WeatherKit enabled) and its service identifier, read by `readWeatherKitConfig` in `lib/weatherKit.ts`. While any is unset, nobody's weather is looked up, and a local backend leaves them unset.
 - `PAEONIA_DATA_EPOCH` is optional. Change it only after a restore or a hand edit of game rows.
 
 ## Breach notice

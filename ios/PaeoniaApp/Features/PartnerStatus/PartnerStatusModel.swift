@@ -20,22 +20,33 @@ final class PartnerStatusModel {
     private var isSavingSharesBattery = false
     private var coupleID: UUID?
     private let sendBattery: @MainActor (_ force: Bool) -> Void
+    private let saveWeatherMark: @MainActor () -> Void
+    private var hasSavedWeatherMark = false
+    private var lastFreshStatusRequest: Date?
     private let outbox: TalkStatusOutbox
     private let accountID: @MainActor () -> String?
+
+    /// The app asks for a fresh status at most this often. The server waits longer between wakes.
+    static let freshStatusRequestSpacing: TimeInterval = 5 * 60
 
     /// `sendBattery` reports this phone's battery. A run calls it as it ends, which is when the app
     /// goes to the background, so the partner sees the level the phone had as it closed. Saving
     /// "Share my battery" on calls it with `force`, so the partner sees the level at once.
+    /// `saveWeatherMark` runs once the partner's weather shows, because the widgets then need Apple's mark.
     init(
         gateway: any MemberStatusGateway,
         sendBattery: @escaping @MainActor (_ force: Bool) -> Void = { force in
             Task { await MemberStatusReporter.shared.reportBattery(force: force) }
+        },
+        saveWeatherMark: @escaping @MainActor () -> Void = {
+            Task { await WeatherMarkStore.refreshIfNeeded() }
         },
         outbox: TalkStatusOutbox = .appGroup,
         accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() }
     ) {
         self.gateway = gateway
         self.sendBattery = sendBattery
+        self.saveWeatherMark = saveWeatherMark
         self.outbox = outbox
         self.accountID = accountID
     }
@@ -55,13 +66,29 @@ final class PartnerStatusModel {
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
         }
+        Task { await askForFreshStatus() }
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
             guard let next else { continue }
             reading = next
+            if next.weather != nil, !hasSavedWeatherMark {
+                hasSavedWeatherMark = true
+                saveWeatherMark()
+            }
             confirmedSharesBattery = next.sharesBattery
             if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
         }
+    }
+
+    /// Asks the server to bring the partner's battery and weather up to date when they are old. The
+    /// app asks as it comes to the front and as the partner's status sheet opens. The partner's phone
+    /// may not answer, and what arrives comes through the subscription.
+    func askForFreshStatus(now: Date = .now) async {
+        if let last = lastFreshStatusRequest, now.timeIntervalSince(last) < Self.freshStatusRequestSpacing {
+            return
+        }
+        lastFreshStatusRequest = now
+        try? await gateway.refreshPartnerStatus()
     }
 
     /// Shows this person as busy for `choice`, or free with nil. The change waits in

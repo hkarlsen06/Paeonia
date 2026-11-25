@@ -59,7 +59,7 @@ enum PaeoniaAnalytics {
         "location:update_location_sharing_preference",
         "media:get_media_signed_url",
         "memberStatus:report_battery",
-        "memberStatus:report_weather",
+        "memberStatus:refresh_partner_status",
         "memberStatus:set_shares_battery",
         "notifications:register_push_device",
         "notifications:register_widget_push_token",

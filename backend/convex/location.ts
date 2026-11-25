@@ -12,7 +12,7 @@ import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import { isSharingUnpaused, MAX_LOCATION_PAUSE_MS, sharesLocationAsPartnerSees } from "./lib/locationPause";
-import { clearMemberStatusPart } from "./lib/memberStatus";
+import { clearMemberStatusPart, requestWeatherLookup } from "./lib/memberStatus";
 import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
@@ -229,6 +229,8 @@ export const update_latest_partner_location = mutation({
         delay_seconds: LOCK_SCREEN_LOCATION_DELAY_SECONDS,
         lane: "location",
       });
+      // The partner sees this person's weather, from where they are now.
+      await requestWeatherLookup(ctx, coupleId, userId);
     }
     return [locationRow(row)];
   },

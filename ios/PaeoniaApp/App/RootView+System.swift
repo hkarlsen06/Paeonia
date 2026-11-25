@@ -59,15 +59,14 @@ extension RootView {
         }
     }
 
-    /// The battery, and the weather at the position the pass just refreshed, for the partner. Battery
-    /// changes while the app is open report themselves from now on.
+    /// The battery for the partner. Battery changes while the app is open report themselves from now on.
     private func reportMemberStatus() async {
         let identity = locationViewModel.identity
-        guard allowsSystemIntegrations, let userID = identity.currentUserID, let coupleID = identity.coupleID else {
+        guard allowsSystemIntegrations, identity.currentUserID != nil, identity.coupleID != nil else {
             return
         }
         MemberStatusReporter.shared.watchBattery()
-        await MemberStatusReporter.shared.reportFromForeground(ownerUserID: userID, coupleID: coupleID)
+        await MemberStatusReporter.shared.reportBattery()
     }
 
     /// A notification tap or link that arrives while the app is locked waits for

@@ -6,7 +6,7 @@ import WeatherKit
 /// Until it is saved, the widgets draw the mark themselves.
 enum WeatherMarkStore {
     /// Downloads the mark unless a copy from the last week is there. A failure keeps the old copy,
-    /// and the next weather lookup tries again.
+    /// and the next launch that shows the partner's weather tries again.
     static func refreshIfNeeded(now: Date = .now) async {
         guard let local = WeatherMarkFiles.url,
               !isFresh(local, now: now),

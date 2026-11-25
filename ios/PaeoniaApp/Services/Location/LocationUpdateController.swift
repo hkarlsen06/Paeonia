@@ -361,9 +361,8 @@ final class LocationUpdateController: NSObject {
 
         let outcome = await uploader.upload(location, ownerUserID: identity.userID, coupleID: identity.coupleID)
         if outcome == .sent {
-            await MemberStatusReporter.shared.reportAfterSentFix(
-                location, ownerUserID: identity.userID, coupleID: identity.coupleID
-            )
+            // The server looks up the weather at the new position.
+            await MemberStatusReporter.shared.reportBattery()
         }
         if outcome == .sharingOff {
             setPrefersUpdatesWhileClosed(false)

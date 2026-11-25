@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
+import { parseCurrentWeather } from "./lib/weatherKit";
 import { failure } from "./media.testing";
-import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import {
+  addDevice,
+  createCouple,
+  createSignedInUser,
+  newTest,
+  type TestConvex,
+  type TestCouple,
+  type TestUser,
+} from "./test.setup";
 
 const NOW = "2026-11-21T12:00:00.000Z";
 
@@ -28,14 +37,39 @@ const battery = (
     p_reported_at: reportedAt,
     p_device: device,
   });
-const weather = (user: TestUser, temperature = 12.34, reportedAt = "2026-11-21T11:55:00.000Z") =>
-  user.as.mutation(api.memberStatus.report_weather, {
-    p_temperature_c: temperature,
-    p_condition: "mostlyCloudy",
-    p_symbol: "cloud.sun.fill",
-    p_is_daylight: true,
-    p_reported_at: reportedAt,
+/** Weather a lookup found for `user`, as `look_up_weather` stores it. */
+const weather = (
+  t: TestConvex,
+  couple: TestCouple,
+  user: TestUser,
+  temperature = 12.3,
+  reportedAt = "2026-11-21T11:55:00.000Z",
+) =>
+  t.mutation(internal.memberStatusWeather.store_weather, {
+    couple_id: couple.coupleId,
+    user_id: user.userId,
+    weather: { temperature_c: temperature, condition: "mostlyCloudy", symbol: "cloud", is_daylight: true, reported_at: reportedAt },
   });
+const refresh = (user: TestUser) => user.as.mutation(api.memberStatus.refresh_partner_status, {});
+
+/** Stores `user`'s last shared position without the lookup a phone's update would ask for. */
+async function position(t: TestConvex, couple: TestCouple, user: TestUser, capturedAt = NOW) {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("latest_partner_locations", {
+      couple_id: couple.coupleId,
+      user_id: user.userId,
+      latitude: 59.9139,
+      longitude: 10.7522,
+      captured_at: capturedAt,
+      received_at: capturedAt,
+      updated_at: capturedAt,
+      source: "foreground_open",
+      client_operation_id: newUuid(),
+      client_id: newUuid(),
+      client_sequence: 1,
+    });
+  });
+}
 const setShares = (user: TestUser, shares: boolean) =>
   user.as.mutation(api.memberStatus.set_shares_battery, { p_shares: shares });
 const setBusy = (user: TestUser, busy: boolean, until: string | null = null, setAt = NOW, source: "manual" | "focus" = "manual") =>
@@ -63,8 +97,15 @@ async function sharingCouple(t: TestConvex) {
   const couple = await createCouple(t);
   await setSharing(couple.first, couple.coupleId, true);
   await setSharing(couple.second, couple.coupleId, true);
+  await position(t, couple, couple.first);
+  await position(t, couple, couple.second);
   return couple;
 }
+
+const scheduledLookups = (t: TestConvex) =>
+  t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("look_up_weather")),
+  );
 
 const storedRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("member_status").collect());
 
@@ -75,7 +116,7 @@ describe("access", () => {
     const unpaid = await createCouple(t, { entitled: false });
     for (const user of [stranger, unpaid.first]) {
       expect((await failure(battery(user))).code).toBe("42501");
-      expect((await failure(weather(user))).code).toBe("42501");
+      expect((await failure(refresh(user))).code).toBe("42501");
       expect((await failure(setShares(user, false))).code).toBe("42501");
       expect((await failure(statusOf(user))).code).toBe("42501");
       expect((await failure(setBusy(user, true, "2026-11-21T13:00:00.000Z"))).code).toBe("42501");
@@ -214,62 +255,58 @@ describe("time zone", () => {
 });
 
 describe("weather", () => {
-  test("is refused while location sharing is off, and shows only while both share", async () => {
+  test("is stored only while both share, and shows to the partner", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    expect(await weather(couple.first)).toEqual({ stored: false });
-
     await setSharing(couple.first, couple.coupleId, true);
-    expect(await weather(couple.first)).toEqual({ stored: true });
-    // The partner does not share, so they see no weather.
-    expect((await statusOf(couple.second)).partner?.weather).toBeNull();
+    await position(t, couple, couple.first);
+    // The partner does not share, so nobody may see it.
+    expect(await weather(t, couple, couple.first)).toBe(false);
 
     await setSharing(couple.second, couple.coupleId, true);
+    expect(await weather(t, couple, couple.first)).toBe(true);
     expect((await statusOf(couple.second)).partner?.weather).toEqual({
       temperature_c: 12.3,
       condition: "mostlyCloudy",
-      symbol: "cloud.sun.fill",
+      symbol: "cloud",
       is_daylight: true,
       reported_at: "2026-11-21T11:55:00.000Z",
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("refuses a temperature out of range and a condition or symbol that is not a name", async () => {
+  test("is not stored for a position too old to say where the person is", async () => {
     const t = newTest();
     const couple = await sharingCouple(t);
-    expect((await failure(weather(couple.first, 61))).code).toBe("23514");
-    for (const [condition, symbol] of [
-      ["mostly cloudy", "cloud.fill"],
-      ["clear", "Cloud.Fill"],
-      ["clear", "cloud/fill"],
-    ]) {
-      const report = couple.first.as.mutation(api.memberStatus.report_weather, {
-        p_temperature_c: 10,
-        p_condition: condition,
-        p_symbol: symbol,
-        p_is_daylight: false,
-        p_reported_at: NOW,
-      });
-      expect((await failure(report)).code).toBe("23514");
-    }
-    expect(await storedRows(t)).toEqual([]);
+    vi.setSystemTime(new Date("2026-11-21T15:00:00.000Z"));
+    expect(await weather(t, couple, couple.first, 9, "2026-11-21T14:59:00.000Z")).toBe(false);
+
+    // A phone that sends moves while Paeonia is closed would have sent a new position.
+    await t.run(async (ctx) => {
+      const preference = await ctx.db
+        .query("location_sharing_preferences")
+        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.coupleId).eq("user_id", couple.first.userId))
+        .unique();
+      await ctx.db.patch(preference!._id, { updates_while_closed: true });
+    });
+    expect(await weather(t, couple, couple.first, 9, "2026-11-21T14:59:00.000Z")).toBe(true);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("a pause deletes it and refuses new reports, and turning sharing off deletes it too", async () => {
+  test("a pause deletes it and refuses new weather, and turning sharing off deletes it too", async () => {
     const t = newTest();
     const couple = await sharingCouple(t);
-    await weather(couple.first);
+    await weather(t, couple, couple.first);
     await battery(couple.first);
 
     await setSharing(couple.first, couple.coupleId, true, "2026-11-21T18:00:00.000Z");
     expect((await statusOf(couple.second)).partner).toMatchObject({ weather: null, battery: { level: 80 } });
-    expect(await weather(couple.first, 13, "2026-11-21T11:58:00.000Z")).toEqual({ stored: false });
+    // A lookup that was running when the pause began stores nothing.
+    expect(await weather(t, couple, couple.first, 13, "2026-11-21T11:58:00.000Z")).toBe(false);
     expect((await storedRows(t))[0].weather).toBeUndefined();
 
     await setSharing(couple.first, couple.coupleId, true);
-    expect(await weather(couple.first, 13, "2026-11-21T11:58:00.000Z")).toEqual({ stored: true });
+    expect(await weather(t, couple, couple.first, 13, "2026-11-21T11:58:00.000Z")).toBe(true);
     await setSharing(couple.first, couple.coupleId, false);
     expect((await storedRows(t))[0].weather).toBeUndefined();
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -278,10 +315,78 @@ describe("weather", () => {
   test("a viewer on pause sees no weather of the partner", async () => {
     const t = newTest();
     const couple = await sharingCouple(t);
-    await weather(couple.first);
+    await weather(t, couple, couple.first);
     await setSharing(couple.second, couple.coupleId, true, "2026-11-21T18:00:00.000Z");
     expect((await statusOf(couple.second)).partner?.weather).toBeNull();
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("WeatherKit's answer becomes the Swift condition and a symbol for the time of day", () => {
+    const answer = (conditionCode: unknown, temperature: unknown = 12.34, daylight: unknown = true) => ({
+      currentWeather: { temperature, conditionCode, daylight, asOf: "2026-11-21T11:55:00Z" },
+    });
+    expect(parseCurrentWeather(answer("PartlyCloudy", 12.34, false))).toEqual({
+      temperature_c: 12.3,
+      condition: "partlyCloudy",
+      symbol: "cloud.moon",
+      is_daylight: false,
+      reported_at: "2026-11-21T11:55:00.000Z",
+    });
+    expect(parseCurrentWeather(answer("Fog"))).toMatchObject({ condition: "foggy", symbol: "cloud.fog" });
+    // A code the table does not know keeps its name and shows a plain cloud.
+    expect(parseCurrentWeather(answer("Volcano"))).toMatchObject({ condition: "volcano", symbol: "cloud" });
+    for (const body of [answer("Clear", 61), answer("Clear", "12"), answer("Mostly cloudy"), {}, null]) {
+      expect(parseCurrentWeather(body)).toBeNull();
+    }
+  });
+});
+
+describe("refresh", () => {
+  test("a battery half an hour old wakes the partner's phone, at most once per half hour", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await addDevice(t, couple.first.userId);
+    await battery(couple.first, 80, "2026-11-21T11:40:00.000Z");
+    const wakes = () =>
+      t.run((ctx) => ctx.db.query("notification_outbox").collect()).then((rows) => rows.filter((row) => row.kind === "battery_wake"));
+
+    await refresh(couple.second);
+    expect(await wakes()).toEqual([]);
+
+    vi.setSystemTime(new Date("2026-11-21T12:10:00.000Z"));
+    await refresh(couple.second);
+    await refresh(couple.second);
+    expect(await wakes()).toMatchObject([
+      {
+        recipient_user_id: couple.first.userId,
+        apns_push_type: "background",
+        payload: { type: "battery_wake", couple_id: couple.coupleId, expires_at: "2026-11-21T12:20:00.000Z" },
+      },
+    ]);
+
+    // Someone who keeps their battery to themselves is never woken for it.
+    await setShares(couple.first, false);
+    vi.setSystemTime(new Date("2026-11-21T13:30:00.000Z"));
+    await refresh(couple.second);
+    expect(await wakes()).toHaveLength(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("weather half an hour old is looked up once, and only while both share", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await setSharing(couple.first, couple.coupleId, true);
+    await position(t, couple, couple.first);
+    await refresh(couple.second);
+    expect(await scheduledLookups(t)).toEqual([]);
+
+    await setSharing(couple.second, couple.coupleId, true);
+    await refresh(couple.second);
+    await refresh(couple.second);
+    expect(await scheduledLookups(t)).toMatchObject([{ args: [{ couple_id: couple.coupleId, user_id: couple.first.userId }] }]);
+    // Without a WeatherKit key the lookup stores nothing.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await storedRows(t)).toEqual([]);
   });
 });
 
@@ -290,10 +395,10 @@ describe("lock screen and cleanup", () => {
     const t = newTest();
     const couple = await sharingCouple(t);
     await battery(couple.first, 55, "2026-11-21T11:59:00.000Z", true);
-    await weather(couple.first, -3.06);
+    await weather(t, couple, couple.first, -3.1);
     const state = await lockScreenOf(couple.second);
     expect(state?.battery).toEqual({ level: 55, charging: true, reported_at: "2026-11-21T11:59:00.000Z" });
-    expect(state?.weather).toMatchObject({ temperature_c: -3.1, symbol: "cloud.sun.fill" });
+    expect(state?.weather).toMatchObject({ temperature_c: -3.1, symbol: "cloud" });
     expect((await lockScreenOf(couple.first))?.battery).toBeNull();
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -327,7 +432,7 @@ describe("lock screen and cleanup", () => {
     const couple = await sharingCouple(t);
     await battery(couple.first);
     await battery(couple.second);
-    await weather(couple.second);
+    await weather(t, couple, couple.second);
     expect(await storedRows(t)).toHaveLength(2);
     await t.run((ctx) => endRelationshipForPair(ctx, couple.pairId, couple.first.userId, "user_left"));
     expect(await storedRows(t)).toEqual([]);

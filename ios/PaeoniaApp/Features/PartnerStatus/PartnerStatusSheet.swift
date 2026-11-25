@@ -28,6 +28,7 @@ struct PartnerStatusSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task { attribution = try? await WeatherService.shared.attribution }
+        .task { await status.askForFreshStatus() }
     }
 
     private func form(_ summary: PartnerStatusSummary, now: Date) -> some View {

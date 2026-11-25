@@ -82,9 +82,16 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         _ application: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
+        let type = userInfo["type"] as? String
         // Any wake is a chance to tell the partner the battery level. The policy keeps it rare.
         if identityStore.load().currentUserID != nil {
-            await MemberStatusReporter.shared.reportBattery()
+            // A push can launch a closed app before Clerk has read its saved session.
+            _ = await PaeoniaClerk.loadedAccountID()
+            // `battery_wake`: the partner is looking at an old level, so it goes even if it barely moved.
+            await MemberStatusReporter.shared.reportBattery(force: type == "battery_wake")
+        }
+        if type == "battery_wake" {
+            return .newData
         }
         // A pause on location sharing just ended. Send where the phone is now.
         if (userInfo["type"] as? String) == "location_pause_ended" {

@@ -1,12 +1,18 @@
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
-import { isSharingUnpaused } from "./locationPause";
+import { isSharingUnpaused, locationPreference } from "./locationPause";
 import { findProfile } from "./profiles";
+import { rateLimiter } from "./rateLimits";
+import { nowIso } from "./time";
 
 // The battery and weather each person shares with their partner (`memberStatus.ts`). One row per
 // person in a couple. The partner reads it through `partnerStatusFor`, so the app and the widgets
-// apply the same rules.
+// apply the same rules. The phone reports its battery, and the server looks up the weather at the
+// person's last shared position (`memberStatusWeather.ts`).
 
 export type BatteryStatus = NonNullable<Doc<"member_status">["battery"]>;
 export type WeatherStatus = NonNullable<Doc<"member_status">["weather"]>;
@@ -21,13 +27,6 @@ export async function findMemberStatus(
 ): Promise<Doc<"member_status"> | null> {
   return await ctx.db
     .query("member_status")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-    .unique();
-}
-
-async function locationPreference(ctx: ReaderCtx, coupleId: string, userId: string) {
-  return await ctx.db
-    .query("location_sharing_preferences")
     .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
     .unique();
 }
@@ -59,6 +58,62 @@ export async function partnerStatusFor(
     weather = row.weather;
   }
   return { battery, weather };
+}
+
+/** A battery or weather this old is asked for again when someone looks or the person moves. */
+export const STATUS_REFRESH_MS = 30 * 60_000;
+
+/**
+ * How old a position may be for the weather there to stand for where the person is. A phone that
+ * sends moves while Paeonia is closed would have sent a new one after moving, so its position holds
+ * longer.
+ */
+const POSITION_MAX_AGE_MS = 3 * 3_600_000;
+const POSITION_MAX_AGE_WHILE_CLOSED_MS = 24 * 3_600_000;
+
+export function isOlderThan(reportedAt: string | undefined, now: string, ageMs: number): boolean {
+  return reportedAt === undefined || Date.parse(now) - Date.parse(reportedAt) >= ageMs;
+}
+
+/**
+ * The position to look up `userId`'s weather at, or null when nobody may see weather from it: the
+ * couple is not active, either person does not share their location or paused it, or the position
+ * is too old to say where the person is.
+ */
+export async function weatherLookupPosition(
+  ctx: ReaderCtx,
+  coupleId: string,
+  userId: string,
+  now: string,
+): Promise<Doc<"latest_partner_locations"> | null> {
+  const members = await listActiveMembers(ctx, coupleId);
+  const partnerId = members.find((member) => member.user_id !== userId)?.user_id;
+  if (partnerId === undefined || !members.some((member) => member.user_id === userId)) return null;
+  const own = await locationPreference(ctx, coupleId, userId);
+  if (!own || !isSharingUnpaused(own) || !isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))) {
+    return null;
+  }
+  const position = await ctx.db
+    .query("latest_partner_locations")
+    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
+    .unique();
+  const maxAge = own.updates_while_closed ? POSITION_MAX_AGE_WHILE_CLOSED_MS : POSITION_MAX_AGE_MS;
+  return position && !isOlderThan(position.captured_at, now, maxAge) ? position : null;
+}
+
+/**
+ * Looks up `userId`'s weather again when the stored one is missing or half an hour old and someone
+ * may see it. One lookup per person per half hour, which also covers a lookup still running or one
+ * that failed, and the server's share of Apple's quota (`weatherKitApi`).
+ */
+export async function requestWeatherLookup(ctx: MutationCtx, coupleId: string, userId: string): Promise<void> {
+  const now = nowIso();
+  const stored = (await findMemberStatus(ctx, coupleId, userId))?.weather;
+  if (!isOlderThan(stored?.reported_at, now, STATUS_REFRESH_MS)) return;
+  if (!(await weatherLookupPosition(ctx, coupleId, userId, now))) return;
+  if (!(await rateLimiter.limit(ctx, "weatherLookup", { key: userId })).ok) return;
+  if (!(await rateLimiter.limit(ctx, "weatherKitApi")).ok) return;
+  await ctx.scheduler.runAfter(0, internal.memberStatusWeather.look_up_weather, { couple_id: coupleId, user_id: userId });
 }
 
 /**

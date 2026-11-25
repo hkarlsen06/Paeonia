@@ -166,7 +166,10 @@ function alertInterruption(notification: PreparedNotification): Record<string, s
  * lists the same.
  */
 const NOTIFICATION_CATEGORY: Record<
-  Exclude<NotificationKind, "location_updated" | "location_pause_ended" | "badge_update" | "thread_message_deleted">,
+  Exclude<
+    NotificationKind,
+    "location_updated" | "location_pause_ended" | "battery_wake" | "badge_update" | "thread_message_deleted"
+  >,
   string
 > = {
   thread_message_sent: "message",
@@ -292,7 +295,7 @@ function notificationGrouping(
  * reminder at the end of the user's local day.
  * The send drops expired rows. APNs uses the deadline for queued delivery; the app also uses it
  * to remove already delivered alerts. Stories expire after 24 hours, game invites after 15 minutes,
- * an ask to talk when it expires, and its answer at the time they talk.
+ * an ask to talk when it expires, its answer at the time they talk, and a battery wake after 10 minutes.
  * Null for kinds without a deadline.
  */
 export function notificationStaleAt(payload: Record<string, unknown>): string | null {
@@ -306,7 +309,7 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
         : payload.type === "subscription_ending"
           ? payload.ends_at
           : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
-              payload.type === "talk_asked" || payload.type === "call_plan_reminder"
+              payload.type === "talk_asked" || payload.type === "call_plan_reminder" || payload.type === "battery_wake"
             ? payload.expires_at
             : payload.type === "talk_answered"
               ? payload.planned_for
@@ -594,19 +597,33 @@ function pemToDer(pem: string): ArrayBuffer {
 
 export type ApnsCredentials = { keyId: string; teamId: string; privateKey: string };
 
-/** ES256 provider JWT. WebCrypto signs ECDSA as raw r||s, which is the JWS format. */
+/** ES256 provider JWT. */
 export async function buildProviderJwt(credentials: ApnsCredentials, nowSeconds: number): Promise<string> {
+  return await signEs256Jwt(
+    { alg: "ES256", kid: credentials.keyId },
+    { iss: credentials.teamId, iat: nowSeconds },
+    credentials.privateKey,
+  );
+}
+
+/**
+ * A JWT signed with an Apple `.p8` key, for APNs and WeatherKit. WebCrypto signs ECDSA as raw r||s,
+ * which is the JWS format.
+ */
+export async function signEs256Jwt(
+  header: Record<string, string>,
+  claims: Record<string, string | number>,
+  privateKey: string,
+): Promise<string> {
   const key = await crypto.subtle.importKey(
     "pkcs8",
-    pemToDer(credentials.privateKey),
+    pemToDer(privateKey),
     { name: "ECDSA", namedCurve: "P-256" },
     false,
     ["sign"],
   );
   const encoder = new TextEncoder();
-  const header = base64url(encoder.encode(JSON.stringify({ alg: "ES256", kid: credentials.keyId })));
-  const claims = base64url(encoder.encode(JSON.stringify({ iss: credentials.teamId, iat: nowSeconds })));
-  const signingInput = `${header}.${claims}`;
+  const signingInput = `${base64url(encoder.encode(JSON.stringify(header)))}.${base64url(encoder.encode(JSON.stringify(claims)))}`;
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(signingInput));
   return `${signingInput}.${base64url(new Uint8Array(signature))}`;
 }

@@ -10,16 +10,6 @@ nonisolated struct OwnBatteryReport: Equatable, Sendable {
     let isPad: Bool
 }
 
-nonisolated struct OwnWeatherReport: Equatable, Sendable {
-    let temperatureC: Double
-    /// WeatherKit's `WeatherCondition` raw value.
-    let condition: String
-    let symbolName: String
-    let isDaylight: Bool
-    /// WeatherKit's `asOf`.
-    let asOf: Date
-}
-
 /// One reading of `memberStatus:get_partner_status`: this person's own "Share my battery", and the
 /// partner's battery and weather as the server lets this person see them.
 nonisolated struct PartnerStatusReading: Equatable, Sendable {
@@ -37,7 +27,9 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
 /// The `memberStatus:*` functions.
 nonisolated protocol MemberStatusGateway: Sendable {
     func reportBattery(_ report: OwnBatteryReport) async throws
-    func reportWeather(_ report: OwnWeatherReport) async throws
+    /// Asks the server for the partner's battery and weather when they are old
+    /// (`memberStatus:refresh_partner_status`). What arrives comes through `readings()`.
+    func refreshPartnerStatus() async throws
     /// "Share my battery". Returns the setting the server saved.
     func setSharesBattery(_ shares: Bool) async throws -> Bool
     /// Shows the person as busy or free. Returns the status the server kept, which is the newer
@@ -56,9 +48,9 @@ nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
         let _: StoredRow = try await client.mutation("memberStatus:report_battery", args: BatteryRequest(report))
     }
 
-    func reportWeather(_ report: OwnWeatherReport) async throws {
+    func refreshPartnerStatus() async throws {
         try await PaeoniaSignedIn.require(isSignedIn)
-        let _: StoredRow = try await client.mutation("memberStatus:report_weather", args: WeatherRequest(report))
+        try await client.mutation("memberStatus:refresh_partner_status")
     }
 
     func setSharesBattery(_ shares: Bool) async throws -> Bool {
@@ -97,7 +89,7 @@ nonisolated struct UnavailableMemberStatusGateway: MemberStatusGateway {
         throw Unavailable()
     }
 
-    func reportWeather(_: OwnWeatherReport) throws {
+    func refreshPartnerStatus() throws {
         throw Unavailable()
     }
 
@@ -143,30 +135,6 @@ nonisolated private struct BatteryRequest: Encodable {
         case charging = "p_charging"
         case reportedAt = "p_reported_at"
         case device = "p_device"
-    }
-}
-
-nonisolated private struct WeatherRequest: Encodable {
-    let temperatureC: Double
-    let condition: String
-    let symbol: String
-    let isDaylight: Bool
-    let reportedAt: Date
-
-    init(_ report: OwnWeatherReport) {
-        temperatureC = report.temperatureC
-        condition = report.condition
-        symbol = report.symbolName
-        isDaylight = report.isDaylight
-        reportedAt = report.asOf
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case temperatureC = "p_temperature_c"
-        case condition = "p_condition"
-        case symbol = "p_symbol"
-        case isDaylight = "p_is_daylight"
-        case reportedAt = "p_reported_at"
     }
 }
 
