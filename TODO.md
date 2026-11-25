@@ -9,4 +9,4 @@ The hosted backend runs the pinned `precompiled-2026-11-17-316a9b4` release with
 - [ ] Profile and reduce the broad reads in `badges:get_badges` and the repeated badge preparation across push targets (`backend/convex/lib/badges.ts`, `backend/convex/pushQueue.ts`). Keep exact counts, access checks and notification privacy.
 - [ ] Before launch, measure mixed traffic from several couples with realistic histories and devices, to set a capacity budget and find the next bottleneck.
 - [ ] Trace the `usage_tracking` message `Failed to find component path despite thresholds being exceeded` to the operation that emits it, and check for an upstream fix.
-- [ ] Move to a stable Convex release when one supersedes the pinned one. Rehearse it with the runtime procedure first, keep SQLite and R2 checkpoints consistent, and keep `STORAGE_MAX_INTERMEDIATE_PART_SIZE=5242880`.
+- [ ] Move to a stable Convex release when one supersedes the pinned one. Rehearse it first with `postgres-move.py rehearse-up <image>` on one-s, keep the Postgres and R2 checkpoints consistent, and keep `STORAGE_MAX_INTERMEDIATE_PART_SIZE=5242880`.
