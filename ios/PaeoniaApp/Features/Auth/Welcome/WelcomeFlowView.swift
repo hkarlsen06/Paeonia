@@ -12,9 +12,10 @@ import UIKit
 /// on a still screen instead of in the fade.
 ///
 /// A sent drawing travels into sign-in. A picture of it covers the canvas while the
-/// canvas fades out under it, then glides into the widget on the Home Screen picture
-/// that fades in around it, and the rest of sign-in comes in as it lands. Under Reduce
-/// Motion the canvas and sign-in only crossfade.
+/// canvas fades out under it, then glides to the widget's place on the Home Screen
+/// picture that fades in around it. The widget comes in around the drawing once it
+/// has landed, and the rest of sign-in as it lands. Under Reduce Motion the canvas and
+/// sign-in only crossfade.
 struct WelcomeFlowView: View {
     let model: WelcomeFlowModel
     let isWorking: Bool

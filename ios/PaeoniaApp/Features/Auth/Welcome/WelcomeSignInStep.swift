@@ -172,7 +172,7 @@ struct WelcomeSignInStep: View {
             // Sized to the space it gets, so its ideal height stays small enough for the
             // step to fit without scrolling.
             GeometryReader { proxy in
-                WidgetHomeScreenMock(drawing: drawing, hidesDrawing: arrival < .landed)
+                WidgetHomeScreenMock(drawing: drawing, hidesWidget: arrival < .landed)
                     .frame(maxWidth: Self.homeScreenMaxWidth, maxHeight: proxy.size.height)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }

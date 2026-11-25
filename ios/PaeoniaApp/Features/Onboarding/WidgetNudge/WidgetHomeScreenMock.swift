@@ -12,14 +12,17 @@ import UIKit
 /// `activeStep` follows the how-to list: the press ring shows on step 0, the icons
 /// jiggle like edit mode on steps 1 to 3, and the widget pops on step 4. Nil keeps it
 /// still, for Reduce Motion. `isAdded` stops the motion, pops the widget and puts a
-/// check on it. `hidesDrawing` leaves the widget's drawing out while a picture of it
-/// flies in, and the drawing's place is `WidgetHomeScreenMockDrawingSlot`.
+/// check on it. `hidesWidget` leaves the widget out while a picture of its drawing
+/// flies in, so nothing that looks like a second drawing shows under the picture. The
+/// drawing's place is `WidgetHomeScreenMockDrawingSlot`. Once it turns false, the
+/// drawing shows at once where the picture landed and the rest of the widget fades in
+/// around it.
 struct WidgetHomeScreenMock: View {
     let drawing: UIImage
     var authorName: String?
     var activeStep: Int?
     var isAdded = false
-    var hidesDrawing = false
+    var hidesWidget = false
 
     /// Width over height, close to a phone screen.
     static let aspectRatio: CGFloat = 0.56
@@ -98,32 +101,28 @@ struct WidgetHomeScreenMock: View {
 
     // MARK: Widget
 
+    private static let widgetFadeIn = PaeoniaMotion.easeOut(duration: 0.3)
+
     private func widget(metrics: Metrics, time: TimeInterval) -> some View {
         let side = metrics.widgetSide
         // Read here, since the keyframe closure can't read view state.
         let pops = !reduceMotion
 
         return VStack(alignment: .leading, spacing: side * 0.03) {
-            GeometryReader { proxy in
-                let drawingSide = min(proxy.size.width, proxy.size.height)
-
-                Image(uiImage: drawing)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .clipShape(DrawingCanvasShape())
-                    .accessibilityHidden(true)
-                    .frame(width: drawingSide, height: drawingSide)
-                    .opacity(hidesDrawing ? 0 : 1)
-                    .anchorPreference(key: WidgetHomeScreenMockDrawingSlot.self, value: .bounds) { $0 }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            widgetDrawing
 
             widgetFooter(side: side)
+                .opacity(hidesWidget ? 0 : 1)
+                .animation(Self.widgetFadeIn, value: hidesWidget)
         }
         .padding(side * 0.05)
         .frame(width: side, height: side * 1.05)
-        .background(.paeoniaBackgroundPrimary, in: RoundedRectangle(cornerRadius: side * 0.065, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: side * 0.065, style: .continuous)
+                .fill(.paeoniaBackgroundPrimary)
+                .opacity(hidesWidget ? 0 : 1)
+                .animation(Self.widgetFadeIn, value: hidesWidget)
+        }
         .overlay(alignment: .topTrailing) {
             if isAdded {
                 addedBadge(side: side)
@@ -136,6 +135,26 @@ struct WidgetHomeScreenMock: View {
         } keyframes: { _ in
             SpringKeyframe(1.05, duration: 0.18, spring: .snappy)
             SpringKeyframe(1, duration: 0.5, spring: .bouncy)
+        }
+    }
+
+    private var widgetDrawing: some View {
+        GeometryReader { proxy in
+            let drawingSide = min(proxy.size.width, proxy.size.height)
+
+            Image(uiImage: drawing)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                // Backed like the picture that flies in, so it looks the same the
+                // moment it lands, while the widget around it still fades in.
+                .background(.paeoniaBackgroundPrimary)
+                .clipShape(DrawingCanvasShape())
+                .accessibilityHidden(true)
+                .frame(width: drawingSide, height: drawingSide)
+                .opacity(hidesWidget ? 0 : 1)
+                .anchorPreference(key: WidgetHomeScreenMockDrawingSlot.self, value: .bounds) { $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
