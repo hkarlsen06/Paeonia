@@ -104,6 +104,7 @@ private struct MemoriesMapStill: View {
             if let still, MKMapRectEqualToRect(still.rect, rect) {
                 Image(uiImage: still.image)
                     .resizable()
+                    .accessibilityHidden(true)
                     .transition(.opacity)
             }
             ForEach(Array(places.enumerated()), id: \.offset) { _, place in
