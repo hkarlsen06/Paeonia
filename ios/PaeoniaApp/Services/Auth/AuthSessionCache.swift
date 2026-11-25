@@ -29,10 +29,15 @@ nonisolated enum AuthSessionFallbackPolicy {
     /// instead of reviving cached access after the backend rejected the profile.
     /// A server that is restarting or overloaded (5xx, 408, 429) did not reject
     /// anything, so it counts as a transport failure. Without this, a deploy
-    /// during a cold launch signs the person out.
+    /// during a cold launch signs the person out. Neither did a function that
+    /// timed out or crashed: the backend refuses only with a coded `ConvexError`,
+    /// so an error without a code is the server failing, not a refusal.
     static func allowsCachedSession(for error: any Error) -> Bool {
         if case let PaeoniaConvexError.http(status, _) = error {
             return status >= 500 || status == 408 || status == 429
+        }
+        if case PaeoniaConvexError.server(code: nil, _) = error {
+            return true
         }
         guard let urlError = error as? URLError else {
             return false

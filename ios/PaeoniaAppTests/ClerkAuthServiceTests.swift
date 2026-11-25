@@ -162,6 +162,40 @@ struct ClerkAuthServiceTests {
         #expect(await sessionCache.currentSession == cachedSession)
     }
 
+    @Test func restoreSessionUsesCachedProfileWhenTheFunctionTimesOut() async throws {
+        let cachedSession = AuthSession.test(profileStatus: .complete)
+        let sessionCache = FakeAuthSessionCache(session: cachedSession, accountID: "clerk-user")
+        let gateway = FakeAuthGateway(
+            remoteSession: .test(provider: .apple, accountID: "clerk-user"),
+            profile: .test(onboardingCompletedAt: Date()),
+            loadProfileError: PaeoniaConvexError.server(
+                code: nil,
+                message: "Function execution timed out (maximum duration: 1s)"
+            )
+        )
+        let service = ClerkAuthService(gateway: gateway, sessionCache: sessionCache)
+
+        let restoredSession = try await service.restoreSession()?.session
+
+        #expect(restoredSession == cachedSession)
+        #expect(await sessionCache.currentSession == cachedSession)
+    }
+
+    @Test func restoreSessionDoesNotUseCacheWhenTheServerRefusesWithACode() async {
+        let sessionCache = FakeAuthSessionCache(session: .test(profileStatus: .complete), accountID: "clerk-user")
+        let gateway = FakeAuthGateway(
+            remoteSession: .test(provider: .apple, accountID: "clerk-user"),
+            profile: .test(onboardingCompletedAt: Date()),
+            loadProfileError: PaeoniaConvexError.server(code: "P0002", message: "active profile was not found")
+        )
+        let service = ClerkAuthService(gateway: gateway, sessionCache: sessionCache)
+
+        await #expect(throws: PaeoniaConvexError.self) {
+            try await service.restoreSession()
+        }
+        #expect(await sessionCache.currentSession == nil)
+    }
+
     @Test func restoreSessionDoesNotUseCacheWhenTheServerRejectsTheRequest() async {
         let sessionCache = FakeAuthSessionCache(session: .test(profileStatus: .complete), accountID: "clerk-user")
         let gateway = FakeAuthGateway(
