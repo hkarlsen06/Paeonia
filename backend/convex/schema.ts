@@ -730,7 +730,8 @@ export default defineSchema({
   })
     .index("by_couple_id_user_id", ["couple_id", "user_id"])
     .index("by_couple_id_status", ["couple_id", "status"])
-    .index("by_user_id_status_couple_id", ["user_id", "status", "couple_id"]),
+    .index("by_user_id_status_couple_id", ["user_id", "status", "couple_id"])
+    .index("by_status_user_id", ["status", "user_id"]),
 
   // FK: pair_id -> relationship_pairs restrict
   couples: defineTable({
@@ -1485,8 +1486,7 @@ export default defineSchema({
     // Letter pushes. Missing reads as on, so rows from before letters existed need no rewrite.
     letters_enabled: v.optional(v.boolean()),
   })
-    .index("by_user_id", ["user_id"])
-    .index("by_question_time_enabled", ["question_time_enabled"]),
+    .index("by_user_id", ["user_id"]),
 
   // FK: couple_id -> couples cascade
   pairing_invites: defineTable({

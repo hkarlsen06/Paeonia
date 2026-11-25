@@ -270,6 +270,19 @@ describe("enqueue_question_time_reminders", () => {
     expect(await outbox(t)).toHaveLength(0);
   });
 
+  test("pages over couple members only, so accounts without a couple never fill a page", async () => {
+    const { t, a } = await questionCouple();
+    // A full page of accounts that left at the paywall with question time on.
+    for (let index = 0; index < 50; index += 1) {
+      await enable(await createSignedInUser(t, { timeZone: "Europe/Oslo" }));
+    }
+    await enable(a);
+    expect(await run(t, "2026-10-10T18:00:00Z")).toBe(1);
+    // The couple's two members fit one page, so the run scheduled no second one.
+    expect(await t.run((ctx) => ctx.db.query("job_chains").collect())).toHaveLength(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("expires at the end of the user's local day and is dropped after it", async () => {
     const { t, a } = await questionCouple();
     await enable(a);
