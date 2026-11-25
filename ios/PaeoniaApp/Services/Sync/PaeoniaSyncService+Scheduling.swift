@@ -1,6 +1,9 @@
 import Foundation
+import os
 
 extension PaeoniaSyncService {
+    nonisolated private static let logger = Logger(subsystem: "no.paeonia.app", category: "Sync")
+
     /// Sign-out calls this before it leaves Clerk, while requests still carry
     /// the account's token, so writes that can still go out are not purged.
     /// Returns once the run finishes or `timeout` passes, whichever is first.
@@ -25,6 +28,7 @@ extension PaeoniaSyncService {
 
     func runOnce(reason: SyncRequestReason) async -> SyncRunResult {
         guard runLock == .free else {
+            logCoalesced(reason, trigger: "once")
             requestFollowUp(for: reason)
             await waitForActiveRunToFinish()
             return .coalesced()
@@ -40,12 +44,15 @@ extension PaeoniaSyncService {
         let generation = sessionGeneration
         let scheduleGeneration = self.scheduleGeneration
 
+        Self.logger.notice("Sync run started: \(reason.rawValue, privacy: .public) (once)")
+        let started = ContinuousClock.now
         let result = await drainSyncRuns(
             startingReason: reason,
             session: session,
             sessionGeneration: generation,
             scheduleGeneration: scheduleGeneration
         )
+        logRunFinished(reason, result: result, started: started, trigger: "once")
         guard generation == sessionGeneration,
               scheduleGeneration == self.scheduleGeneration,
               self.session == session else {
@@ -80,6 +87,7 @@ extension PaeoniaSyncService {
 
     func scheduleSync(reason: SyncRequestReason) {
         guard runLock == .free else {
+            logCoalesced(reason, trigger: "scheduled")
             requestFollowUp(for: reason)
             return
         }
@@ -112,12 +120,15 @@ extension PaeoniaSyncService {
         sessionGeneration: UInt64,
         scheduleGeneration: UInt64
     ) async {
+        Self.logger.notice("Sync run started: \(reason.rawValue, privacy: .public) (scheduled)")
+        let started = ContinuousClock.now
         let result = await drainSyncRuns(
             startingReason: reason,
             session: session,
             sessionGeneration: sessionGeneration,
             scheduleGeneration: scheduleGeneration
         )
+        logRunFinished(reason, result: result, started: started, trigger: "scheduled")
         finishScheduledSync(
             session: session,
             sessionGeneration: sessionGeneration,
@@ -287,6 +298,8 @@ extension PaeoniaSyncService {
     }
 
     private func scheduleRetry(at retryAt: Date, session: SyncSession, generation: UInt64) {
+        let seconds = max(0, retryAt.timeIntervalSinceNow)
+        Self.logger.notice("Sync retry scheduled in \(seconds, format: .fixed(precision: 1), privacy: .public) s")
         retryTask?.cancel()
         retryTask = Task { [weak self] in
             let delay = max(0, retryAt.timeIntervalSinceNow)
@@ -326,5 +339,26 @@ extension PaeoniaSyncService {
 
         lastForegroundSyncAt = now
         return false
+    }
+
+    private func logCoalesced(_ reason: SyncRequestReason, trigger: StaticString) {
+        Self.logger.notice("""
+            Sync request coalesced: \(reason.rawValue, privacy: .public), \
+            lock \(String(describing: self.runLock), privacy: .public) (\(trigger, privacy: .public))
+            """)
+    }
+
+    private func logRunFinished(
+        _ reason: SyncRequestReason,
+        result: SyncRunResult,
+        started: ContinuousClock.Instant,
+        trigger: StaticString
+    ) {
+        let milliseconds = Int(started.duration(to: .now) / .milliseconds(1))
+        Self.logger.notice("""
+            Sync run finished: \(reason.rawValue, privacy: .public) \
+            \(String(describing: result.status), privacy: .public) in \(milliseconds, privacy: .public) ms \
+            (\(trigger, privacy: .public))
+            """)
     }
 }

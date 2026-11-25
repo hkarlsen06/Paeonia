@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Synchronization
 
 /// Calls Convex functions over the HTTP API (`/api/query`, `/api/mutation`, `/api/action`).
@@ -13,6 +14,8 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     private let deploymentURL: URL
     private let session: URLSession
     private let tokenProvider: TokenProvider
+
+    private static let logger = Logger(subsystem: "no.paeonia.app", category: "Convex")
 
     /// Called with the function's path after each mutation or action that
     /// succeeds. The app counts these as feature use (`PaeoniaAnalytics`). The
@@ -75,37 +78,61 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         path: String,
         args: some Encodable
     ) async throws -> Result {
-        var request = URLRequest(url: deploymentURL.appending(path: "api/\(kind)"))
-        request.timeoutInterval = Self.timeoutInterval(forKind: kind)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token = try await tokenProvider() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        request.httpBody = try Self.encoder.encode(
-            RequestBody(path: path, args: args, format: "json")
-        )
-
-        let (body, response) = try await session.data(for: request)
-        try Self.requireSuccessStatus(response, body: body)
-
-        let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: body)
-        switch envelope.status {
-        case "success":
-            if kind != "query" {
-                Self.writeObserver.withLock { $0 }?(path)
+        let start = ContinuousClock.now
+        do {
+            var request = URLRequest(url: deploymentURL.appending(path: "api/\(kind)"))
+            request.timeoutInterval = Self.timeoutInterval(forKind: kind)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let token = try await token(for: path) {
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
-            guard let value = envelope.value else {
-                // `null` results decode only into optional or ignored result types.
-                return try Self.decoder.decode(Result.self, from: Data("null".utf8))
-            }
-            return value
-        default:
-            throw PaeoniaConvexError.server(
-                code: envelope.errorData?.code,
-                message: envelope.errorData?.message ?? envelope.errorMessage ?? "Unknown error"
+            request.httpBody = try Self.encoder.encode(
+                RequestBody(path: path, args: args, format: "json")
             )
+
+            let (body, response) = try await session.data(for: request)
+            try Self.requireSuccessStatus(response, body: body)
+
+            let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: body)
+            switch envelope.status {
+            case "success":
+                if kind != "query" {
+                    Self.writeObserver.withLock { $0 }?(path)
+                }
+                guard let value = envelope.value else {
+                    // `null` results decode only into optional or ignored result types.
+                    return try Self.decoder.decode(Result.self, from: Data("null".utf8))
+                }
+                return value
+            default:
+                throw PaeoniaConvexError.server(
+                    code: envelope.errorData?.code,
+                    message: envelope.errorData?.message ?? envelope.errorMessage ?? "Unknown error"
+                )
+            }
+        } catch {
+            Self.logger.error("""
+                \(kind, privacy: .public) \(path, privacy: .public) failed after \
+                \(Self.milliseconds(since: start), privacy: .public) ms: \(error.logDescription, privacy: .public)
+                """)
+            throw error
         }
+    }
+
+    /// Logs a slow token so a call stuck before it reaches the network shows up.
+    private func token(for path: String) async throws -> String? {
+        let start = ContinuousClock.now
+        let token = try await tokenProvider()
+        let milliseconds = Self.milliseconds(since: start)
+        if milliseconds > 2_000 {
+            Self.logger.notice("Token for \(path, privacy: .public) took \(milliseconds, privacy: .public) ms")
+        }
+        return token
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        Int(start.duration(to: .now) / .milliseconds(1))
     }
 
     /// Seconds a function call may wait for the server before it fails with
@@ -235,5 +262,32 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
         case let .http(status, body):
             "PaeoniaConvexError.http(status: \(status), body: \(body))"
         }
+    }
+}
+
+nonisolated extension Error {
+    /// Describes the error for the device log without user content or tokens,
+    /// so it can be logged as public. A server error without a code is a Convex
+    /// system error such as a function timeout, so its message is safe to show.
+    var logDescription: String {
+        if isCancellation {
+            return "cancelled"
+        }
+        if let error = self as? PaeoniaConvexError {
+            switch error {
+            case .notAuthenticated:
+                return "notAuthenticated"
+            case let .server(code?, _):
+                return "server \(code)"
+            case let .server(nil, message):
+                return "server: \(message)"
+            case let .http(status, _):
+                return "http \(status)"
+            }
+        }
+        if let error = self as? URLError {
+            return "url \(error.code.rawValue)"
+        }
+        return String(describing: type(of: self))
     }
 }

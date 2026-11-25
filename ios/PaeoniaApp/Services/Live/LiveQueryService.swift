@@ -1,5 +1,6 @@
 @preconcurrency import ConvexMobile
 import Foundation
+import os
 
 /// One item from a live subscription.
 nonisolated enum LiveResult<Value: Sendable>: Sendable {
@@ -23,6 +24,18 @@ nonisolated enum LiveQueryError: Error, Equatable, Sendable {
     case decoding(String)
     /// An argument could not be encoded.
     case invalidArguments(String)
+
+    /// The case without its text, for the device log. A transport message
+    /// comes from the socket layer and carries no user content.
+    var logDescription: String {
+        switch self {
+        case .unavailable: "unavailable"
+        case let .transport(message): "transport: \(message)"
+        case .ended: "ended"
+        case .decoding: "decoding"
+        case .invalidArguments: "invalidArguments"
+        }
+    }
 }
 
 /// Opens one raw subscription. The production implementation wraps ConvexMobile.
@@ -60,6 +73,8 @@ nonisolated final class LiveQueryService: Sendable {
     private let sleep: @Sendable (Duration) async throws -> Void
     /// Scales each backoff delay, so phones that dropped together do not resubscribe together.
     private let jitter: @Sendable () -> Double
+
+    private static let logger = Logger(subsystem: "no.paeonia.app", category: "Live")
 
     init(
         transport: any LiveQueryTransport,
@@ -132,10 +147,16 @@ nonisolated final class LiveQueryService: Sendable {
             var failure: any Error = LiveQueryError.ended
             do {
                 for try await data in transport.updates(path: path, args: args) {
+                    if attempt > 0 {
+                        Self.logger.notice(
+                            "\(path, privacy: .public) recovered after \(attempt, privacy: .public) failures"
+                        )
+                    }
                     attempt = 0
                     do {
                         continuation.yield(.value(try PaeoniaConvexClient.decoder.decode(Value.self, from: data)))
                     } catch {
+                        Self.logger.error("\(path, privacy: .public) decoding")
                         continuation.yield(.failure(LiveQueryError.decoding(String(describing: error))))
                     }
                 }
@@ -148,14 +169,26 @@ nonisolated final class LiveQueryService: Sendable {
             }
             continuation.yield(.failure(failure))
             if Self.isPermanentRefusal(failure) {
+                Self.logger.notice("\(path, privacy: .public) stopped: access refused")
                 return
             }
+            let delay = backoff.delay(forAttempt: attempt) * jitter()
+            Self.logFailure(failure, path: path, attempt: attempt + 1, delay: delay)
             do {
-                try await sleep(backoff.delay(forAttempt: attempt) * jitter())
+                try await sleep(delay)
             } catch {
                 return
             }
             attempt += 1
         }
+    }
+
+    private static func logFailure(_ error: any Error, path: String, attempt: Int, delay: Duration) {
+        let description = (error as? LiveQueryError)?.logDescription ?? error.logDescription
+        logger.error("""
+            \(path, privacy: .public) failed, attempt \(attempt, privacy: .public), \
+            retry in \(delay / .seconds(1), format: .fixed(precision: 1), privacy: .public) s: \
+            \(description, privacy: .public)
+            """)
     }
 }
