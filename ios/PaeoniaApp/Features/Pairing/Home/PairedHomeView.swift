@@ -341,7 +341,6 @@ extension PairedHomeView {
             }
             // On the map layout today's question sits on the page, with no card.
             .environment(\.dailyPromptIsInline, true)
-            .sharesHomeTileExtent()
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             // Room above the tab bar for the map's credit line, so it never sits on the tiles.
             .padding(.bottom, PaeoniaSpacing.space32)

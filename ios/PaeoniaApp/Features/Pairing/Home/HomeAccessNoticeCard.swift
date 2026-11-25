@@ -36,6 +36,7 @@ struct HomeAccessNoticeCard: View {
                     }
                 }
             }
+            .narrowsToHomeTiles()
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
     }

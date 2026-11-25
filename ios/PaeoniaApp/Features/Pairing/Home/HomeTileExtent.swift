@@ -2,8 +2,9 @@ import SwiftUI
 
 /// How far across the Us tab's tile pictures reach: from the calendar's left edge to the
 /// drawing's right edge, in `HomeTileExtent.space`. On the map layout the envelope and the
-/// words of today's question narrow to it, so they are no wider than the tiles under them, and
-/// so does the row inside a waiting letter's card above the tiles.
+/// words of today's question narrow to it, and so does the content inside every card with a
+/// row of its own, above the tiles or under them. Each card keeps its full width, and its
+/// icon and chevron line up with the tiles' edges.
 nonisolated struct HomeTileExtent: Equatable {
     static let space = "homeTiles"
 

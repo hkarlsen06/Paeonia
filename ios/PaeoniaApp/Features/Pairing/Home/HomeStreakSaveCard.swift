@@ -45,6 +45,7 @@ struct HomeStreakSaveCard: View {
                 .buttonStyle(.plain)
                 closeButton
             }
+            .narrowsToHomeTiles()
         }
     }
 

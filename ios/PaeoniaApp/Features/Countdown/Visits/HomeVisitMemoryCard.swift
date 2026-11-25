@@ -56,6 +56,7 @@ struct HomeVisitMemoryCard: View {
                         .accessibilityIdentifier("home.visitMemory.card")
                     hideButton(visitID: prompt.visit.id)
                 }
+                .narrowsToHomeTiles()
             }
             .transition(.opacity)
         }

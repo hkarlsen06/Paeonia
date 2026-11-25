@@ -20,6 +20,7 @@ struct HomeVisitCard: View {
 
     @State private var isDetailPresented = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         content
@@ -98,12 +99,15 @@ struct HomeVisitCard: View {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(.paeoniaTextSecondary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 chevron
             }
+            .narrowsToHomeTiles()
             .contentShape(Rectangle())
         }
         .accessibilityElement(children: .combine)
@@ -147,6 +151,7 @@ struct HomeVisitCard: View {
 
                 if canMoveDown { moveDownButton }
             }
+            .narrowsToHomeTiles()
         }
     }
 

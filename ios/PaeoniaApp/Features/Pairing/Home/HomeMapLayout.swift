@@ -111,6 +111,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 footer
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Inside the scroll view, so scrolling moves no card in the extent's space.
+            .sharesHomeTileExtent()
             .padding(.bottom, PaeoniaSpacing.space16)
             // A pinch can span the map and the cards below it.
             .homeMapGestures(explorer)
