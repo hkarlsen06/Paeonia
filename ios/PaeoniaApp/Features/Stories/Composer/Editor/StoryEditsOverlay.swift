@@ -44,14 +44,17 @@ struct StoryTextLabel: View {
         let padding = StoryTextBoxRenderer.padding(pointSize: pointSize)
         let isPlain = item.style == .plain
         let band: StoryTextFill? = if case let .band(fill) = item.style { fill } else { nil }
-        Text(StoryTextLines.wrapped(item, frameWidth: frameWidth))
+        // Before anything is typed, a zero-width space keeps one line of the words' size, so the
+        // band or box sits where the words will and follows the size slider.
+        Text(item.text.isEmpty ? "\u{200B}" : StoryTextLines.wrapped(item, frameWidth: frameWidth))
             .storyTextFont(item, frameWidth: frameWidth)
             .foregroundStyle(Color(cgColor: item.color))
             .textRenderer(StoryTextBoxRenderer(box: item.box, pointSize: pointSize))
             // The lines are already wrapped where the field wraps them.
             .fixedSize()
             .padding(.horizontal, item.box == nil ? 0 : padding.width)
-            .padding(.vertical, isPlain ? 0 : padding.height * (band == nil ? 1 : 2.5))
+            // A band hugs its lines, a little slimmer than a box.
+            .padding(.vertical, isPlain ? 0 : padding.height * (band == nil ? 1 : 0.5))
             .frame(width: band == nil ? nil : frameWidth)
             .background(band.map { Color(cgColor: $0.color).opacity($0.opacity) } ?? .clear)
             .shadow(color: .black.opacity(isPlain ? 0.35 : 0), radius: pointSize * 0.12, y: pointSize * 0.04)
