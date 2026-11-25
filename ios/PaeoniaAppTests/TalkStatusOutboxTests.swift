@@ -8,7 +8,7 @@ struct TalkStatusOutboxTests {
     private final class Gateway: MemberStatusGateway, @unchecked Sendable {
         private(set) var sent: [TalkStatusChange] = []
 
-        func reportBattery(_: OwnBatteryReport) {}
+        func reportBattery(_: OwnBatteryReport) -> Bool { true }
         func refreshPartnerStatus() {}
         func setSharesBattery(_ shares: Bool) -> Bool { shares }
 

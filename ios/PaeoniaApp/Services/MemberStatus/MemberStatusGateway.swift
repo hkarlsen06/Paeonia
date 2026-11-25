@@ -26,7 +26,8 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
 
 /// The `memberStatus:*` functions.
 nonisolated protocol MemberStatusGateway: Sendable {
-    func reportBattery(_ report: OwnBatteryReport) async throws
+    /// False when the server kept nothing, such as while the person keeps their battery to themselves.
+    func reportBattery(_ report: OwnBatteryReport) async throws -> Bool
     /// Asks the server for the partner's battery and weather when they are old
     /// (`memberStatus:refresh_partner_status`). What arrives comes through `readings()`.
     func refreshPartnerStatus() async throws
@@ -43,9 +44,10 @@ nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
     let client: PaeoniaConvexClient
     var isSignedIn: PaeoniaSignedInCheck = PaeoniaSignedIn.live
 
-    func reportBattery(_ report: OwnBatteryReport) async throws {
+    func reportBattery(_ report: OwnBatteryReport) async throws -> Bool {
         try await PaeoniaSignedIn.require(isSignedIn)
-        let _: StoredRow = try await client.mutation("memberStatus:report_battery", args: BatteryRequest(report))
+        let row: StoredRow = try await client.mutation("memberStatus:report_battery", args: BatteryRequest(report))
+        return row.stored
     }
 
     func refreshPartnerStatus() async throws {
@@ -85,7 +87,7 @@ nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
 nonisolated struct UnavailableMemberStatusGateway: MemberStatusGateway {
     struct Unavailable: Error {}
 
-    func reportBattery(_: OwnBatteryReport) throws {
+    func reportBattery(_: OwnBatteryReport) throws -> Bool {
         throw Unavailable()
     }
 

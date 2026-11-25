@@ -61,12 +61,14 @@ final class PartnerStatusModel {
         if self.coupleID != coupleID {
             self.coupleID = coupleID
             reading = nil
+            lastFreshStatusRequest = nil
         }
         // A Focus that changed while the app was closed may not have reached the server.
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
         }
-        Task { await askForFreshStatus() }
+        let freshStatus = Task { await askForFreshStatus() }
+        defer { freshStatus.cancel() }
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
             guard let next else { continue }
@@ -88,7 +90,12 @@ final class PartnerStatusModel {
             return
         }
         lastFreshStatusRequest = now
-        try? await gateway.refreshPartnerStatus()
+        do {
+            try await gateway.refreshPartnerStatus()
+        } catch {
+            // A request that did not reach the server may be tried again at once.
+            lastFreshStatusRequest = nil
+        }
     }
 
     /// Shows this person as busy for `choice`, or free with nil. The change waits in

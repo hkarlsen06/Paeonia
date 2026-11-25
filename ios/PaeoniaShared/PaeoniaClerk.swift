@@ -134,7 +134,7 @@ nonisolated enum PaeoniaClerk {
         }
         let deadline = ContinuousClock.now + timeout
         // Clerk has no load callback to await here, so check every 100 ms.
-        while !Clerk.shared.isLoaded, ContinuousClock.now < deadline {
+        while !Clerk.shared.isLoaded, ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return currentAccountID()

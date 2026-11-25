@@ -5,7 +5,7 @@
   nonisolated struct DeveloperMemberStatusGateway: MemberStatusGateway {
     let reading: PartnerStatusReading
 
-    func reportBattery(_: OwnBatteryReport) {}
+    func reportBattery(_: OwnBatteryReport) -> Bool { true }
 
     func refreshPartnerStatus() {}
 
@@ -70,7 +70,8 @@
 
     @MainActor
     static func model(_ reading: PartnerStatusReading) -> PartnerStatusModel {
-      PartnerStatusModel(gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in })
+      PartnerStatusModel(
+        gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in }, saveWeatherMark: {})
     }
   }
 

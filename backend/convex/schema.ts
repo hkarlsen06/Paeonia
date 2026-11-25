@@ -895,7 +895,8 @@ export default defineSchema({
     .index("by_user_id_updated_at", ["user_id", "updated_at"]),
 
   // The battery and weather one person shares with their partner right now (`memberStatus.ts`). One row
-  // per person in a couple, written only by that person's phones, and every report overwrites the last.
+  // per person in a couple. The person's phones write the battery and the server the weather
+  // (`memberStatusWeather.ts`), and each overwrites the last.
   // Weather is kept only while the person shares their location and has not paused it. FK: couple_id ->
   // couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   member_status: defineTable({
@@ -919,7 +920,7 @@ export default defineSchema({
         temperature_c: v.number(),
         // A WeatherKit `WeatherCondition` raw value, such as "mostlyCloudy".
         condition: v.string(),
-        // WeatherKit's `CurrentWeather.symbolName`, an SF Symbol name.
+        // An SF Symbol name for the condition by day or night (`parseCurrentWeather`).
         symbol: v.string(),
         is_daylight: v.boolean(),
         // The weather's own `asOf` time.

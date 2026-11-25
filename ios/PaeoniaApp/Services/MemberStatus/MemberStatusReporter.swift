@@ -38,13 +38,30 @@ final class MemberStatusReporter {
             backgroundTask.end()
         }
         do {
-            try await gateway.reportBattery(report)
+            let stored = try await gateway.reportBattery(report)
             lastBattery = MemberStatusReportPolicy.SentBattery(
                 level: report.level, isCharging: report.isCharging, at: report.readAt
             )
-            BatteryRefreshTask.schedule()
+            // A phone whose battery the server does not keep has no reason to wake for it.
+            if stored {
+                await BatteryRefreshTask.schedule()
+            } else {
+                BatteryRefreshTask.cancel()
+            }
         } catch {
-            // The next wake sends a fresh reading.
+            // The next wake sends a fresh reading. A phone without access stops waking for it.
+            if Self.endsAccess(error) {
+                BatteryRefreshTask.cancel()
+            }
+        }
+    }
+
+    /// Signed out, or no couple with access: the server will keep nothing until that changes.
+    private static func endsAccess(_ error: any Error) -> Bool {
+        switch error as? PaeoniaConvexError {
+        case .notAuthenticated: true
+        case let .server(code, _): code == PaeoniaConvexError.accessDeniedCode
+        default: false
         }
     }
 }

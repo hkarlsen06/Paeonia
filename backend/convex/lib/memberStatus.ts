@@ -111,6 +111,8 @@ export async function requestWeatherLookup(ctx: MutationCtx, coupleId: string, u
   const stored = (await findMemberStatus(ctx, coupleId, userId))?.weather;
   if (!isOlderThan(stored?.reported_at, now, STATUS_REFRESH_MS)) return;
   if (!(await weatherLookupPosition(ctx, coupleId, userId, now))) return;
+  // A full server bucket must not cost the person their half hour.
+  if (!(await rateLimiter.check(ctx, "weatherKitApi")).ok) return;
   if (!(await rateLimiter.limit(ctx, "weatherLookup", { key: userId })).ok) return;
   if (!(await rateLimiter.limit(ctx, "weatherKitApi")).ok) return;
   await ctx.scheduler.runAfter(0, internal.memberStatusWeather.look_up_weather, { couple_id: coupleId, user_id: userId });
