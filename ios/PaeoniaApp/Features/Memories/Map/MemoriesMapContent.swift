@@ -86,6 +86,17 @@ nonisolated struct MemoryPlaceTotals: Equatable, Sendable {
     var isWorthShowing: Bool {
         cities >= 2
     }
+
+    var line: String {
+        [
+            String(localized: countries == 1
+                ? .memoriesMapTotalsCountriesOne
+                : .memoriesMapTotalsCountries(countries.formatted())),
+            String(localized: cities == 1
+                ? .memoriesMapTotalsCitiesOne
+                : .memoriesMapTotalsCities(cities.formatted())),
+        ].joined(separator: " · ")
+    }
 }
 
 nonisolated enum MemoryClusterBadge {

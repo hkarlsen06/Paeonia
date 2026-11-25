@@ -147,6 +147,18 @@ struct MemoriesScreen: View {
         }
     }
 
+    /// "Our places", once a memory or a Guess my spot round is on the map, so the map is
+    /// found without the toolbar button. On a wide iPad it is the first card in the grid.
+    @ViewBuilder
+    private var mapCard: some View {
+        let content = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
+        if !content.placed.isEmpty {
+            MemoriesMapCard(content: content) { isShowingMap = true }
+                // The month headers below carry their own top padding, and the wide grid has none.
+                .padding(.top, isWideLayout ? 0 : PaeoniaSpacing.space16)
+        }
+    }
+
     private var timeline: some View {
         ScrollView {
             storiesRow
@@ -160,6 +172,7 @@ struct MemoriesScreen: View {
                 alignment: .leading,
                 spacing: PaeoniaSpacing.space16
             ) {
+                mapCard
                 if isWideLayout {
                     // Most months hold only a memory or two, so month sections would
                     // leave most of each grid row empty. Every card shows its own date.

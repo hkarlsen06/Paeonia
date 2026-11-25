@@ -169,14 +169,7 @@ struct MemoriesMapScreen: View {
     private func totals(_ content: MemoriesMapContent) -> some View {
         let totals = content.totals
         if totals.isWorthShowing {
-            Text(verbatim: [
-                String(localized: totals.countries == 1
-                    ? .memoriesMapTotalsCountriesOne
-                    : .memoriesMapTotalsCountries(totals.countries.formatted())),
-                String(localized: totals.cities == 1
-                    ? .memoriesMapTotalsCitiesOne
-                    : .memoriesMapTotalsCities(totals.cities.formatted())),
-            ].joined(separator: " · "))
+            Text(verbatim: totals.line)
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(.paeoniaMemory)
             .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
