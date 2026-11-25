@@ -4,10 +4,12 @@
   enum DeveloperMemoryCardFixture {
     private struct Example {
       let title: String
-      let note: String
+      let note: String?
       let photoIndices: [Int]
       var showsPlace = false
       var isDirty = false
+      /// A memory of a call, with what the call left where the note would be. It is the newest.
+      var call: MemoryCall?
     }
 
     private static let longNote = """
@@ -34,6 +36,16 @@
         ),
         Example(title: "En helt vanlig tirsdag", note: longNote, photoIndices: [], showsPlace: true),
         Example(title: "God natt", note: "Bare fem minutter til.", photoIndices: [4]),
+        Example(
+          title: String(localized: .memoriesCallPhotoTitle),
+          note: nil,
+          photoIndices: [5, 6],
+          call: MemoryCall(
+            durationSeconds: 47 * 60 + 12,
+            games: [.connectFour],
+            question: MemoryCall.Question(shortPromptEN: "Something steady", shortPromptNB: "Noe stødig")
+          )
+        ),
       ]
       return zip(photos, examples).map { source, example in
         record(from: source.snapshot, example: example, photos: photos)
@@ -54,14 +66,15 @@
           updatedAt: source.updatedAt
         )
       }
-      let note = note(example.note, source: source)
+      let note = example.note.map { note($0, source: source) }
+      let newest = photos.map(\.snapshot.memoryDate).max() ?? source.memoryDate
       return MemoryRecord(
         snapshot: MemorySnapshot(
           ownerUserID: source.ownerUserID,
           memoryID: source.memoryID,
           coupleID: source.coupleID,
           title: example.title,
-          memoryDate: source.memoryDate,
+          memoryDate: example.call == nil ? source.memoryDate : newest,
           place: example.showsPlace ? source.place : nil,
           createdByUserID: source.createdByUserID,
           lastEditedByUserID: source.lastEditedByUserID,
@@ -77,7 +90,8 @@
           visibleMediaAssetIDs: media.map(\.mediaAssetID),
           media: media,
           threadID: nil,
-          visitID: nil
+          visitID: nil,
+          call: example.call
         ),
         syncStatus: example.isDirty ? .dirty : .clean
       )

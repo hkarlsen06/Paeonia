@@ -32289,6 +32289,60 @@
         }
       }
     },
+    "memories.call.games" : {
+      "comment" : "On a memory made from photos taken during a video call. The value is the games the couple played during the call, as a list such as 'Ludo and Dots and Boxes'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Played %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spilte %@."
+          }
+        }
+      }
+    },
+    "memories.call.length" : {
+      "comment" : "On a memory made from photos taken during a video call, where a memory shows its note. The value is how long the call lasted, such as '47 minutes' or '1 hour, 5 minutes'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talked for %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snakket i %@."
+          }
+        }
+      }
+    },
+    "memories.call.question" : {
+      "comment" : "On a memory made from photos taken during a video call. The value is the short name of the daily question the couple answered during the call, such as 'Something steady'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered “%@”."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarte på «%@»."
+          }
+        }
+      }
+    },
     "memories.callPhoto.title" : {
       "comment" : "Title of the memory that photos taken during a video call are saved in. Both partners see it, so it does not name either of them. The person can rename it.",
       "extractionState" : "manual",

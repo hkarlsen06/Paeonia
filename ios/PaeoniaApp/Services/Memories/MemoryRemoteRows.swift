@@ -32,6 +32,7 @@ nonisolated struct MemoryRemoteRow: Codable, Equatable, Sendable {
     let memoryMediaStates: [MemoryMediaStateRow]
     let threadID: UUID?
     var visitID: UUID?
+    var call: MemoryCall?
 
     enum CodingKeys: String, CodingKey {
         case memoryID = "memory_id"
@@ -65,6 +66,7 @@ nonisolated struct MemoryRemoteRow: Codable, Equatable, Sendable {
         case memoryMediaStates = "memory_media_states"
         case threadID = "thread_id"
         case visitID = "visit_id"
+        case call
     }
 
     func snapshot(ownerUserID: UUID) -> MemorySnapshot {
@@ -89,7 +91,8 @@ nonisolated struct MemoryRemoteRow: Codable, Equatable, Sendable {
             visibleMediaAssetIDs: mediaAssetIDs,
             media: memoryMediaStates.map(\.snapshot),
             threadID: threadID,
-            visitID: visitID
+            visitID: visitID,
+            call: call
         )
     }
 

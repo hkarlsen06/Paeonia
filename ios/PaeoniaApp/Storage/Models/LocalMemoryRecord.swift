@@ -23,6 +23,7 @@ final class LocalMemoryRecord {
     var visibleMediaAssetIDsData: Data
     var mediaData: Data
     var placeData: Data?
+    var callData: Data?
     var threadID: UUID?
     var visitID: UUID?
     var syncStatusRawValue: String
@@ -37,7 +38,8 @@ final class LocalMemoryRecord {
         visibleMemoryMediaIDsData: Data,
         visibleMediaAssetIDsData: Data,
         mediaData: Data,
-        placeData: Data?
+        placeData: Data?,
+        callData: Data?
     ) {
         let snapshot = record.snapshot
         storageKey = Self.storageKey(ownerUserID: snapshot.ownerUserID, memoryID: snapshot.memoryID)
@@ -60,6 +62,7 @@ final class LocalMemoryRecord {
         self.visibleMediaAssetIDsData = visibleMediaAssetIDsData
         self.mediaData = mediaData
         self.placeData = placeData
+        self.callData = callData
         threadID = snapshot.threadID
         visitID = snapshot.visitID
         syncStatusRawValue = record.syncStatus.rawValue
@@ -76,7 +79,8 @@ final class LocalMemoryRecord {
         visibleMemoryMediaIDsData: Data,
         visibleMediaAssetIDsData: Data,
         mediaData: Data,
-        placeData: Data?
+        placeData: Data?,
+        callData: Data?
     ) {
         let snapshot = record.snapshot
         ownerUserID = snapshot.ownerUserID
@@ -98,6 +102,7 @@ final class LocalMemoryRecord {
         self.visibleMediaAssetIDsData = visibleMediaAssetIDsData
         self.mediaData = mediaData
         self.placeData = placeData
+        self.callData = callData
         threadID = snapshot.threadID
         visitID = snapshot.visitID
         syncStatusRawValue = record.syncStatus.rawValue

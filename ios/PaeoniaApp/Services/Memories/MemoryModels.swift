@@ -184,6 +184,51 @@ nonisolated struct MemoryPlace: Codable, Hashable, Sendable {
     }
 }
 
+/// What the calls behind a call memory left (`get_memories`' `call`): how long they lasted
+/// together, the games played and the first daily question answered. Nil on any other memory, and
+/// on a call memory until its call ends.
+nonisolated struct MemoryCall: Codable, Hashable, Sendable {
+    nonisolated struct Question: Codable, Hashable, Sendable {
+        let shortPromptEN: String
+        let shortPromptNB: String
+
+        enum CodingKeys: String, CodingKey {
+            case shortPromptEN = "short_prompt_en"
+            case shortPromptNB = "short_prompt_nb"
+        }
+
+        func shortPrompt(for locale: Locale) -> String {
+            let code = locale.language.languageCode?.identifier
+            return code == "nb" || code == "no" ? shortPromptNB : shortPromptEN
+        }
+    }
+
+    let durationSeconds: Int
+    /// In the order they were played.
+    let games: [GameKind]
+    let question: Question?
+
+    init(durationSeconds: Int, games: [GameKind] = [], question: Question? = nil) {
+        self.durationSeconds = durationSeconds
+        self.games = games
+        self.question = question
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case durationSeconds = "duration_seconds"
+        case games
+        case question = "daily_question"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        durationSeconds = try container.decode(Int.self, forKey: .durationSeconds)
+        // A game this build doesn't know is left out rather than failing the whole memory.
+        games = try container.decode([String].self, forKey: .games).compactMap(GameKind.init(rawValue:))
+        question = try container.decodeIfPresent(Question.self, forKey: .question)
+    }
+}
+
 nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
     let ownerUserID: UUID
     let memoryID: UUID
@@ -208,6 +253,8 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
     let threadID: UUID?
     /// The visit the partners made this memory for, if any.
     let visitID: UUID?
+    /// What the memory's call left, on a memory of a call.
+    let call: MemoryCall?
 
     init(
         ownerUserID: UUID,
@@ -230,7 +277,8 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
         visibleMediaAssetIDs: [UUID],
         media: [MemoryMediaSnapshot],
         threadID: UUID?,
-        visitID: UUID?
+        visitID: UUID?,
+        call: MemoryCall? = nil
     ) {
         self.ownerUserID = ownerUserID
         self.memoryID = memoryID
@@ -253,6 +301,7 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
         self.media = media
         self.threadID = threadID
         self.visitID = visitID
+        self.call = call
     }
 
     var isVisible: Bool {

@@ -117,7 +117,8 @@ extension LocalPrivacyPurgeTests {
                 visibleMemoryMediaIDsData: emptyArrayData,
                 visibleMediaAssetIDsData: emptyArrayData,
                 mediaData: emptyArrayData,
-                placeData: nil
+                placeData: nil,
+                callData: nil
             )
         )
     }

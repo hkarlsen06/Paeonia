@@ -229,7 +229,8 @@ actor MemoryDataService: MemoryDataServicing {
                 visibleMediaAssetIDs: visibleMediaAssetIDs ?? snapshot.visibleMediaAssetIDs,
                 media: media ?? snapshot.media,
                 threadID: snapshot.threadID,
-                visitID: snapshot.visitID
+                visitID: snapshot.visitID,
+                call: snapshot.call
             ),
             syncStatus: syncStatus,
             pendingOperationID: operation.id,

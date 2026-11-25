@@ -58,7 +58,7 @@ struct MemoryCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if notePreview != nil {
                 note
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : noteLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let place = record.snapshot.place {
@@ -179,7 +179,17 @@ struct MemoryCardView: View {
         record.snapshot.cover
     }
 
+    /// The person's note, else the partner's, else what the memory's call left.
     private var notePreview: String? {
+        writtenNote ?? record.snapshot.call?.summary()
+    }
+
+    /// A call's few short sentences show in full beside the photo, while a long note is cut short.
+    private var noteLineLimit: Int {
+        writtenNote == nil ? 5 : 3
+    }
+
+    private var writtenNote: String? {
         if let own = record.snapshot.ownNote, own.isVisible, let body = own.body, !body.isEmpty {
             return body
         }

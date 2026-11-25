@@ -118,7 +118,8 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
             visibleMemoryMediaIDsData: try encode(record.snapshot.visibleMemoryMediaIDs),
             visibleMediaAssetIDsData: try encode(record.snapshot.visibleMediaAssetIDs),
             mediaData: try encode(record.snapshot.media),
-            placeData: try encode(record.snapshot.place)
+            placeData: try encode(record.snapshot.place),
+            callData: try encode(record.snapshot.call)
         )
     }
 
@@ -206,7 +207,8 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
             visibleMemoryMediaIDsData: encode(record.snapshot.visibleMemoryMediaIDs),
             visibleMediaAssetIDsData: encode(record.snapshot.visibleMediaAssetIDs),
             mediaData: encode(record.snapshot.media),
-            placeData: encode(record.snapshot.place)
+            placeData: encode(record.snapshot.place),
+            callData: encode(record.snapshot.call)
         )
     }
 
@@ -233,7 +235,8 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                 visibleMediaAssetIDs: try decode([UUID].self, from: local.visibleMediaAssetIDsData),
                 media: try decode([MemoryMediaSnapshot].self, from: local.mediaData),
                 threadID: local.threadID,
-                visitID: local.visitID
+                visitID: local.visitID,
+                call: try decode(MemoryCall.self, from: local.callData)
             ),
             syncStatus: SyncRecordStatus(rawValue: local.syncStatusRawValue) ?? .clean,
             pendingOperationID: local.pendingOperationID,

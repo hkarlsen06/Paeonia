@@ -110,6 +110,14 @@ struct MemoryDetailView: View {
                     photoGallery(for: record)
                 }
 
+                if let summary = record.snapshot.call?.summary() {
+                    Text(summary)
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let body = visibleBody(of: record.snapshot.partnerNote) {
                     noteBlock(title: .memoriesDetailPartnerNote, body: body)
                 }
@@ -445,6 +453,7 @@ private struct MemoryDetailShown: Equatable {
     let ownNote: String?
     let partnerNote: String?
     let mediaAssetIDs: [UUID]
+    let call: MemoryCall?
 
     init(_ snapshot: MemorySnapshot) {
         title = snapshot.title
@@ -453,5 +462,6 @@ private struct MemoryDetailShown: Equatable {
         ownNote = snapshot.ownNote?.visibleBody
         partnerNote = snapshot.partnerNote?.visibleBody
         mediaAssetIDs = snapshot.visibleMediaAssetIDs
+        call = snapshot.call
     }
 }
