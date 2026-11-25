@@ -172,7 +172,9 @@ struct WelcomeFlowView: View {
                     advance(handOff.id, to: .landed)
                 }
             }
-            try? await Task.sleep(for: .seconds(0.3))
+            // The spring has covered nearly all of the way by then, so the Home Screen
+            // starts to show only behind a picture about the size of the widget.
+            try? await Task.sleep(for: .seconds(0.4))
             advance(handOff.id, to: .settling)
             // Taking the drawing screen down costs a frame, so it waits until sign-in
             // has come in.
