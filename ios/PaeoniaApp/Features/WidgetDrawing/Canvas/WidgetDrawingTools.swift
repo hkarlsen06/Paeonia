@@ -61,7 +61,7 @@ extension WidgetDrawingColorChoice {
     ]
 }
 
-enum WidgetDrawingTool: CaseIterable, Equatable, Identifiable {
+enum WidgetDrawingTool: String, CaseIterable, Equatable, Identifiable {
     case pen
     case pencil
     case fill

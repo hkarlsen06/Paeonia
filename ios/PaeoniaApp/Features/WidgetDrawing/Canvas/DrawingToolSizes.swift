@@ -16,8 +16,10 @@ enum DrawingToolSizes {
         tool.isFill ? .pen : tool
     }
 
+    /// The raw value, because interpolating the case itself looks its name up through
+    /// the runtime, which held the main thread for 0.14 s the first time on the simulator.
     private static func key(for tool: WidgetDrawingTool) -> String {
-        "paeonia.drawing.toolSize.\(sizedTool(tool))"
+        "paeonia.drawing.toolSize.\(sizedTool(tool).rawValue)"
     }
 
     static func fraction(for tool: WidgetDrawingTool) -> CGFloat {

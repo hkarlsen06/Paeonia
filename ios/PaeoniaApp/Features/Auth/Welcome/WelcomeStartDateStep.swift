@@ -9,7 +9,9 @@ struct WelcomeStartDateStep: View {
     let onBack: () -> Void
     let onSave: (Date) -> Void
     let onSkip: () -> Void
-    /// The count landed.
+    /// The count landed and holds still, a moment before it leaves.
+    var onCountHeld: () -> Void = {}
+    /// The count is leaving.
     let onFinish: () -> Void
 
     @State private var selectedDate = Date()
@@ -120,7 +122,7 @@ struct WelcomeStartDateStep: View {
     private func revealPage(startedOn: String) -> some View {
         VStack {
             Spacer(minLength: 0)
-            RelationshipDaysReveal(startedOn: startedOn, onFinished: onFinish)
+            RelationshipDaysReveal(startedOn: startedOn, onHeld: onCountHeld, onFinished: onFinish)
             Spacer(minLength: 0)
         }
         // A little above the middle of the screen, where the eye puts the center.

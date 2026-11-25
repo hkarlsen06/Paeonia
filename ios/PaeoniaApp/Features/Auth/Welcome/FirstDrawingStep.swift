@@ -2,13 +2,11 @@ import SwiftUI
 import UIKit
 
 /// The first drawing for the partner's Home Screen, on the same drawing screen used
-/// every day. Send saves it on this phone and then shows it landing on a picture of a
-/// Home Screen. It goes out from the invite screen. A drawing is needed to go on.
-///
-/// Someone starting a couple makes it before sign-in, where `WelcomeFlowView` puts the
-/// canvas and the landed picture together itself, so the picture shares the frame of
-/// the steps around it. Someone who signed in another way makes it in the steps before
-/// the paywall (`InviterSetupView`) through this view, without Back.
+/// every day, in the steps before the paywall (`InviterSetupView`) for someone who
+/// signed in without making one. Send saves it on this phone and then shows it landing
+/// on a picture of a Home Screen. It goes out from the invite screen. A drawing is
+/// needed to go on. Someone starting a couple makes it before sign-in instead, where
+/// `WelcomeFlowView` carries it from the canvas onto the sign-in step.
 ///
 /// The canvas fills the screen, so it sits over the frame instead of in it, and fades
 /// out over the frame's glow as the picture fades in.
@@ -30,7 +28,7 @@ struct FirstDrawingStep: View {
             FirstDrawingCanvas(
                 drawingViewModel: drawingViewModel,
                 onBack: nil,
-                onLanded: { landedDrawing = $0 },
+                onLanded: { drawing, _ in landedDrawing = drawing },
                 onFinish: onFinish
             )
             .fadesOut(once: landedDrawing != nil)
@@ -74,8 +72,8 @@ private struct FadeOutThenRemove: ViewModifier {
 }
 
 /// The drawing screen of the first drawing. A send saves the drawing on this phone,
-/// marked as the first drawing that waits, and hands over the picture of it for
-/// `FirstDrawingLanded`, or calls `onFinish` when there is no picture to show.
+/// marked as the first drawing that waits, and hands over a picture of it with where
+/// the canvas is in the window, or calls `onFinish` when there is no picture to show.
 ///
 /// A drawing sent before comes back on the canvas after going back from sign-in or an
 /// app kill. Send waits for a change, so Continue goes on with it as a send does.
@@ -83,11 +81,16 @@ struct FirstDrawingCanvas: View {
     let drawingViewModel: WidgetDrawingViewModel
     /// Nil hides Back.
     let onBack: (() -> Void)?
-    let onLanded: (UIImage) -> Void
+    /// False keeps the canvas and its tools low and out of sight, for a screen built
+    /// ahead of time. Turning it true rises them in.
+    var isShown = true
+    /// The drawing as the widget shows it, and the canvas square in the window.
+    let onLanded: (UIImage, CGRect) -> Void
     let onFinish: () -> Void
 
     /// A send started on this screen, which moves on by itself once it is done.
     @State private var isSendingHere = false
+    @State private var canvasFrame: CGRect = .zero
 
     var body: some View {
         NavigationStack {
@@ -101,7 +104,9 @@ struct FirstDrawingCanvas: View {
                 showsShareButton: false,
                 showsSendStatus: false,
                 emptyCanvasHint: .firstDayDrawingHint,
-                onSentDrawing: drawingSaved
+                isRisenIn: isShown,
+                onSentDrawing: drawingSaved,
+                onCanvasFrameChange: { canvasFrame = $0 }
             )
             .toolbar { toolbarButtons }
             .onChange(of: drawingViewModel.delivery) { _, delivery in
@@ -141,7 +146,7 @@ struct FirstDrawingCanvas: View {
 
     private func drawingSaved() {
         if let image = drawingViewModel.widgetImage {
-            onLanded(image)
+            onLanded(image, canvasFrame)
         } else {
             onFinish()
         }

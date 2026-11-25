@@ -167,31 +167,16 @@ final class WelcomeFlowModel {
         step = .signIn(.start)
     }
 
-    /// A first drawing sent on the drawing step waits for an account.
-    private var drawingWaitsForAccount: Bool {
-        pendingUploads.pendingSnapshot?.isFirstDay == true
-    }
-
     /// After sign-in: the first drawing made before it has not reached the server yet.
     /// The invite screen sends it.
     var hasWaitingDrawing: Bool {
         widgetPendingUploads.pendingSnapshot?.isFirstDay == true
     }
 
-    /// The waiting first drawing as the widget shows it, for the sign-in step. Nil when
-    /// no first drawing waits or it no longer decodes.
-    func waitingDrawingImage() async -> UIImage? {
-        drawingWaitsForAccount ? await image(on: canvas) : nil
-    }
-
     /// The first drawing on the widget's canvas after sign-in, as the widget shows it.
     /// Nil when there is none or it no longer decodes.
     func firstDrawingImage() async -> UIImage? {
-        await image(on: widgetCanvas)
-    }
-
-    private func image(on canvas: any WidgetCanvasManaging) async -> UIImage? {
-        guard let snapshot = await canvas.loadSavedSnapshot() else {
+        guard let snapshot = await widgetCanvas.loadSavedSnapshot() else {
             return nil
         }
         return await rasterizer.renderPNG(

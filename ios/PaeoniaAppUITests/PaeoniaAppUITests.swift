@@ -48,7 +48,7 @@ final class PaeoniaAppUITests: XCTestCase {
 
         let signInTitle = app.staticTexts["welcome.signIn.title"]
         XCTAssertTrue(signInTitle.waitForExistence(timeout: 5))
-        XCTAssertEqual(signInTitle.label, "Save your drawing")
+        XCTAssertEqual(signInTitle.label, "Ready for your partner")
         XCTAssertTrue(app.buttons["welcome.signIn.back"].exists)
 
         let appleSignInButton = app.buttons["auth.signIn.apple"]
@@ -192,7 +192,7 @@ final class PaeoniaAppUITests: XCTestCase {
     }
 
     /// Welcome, I'm inviting, the date with its days count, then a drawing that lands
-    /// on a picture of a Home Screen.
+    /// on a picture of a Home Screen above the sign-in buttons.
     @MainActor
     private func pickTheDateAndDrawBeforeSignIn(_ app: XCUIApplication) {
         let startButton = app.buttons["welcome.start"]
@@ -207,10 +207,6 @@ final class PaeoniaAppUITests: XCTestCase {
         continueDate.tap()
 
         drawAndSend(app)
-
-        let landedContinue = app.buttons["Continue"].firstMatch
-        XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
-        landedContinue.tap()
     }
 
     /// One stroke on the drawing screen, then Send.

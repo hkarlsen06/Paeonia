@@ -3,9 +3,13 @@ import UIKit
 
 /// The last signed-out step: Continue with Apple, Google or email, under a headline that says
 /// why this person is signing in (`WelcomeSignInMode`). A picture shows what they sign in
-/// for: the first drawing they made, or the welcome peonies. Someone joining sees that
-/// their invite code is saved and can change it. Under the buttons, one sentence
-/// says that continuing agrees to the terms, with Support below it.
+/// for: the first drawing they made, on the widget of a Home Screen, or the welcome
+/// peonies. Someone joining sees that their invite code is saved and can change it.
+/// Under the buttons, one sentence says that continuing agrees to the terms, with
+/// Support below it.
+///
+/// On the start path the drawing flies in from the canvas (`WelcomeFlowView`), and
+/// `arrival` holds back the Home Screen, then the rest, until it is far enough.
 struct WelcomeSignInStep: View {
     let mode: WelcomeSignInMode
     let isWorking: Bool
@@ -20,13 +24,12 @@ struct WelcomeSignInStep: View {
     let onVerifyEmailCode: (String) async -> EmailSignInError?
     /// Saves a replacement invite code.
     let onSubmitInviteCode: (String) -> Void
-    /// The waiting first drawing as an image, for `.start`.
-    let loadDrawing: () async -> UIImage?
+    /// The first drawing that waits, for `.start`.
+    var drawing: UIImage?
+    var arrival: FirstDrawingArrival = .landed
 
     @State private var isInviteSheetPresented = false
     @State private var isEmailSheetPresented = false
-    @State private var drawing: UIImage?
-    @State private var hasLoadedDrawing = false
     @State private var appleButtonContent: AppleSignInButtonContent?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -46,11 +49,6 @@ struct WelcomeSignInStep: View {
             }
         }
         .closesOnSwipeRight(isEnabled: !isWorking, perform: onBack)
-        .task(id: mode) {
-            guard mode == .start, drawing == nil else { return }
-            drawing = await loadDrawing()
-            hasLoadedDrawing = true
-        }
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
@@ -90,29 +88,28 @@ struct WelcomeSignInStep: View {
             WelcomeSignInAgreement()
         }
         .padding(.top, PaeoniaSpacing.space12)
-        .screenEntrance(order: 3)
+        .screenEntrance(order: 3, isReady: restIsReady)
         .onboardingBottomBarFade()
     }
 
     /// `fillsHeight` puts the picture above the headline, grown into the free height up
-    /// to its natural size. Otherwise the picture has a fixed height under the headline.
+    /// to its natural size. Otherwise the picture has a fixed height under the headline,
+    /// except the Home Screen, which stays above it, where the drawing flew to.
     private func content(fillsHeight: Bool) -> some View {
         VStack(spacing: 0) {
             WelcomeBackButton(action: onBack)
                 .disabled(isWorking)
                 .accessibilityIdentifier("welcome.signIn.back")
-                .screenEntrance(order: 0)
+                .screenEntrance(order: 0, isReady: restIsReady)
 
             if fillsHeight {
                 Spacer(minLength: PaeoniaSpacing.space24)
 
                 VStack(spacing: PaeoniaSpacing.space32) {
-                    picture
-                        .frame(minHeight: 180)
-                        .screenEntrance(order: 1, isReady: !isLoadingDrawing)
+                    picture(fillsHeight: true)
 
                     heading
-                        .screenEntrance(order: 2)
+                        .screenEntrance(order: 2, isReady: restIsReady)
                 }
                 // The picture takes the free height before the spacers do.
                 .layoutPriority(1)
@@ -120,12 +117,16 @@ struct WelcomeSignInStep: View {
                 Spacer(minLength: PaeoniaSpacing.space24)
             } else {
                 VStack(spacing: PaeoniaSpacing.space32) {
-                    heading
-                        .screenEntrance(order: 1)
+                    if showsHomeScreen {
+                        picture(fillsHeight: false)
+                    }
 
-                    picture
-                        .frame(height: 200)
-                        .screenEntrance(order: 2, isReady: !isLoadingDrawing)
+                    heading
+                        .screenEntrance(order: 1, isReady: restIsReady)
+
+                    if !showsHomeScreen {
+                        picture(fillsHeight: false)
+                    }
                 }
                 .padding(.top, PaeoniaSpacing.space24)
                 .padding(.bottom, PaeoniaSpacing.space24)
@@ -152,28 +153,50 @@ struct WelcomeSignInStep: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var picture: some View {
-        WelcomeSignInPicture(content: pictureContent)
+    /// The headline, the buttons and Back come in once the drawing is nearly there.
+    private var restIsReady: Bool {
+        arrival >= .settling
     }
 
-    private var isLoadingDrawing: Bool {
-        mode == .start && !hasLoadedDrawing
+    private static let homeScreenMaxWidth: CGFloat = 260
+
+    private var showsHomeScreen: Bool {
+        mode == .start && drawing != nil
     }
 
-    /// The drawing when one waits and drew into an image, the peonies otherwise.
-    private var pictureContent: WelcomeSignInPicture.Content {
-        if isLoadingDrawing {
-            return .loadingDrawing
+    /// The drawing on the widget of a Home Screen when one waits, the peonies otherwise.
+    /// `fillsHeight` grows it into the free height. Otherwise it has a fixed height.
+    @ViewBuilder
+    private func picture(fillsHeight: Bool) -> some View {
+        if showsHomeScreen, let drawing {
+            // Sized to the space it gets, so its ideal height stays small enough for the
+            // step to fit without scrolling.
+            GeometryReader { proxy in
+                WidgetHomeScreenMock(drawing: drawing, hidesDrawing: arrival < .landed)
+                    .frame(maxWidth: Self.homeScreenMaxWidth, maxHeight: proxy.size.height)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .frame(
+                minHeight: fillsHeight ? 200 : nil,
+                maxHeight: fillsHeight ? Self.homeScreenMaxWidth / WidgetHomeScreenMock.aspectRatio : nil
+            )
+            .frame(height: fillsHeight ? nil : 200)
+            // Fades only, because the flying picture aims at the drawing's place. It is
+            // there well before the picture lands in it.
+            .animation(PaeoniaMotion.easeOut(duration: 0.45)) {
+                $0.opacity(arrival >= .gliding ? 1 : 0)
+            }
+        } else {
+            WelcomeSignInPicture()
+                .frame(minHeight: fillsHeight ? 180 : nil)
+                .frame(height: fillsHeight ? nil : 200)
+                .screenEntrance(order: fillsHeight ? 1 : 2)
         }
-        if mode == .start, let drawing {
-            return .drawing(drawing)
-        }
-        return .hero
     }
 
     private var title: LocalizedStringResource {
         switch mode {
-        case .start: .welcomeSignInDrawingTitle
+        case .start: .welcomeDrawingLandedTitle
         case .joining: .welcomeSignInJoiningTitle
         case .returning: .welcomeSignInReturningTitle
         }
@@ -278,6 +301,22 @@ struct WelcomeSignInStep: View {
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isWorking)
+    }
+}
+
+/// How far the first drawing has come on its way from the canvas into the sign-in step.
+enum FirstDrawingArrival: Int, Comparable {
+    /// A picture of it still covers the canvas, which fades out under it.
+    case onCanvas
+    /// The picture glides into the widget while the Home Screen fades in around it.
+    case gliding
+    /// Nearly there, so the headline and the buttons come in.
+    case settling
+    /// The widget shows the drawing itself.
+    case landed
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
     }
 }
 
@@ -431,7 +470,7 @@ private struct WelcomeSignInButtonStyle: ButtonStyle {
             onSendEmailCode: { _ in nil },
             onVerifyEmailCode: { _ in nil },
             onSubmitInviteCode: { _ in },
-            loadDrawing: { UIImage(resource: .placeholderSketch) }
+            drawing: UIImage(resource: .placeholderSketch)
         )
     }
     .preferredColorScheme(.dark)

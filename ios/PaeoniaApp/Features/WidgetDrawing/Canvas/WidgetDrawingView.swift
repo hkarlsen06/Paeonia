@@ -21,6 +21,13 @@ struct WidgetDrawingView: View {
     /// Runs once a send has saved the drawing and its wave is over, so a flow that moves
     /// on then, such as onboarding, does not change the screen under the wave's picture.
     private let onSentDrawing: (() -> Void)?
+    /// Where the canvas square is in the window, whenever it moves.
+    private let onCanvasFrameChange: ((CGRect) -> Void)?
+    /// False holds the canvas and the tools a little low and out of sight. Turning it
+    /// true rises the canvas in, and the tools a moment later.
+    private let isRisenIn: Bool
+    @State private var isCanvasRisen: Bool
+    @State private var areToolsRisen: Bool
     @State var isHistoryPresented = false
     @State private var isCompositionPresented = false
     @State private var isDescriptionPresented = false
@@ -51,7 +58,9 @@ struct WidgetDrawingView: View {
         showsShareButton: Bool = true,
         showsSendStatus: Bool = true,
         emptyCanvasHint: LocalizedStringResource? = nil,
-        onSentDrawing: (() -> Void)? = nil
+        isRisenIn: Bool = true,
+        onSentDrawing: (() -> Void)? = nil,
+        onCanvasFrameChange: ((CGRect) -> Void)? = nil
     ) {
         _viewModel = State(
             initialValue: viewModel ?? WidgetDrawingViewModel(
@@ -69,6 +78,10 @@ struct WidgetDrawingView: View {
         self.showsSendStatus = showsSendStatus
         self.emptyCanvasHint = emptyCanvasHint
         self.onSentDrawing = onSentDrawing
+        self.onCanvasFrameChange = onCanvasFrameChange
+        self.isRisenIn = isRisenIn
+        _isCanvasRisen = State(initialValue: isRisenIn)
+        _areToolsRisen = State(initialValue: isRisenIn)
         partnerName = WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
             ?? String(localized: .pairingCelebrationPartnerName)
     }
@@ -184,6 +197,16 @@ struct WidgetDrawingView: View {
                 break
             }
         }
+        .onChange(of: isRisenIn) { _, isRisenIn in
+            let rise = PaeoniaMotion.easeOut(duration: 0.7)
+            withAnimation(rise) {
+                isCanvasRisen = isRisenIn
+            }
+            // The tools follow the canvas.
+            withAnimation(rise.delay(0.1)) {
+                areToolsRisen = isRisenIn
+            }
+        }
         .onChange(of: viewModel.partnerSentWhileEditing) { _, didSend in
             if didSend {
                 PaeoniaHaptics.partnerDrawingReceived()
@@ -250,6 +273,7 @@ struct WidgetDrawingView: View {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous)
                     .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onCanvasFrameChange?($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             // The side is known before the saved drawing loads, so a drawing
             // from a phone with another screen size is scaled on the first try.
@@ -264,6 +288,7 @@ struct WidgetDrawingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("widgetDrawing.canvas")
+        .risingIn(isCanvasRisen)
     }
 
 }
@@ -280,14 +305,17 @@ private extension WidgetDrawingView {
             drawingCanvas
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? 280 : nil)
 
-            if dynamicTypeSize.isAccessibilitySize {
-                WidgetDrawingSetAsideBar(viewModel: viewModel)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    WidgetDrawingSetAsideBar(viewModel: viewModel)
+                }
+
+                toolControls
+
+                if !dynamicTypeSize.isAccessibilitySize { compositionButton }
+                controlsBelowTools
             }
-
-            toolControls
-
-            if !dynamicTypeSize.isAccessibilitySize { compositionButton }
-            controlsBelowTools
+            .risingIn(areToolsRisen)
         }
     }
 
@@ -311,6 +339,7 @@ private extension WidgetDrawingView {
             compositionButton
             controlsBelowTools
         }
+        .risingIn(areToolsRisen)
     }
 
     var toolControls: some View {
@@ -454,6 +483,25 @@ private extension WidgetDrawingView {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+private extension View {
+    /// Fades the view in from a little below when `isRisen` turns true, and back out.
+    func risingIn(_ isRisen: Bool) -> some View {
+        modifier(RisingIn(isRisen: isRisen))
+    }
+}
+
+private struct RisingIn: ViewModifier {
+    let isRisen: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isRisen ? 1 : 0)
+            .offset(y: isRisen || reduceMotion ? 0 : PaeoniaSpacing.space40)
     }
 }
 

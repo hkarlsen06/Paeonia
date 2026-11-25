@@ -7,10 +7,12 @@ import SwiftUI
 ///
 /// A couple that got together today sees "Today is day one" instead of a 0. A long
 /// relationship counts no slower than `DaysTogetherCountUp.maxDuration`. Under Reduce
-/// Motion the final number fades in with no ticks. Once the payoff has played the
-/// number lifts and fades away, and `onFinished` runs after it has gone, so the caller
-/// brings in what comes next on an empty screen instead of over the number.
+/// Motion the final number fades in with no ticks. Once the payoff has played,
+/// `onHeld` runs while the number holds still, a moment before it lifts and fades away.
+/// `onFinished` runs as it starts to, so what comes next can rise in under it and the
+/// screen is never empty.
 struct RelationshipDaysReveal: View {
+    let onHeld: () -> Void
     let onFinished: () -> Void
     private let days: Int
 
@@ -24,7 +26,13 @@ struct RelationshipDaysReveal: View {
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 88
 
     /// `startedOn` is the couple's start date as `yyyy-MM-dd`, the stored format.
-    init(startedOn: String, now: Date = Date(), onFinished: @escaping () -> Void = {}) {
+    init(
+        startedOn: String,
+        now: Date = Date(),
+        onHeld: @escaping () -> Void = {},
+        onFinished: @escaping () -> Void = {}
+    ) {
+        self.onHeld = onHeld
         self.onFinished = onFinished
         days = max(0, RelationshipMilestoneCalculator().daysTogether(startedOn: startedOn, now: now) ?? 0)
     }
@@ -132,16 +140,17 @@ struct RelationshipDaysReveal: View {
         await leave()
     }
 
-    /// Lifts the number away, then hands over after a short beat of empty screen.
+    /// Lets the caller build what comes next while the number holds still, then lifts
+    /// the number away and hands over as it goes. A build that holds the main thread
+    /// delays the sleep instead of freezing the number on its way out.
     private func leave() async {
-        withAnimation(PaeoniaMotion.easeOut(duration: Self.leaveDuration)) {
+        onHeld()
+        guard await sleep(0.15) else { return }
+        withAnimation(PaeoniaMotion.easeOut(duration: 0.5)) {
             isLeaving = true
         }
-        guard await sleep(Self.leaveDuration + 0.1) else { return }
         onFinished()
     }
-
-    private static let leaveDuration: TimeInterval = 0.5
 
     /// Plays the ticks in step with the number, and returns as it lands.
     private func count() async {

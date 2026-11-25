@@ -56807,7 +56807,7 @@
       }
     },
     "welcome.drawing.landed.title" : {
-      "comment" : "First drawing before sign-in: title above a picture of a phone Home Screen showing the drawing on the widget. 'Their' is the partner.",
+      "comment" : "Title under a picture of a phone Home Screen showing the person's first drawing on the widget. 'Your partner' is the person they will invite.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -57022,26 +57022,8 @@
         }
       }
     },
-    "welcome.signIn.drawing.accessibility" : {
-      "comment" : "VoiceOver label for the picture of the drawing the person made before signing in, shown on a widget tile on the sign-in screen",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your drawing"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tegningen din"
-          }
-        }
-      }
-    },
     "welcome.signIn.drawing.message" : {
-      "comment" : "Sign-in step message under 'Save your drawing'.",
+      "comment" : "Sign-in step message under 'Ready for your partner', after someone made a first drawing for their partner. 'They' is the partner.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -57054,24 +57036,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logg inn, så venter den når partneren din blir med."
-          }
-        }
-      }
-    },
-    "welcome.signIn.drawing.title" : {
-      "comment" : "Sign-in step title for someone who just made a first drawing for their partner. 'Them' is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save your drawing"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagre tegningen din"
           }
         }
       }

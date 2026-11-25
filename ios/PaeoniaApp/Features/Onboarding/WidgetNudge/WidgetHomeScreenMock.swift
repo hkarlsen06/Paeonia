@@ -12,15 +12,17 @@ import UIKit
 /// `activeStep` follows the how-to list: the press ring shows on step 0, the icons
 /// jiggle like edit mode on steps 1 to 3, and the widget pops on step 4. Nil keeps it
 /// still, for Reduce Motion. `isAdded` stops the motion, pops the widget and puts a
-/// check on it.
+/// check on it. `hidesDrawing` leaves the widget's drawing out while a picture of it
+/// flies in, and the drawing's place is `WidgetHomeScreenMockDrawingSlot`.
 struct WidgetHomeScreenMock: View {
     let drawing: UIImage
     var authorName: String?
     var activeStep: Int?
     var isAdded = false
+    var hidesDrawing = false
 
     /// Width over height, close to a phone screen.
-    private static let aspectRatio: CGFloat = 0.56
+    static let aspectRatio: CGFloat = 0.56
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popCount = 0
@@ -112,6 +114,8 @@ struct WidgetHomeScreenMock: View {
                     .clipShape(DrawingCanvasShape())
                     .accessibilityHidden(true)
                     .frame(width: drawingSide, height: drawingSide)
+                    .opacity(hidesDrawing ? 0 : 1)
+                    .anchorPreference(key: WidgetHomeScreenMockDrawingSlot.self, value: .bounds) { $0 }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
@@ -251,6 +255,15 @@ struct WidgetHomeScreenMock: View {
             return .zero
         }
         return .degrees(sin(time * 2 * .pi * 6 + Double(index) * 1.7) * 1.8)
+    }
+}
+
+/// Where the widget's drawing sits in a `WidgetHomeScreenMock`.
+struct WidgetHomeScreenMockDrawingSlot: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 
