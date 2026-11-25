@@ -651,8 +651,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   member_status: own("user_id", "by_user_id", {
     group: "location",
     about: {
-      en: "The battery level and the weather where you are that your phone last shared with your partner. Only the temperature and the kind of weather, never the place. We keep no history.",
-      nb: "Batterinivået og været der du er som telefonen din sist delte med partneren din. Bare temperaturen og hva slags vær, aldri stedet. Vi lagrer ingen historikk.",
+      en: "The battery level your phone last shared with your partner, and the weather where you last shared your location. Only the temperature and the kind of weather, never the place. We keep no history.",
+      nb: "Batterinivået telefonen din sist delte med partneren din, og været der du sist delte posisjonen din. Bare temperaturen og hva slags vær, aldri stedet. Vi lagrer ingen historikk.",
     },
   }),
   latest_partner_locations: own("user_id", "by_user_id_updated_at", {

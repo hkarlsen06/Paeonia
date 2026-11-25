@@ -36,16 +36,14 @@ nonisolated enum BatteryRefreshTask {
     private static func run(_ task: BGTask) {
         let completion = Completion(task)
         let work = Task { @MainActor in
-            let accountID = await PaeoniaClerk.loadedAccountID()
-            // Clerk loaded and found nobody signed in: nothing to report until someone signs in.
-            if accountID == nil, PaeoniaClerk.hasLoaded {
-                completion.finish(success: true)
-                return
-            }
-            // Asked again before the report, so a run that cannot report yet, such as one that found
+            // Asked again first, so a run that cannot report, such as one that iOS ends early, finds
             // Clerk still loading or the phone offline, does not end the chain.
             await schedule()
-            if accountID != nil {
+            let accountID = await PaeoniaClerk.loadedAccountID()
+            if accountID == nil, PaeoniaClerk.hasLoaded, ClerkKeychainState.current() != .locked {
+                // Nobody is signed in, so nothing is reported until someone signs in.
+                cancel()
+            } else if accountID != nil, !Task.isCancelled {
                 await MemberStatusReporter.shared.reportBattery()
             }
             completion.finish(success: !Task.isCancelled)

@@ -26,7 +26,7 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
 
 /// The `memberStatus:*` functions.
 nonisolated protocol MemberStatusGateway: Sendable {
-    /// False when the server kept nothing, such as while the person keeps their battery to themselves.
+    /// Whether the person shares their battery. False means the server keeps none of it.
     func reportBattery(_ report: OwnBatteryReport) async throws -> Bool
     /// Asks the server for the partner's battery and weather when they are old
     /// (`memberStatus:refresh_partner_status`). What arrives comes through `readings()`.
@@ -46,8 +46,9 @@ nonisolated struct LiveMemberStatusGateway: MemberStatusGateway {
 
     func reportBattery(_ report: OwnBatteryReport) async throws -> Bool {
         try await PaeoniaSignedIn.require(isSignedIn)
-        let row: StoredRow = try await client.mutation("memberStatus:report_battery", args: BatteryRequest(report))
-        return row.stored
+        let row: BatteryReportRow = try await client.mutation(
+            "memberStatus:report_battery", args: BatteryRequest(report))
+        return row.sharesBattery
     }
 
     func refreshPartnerStatus() async throws {
@@ -169,8 +170,12 @@ nonisolated private struct TalkStatusRequest: Encodable {
     }
 }
 
-nonisolated private struct StoredRow: Decodable {
-    let stored: Bool
+nonisolated private struct BatteryReportRow: Decodable {
+    let sharesBattery: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case sharesBattery = "shares_battery"
+    }
 }
 
 nonisolated private struct PartnerStatusRow: Decodable {

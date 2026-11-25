@@ -38,30 +38,23 @@ final class MemberStatusReporter {
             backgroundTask.end()
         }
         do {
-            let stored = try await gateway.reportBattery(report)
+            let sharesBattery = try await gateway.reportBattery(report)
             lastBattery = MemberStatusReportPolicy.SentBattery(
                 level: report.level, isCharging: report.isCharging, at: report.readAt
             )
-            // A phone whose battery the server does not keep has no reason to wake for it.
-            if stored {
+            // A phone that keeps its battery to itself has no reason to wake for it.
+            if sharesBattery {
                 await BatteryRefreshTask.schedule()
             } else {
                 BatteryRefreshTask.cancel()
             }
         } catch {
-            // The next wake sends a fresh reading. A phone without access stops waking for it.
-            if Self.endsAccess(error) {
+            // The next wake sends a fresh reading. Without a couple with access, the server keeps
+            // nothing until that changes. Being signed out is not judged here, because a phone
+            // launched before its first unlock looks signed out (`BatteryRefreshTask` decides).
+            if case let .server(code, _) = error as? PaeoniaConvexError, code == PaeoniaConvexError.accessDeniedCode {
                 BatteryRefreshTask.cancel()
             }
-        }
-    }
-
-    /// Signed out, or no couple with access: the server will keep nothing until that changes.
-    private static func endsAccess(_ error: any Error) -> Bool {
-        switch error as? PaeoniaConvexError {
-        case .notAuthenticated: true
-        case let .server(code, _): code == PaeoniaConvexError.accessDeniedCode
-        default: false
         }
     }
 }

@@ -139,8 +139,8 @@ describe("battery", () => {
     const couple = await createCouple(t);
     expect(await statusOf(couple.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null } } });
 
-    expect(await battery(couple.first, 80)).toEqual({ stored: true });
-    expect(await battery(couple.first, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false });
+    expect(await battery(couple.first, 80)).toEqual({ stored: true, shares_battery: true });
+    expect(await battery(couple.first, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false, shares_battery: true });
     expect((await statusOf(couple.second)).partner?.battery).toEqual({
       level: 80,
       charging: false,
@@ -155,13 +155,13 @@ describe("battery", () => {
     const couple = await createCouple(t);
 
     // Someone with only an iPad shares its battery.
-    expect(await battery(couple.first, 40, "2026-11-20T20:00:00.000Z", false, "pad")).toEqual({ stored: true });
+    expect(await battery(couple.first, 40, "2026-11-20T20:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
     // The phone wins over the iPad at once.
-    expect(await battery(couple.first, 70, "2026-11-20T21:00:00.000Z", false, "phone")).toEqual({ stored: true });
-    expect(await battery(couple.first, 35, "2026-11-21T08:00:00.000Z", false, "pad")).toEqual({ stored: false });
+    expect(await battery(couple.first, 70, "2026-11-20T21:00:00.000Z", false, "phone")).toEqual({ stored: true, shares_battery: true });
+    expect(await battery(couple.first, 35, "2026-11-21T08:00:00.000Z", false, "pad")).toEqual({ stored: false, shares_battery: true });
     expect((await statusOf(couple.second)).partner?.battery?.level).toBe(70);
     // Twelve hours after the phone's last reading, the iPad's counts again.
-    expect(await battery(couple.first, 30, "2026-11-21T09:00:00.000Z", false, "pad")).toEqual({ stored: true });
+    expect(await battery(couple.first, 30, "2026-11-21T09:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
     expect((await statusOf(couple.second)).partner?.battery).toEqual({
       level: 30,
       charging: false,
@@ -189,7 +189,7 @@ describe("battery", () => {
     expect(await statusOf(couple.first)).toMatchObject({ shares_battery: false });
     expect((await statusOf(couple.second)).partner?.battery).toBeNull();
     // A phone that has not heard of the change yet stores nothing.
-    expect(await battery(couple.first, 41, "2026-11-21T11:59:30.000Z")).toEqual({ stored: false });
+    expect(await battery(couple.first, 41, "2026-11-21T11:59:30.000Z")).toEqual({ stored: false, shares_battery: false });
     expect(await storedRows(t)).toEqual([]);
 
     await setShares(couple.first, true);

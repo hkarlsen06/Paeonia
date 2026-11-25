@@ -70,7 +70,8 @@ function phoneReadingStillCurrent(battery: { device: "phone" | "pad"; reported_a
 
 /**
  * The phone's battery level in whole percent and whether it is charging. Stores nothing while the
- * caller keeps their battery to themselves. Returns whether it was stored.
+ * caller keeps their battery to themselves. Returns whether it was stored, and `shares_battery`, so a
+ * phone that keeps it to itself stops waking to send it.
  */
 export const report_battery = mutation({
   args: {
@@ -88,14 +89,14 @@ export const report_battery = mutation({
     const reportedAt = reportedAtArg(args.p_reported_at);
     await assertNoPendingAccountDeletion(ctx, userId);
     if (!sharesBattery(await findProfile(ctx, userId))) {
-      return { stored: false };
+      return { stored: false, shares_battery: false };
     }
     const existing = await findMemberStatus(ctx, coupleId, userId);
     if (existing?.battery !== undefined && existing.battery.reported_at >= reportedAt) {
-      return { stored: false };
+      return { stored: false, shares_battery: true };
     }
     if (args.p_device === "pad" && phoneReadingStillCurrent(existing?.battery, reportedAt)) {
-      return { stored: false };
+      return { stored: false, shares_battery: true };
     }
     await consumeRateLimit(ctx, "statusReport", userId);
     const battery = { level: args.p_level, charging: args.p_charging, reported_at: reportedAt, device: args.p_device };
@@ -108,7 +109,7 @@ export const report_battery = mutation({
         lane: "status",
       });
     }
-    return { stored: true };
+    return { stored: true, shares_battery: true };
   },
 });
 
