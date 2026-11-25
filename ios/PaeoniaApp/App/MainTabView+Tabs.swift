@@ -62,6 +62,17 @@ extension MainTabView {
                 .accessibilityHidden(true)
             }
         }
+        .overlay {
+            if let cover = leavingGameCover {
+                Image(uiImage: cover.image)
+                    .resizable()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .id(cover.id)
+            }
+        }
     }
 
     /// Declare visibility above the tab stacks, before the selected stack appears.

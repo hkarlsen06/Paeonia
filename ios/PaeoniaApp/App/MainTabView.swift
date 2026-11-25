@@ -230,6 +230,7 @@ struct MainTabView: View {
     @State var pendingGameChatSheet: GameChatDestination?
     @State var openingGameChatID: UUID?
     @State var gameChatVisit: GameChatVisit?
+    @State var leavingGameCover: LeavingGameCover?
     @State var gameChatReturn = GameChatReturnTransition()
     @State var visibleChatSubject: ThreadChatSubject?
     @State var messageNoticeStartedAt = Date()

@@ -30,6 +30,13 @@ struct GameChatVisit {
     var stage = Stage.chat
 }
 
+/// The game as it was when its Back ended a visit. The tab view switches tabs without any
+/// motion, so the picture covers the tab the person returns to and slides off it, as Back does.
+struct LeavingGameCover: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 /// An iPhone's switch from a game's chat in Chats back to Games. It waits until the keyboard has
 /// gone and the tabs fill the screen, so the game opens full screen.
 struct GameChatReturnTransition {
@@ -245,10 +252,22 @@ extension MainTabView {
 
     private func endGameChatVisit(_ visit: GameChatVisit) {
         gameChatVisit = nil
-        selectTab(visit.origin)
+        let cover = PaeoniaAppWindow.window.flatMap { PaeoniaAppWindow.snapshot(of: $0.bounds) }
+            .map(LeavingGameCover.init)
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
+        withTransaction(transaction) { leavingGameCover = cover }
+        selectTab(visit.origin)
         withTransaction(transaction) { gamesPath = visit.originGamesPath }
+        guard let cover else { return }
+        // A turn later, once the tab it covers is in place under it.
+        Task { @MainActor in
+            guard leavingGameCover?.id == cover.id else { return }
+            withAnimation(reduceMotion ? PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault)
+                : .spring(duration: PaeoniaMotion.motionSlow, bounce: 0)) {
+                leavingGameCover = nil
+            }
+        }
     }
 
     /// The Just us button on Us. The first tap teaches the swipe in from the edge instead of opening
