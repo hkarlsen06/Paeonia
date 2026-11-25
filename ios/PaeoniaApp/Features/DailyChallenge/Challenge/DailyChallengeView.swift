@@ -397,8 +397,11 @@ extension DailyChallengeScreen {
         )
     }
 
+    /// Nothing in the list or the topics waits for this person. Today's question is left
+    /// out: it has the big card, and answering it happens on screen, so the Topics card
+    /// would turn into the grid in front of the person.
     private var isCalm: Bool {
-        isDayComplete && tabContent.waitingForYou.isEmpty && topicsCard?.hook == nil
+        tabContent.waitingForYou.isEmpty && topicsCard?.hook == nil
             && !(topicsCard?.shelfTopics.isEmpty ?? true)
     }
 
