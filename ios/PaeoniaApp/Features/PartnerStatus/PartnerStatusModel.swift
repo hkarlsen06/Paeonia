@@ -8,7 +8,8 @@ import Observation
 @Observable
 final class PartnerStatusModel {
     /// The last reading. It stays while the subscription is down, because each value carries the
-    /// time it was read and the views hide one that is too old.
+    /// time it was read and the views hide one that is too old. Whether the partner is in the app
+    /// carries no such time, so it is cleared until the next reading (`forgetPartnerPresence`).
     private(set) var reading: PartnerStatusReading?
     /// "Share my battery", as the switch shows it. It moves at once and goes back if the save fails.
     private(set) var sharesBattery = true
@@ -63,6 +64,7 @@ final class PartnerStatusModel {
             reading = nil
             lastFreshStatusRequest = nil
         }
+        forgetPartnerPresence()
         // A Focus that changed while the app was closed may not have reached the server.
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
@@ -71,7 +73,10 @@ final class PartnerStatusModel {
         defer { freshStatus.cancel() }
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
-            guard let next else { continue }
+            guard let next else {
+                forgetPartnerPresence()
+                continue
+            }
             reading = next
             if next.weather != nil, !hasSavedWeatherMark {
                 hasSavedWeatherMark = true
@@ -80,6 +85,12 @@ final class PartnerStatusModel {
             confirmedSharesBattery = next.sharesBattery
             if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
         }
+    }
+
+    /// The partner may have come or gone since the last reading, so no "last in the app" shows.
+    private func forgetPartnerPresence() {
+        reading?.partnerInApp = false
+        reading?.partnerLastInAppAt = nil
     }
 
     /// Asks the server to bring the partner's battery and weather up to date when they are old. The

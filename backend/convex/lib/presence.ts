@@ -1,5 +1,6 @@
 import { Presence } from "@convex-dev/presence";
 import { components } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import type { GameKind } from "./games";
 import { consumeRateLimit } from "./rateLimits";
@@ -131,6 +132,33 @@ export async function setPresent(
     await presence.removeRoomUser(ctx, roomId, userId);
   }
   return wasPresent;
+}
+
+/** Deletes the time the user went offline from the room. A user who is online stays. */
+export async function forgetOfflineRoomUser(ctx: WriterCtx, roomId: string, userId: string): Promise<void> {
+  const rows = await presence.listRoom(ctx, roomId, false);
+  if (rows.some((row) => row.userId === userId && !row.online)) await presence.removeRoomUser(ctx, roomId, userId);
+}
+
+/** "Show when I'm here". Missing means shown. */
+export const showsPresence = (profile: Doc<"profiles"> | null) => profile?.shows_presence !== false;
+
+/**
+ * Whether the user has the app open in the couple's app room, and otherwise when they last left
+ * it: `leftAppAt` when they said so (`member_status.left_app_at`), or the time the component marked
+ * them offline after their heartbeats stopped, whichever is newer. Reads no clock.
+ */
+export async function lastInApp(
+  ctx: ReaderCtx,
+  coupleId: string,
+  userId: string,
+  leftAppAt: string | undefined,
+): Promise<{ in_app: boolean; last_in_app_at: string | null }> {
+  const row = (await presence.listRoom(ctx, appRoom(coupleId), false)).find((member) => member.userId === userId);
+  if (row?.online) return { in_app: true, last_in_app_at: null };
+  const timedOutAt = row && row.lastDisconnected > 0 ? new Date(row.lastDisconnected).toISOString() : undefined;
+  const newest = [leftAppAt, timedOutAt].filter((time) => time !== undefined).sort().at(-1);
+  return { in_app: false, last_in_app_at: newest ?? null };
 }
 
 /** The users online in a room. Reads no clock, so queries may call it. */

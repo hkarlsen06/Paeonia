@@ -26,8 +26,7 @@ struct HomeStoriesStrip: View {
     /// It overlaps each avatar by `middleOverlap`.
     var middle: AnyView?
     var middleOverlap: CGFloat = 0
-    /// When the partner's place on the map was recorded, so its age shows under their portrait.
-    /// Nil without a map.
+    /// When the partner's place on the map was recorded, for the sheet about them. Nil without one.
     var partnerLocationCapturedAt: Date?
     var onMarkerMeasurements: (StoryMarkerMeasurements) -> Void = { _ in }
 
@@ -50,12 +49,13 @@ struct HomeStoriesStrip: View {
     @State private var partnerSize: CGSize = .zero
     @State private var ownNoteHeight: CGFloat = 0
     @State private var partnerNoteHeight: CGFloat = 0
-    /// How old the partner's place is, under their portrait, 0 while it is fresh or there is no map.
-    @State private var partnerAgeHeight: CGFloat = 0
+    /// When the partner was last in the app, under their portrait, 0 while it is hidden.
+    @State var partnerLastInAppHeight: CGFloat = 0
     /// The Busy bubble under your own portrait while you show as busy.
     @State private var ownStatusHeight: CGFloat = 0
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
+    @Environment(PartnerStatusModel.self) var partnerStatusModel: PartnerStatusModel?
     @Environment(\.screenWave) private var screenWave
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -291,9 +291,6 @@ extension HomeStoriesStrip {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { ownSize = $0 }
     }
 
-    /// The age line's last height counts only while the map gives one.
-    private var shownAgeHeight: CGFloat { partnerLocationCapturedAt == nil ? 0 : partnerAgeHeight }
-
     private func markerWidth(_ decoration: AvatarDecoration) -> CGFloat {
         let width = max(
             StoryNoteBubble.maxWidth, avatarSize + 2 * max(StoryRingAvatar.ringGap, avatarSize * decoration.outset)
@@ -388,19 +385,6 @@ extension HomeStoriesStrip {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { partnerSize = $0 }
     }
 
-    /// How old the partner's place is under the portrait, and their battery and weather on its edge.
-    private func partnerStatus(_ decoration: AvatarDecoration, hasStory: Bool) -> some View {
-        let name = people.partnerName
-        return ZStack(alignment: .top) {
-            if let partnerLocationCapturedAt {
-                statusSlot(height: shownAgeHeight, decoration: decoration) {
-                    PartnerLocationAge(capturedAt: partnerLocationCapturedAt) { partnerAgeHeight = $0 }
-                }
-            }
-            PartnerStatusBadge(partnerName: name, diameter: portraitDiameter, opensFromPortrait: !hasStory)
-        }
-    }
-
     /// The partner's portrait and action row form one story button. Without a story, the status badge
     /// over the portrait opens what the partner has right now.
     @ViewBuilder
@@ -420,8 +404,8 @@ extension HomeStoriesStrip {
             .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .opacity(ring == .noStory ? 0 : 1)
-                .frame(minHeight: PaeoniaSpacing.compactButtonHeight, alignment: .top)
-                .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : shownAgeHeight))
+                .frame(minHeight: pillMinHeight(ring), alignment: .top)
+                .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : shownLastInAppHeight))
         }
         .frame(width: markerWidth(decoration))
         .contentShape(Rectangle())

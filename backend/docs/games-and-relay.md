@@ -8,7 +8,7 @@ Read this before changing game functions, presence rooms, the Cloudflare relay o
 - A turn reminder marks its turn before it sends, so a turn that throws is logged and skipped instead of holding back every couple's reminders (`remindEachTurn`).
 - A game with a hidden secret returns it to the other partner only once the round is revealed or guessed. Draw & Guess is the exception: the guesser's phone gets the word, because it builds the letter tiles and picks hint letters from it.
 - Games never write to `memories`. Favorites of game items are deleted with the couple's other favorites in `lib/relationshipCleanup.ts`, not through `coupleGameRows`.
-- Presence callers check couple access and build the room from the couple id, so a client never names a room or a user. `appPresence:get_partner_presence` returns nobody unless both partners have `profiles.shows_presence` on (missing means on). Rooms time out on their own, so readers need no clock read or cron.
+- Presence callers check couple access and build the room from the couple id, so a client never names a room or a user. `appPresence:get_partner_presence` returns nobody, and `memberStatus:get_partner_status` no time the partner was last in the app, unless both partners have `profiles.shows_presence` on (missing means on). Rooms time out on their own, so readers need no clock read or cron.
 - A game push never carries the word, a drawing or written content. `step` is a fixed token the game picks, never content.
 
 ## Date and question time reminders

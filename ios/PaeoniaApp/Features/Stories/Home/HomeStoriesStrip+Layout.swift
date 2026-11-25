@@ -2,6 +2,37 @@ import SwiftUI
 
 /// Where the note bubble, the status bubbles and the pills sit around each portrait.
 extension HomeStoriesStrip {
+    /// When the partner left the app, while they are out of it and both of the two show it.
+    var partnerLastInAppAt: Date? {
+        guard let reading = partnerStatusModel?.reading, !reading.partnerInApp else { return nil }
+        return reading.partnerLastInAppAt
+    }
+
+    /// The line's last height counts only while it is in the layout.
+    var shownLastInAppHeight: CGFloat { partnerLastInAppAt == nil ? 0 : partnerLastInAppHeight }
+
+    /// When the partner was last in the app under the portrait, and their battery and weather on its edge.
+    func partnerStatus(_ decoration: AvatarDecoration, hasStory: Bool) -> some View {
+        let name = people.partnerName
+        return ZStack(alignment: .top) {
+            if let partnerLastInAppAt {
+                statusSlot(height: shownLastInAppHeight, decoration: decoration) {
+                    PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
+                }
+            }
+            PartnerStatusBadge(
+                partnerName: name, diameter: portraitDiameter, locationCapturedAt: partnerLocationCapturedAt,
+                opensFromPortrait: !hasStory
+            )
+        }
+    }
+
+    /// The partner's first pill. Without a story the line under the portrait takes the pill's place,
+    /// and at large text it can be taller, so the name under it moves down.
+    func pillMinHeight(_ ring: StoryRingState) -> CGFloat {
+        max(PaeoniaSpacing.compactButtonHeight, ring == .noStory ? shownLastInAppHeight : 0)
+    }
+
     /// Room above a pill: a row below the status bubbles while they show, with the same gap between
     /// the two rows as between the portrait and the first.
     func pillClearance(_ decoration: AvatarDecoration, below statusHeight: CGFloat) -> CGFloat {
@@ -38,7 +69,7 @@ extension HomeStoriesStrip {
             .padding(.bottom, noteClearance(decoration))
     }
 
-    /// How old the partner's place is, or your own Busy, in the slot under the portrait, where the
+    /// When the partner was last in the app, or your own Busy, in the slot under the portrait, where the
     /// first pill goes, and centred so it stays on screen when the portrait sits near the edge. The
     /// pill moves one row down (`pillClearance(_:below:)`). It sits over the avatar's button, not in
     /// it, so a tap on Busy opens its menu and not the stories.

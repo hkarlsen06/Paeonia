@@ -9,10 +9,11 @@ import { findProfile } from "./profiles";
 import { rateLimiter } from "./rateLimits";
 import { nowIso } from "./time";
 
-// The battery and weather each person shares with their partner (`memberStatus.ts`). One row per
-// person in a couple. The partner reads it through `partnerStatusFor`, so the app and the widgets
-// apply the same rules. The phone reports its battery, and the server looks up the weather at the
-// person's last shared position (`memberStatusWeather.ts`).
+// The battery and weather each person shares with their partner (`memberStatus.ts`), and when they
+// last left the app (`appPresence.ts`). One row per person in a couple. The partner reads the
+// battery and weather through `partnerStatusFor`, so the app and the widgets apply the same rules.
+// The phone reports its battery, and the server looks up the weather at the person's last shared
+// position (`memberStatusWeather.ts`).
 
 export type BatteryStatus = NonNullable<Doc<"member_status">["battery"]>;
 export type WeatherStatus = NonNullable<Doc<"member_status">["weather"]>;
@@ -140,13 +141,13 @@ export function weatherChangeIsVisible(before: WeatherStatus | undefined, after:
   );
 }
 
-/** Stores the person's battery or weather over what was there. */
+/** Stores the person's battery, weather or time they left the app over what was there. */
 export async function writeMemberStatus(
   ctx: WriterCtx,
   coupleId: string,
   userId: string,
   existing: Doc<"member_status"> | null,
-  patch: { battery: BatteryStatus } | { weather: WeatherStatus },
+  patch: { battery: BatteryStatus } | { weather: WeatherStatus } | { left_app_at: string },
 ): Promise<void> {
   if (existing) {
     await ctx.db.patch(existing._id, withUpdatedAt(patch));
@@ -163,15 +164,15 @@ export async function clearMemberStatusPart(
   ctx: WriterCtx,
   coupleId: string,
   userId: string,
-  part: "battery" | "weather",
+  part: "battery" | "weather" | "left_app_at",
 ): Promise<boolean> {
   const row = await findMemberStatus(ctx, coupleId, userId);
   if (row?.[part] === undefined) return false;
-  const other = part === "battery" ? row.weather : row.battery;
-  if (other === undefined) {
+  const rest = (["battery", "weather", "left_app_at"] as const).filter((name) => name !== part && row[name] !== undefined);
+  if (rest.length === 0) {
     await ctx.db.delete(row._id);
   } else {
-    await ctx.db.patch(row._id, withUpdatedAt(part === "battery" ? { battery: undefined } : { weather: undefined }));
+    await ctx.db.patch(row._id, withUpdatedAt({ [part]: undefined }));
   }
   return true;
 }

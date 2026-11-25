@@ -27535,6 +27535,24 @@
         }
       }
     },
+    "home.partnerLastInApp.accessibility" : {
+      "comment" : "VoiceOver text for the time under the partner's avatar on the Us tab: when they last had Paeonia open. %@ is a relative time, such as 24 minutes ago.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last in the app %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sist i appen %@"
+          }
+        }
+      }
+    },
     "home.partnerStatus.batteryCharging" : {
       "comment" : "The partner's battery level while their phone charges. %@ is a percentage, such as 64 %.",
       "extractionState" : "manual",
@@ -27661,6 +27679,24 @@
         }
       }
     },
+    "home.partnerStatus.justNow" : {
+      "comment" : "In the sheet about the partner, under their battery, location or weather, when it was updated less than a minute ago. Older ones show a time such as 24 minutes ago.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akkurat nå"
+          }
+        }
+      }
+    },
     "home.partnerStatus.localTime" : {
       "comment" : "Row label in the sheet about the partner: the time of day where the partner is.",
       "extractionState" : "manual",
@@ -27679,6 +27715,24 @@
         }
       }
     },
+    "home.partnerStatus.location" : {
+      "comment" : "Row label in the sheet about the partner, above how long ago their location on the Us tab map was updated, such as 24 minutes ago.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posisjon"
+          }
+        }
+      }
+    },
     "home.partnerStatus.title" : {
       "comment" : "Title of the sheet about the partner right now, opened from the small weather and battery capsule by their avatar on the Us tab. Also the VoiceOver name of that capsule. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -27693,24 +27747,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ akkurat nå"
-          }
-        }
-      }
-    },
-    "home.partnerStatus.updated" : {
-      "comment" : "Under the partner's weather or battery: how long ago it was read. %@ is a relative time, such as 10 minutes ago.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updated %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Oppdatert %@"
           }
         }
       }
@@ -27734,7 +27770,7 @@
       }
     },
     "home.partnerStatus.weatherSources" : {
-      "comment" : "Link under Apple's Weather mark to Apple's page about where the weather data comes from. Apple requires it wherever its weather shows.",
+      "comment" : "Link under Apple's Weather mark, at the right of the weather row in the sheet about the partner, to Apple's page about where the weather data comes from. Apple requires it wherever its weather shows.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47064,19 +47100,19 @@
       }
     },
     "settings.presence.footer" : {
-      "comment" : "Text in the popover that the info button after Show when I'm here opens, on the More tab. It covers only the floating picture and where the person is in the app. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
+      "comment" : "Text in the popover that the info button after Show when I'm here opens, on the More tab. It covers the floating picture, where the person is in the app, and how long ago they were last in the app, shown under their picture on the Us tab. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows your avatar and current screen to %1$@ while you're both in the app or on a call together. Turning this off hides theirs too."
+            "value" : "Shows your avatar and current screen to %1$@ while you're both in the app or on a call together, and when you were last in the app. Turning this off hides theirs too."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser bildet ditt og hvor du er i appen til %1$@ når dere begge er inne eller ringer sammen. Slår du dette av, skjules bildet til %1$@ også."
+            "value" : "Viser bildet ditt og hvor du er i appen til %1$@ når dere begge er inne eller ringer sammen, og når du sist var i appen. Slår du dette av, skjules det samme om %1$@ også."
           }
         }
       }

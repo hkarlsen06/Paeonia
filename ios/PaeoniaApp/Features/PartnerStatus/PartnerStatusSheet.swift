@@ -1,12 +1,14 @@
 import SwiftUI
 import WeatherKit
 
-/// What the partner has right now: their local time, their battery and the weather where they are,
-/// with how old each is. Apple asks for its Weather mark and a link to its data sources wherever
-/// WeatherKit's weather shows, so the sheet carries both.
+/// What the partner has right now: their local time, their battery, how old their place on the map
+/// is and the weather where they are, with how old each is. Apple asks for its Weather mark and a
+/// link to its data sources wherever WeatherKit's weather shows, so the weather row carries both.
 struct PartnerStatusSheet: View {
     let status: PartnerStatusModel
     let partnerName: String
+    /// When the partner's place on the map was recorded. Nil without a map.
+    let locationCapturedAt: Date?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -48,11 +50,16 @@ struct PartnerStatusSheet: View {
                 Section {
                     batteryRow(summary.battery, now: now)
                 }
-                // Last, so Apple's mark and link close the sheet instead of sitting between rows.
+                if let locationCapturedAt {
+                    Section {
+                        row(
+                            title: Text(.homePartnerStatusLocation), detail: age(locationCapturedAt, now: now),
+                            symbol: "location", isMulticolor: false
+                        )
+                    }
+                }
                 Section {
                     weatherRow(summary.weather, now: now)
-                } footer: {
-                    attributionFooter
                 }
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
@@ -64,11 +71,17 @@ struct PartnerStatusSheet: View {
     private func weatherRow(_ weather: LockScreenWeather, now: Date) -> some View {
         switch weather {
         case let .current(temperature, symbol, condition):
-            row(
-                title: Text(verbatim: PartnerStatusText.weather(temperatureC: temperature, condition: condition)),
-                detail: updated(status.reading?.weather?.reportedAt, now: now),
-                symbol: symbol
-            )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
+                    Spacer(minLength: 0)
+                    attribution(alignment: .trailing)
+                }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                    currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
+                    attribution(alignment: .leading)
+                }
+            }
         case .tooOld:
             row(title: Text(.homePartnerStatusWeatherTooOld), detail: nil, symbol: "cloud")
         case .notShared:
@@ -82,7 +95,7 @@ struct PartnerStatusSheet: View {
         case let .level(percent, isCharging):
             row(
                 title: Text(verbatim: PartnerStatusText.battery(percent: percent, isCharging: isCharging)),
-                detail: updated(status.reading?.battery?.reportedAt, now: now),
+                detail: status.reading?.battery.map { age($0.reportedAt, now: now) },
                 symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging)
             )
         case .tooOld:
@@ -92,7 +105,9 @@ struct PartnerStatusSheet: View {
         }
     }
 
-    private func row(title: Text, detail: Text?, symbol: String) -> some View {
+    /// A multicolor symbol keeps its own colors, such as a battery's. Another takes the accent, as
+    /// the clock does.
+    private func row(title: Text, detail: Text?, symbol: String, isMulticolor: Bool = true) -> some View {
         Label {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 title
@@ -106,36 +121,52 @@ struct PartnerStatusSheet: View {
             }
         } icon: {
             Image(systemName: symbol)
-                .symbolRenderingMode(.multicolor)
+                .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
         }
         .accessibilityElement(children: .combine)
     }
 
-    /// "Updated 10 minutes ago".
-    private func updated(_ date: Date?, now: Date) -> Text? {
-        date.map { Text(.homePartnerStatusUpdated($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))) }
+    private func currentWeather(temperature: Double, symbol: String, condition: String, now: Date) -> some View {
+        row(
+            title: Text(verbatim: PartnerStatusText.weather(temperatureC: temperature, condition: condition)),
+            detail: status.reading?.weather.map { age($0.reportedAt, now: now) },
+            symbol: symbol
+        )
     }
 
-    /// Apple's Weather mark, and the link to the data sources behind the weather.
+    /// "24 minutes ago", or "Just now" under a minute, which also covers a phone whose clock runs a
+    /// little ahead. The sheet's timeline redraws it every minute.
+    private func age(_ date: Date, now: Date) -> Text {
+        guard now.timeIntervalSince(date) >= 60 else { return Text(.homePartnerStatusJustNow) }
+        let style = Date.RelativeFormatStyle(
+            presentation: .named, unitsStyle: .wide, capitalizationContext: .beginningOfSentence
+        )
+        return Text(verbatim: date.formatted(style))
+    }
+
+    /// Apple's Weather mark over the link to the data sources behind the weather, as one link.
     @ViewBuilder
-    private var attributionFooter: some View {
+    private func attribution(alignment: HorizontalAlignment) -> some View {
         if let attribution {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                AsyncImage(
-                    url: colorScheme == .dark ? attribution.combinedMarkDarkURL : attribution.combinedMarkLightURL
-                ) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    Color.clear
-                }
-                .frame(height: 12)
-                .accessibilityLabel(Text(verbatim: attribution.serviceName))
-                Link(destination: attribution.legalPageURL) {
+            Link(destination: attribution.legalPageURL) {
+                VStack(alignment: alignment, spacing: PaeoniaSpacing.space4) {
+                    AsyncImage(
+                        url: colorScheme == .dark ? attribution.combinedMarkDarkURL : attribution.combinedMarkLightURL
+                    ) { image in
+                        image.resizable().scaledToFit()
+                    } placeholder: {
+                        // About the mark's shape, so the row keeps its layout while it loads.
+                        Color.clear.aspectRatio(4.5, contentMode: .fit)
+                    }
+                    .frame(height: 12)
+                    .accessibilityLabel(Text(verbatim: attribution.serviceName))
                     Text(.homePartnerStatusWeatherSources)
+                        .font(PaeoniaTypography.caption)
                 }
-                .font(PaeoniaTypography.caption)
+                .paeoniaTapTarget()
             }
-            .padding(.top, PaeoniaSpacing.space4)
+            // Only the link opens the page, not the whole row.
+            .buttonStyle(.borderless)
         }
     }
 

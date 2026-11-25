@@ -23,7 +23,8 @@
   }
 
   enum DeveloperPartnerStatusFixture {
-    /// Robin's phone at 64 % and snow where Robin is, both a few minutes old.
+    /// Robin's phone at 64 % and snow where Robin is, both a few minutes old, and Robin last in the
+    /// app 24 minutes ago.
     static var shared: PartnerStatusReading {
       PartnerStatusReading(
         sharesBattery: true,
@@ -32,7 +33,8 @@
           temperatureC: -3.4, condition: "snow", symbol: "cloud.snow.fill", isDaylight: true,
           reportedAt: .now.addingTimeInterval(-20 * 60)
         ),
-        partnerTimeZoneID: "Europe/Oslo"
+        partnerTimeZoneID: "Europe/Oslo",
+        partnerLastInAppAt: .now.addingTimeInterval(-24 * 60)
       )
     }
 

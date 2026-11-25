@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
@@ -8,7 +7,18 @@ import { requireUserId } from "./lib/auth";
 import type { WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { uuidArg } from "./lib/ids";
-import { appRoom, drawingRoom, type MemoryPhotoPlace, placesInApp, setMemoryPhoto, setPresent } from "./lib/presence";
+import { clearMemberStatusPart, findMemberStatus, writeMemberStatus } from "./lib/memberStatus";
+import {
+  appRoom,
+  drawingRoom,
+  forgetOfflineRoomUser,
+  type MemoryPhotoPlace,
+  placesInApp,
+  setMemoryPhoto,
+  setPresent,
+  showsPresence,
+} from "./lib/presence";
+import { nowIso } from "./lib/time";
 import { findProfile, updateProfile } from "./lib/profiles";
 
 // Whether the partner has Paeonia open, and where in it they are: a game, the drawing, a memory's
@@ -21,11 +31,9 @@ import { findProfile, updateProfile } from "./lib/profiles";
  */
 const APP_PRESENCE_TIMEOUT_MS = 30_000;
 
-const showsPresence = (profile: Doc<"profiles"> | null) => profile?.shows_presence !== false;
-
 /**
  * The app room, the drawing room while `drawing`, and the room of `memoryPhoto`. Leaving leaves
- * them all.
+ * them all. Returns whether the user was in the app room before.
  */
 async function setInApp(
   ctx: WriterCtx,
@@ -35,9 +43,10 @@ async function setInApp(
   drawing = false,
   memoryPhoto: MemoryPhotoPlace | null = null,
 ) {
-  await setPresent(ctx, appRoom(coupleId), userId, present, APP_PRESENCE_TIMEOUT_MS);
+  const wasInApp = await setPresent(ctx, appRoom(coupleId), userId, present, APP_PRESENCE_TIMEOUT_MS);
   await setPresent(ctx, drawingRoom(coupleId), userId, present && drawing, APP_PRESENCE_TIMEOUT_MS);
   await setMemoryPhoto(ctx, coupleId, userId, present ? memoryPhoto : null, APP_PRESENCE_TIMEOUT_MS);
+  return wasInApp;
 }
 
 /**
@@ -57,17 +66,30 @@ export const set_app_presence = mutation({
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const present = args.p_present && showsPresence(await findProfile(ctx, userId));
+    const shows = showsPresence(await findProfile(ctx, userId));
+    const present = args.p_present && shows;
     const memoryPhoto = args.p_memory_photo && {
       memory_id: uuidArg(args.p_memory_photo.memory_id),
       media_id: uuidArg(args.p_memory_photo.media_id),
     };
-    await setInApp(ctx, coupleId, userId, present, args.p_drawing, memoryPhoto);
+    const wasInApp = await setInApp(ctx, coupleId, userId, present, args.p_drawing, memoryPhoto);
+    // The partner sees when this person was last here (`get_partner_status`). Coming back deletes the
+    // last time, so only the latest is kept, here or in the presence component after a timeout.
+    if (present && !wasInApp) {
+      await clearMemberStatusPart(ctx, coupleId, userId, "left_app_at");
+    } else if (!present && wasInApp && shows) {
+      const existing = await findMemberStatus(ctx, coupleId, userId);
+      await writeMemberStatus(ctx, coupleId, userId, existing, { left_app_at: nowIso() });
+    }
     return null;
   },
 });
 
-/** Turns "Show when I'm here" on or off. Off takes the caller out of the app rooms at once. */
+/**
+ * Turns "Show when I'm here" on or off. Off takes the caller out of the app rooms at once. Either
+ * change deletes when each of the two last left the app, so nobody sees a time from while one of
+ * them could not see the other's.
+ */
 export const set_shows_presence = mutation({
   args: { p_shows: v.boolean() },
   handler: async (ctx, args) => {
@@ -78,10 +100,14 @@ export const set_shows_presence = mutation({
     if (!profile || profile.deleted_at !== undefined) {
       return fail("P0002", "active profile was not found");
     }
+    if (!args.p_shows) await setInApp(ctx, coupleId, userId, false);
     if (showsPresence(profile) !== args.p_shows) {
       await updateProfile(ctx, profile, { shows_presence: args.p_shows });
+      for (const member of await listActiveMembers(ctx, coupleId)) {
+        await forgetOfflineRoomUser(ctx, appRoom(coupleId), member.user_id);
+        await clearMemberStatusPart(ctx, coupleId, member.user_id, "left_app_at");
+      }
     }
-    if (!args.p_shows) await setInApp(ctx, coupleId, userId, false);
     return { shows_presence: args.p_shows };
   },
 });

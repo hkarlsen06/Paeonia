@@ -3,7 +3,7 @@ import SwiftUI
 
 /// "306 km" on one line in the middle of Home's bar, after the arrow that points to the partner.
 /// The bar shows it only while the couple is apart (`HomeMapCouple.isTogether`). How old the
-/// partner's place is shows under their avatar (`PartnerLocationAge`).
+/// partner's place is shows in the sheet about them (`PartnerStatusSheet`).
 struct HomeMapDistanceLine: View {
     let current: LocationPoint
     let partner: LocationPoint

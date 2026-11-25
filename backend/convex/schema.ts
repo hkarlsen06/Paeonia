@@ -894,9 +894,10 @@ export default defineSchema({
     .index("by_couple_id_user_id", ["couple_id", "user_id"])
     .index("by_user_id_updated_at", ["user_id", "updated_at"]),
 
-  // The battery and weather one person shares with their partner right now (`memberStatus.ts`). One row
-  // per person in a couple. The person's phones write the battery and the server the weather
-  // (`memberStatusWeather.ts`), and each overwrites the last.
+  // The battery and weather one person shares with their partner right now (`memberStatus.ts`), and when
+  // they last left the app. One row per person in a couple. The person's phones write the battery, the
+  // server the weather (`memberStatusWeather.ts`), and `set_app_presence` the time they left. Each
+  // overwrites the last.
   // Weather is kept only while the person shares their location and has not paused it. FK: couple_id ->
   // couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   member_status: defineTable({
@@ -927,6 +928,9 @@ export default defineSchema({
         reported_at: ts,
       }),
     ),
+    // When the person last left the app, while they show their presence (`set_app_presence`). An app
+    // that stops without saying so leaves its time in the presence component instead (`lastInApp`).
+    left_app_at: optTs,
     updated_at: ts,
   })
     .index("by_couple_id_user_id", ["couple_id", "user_id"])

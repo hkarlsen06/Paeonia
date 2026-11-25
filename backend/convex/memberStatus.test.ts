@@ -129,7 +129,7 @@ describe("access", () => {
     const couple = await sharingCouple(t);
     const other = await createCouple(t);
     await battery(couple.first);
-    expect(await statusOf(other.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null } } });
+    expect(await statusOf(other.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null }, in_app: false, last_in_app_at: null } });
   });
 });
 
@@ -137,7 +137,7 @@ describe("battery", () => {
   test("the partner sees the newest report, and an older one changes nothing", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    expect(await statusOf(couple.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null } } });
+    expect(await statusOf(couple.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null }, in_app: false, last_in_app_at: null } });
 
     expect(await battery(couple.first, 80)).toEqual({ stored: true, shares_battery: true });
     expect(await battery(couple.first, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false, shares_battery: true });

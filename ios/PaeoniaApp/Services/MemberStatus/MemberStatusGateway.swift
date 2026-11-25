@@ -22,6 +22,10 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
     var ownTalkStatus: TalkStatus = .free
     /// The partner's free or busy, for the dot on their avatar and the question before a call.
     var partnerTalkStatus: TalkStatus = .free
+    /// The partner has Paeonia open. False while either of the two hides it ("Show when I'm here").
+    var partnerInApp = false
+    /// When the partner last left Paeonia, nil while they have it open, hide it, or never left it.
+    var partnerLastInAppAt: Date?
 }
 
 /// The `memberStatus:*` functions.
@@ -184,12 +188,16 @@ nonisolated private struct PartnerStatusRow: Decodable {
         let weather: LockScreenSnapshot.Weather?
         let timeZoneID: String?
         let talkStatus: TalkStatus
+        let inApp: Bool
+        let lastInAppAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case battery
             case weather
             case timeZoneID = "time_zone_id"
             case talkStatus = "talk_status"
+            case inApp = "in_app"
+            case lastInAppAt = "last_in_app_at"
         }
     }
 
@@ -207,7 +215,8 @@ nonisolated private struct PartnerStatusRow: Decodable {
         PartnerStatusReading(
             sharesBattery: sharesBattery, battery: partner?.battery, weather: partner?.weather,
             partnerTimeZoneID: partner?.timeZoneID, ownTalkStatus: talkStatus,
-            partnerTalkStatus: partner?.talkStatus ?? .free
+            partnerTalkStatus: partner?.talkStatus ?? .free, partnerInApp: partner?.inApp ?? false,
+            partnerLastInAppAt: partner?.lastInAppAt
         )
     }
 }

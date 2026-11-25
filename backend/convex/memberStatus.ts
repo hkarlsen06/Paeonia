@@ -9,6 +9,7 @@ import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
 import { shownPartnerTimeZone } from "./lib/locationPause";
+import { lastInApp, showsPresence } from "./lib/presence";
 import { MAX_BUSY_MS, talkStatusView } from "./lib/talkStatus";
 import {
   batteryChangeIsVisible,
@@ -233,9 +234,10 @@ export const expire_talk_status = internalMutation({
 /**
  * The caller's own "Share my battery", and the partner's battery and weather as `partnerStatusFor`
  * allows, with the partner's time zone for their local time while they share their location
- * (`shownPartnerTimeZone`), and both people's free or busy (`talk_status`). `partner` is null
- * without an active partner. It reads no clock. The app judges how old a reading is from its
- * `reported_at`.
+ * (`shownPartnerTimeZone`), and both people's free or busy (`talk_status`). The partner's `in_app`
+ * and `last_in_app_at` (`lastInApp`) follow "Show when I'm here": while either person has it off,
+ * they are false and null. `partner` is null without an active partner. It reads no clock. The app
+ * judges how old a reading is from its `reported_at`.
  */
 export const get_partner_status = query({
   args: {},
@@ -250,13 +252,19 @@ export const get_partner_status = query({
       return { shares_battery: shares, talk_status: talkStatus, partner: null };
     }
     const status = await partnerStatusFor(ctx, coupleId, userId, partnerId);
+    const partnerProfile = await findProfile(ctx, partnerId);
+    const presence =
+      showsPresence(own) && showsPresence(partnerProfile)
+        ? await lastInApp(ctx, coupleId, partnerId, (await findMemberStatus(ctx, coupleId, partnerId))?.left_app_at)
+        : { in_app: false, last_in_app_at: null };
     return {
       shares_battery: shares,
       talk_status: talkStatus,
       partner: {
         ...status,
         time_zone_id: await shownPartnerTimeZone(ctx, coupleId, partnerId),
-        talk_status: talkStatusView((await findProfile(ctx, partnerId))?.talk_status),
+        talk_status: talkStatusView(partnerProfile?.talk_status),
+        ...presence,
       },
     };
   },

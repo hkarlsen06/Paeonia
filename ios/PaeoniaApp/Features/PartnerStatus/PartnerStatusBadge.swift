@@ -10,6 +10,8 @@ struct PartnerStatusBadge: View {
     let partnerName: String
     /// The portrait's frame, which the bubbles sit on the edge of.
     let diameter: CGFloat
+    /// When the partner's place on the map was recorded, for the sheet. Nil without a map.
+    var locationCapturedAt: Date?
     /// The partner has no story, so the portrait under the badge opens the sheet too.
     var opensFromPortrait = false
 
@@ -29,7 +31,7 @@ struct PartnerStatusBadge: View {
                 }
             }
             .sheet(isPresented: $isShowingSheet) {
-                PartnerStatusSheet(status: status, partnerName: partnerName)
+                PartnerStatusSheet(status: status, partnerName: partnerName, locationCapturedAt: locationCapturedAt)
             }
             .preference(key: HomeIsCoveredKey.self, value: isShowingSheet)
         }

@@ -23,6 +23,10 @@ const enterApp = (user: TestUser, drawing = false) => setInApp(user, true, drawi
 const setShows = (user: TestUser, shows: boolean) =>
   user.as.mutation(api.appPresence.set_shows_presence, { p_shows: shows });
 const partnerOf = (user: TestUser) => user.as.query(api.appPresence.get_partner_presence, {});
+const lastInAppOf = async (user: TestUser) => {
+  const partner = (await user.as.query(api.memberStatus.get_partner_status, {})).partner;
+  return { in_app: partner?.in_app, last_in_app_at: partner?.last_in_app_at };
+};
 const inAppRoom = (t: TestConvex, coupleId: string) =>
   t.run((ctx) => ctx.runQuery(components.presence.public.listRoom, { roomId: appRoom(coupleId) }));
 
@@ -101,6 +105,65 @@ describe("partner presence", () => {
     expect(await partnerOf(couple.second)).toEqual({ shows_presence: false, partner: null });
     expect(await partnerOf(couple.first)).toEqual({ shows_presence: true, partner: null });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the partner sees when this person was last in the app, while both show their presence", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: false, last_in_app_at: null });
+
+    await enterApp(couple.first);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: true, last_in_app_at: null });
+    vi.setSystemTime(new Date("2026-11-15T12:05:00.000Z"));
+    await setInApp(couple.first, false);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: false, last_in_app_at: "2026-11-15T12:05:00.000Z" });
+
+    // An app that stops without saying so is out once its heartbeats time out.
+    vi.setSystemTime(new Date("2026-11-15T12:10:00.000Z"));
+    await enterApp(couple.first);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const timedOut = await lastInAppOf(couple.second);
+    expect(timedOut.in_app).toBe(false);
+    expect(timedOut.last_in_app_at! > "2026-11-15T12:10:00.000Z").toBe(true);
+
+    // Coming back deletes the earlier time, so only the latest is kept.
+    await enterApp(couple.first);
+    expect((await t.run((ctx) => ctx.db.query("member_status").collect())).map((row) => row.left_app_at)).toEqual([]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    // Hiding works both ways, and turning it off deletes both kinds of stored time.
+    await setShows(couple.second, false);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: false, last_in_app_at: null });
+    await setShows(couple.second, true);
+    await setShows(couple.first, false);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: false, last_in_app_at: null });
+    await setShows(couple.first, true);
+    expect(await lastInAppOf(couple.second)).toEqual({ in_app: false, last_in_app_at: null });
+    const stored = await t.run((ctx) => ctx.db.query("member_status").collect());
+    expect(stored.map((row) => row.left_app_at)).toEqual([]);
+  });
+
+  test("a time from while one of the two hid stays hidden after they show again", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const storedTimes = async () =>
+      (await t.run((ctx) => ctx.db.query("member_status").collect())).map((row) => row.left_app_at);
+
+    // The partner leaves the app and says so.
+    await setShows(couple.first, false);
+    await enterApp(couple.second);
+    await setInApp(couple.second, false);
+    expect(await storedTimes()).toEqual([expect.any(String)]);
+    await setShows(couple.first, true);
+    expect(await storedTimes()).toEqual([]);
+    expect(await lastInAppOf(couple.first)).toEqual({ in_app: false, last_in_app_at: null });
+
+    // The partner's app stops without saying so.
+    await setShows(couple.first, false);
+    await enterApp(couple.second);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await setShows(couple.first, true);
+    expect(await lastInAppOf(couple.first)).toEqual({ in_app: false, last_in_app_at: null });
   });
 
   test("says which games and chat the partner has open, and where they type", async () => {
