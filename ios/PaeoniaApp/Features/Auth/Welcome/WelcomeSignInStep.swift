@@ -9,7 +9,7 @@ import UIKit
 /// Support below it.
 ///
 /// On the start path the drawing flies in from the canvas (`WelcomeFlowView`), and
-/// `arrival` holds back the Home Screen, then the rest, until it is far enough.
+/// `arrival` holds back the Home Screen and the rest until it has nearly landed.
 struct WelcomeSignInStep: View {
     let mode: WelcomeSignInMode
     let isWorking: Bool
@@ -183,8 +183,10 @@ struct WelcomeSignInStep: View {
             .frame(height: fillsHeight ? nil : 200)
             // Fades only, because the flying picture aims at the drawing's place. It is
             // there well before the picture lands in it.
-            .animation(PaeoniaMotion.easeOut(duration: 0.45)) {
-                $0.opacity(arrival >= .gliding ? 1 : 0)
+            // Slow to start, unlike other entrances, so it builds up behind the picture
+            // as the picture slows into its place. The eye is on the picture.
+            .animation(PaeoniaMotion.standardCurve(duration: 0.45)) {
+                $0.opacity(arrival >= .settling ? 1 : 0)
             }
         } else {
             WelcomeSignInPicture()
@@ -308,9 +310,11 @@ struct WelcomeSignInStep: View {
 enum FirstDrawingArrival: Int, Comparable {
     /// A picture of it still covers the canvas, which fades out under it.
     case onCanvas
-    /// The picture glides into the widget while the Home Screen fades in around it.
+    /// The picture glides toward the widget's place over the plain background, so the
+    /// drawing keeps the dark it had on the canvas.
     case gliding
-    /// Nearly there, so the headline and the buttons come in.
+    /// Nearly there and inside the Home Screen's outline, so the Home Screen, the
+    /// headline and the buttons come in.
     case settling
     /// The widget shows the drawing itself.
     case landed

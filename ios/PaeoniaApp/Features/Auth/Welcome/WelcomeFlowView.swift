@@ -12,10 +12,10 @@ import UIKit
 /// on a still screen instead of in the fade.
 ///
 /// A sent drawing travels into sign-in. A picture of it covers the canvas while the
-/// canvas fades out under it, then glides to the widget's place on the Home Screen
-/// picture that fades in around it. The widget comes in around the drawing once it
-/// has landed, and the rest of sign-in as it lands. Under Reduce Motion the canvas and
-/// sign-in only crossfade.
+/// canvas fades out under it, then glides to the widget's place on a Home Screen
+/// picture. The Home Screen and the rest of sign-in come in as it nearly lands, and the
+/// widget around the drawing once it has. Under Reduce Motion the canvas and sign-in
+/// only crossfade.
 struct WelcomeFlowView: View {
     let model: WelcomeFlowModel
     let isWorking: Bool
@@ -145,8 +145,8 @@ struct WelcomeFlowView: View {
 
     private static let drawingFade = PaeoniaMotion.easeOut(duration: 0.7)
     /// The picture's trip from the canvas to the widget. A spring covers most of it
-    /// early, so the picture is about the widget's size while the Home Screen is there
-    /// around it.
+    /// early, so the picture is about the widget's size and inside the Home Screen's
+    /// outline by the time that comes in.
     private static let glide = Animation.spring(duration: 0.65, bounce: 0)
 
     // MARK: Carrying the drawing
@@ -172,7 +172,7 @@ struct WelcomeFlowView: View {
                     advance(handOff.id, to: .landed)
                 }
             }
-            try? await Task.sleep(for: .seconds(0.4))
+            try? await Task.sleep(for: .seconds(0.3))
             advance(handOff.id, to: .settling)
             // Taking the drawing screen down costs a frame, so it waits until sign-in
             // has come in.
