@@ -39,19 +39,26 @@ extension DailyChallengeScreen {
         }
     }
 
+    static let recentPageSize = 25
+
     @ViewBuilder
     var conversationSection: some View {
-        if !tabContent.recent.isEmpty {
+        let recent = tabContent.recent
+        if !recent.isEmpty {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsRecentConversations)
                     .font(PaeoniaTypography.sectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
-                LazyVStack(spacing: PaeoniaSpacing.space12) {
-                    ForEach(tabContent.recent) { todayRow($0) }
+                // Every row shown is built up front, and the screen adds a page as the person
+                // nears the end. A lazy stack guessed the height of rows it had not
+                // built and corrected the guess as each came on screen, and the list hitched
+                // while scrolling down.
+                VStack(spacing: PaeoniaSpacing.space12) {
+                    ForEach(recent.prefix(shownRecentCount)) { todayRow($0) }
                 }
-                // Lazy rows sit in the scroll view's space. Without the group, a section that
-                // glides moves its rows twice, so they start a section's height out of place.
+                // Without the group, a section that glides moves its rows twice, so they start
+                // a section's height out of place.
                 .geometryGroup()
             }
         }

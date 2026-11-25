@@ -52,6 +52,8 @@ struct DailyChallengeScreen: View {
     /// Keeps the hero card up after today's answer until its seal moment has played, so
     /// the answer flow it opened zooms back into it. Armed when the card opens the flow.
     @State private var heroHold = DailyPromptCardHold()
+    /// How many conversations the Conversations section shows. More come in near the end.
+    @State var shownRecentCount = DailyChallengeScreen.recentPageSize
 
     private var isChatOpen: Bool {
         chatQuestion.wrappedValue != nil || conversationChat != nil
@@ -72,6 +74,13 @@ struct DailyChallengeScreen: View {
                 // The same gap above the tab bar as between the sections.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)
                 .paeoniaReadableWidth(alignment: .leading)
+            }
+            // The next page of conversations comes in two screens before the end, so it is
+            // built before the person reaches it.
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.visibleRect.maxY > geometry.contentSize.height - 2 * geometry.containerSize.height
+            } action: { _, isNearEnd in
+                if isNearEnd { showMoreRecent() }
             }
             .refreshable { await refresh() }
             .task(id: focusedQuestionIDs.wrappedValue) {
@@ -193,6 +202,13 @@ struct DailyChallengeScreen: View {
             )
             .zoomSource(DailyFlowZoom.questions, in: zoomNamespace)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+        }
+    }
+
+    /// Adds the next page of conversations, while more wait.
+    private func showMoreRecent() {
+        if tabContent.recent.count > shownRecentCount {
+            shownRecentCount += Self.recentPageSize
         }
     }
 
