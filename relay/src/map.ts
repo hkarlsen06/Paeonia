@@ -63,10 +63,11 @@ const RESOURCES: MapResource[] = [
   { path: /^\/styles\/dark$/, maxAge: HOUR, rewrite: rewriteStyle },
   // The tile list names the current planet build. It is short-lived so a new build
   // shows soon, and so the app's check of the map reaches OpenFreeMap during an outage.
-  { path: /^\/planet$/, maxAge: 10 * MINUTE, rewrite: rewriteTiles },
+  // OpenFreeMap's style can name its `backup_planet` tile set in place of `planet`.
+  { path: /^\/(?:backup_)?planet$/, maxAge: 10 * MINUTE, rewrite: rewriteTiles },
   // A tile's path holds its planet build, such as `20261115_080022_pt`, and a sprite's path holds a
   // hash, so neither changes.
-  { path: /^\/planet\/\d{8}_\d{6}_pt\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.pbf$/, accepts: isTile, maxAge: 30 * DAY },
+  { path: /^\/(?:backup_)?planet\/\d{8}_\d{6}_pt\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.pbf$/, accepts: isTile, maxAge: 30 * DAY },
   { path: /^\/sprites\/[\w-]+\/[\w-]+(@2x)?\.(json|png)$/, maxAge: 30 * DAY },
   { path: /^\/fonts\/([\w ,]+)\/(\d{1,5})-(\d{1,5})\.pbf$/, accepts: isGlyphFile, maxAge: 7 * DAY },
 ];

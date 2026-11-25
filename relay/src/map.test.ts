@@ -92,6 +92,7 @@ test("tiles, glyphs and sprites come back as OpenFreeMap sent them", async () =>
     "/planet/20261115_080022_pt/14/8712/4747.pbf": `${upstream}/planet/20261115_080022_pt/14/8712/4747.pbf`,
     "/planet/20261115_080022_pt/0/0/0.pbf": `${upstream}/planet/20261115_080022_pt/0/0/0.pbf`,
     "/planet/20261122_080511_pt/14/16383/16383.pbf": `${upstream}/planet/20261122_080511_pt/14/16383/16383.pbf`,
+    "/backup_planet/20261122_124456_pt/14/8712/4747.pbf": `${upstream}/backup_planet/20261122_124456_pt/14/8712/4747.pbf`,
     "/fonts/Noto%20Sans%20Regular/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/65280-65535.pbf`,
     "/fonts/Noto%20Sans%20Regular/0-255.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/0-255.pbf`,
     "/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf`,
@@ -142,6 +143,7 @@ test("an answer is cached for as long as its kind allows", async () => {
   const lifetimes: Record<string, [Response, string]> = {
     "/styles/dark": [json(style), "public, max-age=3600"],
     "/planet": [json(tileList), "public, max-age=600"],
+    "/backup_planet": [json(tileList), "public, max-age=600"],
     "/planet/20261115_080022_pt/0/0/0.pbf": [new Response("tile"), "public, max-age=2592000"],
     "/sprites/ofm_f384/ofm.png": [new Response("sprite"), "public, max-age=2592000"],
     "/fonts/Noto%20Sans%20Regular/0-255.pbf": [new Response("glyphs"), "public, max-age=604800"],
