@@ -33351,6 +33351,24 @@
         }
       }
     },
+    "memories.map.card.more" : {
+      "comment" : "The end of the list of places on the Our places card at the top of Memories, as in 'Oslo, Paris, Rome and 8 more'. The value is a number of places, always 2 or more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ more"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ til"
+          }
+        }
+      }
+    },
     "memories.map.cluster.hint" : {
       "comment" : "VoiceOver hint on a group of memory pins on the map",
       "extractionState" : "manual",

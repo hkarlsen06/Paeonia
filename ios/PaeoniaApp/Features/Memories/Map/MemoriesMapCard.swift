@@ -35,16 +35,33 @@ struct MemoriesMapCard: View {
         .accessibilityHint(Text(.memoriesMapOpenAccessibility))
     }
 
+    /// Set like a memory: the title, the places where a memory has its note, and the
+    /// totals where a memory has its place.
     private var text: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             Text(.memoriesMapTitle)
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: placeNames)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: summary)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaMemory)
         }
+    }
+
+    /// "Oslo, Copenhagen, Paris and 8 more", newest first. A list of four names reads
+    /// better than "and 1 more", so four show in full.
+    private var placeNames: String {
+        let names = content.placeNames
+        let shown = names.count <= 4 ? names : Array(names.prefix(3))
+        let rest = names.count - shown.count
+        let items = rest > 0 ? shown + [String(localized: .memoriesMapCardMore(rest.formatted()))] : shown
+        return items.formatted(.list(type: .and))
     }
 
     /// "4 countries · 11 cities" once there is a second city, and how many pins until then.

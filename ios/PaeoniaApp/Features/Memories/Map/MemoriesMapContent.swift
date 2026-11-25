@@ -62,6 +62,18 @@ nonisolated struct MemoriesMapContent: Equatable, Sendable {
         placed.filter { $0.kind == .memory }
     }
 
+    /// Each city or place once, newest first, from the memories. Game rounds name places
+    /// only while no memory has one.
+    var placeNames: [String] {
+        let entries = placedMemories.isEmpty ? placed : placedMemories
+        var seen: Set<String> = []
+        return entries.compactMap { entry in
+            let name = entry.place.shortName
+            let key = "\(name.lowercased())|\(entry.place.countryCode ?? "")"
+            return seen.insert(key).inserted ? name : nil
+        }
+    }
+
     /// Countries and cities of memories only. Game rounds don't count.
     var totals: MemoryPlaceTotals {
         MemoryPlaceTotals(places: placedMemories.map(\.place))
