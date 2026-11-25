@@ -89,7 +89,7 @@ struct PaywallBottomCTAView: View {
                 minHeight: PaeoniaSpacing.compactButtonHeight,
                 pasteIdentifier: "paywall.paste",
                 onJoinLink: invite.joinWithLinkCode,
-                onOtherText: invite.openCodeSheet
+                openCodeSheet: invite.openCodeSheet
             ) {
                 Button(action: invite.openCodeSheet) {
                     Text(.paywallInviteEntry)

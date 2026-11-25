@@ -144,9 +144,10 @@ struct WelcomeView: View {
     private var invitedChoice: some View {
         InviteLinkPasteChoice(
             minHeight: PaeoniaSpacing.buttonHeight,
+            isButton: true,
             pasteIdentifier: "welcome.paste",
             onJoinLink: onSubmitInviteCode,
-            onOtherText: openInviteSheet
+            openCodeSheet: openInviteSheet
         ) {
             Button(action: openInviteSheet) {
                 Text(.welcomeInvitedButton)

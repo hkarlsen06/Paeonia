@@ -57167,19 +57167,19 @@
       }
     },
     "welcome.invitePaste.prompt" : {
-      "comment" : "Shown beside the system Paste button on the welcome screen and the paywall when the clipboard holds a link, such as the invite link the join web page copied before the partner installed the app.",
+      "comment" : "Shown with the system Paste button on the welcome screen and the paywall when the clipboard holds a link, such as the invite link the join web page copied before the partner installed the app. On the welcome screen it is a button label, with the Paste button inside the same button, so keep it short.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Got an invite link?"
+            "value" : "Got an invite?"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fikk du en invitasjonslenke?"
+            "value" : "Fikk du en invitasjon?"
           }
         }
       }
