@@ -120,17 +120,14 @@ struct DailyChallengeReadCard: View {
                     text: sending.text,
                     mediaAccessibilityText: sending.mediaAccessibilityText
                 )
-            } else {
+            } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     questionHeading
-                    if let preview = lastMessagePreview?.trimmedNonEmpty, !isAnswerable {
-                        Text(verbatim: preview)
-                            .font(PaeoniaTypography.body)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    }
+                    previewText
                 }
                 statusRow
+            } else {
+                columns
             }
         }
         .padding(PaeoniaSpacing.cardContentPadding)
@@ -175,6 +172,51 @@ struct DailyChallengeReadCard: View {
         }
     }
 
+    private var columns: some View {
+        HStack(spacing: PaeoniaSpacing.space12) {
+            answerersColumn
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                questionHeading
+                HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                    previewText
+                    Spacer(minLength: 0)
+                    accessory
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var previewText: some View {
+        if let preview = lastMessagePreview?.trimmedNonEmpty, !isAnswerable {
+            Text(verbatim: preview)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+        }
+    }
+
+    /// Who has answered and a word or two on what's next, in the column where a memory's,
+    /// story's or game's card has its photo, so every row's text starts at the same edge.
+    /// VoiceOver reads the whole sentence instead.
+    private var answerersColumn: some View {
+        let isProminent = isNew || isAnswerable
+        return VStack(spacing: PaeoniaSpacing.space4) {
+            DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
+            if let shortStatusText {
+                shortStatusText
+                    .font(isProminent ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
+                    .foregroundStyle(isProminent ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+        .frame(width: SubjectConversationCard.photoSize)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(statusText ?? Text(verbatim: ""))
+        .accessibilityHidden(statusText == nil)
+    }
+
     private var completionLabel: some View {
         Label {
             Text(.dailyChallengeHomeCompleteTitle)
@@ -185,31 +227,20 @@ struct DailyChallengeReadCard: View {
         .foregroundStyle(.paeoniaAccentPrimary)
     }
 
+    /// The avatars and the whole status sentence on their own lines, for the largest text
+    /// sizes, where the short status would not fit under the avatars.
     private var statusRow: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-        return layout {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             HStack {
                 DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
-                if dynamicTypeSize.isAccessibilitySize {
-                    Spacer(minLength: PaeoniaSpacing.space12)
-                    accessory
-                }
+                Spacer(minLength: PaeoniaSpacing.space12)
+                accessory
             }
-
             if let statusText {
                 statusText
                     .font(isNew ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.caption)
                     .foregroundStyle(isNew ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if !dynamicTypeSize.isAccessibilitySize {
-                Spacer(minLength: 0)
-            }
-
-            if !dynamicTypeSize.isAccessibilitySize {
-                accessory
             }
         }
     }
@@ -233,6 +264,17 @@ struct DailyChallengeReadCard: View {
         }
         if isNew { return Text(.dailyChallengeRowNewPartnerAnswer(participants.partnerName)) }
         return lastMessagePreview?.trimmedNonEmpty == nil ? Text(.dailyChallengeRowBothAnswered) : nil
+    }
+
+    /// `statusText` in a word or two. Nothing once both answered: the two checks say it.
+    private var shortStatusText: Text? {
+        if isAnswerable { return Text(.dailyChallengeRowShortYourTurn) }
+        if isUnread { return Text(.dailyChallengeRowShortNewMessage) }
+        if sending != nil { return Text(.dailyChallengeRowShortSending) }
+        guard question.hasOwnAnswer else { return Text(.dailyChallengeRowShortYourTurn) }
+        guard question.hasPartnerAnswer else { return Text(.dailyChallengeRowShortWaiting) }
+        if !question.hasRevealedPartnerAnswer || isNew { return Text(.dailyChallengeRowShortNewAnswer) }
+        return nil
     }
 
     @ViewBuilder
@@ -260,7 +302,8 @@ private struct DailyAnswerersView: View {
     let participants: DailyChallengeParticipants
     var hasPendingOwnAnswer = false
 
-    private let size: CGFloat = 28
+    /// Two side by side fill the width of a photo on a memory's or story's card.
+    private let size: CGFloat = 26
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {

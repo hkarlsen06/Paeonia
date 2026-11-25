@@ -13159,6 +13159,96 @@
         }
       }
     },
+    "dailyChallenge.row.short.newAnswer" : {
+      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the partner's answer is there for the user to read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt svar"
+          }
+        }
+      }
+    },
+    "dailyChallenge.row.short.newMessage" : {
+      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the partner wrote in the question's chat and the user has not read it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny melding"
+          }
+        }
+      }
+    },
+    "dailyChallenge.row.short.sending" : {
+      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown while the user's answer is still being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sender"
+          }
+        }
+      }
+    },
+    "dailyChallenge.row.short.waiting" : {
+      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the user answered and the partner has not.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter"
+          }
+        }
+      }
+    },
+    "dailyChallenge.row.short.yourTurn" : {
+      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the user has not answered yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your turn"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din tur"
+          }
+        }
+      }
+    },
     "dailyChallenge.row.waiting" : {
       "comment" : "Status on a question row in the Questions tab when you answered and your partner hasn't. %@ is the partner's name.",
       "extractionState" : "manual",

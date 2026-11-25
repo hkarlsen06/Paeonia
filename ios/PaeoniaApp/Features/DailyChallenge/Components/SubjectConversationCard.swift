@@ -8,7 +8,8 @@ struct SubjectConversationCard: View {
     let people: StoryPeople
     let onOpen: () -> Void
 
-    private static let photoSize: CGFloat = 56
+    /// The question rows' avatar column has the same width, so the text of every row lines up.
+    static let photoSize: CGFloat = 56
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
