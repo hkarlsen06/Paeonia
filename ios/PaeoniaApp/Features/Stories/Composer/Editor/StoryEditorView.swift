@@ -253,6 +253,7 @@ struct StoryEditorView: View {
             onDrawingApplied: pen.canvasDidApplyDrawing,
             onFinishRendering: pen.canvasDidFinishRendering
         )
+        .overlay { WidgetDrawingSizePreview(viewModel: pen) }
         .accessibilityIdentifier("story.editor.canvas")
     }
 

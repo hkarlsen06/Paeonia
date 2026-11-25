@@ -329,12 +329,15 @@ struct WidgetDrawingSizePreview: View {
 /// keep a 44-point minimum tap target and share the available width.
 struct WidgetDrawingToolControlsView: View {
     let viewModel: any WidgetDrawingToolControlling
+    var tools = WidgetDrawingTool.allCases
+    /// Glass, for a row over a photo or video, in place of the plum surface.
+    var isGlass = false
 
     private static let buttonSize: CGFloat = 44
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
-            ForEach(WidgetDrawingTool.allCases) { tool in
+            ForEach(tools) { tool in
                 Button {
                     guard viewModel.selectedTool != tool else { return }
                     viewModel.selectTool(tool)
@@ -360,8 +363,9 @@ struct WidgetDrawingToolControlsView: View {
             undoRedoButtons
         }
         .padding(PaeoniaSpacing.space4)
-        .background(.paeoniaSurfaceSecondary)
+        .background(isGlass ? .clear : .paeoniaSurfaceSecondary)
         .clipShape(Capsule(style: .continuous))
+        .glassEffect(isGlass ? .regular : .identity, in: Capsule(style: .continuous))
     }
 
     @ViewBuilder

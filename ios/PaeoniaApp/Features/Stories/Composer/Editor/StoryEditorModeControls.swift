@@ -321,21 +321,19 @@ private struct StoryTextPartPicker: View {
     }
 }
 
-/// Drawing: undo and Done at the top, with the color row under them. The canvas lies over the frame.
+/// Drawing: Done at the top, and at the bottom the widget's tools, colors and size, so the
+/// canvas over the frame keeps the middle of the screen. The paint bucket stays out: on a
+/// story it would cover the photo.
 struct StoryDrawingControls: View {
     let editor: StoryEditorModel
+
+    private static let tools = WidgetDrawingTool.allCases.filter { !$0.isFill }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        VStack(spacing: PaeoniaSpacing.space8) {
             HStack {
-                StoryEditorButton(systemImage: "arrow.uturn.backward", label: .storiesEditorUndo) {
-                    editor.pen.undoDrawing()
-                }
-                .disabled(!editor.pen.canUndoDrawing)
-                .opacity(editor.pen.canUndoDrawing ? 1 : 0.5)
-                .accessibilityIdentifier("story.editor.undo")
                 Spacer()
                 Button {
                     StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
@@ -346,10 +344,13 @@ struct StoryDrawingControls: View {
                 .controlSize(.large)
                 .accessibilityIdentifier("story.editor.drawDone")
             }
-            WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
             Spacer()
+            WidgetDrawingToolControlsView(viewModel: editor.pen, tools: Self.tools, isGlass: true)
+            WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
+            WidgetDrawingSizeControlsView(viewModel: editor.pen)
+                .glassEffect(.regular, in: Capsule(style: .continuous))
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.top, PaeoniaSpacing.space8)
+        .padding(.vertical, PaeoniaSpacing.space8)
     }
 }

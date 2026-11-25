@@ -490,8 +490,9 @@ extension StoryEditorModel: WidgetDrawingColorControlling {
         return colorChoices.first { DrawingColor($0.uiColor.cgColor) == selected }?.id
     }
 
+    /// The eraser has no color.
     var isColorSelectionEnabled: Bool {
-        true
+        mode != .drawing || pen.isColorSelectionEnabled
     }
 
     var drawing: PKDrawing {

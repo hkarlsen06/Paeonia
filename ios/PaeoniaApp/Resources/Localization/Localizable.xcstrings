@@ -50828,24 +50828,6 @@
         }
       }
     },
-    "stories.editor.undo" : {
-      "comment" : "VoiceOver label of the button that removes the last line drawn on a new story.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Angre"
-          }
-        }
-      }
-    },
     "stories.editor.video" : {
       "comment" : "VoiceOver label of the video in a new story's editor, before it is shared.",
       "extractionState" : "manual",
