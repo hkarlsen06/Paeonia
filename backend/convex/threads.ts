@@ -353,6 +353,11 @@ function mediaFingerprint(body: string | null | undefined, mediaIds: string[] | 
   return [btrimToNull(body) ?? "", (mediaIds ?? []).map(uuidArg)];
 }
 
+/** A view-once message adds a mark to the request, so a replay can't turn it into a normal one. */
+function viewOnceFingerprint(viewOnce: boolean): string[] {
+  return viewOnce ? ["view_once"] : [];
+}
+
 /** A reply adds its target to the request. A plain message adds nothing. */
 function replyFingerprint(reply: ThreadMessageReply): string[] {
   if (reply.messageId !== undefined) return [reply.messageId];
@@ -399,7 +404,7 @@ export const send_thread_message = mutation({
           threadId,
           ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
           ...replyFingerprint(reply),
-          ...(viewOnce ? ["view_once"] : []),
+          ...viewOnceFingerprint(viewOnce),
         ],
       }),
       async () => {
@@ -647,12 +652,14 @@ export const create_daily_question_thread_with_message = mutation({
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
     p_reply_to_answer_id: v.optional(v.union(v.null(), v.string())),
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = uuidArg(args.p_couple_id);
     const questionId = uuidArg(args.p_question_id);
+    const viewOnce = args.p_view_once === true;
     const reply = { answerId: optionalUuidArg(args.p_reply_to_answer_id) };
     const stored = await runClientOperation(
       ctx,
@@ -666,6 +673,7 @@ export const create_daily_question_thread_with_message = mutation({
           questionId,
           ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
           ...replyFingerprint(reply),
+          ...viewOnceFingerprint(viewOnce),
         ],
       }),
       async () => {
@@ -701,7 +709,9 @@ export const create_daily_question_thread_with_message = mutation({
             created_at: nowIso(),
           });
         }
-        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply);
+        const messageId = await insertThreadMessage(
+          ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce,
+        );
         return { thread_id: threadId, message_id: messageId };
       },
     );
@@ -721,6 +731,7 @@ async function startSubjectThreadWithMessage(
   subject: ThreadSubject & { kind: "memory" | "story" },
   body: string | null | undefined,
   mediaAssetIds: string[] | null | undefined,
+  viewOnce: boolean,
 ) {
   const row =
     subject.kind === "memory"
@@ -748,7 +759,7 @@ async function startSubjectThreadWithMessage(
       await ctx.db.insert("story_threads", { story_id: subject.id, ...link });
     }
   }
-  const messageId = await insertThreadMessage(ctx, userId, threadId, body, mediaAssetIds);
+  const messageId = await insertThreadMessage(ctx, userId, threadId, body, mediaAssetIds, {}, {}, viewOnce);
   return { thread_id: threadId, message_id: messageId };
 }
 
@@ -757,6 +768,7 @@ export const create_memory_thread_with_message = mutation({
     p_memory_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
@@ -772,6 +784,7 @@ export const create_memory_thread_with_message = mutation({
           "create_memory_thread_with_message",
           memoryId,
           ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
+          ...viewOnceFingerprint(args.p_view_once === true),
         ],
       }),
       async () => {
@@ -782,6 +795,7 @@ export const create_memory_thread_with_message = mutation({
           { kind: "memory", id: memoryId },
           args.p_body,
           args.p_media_asset_ids,
+          args.p_view_once === true,
         );
       },
     );
@@ -794,6 +808,7 @@ export const create_story_thread_with_message = mutation({
     p_story_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
@@ -809,6 +824,7 @@ export const create_story_thread_with_message = mutation({
           "create_story_thread_with_message",
           storyId,
           ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
+          ...viewOnceFingerprint(args.p_view_once === true),
         ],
       }),
       async () => {
@@ -819,6 +835,7 @@ export const create_story_thread_with_message = mutation({
           { kind: "story", id: storyId },
           args.p_body,
           args.p_media_asset_ids,
+          args.p_view_once === true,
         );
       },
     );
@@ -833,6 +850,7 @@ export const create_game_thread_with_message = mutation({
     p_reply_to_game_result_source: v.optional(v.union(v.null(), gameChatSource)),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
@@ -843,9 +861,13 @@ export const create_game_thread_with_message = mutation({
       return fail("42501", "active entitled couple access is required");
     }
     const reply = { gameResultSource: args.p_reply_to_game_result_source ? normalizeGameChatSource(args.p_reply_to_game_result_source) : undefined };
+    const viewOnce = args.p_view_once === true;
     const stored = await runClientOperation(ctx, userId, toClientOperation(args, {
       kind: "create_game_thread_with_message", scope: "conversation_threads",
-      request: ["create_game_thread_with_message", coupleId, args.p_game_kind, ...mediaFingerprint(args.p_body, args.p_media_asset_ids), ...replyFingerprint(reply)],
+      request: [
+        "create_game_thread_with_message", coupleId, args.p_game_kind, ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
+        ...replyFingerprint(reply), ...viewOnceFingerprint(viewOnce),
+      ],
     }), async () => {
       await consumeRateLimit(ctx, "threadMessage", userId);
       let threadId = await threadIdOfSubject(ctx, coupleId, { kind: "game", id: subjectId });
@@ -855,7 +877,7 @@ export const create_game_thread_with_message = mutation({
           subject_id: subjectId, couple_id: coupleId, game_kind: args.p_game_kind, thread_id: threadId, created_at: nowIso(),
         });
       }
-      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply);
+      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce);
       return { thread_id: threadId, message_id: messageId };
     });
     return [stored];
@@ -873,23 +895,28 @@ export const create_couple_thread_with_message = mutation({
     p_couple_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = uuidArg(args.p_couple_id);
+    const viewOnce = args.p_view_once === true;
     if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
       return fail("42501", "active entitled couple access is required");
     }
     const stored = await runClientOperation(ctx, userId, toClientOperation(args, {
       kind: "create_couple_thread_with_message", scope: "conversation_threads",
-      request: ["create_couple_thread_with_message", coupleId, ...mediaFingerprint(args.p_body, args.p_media_asset_ids)],
+      request: [
+        "create_couple_thread_with_message", coupleId, ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
+        ...viewOnceFingerprint(viewOnce),
+      ],
     }), async () => {
       await consumeRateLimit(ctx, "threadMessage", userId);
       const threadId =
         (await threadIdOfSubject(ctx, coupleId, { kind: "couple" })) ??
         (await insertConversationThread(ctx, { couple_id: coupleId, kind: "couple", created_by_user_id: userId }));
-      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids);
+      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, {}, {}, viewOnce);
       return { thread_id: threadId, message_id: messageId };
     });
     return [stored];

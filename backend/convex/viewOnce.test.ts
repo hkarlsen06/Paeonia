@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { answeredRound, seedQuestion } from "./dailyChat.setup";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -74,6 +75,33 @@ describe("sending a view-once message", () => {
     expect((await failure(send({ p_media_asset_ids: [first.assetId], p_reply_to_message_id: messageId }))).code).toBe("23514");
     expect((await failure(send({ p_body: "look" }))).code).toBe("23514");
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(2);
+  });
+});
+
+describe("starting a chat with a view-once message", () => {
+  test("starts a question's chat once both answered, and refuses strangers and text", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const question = await seedQuestion(t);
+    await answeredRound(t, couple, question, { at: "2026-10-09T12:00:00.000Z" });
+    const upload = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
+    const start = (user: TestUser, args: Record<string, unknown> = {}) =>
+      user.as.mutation(api.threads.create_daily_question_thread_with_message, {
+        ...op(),
+        p_couple_id: couple.coupleId,
+        p_question_id: question.id,
+        p_media_asset_ids: [upload.assetId],
+        p_view_once: true,
+        ...args,
+      });
+
+    const stranger = await createSignedInUser(t);
+    expect((await failure(start(stranger))).code).toBe("42501");
+    expect((await failure(start(couple.first, { p_body: "look" }))).code).toBe("23514");
+
+    const [sent] = await start(couple.first);
+    const row = await messageRow(couple.second, sent.thread_id, sent.message_id);
+    expect(row).toMatchObject({ view_once: "unopened", body: null, media_asset_ids: [upload.assetId] });
   });
 });
 
