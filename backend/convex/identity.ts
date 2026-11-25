@@ -8,9 +8,7 @@ import { endLiveCallOfUser } from "./lib/calls";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
-import { findCurrentCouple } from "./lib/access";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
-import { userHasDirectEntitlement } from "./lib/entitlements";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
 import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUser, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
 import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
@@ -384,8 +382,8 @@ export const set_lock_screen_detail_level = mutation({
 
 /**
  * Turns the "question time" reminder on or off and sets its time, in minutes after local midnight.
- * Turning it on needs a couple or a subscription (an inviter whose partner has not joined yet),
- * because every account with it on is in the reminder cron's scan.
+ * Onboarding asks for the time before pairing, so it saves without a couple. No reminder goes out
+ * until the user has an entitled couple (`questionTime.ts`).
  */
 export const set_question_time_reminder = mutation({
   args: { p_enabled: v.boolean(), p_minutes: v.number() },
@@ -395,13 +393,6 @@ export const set_question_time_reminder = mutation({
       return fail("23514", "question time must be a whole minute of the day");
     }
     await assertNoPendingAccountDeletion(ctx, userId);
-    if (
-      args.p_enabled &&
-      (await findCurrentCouple(ctx, userId)) === null &&
-      !(await userHasDirectEntitlement(ctx, userId))
-    ) {
-      return fail("42501", "a couple or a subscription is required for question time");
-    }
     const row = await findNotificationPreferences(ctx, userId);
     if (!row) return fail("P0002", "notification preferences were not found");
     await ctx.db.patch(

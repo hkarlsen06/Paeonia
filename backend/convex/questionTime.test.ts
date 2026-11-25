@@ -21,9 +21,11 @@ let sequence = 0;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-10T10:00:00.000Z"));
+  process.env.INVITE_CODE_PEPPER = "test-pepper-value-for-pairing-invite-hashes";
 });
 afterEach(() => {
   vi.useRealTimers();
+  delete process.env.INVITE_CODE_PEPPER;
 });
 
 function op() {
@@ -133,13 +135,25 @@ describe("set_question_time_reminder", () => {
     });
   });
 
-  test("an account with no couple and no subscription cannot turn it on, only off", async () => {
+  test("an account with no couple and no subscription saves it, and is reminded once its couple is entitled", async () => {
+    // Onboarding asks for the time before the paywall and before the partner joins.
     const t = newTest();
-    const user = await createSignedInUser(t, {});
-    await expect(enable(user)).rejects.toThrow(/42501/);
-    expect(
-      await user.as.mutation(api.identity.set_question_time_reminder, { p_enabled: false, p_minutes: 1200 }),
-    ).toMatchObject({ question_time_enabled: false });
+    await seedCatalog(t, textQuestions(12));
+    const inviter = await createSignedInUser(t, { timeZone: "Europe/Oslo" });
+    await addDevice(t, inviter.userId, { timeZone: "Europe/Oslo" });
+    expect(await enable(inviter)).toMatchObject({ question_time_enabled: true, question_time_minutes: 1200 });
+    expect(await run(t, "2026-10-10T18:00:00Z")).toBe(0);
+
+    await grantLifetime(t, inviter.userId);
+    const { invite_code: code } = await inviter.as.mutation(api.pairing.create_pairing_invite, op());
+    expect(await run(t, "2026-10-10T18:05:00Z")).toBe(0);
+    expect(await outbox(t)).toHaveLength(0);
+
+    const partner = await createSignedInUser(t, { timeZone: "Europe/Oslo" });
+    await partner.as.mutation(api.pairing.accept_pairing_invite, { ...op(), p_invite_code: code });
+    expect(await run(t, "2026-10-10T18:10:00Z")).toBe(1);
+    expect((await outbox(t)).map((row) => row.recipient_user_id)).toEqual([inviter.userId]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("the generic switch endpoint does not change it", async () => {
