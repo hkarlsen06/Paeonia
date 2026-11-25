@@ -74,11 +74,11 @@ struct DrawAndGuessHistoryTests {
         let history = makeHistory(pageSize: 5)
         await history.refresh()
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleRounds.last))
+        await history.loadMoreIfNeeded()
         #expect(history.visibleRounds.count == 10)
         #expect(history.hasMore)
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleRounds.last))
+        await history.loadMoreIfNeeded()
         #expect(history.visibleRounds.map(\.roundNumber) == Array((1...12).reversed()))
         #expect(!history.hasMore)
         #expect(environment.gateway.historyRequests.map(\.beforeRoundNumber) == [nil, 8, 3])

@@ -51,7 +51,7 @@ struct WidgetDrawingHistoryViewModelTests {
         #expect(viewModel.items.map(\.id) == [newer.revisionID, shared.revisionID])
         #expect(viewModel.hasMore == true)
 
-        await viewModel.loadMoreIfNeeded(currentItem: viewModel.items[viewModel.items.count - 1])
+        await viewModel.loadMoreIfNeeded()
 
         #expect(viewModel.items.map(\.id) == [newer.revisionID, shared.revisionID, older.revisionID])
     }

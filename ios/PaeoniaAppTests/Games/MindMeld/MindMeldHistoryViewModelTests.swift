@@ -47,21 +47,18 @@ struct MindMeldHistoryViewModelTests {
         #expect(viewModel.stats?.melds == 2)
     }
 
-    @Test func olderGamesLoadWhenARowNearTheEndAppears() async {
+    @Test func olderGamesLoadAsTheListNearsItsEnd() async {
         let env = await environment(games: 70)
         let viewModel = viewModel(env)
         await viewModel.load()
-
-        // The top of the list does not ask for more.
-        await viewModel.loadMoreIfNeeded(after: viewModel.games[0])
         #expect(viewModel.games.count == 30)
 
-        await viewModel.loadMoreIfNeeded(after: viewModel.games[29])
+        await viewModel.loadMoreIfNeeded()
         #expect(viewModel.games.count == 60)
         #expect(viewModel.hasMore)
         #expect(env.gateway.historyRequests.last == .init(beforeGameNumber: 41, limit: 30))
 
-        await viewModel.loadMoreIfNeeded(after: viewModel.games[59])
+        await viewModel.loadMoreIfNeeded()
         #expect(viewModel.games.count == 70)
         #expect(!viewModel.hasMore)
         #expect(Set(viewModel.games.map(\.id)).count == 70)
@@ -71,7 +68,7 @@ struct MindMeldHistoryViewModelTests {
         let env = await environment(games: 70)
         let viewModel = viewModel(env)
         await viewModel.load()
-        await viewModel.loadMoreIfNeeded(after: viewModel.games[29])
+        await viewModel.loadMoreIfNeeded()
         #expect(viewModel.games.count == 60)
 
         await viewModel.load()

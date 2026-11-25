@@ -21,6 +21,7 @@ struct StoryChainHistoryScreen: View {
             .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
         .refreshable { await viewModel.refresh() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.storyChainHistoryTitle))
@@ -65,13 +66,13 @@ struct StoryChainHistoryScreen: View {
     }
 
     private var list: some View {
-        LazyVStack(spacing: PaeoniaSpacing.space12) {
+        // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
+        VStack(spacing: PaeoniaSpacing.space12) {
             ForEach(viewModel.visibleItems) { item in
                 NavigationLink(value: GamesDestination.storyChainHistoryDetail(item.id)) {
                     StoryChainHistoryRow(item: item, isStarred: viewModel.isFavorite(item))
                 }
                 .buttonStyle(.plain)
-                .task { await viewModel.loadMoreIfNeeded(after: item) }
             }
             if viewModel.isLoadingMore {
                 ProgressView()

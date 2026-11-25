@@ -229,9 +229,8 @@ struct WidgetDrawingHistoryLoadingTests {
         )
         let viewModel = makeViewModel(gateway: gateway, pageSize: 2)
         await viewModel.loadInitialIfNeeded()
-        let lastItem = viewModel.items[1]
 
-        let loadMore = Task { await viewModel.loadMoreIfNeeded(currentItem: lastItem) }
+        let loadMore = Task { await viewModel.loadMoreIfNeeded() }
         await gateway.waitUntilListIsHeld()
         await viewModel.retry()
 

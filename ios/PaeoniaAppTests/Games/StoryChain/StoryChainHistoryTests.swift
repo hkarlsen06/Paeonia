@@ -99,9 +99,9 @@ struct StoryChainHistoryTests {
         #expect(history.visibleItems.count == 5)
         #expect(history.hasMore)
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleItems.last))
+        await history.loadMoreIfNeeded()
         #expect(history.visibleItems.count == 10)
-        await history.loadMoreIfNeeded(after: try #require(history.visibleItems.last))
+        await history.loadMoreIfNeeded()
 
         #expect(history.visibleItems.map(\.storyNumber) == Array((1...12).reversed()))
         #expect(!history.hasMore)
@@ -111,15 +111,13 @@ struct StoryChainHistoryTests {
     @Test func aFailedPageShowsRetryAndTheNextTryAddsTheStories() async throws {
         let (history, _) = makeHistory(pageSize: 5)
         await history.refresh()
-        let last = try #require(history.visibleItems.last)
-
         environment.gateway.fail("history")
-        await history.loadMoreIfNeeded(after: last)
+        await history.loadMoreIfNeeded()
         #expect(history.loadMoreFailed)
         #expect(history.visibleItems.count == 5)
 
-        // A row that appears again does not ask again until the person taps retry.
-        await history.loadMoreIfNeeded(after: last)
+        // Scrolling near the end again does not ask again until the person taps retry.
+        await history.loadMoreIfNeeded()
         #expect(environment.gateway.historyRequests.count == 2)
 
         environment.gateway.unfail("history")

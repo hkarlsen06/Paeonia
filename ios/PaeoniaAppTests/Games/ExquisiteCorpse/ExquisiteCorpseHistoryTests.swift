@@ -164,11 +164,11 @@ struct ExquisiteCorpseHistoryTests {
         let history = makeHistory(pageSize: 5)
         await history.refresh()
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleFigures.last))
+        await history.loadMoreIfNeeded()
         #expect(history.visibleFigures.count == 10)
         #expect(history.hasMore)
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleFigures.last))
+        await history.loadMoreIfNeeded()
         #expect(history.visibleFigures.map(\.number) == Array((1...12).reversed()))
         #expect(!history.hasMore)
         #expect(gateway.requests.map(\.beforeFigureNumber) == [nil, 8, 3])
@@ -179,12 +179,12 @@ struct ExquisiteCorpseHistoryTests {
         await history.refresh()
         gateway.setFailing(true)
 
-        await history.loadMoreIfNeeded(after: try #require(history.visibleFigures.last))
+        await history.loadMoreIfNeeded()
         #expect(history.loadMoreFailed)
         #expect(history.visibleFigures.count == 5)
 
-        // A cell that shows up again does not ask a second time until the person does.
-        await history.loadMoreIfNeeded(after: try #require(history.visibleFigures.last))
+        // Scrolling near the end again does not ask a second time until the person does.
+        await history.loadMoreIfNeeded()
         #expect(gateway.requests.count == 2)
 
         gateway.setFailing(false)

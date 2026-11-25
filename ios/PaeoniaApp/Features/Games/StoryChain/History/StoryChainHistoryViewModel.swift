@@ -68,8 +68,6 @@ final class StoryChainHistoryViewModel {
     var filter: Filter = .all
 
     nonisolated static let defaultPageSize = 30
-    /// A row this close to the end of the list loads the next page.
-    nonisolated static let loadMoreDistance = 6
 
     @ObservationIgnored private let dependencies: GamesDependencies
     @ObservationIgnored private let pageSize: Int
@@ -229,13 +227,10 @@ final class StoryChainHistoryViewModel {
 
     // MARK: - Paging
 
-    /// Loads the next page when `item` is among the last ones shown.
-    func loadMoreIfNeeded(after item: RemoteStoryChainHistoryItem) async {
+    /// Loads the next page as the list nears its end. After a failure the retry row is the only
+    /// way to try again, so scrolling doesn't keep re-sending a request that just failed.
+    func loadMoreIfNeeded() async {
         guard !loadMoreFailed else { return }
-        let visible = visibleItems
-        guard let index = visible.firstIndex(where: { $0.id == item.id }),
-              index >= visible.count - Self.loadMoreDistance
-        else { return }
         await loadMore()
     }
 

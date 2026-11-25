@@ -23,6 +23,7 @@ struct MindMeldHistoryScreen: View {
             .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
         .refreshable { await viewModel.load() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.mindMeldHistoryTitle))
@@ -93,13 +94,13 @@ struct MindMeldHistoryScreen: View {
     }
 
     private var list: some View {
-        LazyVStack(spacing: PaeoniaSpacing.space12) {
+        // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
+        VStack(spacing: PaeoniaSpacing.space12) {
             ForEach(viewModel.games) { game in
                 NavigationLink(value: GamesDestination.mindMeldHistoryDetail(game.id)) {
                     MindMeldHistoryRow(game: game)
                 }
                 .buttonStyle(.plain)
-                .task { await viewModel.loadMoreIfNeeded(after: game) }
             }
             if viewModel.loadMoreFailed {
                 loadMoreFailedRow

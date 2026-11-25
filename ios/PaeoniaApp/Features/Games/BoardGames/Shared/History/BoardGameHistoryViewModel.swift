@@ -17,8 +17,6 @@ final class BoardGameHistoryViewModel {
     private(set) var hasMore = false
 
     nonisolated static let defaultPageSize = 30
-    /// A row this close to the end of the list loads the next page.
-    nonisolated static let loadMoreDistance = 6
 
     @ObservationIgnored private let gateway: any BoardGamesGateway
     @ObservationIgnored private let pageSize: Int
@@ -83,12 +81,10 @@ final class BoardGameHistoryViewModel {
 
     // MARK: - Paging
 
-    /// Loads the next page when `game` is among the last ones shown.
-    func loadMoreIfNeeded(after game: RemoteBoardGameHistoryGame) async {
-        guard !loadMoreFailed,
-              let index = games.firstIndex(where: { $0.id == game.id }),
-              index >= games.count - Self.loadMoreDistance
-        else { return }
+    /// Loads the next page as the list nears its end. After a failure the retry row is the only
+    /// way to try again, so scrolling doesn't keep re-sending a request that just failed.
+    func loadMoreIfNeeded() async {
+        guard !loadMoreFailed else { return }
         await loadMore()
     }
 

@@ -26,6 +26,7 @@ struct ExquisiteCorpseHistoryScreen: View {
             .paeoniaReadableWidth(PaeoniaSpacing.wideContentWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
         .refreshable { await viewModel.refresh() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.exquisiteCorpseHistoryTitle))
@@ -83,11 +84,11 @@ struct ExquisiteCorpseHistoryScreen: View {
 
     private var grid: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.adaptive(minimum: columnMinimum), spacing: PaeoniaSpacing.space12, alignment: .top),
-                ],
-                spacing: PaeoniaSpacing.space16
+            // Built up front, a page at a time (`onScrollNearEnd`). The cells differ in height.
+            PaeoniaAdaptiveGrid(
+                minimumColumnWidth: columnMinimum,
+                columnSpacing: PaeoniaSpacing.space12,
+                rowSpacing: PaeoniaSpacing.space16
             ) {
                 ForEach(viewModel.visibleFigures) { figure in
                     NavigationLink(value: GamesDestination.exquisiteCorpseHistoryDetail(figure.id)) {
@@ -99,7 +100,6 @@ struct ExquisiteCorpseHistoryScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .task { await viewModel.loadMoreIfNeeded(after: figure) }
                 }
             }
 

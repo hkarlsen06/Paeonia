@@ -20,7 +20,6 @@ final class ConsensioHistoryViewModel {
     private(set) var partnerMark: UIImage?
 
     nonisolated static let defaultPageSize = 30
-    nonisolated static let loadMoreDistance = 6
 
     @ObservationIgnored private let dependencies: GamesDependencies
     @ObservationIgnored private let pageSize: Int
@@ -151,11 +150,10 @@ final class ConsensioHistoryViewModel {
 
     // MARK: - Paging
 
-    func loadMoreIfNeeded(after round: RemoteConsensioRound) async {
-        guard !loadMoreFailed,
-              let index = rounds.firstIndex(where: { $0.id == round.id }),
-              index >= rounds.count - Self.loadMoreDistance
-        else { return }
+    /// Loads the next page as the list nears its end. After a failure the retry row is the only
+    /// way to try again, so scrolling doesn't keep re-sending a request that just failed.
+    func loadMoreIfNeeded() async {
+        guard !loadMoreFailed else { return }
         await loadMore()
     }
 

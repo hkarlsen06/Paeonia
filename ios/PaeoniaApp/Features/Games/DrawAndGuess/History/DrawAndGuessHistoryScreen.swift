@@ -32,6 +32,7 @@ struct DrawAndGuessHistoryScreen: View {
             .paeoniaReadableWidth(PaeoniaSpacing.wideContentWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
         .refreshable { await viewModel.refresh() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.gamesDrawAndGuessHistoryTitle))
@@ -77,11 +78,11 @@ struct DrawAndGuessHistoryScreen: View {
 
     private var grid: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.adaptive(minimum: Self.columnMinimum), spacing: PaeoniaSpacing.space12, alignment: .top),
-                ],
-                spacing: PaeoniaSpacing.space12
+            // Built up front, a page at a time (`onScrollNearEnd`). The cells differ in height.
+            PaeoniaAdaptiveGrid(
+                minimumColumnWidth: Self.columnMinimum,
+                columnSpacing: PaeoniaSpacing.space12,
+                rowSpacing: PaeoniaSpacing.space12
             ) {
                 ForEach(viewModel.visibleRounds) { round in
                     NavigationLink(value: GamesDestination.drawAndGuessHistoryDetail(round.id)) {
@@ -93,7 +94,6 @@ struct DrawAndGuessHistoryScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .task { await viewModel.loadMoreIfNeeded(after: round) }
                 }
             }
 

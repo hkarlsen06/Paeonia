@@ -25,6 +25,7 @@ struct ConsensioHistoryScreen: View {
             .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
         .refreshable { await viewModel.load() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.consensioHistoryTitle))
@@ -136,13 +137,13 @@ struct ConsensioHistoryScreen: View {
     }
 
     private var list: some View {
-        LazyVStack(spacing: PaeoniaSpacing.space12) {
+        // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
+        VStack(spacing: PaeoniaSpacing.space12) {
             ForEach(viewModel.rounds) { round in
                 NavigationLink(value: GamesDestination.consensioHistoryDetail(round.id)) {
                     ConsensioHistoryRow(round: round, viewModel: viewModel)
                 }
                 .buttonStyle(.plain)
-                .task { await viewModel.loadMoreIfNeeded(after: round) }
             }
             if viewModel.loadMoreFailed {
                 VStack(spacing: PaeoniaSpacing.space8) {

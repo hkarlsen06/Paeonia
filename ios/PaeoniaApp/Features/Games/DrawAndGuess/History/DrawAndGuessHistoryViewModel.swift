@@ -27,8 +27,6 @@ final class DrawAndGuessHistoryViewModel {
     let drawings: GameHistoryDrawings
 
     nonisolated static let defaultPageSize = 30
-    /// A cell this close to the end of the list loads the next page.
-    nonisolated static let loadMoreDistance = 6
 
     @ObservationIgnored private let dependencies: GamesDependencies
     @ObservationIgnored private let pageSize: Int
@@ -236,13 +234,10 @@ final class DrawAndGuessHistoryViewModel {
 
     // MARK: - Paging
 
-    /// Loads the next page when `round` is among the last ones shown.
-    func loadMoreIfNeeded(after round: RemoteDrawAndGuessHistoryRound) async {
+    /// Loads the next page as the list nears its end. After a failure the retry row is the only
+    /// way to try again, so scrolling doesn't keep re-sending a request that just failed.
+    func loadMoreIfNeeded() async {
         guard !loadMoreFailed else { return }
-        let rounds = visibleRounds
-        guard let index = rounds.firstIndex(where: { $0.id == round.id }),
-              index >= rounds.count - Self.loadMoreDistance
-        else { return }
         await loadMore()
     }
 

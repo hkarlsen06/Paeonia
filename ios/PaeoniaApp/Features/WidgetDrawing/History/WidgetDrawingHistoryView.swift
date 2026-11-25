@@ -122,6 +122,7 @@ struct WidgetDrawingHistoryView: View {
                 timelineRows
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
             .task {
                 await Task.yield()
                 if let initialRevisionID, !Task.isCancelled {
@@ -132,7 +133,8 @@ struct WidgetDrawingHistoryView: View {
     }
 
     private var timelineRows: some View {
-        LazyVStack(spacing: PaeoniaSpacing.space24) {
+        // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
+        VStack(spacing: PaeoniaSpacing.space24) {
             ForEach(viewModel.items) { item in
                 WidgetDrawingHistoryRow(
                     item: item,
@@ -140,9 +142,6 @@ struct WidgetDrawingHistoryView: View {
                     onShare: { share(item) }
                 )
                 .id(item.id)
-                .task {
-                    await viewModel.loadMoreIfNeeded(currentItem: item)
-                }
             }
 
             if viewModel.isLoadingMore {

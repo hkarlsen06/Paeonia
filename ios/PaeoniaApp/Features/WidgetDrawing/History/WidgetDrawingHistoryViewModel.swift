@@ -200,12 +200,10 @@ final class WidgetDrawingHistoryViewModel {
         }
     }
 
-    func loadMoreIfNeeded(currentItem: WidgetDrawingHistoryItem) async {
-        // After a failure the retry row is the only way to try again. Scrolling
-        // must not keep re-sending a request that just failed.
-        guard !loadMoreFailed, canLoadMore, shouldLoadMore(after: currentItem) else {
-            return
-        }
+    /// Loads the next page as the list nears its end. After a failure the retry row is the only
+    /// way to try again, so scrolling doesn't keep re-sending a request that just failed.
+    func loadMoreIfNeeded() async {
+        guard !loadMoreFailed, canLoadMore else { return }
         await loadMore()
     }
 
@@ -307,14 +305,6 @@ final class WidgetDrawingHistoryViewModel {
             }
             apply(page)
         } while hasMore && items.count == startCount
-    }
-
-    private func shouldLoadMore(after item: WidgetDrawingHistoryItem) -> Bool {
-        guard let index = items.firstIndex(of: item) else {
-            return false
-        }
-        // Prefetch the next page while the last few rows come into view.
-        return index >= items.count - 3
     }
 
     /// Folds a raw RPC page into the timeline. The cursor advances by the last
