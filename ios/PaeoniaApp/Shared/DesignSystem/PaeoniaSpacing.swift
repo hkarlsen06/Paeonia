@@ -48,12 +48,16 @@ extension View {
     /// Caps the content at `PaeoniaSpacing.readableContentWidth` and centers it in
     /// the space it was given. Put it on the content inside a scroll view, not on the
     /// scroll view, so the background and scroll edge still reach the screen edges.
+    ///
+    /// The content keeps its top edge. A lazy stack inside can report a height for a frame
+    /// that differs from the one it lays out at, and a centered frame then moved the whole
+    /// scrolling list by half the difference for a frame.
     func paeoniaReadableWidth(
         _ maxWidth: CGFloat = PaeoniaSpacing.readableContentWidth,
-        alignment: Alignment = .center
+        alignment: HorizontalAlignment = .center
     ) -> some View {
-        frame(maxWidth: maxWidth, alignment: alignment)
-            .frame(maxWidth: .infinity)
+        frame(maxWidth: maxWidth, alignment: Alignment(horizontal: alignment, vertical: .top))
+            .frame(maxWidth: .infinity, alignment: .top)
     }
 
     /// Sets `isWide` while this view is at least `PaeoniaSpacing.wideLayoutMinWidth`
