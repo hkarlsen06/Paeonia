@@ -42,6 +42,7 @@ final class MemberStatusReporter {
             lastBattery = MemberStatusReportPolicy.SentBattery(
                 level: report.level, isCharging: report.isCharging, at: report.readAt
             )
+            BatteryRefreshTask.schedule()
         } catch {
             // The next wake sends a fresh reading.
         }

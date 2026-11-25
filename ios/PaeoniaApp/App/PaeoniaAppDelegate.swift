@@ -32,6 +32,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         // move. The location manager must be ready before this returns so the
         // position reaches it.
         LocationUpdateController.shared.resumeAfterLaunch()
+        // iOS launches a closed app in the background to run the task, so the handler must exist
+        // before this returns.
+        BatteryRefreshTask.register()
         // A VoIP push launches a closed app to ring. PushKit and the system call UI must
         // exist before this returns, signed in or not.
         _ = CallCenter.shared
