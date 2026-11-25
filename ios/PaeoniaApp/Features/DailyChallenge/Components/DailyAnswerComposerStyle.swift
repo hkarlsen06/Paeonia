@@ -116,20 +116,30 @@ struct DailyAnswerFlowHeader: View {
         .accessibilityIdentifier("daily.flow.skip")
     }
 
+    /// One line beside Skip. A name too long for the line leaves the avatar on its own.
     private var partnerBadge: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Text(.dailyChallengePartnerHidden(participants.partnerName))
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-            PaeoniaCoupleAvatar(
-                mediaAssetID: participants.partnerProfilePhotoAssetID,
-                name: participants.partnerName,
-                tint: .paeoniaAccentPrimary,
-                size: 32,
-                isCurrentUser: false
-            )
-            .accessibilityHidden(true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                Text(.dailyChallengeRowNewPartnerAnswer(participants.partnerName))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .lineLimit(1)
+                partnerAvatar
+            }
+            partnerAvatar
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.dailyChallengePartnerHidden(participants.partnerName)))
+    }
+
+    private var partnerAvatar: some View {
+        PaeoniaCoupleAvatar(
+            mediaAssetID: participants.partnerProfilePhotoAssetID,
+            name: participants.partnerName,
+            tint: .paeoniaAccentPrimary,
+            size: 32,
+            isCurrentUser: false
+        )
     }
 }
 
