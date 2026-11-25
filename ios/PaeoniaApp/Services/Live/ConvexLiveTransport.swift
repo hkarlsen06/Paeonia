@@ -52,6 +52,9 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
         let encoded = args.mapValues { PreEncodedArgument(json: $0) as ConvexEncodable? }
         return client
             .subscribe(to: path, with: encoded, yielding: LiveJSON.self)
+            // ConvexMobile sends every subscription's result again whenever any of them changes,
+            // several times over. Each repeat would rewrite the store and reload every screen.
+            .removeDuplicates()
             .sink(
                 receiveCompletion: { completion in
                     switch completion {

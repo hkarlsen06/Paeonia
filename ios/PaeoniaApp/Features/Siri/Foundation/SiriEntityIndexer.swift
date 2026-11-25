@@ -39,6 +39,7 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     /// Bumped by every removal, so a pass that started before one never writes after it.
     private var generation = 0
     private var observation: Task<Void, Never>?
+    private var burstPass: Task<Void, Never>?
     private var isRefreshing = false
     /// A pass asked for while one ran, and whether it must rewrite everything.
     private var pendingForce: Bool?
@@ -58,11 +59,19 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         observation = Task { [weak self] in
             await self?.refresh()
             for await _ in changes {
-                // A burst of writes settles into one pass.
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                await self?.refresh()
+                self?.refreshAfterBurst()
             }
+        }
+    }
+
+    /// A burst of writes settles into one pass a second after its first write. The stream
+    /// yields each domain of a burst on its own, so waiting per write gave one pass per domain.
+    private func refreshAfterBurst() {
+        guard burstPass == nil else { return }
+        burstPass = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.burstPass = nil
+            await self?.refresh()
         }
     }
 

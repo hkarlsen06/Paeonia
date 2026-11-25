@@ -42,7 +42,9 @@ final class UserDefaultsPairingInviteStore: PairingInviteStoring {
             UUID(uuidString: userID)?.uuidString,
             UUID(uuidString: userID)?.uuidString.lowercased(),
         ]
-        for variant in Set(variants.compactMap { $0 }) {
+        // Removing a missing key still tells every `@AppStorage` view that defaults changed,
+        // and `loadInvite` clears on every read that finds no invite.
+        for variant in Set(variants.compactMap { $0 }) where defaults.object(forKey: key(for: variant)) != nil {
             defaults.removeObject(forKey: key(for: variant))
         }
     }
