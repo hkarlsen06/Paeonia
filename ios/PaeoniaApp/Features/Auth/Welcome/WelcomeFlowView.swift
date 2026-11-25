@@ -37,6 +37,10 @@ struct WelcomeFlowView: View {
     /// goes away once it has, because removing it with a transition cut it from the
     /// screen in one frame.
     @State private var canvasExit: CanvasExit?
+    /// Each Back shows its step as a new screen. Back from the drawing while it faded in
+    /// brought back the start date step that was still fading out, as it was: with its
+    /// days count gone and no calendar.
+    @State private var backCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -48,6 +52,7 @@ struct WelcomeFlowView: View {
                 PaeoniaScreenFrame {
                     ZStack(alignment: .top) {
                         framedStep
+                            .id(backCount)
                     }
                 }
                 .transition(.opacity)
@@ -110,6 +115,7 @@ struct WelcomeFlowView: View {
             EmptyView()
         case .startDate:
             WelcomeStartDateStep(
+                savedDate: model.savedStartDate,
                 onBack: back,
                 onSave: model.saveStartDate,
                 onSkip: { prepareCanvas(then: model.skipStartDate) },
@@ -193,14 +199,26 @@ struct WelcomeFlowView: View {
     }
 
     private func back() {
-        if model.step == .signIn(.start) {
+        switch model.step {
+        case .signIn(.start):
             prepareCanvas(then: goBack)
-        } else {
+        case .drawing:
+            // The canvas fades out before it goes, like after a send.
+            canvasExit = .fading
+            goBack()
+            Task {
+                try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow))
+                if canvasExit == .fading, !isDrawingStep {
+                    canvasExit = nil
+                }
+            }
+        default:
             goBack()
         }
     }
 
     private func goBack() {
+        backCount += 1
         model.back(onForgetInviteCode: onForgetInviteCode)
     }
 

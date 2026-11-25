@@ -116,6 +116,11 @@ final class WelcomeFlowModel {
 
     // MARK: Start date
 
+    /// The date saved on this phone, until sign-in hands it on.
+    var savedStartDate: Date? {
+        store.startDate?.date()
+    }
+
     func saveStartDate(_ date: Date) {
         store.startDate = PairingStartDate(date: date)
     }

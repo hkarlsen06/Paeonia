@@ -47,7 +47,7 @@
   private struct DeveloperStartDateScenarioView: View {
     var body: some View {
       PaeoniaScreenFrame {
-        WelcomeStartDateStep(onBack: {}, onSave: { _ in }, onSkip: {}, onFinish: {})
+        WelcomeStartDateStep(savedDate: nil, onBack: {}, onSave: { _ in }, onSkip: {}, onFinish: {})
       }
     }
   }

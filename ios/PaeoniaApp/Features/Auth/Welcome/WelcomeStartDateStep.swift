@@ -10,13 +10,30 @@ struct WelcomeStartDateStep: View {
     let onSave: (Date) -> Void
     let onSkip: () -> Void
     /// The count landed and holds still, a moment before it leaves.
-    var onCountHeld: () -> Void = {}
+    let onCountHeld: () -> Void
     /// The count is leaving.
     let onFinish: () -> Void
 
-    @State private var selectedDate = Date()
+    @State private var selectedDate: Date
     @State private var revealedStartedOn: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// `savedDate` is a date saved before, which the calendar shows again after Back.
+    init(
+        savedDate: Date?,
+        onBack: @escaping () -> Void,
+        onSave: @escaping (Date) -> Void,
+        onSkip: @escaping () -> Void,
+        onCountHeld: @escaping () -> Void = {},
+        onFinish: @escaping () -> Void
+    ) {
+        _selectedDate = State(initialValue: savedDate ?? Date())
+        self.onBack = onBack
+        self.onSave = onSave
+        self.onSkip = onSkip
+        self.onCountHeld = onCountHeld
+        self.onFinish = onFinish
+    }
 
     var body: some View {
         ZStack {
@@ -161,7 +178,7 @@ struct WelcomeBackButton: View {
 #if DEBUG
 #Preview {
     PaeoniaScreenFrame {
-        WelcomeStartDateStep(onBack: {}, onSave: { _ in }, onSkip: {}, onFinish: {})
+        WelcomeStartDateStep(savedDate: nil, onBack: {}, onSave: { _ in }, onSkip: {}, onFinish: {})
     }
     .preferredColorScheme(.dark)
 }
