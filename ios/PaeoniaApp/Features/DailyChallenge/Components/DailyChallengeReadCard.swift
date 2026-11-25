@@ -110,9 +110,8 @@ struct DailyChallengeReadCard: View {
             if completionState != nil {
                 completionLabel
             }
-            questionHeading
-
             if let sending, completionState == nil {
+                questionHeading
                 DailySendingAnswerView(
                     mediaKind: sending.mediaKind,
                     mediaData: sending.mediaData,
@@ -122,11 +121,14 @@ struct DailyChallengeReadCard: View {
                     mediaAccessibilityText: sending.mediaAccessibilityText
                 )
             } else {
-                if let preview = lastMessagePreview?.trimmedNonEmpty, !isAnswerable {
-                    Text(verbatim: preview)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                    questionHeading
+                    if let preview = lastMessagePreview?.trimmedNonEmpty, !isAnswerable {
+                        Text(verbatim: preview)
+                            .font(PaeoniaTypography.body)
+                            .foregroundStyle(.paeoniaTextSecondary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    }
                 }
                 statusRow
             }

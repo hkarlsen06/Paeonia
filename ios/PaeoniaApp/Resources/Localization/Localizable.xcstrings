@@ -43589,24 +43589,6 @@
         }
       }
     },
-    "questions.storyChat.untitled" : {
-      "comment" : "Title of a row on the Chats tab for a conversation about a story that has no caption. %@ is when the story was shared: the time today, Yesterday, a weekday or a date, such as 14:05 or 26 Oct",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Story · %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Story · %@"
-          }
-        }
-      }
-    },
     "reactions.add" : {
       "comment" : "VoiceOver label of one emoji in the row for reacting to something. %@ is the emoji.",
       "extractionState" : "manual",

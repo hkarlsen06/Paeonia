@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// A row for the chat about a memory or a story, in the same list as the question rows:
-/// the photo, what it is ("Memory", "Robin's story"), its title or caption, and the newest
-/// message. Tapping it opens the chat.
+/// A row for the chat about a memory, a story or a game, in the same list as the question
+/// rows: the photo, what it is ("Memory", "Robin's story", "Game · Dots and Boxes"), a
+/// memory's title, and the newest message. Tapping it opens the chat.
 struct SubjectConversationCard: View {
     let conversation: SubjectConversation
     let people: StoryPeople
@@ -22,7 +22,7 @@ struct SubjectConversationCard: View {
 
     private var card: some View {
         PaeoniaCard(surface: conversation.isUnread ? .attention : .tile) {
-            HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
+            HStack(spacing: PaeoniaSpacing.space12) {
                 thumbnail
                     .frame(width: Self.photoSize, height: Self.photoSize)
                     .accessibilityHidden(true)
@@ -58,15 +58,17 @@ struct SubjectConversationCard: View {
         }
     }
 
-    /// Laid out like a question row: the title with the date on its first line, then the
-    /// newest message, with the chevron on the last line.
+    /// What it is and the date on the first line, a memory's title under them, then the newest
+    /// message with the chevron. A story's or a game's card has no title line: a story's would
+    /// repeat the label and the date, and a game's name joins the label.
     private var labels: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(verbatim: header.eyebrow)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                titleRow
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            eyebrowRow
+            if let memoryTitle {
+                memoryTitle
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
             HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
                 if let preview = conversation.summary.lastMessagePreview {
@@ -84,13 +86,14 @@ struct SubjectConversationCard: View {
     }
 
     @ViewBuilder
-    private var titleRow: some View {
+    private var eyebrowRow: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            titleText
+            eyebrowText
             timestampText
         } else {
             HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
-                titleText
+                eyebrowText
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 timestampText
                     .fixedSize()
@@ -98,11 +101,15 @@ struct SubjectConversationCard: View {
         }
     }
 
-    private var titleText: some View {
-        title
-            .font(PaeoniaTypography.bodyEmphasis)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+    /// "Memory", "Robin's story", or "Game · " and the game's name.
+    private var eyebrowText: some View {
+        let eyebrow = switch conversation.subject {
+        case .game(let source): "\(header.eyebrow) · \(String(localized: source.kind.name))"
+        case .memory, .story: header.eyebrow
+        }
+        return Text(verbatim: eyebrow)
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaAccentPrimary)
     }
 
     private var timestampText: some View {
@@ -119,19 +126,13 @@ struct SubjectConversationCard: View {
         ChatRowTimestamp.text(for: max(conversation.startedAt, conversation.summary.lastMessageAt ?? .distantPast))
     }
 
-    /// The memory's title or the story's caption, else what it is and when.
-    private var title: Text {
+    /// The memory's title, else its date.
+    private var memoryTitle: Text? {
+        guard case .memory = conversation.subject else { return nil }
         if let title = header.title.trimmedNonEmpty {
             return Text(verbatim: title)
         }
-        switch conversation.subject {
-        case .memory:
-            return Text(.questionsMemoryChatUntitled(header.detail ?? ""))
-        case .story(let story):
-            return Text(.questionsStoryChatUntitled(ChatRowTimestamp.text(for: story.createdAt)))
-        case .game(let source):
-            return Text(source.kind.name)
-        }
+        return Text(.questionsMemoryChatUntitled(header.detail ?? ""))
     }
 
     private var accessory: some View {
