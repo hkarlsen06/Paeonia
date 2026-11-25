@@ -86,12 +86,12 @@
 		2A2D03472FDD045E00A7BE1A /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		2A2D03592FDD048D00A7BE1A /* PaeoniaWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PaeoniaWidgetExtension.entitlements; sourceTree = "<group>"; };
 		2A2D035E2FDD04D100A7BE1A /* PaeoniaNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PaeoniaNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PaeoniaSiriCalls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2D036E2FDD055E00A7BE1A /* PaeoniaAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PaeoniaAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2D037B2FDD058B00A7BE1A /* PaeoniaAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PaeoniaAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2D03A02FDE100000A7BE1A /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		2A2D03A12FDE100000A7BE1A /* release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = release.xcconfig; sourceTree = SOURCE_ROOT; };
 		2A2D03A22FDE100000A7BE1A /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = SOURCE_ROOT; };
+		2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PaeoniaSiriCalls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -376,25 +376,6 @@
 			productReference = 2A2D035E2FDD04D100A7BE1A /* PaeoniaNotificationService.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		2A2D0C082FE8000000A7BE1A /* PaeoniaSiriCalls */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 2A2D0C092FE8000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaSiriCalls" */;
-			buildPhases = (
-				2A2D0C0A2FE8000000A7BE1A /* Sources */,
-				2A2D0C072FE8000000A7BE1A /* Frameworks */,
-				2A2D0C0B2FE8000000A7BE1A /* Resources */,
-			);
-			buildRules = (
-			);
-			fileSystemSynchronizedGroups = (
-				2A2D0C052FE8000000A7BE1A /* PaeoniaSiriCalls */,
-				2A2D0C062FE8000000A7BE1A /* PaeoniaSiriShared */,
-			);
-			name = PaeoniaSiriCalls;
-			productName = PaeoniaSiriCalls;
-			productReference = 2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		2A2D036D2FDD055E00A7BE1A /* PaeoniaAppTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2A2D03742FDD055F00A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaAppTests" */;
@@ -437,6 +418,25 @@
 			productReference = 2A2D037B2FDD058B00A7BE1A /* PaeoniaAppUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		2A2D0C082FE8000000A7BE1A /* PaeoniaSiriCalls */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A2D0C092FE8000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaSiriCalls" */;
+			buildPhases = (
+				2A2D0C0A2FE8000000A7BE1A /* Sources */,
+				2A2D0C072FE8000000A7BE1A /* Frameworks */,
+				2A2D0C0B2FE8000000A7BE1A /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				2A2D0C052FE8000000A7BE1A /* PaeoniaSiriCalls */,
+				2A2D0C062FE8000000A7BE1A /* PaeoniaSiriShared */,
+			);
+			name = PaeoniaSiriCalls;
+			productName = PaeoniaSiriCalls;
+			productReference = 2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -456,9 +456,6 @@
 					2A2D035D2FDD04D100A7BE1A = {
 						CreatedOnToolsVersion = 27.0;
 					};
-					2A2D0C082FE8000000A7BE1A = {
-						CreatedOnToolsVersion = 27.3;
-					};
 					2A2D036D2FDD055E00A7BE1A = {
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = 000000000000000100000000;
@@ -466,6 +463,9 @@
 					2A2D037A2FDD058B00A7BE1A = {
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = 000000000000000100000000;
+					};
+					2A2D0C082FE8000000A7BE1A = {
+						CreatedOnToolsVersion = 27.3;
 					};
 				};
 			};
@@ -486,7 +486,7 @@
 				2A2D08022FE4000000A7BE1A /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				2A2D09022FE5000000A7BE1A /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
 				2A2D0A022FE6000000A7BE1A /* XCRemoteSwiftPackageReference "webrtc-xcframework" */,
-				2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */,
+				2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */,
 				2A2D04122FE0000000A7BE1A /* XCRemoteSwiftPackageReference "TOCropViewController" */,
 			);
 			preferredProjectObjectVersion = 90;
@@ -939,35 +939,6 @@
 			};
 			name = Debug;
 		};
-		2A2D0C0D2FE8000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaSiriCalls" */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2A2D03A02FDE100000A7BE1A /* debug.xcconfig */;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = PaeoniaSiriCalls/PaeoniaSiriCalls.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = PaeoniaSiriCalls/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Paeonia;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "no.paeonia.app.siri-calls";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
 		2A2D03692FDD04D100A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaNotificationService" */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
@@ -985,36 +956,6 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "no.paeonia.app.notification-service";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		2A2D0C0E2FE8000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaSiriCalls" */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = PaeoniaSiriCalls/PaeoniaSiriCalls.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = PaeoniaSiriCalls/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Paeonia;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "no.paeonia.app.siri-calls";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1112,6 +1053,65 @@
 			};
 			name = Release;
 		};
+		2A2D0C0D2FE8000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaSiriCalls" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A02FDE100000A7BE1A /* debug.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PaeoniaSiriCalls/PaeoniaSiriCalls.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PaeoniaSiriCalls/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Paeonia;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "no.paeonia.app.siri-calls";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		2A2D0C0E2FE8000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaSiriCalls" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PaeoniaSiriCalls/PaeoniaSiriCalls.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PaeoniaSiriCalls/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Paeonia;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "no.paeonia.app.siri-calls";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1147,14 +1147,6 @@
 			);
 			defaultConfigurationName = Release;
 		};
-		2A2D0C092FE8000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaSiriCalls" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				2A2D0C0D2FE8000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
-				2A2D0C0E2FE8000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
-			);
-			defaultConfigurationName = Release;
-		};
 		2A2D03742FDD055F00A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaAppTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1168,6 +1160,14 @@
 			buildConfigurations = (
 				2A2D03822FDD058B00A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaAppUITests" */,
 				2A2D03832FDD058B00A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaAppUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		2A2D0C092FE8000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaSiriCalls" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A2D0C0D2FE8000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
+				2A2D0C0E2FE8000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
 			);
 			defaultConfigurationName = Release;
 		};
@@ -1230,7 +1230,7 @@
 				version = 150.7871.06;
 			};
 		};
-		2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */ = {
+		2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Jakubantalik/Libraries.dev";
 			requirement = {
@@ -1283,22 +1283,22 @@
 		};
 		2A2D0B032FE7000000A7BE1A /* DistortionWavesKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */;
+			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */;
 			productName = DistortionWavesKit;
 		};
 		2A2D0B052FE7000000A7BE1A /* ThinkingOrbsKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */;
+			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */;
 			productName = ThinkingOrbsKit;
 		};
 		2A2D0B072FE7000000A7BE1A /* VoiceGlowKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */;
+			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */;
 			productName = VoiceGlowKit;
 		};
 		2A2D0B092FE7000000A7BE1A /* BorderBeamKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries.dev" */;
+			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */;
 			productName = BorderBeamKit;
 		};
 /* End XCSwiftPackageProductDependency section */

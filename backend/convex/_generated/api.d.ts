@@ -146,6 +146,7 @@ import type * as lib_reportTargets from "../lib/reportTargets.js";
 import type * as lib_reports from "../lib/reports.js";
 import type * as lib_reviewAccess from "../lib/reviewAccess.js";
 import type * as lib_reviewDemoMedia from "../lib/reviewDemoMedia.js";
+import type * as lib_reviewDemoMoves from "../lib/reviewDemoMoves.js";
 import type * as lib_search from "../lib/search.js";
 import type * as lib_storekit from "../lib/storekit.js";
 import type * as lib_storyChain from "../lib/storyChain.js";
@@ -355,6 +356,7 @@ declare const fullApi: ApiFromModules<{
   "lib/reports": typeof lib_reports;
   "lib/reviewAccess": typeof lib_reviewAccess;
   "lib/reviewDemoMedia": typeof lib_reviewDemoMedia;
+  "lib/reviewDemoMoves": typeof lib_reviewDemoMoves;
   "lib/search": typeof lib_search;
   "lib/storekit": typeof lib_storekit;
   "lib/storyChain": typeof lib_storyChain;
