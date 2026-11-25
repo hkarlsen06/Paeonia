@@ -20,7 +20,7 @@ struct TopicShelfCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+        VStack(spacing: PaeoniaSpacing.space4) {
             TopicArtwork(topicKey: topic.id, height: 88)
                 .frame(maxWidth: .infinity)
                 .frame(height: 104)
@@ -40,8 +40,9 @@ struct TopicShelfCard: View {
 
             TopicProgressLine(topic: topic)
         }
+        .multilineTextAlignment(.center)
         .padding(PaeoniaSpacing.space12)
-        .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 236, alignment: .top)
         .paeoniaCardSurface(
             in: shape,
             fill: LinearGradient(
