@@ -95,14 +95,15 @@ struct DailyPromptInlineCard: View {
     }
 
     /// The short row's envelope stands on the line under the title, as if it were a word
-    /// on that line. The picture card's words center on its taller envelope.
+    /// on that line. The picture card's words center on its taller envelope. The chevron
+    /// centers on the words, not on the room above the envelope.
     private var envelopeAndWords: some View {
         let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: centersWords ? .center : .leading, spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(
                 alignment: isCompact ? .lastTextBaseline : .center, spacing: PaeoniaSpacing.space16
             ))
-        return HStack(spacing: PaeoniaSpacing.space16) {
+        return HStack(alignment: .dailyPromptWords, spacing: PaeoniaSpacing.space16) {
             layout {
                 envelope
                 words
@@ -154,12 +155,13 @@ struct DailyPromptInlineCard: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .font(isCompact ? PaeoniaTypography.caption : PaeoniaTypography.body)
+                .font(isCompact ? .subheadline : PaeoniaTypography.body)
                 .accessibilityHidden(copy.isLoading)
             }
         }
         .multilineTextAlignment(centersWords ? .center : .leading)
         .fixedSize(horizontal: false, vertical: true)
+        .alignmentGuide(.dailyPromptWords) { $0[VerticalAlignment.center] }
         // The rest of the width, so the lines keep their place in the geometry group while
         // the shorter question replaces the placeholder.
         .frame(maxWidth: .infinity, alignment: centersWords ? .center : .leading)
@@ -174,9 +176,19 @@ struct DailyPromptInlineCard: View {
     }
 
     private var titleFont: Font {
-        guard isCompact else { return PaeoniaTypography.heroTitle }
-        return waitsForPartner ? PaeoniaTypography.sectionTitle : PaeoniaTypography.title
+        isCompact ? PaeoniaTypography.title : PaeoniaTypography.heroTitle
     }
+}
+
+private extension VerticalAlignment {
+    /// The middle of the words beside the envelope.
+    enum DailyPromptWords: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat {
+            context[VerticalAlignment.center]
+        }
+    }
+
+    static let dailyPromptWords = VerticalAlignment(DailyPromptWords.self)
 }
 
 private extension View {
