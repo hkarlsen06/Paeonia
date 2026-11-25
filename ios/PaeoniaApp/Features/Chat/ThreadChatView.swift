@@ -268,7 +268,10 @@ struct ThreadChatView: View {
             let isAway = offset > Self.scrollToNewestThreshold
             if isAway != isAwayFromNewest { isAwayFromNewest = isAway }
         }
-        .enableLoadMoreOlderMessages(hasMoreToLoad: viewModel.hasOlderMessages) {
+        // A request during a load would return at once and show the loading row for nothing.
+        .enableLoadMoreOlderMessages(
+            hasMoreToLoad: viewModel.hasOlderMessages && !viewModel.isLoadingOlderMessages
+        ) {
             await viewModel.loadOlderMessages()
         }
         .chatTheme(chatTheme)
