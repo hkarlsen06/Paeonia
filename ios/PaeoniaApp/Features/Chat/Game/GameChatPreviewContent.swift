@@ -93,16 +93,22 @@ private struct GameChatDrawingThumbnail<Fallback: View>: View {
     let ownerUserID: UUID?
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.scenePhase) private var scenePhase
-    @State private var images: [UIImage] = []
+    /// Kept while the view is off screen, so the drawing is there when it comes back.
+    @State private var loaded: (assetIDs: [UUID], images: [UIImage])?
 
     private struct LoadKey: Hashable {
         let assetIDs: [UUID]
         let isActive: Bool
     }
 
+    private var images: [UIImage]? {
+        guard let loaded, loaded.assetIDs == assetIDs, !loaded.images.isEmpty else { return nil }
+        return loaded.images
+    }
+
     var body: some View {
         Color.clear.overlay {
-            if images.count == assetIDs.count, !images.isEmpty {
+            if let images {
                 VStack(spacing: 0) {
                     ForEach(images.indices, id: \.self) { index in
                         Image(uiImage: images[index]).resizable().scaledToFit()
@@ -116,11 +122,10 @@ private struct GameChatDrawingThumbnail<Fallback: View>: View {
         }
         .clipped()
         .task(id: LoadKey(assetIDs: assetIDs, isActive: scenePhase == .active)) {
-            images = []
             let changes = LocalStoreChanges.changes(in: .games)
-            await load()
+            if images == nil { await load() }
             for await change in changes where change.ownerUserID == ownerUserID {
-                if images.count != assetIDs.count { await load() }
+                if images == nil { await load() }
             }
         }
     }
@@ -132,6 +137,6 @@ private struct GameChatDrawingThumbnail<Fallback: View>: View {
             loaded.append(image)
         }
         guard !Task.isCancelled else { return }
-        images = loaded
+        self.loaded = (assetIDs, loaded)
     }
 }

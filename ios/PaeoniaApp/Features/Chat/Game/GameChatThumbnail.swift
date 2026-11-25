@@ -15,8 +15,10 @@ struct GameChatThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        // The task starts again each time Chats comes back on screen. The last preview stays
+        // up meanwhile instead of the hub's artwork.
+        .onChange(of: context.participants.currentUserID) { preview = nil }
         .task(id: context.participants.currentUserID) {
-            preview = nil
             let changes = LocalStoreChanges.changes(in: .games, .pendingOperations)
             await reload()
             for await change in changes where change.ownerUserID == context.participants.currentUserID {
