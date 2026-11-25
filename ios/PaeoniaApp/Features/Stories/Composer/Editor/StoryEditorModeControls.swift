@@ -372,8 +372,8 @@ struct StoryDrawingControls: View {
 
     private var toolsToggle: some View {
         StoryEditorButton(
-            // Like the label, the eye says what a tap does.
-            systemImage: editor.hidesDrawingTools ? "eye" : "eye.slash",
+            // The eye shows whether the tools are showing, and the label says what a tap does.
+            systemImage: editor.hidesDrawingTools ? "eye.slash" : "eye",
             label: editor.hidesDrawingTools ? .storiesEditorShowTools : .storiesEditorHideTools
         ) {
             StoryEditorView.animate(reduceMotion) { editor.hidesDrawingTools.toggle() }
