@@ -35,6 +35,10 @@ Every control takes taps over at least 44 by 44 points. A button with `.buttonSt
 
 Every row in a list or settings screen uses primary text and tints its icon with `paeoniaAccentPrimary`. Rows on the More tab's menu draw their label with `SettingsMenuLabel`, which puts the symbol on a soft plum tile and shows the row's state in secondary text at the end. Pushed settings screens keep plain glyphs, except the date rows that the Important dates screen reuses from the menu. In a grouped list, section headers, text-only rows and the menu's icon tiles start on one line, the row's content inset. A list puts a system `Label`'s icon column 4 points further out, so `SettingsMenuLabel` lays its tile out itself. Plain glyphs of different widths centre on one column that starts on that line. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red. Do not use system blue, warning colours or per-row accents. `paeoniaGroupedList()` sets the brand tint for native `List` and `Form` screens.
 
+### Long scrolling lists
+
+A list that grows with use, such as conversations, memories or a game's history, builds its rows up front in a `VStack`, or in `PaeoniaAdaptiveGrid` in place of an adaptive `LazyVGrid`. The next page comes in through `onScrollNearEnd` on the scroll view, from `PaeoniaPageLimit` for rows already on the phone or from the view model's `loadMoreIfNeeded()` for rows on the server. A lazy stack or grid guesses the height of rows it has not built and corrects the guess as each comes on screen. When rows differ in height, the scroll hitches on the way down. A lazy container is fine for rows of one fixed height, such as the story archive's tiles, and for short fixed sets, such as the topic grid.
+
 ### Brand wordmark
 
 - When `Paeonia` is shown as a standalone single-word app name in the iOS app or widget surfaces, use the shared `PaeoniaWordmark` logo lockup in the app target, or the same mark-left, serif, semibold wordmark treatment in targets that cannot import it.
