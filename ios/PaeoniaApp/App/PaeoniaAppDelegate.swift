@@ -88,8 +88,11 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         let type = userInfo["type"] as? String
         // Any wake is a chance to tell the partner the battery level. The policy keeps it rare.
         if identityStore.load().currentUserID != nil {
-            // A push can launch a closed app before Clerk has read its saved session.
-            _ = await PaeoniaClerk.loadedAccountID()
+            // A push can launch a closed app before Clerk has read its saved session, or while the
+            // phone had not been unlocked since it restarted.
+            if await PaeoniaClerk.loadedAccountID() == nil {
+                await LiveAuthGateway.loadClerkSessionLockedAtLaunch()
+            }
             // `battery_wake`: the partner is looking at an old level, so it goes even if it barely moved.
             await MemberStatusReporter.shared.reportBattery(force: type == "battery_wake")
         }
