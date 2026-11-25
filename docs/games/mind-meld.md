@@ -12,4 +12,4 @@ Both partners type a word without seeing the other's. When the words differ, bot
 - **Repeats are blocked.** Nobody can lock in a word either partner already said in the game. Near misses of an earlier word are allowed.
 - **Lock in is final**, and Return only closes the keyboard, so a stray tap never locks in a word.
 - **Locking in counts toward the streak**, once per round and person.
-- **The "Surprise me" words live on the phone** (`MindMeldStarterWords`), for round 1 only. They are concrete and evocative, such as volcano, grandma, pizza or fjord, so the first reveal is funny. The game language picks the list, but a couple can type in any language.
+- **The "Surprise me" words live on the phone** (`MindMeldStarterWords`), for round 1 only. Unlike the other games' word lists, the server never needs them: a surprise word only fills the draft, so it works offline and costs no request. They are concrete and evocative, such as volcano, grandma, pizza or fjord, so the first reveal is funny. The game language picks the list, but a couple can type in any language.
