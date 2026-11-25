@@ -372,8 +372,8 @@ struct StoryDrawingControls: View {
 
     private var toolsToggle: some View {
         StoryEditorButton(
-            systemImage: editor.hidesDrawingTools
-                ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+            // Like the label, the eye says what a tap does.
+            systemImage: editor.hidesDrawingTools ? "eye" : "eye.slash",
             label: editor.hidesDrawingTools ? .storiesEditorShowTools : .storiesEditorHideTools
         ) {
             StoryEditorView.animate(reduceMotion) { editor.hidesDrawingTools.toggle() }
