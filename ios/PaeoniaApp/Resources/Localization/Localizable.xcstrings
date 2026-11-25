@@ -50666,6 +50666,24 @@
         }
       }
     },
+    "stories.editor.hideTools" : {
+      "comment" : "VoiceOver label of the button that hides the drawing tools on a new story, so the whole photo can be drawn on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide tools"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul verktøy"
+          }
+        }
+      }
+    },
     "stories.editor.photo" : {
       "comment" : "VoiceOver label of the photo in a new story's editor, before it is shared.",
       "extractionState" : "manual",
@@ -50716,6 +50734,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagre i Bilder"
+          }
+        }
+      }
+    },
+    "stories.editor.showTools" : {
+      "comment" : "VoiceOver label of the button that brings back the hidden drawing tools on a new story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show tools"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis verktøy"
           }
         }
       }

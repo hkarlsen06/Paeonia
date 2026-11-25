@@ -323,7 +323,8 @@ private struct StoryTextPartPicker: View {
 
 /// Drawing: Done at the top, and at the bottom the widget's tools, colors and size, so the
 /// canvas over the frame keeps the middle of the screen. The paint bucket stays out: on a
-/// story it would cover the photo.
+/// story it would cover the photo. The button at the top left hides everything but itself,
+/// and the rest fades while a line is drawn, so strokes can go anywhere.
 struct StoryDrawingControls: View {
     let editor: StoryEditorModel
 
@@ -332,25 +333,51 @@ struct StoryDrawingControls: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let isDrawing = editor.pen.isStrokeInProgress
         VStack(spacing: PaeoniaSpacing.space8) {
             HStack {
+                toolsToggle
                 Spacer()
-                Button {
-                    StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
-                } label: {
-                    Text(.commonDone).font(PaeoniaTypography.button)
+                if !editor.hidesDrawingTools {
+                    Button {
+                        StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
+                    } label: {
+                        Text(.commonDone).font(PaeoniaTypography.button)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("story.editor.drawDone")
+                    .opacity(isDrawing ? 0 : 1)
+                    .transition(.opacity)
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .accessibilityIdentifier("story.editor.drawDone")
             }
             Spacer()
-            WidgetDrawingToolControlsView(viewModel: editor.pen, tools: Self.tools, isGlass: true)
-            WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
-            WidgetDrawingSizeControlsView(viewModel: editor.pen)
-                .glassEffect(.regular, in: Capsule(style: .continuous))
+            if !editor.hidesDrawingTools {
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    WidgetDrawingToolControlsView(viewModel: editor.pen, tools: Self.tools, isGlass: true)
+                    WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
+                    WidgetDrawingSizeControlsView(viewModel: editor.pen)
+                        .glassEffect(.regular, in: Capsule(style: .continuous))
+                }
+                .opacity(isDrawing ? 0 : 1)
+                .transition(.opacity)
+            }
         }
+        // Faded tools take no taps.
+        .allowsHitTesting(!isDrawing)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isDrawing)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
+    }
+
+    private var toolsToggle: some View {
+        StoryEditorButton(
+            systemImage: editor.hidesDrawingTools
+                ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+            label: editor.hidesDrawingTools ? .storiesEditorShowTools : .storiesEditorHideTools
+        ) {
+            StoryEditorView.animate(reduceMotion) { editor.hidesDrawingTools.toggle() }
+        }
+        .accessibilityIdentifier("story.editor.drawingTools")
     }
 }

@@ -27,6 +27,9 @@ final class StoryEditorModel {
     private(set) var work = Work.idle
     /// The pen for drawing. It keeps its undo history from one drawing to the next.
     let pen = GameDrawingBoard()
+    /// Drawing shows only the button that brings the tools back, so the whole photo takes
+    /// strokes. It stays that way from one drawing to the next.
+    var hidesDrawingTools = false
     private(set) var screen: CGSize = .zero
     /// What the color row and the slider change while words are typed.
     private(set) var textPart = StoryTextPart.words
