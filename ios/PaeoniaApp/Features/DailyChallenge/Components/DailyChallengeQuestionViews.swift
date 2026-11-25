@@ -16,6 +16,7 @@ struct DailyAnswerContent: View {
                     DailyVoicePlaybackView(source: .mediaAsset(mediaAssetID))
                 } else {
                     DailyAnswerImageView(mediaAssetID: mediaAssetID, authoredDescription: detail.mediaAccessibilityText)
+                        .dailyRevealMorphPart(.answerPhoto)
                 }
                 DailyMediaAccessibilityText(
                     text: detail.mediaAccessibilityText, isVoice: mediaKind == .voice,
@@ -42,6 +43,7 @@ struct DailyAnswerContent: View {
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .dailyRevealMorphPart(.answerText)
             }
         }
     }

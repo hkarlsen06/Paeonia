@@ -42,6 +42,7 @@ struct ThreadChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.dailyRevealMorph) private var revealMorph
     @State private var isVisible = false
     @State var composerHeight: CGFloat = 0
     @State private var mediaViewer: PaeoniaImageViewerSelection?
@@ -150,7 +151,7 @@ struct ThreadChatView: View {
             }
         }
         .onChange(of: viewModel.hasLoadedRounds) { applyOpeningScroll() }
-        .onChange(of: revealingRowID, initial: true) { finishRevealAfterItPlays() }
+        .onChange(of: revealStartsPlaying, initial: true) { finishRevealAfterItPlays() }
         .paeoniaImageViewer(selection: $mediaViewer)
         .modifier(ThreadChatViewOnceCovers(
             viewModel: viewModel, openedMessage: $viewOnceMessage, isShowingCamera: $isShowingViewOnceCamera,
@@ -318,6 +319,10 @@ struct ThreadChatView: View {
             timestampReveal: timestampReveal,
             messageFrame: messageFrame
         )
+        // ExyteChat's rows don't see the page's environment, so the rows the answer
+        // screen morphs into get it here, and the revealing answer waits for the morph.
+        .environment(\.dailyRevealMorph, morphRowIDs.contains(row.id) ? revealMorph : nil)
+        .environment(\.dailyRevealHold, row.id == revealingRowID ? revealMorph?.morph : nil)
         .modifier(ThreadChatReadVisibility(viewport: readViewport) { visible in
             if let message = row.message, message.id == viewModel.newestDeliveredMessage?.id {
                 viewModel.setNewestMessageVisible(visible)
@@ -565,8 +570,23 @@ extension ThreadChatView {
         revealingRowID == nil ? nil : revealedRound?.id
     }
 
+    /// The day's question and the user's answer, which the answer screen's copies morph into.
+    private var morphRowIDs: Set<String> {
+        guard revealMorph != nil, let round = revealedRound else { return [] }
+        var ids: Set<String> = [ThreadChatProjection.questionRowID(for: round.id)]
+        if let ownAnswerID = round.ownAnswerDetail?.answerID {
+            ids.insert(ThreadChatProjection.answerRowID(for: ownAnswerID))
+        }
+        return ids
+    }
+
+    /// The reveal plays once the answer screen's morph into the chat has landed.
+    private var revealStartsPlaying: Bool {
+        revealingRowID != nil && revealMorph?.morph.hasLanded != false
+    }
+
     private func finishRevealAfterItPlays() {
-        guard revealingRowID != nil else { return }
+        guard revealStartsPlaying else { return }
         Task { @MainActor in
             try? await Task.sleep(for: Self.revealDuration)
             didRevealPartnerAnswer = true

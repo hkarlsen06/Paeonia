@@ -71,6 +71,7 @@ struct DailyPhotoAnswerComposer: View {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
                 .clipShape(RoundedRectangle(cornerRadius: isCompact ? PaeoniaRadius.radius8 : PaeoniaRadius.radius12))
+                .dailyRevealMorphPart(.answerPhoto)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.dailyChallengePhotoAnswerAccessibility))

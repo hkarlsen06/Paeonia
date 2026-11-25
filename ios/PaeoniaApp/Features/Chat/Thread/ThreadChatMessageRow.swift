@@ -109,18 +109,8 @@ struct ThreadChatMessageRow: View {
     var payload: some View {
         switch row.kind {
         case let .question(prompt):
-            bubble(fill: .paeoniaSurfaceSecondary) {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                    Text(.appTitle)
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                    Text(verbatim: prompt)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
+            bubble(fill: .paeoniaSurfaceSecondary) { ThreadChatQuestionText(prompt: prompt) }
+                .accessibilityElement(children: .combine)
         case let .note(note):
             bubble(fill: bubbleFill) {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
@@ -456,5 +446,23 @@ extension ThreadChatMessageRow {
         .lineLimit(1)
         .fixedSize()
         .padding(.horizontal, PaeoniaSpacing.space4)
+    }
+}
+
+/// Paeonia's question in its bubble, under the app's name.
+private struct ThreadChatQuestionText: View {
+    let prompt: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            Text(.appTitle)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaAccentPrimary)
+            Text(verbatim: prompt)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .dailyRevealMorphPart(.question)
+        }
     }
 }

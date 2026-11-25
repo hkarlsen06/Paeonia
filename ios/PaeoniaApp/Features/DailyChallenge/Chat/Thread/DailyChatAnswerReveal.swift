@@ -21,6 +21,7 @@ private struct DailyChatAnswerReveal: ViewModifier {
     let seed: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dailyRevealHold) private var hold
     @State private var isHidden: Bool
     @State private var burstStart: Date?
     @State private var landCount = 0
@@ -68,6 +69,11 @@ private struct DailyChatAnswerReveal: ViewModifier {
         guard isActive else {
             isHidden = false
             return
+        }
+        // Polled rather than observed, so the row isn't redrawn as the morph lands.
+        while hold?.hasLanded == false {
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled else { return }
         }
         guard !reduceMotion else {
             isHidden = false

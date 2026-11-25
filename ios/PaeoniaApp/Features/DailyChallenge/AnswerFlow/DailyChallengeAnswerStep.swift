@@ -133,6 +133,7 @@ struct DailyChallengeAnswerStep: View {
                 .modifier(DailyQuestionPromptFont(size: size))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .dailyRevealMorphPart(.question, fontSize: size)
                 .accessibilityIdentifier("daily.answer.question")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -42,6 +42,7 @@ struct DailyAnswerTextField: View {
         .lineLimit(lines ?? (isEmbedded ? 2...4 : 3...8))
         .font(PaeoniaTypography.body)
         .foregroundStyle(colors.foreground)
+        .dailyRevealMorphPart(.answerText)
         .tint(colors.accent)
         .focused(isFocused)
         .accessibilityIdentifier(accessibilityIdentifier)
