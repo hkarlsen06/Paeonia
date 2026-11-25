@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 STAGED_PATHS="$(git diff --cached --name-only)"
 if printf '%s\n' "$STAGED_PATHS" | grep -E \
-  '^(ios/PaeoniaApp/Resources/(GameSounds|CallSounds)/|ios/PaeoniaApp/Features/Games/Shared/Sound/|ios/PaeoniaApp/Services/Calls/CallSound\.swift|ios/Scripts/(normalize-game-sounds\.py|game-sounds\.swift|game-sounds-inventory\.json))' >/dev/null; then
+  '^(ios/PaeoniaApp/Resources/(GameSounds|CallSounds)/|ios/PaeoniaApp/Features/Games/Shared/Sound/|ios/PaeoniaApp/Services/Calls/CallSound\.swift|ios/Scripts/(normalize-game-sounds\.py|melodic-sounds\.swift|app-sounds\.(py|json)|game-sounds-inventory\.json))' >/dev/null; then
   echo "[pre-commit] Checking game and call audio loudness"
   python3 - <<'PY'
 from pathlib import Path
