@@ -39,7 +39,8 @@ protocol StoryChainCaching: Actor {
     /// Keeps the composer's text, or forgets it with nil.
     func saveDraft(_ draft: String?, ownerUserID: UUID)
     /// Keeps the words of a line the server refused, for the next composer.
-    func rescueLines(_ lines: [String], ownerUserID: UUID)
+    /// Throws when they could not be saved, so the caller keeps its own copy.
+    func rescueLines(_ lines: [String], ownerUserID: UUID) throws
     /// Saves `composerText` with the rescued lines added as the draft and forgets
     /// the rescued lines, in one step, so no crash in between can lose them.
     /// Returns the rescued words joined, or nil when nothing was rescued.
@@ -146,9 +147,9 @@ actor FileStoryChainCache: StoryChainCaching {
         store.update(ownerUserID: ownerUserID) { $0.draft = draft }
     }
 
-    func rescueLines(_ lines: [String], ownerUserID: UUID) {
+    func rescueLines(_ lines: [String], ownerUserID: UUID) throws {
         guard !lines.isEmpty else { return }
-        store.update(ownerUserID: ownerUserID) { $0.rescuedLines += lines }
+        try store.updateOnDisk(ownerUserID: ownerUserID) { $0.rescuedLines += lines }
     }
 
     func takeRescuedLines(into composerText: String, ownerUserID: UUID) -> String? {

@@ -105,6 +105,32 @@ struct StoryChainPendingHandlerTests {
         #expect(await rescuedLines() == [Fixture.queuedLine().text])
     }
 
+    @Test func aRefusedLineStaysQueuedUntilItsWordsAreSaved() async throws {
+        let blocked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: blocked) }
+        // A file where the cache wants its folder, so no write lands, as on a full disk.
+        try Data().write(to: blocked)
+        let cache = FileStoryChainCache(directoryURL: blocked)
+        let handler = StoryChainLinePendingOperationHandler(
+            gateway: gateway, cache: cache, gamesCache: environment.gamesCache
+        )
+        gateway.setError(ruleBroken, for: "line")
+        let line = try environment.snapshot(.storyChainAddLine, Fixture.queuedLine(), sequence: 1)
+
+        #expect(await sendThrows(handler, line))
+
+        try FileManager.default.removeItem(at: blocked)
+        let result = try await handler.send(line, context: environment.context)
+
+        guard case .terminalFailure = result else {
+            Issue.record("expected the move to be dropped once its words are saved, got \(result)")
+            return
+        }
+        #expect(await cache.document(ownerUserID: Fixture.me).rescuedLines == [Fixture.queuedLine().text])
+        #expect(await FileStoryChainCache(directoryURL: blocked).document(ownerUserID: Fixture.me).rescuedLines
+            == [Fixture.queuedLine().text])
+    }
+
     @Test func aMoveMadeOutOfTurnIsDroppedAndTheNoticeIsKept() async throws {
         gateway.setError(notYourTurn, for: "name")
         let queued = try environment.snapshot(.storyChainNameStory, name(), sequence: 1)

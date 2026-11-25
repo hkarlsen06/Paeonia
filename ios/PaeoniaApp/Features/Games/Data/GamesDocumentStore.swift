@@ -11,6 +11,9 @@ nonisolated extension GamesPersistedDocument {
     func persisted() -> Self { self }
 }
 
+/// A games cache file could not be written, for example on a full disk.
+nonisolated struct GamesDocumentNotWritten: Error {}
+
 /// The file storage behind the games caches: one JSON file per signed-in person
 /// under `directoryURL`. A cache actor owns one store, so all access is serial.
 ///
@@ -68,6 +71,21 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
         var copy = document(ownerUserID: ownerUserID)
         let result = change(&copy)
         save(copy, ownerUserID: ownerUserID)
+        return result
+    }
+
+    /// Like `update`, for a change the caller must not forget until it is on disk.
+    /// Throws when the file could not be written, and then keeps the document as
+    /// it was, so the caller can make the same change again later.
+    @discardableResult
+    mutating func updateOnDisk<Result>(ownerUserID: UUID, _ change: (inout Document) -> Result) throws -> Result {
+        let kept = document(ownerUserID: ownerUserID)
+        var copy = kept
+        let result = change(&copy)
+        guard copy != kept || unwritten.contains(ownerUserID) else { return result }
+        guard writeFile(copy, ownerUserID: ownerUserID) else { throw GamesDocumentNotWritten() }
+        loaded[ownerUserID] = copy
+        unwritten.remove(ownerUserID)
         return result
     }
 

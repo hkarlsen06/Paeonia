@@ -159,11 +159,12 @@ struct StoryChainStartPendingOperationHandler: PendingSyncOperationHandling {
             for snapshot in queued {
                 let write = snapshot.requestData.flatMap { try? decoder.decode(StoryChainQueuedWrite.self, from: $0) }
                 guard write?.storyID == storyID else { continue }
-                // A line of the refused story goes back into the next composer.
+                // A line of the refused story goes back into the next composer. If
+                // that save fails, the line stays queued and this runs again later.
                 if kind == .storyChainAddLine,
                    let data = snapshot.requestData,
                    let line = try? decoder.decode(StoryChainQueuedLine.self, from: data) {
-                    await cache.rescueLines([line.text], ownerUserID: owner)
+                    try await cache.rescueLines([line.text], ownerUserID: owner)
                 }
                 try await context.pendingOperationStore.markTerminalFailure(
                     clientOperationID: snapshot.operation.id,
@@ -224,7 +225,8 @@ struct StoryChainLinePendingOperationHandler: PendingSyncOperationHandling {
             cache: cache,
             gamesCache: gamesCache,
             // The refused line goes back into the next composer, so the words are not lost.
-            onDrop: { await cache.rescueLines([payload.text], ownerUserID: operation.ownerUserID) },
+            // If that save fails, the line stays queued and is tried again.
+            onDrop: { try await cache.rescueLines([payload.text], ownerUserID: operation.ownerUserID) },
             move: { _ = try await gateway.addStoryLine(payload, operation: operation.operation) }
         )
     }
