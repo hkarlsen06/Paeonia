@@ -12,20 +12,20 @@ import { fail } from "./errors";
 const LIMITS = {
   // Every public mutation takes one, whatever it does (`lib/functions.ts`). Keyed by the Clerk user
   // id. Ten a second is far above an open app with its heartbeats, and the capacity lets a phone
-  // that was offline send its backlog at once. Its updates are applied in the background, so calls
-  // of one account that run at the same time do not conflict on its row. On a local backend, three
-  // bursts of 30 parallel calls had about 75 write conflicts each and 4 failed calls when the
-  // update was part of the call. Now no call fails, and a burst conflicts about 20 times only when
-  // it wakes the limiter's worker. A burst can pass the limit by what runs before the update
-  // lands, and the account then waits that much longer.
-  anyMutation: { kind: "token bucket", rate: 600, period: MINUTE, capacity: 600, applyUpdates: "asynchronously" },
+  // that was offline send its backlog at once. The bucket is split into 20 rows, so parallel calls
+  // of one account rarely write the same one. On a local backend, bursts of 30 and 60 parallel
+  // calls all succeeded, the slowest in 0.17 s and 0.46 s. Do not apply its updates
+  // asynchronously: on 2026-11-25 the limiter's background worker had scheduled 270,000 jobs in
+  // four days, and Convex's cleanup of finished jobs then stalled the whole SQLite backend for 3 s
+  // several times a minute.
+  anyMutation: { kind: "token bucket", rate: 600, period: MINUTE, capacity: 600, shards: 20 },
   // A new `client_operations` row (`runClientOperation`), which the server keeps for 30 days. A
   // replay inserts nothing and is free. A write refused by its own bucket rolls back its row, so the
   // most an offline phone can send at once is about the sum of the content buckets' capacities
   // below, with two rows per photo (the upload and its finalize): about 1,700. A lively day with
   // chats, games and memories makes a few hundred an hour. Without it, any write the app makes
   // before the paywall could add 600 rows a minute.
-  clientOperation: { kind: "token bucket", rate: 2000, period: HOUR, capacity: 2000, applyUpdates: "asynchronously" },
+  clientOperation: { kind: "token bucket", rate: 2000, period: HOUR, capacity: 2000, shards: 10 },
   // 30 invite code tries per user in ten minutes, and 10 failed tries of one code.
   // `pairing.ts` consumes them in `recordAttempt`.
   pairingInviteAttempt: { kind: "token bucket", rate: 30, period: 10 * MINUTE },
@@ -72,8 +72,8 @@ const LIMITS = {
   // file, so a new phone that scrolls through two years of memories and chats asks for about 2,000
   // photos of under a MiB, and the capacity takes that in one sitting. A file costs at most 10
   // (`mediaLinkCost` in `media.ts`), so 200 videos fit too. The Memories grid asks for many at
-  // once, so its updates are applied in the background like `anyMutation`'s.
-  mediaLink: { kind: "token bucket", rate: 1800, period: HOUR, capacity: 2000, applyUpdates: "asynchronously" },
+  // once, so it is split into shards like `anyMutation`.
+  mediaLink: { kind: "token bucket", rate: 1800, period: HOUR, capacity: 2000, shards: 10 },
   // One call per batch of Home heart taps, so a person tapping for a minute uses a few.
   heartsSend: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
   contentReport: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },

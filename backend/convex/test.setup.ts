@@ -4,10 +4,12 @@ import presence from "@convex-dev/presence/test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import workpool from "@convex-dev/workpool/test";
 import { convexTest } from "convex-test";
+import { onTestFinished, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { ensureCurrentUser } from "./lib/auth";
 import { newUuid } from "./lib/ids";
+import { rateLimiter as limits, type RateLimitName } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 import schema from "./schema";
 
@@ -216,4 +218,27 @@ export async function transactionClock(t: TestConvex) {
   const offset = (await transactionNow(t)) - Date.now();
   return (wallTime: string | number | Date = Date.now()) =>
     new Date(new Date(wallTime).getTime() + offset).toISOString();
+}
+
+/**
+ * Empties a bucket, as if its owner had just sent a whole burst. Freeze the clock first so nothing
+ * refills. A sharded limit takes from two shards it picks at random, so this pins `Math.random`
+ * for the rest of the test: every call then picks shards 0 and 1, and the next call after this
+ * one is refused.
+ */
+export async function drainRateLimit(t: TestConvex, name: RateLimitName, key: string): Promise<void> {
+  const { config } = await t.run((ctx) => limits.getValue(ctx, name, { key }));
+  const shards = config.shards ?? 1;
+  if (shards > 1) {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    onTestFinished(() => random.mockRestore());
+  }
+  // The largest count one call accepts: two shards' worth, or the whole bucket when unsharded.
+  const capacity = config.capacity ?? config.rate;
+  let count = Math.floor(shards > 2 ? (2 * capacity) / shards : capacity);
+  await t.run(async (ctx) => {
+    for (; count >= 1; count = Math.floor(count / 2)) {
+      while ((await limits.limit(ctx, name, { key, count })).ok);
+    }
+  });
 }

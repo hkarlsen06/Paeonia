@@ -1,10 +1,8 @@
-import { RateLimiter } from "@convex-dev/rate-limiter";
 import { describe, expect, test } from "vitest";
-import { api, components } from "../_generated/api";
-import { createSignedInUser, newTest } from "../test.setup";
+import { api } from "../_generated/api";
+import { createSignedInUser, drainRateLimit, newTest } from "../test.setup";
 import { runClientOperation } from "./clientOperations";
 import { newUuid } from "./ids";
-import { rateLimiter } from "./rateLimits";
 
 function input(overrides: Partial<Parameters<typeof runClientOperation>[2]> = {}) {
   return {
@@ -118,15 +116,7 @@ describe("runClientOperation", () => {
     const user = await createSignedInUser(t);
     const stored = input();
     await user.as.run((ctx) => runClientOperation(ctx, user.userId, stored, async () => "first"));
-    // The bucket's updates land in the background, so empty it the way its worker would.
-    await t.run(async (ctx) => {
-      const { value, config } = await rateLimiter.getValue(ctx, "clientOperation", { key: user.userId });
-      await new RateLimiter(components.rateLimiter).limit(ctx, "clientOperation", {
-        key: user.userId,
-        count: Math.floor(value),
-        config: { ...config, applyUpdates: "transactionally" },
-      });
-    });
+    await drainRateLimit(t, "clientOperation", user.userId);
     const rows = () => t.run(async (ctx) => (await ctx.db.query("client_operations").collect()).length);
     const before = await rows();
 

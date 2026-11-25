@@ -1,12 +1,11 @@
-import { RateLimiter } from "@convex-dev/rate-limiter";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, components, internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op, photo, setMediaEnv, storeBlob, uploadAsset, type UploadSpec } from "./media.testing";
 import { MEDIA_STORAGE_LIMIT_BYTES } from "./lib/mediaStorage";
 import { rateLimiter } from "./lib/rateLimits";
-import { createCouple, createSignedInUser, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
+import { createCouple, createSignedInUser, drainRateLimit, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -1241,15 +1240,7 @@ describe("upload limits", () => {
       p_note_body: null,
       p_media_asset_ids: [up.assetId],
     });
-    // The bucket's updates land in the background, so empty it the way its worker would.
-    await t.run(async (ctx) => {
-      const { config } = await rateLimiter.getValue(ctx, "mediaLink", { key: couple.first.userId });
-      await new RateLimiter(components.rateLimiter).limit(ctx, "mediaLink", {
-        key: couple.first.userId,
-        count: 2000,
-        config: { ...config, applyUpdates: "transactionally" },
-      });
-    });
+    await drainRateLimit(t, "mediaLink", couple.first.userId);
     expect(
       await failure(couple.first.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId, p_expires_in_seconds: 600 })),
     ).toEqual({ code: "53300", message: "too many requests: mediaLink" });
@@ -1270,13 +1261,11 @@ describe("upload limits", () => {
     await t.run(async (ctx) => {
       const row = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", up.assetId)).unique();
       await ctx.db.patch(row!._id, { byte_size: 80 * 1024 ** 2 });
-      const { value, config } = await rateLimiter.getValue(ctx, "mediaLink", { key: couple.first.userId });
-      await new RateLimiter(components.rateLimiter).limit(ctx, "mediaLink", {
-        key: couple.first.userId,
-        count: Math.floor(value) - 10,
-        config: { ...config, applyUpdates: "transactionally" },
-      });
     });
+    // Empty, then two minutes of refill: 1800 an hour over 10 shards puts 6 in each of the two
+    // shards a call picks, so 12 in all, far below the 80 MiB the video has.
+    await drainRateLimit(t, "mediaLink", couple.first.userId);
+    vi.setSystemTime(Date.now() + 2 * 60_000);
     const [link] = await couple.first.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId, p_expires_in_seconds: 600 });
     expect(link.signed_url).toContain("/media?asset=");
   });

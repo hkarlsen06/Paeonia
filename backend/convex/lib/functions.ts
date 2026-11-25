@@ -6,8 +6,8 @@ import { rateLimiter } from "./rateLimits";
  * The `mutation` every public mutation is declared with. It takes one from the caller's
  * `anyMutation` bucket before the handler runs, so a signed-in account has a ceiling on how
  * often it can write, whatever it calls. The bucket is keyed by the Clerk user id, which the
- * token carries, so the check reads no table of the app. It reads the bucket from a snapshot and
- * queues its update, so parallel calls of one account never conflict on it. A mutation with its
+ * token carries, so the check reads no table of the app. The bucket is sharded, so parallel calls
+ * of one account rarely conflict on it. A mutation with its
  * own cost has its own limit in `rateLimits.ts` on top of this one. `scripts/check-repo-rules.mjs` refuses a module that
  * takes `mutation` from `_generated/server`.
  */
