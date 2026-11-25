@@ -39,7 +39,7 @@ Library > Search > Show on Home Screen.
 
 The simulator is outside the shared pool that the ios-agent xcrun and xcodebuild
 wrappers on this Mac allow, and agent-device's runner builds through them, so a
-run needs the explicitly authorized, temporary exception that root AGENTS.md
+run needs the explicitly authorized, temporary exception that docs/agent-guides/simulators-and-locks.md
 describes. After each reboot the runner builds again in the shared Xcode queue,
 so the first agent-device command can time out while other builds run.
 

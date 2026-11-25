@@ -349,7 +349,7 @@ struct MainTabView: View {
         // in this id, every one of those changes would cancel and restart the task,
         // killing an in-flight question fetch with URLError.cancelled. Cosmetic
         // identity instead flows through refreshParticipants below, which never
-        // reloads. See the `.task(id:)` note in AGENTS.md.
+        // reloads. See the `.task(id:)` note in docs/agent-guides/ios-architecture.md.
         .task(id: identity.currentUserID) {
             dailyChallengeViewModel.setLocalChangeSyncHandler(actions.syncAfterLocalChange)
             await dailyChallengeViewModel.configure(participants: dailyChallengeParticipants)

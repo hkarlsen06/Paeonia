@@ -50,7 +50,7 @@ Every new user-facing feature must decide which coverage it needs:
    with `UserDefaults`, the production local store, App Groups, keychain, or files.
 7. Give important controls stable accessibility identifiers and add one UI test
    for each new cross-screen journey in a local flow. This is one of the testing
-   rules in the root `AGENTS.md`.
+   rules in the `paeonia-tests` skill.
 8. Keep the `App` scheme as the live configured app.
 
 Feature dependencies that must reach routed screens belong in

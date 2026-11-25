@@ -264,7 +264,7 @@ final class DailyChallengeViewModel {
     /// arrives or refreshes after launch) must not reload or, worse, cancel an
     /// in-flight load, so the view feeds those changes here while keying the load on
     /// the signed-in user alone. A change of the signed-in user still goes through
-    /// `configure`, which reloads. See the `.task(id:)` note in AGENTS.md.
+    /// `configure`, which reloads. See the `.task(id:)` note in docs/agent-guides/ios-architecture.md.
     func refreshParticipants(_ participants: DailyChallengeParticipants) {
         self.participants = participants
     }

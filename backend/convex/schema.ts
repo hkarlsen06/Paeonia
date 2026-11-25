@@ -39,7 +39,7 @@ import { mindMeldTables } from "./lib/mindMeld";
 import { placeField } from "./lib/places";
 import { LETTER_DELIVERY_KINDS, LETTER_STATES, LETTER_TEMPLATE_KEYS } from "./lib/letters";
 
-// Conventions (see backend/AGENTS.md):
+// Conventions (see .agents/skills/paeonia-backend/contract.md):
 // - Field names match the SQL columns. uuid columns are lowercase strings.
 // - Timestamps are ISO-8601 UTC strings, dates are YYYY-MM-DD, bytea is lowercase hex.
 // - Nullable SQL columns are v.optional(...) and are omitted when null.

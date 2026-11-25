@@ -9,7 +9,7 @@ Decisions and rules for the Games tab. Each game has its own doc in `docs/games/
 - **Included in the subscription.** No per-game unlock. Games use the couple entitlement check.
 - **Every game is crafted.** Ship fewer games rather than thin ones. [Quality bar](#quality-bar) applies before building.
 - **No game streaks.** A game turn counts toward the couple's existing streak through an activity kind in `ACTIVITY_KINDS` (`backend/convex/lib/streaks.ts`). Each game doc says which action counts.
-- **No forfeits on a timer.** An async game waits as long as it needs, following the forgiving-streak rule in `AGENTS.md`. A turn reminder goes out once, after 72 hours, never twice for the same move.
+- **No forfeits on a timer.** An async game waits as long as it needs, following the forgiving-streak rule in the `paeonia-product` skill. A turn reminder goes out once, after 72 hours, never twice for the same move.
 - **Scores grow forever.** No seasons or weekly resets.
 - **One active game per kind per couple.**
 - **Live is not deferred.** When a game's design includes live play, live ships in its first version.

@@ -8,7 +8,7 @@ Canonical domain: `paeonia.no`
 
 Convex API domain: `api.paeonia.no` (HTTP actions on `actions.paeonia.no`)
 
-Backend hosting: Self-hosted Convex on the `one-s` server, with Clerk for sign-in. See `backend/AGENTS.md`.
+Backend hosting: Self-hosted Convex on the `one-s` server, with Clerk for sign-in. See `backend/docs/hosted-deployment.md`.
 
 ## Product idea
 

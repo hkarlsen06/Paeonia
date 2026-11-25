@@ -5,7 +5,7 @@
 #
 # A deploy replaces every function on the deployment, so only local main is
 # deployed: the checkout must be clean and at main's commit. Test a branch on a
-# local backend instead (backend/AGENTS.md). The deploy holds the hosted-backend
+# local backend instead (backend/docs/hosted-deployment.md). The deploy holds the hosted-backend
 # lock (scripts/lock), so two worktrees never deploy at once.
 #
 #   scripts/deploy-backend

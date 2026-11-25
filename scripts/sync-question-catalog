@@ -39,7 +39,7 @@ VERSION_DIR_RE = re.compile(r"^v(\d{3})$")
 HOSTED_URL = "https://api.paeonia.no"
 HOSTED_ADMIN_KEY_COMMAND = ["ssh", "one-s", "cat", "/srv/paeonia/convex/admin-key"]
 
-# Lint rules from the writing style in AGENTS.md and from .agents/skills/paeonia-questions/writing.md.
+# Lint rules from docs/agent-guides/writing-style.md and from .agents/skills/paeonia-questions/writing.md.
 # Each pattern matches what its rule forbids.
 DASH_RE = re.compile(r"[\u2013\u2014]")
 CURLY_QUOTE_RE = re.compile(r"[\u201c\u201d\u2018\u2019]")

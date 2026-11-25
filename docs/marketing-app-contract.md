@@ -1,6 +1,6 @@
 # Marketing app contract
 
-What `marketing/` must serve for the iOS app to work. Paeonia uses `paeonia.no` for the public site and Universal Links. The Convex backend lives at `api.paeonia.no` and `actions.paeonia.no` (see `backend/AGENTS.md`). Do not route backend traffic through the marketing app. Sign-in runs through Clerk, so neither host serves an OAuth callback.
+What `marketing/` must serve for the iOS app to work. Paeonia uses `paeonia.no` for the public site and Universal Links. The Convex backend lives at `api.paeonia.no` and `actions.paeonia.no` (see `backend/docs/hosted-deployment.md`). Do not route backend traffic through the marketing app. Sign-in runs through Clerk, so neither host serves an OAuth callback.
 
 ## Routes the app depends on
 
