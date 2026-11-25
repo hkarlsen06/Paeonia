@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Shows a game's chat over the lower part of the Games tab. `onClosed` hears that the person
-    /// closed it once it is out of sight.
+    /// Shows a game's chat over the lower part of the Games tab.
     /// Each time `partnerOpened` changes for `openGame` while `partnerPeeks` is true, that game's
     /// chat peeks up under the game with the partner's face, however well the person knows the
     /// swipe, once the person is not touching the screen or typing. A tap or swipe up on either
@@ -11,16 +10,14 @@ extension View {
         _ destination: Binding<GameChatDestination?>,
         openGame: GameKind?,
         partnerOpened: PartnerGameChatOpen?,
-        partnerPeeks: Bool,
-        onClosed: @escaping () -> Void
+        partnerPeeks: Bool
     ) -> some View {
         modifier(
             GameChatPanel(
                 destination: destination,
                 openGame: openGame,
                 partnerOpened: partnerOpened,
-                partnerPeeks: partnerPeeks,
-                onClosed: onClosed
+                partnerPeeks: partnerPeeks
             )
         )
     }
@@ -44,7 +41,6 @@ struct GameChatPanel: ViewModifier {
     let openGame: GameKind?
     let partnerOpened: PartnerGameChatOpen?
     let partnerPeeks: Bool
-    let onClosed: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -168,12 +164,11 @@ struct GameChatPanel: ViewModifier {
         destination = nil
     }
 
-    /// Tells the tabs the person closed the chat. Someone who keeps opening the chat with its
-    /// button gets the swipe's tip here, over the game the swipe works on.
+    /// Once the chat the person closed is out of sight, someone who keeps opening it with its
+    /// button gets the swipe's tip, over the game the swipe works on.
     private func reportClosing() {
         guard isClosing else { return }
         isClosing = false
-        onClosed()
         guard isPanel, SwipeLessons[.gameChat].takeTip() else { return }
         bannerCenter.show(
             .info(message: String(localized: .gamesChatSwipeTip), systemImage: "bubble.left.and.bubble.right")

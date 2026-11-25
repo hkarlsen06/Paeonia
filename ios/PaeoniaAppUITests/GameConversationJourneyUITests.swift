@@ -51,10 +51,10 @@ final class GameConversationJourneyUITests: XCTestCase {
     }
 
     /// A game's chat opened from the Chats list shows over its game. Closing it leaves the person on
-    /// the game, and the game's Back brings them back to the list, with the tab bar. The chat they
-    /// read sits among the conversations further down, where it can be scrolled to.
+    /// the game, and the game's Back leads to the Games hub, with the tab bar. Chats is still there
+    /// under its tab, and the chat they read sits among the conversations further down.
     @MainActor
-    func testGameChatOpenedFromChatsClosesOntoGameThenReturnsToChats() throws {
+    func testGameChatOpenedFromChatsClosesOntoGameThenBacksOutToGames() throws {
         let app = launchGameFlow()
         let word = app.textFields["mindMeld.field"]
         XCTAssertTrue(word.waitForExistence(timeout: 10), app.debugDescription)
@@ -83,7 +83,9 @@ final class GameConversationJourneyUITests: XCTestCase {
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["mainTab.questions"].isSelected, app.debugDescription)
+        XCTAssertTrue(tabs.buttons["mainTab.games"].isSelected, app.debugDescription)
+        XCTAssertTrue(word.waitForNonExistence(timeout: 5), app.debugDescription)
+        tabs.buttons["mainTab.questions"].tap()
         // Read now, the chat has left "Waiting for you" for the conversations further down.
         for _ in 0..<4 where !conversation.isHittable { app.swipeUp() }
         let backInChats = XCTNSPredicateExpectation(
@@ -133,9 +135,12 @@ final class GameConversationJourneyUITests: XCTestCase {
         assertChatSheetOverGame(in: app)
         let secondMove = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: moves)
         XCTAssertEqual(XCTWaiter.wait(for: [secondMove], timeout: 10), .completed, app.debugDescription)
-        // Closing a chat opened from Chats goes back there.
+        // Closing a chat opened from Chats leaves the person on the game, and Chats keeps the row.
         app.buttons["chat.sheet.close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        tabs.buttons["mainTab.questions"].tap()
+        for _ in 0..<4 where !conversation.isHittable { app.swipeUp() }
         assertUnread(conversation, false)
     }
 

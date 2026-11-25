@@ -19,7 +19,7 @@ extension MainTabView {
     }
 
     var tabViewSelection: Binding<MainTab> {
-        Binding(get: { tabPassThrough.passingTab ?? selection.wrappedValue }, set: selectTabFromTabBar)
+        Binding(get: { tabPassThrough.passingTab ?? selection.wrappedValue }, set: selectTab)
     }
 
     @ViewBuilder

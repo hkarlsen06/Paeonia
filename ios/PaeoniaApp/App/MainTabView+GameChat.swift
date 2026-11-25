@@ -9,34 +9,6 @@ struct GameChatDestination: Hashable, Identifiable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A game's chat that a tap on another tab opened over its game, which switched to Games. Closing
-/// the chat leaves the person on the game, and the game's Back returns them to that tab, with
-/// the stack Games had before. It is dropped when anything else makes that way back wrong.
-struct GameChatVisit {
-    enum Stage {
-        /// The chat is over the game.
-        case chat
-        /// The chat is closed and the game is in front. Its Back ends the visit.
-        case game
-    }
-
-    let kind: GameKind
-    /// The tab the person came from.
-    let origin: MainTab
-    /// The Games stack before the visit.
-    let originGamesPath: [GamesDestination]
-    /// The Games stack the visit shows.
-    let gamesPath: [GamesDestination]
-    var stage = Stage.chat
-}
-
-/// The game as it was when its Back ended a visit. The tab view switches tabs without any
-/// motion, so the picture covers the tab the person returns to and slides off it, as Back does.
-struct LeavingGameCover: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
-
 /// An iPhone's switch from a game's chat in Chats back to Games. It waits until the keyboard has
 /// gone and the tabs fill the screen, so the game opens full screen.
 struct GameChatReturnTransition {
@@ -72,7 +44,6 @@ extension MainTabView {
         messageNoticeStartedAt = Date()
         visibleChatSubject = nil
         gameChatDestination = nil
-        gameChatVisit = nil
         dismissGameChatSheet()
         openingGameChatID = nil
     }
@@ -126,10 +97,10 @@ extension MainTabView {
         })
     }
 
-    /// Opens a game's chat over the game, switching to Games and opening the game first
-    /// when another tab is in front, which starts a visit (`GameChatVisit`). A game that can't
-    /// open yet, because Games has not loaded or the first-time steps come first, has its chat
-    /// open in Chats instead.
+    /// Opens a game's chat over the game, switching to Games and opening the game first when
+    /// another tab is in front. The game's Back then leads to the Games hub, and the other tab
+    /// stays as it was. A game that can't open yet, because Games has not loaded or the
+    /// first-time steps come first, has its chat open in Chats instead.
     func openGameChat(
         kind: GameKind, source: GameConversationSource? = nil, result: GameConversationResult? = nil
     ) {
@@ -187,7 +158,6 @@ extension MainTabView {
         if tab != .games {
             // The game under the sheet is no longer on screen.
             dismissGameChatSheet()
-            gameChatVisit = nil
         } else if let pending = pendingGameChatSheet {
             // A turn later, once the game is laid out on screen, so the panel measures it. It stays
             // pending until then, so the game's screen knows its chat is on its way.
@@ -199,19 +169,15 @@ extension MainTabView {
         }
     }
 
-    /// Brings a screen of the game to the front of Games and selects the tab, which starts a visit
-    /// when another tab was in front. A screen of the game already open there stays. False when
-    /// the game can't open yet.
+    /// Brings a screen of the game to the front of Games and selects the tab. A screen of the
+    /// game already open there stays. False when the game can't open yet.
     private func showGame(_ kind: GameKind, for requestID: UUID) async -> Bool {
-        // Another game's chat ends a visit under way.
-        if gameChatVisit?.kind != kind { gameChatVisit = nil }
         if gamesPath.last?.gameKind != kind, !gamesViewModel.opensDirectly(kind) {
             // From this phone only, so a chat that has to open in Chats does not wait on the network.
             gamesViewModel.configure(participants: gamesParticipants)
             await gamesViewModel.reload()
             guard openingGameChatID == requestID, gamesViewModel.opensDirectly(kind) else { return false }
         }
-        let originGamesPath = gamesPath
         if gamesPath.last?.gameKind != kind {
             gameChatSheet = nil
             // At once, so the screen it replaces is gone before the new one shrinks under the
@@ -220,54 +186,8 @@ extension MainTabView {
             transaction.disablesAnimations = true
             withTransaction(transaction) { gamesPath = [.game(kind)] }
         }
-        let origin = selection.wrappedValue
-        if origin != .games {
-            selectTab(.games)
-            gameChatVisit = GameChatVisit(
-                kind: kind, origin: origin, originGamesPath: originGamesPath, gamesPath: gamesPath)
-        }
+        selectTab(.games)
         return true
-    }
-
-    /// A tap on the tab bar, even on Games, says where the person wants to be.
-    func selectTabFromTabBar(_ tab: MainTab) {
-        gameChatVisit = nil
-        selectTab(tab)
-    }
-
-    /// The person closed the game's chat over the game, and it is out of sight.
-    func gameChatClosed() {
-        if gameChatVisit?.stage == .chat { gameChatVisit?.stage = .game }
-    }
-
-    /// Back from the visit's game ends it. Any other change in Games makes the way back wrong.
-    func gamesPathChanged(to path: [GamesDestination]) {
-        guard let visit = gameChatVisit, path != visit.gamesPath else { return }
-        if visit.stage == .game, path.count < visit.gamesPath.count, visit.gamesPath.starts(with: path) {
-            endGameChatVisit(visit)
-        } else {
-            gameChatVisit = nil
-        }
-    }
-
-    private func endGameChatVisit(_ visit: GameChatVisit) {
-        gameChatVisit = nil
-        let cover = PaeoniaAppWindow.window.flatMap { PaeoniaAppWindow.snapshot(of: $0.bounds) }
-            .map(LeavingGameCover.init)
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { leavingGameCover = cover }
-        selectTab(visit.origin)
-        withTransaction(transaction) { gamesPath = visit.originGamesPath }
-        guard let cover else { return }
-        // A turn later, once the tab it covers is in place under it.
-        Task { @MainActor in
-            guard leavingGameCover?.id == cover.id else { return }
-            withAnimation(reduceMotion ? PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault)
-                : .spring(duration: PaeoniaMotion.motionSlow, bounce: 0)) {
-                leavingGameCover = nil
-            }
-        }
     }
 
     /// The Just us button on Us. The first tap teaches the swipe in from the edge instead of opening
@@ -292,7 +212,6 @@ extension MainTabView {
         SwipeLessons[.justUs].openedWithButton(peeksCanShow: !reduceMotion)
         let chatOverGame = gameChatSheet.map { ThreadChatSubject.game($0.subject) }
         if visibleChatSubject == nil || visibleChatSubject == chatOverGame {
-            gameChatVisit = nil
             // A game's chat still on its way would open under "Just us", or switch tabs under it.
             openingGameChatID = nil
             dismissGameChatSheet()

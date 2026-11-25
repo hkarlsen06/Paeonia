@@ -45,7 +45,6 @@ extension MainTabView {
             gameChatReturn.layout.waitsForKeyboard = false
             gameChatReturn.layout.layoutReadyFrame = nil
         }
-        .onChange(of: gamesPath) { _, path in gamesPathChanged(to: path) }
         .onChange(of: gameChatDestination?.id) { _, _ in
             gameChatReturn.isPending = false
             gameChatReturn.layout.waitsForKeyboard = false
@@ -60,17 +59,6 @@ extension MainTabView {
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            }
-        }
-        .overlay {
-            if let cover = leavingGameCover {
-                Image(uiImage: cover.image)
-                    .resizable()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-                    .id(cover.id)
             }
         }
     }
@@ -170,8 +158,7 @@ extension MainTabView {
                     $gameChatSheet,
                     openGame: openGameKind,
                     partnerOpened: presenceModel.partnerOpenedGameChat,
-                    partnerPeeks: gameChatPartnerPeekIsWelcome,
-                    onClosed: gameChatClosed
+                    partnerPeeks: gameChatPartnerPeekIsWelcome
                 )
                 .environment(\.gameChatIsOpen, gameChatIsOpen)
         )

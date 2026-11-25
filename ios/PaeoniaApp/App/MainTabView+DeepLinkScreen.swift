@@ -7,8 +7,6 @@ extension MainTabView {
     func clearScreen(for deepLink: PaeoniaDeepLink) async -> Bool {
         // The couple chat over the tabs would hide where any other link goes.
         isCoupleChatSlidOver = isCoupleChatSlidOver && deepLink == .coupleChat
-        // A link goes somewhere new, so backing out no longer leads to where a visit began.
-        gameChatVisit = nil
         // RootView opens these over everything itself.
         guard deepLink != .subscription, deepLink != .dataExport else {
             return true
