@@ -27,6 +27,10 @@ LEVELS = {"game": (-26.0, -3.0), "call": (-12.0, -1.0)}
 # Files with their own loudness. The ringback repeats for as long as the call rings, and at the
 # call level it sounded harsh in the room (2026-11-22).
 FILE_LOUDNESS = {"CallSoundRingback.caf": -18.0}
+# Sounds that peak at the ceiling instead of meeting the loudness. These struck clicks from
+# detent-sounds.py are dark and about 20 ms long, so at the ceiling they measure 3 to 6 LU under
+# the game loudness, and limiting them up to it flattened them (2026-11-26).
+PEAK_SOUNDS = {f"GameSound{name}" for name in ["Tick", "Tap", "Mark", "LudoStep", "LudoDieKnock", "LudoDieSettle"]}
 # Call sounds are stereo with the same sound on both channels. `AVAudioPlayer` sends a mono
 # file to the first output channel only, which on an iPhone held upright is the earpiece.
 CHANNELS = {"game": 1, "call": 2}
@@ -71,8 +75,14 @@ def levels(library, path):
     return FILE_LOUDNESS.get(path.name, target), ceiling
 
 
+def peaks_at_ceiling(path):
+    return re.sub(r"\d+$", "", path.stem) in PEAK_SOUNDS
+
+
 def conforms(library, path, loudness, peak):
     target, ceiling = levels(library, path)
+    if peaks_at_ceiling(path):
+        return ceiling - LOUDNESS_TOLERANCE <= peak <= ceiling
     return abs(loudness - target) <= LOUDNESS_TOLERANCE and peak <= ceiling
 
 
@@ -82,7 +92,7 @@ def normalize(library, source, destination):
     limit = 10 ** ((ceiling - 0.5) / 20)
     frames = probe(library, source)
     loudness, peak = measure(source)
-    gain = target - loudness
+    gain = ceiling - LOUDNESS_TOLERANCE / 2 - peak if peaks_at_ceiling(source) else target - loudness
     previous = None
     for _ in range(12):
         filters = f"volume={gain}dB"
@@ -98,6 +108,9 @@ def normalize(library, source, destination):
             return actual, actual_peak
         # Once the limiter holds a click's peak, a decibel of gain adds far less than a decibel of
         # loudness. Scale the step by the measured slope so a short click still reaches the target.
+        if peaks_at_ceiling(source):
+            gain += ceiling - LOUDNESS_TOLERANCE / 2 - actual_peak
+            continue
         step = target - actual
         if previous and actual != previous[1]:
             step *= min(max((gain - previous[0]) / (actual - previous[1]), 1), 10)
