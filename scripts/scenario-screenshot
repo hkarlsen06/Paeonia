@@ -205,7 +205,7 @@ fi
 
 if [[ $build == 1 ]]; then
   log=$scratch/build.log
-  "$root/scripts/generate-ios-build-number.sh" >/dev/null
+  "$root/scripts/generate-ios-build-number.sh" --if-missing >/dev/null
   "${XA_XCODEBUILD[@]}" -quiet "${xcode_args[@]}" build >"$log" 2>&1 &
   XCODEBUILD_PID=$!
   xa_start_heartbeat build

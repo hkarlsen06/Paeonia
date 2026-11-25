@@ -42,6 +42,37 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(args.count("-jobs"), 1)
         self.assertEqual(args[args.index("-jobs") + 1], "6")
         self.assertEqual(args[args.index("-parallel-testing-enabled") + 1], "NO")
+        self.assertIn("COMPILATION_CACHE_ENABLE_CACHING=YES", args)
+        self.assertIn("COMPILER_INDEX_STORE_ENABLE=NO", args)
+
+    def test_compilation_cache_and_index_store_overrides(self):
+        test_only = agent.build_arguments(["test-without-building"])
+        self.assertNotIn("COMPILATION_CACHE_ENABLE_CACHING=YES", test_only)
+        self.assertNotIn("COMPILER_INDEX_STORE_ENABLE=NO", test_only)
+        explicit = agent.build_arguments(["build", "COMPILATION_CACHE_ENABLE_CACHING=NO", "COMPILER_INDEX_STORE_ENABLE=YES"])
+        self.assertNotIn("COMPILATION_CACHE_ENABLE_CACHING=YES", explicit)
+        self.assertNotIn("COMPILER_INDEX_STORE_ENABLE=NO", explicit)
+        with mock.patch.dict(os.environ, {"IOS_AGENT_COMPILATION_CACHE": "0", "IOS_AGENT_INDEX_STORE": "1"}):
+            disabled = agent.build_arguments(["build"])
+            self.assertNotIn("COMPILATION_CACHE_ENABLE_CACHING=YES", disabled)
+            self.assertNotIn("COMPILER_INDEX_STORE_ENABLE=NO", disabled)
+
+    def test_shared_source_packages_uses_package_resolved_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "App.xcodeproj"
+            resolved = project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            resolved.parent.mkdir(parents=True)
+            resolved.write_text('{"pins": []}\n')
+            args = agent.build_arguments(["-project", str(project), "build"])
+            self.assertIn("-clonedSourcePackagesDirPath", args)
+            shared = args[args.index("-clonedSourcePackagesDirPath") + 1]
+            self.assertIn("/Library/Developer/Xcode/DerivedData/SharedSourcePackages/", shared)
+            # Explicit -derivedDataPath or -clonedSourcePackagesDirPath disables auto-sharing.
+            custom_dd = agent.build_arguments(["-project", str(project), "-derivedDataPath", "/tmp/dd", "build"])
+            self.assertNotIn("-clonedSourcePackagesDirPath", custom_dd)
+            with mock.patch.dict(os.environ, {"IOS_AGENT_SHARED_PACKAGES": "0"}):
+                off = agent.build_arguments(["-project", str(project), "build"])
+                self.assertNotIn("-clonedSourcePackagesDirPath", off)
 
     def test_pool_is_three_simulators_unless_made_smaller(self):
         with mock.patch.dict(os.environ):

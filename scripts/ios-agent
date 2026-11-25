@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import dataclasses
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -198,6 +199,35 @@ def physical(destination):
     return destination.get("platform") == "iOS" or not simulator_id
 
 
+def shared_source_packages(arguments):
+    """A shared SPM checkout directory keyed by Package.resolved hash, or None."""
+    if os.environ.get("IOS_AGENT_SHARED_PACKAGES") == "0":
+        return None
+    if any(arg in ("-clonedSourcePackagesDirPath", "-derivedDataPath")
+           or arg.startswith(("-clonedSourcePackagesDirPath=", "-derivedDataPath="))
+           for arg in arguments):
+        return None
+    resolved = None
+    for index, arg in enumerate(arguments):
+        target = None
+        if arg in ("-project", "-workspace") and index + 1 < len(arguments):
+            target = Path(arguments[index + 1])
+        elif arg.startswith("-project="):
+            target = Path(arg.split("=", 1)[1])
+        elif arg.startswith("-workspace="):
+            target = Path(arg.split("=", 1)[1])
+        if target is not None:
+            candidate = (target / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+                         if arg.startswith("-project") else target / "xcshareddata/swiftpm/Package.resolved")
+            if candidate.is_file():
+                resolved = candidate
+                break
+    if resolved is None:
+        return None
+    digest = hashlib.sha256(resolved.read_bytes()).hexdigest()[:16]
+    return str(Path.home() / "Library/Developer/Xcode/DerivedData/SharedSourcePackages" / digest)
+
+
 def build_arguments(arguments):
     jobs = os.environ.get("XCODE_AGENT_JOBS", "6")
     if not re.fullmatch(r"[1-9][0-9]*", jobs):
@@ -223,8 +253,19 @@ def build_arguments(arguments):
         elif "name" in destination and "platform" not in destination:
             raise ValueError("named destinations outside the shared pool require an explicit platform")
     result.extend(("-jobs", jobs))
-    if {"test", "test-without-building", "build-for-testing"} & set(actions(arguments)):
+    requested = set(actions(arguments))
+    if {"test", "test-without-building", "build-for-testing"} & requested:
         result.extend(("-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1"))
+    shared_packages = shared_source_packages(result)
+    if shared_packages:
+        result.extend(("-clonedSourcePackagesDirPath", shared_packages))
+    if not requested or (requested & set(BUILD_ACTIONS)):
+        if (os.environ.get("IOS_AGENT_COMPILATION_CACHE") != "0"
+                and not any(arg.startswith("COMPILATION_CACHE_ENABLE_CACHING=") for arg in result)):
+            result.append("COMPILATION_CACHE_ENABLE_CACHING=YES")
+        if (os.environ.get("IOS_AGENT_INDEX_STORE") != "1"
+                and not any(arg.startswith("COMPILER_INDEX_STORE_ENABLE=") for arg in result)):
+            result.append("COMPILER_INDEX_STORE_ENABLE=NO")
     return result
 
 
@@ -598,9 +639,14 @@ def resources(arguments):
 def xcodebuild(arguments, executable="/usr/bin/xcodebuild", queue_root=None):
     command = [executable] if isinstance(executable, str) else list(executable)
     if any(arg in QUERIES for arg in arguments) and not actions(arguments):
-        os.execv(command[0], command + arguments)
+        query_args = list(arguments)
+        if {"-showBuildSettings", "-showBuildSettingsForIndex"} & set(query_args):
+            shared_packages = shared_source_packages(query_args)
+            if shared_packages:
+                query_args.extend(("-clonedSourcePackagesDirPath", shared_packages))
+        os.execv(command[0], command + query_args)
     arguments = build_arguments(arguments)
-    nice = int(os.environ.get("XCODE_AGENT_NICE", "10"))
+    nice = int(os.environ.get("XCODE_AGENT_NICE", "0"))
     if not 0 <= nice <= 19:
         raise ValueError("XCODE_AGENT_NICE must be from 0 to 19")
     hold_limit()

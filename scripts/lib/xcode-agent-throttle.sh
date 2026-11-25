@@ -10,10 +10,10 @@
 # Must stay compatible with macOS /bin/bash 3.2 (no mapfile, no ${x,,}).
 #
 # Environment overrides, read by ios-agent too:
-#   XCODE_AGENT_NICE=N                 nice level, 0 disables (default 10)
+#   XCODE_AGENT_NICE=N                 nice level, 0 disables (default 0)
 #   XCODE_AGENT_JOBS=N                 xcodebuild -jobs (default 6)
 
-XA_NICE="${XCODE_AGENT_NICE:-10}"
+XA_NICE="${XCODE_AGENT_NICE:-0}"
 XA_JOBS="${XCODE_AGENT_JOBS:-6}"
 
 # Turn INT/TERM/HUP into a normal exit so the caller's EXIT trap runs,

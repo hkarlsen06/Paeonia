@@ -57,7 +57,11 @@ xa_install_signal_traps
 # The pre-commit hook only runs once core.hooksPath points at .githooks.
 git config core.hooksPath >/dev/null || ./scripts/install-git-hooks.sh >&2
 
-./scripts/generate-ios-build-number.sh >&2
+if [ "$CONFIGURATION" = "Debug" ] && [ -z "${CI:-}" ]; then
+  ./scripts/generate-ios-build-number.sh --if-missing >&2
+else
+  ./scripts/generate-ios-build-number.sh >&2
+fi
 
 set +e
 QUEUE_START="$(date +%s)"

@@ -38,6 +38,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
 
 exec python3 - "$@" <<'PY'
 import glob
+import hashlib
 import json
 import os
 import plistlib
@@ -139,29 +140,46 @@ def target_arguments(options=()):
     stop(f"Xcode gave no compiler arguments for the {SCHEME} scheme")
 
 
-def borrowed_arguments(candidates):
+def borrowed_arguments(candidates, project):
     """Asks Xcode for this worktree's arguments in a throwaway DerivedData folder, then points the build
     paths at the newest candidate that has every generated source. Xcode rewrites the package state of
-    the folder it reads, so it gets a copy of the first candidate's packages that names only the copy.
+    the folder it reads, so it gets a copy of the packages that names only the copy.
     On this volume the copy shares the files' storage and takes about 2 seconds. The caches go where
     Xcode keeps them by default."""
-    packages = candidates[0][0]
-    with tempfile.TemporaryDirectory(prefix="app-typecheck-", dir=os.path.realpath(DERIVED_DATA)) as derived:
-        subprocess.run(["cp", "-c", "-R", f"{packages}/SourcePackages", f"{derived}/SourcePackages"], check=True)
+    resolved = read(f"{project}/{PACKAGE_RESOLVED}")
+    real_derived = os.path.realpath(DERIVED_DATA)
+    shared = (f"{real_derived}/SharedSourcePackages/{hashlib.sha256(resolved).hexdigest()[:16]}"
+              if resolved else None)
+    using_shared = bool(shared and os.path.isdir(shared))
+    packages_source = shared if using_shared else next(
+        (f"{folder}/SourcePackages" for folder, _ in candidates if os.path.isdir(f"{folder}/SourcePackages")), None)
+    if not packages_source:
+        stop(f"no build of another worktree has resolved packages yet. {BUILD_ONCE}")
+    with tempfile.TemporaryDirectory(prefix="app-typecheck-", dir=real_derived) as derived:
+        subprocess.run(["cp", "-c", "-R", packages_source, f"{derived}/SourcePackages"], check=True)
         with open(f"{derived}/SourcePackages/workspace-state.json", "r+") as stream:
             state = stream.read()
-            for name in (packages, f"{DERIVED_DATA}/{os.path.basename(packages)}"):
-                state = state.replace(name + "/", derived + "/")
+            rel = os.path.relpath(packages_source, real_derived)
+            for name in (packages_source, f"{DERIVED_DATA}/{rel}"):
+                state = state.replace(name + "/", f"{derived}/SourcePackages/")
             stream.seek(0)
             stream.write(state)
             stream.truncate()
         arguments = target_arguments(["-derivedDataPath", derived, "-disableAutomaticPackageResolution",
                                       "-skipPackageUpdates"])
-    throwaway = re.compile(re.escape(derived) + r"(/(?:" + "|".join(map(re.escape, SHARED_CACHES)) + r")(?=/|$))?")
+    throwaway = re.compile(
+        re.escape(derived)
+        + r"(?:(?P<packages>/SourcePackages)(?=/|$)|(?P<cache>/(?:"
+        + "|".join(map(re.escape, SHARED_CACHES))
+        + r"))(?=/|$))?")
     for donor in candidates:
-        rewritten = for_this_compiler(
-            [throwaway.sub(lambda match: DERIVED_DATA + match[1] if match[1] else donor[0], argument)
-             for argument in arguments], donor[0])
+        def replace(match, donor_folder=donor[0]):
+            if match.group("packages"):
+                return shared if using_shared else donor_folder + "/SourcePackages"
+            if match.group("cache"):
+                return DERIVED_DATA + match.group("cache")
+            return donor_folder
+        rewritten = for_this_compiler([throwaway.sub(replace, argument) for argument in arguments], donor[0])
         if rewritten and not missing_generated_sources(rewritten):
             return rewritten, donor
     stop(f"no build of another worktree was made by {COMPILER} and has all its generated sources. {BUILD_ONCE}")
@@ -274,7 +292,7 @@ if not own:
     candidates = donors(project)
     if not candidates:
         stop(f"this worktree has no build yet, and no other worktree has a build with the same packages. {BUILD_ONCE}")
-    arguments, donor = borrowed_arguments(candidates)
+    arguments, donor = borrowed_arguments(candidates, project)
     print(f"app-typecheck: this worktree has no build, so it borrows the build of "
           f"{os.path.dirname(os.path.dirname(donor[1]))}. An image or color added here does not resolve "
           "until this worktree builds.", flush=True)

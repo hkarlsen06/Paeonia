@@ -163,7 +163,11 @@ if [ -n "$DESTINATION" ]; then
   esac
 fi
 
-./scripts/generate-ios-build-number.sh >&2
+if [ "$CONFIGURATION" = "Debug" ] && [ -z "${CI:-}" ]; then
+  ./scripts/generate-ios-build-number.sh --if-missing >&2
+else
+  ./scripts/generate-ios-build-number.sh >&2
+fi
 
 COMMON_ARGS=(
   -quiet

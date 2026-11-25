@@ -3,6 +3,9 @@
 
 #include "Version.xcconfig"
 
+// Reuse compiled Swift/Clang artifacts across worktrees via Xcode's local LLVM CAS cache.
+COMPILATION_CACHE_ENABLE_CACHING = YES
+
 // Convex deployment. `https:/$()/` keeps xcconfig from reading `//` as a comment.
 PAEONIA_CONVEX_URL = https:/$()/api.paeonia.no
 

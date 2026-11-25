@@ -22,8 +22,10 @@ def version(state, identity):
             return pin["state"].get("version") or pin["state"].get("checkoutState", {}).get("version")
 
 pinned = version(json.load(open(sys.argv[1]))["pins"], "webrtc-xcframework")
-packages = sorted(glob.glob(os.path.expanduser("~/Library/Developer/Xcode/DerivedData/Paeonia-*/SourcePackages")),
-                  key=os.path.getmtime, reverse=True)
+packages = sorted(
+    glob.glob(os.path.expanduser("~/Library/Developer/Xcode/DerivedData/SharedSourcePackages/*"))
+    + glob.glob(os.path.expanduser("~/Library/Developer/Xcode/DerivedData/Paeonia-*/SourcePackages")),
+    key=os.path.getmtime, reverse=True)
 for packages_dir in packages:
     slice_dir = f"{packages_dir}/artifacts/webrtc-xcframework/LiveKitWebRTC/LiveKitWebRTC.xcframework/macos-arm64_x86_64"
     try:
