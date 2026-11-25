@@ -358,6 +358,7 @@ extension MainTabView {
         .onChange(of: topicsViewModel.hasPrivateTopicsConsent) {
             closePrivateTopicsWithoutConsent()
         }
+        .onChange(of: questionsPath) { restoreTabBarAfterTopicChat() }
     }
 
     private var questionsContent: some View {

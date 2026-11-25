@@ -38,7 +38,6 @@ struct DailyChallengeScreen: View {
     /// kept while a chat is open on top of this screen.
     @State var historyViewModel: DailyChallengeHistoryViewModel?
     @State private var highlightedQuestionIDs: Set<UUID> = []
-    @State private var reportTarget: PrivacyReportTarget?
     /// Hides the tab bar while a chat is about to open, before the push starts. Hiding
     /// it from the pushed chat instead would bring it back only after the back swipe
     /// ends. Same approach as Tidex's chat.
@@ -112,27 +111,14 @@ struct DailyChallengeScreen: View {
                 }
             }
         }
-        .navigationDestination(item: $reportTarget) { reportTarget in
-            if let partnerUserID = viewModel.participants.partnerUserID {
-                ReportAndLeaveView(
-                    partnerUserID: partnerUserID,
-                    partnerName: viewModel.participants.partnerName,
-                    reportTarget: reportTarget,
-                    service: privacySafetyService,
-                    operationProvider: privacyOperationProvider,
-                    onReportedAndLeft: onReportedAndLeft
-                )
-            }
-        }
         .navigationDestination(item: chatQuestion) { question in
-            ThreadChatView(
-                viewModel: viewModel.makeChatViewModel(question: question),
-                question: viewModel.latestQuestion(question),
-                participants: viewModel.participants,
-                onReport: { reportTarget = $0 },
-                sendingAnswer: viewModel.sendingPreview(for: viewModel.latestQuestion(question))
+            DailyQuestionChatPage(
+                question: question,
+                viewModel: viewModel,
+                privacySafetyService: privacySafetyService,
+                privacyOperationProvider: privacyOperationProvider,
+                onReportedAndLeft: onReportedAndLeft
             )
-            .analyticsScreen("daily_chat")
             .id(question.id)
         }
         .requestedConversation(
@@ -460,13 +446,13 @@ private struct TabBarBottomInsetModifier: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     func keepsTabBarBottomInset(whileHidden isHidden: Bool) -> some View {
         modifier(TabBarBottomInsetModifier(isTabBarHidden: isHidden))
     }
 
     /// The story viewer over the Chats tab, from a story's chat row or its chat's header.
-    func storyViewerCover(
+    fileprivate func storyViewerCover(
         item: Binding<StoryViewerContent?>, stories: StoriesViewModel?, people: StoryPeople
     ) -> some View {
         fullScreenCover(item: item) { content in

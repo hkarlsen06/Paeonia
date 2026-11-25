@@ -202,8 +202,10 @@ struct MainTabView: View {
     @State var isCoupleChatSlidOver = false
     /// Counts the taps on the Just us button that start the swipe lesson (`tapJustUsButton`).
     @State var justUsLessons = 0
-    /// What the Questions tab has pushed: the Topics shelf and a topic.
+    /// What the Questions tab has pushed: the Topics shelf, a topic and a topic question's chat.
     @State var questionsPath: [QuestionsDestination] = []
+    /// Hides the tab bar from a topic while its question's chat opens and while it shows.
+    @State var isOpeningTopicChat = false
     /// The private topic the person tapped before saying yes to private topics.
     @State var privateTopicAwaitingConsent: TopicSummary?
     /// The Memories tab's stack, so the Home look-back card can open a memory in it.

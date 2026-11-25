@@ -6,6 +6,8 @@ enum QuestionsDestination: Hashable {
     case topics
     /// One topic, by key.
     case topic(String)
+    /// A topic question's chat, pushed over its topic so going back returns there.
+    case questionChat(DailyChallengeQuestion)
 }
 
 /// The topics on the Questions tab: the shelf, a topic's screen, and the answer
@@ -29,8 +31,18 @@ extension MainTabView {
                 onOpenChat: openTopicChat
             )
             // Hidden before the chat is pushed, like the Questions tab does, so the
-            // bar never shows over the chat's composer.
-            .toolbarVisibility(dailyChatQuestion == nil ? .visible : .hidden, for: .tabBar)
+            // chat opens at its final height and the topic stays still under the push.
+            .keepsTabBarBottomInset(whileHidden: isOpeningTopicChat)
+            .toolbarVisibility(isOpeningTopicChat ? .hidden : .visible, for: .tabBar)
+        case let .questionChat(question):
+            DailyQuestionChatPage(
+                question: question,
+                viewModel: dailyChallengeViewModel,
+                privacySafetyService: dependencies.settingsPrivacyService,
+                privacyOperationProvider: dependencies.settingsPrivacyOperationProvider,
+                onReportedAndLeft: actions.leftRelationship
+            )
+            .id(question.id)
         }
     }
 
@@ -75,12 +87,29 @@ extension MainTabView {
         if case let .topic(key) = deepLink { openTopic(key) }
     }
 
-    /// A topic question's page, read from the phone first so it opens complete.
+    /// A topic question's page, read from the phone first so it opens complete. The tab
+    /// bar hides before the push, like on the Questions tab.
     func openTopicChat(_ question: DailyChallengeQuestion) {
+        guard !isOpeningTopicChat else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningTopicChat = true }
         Task {
             await dailyChallengeViewModel.prepareChat(for: question)
-            dailyChatQuestion = question
+            await Task.yield()
+            // Left the topic while the chat read, so there is nothing to push it over.
+            guard case .topic = questionsPath.last else {
+                isOpeningTopicChat = false
+                return
+            }
+            questionsPath.append(.questionChat(question))
         }
+    }
+
+    /// The tab bar comes back once the chat has left the stack.
+    func restoreTabBarAfterTopicChat() {
+        let isChatPushed = questionsPath.contains { destination in
+            if case .questionChat = destination { true } else { false }
+        }
+        if !isChatPushed { isOpeningTopicChat = false }
     }
 
     /// The answer session for a topic question, in the cover the daily partner
