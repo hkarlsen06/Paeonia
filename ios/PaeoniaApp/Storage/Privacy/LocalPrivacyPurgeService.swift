@@ -341,9 +341,11 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
             LatestWidgetDrawing.shared.clear()
             CallQuickActions.clear()
             TalkStatusOutbox.appGroup.clear()
+            #if SIRI_AI
             if !PaeoniaApp.isHostingUnitTests, #available(iOS 27.3, *) {
                 PaeoniaChatShortcuts.updateAppShortcutParameters()
             }
+            #endif
             if shouldPurgeOwnedContent {
                 UserDefaultsDailyChallengeDraftStore.shared.clearDrafts(for: ownerUserID)
                 LocalMemoryDraftStore.shared.clearDraft(for: ownerUserID)

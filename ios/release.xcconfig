@@ -2,6 +2,7 @@
 // Includes shared version settings
 
 #include "Version.xcconfig"
+#include "SiriAI.xcconfig"
 
 // Convex deployment. `https:/$()/` keeps xcconfig from reading `//` as a comment.
 PAEONIA_CONVEX_URL = https:/$()/api.paeonia.no
@@ -18,4 +19,4 @@ PAEONIA_POSTHOG_PROJECT_KEY = phc_ruqiKvB8F5xvh5fMRt7oRAWpL8dhbvKjhzAhTQT3qqGg
 
 // Photos for the Debug-only developer scenarios (App/DeveloperScenarios/MemoriesMapPhotos).
 // The scenario code is compiled out of Release, so its photos are left out too.
-EXCLUDED_SOURCE_FILE_NAMES = scenario-memory-*.jpg scenario-memory-*.webp
+EXCLUDED_SOURCE_FILE_NAMES = $(inherited) scenario-memory-*.jpg scenario-memory-*.webp

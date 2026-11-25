@@ -21,7 +21,9 @@ const TERMS_TEXT_FILE = "marketing/src/lib/i18n/dictionaries/legal.en.ts";
 const PACKAGE_PINS_FILE = "ios/Paeonia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved";
 const PACKAGE_LICENCES_FILE = "ios/PaeoniaApp/Resources/Licences/PackageLicences.txt";
 const APP_STRINGS_FILE = "ios/PaeoniaApp/Resources/Localization/Localizable.xcstrings";
+const SIRI_AI_GATE_FILE = "ios/SiriAI.xcconfig";
 const appSwift = tracked("ios/PaeoniaApp/*.swift");
+const iosSwift = tracked("ios/*.swift");
 const systemQuestionFiles = tracked("backend/questions/system/*/question.md", "backend/questions/system/*/versions/*/version.md");
 const userVisible = [
   ...tracked("*.xcstrings", "ios/app-store/metadata", "marketing/src", "marketing/static"),
@@ -34,7 +36,7 @@ if (process.argv.includes("--staged")) {
   process.on("exit", () => rmSync(base, { recursive: true, force: true }));
   const inputs = new Set([
     GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
-    FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...appSwift,
+    FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
   ]);
   execFileSync("git", ["checkout-index", "-z", "--stdin", `--prefix=${base}/`], { cwd: root, input: [...inputs].join("\0") });
 }
@@ -155,6 +157,30 @@ if (!firstDayKey) {
       `FIRST_DAY_QUESTION_KEY in ${FIRST_DAY_FILE} is "${firstDayKey}", but ${questionDir} has no active question with an active text-only version. ` +
         "Point the constant at a system question whose question.md and active version.md say `status: active` and whose answer_kinds is only `text`, or restore that question.",
     );
+  }
+}
+
+// Xcode 27.2's SDK can't compile iOS 27.3 APIs, so while the gate exists they sit inside #if SIRI_AI.
+if (tracked(SIRI_AI_GATE_FILE).length) {
+  for (const path of iosSwift) {
+    const open = [];
+    read(path)
+      .split("\n")
+      .forEach((line, index) => {
+        const directive = line.match(/^\s*#(if|elseif|else|endif)\b\s*(.*)$/);
+        if (directive) {
+          const [, keyword, condition] = directive;
+          if (keyword === "if") open.push(/^\(?\s*SIRI_AI\s*\)?\s*(\/\/.*)?$/.test(condition.trim()));
+          else if (keyword === "endif") open.pop();
+          else open[open.length - 1] = false;
+          return;
+        }
+        if (/^\s*\/\//.test(line) || open.includes(true)) return;
+        const version = line.match(/[@#]available\([^)]*\biOS\w*\s*(?:,\s*introduced:\s*)?(\d+)(?:\.(\d+))?/);
+        if (version && Number(version[1]) * 100 + Number(version[2] ?? 0) >= 2703) {
+          fail(`${path}:${index + 1} needs iOS ${version[1]}.${version[2] ?? 0}, which Xcode 27.2's SDK can't compile. Wrap it in \`#if SIRI_AI\` ... \`#endif\` (${SIRI_AI_GATE_FILE}).`);
+        }
+      });
   }
 }
 

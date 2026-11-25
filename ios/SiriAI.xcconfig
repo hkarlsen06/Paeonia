@@ -1,0 +1,27 @@
+// The custom Siri tools use iOS 27.3 SDK APIs. SIRI_AI compiles them in on
+// SDK 27.3 and newer, so Xcode 27.2 can still build and submit the app. A
+// build without it acts like the app on an iOS 27.2 device. Xcode can't match
+// a range of SDKs, so each older one is listed. Without the shortcuts
+// provider, the App Shortcuts phrase table has no users, so it goes too.
+//
+// Delete the gate once every Xcode that builds the app has SDK 27.3. The
+// wrappers say so when a stable one is installed. Remove this file and its
+// includes in debug.xcconfig and release.xcconfig, the `#if SIRI_AI` lines,
+// the SIRI_AI rule in scripts/check-repo-rules.mjs, and the SIRI_AI notices in
+// scripts/lib/paeonia-xcode.sh.
+PAEONIA_SIRI_AI = SIRI_AI
+PAEONIA_SIRI_AI[sdk=iphoneos27.0*] =
+PAEONIA_SIRI_AI[sdk=iphoneos27.1*] =
+PAEONIA_SIRI_AI[sdk=iphoneos27.2*] =
+PAEONIA_SIRI_AI[sdk=iphonesimulator27.0*] =
+PAEONIA_SIRI_AI[sdk=iphonesimulator27.1*] =
+PAEONIA_SIRI_AI[sdk=iphonesimulator27.2*] =
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(PAEONIA_SIRI_AI)
+PAEONIA_SIRI_AI_EXCLUDED_FILES =
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphoneos27.0*] = AppShortcuts.xcstrings
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphoneos27.1*] = AppShortcuts.xcstrings
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphoneos27.2*] = AppShortcuts.xcstrings
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphonesimulator27.0*] = AppShortcuts.xcstrings
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphonesimulator27.1*] = AppShortcuts.xcstrings
+PAEONIA_SIRI_AI_EXCLUDED_FILES[sdk=iphonesimulator27.2*] = AppShortcuts.xcstrings
+EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(PAEONIA_SIRI_AI_EXCLUDED_FILES)

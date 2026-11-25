@@ -6,8 +6,10 @@ import Foundation
 /// creation date. Visible notes are searchable text in Spotlight.
 @AppEntity(schema: .photos.album)
 struct MemoryAlbumEntity: IndexedEntity, OwnershipProvidingEntity {
+    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    #endif
     static let defaultQuery = MemoryAlbumQuery()
 
     /// The memory id.

@@ -9,8 +9,10 @@ import Foundation
 /// answers under App Lock as `ChatPersonQuery` does; App Lock still covers the app before any call
 /// starts.
 struct CallPartnerEntity: AppEntity {
+    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    #endif
     static let typeDisplayRepresentation = TypeDisplayRepresentation(
         name: LocalizedStringResource("siri.calls.partner", table: "Localizable")
     )

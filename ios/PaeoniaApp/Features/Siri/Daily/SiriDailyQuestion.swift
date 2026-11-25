@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 
+#if SIRI_AI
 @available(iOS 27.3, *)
 struct SiriDailyQuestion: AppEntity {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "siri.daily.question")
@@ -32,6 +33,7 @@ struct SiriDailyQuestion: AppEntity {
         }
     }
 }
+#endif
 
 enum SiriDailyQuestions {
     static func load(for couple: SiriCouple) async -> DailyChallengeViewModel {
@@ -44,6 +46,7 @@ enum SiriDailyQuestions {
     }
 }
 
+#if SIRI_AI
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct ReadTodayQuestionIntent: AppIntent {
@@ -68,7 +71,9 @@ struct ReadTodayQuestionIntent: AppIntent {
         return .result(value: SiriDailyQuestion(question))
     }
 }
+#endif
 
+#if SIRI_AI
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct AnswerTodayQuestionIntent: AppIntent {
@@ -100,3 +105,4 @@ struct AnswerTodayQuestionIntent: AppIntent {
         return .result(dialog: IntentDialog(.siriDailySaved))
     }
 }
+#endif

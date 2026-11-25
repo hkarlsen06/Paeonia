@@ -2,6 +2,7 @@
 // Includes shared version settings
 
 #include "Version.xcconfig"
+#include "SiriAI.xcconfig"
 
 // Reuse compiled Swift/Clang artifacts across worktrees via Xcode's local LLVM CAS cache.
 COMPILATION_CACHE_ENABLE_CACHING = YES

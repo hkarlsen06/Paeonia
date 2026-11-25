@@ -45,8 +45,10 @@ extension CoupleDateEvent {
 /// the 31st in April or 29 February outside a leap year, falls on that month's last day.
 @AppEntity(schema: .calendar.event)
 struct CoupleDateEntity: IndexedEntity, OwnershipProvidingEntity {
+    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    #endif
     static let defaultQuery = CoupleDateQuery()
 
     let id: CoupleDateID

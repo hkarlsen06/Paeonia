@@ -177,9 +177,11 @@ extension RootView {
         guard allowsSystemIntegrations, state != .launching else {
             return
         }
+        #if SIRI_AI
         if #available(iOS 27.3, *) {
             PaeoniaChatShortcuts.updateAppShortcutParameters()
         }
+        #endif
     }
 
     /// Pulls the partner's latest drawing (and our own latest) into the widget

@@ -5,8 +5,10 @@ import Foundation
 /// Paeonia's one calendar: the couple's countdowns and both partners' birthdays.
 @AppEntity(schema: .calendar.calendar)
 struct CoupleCalendarEntity: IndexedEntity, OwnershipProvidingEntity {
+    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    #endif
     static let defaultQuery = Query()
 
     static let shared = CoupleCalendarEntity()

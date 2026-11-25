@@ -187,9 +187,11 @@ private struct LaunchedRoot {
         SiriEntityIndexer.shared.start()
         // A push that starts the partner's game activity launches the app in the background.
         LiveActivityTokenService.shared.resumeAfterLaunch()
+        #if SIRI_AI
         if #available(iOS 27.3, *) {
             PaeoniaChatShortcuts.updateAppShortcutParameters()
         }
+        #endif
     }
 }
 

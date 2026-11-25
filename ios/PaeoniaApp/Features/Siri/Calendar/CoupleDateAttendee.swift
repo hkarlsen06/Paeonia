@@ -5,8 +5,10 @@ import Foundation
 /// lists none and ignores attendees Siri passes in.
 @AppEntity(schema: .calendar.attendee)
 struct CoupleDateAttendee: TransientAppEntity {
+    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    #endif
     var person: IntentPerson
     var status: CoupleDateAttendeeStatus?
     var isAttendanceOptional: Bool
