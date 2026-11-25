@@ -41,6 +41,7 @@ extension StoryViewer {
     /// wherever a drag left it, and only then goes, so the cover's slide never plays.
     func close() {
         guard content.source != nil, let removeCover, openedScreen == screen, !reduceMotion, !voiceOverEnabled else {
+            isClosing = true
             dismiss()
             return
         }

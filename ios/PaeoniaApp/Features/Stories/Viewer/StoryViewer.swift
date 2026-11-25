@@ -84,8 +84,8 @@ struct StoryViewer: View {
     /// coordinates.
     @State var screen = CGSize.zero
     @State var safeFrame = CGRect.zero
-    /// The latest safe area, keyboard or not. It becomes `safeFrame` once no keyboard can be up,
-    /// or at once when the window changes size, which a keyboard never does.
+    /// The latest safe area, keyboard or not. It becomes `safeFrame` once nothing keeps the old
+    /// one (`keepsSafeFrame`), or at once when the window changes size, which a keyboard never does.
     @State private var measuredFrame = CGRect.zero
     @FocusState var isReplyFocused: Bool
     @Environment(\.threadChatContext) var chatContext
@@ -181,12 +181,10 @@ struct StoryViewer: View {
             repliesPanel
         }
         .overlay {
-            // Read only while no keyboard can be up. A keyboard changes the safe area, and the
-            // card must not move or shrink while someone writes a reply or in the chat.
             Color.clear
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                     measuredFrame = frame
-                    if !mayHaveKeyboard { safeFrame = frame }
+                    if !keepsSafeFrame { safeFrame = frame }
                 }
                 .allowsHitTesting(false)
         }
@@ -195,8 +193,8 @@ struct StoryViewer: View {
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
                 .ignoresSafeArea()
         }
-        .onChange(of: mayHaveKeyboard) { _, mayHave in
-            if !mayHave { safeFrame = measuredFrame }
+        .onChange(of: keepsSafeFrame) { _, keeps in
+            if !keeps { safeFrame = measuredFrame }
         }
         .onChange(of: screen) {
             safeFrame = measuredFrame
@@ -299,9 +297,11 @@ struct StoryViewer: View {
         }
     }
 
-    /// Someone is writing a reply or the chat is open, so a keyboard may change the safe area.
-    private var mayHaveKeyboard: Bool {
-        isReplyFocused || panelChat != nil
+    /// The safe area may change in ways the card must not follow. A keyboard comes up while
+    /// someone writes a reply or in the chat. The cover's slide away moves the viewer off
+    /// screen at once, which would push the bars and their shade off the card.
+    private var keepsSafeFrame: Bool {
+        isReplyFocused || panelChat != nil || isClosing
     }
 
     /// Where the story is on screen: all of it. The chat shrinks it into a card.
