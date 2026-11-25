@@ -3,13 +3,14 @@ import Foundation
 /// The part of `ThreadChatServicing` that sends view-once messages and acts on them. Services
 /// without a send queue, such as previews, refuse both.
 protocol ThreadChatViewOnceServicing: Actor {
-    /// Queues one photo or video the partner can open once, in a chat that exists.
+    /// Queues one photo or video the partner can open once. With `createThread`, it starts the chat.
     func queueViewOnceMessage( // swiftlint:disable:this function_parameter_count
         ownerUserID: UUID,
         coupleID: UUID,
         subject: ThreadChatSubject,
-        threadID: UUID,
+        threadID: UUID?,
         attachments: ThreadChatAttachmentsPayload,
+        createThread: Bool,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessage
     /// Opens, keeps or notes a screenshot of a view-once message. The chat shows it at once,
@@ -28,8 +29,9 @@ extension ThreadChatViewOnceServicing {
         ownerUserID _: UUID,
         coupleID _: UUID,
         subject _: ThreadChatSubject,
-        threadID _: UUID,
+        threadID _: UUID?,
         attachments _: ThreadChatAttachmentsPayload,
+        createThread _: Bool,
         operation _: SyncClientOperation
     ) throws -> ThreadChatMessage {
         throw ThreadChatServiceError.unavailable

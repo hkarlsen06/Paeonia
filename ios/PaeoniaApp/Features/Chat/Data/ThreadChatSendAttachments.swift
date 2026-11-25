@@ -10,10 +10,7 @@ nonisolated protocol ChatMessagePayload {
     var viewOnce: Bool { get }
 }
 
-extension CreateChatThreadPayload: ChatMessagePayload {
-    /// A view-once message goes to a chat that exists (`SendChatMessagePayload.viewOnce`).
-    var viewOnce: Bool { false }
-}
+extension CreateChatThreadPayload: ChatMessagePayload {}
 
 extension SendChatMessagePayload: ChatMessagePayload {}
 

@@ -3,10 +3,9 @@ import Foundation
 // MARK: - View-once photos and videos
 
 extension ThreadChatViewModel {
-    /// A view-once message goes to a chat the server has, so the camera shows once the chat
-    /// has its first message.
+    /// A view-once message can start the chat, like any other first message.
     var canSendViewOnce: Bool {
-        isChatAvailable && threadID != nil
+        isChatAvailable
     }
 
     /// Queues one photo or video from the camera that the partner can open once.
@@ -14,7 +13,7 @@ extension ThreadChatViewModel {
     func sendViewOnce(
         _ attachment: ThreadChatAttachment, replacingFailed failedOperationID: UUID? = nil
     ) async -> Bool {
-        guard let ownerUserID = participants.currentUserID, isChatAvailable, let threadID else {
+        guard let ownerUserID = participants.currentUserID, isChatAvailable else {
             notice = .unavailable
             return false
         }
@@ -25,13 +24,14 @@ extension ThreadChatViewModel {
         defer { isQueueing = false }
 
         do {
-            try await queue(ownerUserID: ownerUserID, replacingFailed: failedOperationID) { _ in
+            try await queue(ownerUserID: ownerUserID, replacingFailed: failedOperationID) { createThread in
                 _ = try await service.queueViewOnceMessage(
                     ownerUserID: ownerUserID,
                     coupleID: coupleID,
                     subject: subject,
                     threadID: threadID,
                     attachments: attachments,
+                    createThread: createThread,
                     operation: operationProvider.makeOperation()
                 )
             }

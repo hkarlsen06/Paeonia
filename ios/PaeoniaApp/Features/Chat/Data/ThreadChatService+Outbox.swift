@@ -121,8 +121,9 @@ extension ThreadChatService {
         ownerUserID: UUID,
         coupleID: UUID,
         subject: ThreadChatSubject,
-        threadID: UUID,
+        threadID: UUID?,
         attachments: ThreadChatAttachmentsPayload,
+        createThread: Bool,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessage {
         try await enqueue(
@@ -133,7 +134,7 @@ extension ThreadChatService {
                 threadID: threadID,
                 body: "",
                 attachments: attachments,
-                createThread: false,
+                createThread: createThread,
                 replyTo: nil,
                 operation: operation,
                 viewOnce: true
@@ -213,7 +214,8 @@ private nonisolated struct OutgoingChatMessage {
                     voice: voice,
                     attachments: attachments,
                     replyToAnswerID: replyTo?.answerID,
-                    replyToGameResultSource: replyTo?.gameResultSource
+                    replyToGameResultSource: replyTo?.gameResultSource,
+                    viewOnce: viewOnce
                 )
             )
         }
@@ -274,6 +276,7 @@ private nonisolated struct PendingChatContent {
             attachments = payload.attachments
             replyTo = payload.replyToGameResultSource.map(ThreadChatItemID.gameResult)
                 ?? payload.replyToAnswerID.map(ThreadChatItemID.answer)
+            viewOnce = payload.viewOnce
         case .sendThreadMessage:
             guard let payload = try? JSONDecoder().decode(SendChatMessagePayload.self, from: data),
                   payload.subject.id == subjectID, coupleID == nil || payload.coupleID == coupleID

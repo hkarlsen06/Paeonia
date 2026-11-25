@@ -44,14 +44,15 @@ extension MemoryPendingOperationRefresh {
             return try JSONEncoder().encode(CreateChatThreadPayload(
                 subject: joined, coupleID: payload.coupleID, body: payload.body, voice: payload.voice,
                 attachments: payload.attachments, replyToAnswerID: payload.replyToAnswerID,
-                replyToGameResultSource: payload.replyToGameResultSource
+                replyToGameResultSource: payload.replyToGameResultSource, viewOnce: payload.viewOnce
             ))
         }
         guard let payload = try? JSONDecoder().decode(SendChatMessagePayload.self, from: data),
               payload.subject == .memory(waitingID) else { return nil }
         return try JSONEncoder().encode(SendChatMessagePayload(
             subject: joined, coupleID: payload.coupleID, threadID: payload.threadID, body: payload.body,
-            voice: payload.voice, attachments: payload.attachments, replyTo: payload.replyTo
+            voice: payload.voice, attachments: payload.attachments, replyTo: payload.replyTo,
+            viewOnce: payload.viewOnce
         ))
     }
 

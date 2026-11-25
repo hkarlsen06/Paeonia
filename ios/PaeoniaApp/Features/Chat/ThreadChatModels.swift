@@ -646,6 +646,8 @@ nonisolated struct CreateChatThreadPayload: Codable, Equatable, Sendable {
     /// The first message can reply to an answer. There are no messages to reply to yet.
     var replyToAnswerID: UUID?
     var replyToGameResultSource: GameConversationSource?
+    /// A view-once photo or video can start a chat (`SendChatMessagePayload.viewOnce`).
+    var viewOnce = false
 }
 
 nonisolated struct SendChatMessagePayload: Codable, Equatable, Sendable {

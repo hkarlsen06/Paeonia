@@ -4,7 +4,7 @@ A person takes a photo or video in the couple chat with the story camera and edi
 
 ## Decisions
 
-- **Every chat.** The camera button sits next to the microphone in the chat composer. It shows once the chat has its first message, because a view-once message goes to a chat the server already has. A view-once message is one photo or video, with no text, no reply and no edit. Nobody can reply to one either, since a quote would show the picture.
+- **Every chat.** The camera button sits next to the microphone in the chat composer. It shows wherever a message can be written, and a view-once message can be the one that starts a chat, as a voice message can. A view-once message is one photo or video, with no text, no reply and no edit. Nobody can reply to one either, since a quote would show the picture.
 - **One view.** The partner opens it once. There is no replay. The sender never sees the picture again after sending, unless someone keeps it.
 - **Keeping it.** The partner can keep it while it's open. The sender can keep it until the partner opens it, from the message's menu. Keeping turns it into a normal message for good. The server allows the partner's keep for 10 minutes after the open (`VIEW_ONCE_SAVE_WINDOW_MS`), so a keep queued offline behind its open still lands.
 - **Gone means gone.** Ten minutes after the open, unless it was kept, the server unlinks the media and queues it for storage deletion (`finish_view_once`). Both phones evict their cached copies when they see the message opened or expired. A signed URL is refused for an opened or expired message, and for the sender while it is unopened.

@@ -128,6 +128,8 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
     let clientID: UUID
     let clientSequence: Int64
     let localCreatedAt: Date
+    /// Sent only for a view-once photo or video.
+    let viewOnce: Bool
 
     init(
         payload: CreateChatThreadPayload,
@@ -144,6 +146,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
         clientID = operation.clientID
         clientSequence = operation.clientSequence
         localCreatedAt = operation.localCreatedAt
+        viewOnce = payload.viewOnce
     }
 
     enum CodingKeys: String, CodingKey {
@@ -160,6 +163,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
         case localCreatedAt = "p_local_created_at"
+        case viewOnce = "p_view_once"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -186,6 +190,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
         try container.encode(clientID, forKey: .clientID)
         try container.encode(clientSequence, forKey: .clientSequence)
         try container.encode(localCreatedAt, forKey: .localCreatedAt)
+        if viewOnce { try container.encode(true, forKey: .viewOnce) }
     }
 }
 
