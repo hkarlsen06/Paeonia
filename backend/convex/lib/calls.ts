@@ -147,6 +147,7 @@ export async function endCall(
   await refreshThreadSummary(ctx, threadId);
   if (record.outcome === "completed" && call.answered_at !== undefined) {
     await markPlansTalked(ctx, call.couple_id, call.answered_at, record.duration_seconds ?? 0);
+    await touchCallMemories(ctx, call.id, now);
   }
 
   const quickCancel = reason === "canceled" && Date.parse(now) - Date.parse(call.created_at) < QUICK_CANCEL_MS;
@@ -172,6 +173,23 @@ export async function endCall(
     } catch {
       // A push problem must never keep a call from ending.
     }
+  }
+}
+
+/**
+ * A call memory shows the call's length, games and question (`get_memories`), which exist only once
+ * the call's row does. The memory was made at the call's first photo, so its `updated_at` moves
+ * now, or the phones, which page memories by it, would never read them. `revision` stays, so no
+ * waiting edit conflicts with it.
+ */
+async function touchCallMemories(ctx: WriterCtx, callId: string, now: string): Promise<void> {
+  const links = ctx.db.query("memory_media").withIndex("by_call_id_created_at", (q) => q.eq("call_id", callId));
+  const touched = new Set<string>();
+  for await (const link of links) {
+    if (touched.has(link.memory_id)) continue;
+    touched.add(link.memory_id);
+    const memory = await getByUuid(ctx, "memories", link.memory_id);
+    if (memory && memory.deleted_at === undefined) await ctx.db.patch(memory._id, { updated_at: now });
   }
 }
 

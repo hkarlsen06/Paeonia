@@ -25,6 +25,7 @@ import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./lib/mediaAss
 import { normalizePlace, placeArg, type Place } from "./lib/places";
 import { coupleChatThread } from "./lib/threadSubjects";
 import { liveCallOfCouple } from "./lib/calls";
+import { QuestionContentReader, visibleAnswersOf } from "./lib/dailyQuestions";
 
 const nullableUuidArray = v.optional(v.union(v.null(), v.array(v.string())));
 
@@ -1053,6 +1054,8 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     .query("memory_threads")
     .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
     .unique();
+  const call = visibleMemory ? await callSummaryOfMemory(ctx, memory, links) : null;
+  readBytes += call?.readBytes ?? 0;
 
   const row = {
     memory_id: memory.id,
@@ -1086,6 +1089,52 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     media_asset_ids: mediaAssetIds,
     memory_media_states: states,
     thread_id: thread?.thread_id ?? null,
+    call: call?.summary ?? null,
   };
   return { row, readBytes };
+}
+
+/**
+ * What the calls behind a call memory left, for the line where a memory shows its note: how long
+ * they lasted together, the games played in the order they were played, and the first daily
+ * question answered. A call back joins its photos into the earlier call's memory, so the calls are
+ * the memory's own and those its photos name. A call still running has no row yet, and its end
+ * moves the memory's `updated_at` (`touchCallMemories`), so the phones read it again.
+ */
+async function callSummaryOfMemory(ctx: ReaderCtx, memory: Doc<"memories">, links: Doc<"memory_media">[]) {
+  const callIds = new Set([memory.call_id, ...links.map((link) => link.call_id)]);
+  callIds.delete(undefined);
+  const calls: Doc<"thread_messages">[] = [];
+  for (const callId of callIds) {
+    const row = await getByUuid(ctx, "thread_messages", callId!);
+    if (row?.call?.outcome === "completed" && row.couple_id === memory.couple_id && row.deleted_at === undefined) {
+      calls.push(row);
+    }
+  }
+  if (calls.length === 0) return null;
+  calls.sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  let readBytes = jsonbByteLength(calls);
+
+  let dailyQuestion: { short_prompt_en: string; short_prompt_nb: string } | null = null;
+  const reader = new QuestionContentReader(ctx);
+  for (const call of calls) {
+    if (call.call!.daily_question_instance_id === undefined) continue;
+    const instance = await getByUuid(ctx, "daily_question_instances", call.call!.daily_question_instance_id);
+    if (!instance || instance.couple_id !== memory.couple_id || instance.status === "shuffled") continue;
+    if ((await visibleAnswersOf(ctx, instance.id)).length === 0) continue;
+    const content = await reader.get(instance.question_version_id);
+    if (!content) continue;
+    readBytes += jsonbByteLength(instance);
+    dailyQuestion = { short_prompt_en: content.en.short_prompt, short_prompt_nb: content.nb.short_prompt };
+    break;
+  }
+
+  return {
+    summary: {
+      duration_seconds: calls.reduce((total, call) => total + (call.call!.duration_seconds ?? 0), 0),
+      games: [...new Set(calls.flatMap((call) => call.call!.games ?? []))],
+      daily_question: dailyQuestion,
+    },
+    readBytes,
+  };
 }

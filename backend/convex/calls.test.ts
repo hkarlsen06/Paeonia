@@ -1336,7 +1336,7 @@ describe("call card", () => {
     });
   };
 
-  test("endCall stores games played and the daily question answered during the call, and get_thread_messages adds up to 3 usable photos", async () => {
+  test("endCall stores games played and the daily question answered during the call, get_memories sends them with the call's memory, and get_thread_messages adds up to 3 usable photos", async () => {
     const { t, couple } = await setup();
     await seedCatalog(t, textQuestions(2));
     await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
@@ -1400,8 +1400,24 @@ describe("call card", () => {
       p_call_id: callId,
     });
 
+    // The memory says nothing about the call while it runs.
+    const [duringCall] = await couple.first.as.query(api.memories.get_memories, {});
+    expect(duringCall.call).toBeNull();
+
     tick(120);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
+
+    // The call's end sends the memory again, past the phone's cursor, with what the call left.
+    const changed = await couple.first.as.query(api.memories.get_memories, {
+      p_updated_after: duringCall.sync_updated_at,
+      p_cursor_memory_id: duringCall.memory_id,
+    });
+    expect(changed.map((row: { memory_id: string }) => row.memory_id)).toEqual([memoryId]);
+    expect(changed[0].call).toEqual({
+      duration_seconds: 128,
+      games: ["dots_and_boxes"],
+      daily_question: { short_prompt_en: expect.any(String), short_prompt_nb: expect.any(String) },
+    });
 
     // A game turn AFTER the call does not belong to it.
     tick(5);
