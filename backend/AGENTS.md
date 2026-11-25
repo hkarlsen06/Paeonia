@@ -1,1 +1,1 @@
-Convex has no row level security. Every public function checks membership, entitlement, blocks and ownership itself with the helpers in `convex/lib/access.ts`, and derives the user, couple and role from the session, never from arguments. Load `paeonia-backend` before changing code here.
+Convex has no row level security. Every public function checks membership, entitlement, blocks and ownership itself with the helpers in `convex/lib/access.ts`, and derives the user, couple and role from the session, never from arguments.

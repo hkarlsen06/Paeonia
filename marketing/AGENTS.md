@@ -1,2 +1,1 @@
 - Keep route URLs stable, because the App Store and the app link to them ([the contract](../docs/marketing-app-contract.md) lists them). Read the contract before changing routing or deployment.
-- Every page is prerendered. Only `/join/` ships SvelteKit client code. SvelteKit 3 has no `svelte.config.js`: configure it through the `sveltekit()` plugin in `vite.config.ts`.
