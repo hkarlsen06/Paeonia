@@ -72,7 +72,6 @@ struct HomeCallPlanRow: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .narrowsToHomeTiles()
                 .paeoniaTapTarget()
             }
             .buttonStyle(.plain)

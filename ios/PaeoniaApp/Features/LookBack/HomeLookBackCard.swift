@@ -22,7 +22,6 @@ struct HomeLookBackCard: View {
                     thumbnailLoader: thumbnailLoader,
                     showsDate: false
                 ) { eyebrow }
-                .narrowsToHomeTiles()
             }
         }
         .buttonStyle(.paeoniaPressableCard)

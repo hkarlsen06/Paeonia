@@ -2,9 +2,10 @@ import SwiftUI
 
 /// How far across the Us tab's tile pictures reach: from the calendar's left edge to the
 /// drawing's right edge, in `HomeTileExtent.space`. On the map layout the envelope and the
-/// words of today's question narrow to it, and so does the content inside every card with a
-/// row of its own, above the tiles or under them. Each card keeps its full width, and its
-/// icon and chevron line up with the tiles' edges.
+/// words of today's question narrow to it, and so does the envelope row of a waiting letter.
+/// In the other cards, above the tiles or under them, only the trailing chevron or cross moves
+/// in to the drawing's edge. Their round icons and avatars keep the card's padding, so they sit
+/// concentric with its corners.
 nonisolated struct HomeTileExtent: Equatable {
     static let space = "homeTiles"
 
@@ -44,10 +45,10 @@ extension View {
         }
     }
 
-    /// Narrows this view to the tile pictures' edges where `sharesHomeTileExtent` hands them
-    /// down. Elsewhere it keeps its width.
-    func narrowsToHomeTiles() -> some View {
-        modifier(HomeTileNarrowing())
+    /// Narrows this view's `edges` to the tile pictures' edges where `sharesHomeTileExtent`
+    /// hands them down. Elsewhere it keeps its width.
+    func narrowsToHomeTiles(_ edges: HorizontalEdge.Set = [.leading, .trailing]) -> some View {
+        modifier(HomeTileNarrowing(edges: edges))
     }
 
     /// Hands the tile pictures' edges inside this view to the views around them.
@@ -68,6 +69,7 @@ private struct HomeTileExtentSharing: ViewModifier {
 }
 
 private struct HomeTileNarrowing: ViewModifier {
+    let edges: HorizontalEdge.Set
     @Environment(\.homeTileExtent) private var extent
     /// The width this view is offered, in `HomeTileExtent.space`. The frame takes exactly
     /// that width, so content that can't narrow as far as the tiles overflows it instead of
@@ -78,8 +80,8 @@ private struct HomeTileNarrowing: ViewModifier {
     func body(content: Content) -> some View {
         let insets = if let extent, let frame { extent.insets(for: frame) } else { (leading: 0.0, trailing: 0.0) }
         content
-            .padding(.leading, insets.leading)
-            .padding(.trailing, insets.trailing)
+            .padding(.leading, edges.contains(.leading) ? insets.leading : 0)
+            .padding(.trailing, edges.contains(.trailing) ? insets.trailing : 0)
             .frame(minWidth: 0, maxWidth: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HomeTileExtent.space)) } action: {
                 frame = $0

@@ -33,7 +33,7 @@ struct HomeRecapCard: View {
                         .foregroundStyle(.paeoniaTextTertiary)
                         .accessibilityHidden(true)
                 }
-                .narrowsToHomeTiles()
+                .narrowsToHomeTiles(.trailing)
             }
         }
         .buttonStyle(.paeoniaPressableCard)

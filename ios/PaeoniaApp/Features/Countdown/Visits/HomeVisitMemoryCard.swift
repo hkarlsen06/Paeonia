@@ -56,7 +56,7 @@ struct HomeVisitMemoryCard: View {
                         .accessibilityIdentifier("home.visitMemory.card")
                     hideButton(visitID: prompt.visit.id)
                 }
-                .narrowsToHomeTiles()
+                .narrowsToHomeTiles(.trailing)
             }
             .transition(.opacity)
         }
@@ -115,6 +115,8 @@ struct HomeVisitMemoryCard: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The cross, not its tap square, ends on the chevrons' line.
+        .padding(.trailing, -PaeoniaSpacing.space16)
         .accessibilityLabel(Text(.homeVisitMemoryHide))
         .accessibilityIdentifier("home.visitMemory.hide")
     }

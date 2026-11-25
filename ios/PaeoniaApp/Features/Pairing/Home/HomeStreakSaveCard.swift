@@ -45,12 +45,13 @@ struct HomeStreakSaveCard: View {
                 .buttonStyle(.plain)
                 closeButton
             }
-            .narrowsToHomeTiles()
+            .narrowsToHomeTiles(.trailing)
         }
     }
 
     /// A bare cross whose tap square reaches into the card's padding, so the text keeps
-    /// most of the width. Outside the card's button, so VoiceOver reaches it on its own.
+    /// most of the width and the cross ends on the chevrons' line. Outside the card's
+    /// button, so VoiceOver reaches it on its own.
     private var closeButton: some View {
         Button(action: onDismiss) {
             Image(systemName: "xmark")
@@ -61,7 +62,7 @@ struct HomeStreakSaveCard: View {
         }
         .buttonStyle(.plain)
         .padding(.top, -PaeoniaSpacing.space12)
-        .padding(.trailing, -PaeoniaSpacing.space12)
+        .padding(.trailing, -PaeoniaSpacing.space16)
         .accessibilityLabel(Text(.commonClose))
         .accessibilityIdentifier("home.streakSave.close")
     }

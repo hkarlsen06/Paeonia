@@ -66,7 +66,6 @@ struct HomeFirstStepsCard: View {
     var body: some View {
         PaeoniaCard {
             list
-                .narrowsToHomeTiles()
         }
         // Over the card's own frame, so the card keeps its height until Home removes it.
         .overlay { finishedMark }
@@ -306,6 +305,7 @@ struct HomeFirstStepsCard: View {
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
         }
+        .narrowsToHomeTiles(.trailing)
         .padding(.vertical, PaeoniaSpacing.space8)
         .contentShape(Rectangle())
     }

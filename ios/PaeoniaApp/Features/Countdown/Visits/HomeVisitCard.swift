@@ -107,7 +107,7 @@ struct HomeVisitCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 chevron
             }
-            .narrowsToHomeTiles()
+            .narrowsToHomeTiles(.trailing)
             .contentShape(Rectangle())
         }
         .accessibilityElement(children: .combine)
@@ -151,7 +151,7 @@ struct HomeVisitCard: View {
 
                 if canMoveDown { moveDownButton }
             }
-            .narrowsToHomeTiles()
+            .narrowsToHomeTiles(.trailing)
         }
     }
 
@@ -166,6 +166,8 @@ struct HomeVisitCard: View {
                 .paeoniaTapTarget()
         }
         .buttonStyle(.plain)
+        // The cross, not its tap square, ends on the chevrons' line.
+        .padding(.trailing, -PaeoniaSpacing.space16)
         .accessibilityLabel(Text(.homeVisitPromptMoveDown))
         .accessibilityIdentifier("home.visit.moveDown")
     }

@@ -74,7 +74,7 @@ struct LockedPartnerQuestionRows: View {
                 disclosure
             }
         }
-        .narrowsToHomeTiles()
+        .narrowsToHomeTiles(.trailing)
         .padding(PaeoniaSpacing.space12)
         .background(.paeoniaBackgroundPrimary, in: Self.rowShape)
         .overlay { Self.rowShape.strokeBorder(Self.tone.edge, lineWidth: Self.tone.edgeWidth) }
