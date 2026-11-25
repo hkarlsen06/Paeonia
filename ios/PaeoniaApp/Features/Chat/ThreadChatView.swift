@@ -20,8 +20,8 @@ import SwiftUI
 struct ThreadChatView: View {
     private static let bottomComposerClearance: CGFloat = 14
     private static let highlightDuration: Duration = .seconds(1.6)
-    /// Long enough for the reveal's build-up, bounce, sparkles, and petals to finish.
-    private static let revealDuration: Duration = .seconds(2)
+    /// Long enough for the reveal's entrance wait, build-up, bounce, sparkles, and petals to finish.
+    private static let revealDuration: Duration = .seconds(2.4)
     /// How far up the list scrolls before the button back to the newest message shows.
     private static let scrollToNewestThreshold: CGFloat = 240
 

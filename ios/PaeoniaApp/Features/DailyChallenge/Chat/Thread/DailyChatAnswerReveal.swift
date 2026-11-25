@@ -8,12 +8,14 @@ extension View {
     }
 }
 
-/// The bubble starts hidden behind a blur while two soft taps build up. Then it springs
-/// in with a firm tap and a success haptic, a gold glow, sparkles around its edge, and a
-/// petal burst, with the reveal chime. Reduce Motion shows the bubble at once and keeps
-/// the landing haptic and chime.
+/// The bubble starts hidden behind a blur. Once the chat has faded or slid in, two soft
+/// taps build up. Then it springs in with a firm tap and a success haptic, a gold glow,
+/// sparkles around its edge, and a petal burst, with the reveal chime. Reduce Motion
+/// shows the bubble at once and keeps the landing haptic and chime.
 private struct DailyChatAnswerReveal: ViewModifier {
     private static let buildUpStep: Duration = .milliseconds(120)
+    /// The chat's own entrance, so the build-up starts on a page the person can see.
+    private static let entrance: Duration = .seconds(PaeoniaMotion.motionSlow)
 
     let isActive: Bool
     let seed: String
@@ -73,6 +75,8 @@ private struct DailyChatAnswerReveal: ViewModifier {
             return
         }
         isHidden = true
+        try? await Task.sleep(for: Self.entrance)
+        guard !Task.isCancelled else { return }
         for intensity in [0.35, 0.65] {
             PaeoniaHaptics.revealBuildUp(intensity: intensity)
             try? await Task.sleep(for: Self.buildUpStep)

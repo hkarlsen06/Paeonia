@@ -126,9 +126,11 @@ struct DailySendingAnswerView: View {
 /// it, and shows a quiet placeholder while loading. If the download fails, tapping
 /// the placeholder tries again.
 struct DailyAnswerImageView: View {
+    static let defaultHeight: CGFloat = 220
+
     let mediaAssetID: UUID?
     var provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
-    var height: CGFloat = 220
+    var height: CGFloat = defaultHeight
     var allowsViewing = true
 
     private let authoredDescription: String?
@@ -141,7 +143,7 @@ struct DailyAnswerImageView: View {
     init(
         mediaAssetID: UUID?,
         provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
-        height: CGFloat = 220,
+        height: CGFloat = defaultHeight,
         allowsViewing: Bool = true,
         authoredDescription: String? = nil
     ) {
@@ -235,29 +237,45 @@ struct DailyAnswerImageView: View {
         if let image, let key, image === PaeoniaImageMemoryCache.image(forKey: key) { return }
         load = .loading
 
-        guard let mediaAssetID, let provider, let key else {
+        guard let mediaAssetID, let provider else {
             load = .failed(loadKey)
             return
         }
 
-        let generation = PaeoniaImageMemoryCache.generation
-        let data = await provider.imageData(for: mediaAssetID)
+        let loaded = await Self.loadIntoMemory(mediaAssetID, provider: provider, height: height)
         guard !Task.isCancelled else { return }
+        load = ImageLoad(loaded, for: loadKey)
+    }
+
+    /// Loads the photo into the memory cache, so a view made afterwards shows it in its
+    /// first frame. The chat waits on this before it plays a photo answer's reveal.
+    static func preload(
+        _ mediaAssetID: UUID,
+        provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
+        height: CGFloat = defaultHeight
+    ) async {
+        guard let provider,
+              let key = cacheKey(for: mediaAssetID, height: height),
+              PaeoniaImageMemoryCache.image(forKey: key) == nil
+        else { return }
+        _ = await loadIntoMemory(mediaAssetID, provider: provider, height: height)
+    }
+
+    private static func loadIntoMemory(
+        _ mediaAssetID: UUID, provider: any DailyAnswerMediaImageProviding, height: CGFloat
+    ) async -> UIImage? {
+        let generation = PaeoniaImageMemoryCache.generation
+        guard let data = await provider.imageData(for: mediaAssetID), !Task.isCancelled else { return nil }
         // Decoded off the main thread at the size this frame needs, so the memory cache
         // pays for that copy and not for the full camera photo.
-        let loaded: UIImage? = if let data {
-            await MemoryImageDecoding.downsample(
-                data,
-                maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: height)
-            )
-        } else {
-            nil
-        }
-        guard !Task.isCancelled else { return }
-        if let loaded {
+        let loaded = await MemoryImageDecoding.downsample(
+            data,
+            maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: height)
+        )
+        if let loaded, !Task.isCancelled, let key = cacheKey(for: mediaAssetID, height: height) {
             PaeoniaImageMemoryCache.store(loaded, forKey: key, generation: generation)
         }
-        load = ImageLoad(loaded, for: loadKey)
+        return loaded
     }
 
     /// Opens the viewer immediately with the shown preview and upgrades to a

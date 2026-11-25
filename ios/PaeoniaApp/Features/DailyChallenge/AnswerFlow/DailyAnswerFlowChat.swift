@@ -6,9 +6,12 @@ import SwiftUI
 /// (`DailyChallengeAnswerFlow`) and the topic flow (`DailyPartnerAnswerFlow`) both end
 /// here, so closing returns the user to the screen that opened the flow.
 ///
-/// Until the reply unlocks, the chat's waiting page shows the user's answer. After the
-/// couple's day ends, today's snapshot can drop the exchange, so the chat keeps its own
-/// copy of the question instead of going back to the unanswered one.
+/// When the partner has already answered, the answer screen stays up until the chat can
+/// open straight on the reveal: both answers in and the partner's photo in memory. It
+/// then fades into the chat, so the page never shifts as their answer lands. A slow
+/// upload still opens the waiting page, which shows the user's answer until the reply
+/// unlocks. After the couple's day ends, today's snapshot can drop the exchange, so the
+/// chat keeps its own copy of the question instead of going back to the unanswered one.
 struct DailyAnswerFlowChat<WaitingContent: View>: View {
     let chat: ThreadChatViewModel
     let viewModel: DailyChallengeViewModel
@@ -23,6 +26,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     @ViewBuilder var waitingContent: () -> WaitingContent
 
     @State private var didWaitForReveal = false
+    @State private var preloadedPhotoID: UUID?
     @State private var reportTarget: PrivacyReportTarget?
 
     /// The live copy of the chat's question, carrying the partner's reply once it unlocks.
@@ -31,24 +35,55 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     }
 
     var body: some View {
-        Group {
-            if chat.revealsPartnerAnswer, !chat.isChatAvailable, !didWaitForReveal {
+        // The fade carries its own timing, so the chat's first layout doesn't animate.
+        ZStack {
+            if showsWaitingContent {
                 waitingContent()
+                    .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
             } else {
                 conversation
+                    .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
             }
         }
         .onChange(of: question, initial: true) { _, question in
             if let question { chat.refreshQuestion(question) }
         }
-        .task {
-            // Keep the filled composer during the usual send-to-reveal handoff.
-            // A slow upload still opens the waiting page so the person can move on.
+        .task(id: partnerHasAnswered) {
+            // Keep the filled composer while the answer uploads. When the partner has
+            // answered, that wait is for the reveal, so it lasts longer. Either way a
+            // slow upload opens the waiting page so the person can move on.
             do {
-                try await Task.sleep(for: .seconds(1))
+                try await Task.sleep(for: partnerHasAnswered ? .seconds(8) : .seconds(1))
                 didWaitForReveal = true
             } catch { }
         }
+        .task(id: revealedPhotoID) {
+            guard let revealedPhotoID else { return }
+            await DailyAnswerImageView.preload(revealedPhotoID)
+            preloadedPhotoID = revealedPhotoID
+        }
+    }
+
+    private var showsWaitingContent: Bool {
+        chat.revealsPartnerAnswer && !isReadyToReveal && !didWaitForReveal
+    }
+
+    private var partnerHasAnswered: Bool {
+        question?.hasPartnerAnswer == true
+    }
+
+    /// The chat can open on the reveal with nothing left to load in after it shows.
+    private var isReadyToReveal: Bool {
+        chat.isChatAvailable && (revealedPhotoID == nil || preloadedPhotoID == revealedPhotoID)
+    }
+
+    /// The partner's photo in the round the chat opens on, once it can be seen.
+    private var revealedPhotoID: UUID? {
+        guard let round = chat.rounds.first(where: { $0.id == chat.question?.id }),
+              round.mediaAnswerKind == .photo,
+              let detail = round.partnerAnswerDetail, detail.canViewAnswer
+        else { return nil }
+        return detail.mediaAssetIDs.first
     }
 
     private var conversation: some View {
