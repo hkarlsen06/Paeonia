@@ -20,6 +20,8 @@ struct MemoriesScreen: View {
     @State private var isShowingMap = false
     /// iPad landscape: memories sit in a grid of cards instead of one column.
     @State private var isWideLayout = false
+    /// How many memories the timeline builds. More come in near the end.
+    @State private var memoryLimit = PaeoniaPageLimit()
     /// A memory's screen zooms out of the card that opened it.
     @Namespace private var memoryZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -167,26 +169,7 @@ struct MemoriesScreen: View {
                 .paeoniaReadableWidth(
                     isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
                 )
-            LazyVGrid(
-                columns: timelineColumns,
-                alignment: .leading,
-                spacing: PaeoniaSpacing.space16
-            ) {
-                mapCard
-                if isWideLayout {
-                    // Most months hold only a memory or two, so month sections would
-                    // leave most of each grid row empty. Every card shows its own date.
-                    memoryLinks(months.flatMap(\.memories))
-                } else {
-                    ForEach(months) { month in
-                        Section {
-                            memoryLinks(month.memories)
-                        } header: {
-                            monthHeader(month)
-                        }
-                    }
-                }
-            }
+            timelineCards
             // A newly saved memory glides into place (and a deleted one closes up)
             // rather than reflowing the feed in a single frame.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: memoryIDs)
@@ -198,8 +181,34 @@ struct MemoriesScreen: View {
                 isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
             )
         }
+        .onScrollNearEnd { memoryLimit.showMore(of: memoryIDs.count) }
         .paeoniaWideLayout($isWideLayout)
         .refreshable { await viewModel.refresh() }
+    }
+
+    /// Built up front, a page at a time (`onScrollNearEnd`). The cards differ in height.
+    @ViewBuilder
+    private var timelineCards: some View {
+        if isWideLayout {
+            PaeoniaAdaptiveGrid(
+                minimumColumnWidth: 340,
+                columnSpacing: PaeoniaSpacing.space16,
+                rowSpacing: PaeoniaSpacing.space16
+            ) {
+                mapCard
+                // Most months hold only a memory or two, so month sections would
+                // leave most of each grid row empty. Every card shows its own date.
+                memoryLinks(shownMonths.flatMap(\.memories))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                mapCard
+                ForEach(shownMonths) { month in
+                    monthHeader(month)
+                    memoryLinks(month.memories)
+                }
+            }
+        }
     }
 
     private func memoryLinks(_ records: [MemoryRecord]) -> some View {
@@ -216,14 +225,6 @@ struct MemoriesScreen: View {
             )
             // Siri can tell which memory "this one" is from what is on screen.
             .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
-        }
-    }
-
-    private var timelineColumns: [GridItem] {
-        if isWideLayout {
-            [GridItem(.adaptive(minimum: 340), spacing: PaeoniaSpacing.space16, alignment: .top)]
-        } else {
-            [GridItem(.flexible())]
         }
     }
 
@@ -268,6 +269,18 @@ struct MemoriesScreen: View {
     /// carries its own date, so sections are per month rather than per day.
     private var months: [MemoryTimelineMonth] {
         MemoryTimeline.months(viewModel.timeline)
+    }
+
+    /// The months that hold the first `memoryLimit.count` memories, the last one cut short.
+    private var shownMonths: [MemoryTimelineMonth] {
+        var shown: [MemoryTimelineMonth] = []
+        var remaining = memoryLimit.count
+        for month in months where remaining > 0 {
+            let memories = Array(month.memories.prefix(remaining))
+            shown.append(MemoryTimelineMonth(id: month.id, monthStartUTC: month.monthStartUTC, memories: memories))
+            remaining -= memories.count
+        }
+        return shown
     }
 
     private var memoryIDs: [UUID] {

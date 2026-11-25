@@ -39,8 +39,6 @@ extension DailyChallengeScreen {
         }
     }
 
-    static let recentPageSize = 25
-
     @ViewBuilder
     var conversationSection: some View {
         let recent = tabContent.recent
@@ -50,12 +48,9 @@ extension DailyChallengeScreen {
                     .font(PaeoniaTypography.sectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
-                // Every row shown is built up front, and the screen adds a page as the person
-                // nears the end. A lazy stack guessed the height of rows it had not
-                // built and corrected the guess as each came on screen, and the list hitched
-                // while scrolling down.
+                // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
                 VStack(spacing: PaeoniaSpacing.space12) {
-                    ForEach(recent.prefix(shownRecentCount)) { todayRow($0) }
+                    ForEach(recent.prefix(recentLimit.count)) { todayRow($0) }
                 }
                 // Without the group, a section that glides moves its rows twice, so they start
                 // a section's height out of place.

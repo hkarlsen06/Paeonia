@@ -28,7 +28,8 @@ struct MemoryMapRow<Trailing: View>: View {
     }
 }
 
-/// Memories without a place, each with an "Add place" button that opens the place sheet.
+/// Memories without a place, each with an "Add place" button that opens the place sheet. The
+/// scroll view around it passes a page at a time (`onScrollNearEnd`), since titles wrap.
 struct MemoriesUnplacedList: View {
     let viewModel: MemoriesViewModel
     let records: [MemoryRecord]
@@ -40,7 +41,7 @@ struct MemoriesUnplacedList: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: 0) {
+        VStack(spacing: 0) {
             ForEach(records, id: \.snapshot.memoryID) { record in
                 MemoryMapRow(
                     photoAssetID: record.snapshot.firstPhotoAssetID,
@@ -88,6 +89,8 @@ struct MemoriesMapEmptyPanel: View {
     let records: [MemoryRecord]
     let maxHeight: CGFloat
 
+    @State private var limit = PaeoniaPageLimit()
+
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.memoriesMapEmptyTitle)
@@ -100,9 +103,10 @@ struct MemoriesMapEmptyPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, PaeoniaSpacing.space8)
             ScrollView {
-                MemoriesUnplacedList(viewModel: viewModel, records: records)
+                MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollNearEnd { limit.showMore(of: records.count) }
         }
         .padding([.horizontal, .top], PaeoniaSpacing.space20)
         .padding(.bottom, PaeoniaSpacing.space8)
@@ -126,14 +130,16 @@ struct MemoriesUnplacedSheet: View {
     let viewModel: MemoriesViewModel
 
     @Environment(\.dismiss) private var dismiss
+    @State private var limit = PaeoniaPageLimit()
 
     var body: some View {
         let records = viewModel.mapContent.unplaced
         NavigationStack {
             ScrollView {
-                MemoriesUnplacedList(viewModel: viewModel, records: records)
+                MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
                     .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             }
+            .onScrollNearEnd { limit.showMore(of: records.count) }
             .closesOnSwipeRight { dismiss() }
             .navigationTitle(Text(.memoriesMapUnplacedTitle))
             .navigationBarTitleDisplayMode(.inline)
