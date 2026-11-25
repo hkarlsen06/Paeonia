@@ -24,10 +24,14 @@ extension View {
     func paeoniaTileSurface(_ tone: PaeoniaTileTone = .plain) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
-        return background(.paeoniaBackgroundPrimary)
-            .clipShape(shape)
+        // The shadow comes from the filled shape, which has the card's outline. A shadow on the
+        // whole card renders every card offscreen in each frame of a scroll.
+        return clipShape(shape)
+            .background {
+                shape.fill(.paeoniaBackgroundPrimary)
+                    .shadow(color: tone.shadow, radius: 18, x: 0, y: tone == .plain ? 10 : 6)
+            }
             .overlay { shape.stroke(tone.edge, lineWidth: tone.edgeWidth) }
-            .shadow(color: tone.shadow, radius: 18, x: 0, y: tone == .plain ? 10 : 6)
     }
 }
 
