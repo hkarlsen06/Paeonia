@@ -187,7 +187,7 @@ nonisolated enum CallSleepNotice: Equatable, Sendable {
 /// or starts its audio engine again is unknown, never quiet, and the quiet time starts over after it.
 nonisolated struct CallQuiet: Equatable, Sendable {
     /// A sample above this is loud. A first guess, to be set from the overnight logs
-    /// (`docs/calling-suite-plan.md`, "Phone checks"). Nothing ends a call on it yet.
+    /// (`docs/calling-plan.md`, "Needs a phone"). Nothing ends a call on it yet.
     static let loudLevel = -50.0
     /// Two loud samples this close together are sound, so one cough is not.
     static let soundWindow: TimeInterval = 60

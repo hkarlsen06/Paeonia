@@ -47,7 +47,7 @@ import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { refreshGameActivityTurns } from "./lib/liveActivities";
 
-// Draw & Guess functions. The rules and decisions are in docs/games-plan.md and
+// Draw & Guess functions. The rules and decisions are in the paeonia-games skill and
 // docs/games/draw-and-guess.md. Helpers are in lib/drawAndGuess.ts. Settings, invites, presence,
 // and the relay ticket are shared by all games and live in games.ts.
 

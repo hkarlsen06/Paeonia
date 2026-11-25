@@ -2,34 +2,17 @@
 
 ## Convex runtime and capacity
 
-The hosted backend runs an upstream prerelease build with packaged jemalloc. Hosted configuration is in [backend/docs/hosted-deployment.md](backend/docs/hosted-deployment.md). Shared runtime tools and backup-retention follow-up live in the Tidex checkout under `backend/ops/convex-runtime/` and `TODO.md`.
+The hosted backend runs the pinned `precompiled-2026-11-17-316a9b4` release with packaged jemalloc ([hosted deployment](backend/docs/hosted-deployment.md)). The runtime tools are in `/srv/convex-runtime/source` on `one-s`.
 
-- [ ] Observe Paeonia on `one-s` for at least 48 hours, including normal use,
-  backend deploys and backup/export cycles. Record working memory excluding
-  inactive file cache, process RSS, container and host swap, memory-limit/OOM
-  events, CPU and request errors. Check whether memory settles after bursts.
-  The immediate post-restart snapshot does not establish long-term retention
-  or production capacity.
-- [ ] Verify APNs delivery through the Node action runtime on developer-owned
-  test devices after the upgrade. Check foreground, background and terminated-app
-  delivery, badges and notification privacy settings. The Node action and
-  subscription checks did not verify an actual phone receiving a push.
-- [ ] Profile and reduce the broad reads in `badges:get_badges` and repeated
-  badge preparation across push targets. Start with `backend/convex/lib/badges.ts`
-  and `backend/convex/pushQueue.ts`, including the game-registry import graph.
-  Preserve exact badge counts, access checks and notification privacy. jemalloc
-  reduces allocator retention; these queries need separate profiling.
-- [ ] Before launch, measure mixed traffic from multiple couples with realistic
-  histories and device counts, including subscription invalidations, writes,
-  media and push bursts. Record latency, errors and resource use to establish a
-  capacity budget and identify the next bottleneck. The earlier single-couple
-  uncached badge workload is not a production user-capacity estimate.
-- [ ] Trace the `usage_tracking` message `Failed to find component path despite
-  thresholds being exceeded` to the operation that emits it and check for an
-  upstream fix. It appeared around successful exports and exists in the old
-  source too. Its lack of application impact is inferred from source and the
-  passing checks, rather than a dedicated telemetry test.
-- [ ] Review a stable successor to `cc07c9e` when available. Rehearse the candidate
-  and recovery with the shared runtime procedure before replacing the prerelease.
-  Keep SQLite and R2 checkpoints consistent, and preserve
-  `STORAGE_MAX_INTERMEDIATE_PART_SIZE=5242880`.
+- [ ] Observe Paeonia on `one-s` for at least 48 hours of normal use, deploys and backup cycles. Record memory without file cache, RSS, swap, OOM events, CPU and request errors, and whether memory settles after bursts.
+- [ ] Check APNs delivery through the Node action runtime on test devices: foreground, background and terminated app, badges and notification privacy settings.
+- [ ] Profile and reduce the broad reads in `badges:get_badges` and the repeated badge preparation across push targets (`backend/convex/lib/badges.ts`, `backend/convex/pushQueue.ts`). Keep exact counts, access checks and notification privacy.
+- [ ] Before launch, measure mixed traffic from several couples with realistic histories and devices, to set a capacity budget and find the next bottleneck.
+- [ ] Trace the `usage_tracking` message `Failed to find component path despite thresholds being exceeded` to the operation that emits it, and check for an upstream fix.
+- [ ] Move to a stable Convex release when one supersedes the pinned one. Rehearse it with the runtime procedure first, keep SQLite and R2 checkpoints consistent, and keep `STORAGE_MAX_INTERMEDIATE_PART_SIZE=5242880`.
+
+## Found in the docs audit (2026-11-25)
+
+- [ ] The `relationship_restore` push says "Open Paeonia to say yes or start fresh." (`backend/convex/lib/notificationCopy.ts:372`), which breaks the `paeonia-copy` rule against naming the app.
+- [ ] `.githooks/pre-commit` triggers the sound check on `ios/Scripts/game-sounds.swift`, which doesn't exist, and misses `ios/Scripts/melodic-sounds.swift`, so a commit that changes only that script skips the check.
+- [ ] `StoryChainCache.saveDraft` writes best-effort and doesn't throw, so a rescued Story Chain line can still be lost on a full disk.

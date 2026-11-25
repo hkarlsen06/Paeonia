@@ -16,7 +16,7 @@ import { nowIso } from "./lib/time";
 import { notifyPartnerOfWidgetPhoto, senderWidgetPhoto, widgetPhotoView } from "./lib/widgetPhotos";
 
 // The photo widget. Each person has at most one photo on their partner's Home Screen widget, and a
-// new send replaces it. The rules are in docs/implementation-map.md ("Photo widget").
+// new send replaces it.
 
 /** The caller's entitled couple and their active partner, or a 42501 failure. */
 async function requireCoupleWithPartner(ctx: ReaderCtx, userId: string): Promise<{ coupleId: string; partnerUserId: string }> {

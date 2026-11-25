@@ -35,7 +35,7 @@ Retention limits how much there is to read. Content is hidden from both partners
 
 Location is the most intrusive part, so it is optional, off until each person turns it on, and rests on consent. `location:update_location_sharing_preference` stores the consent text version with the choice (`backend/convex/location.ts`).
 
-- The server holds one position per person and no history. Each new position overwrites the last (`update_latest_partner_location`). Retry records hold no position either (`backend/docs/function-contracts.md`, "Client operations").
+- The server holds one position per person and no history. Each new position overwrites the last (`update_latest_partner_location`). Retry records hold no position either (`backend/convex/location.ts`).
 - Sharing is mutual. A person who has not turned it on, or who paused it, does not see the partner (`get_partner_location_visibility`).
 - Sharing while the app is closed is a separate switch that is off until the person says yes to its own question (`updates_while_closed`, `offerUpdatesWhileClosed` in `ios/PaeoniaApp/Services/Location/LocationUpdateController.swift`). Turning sharing on does not turn it on.
 - The question before sharing starts says that the position is exact, that the partner sees the latest one and how old it is, that days within 1 km are saved without the place, and where to pause or stop (`ios/PaeoniaApp/Features/Location/LocationSharingPrimerView.swift`). Its two buttons look the same, so neither answer is pushed.

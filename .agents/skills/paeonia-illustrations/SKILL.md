@@ -7,17 +7,17 @@ description: Make illustrated raster assets for the Paeonia iOS app with Codex i
 
 Every illustration in the app looks like it came from one sticker set. You get that by holding four things fixed on every asset: the **style block**, a **style reference** from the approved set, the **checks**, and the **import**. Only the subject and its composition change.
 
-Every asset is an **object**: one thing on a transparent background, such as a peony, a game disc or a game board, that code places and animates. The one exception is the daily question card's backdrop (`GameHubBackdrop`), an opaque 1024 by 1536 painting of a room. Game cards have no painted backdrop: the app colors each one from its own objects (`GameHubPalette`), so the objects' colors decide the card's colors. Read `docs/games/hub-artwork.md` before you brief objects for a hub card. It has the zones, the camera and the beats.
+Every asset is an **object**: one thing on a transparent background that code places and animates. The one exception is the daily question card's room (`GameHubBackdrop`). Game cards take their backdrop colors from their own objects, so the objects' colors decide the card's colors. Read `docs/games/hub-artwork.md` before you brief objects for a hub card. It has the zones and the beats.
 
 The approved set lives in `ios/PaeoniaApp/Resources/Assets.xcassets/GameHub/`. `GameHubPeony` and `GameHubConnectFourDiscPink` are the clearest examples of the object style, and `GameHubLudoBoard` and `GameHubStoryChainNotebook` of the hub card objects.
 
 ## Style block
 
-Paste this word for word into every prompt. It is the source of truth for the design language, and `docs/games/hub-artwork.md` points here.
+Paste this word for word into every prompt. It is the source of truth for the design language.
 
 > Soft 3D illustration in the style of a premium iOS sticker set: chunky rounded forms, satin clay finish with soft glossy specular highlights, gentle subsurface glow, smooth gradients, no outlines, no texture noise. Palette: petal pink #F27EB2, deep pink #EF5094, rose #E85D86, blush white #FBF3F7, warm gold #F2B84B, lavender #B99CF2, sky blue #6FB1F0, plum #4F203A. Key light from the upper right, with a soft pink rim light on the upper-right edges and gentle shading toward the lower left. Isolated single object, centered, transparent background, no ground shadow, no text, no letters.
 
-The light comes from the upper right because the app's pictures are lit from that corner (see `docs/games/hub-artwork.md`). Change the block only together with the standard, and regenerate the set when you do.
+Change the block only together with a regeneration of the whole set.
 
 ## Steps
 
@@ -86,7 +86,7 @@ From the repository root, import each asset at three times its display size. A h
 /tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py import ~/agent-shots/paeonia/art/ludo-board.png GameHubLudoBoard 900
 ```
 
-Add `--opaque` for a full-bleed picture, which keeps the whole image and writes a JPEG. The size is the longest side. Add `--folder <Group>` for assets outside the games. The import trims the transparent margin, so the image's edges are the object's edges, and prints the final size and aspect ratio. Xcode generates the symbol, such as `Image(.gameHubPeonyBud)`.
+The script's header lists `--opaque` and `--folder`. The import trims the transparent margin, so the image's edges are the object's edges, and prints the final aspect ratio.
 
 Done when every asset is in the catalog.
 

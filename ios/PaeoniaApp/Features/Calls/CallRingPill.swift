@@ -40,9 +40,9 @@ struct CallRingLayer: View {
     }
 }
 
-/// The partner's call ringing inside the app: their face and name, "Calling you", and Decline and
-/// Answer, which keeps this person's camera off. A tap anywhere else on it opens the full call
-/// screen, where a video call also offers "Answer with video". A ring that ends unanswered says
+/// The partner's call ringing inside the app: their face and name, "Calling you", Decline and
+/// Answer, which keeps this person's camera off, plus "Answer with video" for a video call. A tap
+/// anywhere else on it opens the full call screen. A ring that ends unanswered says
 /// why until the call clears. The photo sits at `photoEdge`, the side of the partner's avatar it
 /// grew out of.
 struct CallRingPill: View {

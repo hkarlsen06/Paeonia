@@ -5,7 +5,7 @@ import WidgetKit
 
 // The App Intents metadata below spells out its keys. The build reads that
 // metadata from the source text and rejects a generated String Catalog symbol
-// there. See docs/agent-guides/ios-localization.md.
+// there. See the paeonia-copy skill.
 
 /// What the person sets up when they edit the Home Screen countdown widget:
 /// one countdown or birthday, or "Next one", which always shows the soonest.

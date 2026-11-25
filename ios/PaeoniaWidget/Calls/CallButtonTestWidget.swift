@@ -5,7 +5,7 @@ import WidgetKit
 
 // Debug builds only. A phone test of whether a widget `Button(intent:)` with a foreground intent
 // opens Paeonia and starts the call, before the call widgets are built on it
-// (docs/calling-suite-plan.md, "Widgets"). The copy is not localized because no release build has it.
+// (docs/calling-plan.md, "Not built"). The copy is not localized because no release build has it.
 
 struct CallButtonTestWidget: Widget {
     var body: some WidgetConfiguration {

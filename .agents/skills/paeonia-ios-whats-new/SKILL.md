@@ -5,65 +5,29 @@ description: Write evidence-based Paeonia iOS App Store release notes in English
 
 # Paeonia iOS what's new
 
-## Inputs
+## Baseline
 
-- Expect a git reference for the last published build: tag, commit SHA, branch, or other valid ref.
-- If the reference is missing, inspect the request and maintained release records for an unambiguous published baseline. Do not assume the newest tag was published. Ask only when the baseline cannot be established reliably.
-- If the user gives editorial guidance, use it only when supported by the inspected changes.
+Expect a git ref for the last published build. Without one, find an unambiguous published baseline in the request or the release records. Do not assume the newest tag was published. Ask only when no baseline can be established.
 
-## Review the change set
+## What belongs
 
-From the Paeonia repo root, inspect commits since the reference:
+Read `git log <ref>..HEAD -- ios/ backend/`. Include `backend/` only where it changes what the iOS user sees (auth, pairing, subscriptions, sync, notifications, media, privacy, reliability).
 
-```bash
-git log <ref>..HEAD --oneline -- ios/ backend/
-git log <ref>..HEAD --stat -- ios/ backend/
-git diff --name-only <ref>..HEAD -- ios/ backend/
-```
+- List each user-facing change on its own, the most important benefit first. For an expedited review, lead with the critical fix.
+- Collapse internal work into one final generic line, but add no generic bug-fix or performance line when only internal work changed.
+- Claim only what the inspected changes support, including any editorial guidance the user gives. If nothing user-visible changed, say so and leave the release notes unchanged unless the user supplies approved wording.
+- Follow the `paeonia-copy` skill.
 
-Focus on `ios/`. Include `backend/` only when it changes user-visible iOS behavior such as auth, pairing, subscriptions, sync, notifications, media, privacy, or reliability.
+## Writing
 
-## Decide what belongs in release notes
+- Write English and Norwegian Bokmal together, as `-` bullets starting with a verb (`Added`, `Fixed`, `Improved`, `Lagt til`, `Rettet`, `Forbedret`).
+- Natural Bokmal, not a literal translation.
+- Each locale stays well under the 4000-character `release_notes` limit.
 
-Split changes into:
+## Update
 
-- User-facing: features, fixes, performance, UX polish, privacy, reliability, or behavior users may notice.
-- Non-user-facing: refactors, cleanup, tests, internal tooling, migrations, or backend implementation details without visible app behavior.
+Unless the user asks for a draft only, change just `metadata.en.release_notes` and `metadata.nb.release_notes` in `ios/Scripts/appstore-metadata-source.json`, then run `bun run --cwd ios generate-metadata`. Check that the generated diff holds only the new notes. Do not upload unless the user asks.
 
-Rules:
+## Reply
 
-- List user-facing items individually.
-- Collapse non-user-facing work into one final generic line.
-- Follow the `paeonia-copy` skill's copy clarity rules: no internal terms, copy an ordinary 16-year-old understands.
-- Put the most important user benefit first.
-- For expedited review messaging, lead with the critical fix or reliability issue.
-
-## Writing rules
-
-- Write English and Norwegian Bokmal together.
-- Keep each line as a `-` bullet unless there are no clear user-facing changes.
-- Start bullets with clear action verbs such as `Added`, `Fixed`, `Improved`, `Lagt til`, `Rettet`, or `Forbedret`.
-- Use natural Norwegian Bokmal, not literal translation.
-- Keep each locale comfortably below the App Store `release_notes` limit of 4000 characters.
-
-Include only claims supported by the inspected change set. Do not add a generic bug-fix or performance-improvement line for internal-only changes. If no user-visible release benefit is supported, report that and leave release-note fields unchanged unless the user supplies approved factual wording.
-
-## Update metadata and generate files
-
-Unless the user explicitly asks for draft-only output, update only:
-
-- `ios/Scripts/appstore-metadata-source.json`
-  - `metadata.en.release_notes`
-  - `metadata.nb.release_notes`
-
-Then regenerate ASC metadata:
-
-```bash
-bun run --cwd ios generate-metadata
-```
-
-Inspect the generated diff and verify it matches the requested release notes; preserve unrelated source fields and investigate unexpected generated changes before accepting them. Do not upload metadata unless the user explicitly asks.
-
-## Final response
-
-Show the English and Norwegian release notes, the reference used, and the dry-run (`bun run app-store metadata`) and upload (`--apply`) commands.
+Show both locales' notes, the ref used, and the dry-run (`bun run app-store metadata`) and upload (`--apply`) commands.

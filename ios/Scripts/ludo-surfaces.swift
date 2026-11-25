@@ -17,7 +17,7 @@
 //     rough_linen_diff_1k.jpg rough_linen_nor_gl_1k.jpg rough_linen_rough_1k.jpg <outDir>
 // and copy the files into the image sets and the LudoRoomLight data set.
 // LudoRoomLightPreview.jpg is only for checking the light by eye.
-// The sky colors match the hub series: see "Light" in docs/games/ludo.md.
+// The sky colors match the game hub artwork series.
 
 import CoreGraphics
 import Foundation

@@ -48,7 +48,7 @@ extension CallEngine: CallSystemDelegate {
     /// Follows audio interruptions (Siri, alarms, other apps) so a WebRTC audio engine that fails
     /// to resume recording when the interruption ends gets recovered. Sleep mode's quiet time starts
     /// over at each, and the log says 2 seconds after the audio may resume whether the microphone
-    /// records again, which the alarm check in `docs/calling-suite-plan.md` reads.
+    /// records again, which the alarm check in `docs/calling-plan.md` ("Needs a phone") reads.
     func observeAudioInterruptions() -> [any NSObjectProtocol] {
         let inactive = NotificationCenter.default.addObserver(
             forName: AVAudioSession.didBecomeInactiveNotification,

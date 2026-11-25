@@ -28,7 +28,7 @@ backend/questions/
     `-- <question_key>/                 same layout as a system question
 ```
 
-Each file is YAML front matter only. Copy a neighbouring question for the exact shape (prompts use the `>-` block style). `scripts/sync-question-catalog --check` validates the fields and lints the text, and the pre-commit hook runs it on a commit that touches `backend/questions/`. Limits to know: `prompt` 3-500 characters, `short_prompt` 3-160, topic `title` 1-60, topic `subtitle` at most 160, and `private: true` on `topic.md` for Flirt, so its chat pushes name only the sender. An `either_or` version adds `option_a` and `option_b` to each locale.
+Each file is YAML front matter only. Copy a neighbouring question for the exact shape (prompts use the `>-` block style). `scripts/sync-question-catalog --check` validates the fields, their lengths and the text, and the pre-commit hook runs it. Set `private: true` on `topic.md` for Flirt, so its chat pushes name only the sender.
 
 Rules:
 
@@ -48,9 +48,9 @@ A version has one or two answer kinds. The app shows the composer for exactly th
 - `partner_choice`: the answer is one member of the couple.
 - `either_or`: the prompt offers exactly two options ("Would you rather spend a week by the sea or in the mountains?").
 
-`text` + `photo`, `text` + `voice` and `text` + `partner_choice` show both inputs at once. The person can send either part or both, and the prompt invites both without demanding either: "Show or describe...", "Write it or say it", "Pick or describe...". Other two-kind pairings show a picker and send one mode. `photo` and `voice` never go together, because the app reads which kind a reveal shows from the version's answer kinds.
+`text` + `photo`, `text` + `voice` and `text` + `partner_choice` show both inputs at once. The person can send either part or both, and the prompt invites both without demanding either: "Show or describe...", "Write it or say it", "Pick or describe...". Other two-kind pairings show a picker and send one mode. `photo` and `voice` never go together.
 
-`either_or` stands alone or pairs with `text`, which adds an optional "why" line under the two options. Each locale then carries `option_a` and `option_b` in the order the prompt names them, at most 40 characters, written as plain options ("By the sea", never "I'd pick the sea"). They must read well in "You picked X. Robin picked Y." and "You both picked X".
+`either_or` stands alone or pairs with `text`, which adds an optional "why" line under the two options. Each locale then carries `option_a` and `option_b` in the order the prompt names them, written as plain options ("By the sea", never "I'd pick the sea"). They must read well in "You picked X. Robin picked Y." and "You both picked X".
 
 Name a mode in the prompt only when its kind is allowed: "Send a photo" needs `photo`, "Record a voice note" needs `voice`.
 
@@ -64,22 +64,13 @@ To stop a question from being picked, retire it. A retired version gets `status:
 
 ## 5. Sync
 
-From the repository root:
-
-```bash
-scripts/sync-question-catalog --check      # parses and lints, contacts no deployment
-scripts/sync-question-catalog              # dry run: also lists pending changes
-scripts/sync-question-catalog --apply      # uploads, after a dry run of every chunk passes
-scripts/sync-question-catalog --emit-json  # prints the payload, contacts no deployment
-```
-
-It targets the dev deployment in `backend/.env.local`. Add `--hosted` to target `api.paeonia.no`. It reads the admin key from `one-s` over ssh and passes it only to the Convex CLI. A hosted dry run works from any branch, and `--hosted --apply` runs only from a clean local `main`.
+Run `scripts/sync-question-catalog` from the repository root. Its docstring lists the modes: `--check` lints offline, a plain run is a dry run, `--apply` uploads, and `--hosted` targets `api.paeonia.no`, where `--apply` runs only from a clean local `main`.
 
 The sync rebuilds `topic_catalog`, the copy the topic screens read. Change catalog rows only through the sync, and never insert daily question instances by hand: the backend picks active questions and creates them.
 
 ## Done when
 
-- `scripts/sync-question-catalog --check` passes. The pre-commit hook runs it on every commit that touches `backend/questions/`.
+- `scripts/sync-question-catalog --check` passes.
 - The dry run lists only the changes you meant, and after `--apply` a second dry run prints "No catalog changes found."
 - Every new or changed prompt passes each rule in [writing.md](writing.md), in both `en` and `nb`.
 - Every prompt's answer kinds match what it asks the person to do.

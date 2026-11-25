@@ -13,103 +13,43 @@ Paeonia is ready for MVP when:
 - every public claim, screenshot, legal page, and privacy label matches the shipped build
 - no reachable surface contains test, placeholder, or "not ready" language
 
-## Source Documents
-
-- Implementation owners: `docs/implementation-map.md`
-- Backend rules and contracts: the `paeonia-backend` skill (`.agents/skills/paeonia-backend/`). Server access: `backend/docs/hosted-deployment.md`
-- Current data model: `backend/convex/schema.ts`
-- Marketing/app contract: `docs/marketing-app-contract.md`
-- Design and copy rules: `docs/phase-2-design/`
-- Question authoring rules: `.agents/skills/paeonia-questions/`
-- GDPR paperwork for the controller to sign (impact assessment, record of processing, breach routine): `docs/legal/`
-
 ## Release Blockers
 
 These block TestFlight/App Review until resolved.
 
 - [ ] The controller signs the latest version of `docs/legal/dpia.md`, the way version 2 was signed, after the last change to what Paeonia processes. A new feature that handles personal data adds a version (version 3 on 2026-11-22 added the weather, the battery and the widget photo), so sign the final one before submission rather than each one as it comes.
-- [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. On 2026-11-17 three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) were registered on production, and a minted code paired a fresh email account on the developer's iPad with Alex and showed the paywall, as the review notes describe. Since 2026-11-23 a redeemed couple also holds the partner's content: the widget drawing, today's answer, memories with photos, countdowns, a letter, an unread chat and games waiting for the reviewer (`backend/convex/reviewDemo.ts`). The mint script uploads and stages the files for it, and that upload has not run against production yet. Before submission, deploy the backend, mint fresh codes (`bun run review-codes:mint`), redeem one on a spare account to check the content after the sandbox purchase, and paste the notes into App Store Connect.
-- [x] Paeonia rings when it starts before the first unlock after a restart. On 2026-11-23 the developer's iPhone did not ring: it crashed twice in `PaeoniaApp.init`, where `RootViewModel` opened `PaeoniaLocalStore.shared` and the store's `fatalError` stopped the app before PushKit and the call UI existed. Since then the app builds its root only once the store can open (`PaeoniaLocalStore.isReadable`, `LaunchedRoot` in `PaeoniaApp.swift`), at launch or at the unlock. Checked on the iPhone the same day with build 20261123.1919: called right after a restart, it rang once it reached APNs and left no crash report. Answering on the locked phone failed as the calling plan says, because the sign-in cannot be read yet, and the caller kept ringing. After the unlock, the first Answer connected. To check it again, restart a phone with a passcode, leave it locked, call it, and look for crash reports with `xcrun devicectl device info files --device <udid> --domain-type systemCrashLogs`.
+- [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. Three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) are registered on the hosted backend, and a redeemed code was checked on 2026-11-17. Since 2026-11-23 a redeemed couple also holds the partner's content (`backend/convex/reviewDemo.ts`). The mint script uploads and stages its files, and that upload has not run against the hosted backend yet. Before submission, deploy the backend, mint fresh codes (`bun run review-codes:mint`), redeem one on a spare account to check the content after the sandbox purchase, and paste the notes into App Store Connect.
 
-## Repository And Build Hygiene
+## Release candidate
 
-- [ ] Worktree is clean before release candidate tagging. Do this when tagging.
-- [ ] Local branch is pushed intentionally before remote deployment. Do this when tagging. Local `main` was ahead of `origin/main` on 2026-10-24.
+- [ ] Worktree is clean and local `main` is pushed intentionally before tagging.
+- [ ] Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
-## Verification Commands
+## Device checks
 
-Run these before a release candidate and record any skipped one with the reason: `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/` on the Node version in `.node-version`.
+Each needs a real device.
 
-## iOS App Configuration
-
-- [ ] Widget target is embedded and visible in a release build. Needs a device. It is embedded (`project.pbxproj`) with 12 widgets in `PaeoniaWidgetBundle`. Check in a TestFlight build.
-
-## Authentication And Onboarding
-
-
-## Streaks
-
-- [ ] Broken streak state is understandable. Needs a device.
-
-## Lock Screen Widgets
-
-- [ ] Days together, Next countdown, Their time, Distance apart, Streak, Today's question, and Your move can each be added to the Lock Screen. Needs a device.
-- [ ] The countdown title stays hidden while the phone is locked and shows after Face ID. Needs a device. The view uses `.privacySensitive()`.
-- [ ] A partner's answer, game move, countdown change, or start date change updates the other phone's widgets while Paeonia is closed. Needs a device. The server side is tested (`widget.test.ts`).
-
-## Home Screen Widgets
-
-- [ ] Days together (small, medium), Countdown (small, medium), Streak (small), Today's question (small, medium) and the drawing widget in its new medium size can each be added to the Home Screen. Needs a device.
-- [ ] Countdown titles stay hidden on a locked phone (StandBy). Needs a device.
-
-## Countdown And Relationship Milestones
-
-- [ ] A date reminder arrives at 09:00 local, opens the dates timeline, and arrives once per device. Needs a device. The time and dedupe are tested (`dateReminders.test.ts`).
-
-## Partner Location
-
-- [ ] On a real device: allow Always, close the app, move about 1 km, and confirm the partner sees the new location.
-- [ ] On a real device: choose "Keep Only While Using" at the iOS question and confirm the "Choose Always in Settings" note appears.
-- [ ] On a real device: pause for 1 hour with updates while closed on, close the app, wait for the pause to end, and confirm the partner sees the new location without opening the app.
-
-## Notifications
-
-- [ ] App still works if notifications are never enabled. Needs a device.
-
-## Settings, Privacy, And Account Controls
-
-- [ ] User can download all their data in the app (GDPR Art. 15 and 20): JSON files, original photos, voice messages and drawings, a README with the Art. 15 information, a push when it is ready, links that expire. Built on the backend and in the app, see `docs/privacy-and-data-export.md`. On 2026-11-17 a device download worked end to end with one 231 kB zip: the ready push, the share sheet, the README, and no partner content. Still needs a download with real photos and voice messages that splits into several zip files.
-
-- [ ] one.com has confirmed in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) applies with its terms but speaks of customers in the EU. Needs the developer to write to one.com support. Keep the answer with the signed PostHog agreement.
-- [ ] Advanced Data Protection is on for the developer's Apple Account. The key that decrypts the offsite backups sits on the Mac in a folder iCloud Drive syncs, and without it Apple can read that key. Needs the developer, under Settings, their name, iCloud.
-
-## Offline-First And Sync
-
-- [ ] Slow network states are understandable. Needs a device.
-
-## Convex Backend
-
-Production is self-hosted Convex on `one-s` (see `backend/docs/hosted-deployment.md`). The earlier Supabase checks (migrations, RLS, pgTAP, advisors, Edge Functions, Storage buckets) no longer apply.
-
-- [ ] Synced question versions are immutable again, and the catalog sync no longer moves handed-out daily questions onto the newest version, so answers keep the wording they were written for. Just before launch, remove the three `ponytail:` steps in `backend/convex/catalog.ts`: `compareCatalog` reports a changed wording or answer kind of a synced version as an error again, `applyQuestion` stops patching them in place, and the loop that moves daily question instances goes. Then restore the versioning rule in step 4 of `.agents/skills/paeonia-questions/SKILL.md`.
-- [ ] `scripts/local-backend` no longer copies the data of `api.paeonia.no`. Today its first run and `--reseed` import every table and stored file of the hosted deployment into the worktree, which is fine while that is test data. Remove the import just before launch, so real couples' content never lands on a development machine, and seed local backends with the test couple only.
-- [ ] A queued push reaches a real device as a widget update. Needs a device with a Paeonia widget on the Home Screen. Alerts reached both devices on 2026-11-17.
-
-## Localization And Copy
-
-
-## Accessibility And Device QA
-
+- [ ] The widget extension is embedded and its widgets show in a TestFlight build.
+- [ ] Broken streak state is understandable.
+- [ ] Each Lock Screen widget in `PaeoniaWidgetBundle` can be added: Days together, Next countdown, Their time, Distance apart, Streak, Today's question, Your move, Their battery and Their weather.
+- [ ] Each Home Screen widget can be added in each of its sizes: the drawing widget, the photo widget, Days together, Countdown, Streak, Today's question and Right now.
+- [ ] Countdown titles stay hidden on a locked phone, on the Lock Screen and in StandBy, and show after Face ID (`.privacySensitive()`).
+- [ ] A partner's answer, game move, countdown change or start date change updates the other phone's widgets while Paeonia is closed. The server side is tested (`widget.test.ts`). A queued push reached both devices as an alert on 2026-11-17, not yet as a widget update.
+- [ ] A date reminder arrives at 09:00 local, opens the dates timeline, and arrives once per device. Time and dedupe are tested (`dateReminders.test.ts`).
+- [ ] Partner location: allow Always, close the app, move about 1 km, and the partner sees the new location.
+- [ ] Partner location: "Keep Only While Using" at the iOS question shows the "Choose Always in Settings" note.
+- [ ] Partner location: pause for 1 hour with updates while closed on, close the app, wait for the pause to end, and the partner sees the new location without opening the app.
+- [ ] The app works if notifications are never enabled.
+- [ ] Slow network states are understandable.
 - [ ] Latest supported iOS version pass.
+- [ ] "Download my data" with real photos and voice messages that splits into several zip files. A one-zip download worked end to end on 2026-11-17.
 
 ## Manual Happy Path QA
 
-Run these on real devices where possible.
-
-- [ ] One user answers a question the partner answered on an earlier day -> reveal works.
-- [ ] User enables location; map waits for partner.
-- [ ] Partner enables location; distance/location appears.
-- [ ] User disables location; map hides or updates as expected.
+- [ ] One user answers a question the partner answered on an earlier day, and the reveal works.
+- [ ] User enables location, and the map waits for the partner.
+- [ ] Partner enables location, and distance and location appear.
+- [ ] User disables location, and the map hides or updates as expected.
 
 ## Failure Mode QA
 
@@ -118,27 +58,32 @@ Run these on real devices where possible.
 - [ ] Purchase fails.
 - [ ] Media upload fails.
 - [ ] Voice recording permission denied.
-- [ ] Camera/photo permission denied.
+- [ ] Camera or photo permission denied.
 - [ ] Location permission denied.
+
+## Needs the developer
+
+- [ ] one.com confirms in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) speaks of customers in the EU. Keep the answer with the signed PostHog agreement.
+- [ ] Advanced Data Protection is on for the developer's Apple Account. The key that decrypts the offsite backups sits in a folder iCloud Drive syncs.
+
+## Just before launch
+
+- [ ] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then restore the versioning rule in step 4 of `.agents/skills/paeonia-questions/SKILL.md`.
+- [ ] `scripts/local-backend` stops copying the hosted data. Seed local backends with the test couple only, so real couples' content never lands on a development machine.
 
 ## App Store Connect
 
-The text metadata lives in `ios/Scripts/appstore-metadata-source.json`, and `ios/Scripts/generate-appstore-metadata.mjs` writes native ASC JSON to `ios/app-store/metadata/`. The upload workflow is in `ios/app-store/README.md`.
+`ios/app-store/README.md` has the upload workflow.
 
-- [ ] App Review notes are pasted into App Store Connect. `ios/Scripts/mint-review-codes.mjs` prints them from `ios/Scripts/app-review-notes.txt` with fresh review codes.
+- [ ] App Review notes are pasted into App Store Connect (`ios/Scripts/mint-review-codes.mjs` prints them with fresh codes).
 - [ ] In-app purchases submitted with the build.
-- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off for the iPhone and iPad app. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling suite plan](calling-suite-plan.md#8-apple-watch-carplay-and-the-mac)). Needs the developer, under Pricing and Availability.
-- [ ] Version 1.0 is set to Manual Release in App Store Connect, and paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The App Store listing's marketing URL opens that page, so an automatic release after an overnight approval would send people to a waitlist. Switch the buttons to the App Store link (`https://apps.apple.com/us/app/paeonia/id6779833892`, which `/join` uses), rewrite that FAQ answer, deploy the site, then release.
-
-## App Store Screenshots
-
-The proposed v1 iPhone and iPad sets are in `ios/ASConnectScreenshots/1.0.0/3d/` (git-ignored), in English and Norwegian. They were uploaded to version 1.0.0 in App Store Connect on 2026-10-25 with `bundle exec fastlane ios upload_screenshots`. The scripts that make it are listed in the `paeonia-app-store` skill (`.agents/skills/paeonia-app-store/SKILL.md`).
-
-- [ ] Screenshots match final app icon, colors, and layout. Recapture before submission if the UI changes. The scripts rerun the whole set.
+- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling-plan.md#not-built)).
+- [ ] Version 1.0 is set to Manual Release, and paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, so an automatic release after an overnight approval would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
+- [ ] Screenshots match the final app icon, colors and layout. Recapture before submission if the UI changes.
 
 ## TestFlight
 
-There is no external beta. Internal TestFlight builds go straight to App Review once these pass. Build 20261119.0759 was uploaded on 2026-11-19.
+There is no external beta. Internal TestFlight builds go straight to App Review once these pass.
 
 - [ ] Feedback collection path exists.
 - [ ] Crash reports are monitored.
@@ -147,39 +92,25 @@ There is no external beta. Internal TestFlight builds go straight to App Review 
 
 These do not block 1.0. Each is a known gap or a recurring duty from the GDPR review on 2026-11-21.
 
-- [ ] Move support@ and contact@paeonia.no off iCloud Mail, which has no processing agreement. The policy says the mail is in iCloud Mail, so update it in the same change. The free options are Cloudflare Email Routing with an Email Worker that stores mail in Paeonia's own backend (no new company, but replying to any address needs Workers Paid), or Zoho Mail's free plan on zoho.eu, whose processing agreement may not cover the free plan.
-- [ ] Delete support mail 12 months after a conversation ended, as the privacy policy promises. Mail that is a privacy request stays as long as the record of that request. Until the mail moves, this is a manual job in iCloud Mail.
-- [ ] Register Paeonia as an enkeltpersonforetak. Datatilsynet's breach form in Altinn needs an organisation number, so until then `docs/legal/breach-routine.md` reports by email or post. Update the routine once it exists.
-- [ ] A phone whose account was deleted on another phone clears itself at launch or within 15 minutes, but one that stays closed longer keeps the data until someone signs in on it. Closing that needs a durable signal from the server, such as a table of devices still to clear. `docs/legal/dpia.md` describes the gap.
-- [ ] Account deletion reads every media asset the person owns in its first mutation (`begin_account_deletion` in `backend/convex/accountDeletion.ts`). Convex caps the documents one mutation reads, so an account with tens of thousands of uploads could not start deletion. Move that scan into a paged job, like `purge_push_history`, before any account gets near the cap.
-- [ ] Give Tidex the same fixes: database files readable by root only, the nightly sweep of deleted files and search pieces left in R2 (`/srv/backup/prune-r2-orphans.py`), and container logs in journald so they go after 30 days.
-- [ ] Review `docs/legal/dpia.md` once a year, and check again then that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.
+- [ ] Move support@ and contact@paeonia.no off iCloud Mail, which has no processing agreement, and update the policy in the same change. Options: Cloudflare Email Routing with an Email Worker that stores mail in Paeonia's backend (replying needs Workers Paid), or Zoho Mail's free plan on zoho.eu, whose agreement may not cover the free plan.
+- [ ] Delete support mail 12 months after a conversation ended, as the policy promises. A privacy request's mail stays as long as that request's record.
+- [ ] Register Paeonia as an enkeltpersonforetak, then switch `docs/legal/breach-routine.md` to Datatilsynet's Altinn form.
+- [ ] A phone whose account was deleted on another phone and stays closed longer than 15 minutes keeps its data until someone signs in on it. Closing that needs a durable server signal. `docs/legal/dpia.md` describes the gap.
+- [ ] `begin_account_deletion` (`backend/convex/accountDeletion.ts`) reads every media asset the person owns in one mutation. Move that scan into a paged job, like `purge_push_history`, before any account nears Convex's read cap.
+- [ ] Give Tidex the same server fixes: root-only database files, the nightly R2 orphan sweep (`/srv/backup/prune-r2-orphans.py`), and container logs in journald.
+- [ ] Review `docs/legal/dpia.md` once a year, and check that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.
 
 ## Skipped by the developer
 
 The developer decided on 2026-11-19 not to run these device checks before the MVP release. They stay listed so nobody mistakes them for passed.
 
-- Sign in with Apple with Hide My Email. Apple offers the choice only the first time an Apple ID signs in to the app, and the developer's Apple ID already has. Nothing in the app reads the email address.
-- Small iPhone layout pass at 375 points wide (iPhone SE, 375 by 667). The shared simulator pool has no phone this narrow, so it needs a device or an approved temporary simulator. The closed iPhone Duo (466 by 678) passed at Large and AX5, as [the accessibility report](accessibility-report.md#release-checklist-checks-november-2026) records.
-- Video call on a real iPhone Duo, unfolded and closed, held upright and on its side. Needs a device. The call must stand upright on both phones and use the camera beside the screen in use. The open question in [the calling plan](calling-plan.md#open-questions) says what the simulator showed.
+- Sign in with Apple with Hide My Email. Apple offers it only on an Apple ID's first sign-in to the app. Nothing in the app reads the email address.
+- Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility report](accessibility-report.md#november-2026-checks)).
+- Video call on a real iPhone Duo, unfolded and closed, upright and on its side ([calling plan](calling-plan.md#open-questions)).
 - Minimum supported iOS version pass.
-- Complete the device-specific release gate in [the accessibility report](accessibility-report.md), including real VoiceOver and Voice Control journeys. A smoke check or automated audit does not close this gate.
-- Daily answer composer camera on a device. The simulator has no camera, so its button never shows there. Take a photo answer with the camera, and refuse camera access once to see that the composer still offers the photo library.
+- The device release gate in [the accessibility report](accessibility-report.md), including real VoiceOver and Voice Control journeys.
+- Daily answer composer camera on a device, including refusing camera access once.
 
 ## Explicit Non-MVP Items
 
-These should not delay 1.0 unless the product decision changes.
-
-- AI
-- public profiles
-- searchable users
-- multiple couples
-- prompt marketplace
-- advanced photo editing
-- Android
-- web companion app
-- public social feed
-- ads
-- external media scanning vendor
-- custom admin/moderation UI
-- end-to-end encryption
+These should not delay 1.0 unless the product decision changes: AI, public profiles, searchable users, multiple couples, a prompt marketplace, advanced photo editing, Android, a web companion app, a public social feed, ads, an external media scanning vendor, and end-to-end encryption.
