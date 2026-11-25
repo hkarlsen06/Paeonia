@@ -5,20 +5,34 @@ extension View {
     /// game, and again whenever `isPresented` turns on. Does nothing for a game
     /// without cards.
     func gameTutorial(_ tutorial: GameTutorial?, isPresented: Binding<Bool>) -> some View {
-        task {
-            guard let tutorial, !tutorial.hasBeenShown else { return }
-            // A sheet asked for while the game screen is still being pushed can
-            // be dropped, so wait for the push to finish.
-            try? await Task.sleep(for: .seconds(0.4))
-            guard !Task.isCancelled else { return }
-            tutorial.hasBeenShown = true
-            isPresented.wrappedValue = true
-        }
-        .sheet(isPresented: isPresented) {
-            if let tutorial {
-                GameTutorialSheet(tutorial: tutorial)
+        modifier(GameTutorialPresenter(tutorial: tutorial, isPresented: isPresented))
+    }
+}
+
+private struct GameTutorialPresenter: ViewModifier {
+    let tutorial: GameTutorial?
+    @Binding var isPresented: Bool
+
+    /// A game opened together with its chat shows its cards once the chat has closed, so
+    /// they don't rise at the same time as the chat.
+    @Environment(\.gameChatIsOpen) private var gameChatIsOpen
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: gameChatIsOpen) {
+                guard let tutorial, !tutorial.hasBeenShown, !gameChatIsOpen else { return }
+                // A sheet asked for while the game screen is still being pushed can
+                // be dropped, so wait for the push to finish.
+                try? await Task.sleep(for: .seconds(0.4))
+                guard !Task.isCancelled else { return }
+                tutorial.hasBeenShown = true
+                isPresented = true
             }
-        }
+            .sheet(isPresented: $isPresented) {
+                if let tutorial {
+                    GameTutorialSheet(tutorial: tutorial)
+                }
+            }
     }
 }
 

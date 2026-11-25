@@ -9,14 +9,14 @@ struct GameChatDestination: Hashable, Identifiable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A game's chat that a tap on another tab opened over its game, which switched to Games. Backing
-/// out of it returns the person to that tab, and Games gets back the stack it had before. It is
-/// dropped when anything else makes that way back wrong.
+/// A game's chat that a tap on another tab opened over its game, which switched to Games. Closing
+/// the chat leaves the person on the game, and the game's Back returns them to that tab, with
+/// the stack Games had before. It is dropped when anything else makes that way back wrong.
 struct GameChatVisit {
     enum Stage {
-        /// The chat is over the game. Closing it ends the visit.
+        /// The chat is over the game.
         case chat
-        /// The person tapped the game above the chat to stay in it. The game's Back ends the visit.
+        /// The chat is closed and the game is in front. Its Back ends the visit.
         case game
     }
 
@@ -182,9 +182,11 @@ extension MainTabView {
             dismissGameChatSheet()
             gameChatVisit = nil
         } else if let pending = pendingGameChatSheet {
-            pendingGameChatSheet = nil
-            // A turn later, once the game is laid out on screen, so the panel measures it.
+            // A turn later, once the game is laid out on screen, so the panel measures it. It stays
+            // pending until then, so the game's screen knows its chat is on its way.
             Task { @MainActor in
+                guard pendingGameChatSheet?.id == pending.id else { return }
+                pendingGameChatSheet = nil
                 if selection.wrappedValue == .games, !isCoupleChatSlidOver { gameChatSheet = pending }
             }
         }
@@ -226,18 +228,9 @@ extension MainTabView {
         selectTab(tab)
     }
 
-    /// The person closed the game's chat over the game, and it is out of sight. False when that
-    /// ended a visit, so the game is no longer in front.
-    func gameChatClosed(_ closing: GameChatClosing) -> Bool {
-        guard let visit = gameChatVisit, visit.stage == .chat else { return true }
-        switch closing {
-        case .toGame:
-            gameChatVisit?.stage = .game
-            return true
-        case .away:
-            endGameChatVisit(visit)
-            return false
-        }
+    /// The person closed the game's chat over the game, and it is out of sight.
+    func gameChatClosed() {
+        if gameChatVisit?.stage == .chat { gameChatVisit?.stage = .game }
     }
 
     /// Back from the visit's game ends it. Any other change in Games makes the way back wrong.

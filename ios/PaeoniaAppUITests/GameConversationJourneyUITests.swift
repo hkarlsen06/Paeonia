@@ -50,11 +50,11 @@ final class GameConversationJourneyUITests: XCTestCase {
         add(attachment)
     }
 
-    /// A game's chat opened from the Chats list shows over its game, and closing it brings the
-    /// person back to the list, with the tab bar, instead of leaving them in the game. The chat they
+    /// A game's chat opened from the Chats list shows over its game. Closing it leaves the person on
+    /// the game, and the game's Back brings them back to the list, with the tab bar. The chat they
     /// read sits among the conversations further down, where it can be scrolled to.
     @MainActor
-    func testGameChatOpenedFromChatsReturnsToChats() throws {
+    func testGameChatOpenedFromChatsClosesOntoGameThenReturnsToChats() throws {
         let app = launchGameFlow()
         let word = app.textFields["mindMeld.field"]
         XCTAssertTrue(word.waitForExistence(timeout: 10), app.debugDescription)
@@ -73,7 +73,15 @@ final class GameConversationJourneyUITests: XCTestCase {
         XCTAssertTrue(move.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         assertChatSheetOverGame(in: app)
 
-        app.buttons["chat.sheet.close"].tap()
+        swipeDownChatSheet(in: app)
+        XCTAssertTrue(word.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.tabBars.firstMatch.exists, app.debugDescription)
+        let onGame = XCTAttachment(screenshot: app.screenshot())
+        onGame.name = "On the game after closing its chat"
+        onGame.lifetime = .keepAlways
+        add(onGame)
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(tabs.buttons["mainTab.questions"].isSelected, app.debugDescription)
         // Read now, the chat has left "Waiting for you" for the conversations further down.
@@ -83,7 +91,7 @@ final class GameConversationJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [backInChats], timeout: 5), .completed, app.debugDescription)
         XCTAssertFalse(word.exists, app.debugDescription)
         let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "Back in Chats after closing the game's chat"
+        attachment.name = "Back in Chats after leaving the game"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

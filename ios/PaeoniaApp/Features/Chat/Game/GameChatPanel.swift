@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// Shows a game's chat over the lower part of the Games tab. `onClosed` hears how the person
-    /// closed it once it is out of sight, and returns false when the game is no longer in front.
+    /// Shows a game's chat over the lower part of the Games tab. `onClosed` hears that the person
+    /// closed it once it is out of sight.
     /// Each time `partnerOpened` changes for `openGame` while `partnerPeeks` is true, that game's
     /// chat peeks up under the game with the partner's face, however well the person knows the
     /// swipe, once the person is not touching the screen or typing. A tap or swipe up on either
@@ -12,7 +12,7 @@ extension View {
         openGame: GameKind?,
         partnerOpened: PartnerGameChatOpen?,
         partnerPeeks: Bool,
-        onClosed: @escaping (GameChatClosing) -> Bool
+        onClosed: @escaping () -> Void
     ) -> some View {
         modifier(
             GameChatPanel(
@@ -24,14 +24,6 @@ extension View {
             )
         )
     }
-}
-
-/// How the person closed a game's chat.
-enum GameChatClosing {
-    /// A tap on the small game above the panel. The person wants the game.
-    case toGame
-    /// The close button, a drag down, the sheet's own swipe down or VoiceOver's escape.
-    case away
 }
 
 /// A game's chat as a panel under the game. The whole game screen shows smaller above the
@@ -52,7 +44,7 @@ struct GameChatPanel: ViewModifier {
     let openGame: GameKind?
     let partnerOpened: PartnerGameChatOpen?
     let partnerPeeks: Bool
-    let onClosed: (GameChatClosing) -> Bool
+    let onClosed: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -83,8 +75,8 @@ struct GameChatPanel: ViewModifier {
     /// The peek for the partner opening the chat.
     @State private var partnerPeek: Task<Void, Never>?
     @State private var screenUse = GameScreenUse()
-    /// How the person closed the chat, until the tabs have heard it.
-    @State private var closing: GameChatClosing?
+    /// The person closed the chat, and the tabs have not heard it yet.
+    @State private var isClosing = false
 
     private var isPanel: Bool {
         horizontalSizeClass == .compact && verticalSizeClass == .regular
@@ -136,7 +128,7 @@ struct GameChatPanel: ViewModifier {
         ThreadChatScreen(
             viewModel: destination.viewModel,
             presentation: .sheet,
-            onClose: { close(.away) }
+            onClose: close
         )
         // Half height leaves the board visible. The keyboard raises the sheet to full height.
         .presentationDetents([.medium, .large])
@@ -167,21 +159,22 @@ struct GameChatPanel: ViewModifier {
 
     /// The sheet's own swipe down is the person closing it.
     private var sheetDestination: Binding<GameChatDestination?> {
-        Binding(get: { destination }, set: { if $0 == nil { close(.away) } })
+        Binding(get: { destination }, set: { if $0 == nil { close() } })
     }
 
-    private func close(_ how: GameChatClosing) {
+    private func close() {
         guard destination != nil else { return }
-        closing = how
+        isClosing = true
         destination = nil
     }
 
-    /// Tells the tabs how the person closed the chat. Someone who keeps opening the chat with
-    /// its button gets the swipe's tip here, over the game the swipe works on.
+    /// Tells the tabs the person closed the chat. Someone who keeps opening the chat with its
+    /// button gets the swipe's tip here, over the game the swipe works on.
     private func reportClosing() {
-        guard let closing else { return }
-        self.closing = nil
-        guard onClosed(closing), isPanel, SwipeLessons[.gameChat].takeTip() else { return }
+        guard isClosing else { return }
+        isClosing = false
+        onClosed()
+        guard isPanel, SwipeLessons[.gameChat].takeTip() else { return }
         bannerCenter.show(
             .info(message: String(localized: .gamesChatSwipeTip), systemImage: "bubble.left.and.bubble.right")
         )
@@ -190,7 +183,7 @@ struct GameChatPanel: ViewModifier {
     /// Builds the chat under the screen's bottom edge, or at the peek's height when raising from
     /// a peek, then slides it up one turn later. A panel on its way down turns round.
     private func raise(_ panel: GameChatDestination) {
-        closing = nil
+        isClosing = false
         raiseStartLift = isPeekRaised ? Self.peekLift : 0
         mounted = panel
         DispatchQueue.main.async {
@@ -244,9 +237,9 @@ struct GameChatPanel: ViewModifier {
                 // A tap on the game goes back to it. The panel has the close button.
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { close(.toGame) }
+                    .onTapGesture(perform: close)
                     .accessibilityHidden(true)
-                ChatPanelSurface(viewModel: mounted.viewModel) { close(.away) }
+                ChatPanelSurface(viewModel: mounted.viewModel, close: close)
                     .frame(height: height)
                     .modifier(PanelSlide(offset: isRaised ? 0 : height - raiseStartLift))
                     .id(mounted.id)
