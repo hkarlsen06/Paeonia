@@ -143,16 +143,33 @@ struct DailyChallengeReadCard: View {
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
             }
-            if let activityDate {
-                Text(verbatim: ChatRowTimestamp.text(for: activityDate))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+            if dynamicTypeSize.isAccessibilitySize {
+                activityDateText
+                promptText
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                    promptText
+                    activityDateText
+                        .fixedSize()
+                }
             }
-            Text(question.prompt)
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var promptText: some View {
+        Text(question.prompt)
+            .font(PaeoniaTypography.bodyEmphasis)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var activityDateText: some View {
+        if let activityDate {
+            Text(verbatim: ChatRowTimestamp.text(for: activityDate))
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
         }
     }
 
