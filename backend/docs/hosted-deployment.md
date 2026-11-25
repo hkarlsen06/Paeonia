@@ -87,7 +87,13 @@ Each run passed the same checks. Every table had the row count of the source exp
 
 Agents have docker access on `one-s` through passwordless `sudo`. The `administrator` user is not in the `docker` group, so plain `docker` fails with "permission denied". Use `sudo -n docker ...`. The containers are `convex-backend-1` and `convex-dashboard-1`. To read backend logs, for example to find the cause of a `Server Error` with a request id, run `ssh one-s 'sudo -n docker logs --since 30m convex-backend-1'`.
 
-The origins (`api.`, `actions.`, `convex.paeonia.no`) are listed in the root `AGENTS.md`.
+Hosted origins:
+
+- `https://api.paeonia.no` is the Convex client API origin. Use it for all hosted client configuration.
+- `https://actions.paeonia.no` is the Convex HTTP actions origin. It serves signed media URLs (`GET /media`) and Apple App Store server notifications (`POST /apple/server-notifications`).
+- `https://convex.paeonia.no` is the Convex dashboard. It is reachable on the tailnet only.
+- `wss://relay.paeonia.no/canvas` is the live drawing relay (`relay/`), a Cloudflare Worker with one Durable Object per couple.
+- `https://relay.paeonia.no/map` is the map proxy, a route on the same Worker. The Us tab's map loads from OpenFreeMap through it.
 
 The admin key is in `/srv/paeonia/convex/admin-key` on `one-s` (owner-only). Never commit it, paste it into a file in the repository, or print it into logs.
 

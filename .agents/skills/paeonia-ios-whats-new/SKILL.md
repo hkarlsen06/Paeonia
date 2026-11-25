@@ -34,7 +34,7 @@ Rules:
 
 - List user-facing items individually.
 - Collapse non-user-facing work into one final generic line.
-- Follow the root `AGENTS.md` Product Copy Clarity rules: no internal terms, copy an ordinary 16-year-old understands.
+- Follow the `paeonia-copy` skill's copy clarity rules: no internal terms, copy an ordinary 16-year-old understands.
 - Put the most important user benefit first.
 - For expedited review messaging, lead with the critical fix or reliability issue.
 
