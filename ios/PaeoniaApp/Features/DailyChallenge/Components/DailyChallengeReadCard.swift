@@ -137,11 +137,7 @@ struct DailyChallengeReadCard: View {
 
     private var questionHeading: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if let topicTitle {
-                Text(verbatim: topicTitle)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
+            topicTitleText
             if dynamicTypeSize.isAccessibilitySize {
                 activityDateText
                 promptText
@@ -164,6 +160,15 @@ struct DailyChallengeReadCard: View {
     }
 
     @ViewBuilder
+    private var topicTitleText: some View {
+        if let topicTitle {
+            Text(verbatim: topicTitle)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+        }
+    }
+
+    @ViewBuilder
     private var activityDateText: some View {
         if let activityDate {
             Text(verbatim: ChatRowTimestamp.text(for: activityDate))
@@ -172,17 +177,63 @@ struct DailyChallengeReadCard: View {
         }
     }
 
+    @ViewBuilder
     private var columns: some View {
+        if let shortStatusText {
+            answerStageRow(shortStatusText)
+        } else {
+            chatStageRows
+        }
+    }
+
+    /// Until both answers are in and seen: who has answered and what's next on the left, the
+    /// question on the right, and the date over the chevron at the edge, so the card is only
+    /// as tall as the question.
+    private func answerStageRow(_ status: Text) -> some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            answerersColumn
+            answerersColumn(status)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                questionHeading
-                HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
-                    previewText
-                    Spacer(minLength: 0)
-                    accessory
+                topicTitleText
+                HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                    promptText
+                    VStack(alignment: .trailing, spacing: PaeoniaSpacing.space8) {
+                        activityDateText
+                        accessory
+                    }
+                    .fixedSize()
                 }
+                previewText
             }
+        }
+    }
+
+    /// Once both answers are in and seen, the question and the chat's newest message get the
+    /// whole width.
+    private var chatStageRows: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            questionHeading
+            HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                chatLine
+                    .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                    .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                accessory
+            }
+        }
+    }
+
+    /// The chat's newest message, else what the row says about the question.
+    @ViewBuilder
+    private var chatLine: some View {
+        if let preview = lastMessagePreview?.trimmedNonEmpty {
+            // Unread shows only as the bold message and the dot, so VoiceOver hears it in words.
+            Text(verbatim: preview)
+                .accessibilityLabel(Text(verbatim: isUnread
+                    ? "\(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))). \(preview)"
+                    : preview))
+        } else if let statusText {
+            statusText
         }
     }
 
@@ -197,24 +248,20 @@ struct DailyChallengeReadCard: View {
     }
 
     /// Who has answered and a word or two on what's next, in the column where a memory's,
-    /// story's or game's card has its photo, so every row's text starts at the same edge.
-    /// VoiceOver reads the whole sentence instead.
-    private var answerersColumn: some View {
+    /// story's or game's card has its photo. VoiceOver reads the whole sentence instead.
+    private func answerersColumn(_ status: Text) -> some View {
         let isProminent = isNew || isAnswerable
         return VStack(spacing: PaeoniaSpacing.space4) {
             DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
-            if let shortStatusText {
-                shortStatusText
-                    .font(isProminent ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
-                    .foregroundStyle(isProminent ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
+            status
+                .font(isProminent ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
+                .foregroundStyle(isProminent ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(width: SubjectConversationCard.photoSize)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(statusText ?? Text(verbatim: ""))
-        .accessibilityHidden(statusText == nil)
+        .accessibilityLabel(statusText ?? status)
     }
 
     private var completionLabel: some View {
@@ -245,6 +292,27 @@ struct DailyChallengeReadCard: View {
         }
     }
 
+    @ViewBuilder
+    private var accessory: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if isNew {
+                Circle()
+                    .fill(.paeoniaAccentPrimary)
+                    .frame(width: 10, height: 10)
+            }
+            if isAnswerable || opensPage {
+                Image(systemName: "chevron.right")
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextTertiary)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Status
+
+extension DailyChallengeReadCard {
     /// What the row says about the question, in the order the cases can happen. Nothing once
     /// both answered and the chat's newest message already shows above.
     private var statusText: Text? {
@@ -266,32 +334,16 @@ struct DailyChallengeReadCard: View {
         return lastMessagePreview?.trimmedNonEmpty == nil ? Text(.dailyChallengeRowBothAnswered) : nil
     }
 
-    /// `statusText` in a word or two. Nothing once both answered: the two checks say it.
+    /// `statusText` in a word or two while the answers are still coming in or unseen. Nothing
+    /// once both answers are in and seen, when the row is about the chat instead.
     private var shortStatusText: Text? {
         if isAnswerable { return Text(.dailyChallengeRowShortYourTurn) }
-        if isUnread { return Text(.dailyChallengeRowShortNewMessage) }
+        if isUnread { return nil }
         if sending != nil { return Text(.dailyChallengeRowShortSending) }
         guard question.hasOwnAnswer else { return Text(.dailyChallengeRowShortYourTurn) }
         guard question.hasPartnerAnswer else { return Text(.dailyChallengeRowShortWaiting) }
         if !question.hasRevealedPartnerAnswer || isNew { return Text(.dailyChallengeRowShortNewAnswer) }
         return nil
-    }
-
-    @ViewBuilder
-    private var accessory: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if isNew {
-                Circle()
-                    .fill(.paeoniaAccentPrimary)
-                    .frame(width: 10, height: 10)
-            }
-            if isAnswerable || opensPage {
-                Image(systemName: "chevron.right")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 

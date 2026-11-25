@@ -13177,24 +13177,6 @@
         }
       }
     },
-    "dailyChallenge.row.short.newMessage" : {
-      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the partner wrote in the question's chat and the user has not read it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New message"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ny melding"
-          }
-        }
-      }
-    },
     "dailyChallenge.row.short.sending" : {
       "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown while the user's answer is still being sent.",
       "extractionState" : "manual",
