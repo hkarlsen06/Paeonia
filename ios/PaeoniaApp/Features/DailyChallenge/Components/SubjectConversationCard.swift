@@ -10,6 +10,8 @@ struct SubjectConversationCard: View {
 
     private static let photoSize: CGFloat = 56
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var header: ThreadChatHeader { conversation.header(people: people) }
 
     var body: some View {
@@ -20,15 +22,13 @@ struct SubjectConversationCard: View {
 
     private var card: some View {
         PaeoniaCard(surface: conversation.isUnread ? .attention : .tile) {
-            HStack(spacing: PaeoniaSpacing.space12) {
+            HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
                 thumbnail
                     .frame(width: Self.photoSize, height: Self.photoSize)
                     .accessibilityHidden(true)
 
                 labels
                     .frame(maxWidth: .infinity, alignment: .leading)
-
-                accessory
             }
         }
         .accessibilityElement(children: .combine)
@@ -58,31 +58,61 @@ struct SubjectConversationCard: View {
         }
     }
 
+    /// Laid out like a question row: the title with the date on its first line, then the
+    /// newest message, with the chevron on the last line.
     private var labels: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(verbatim: header.eyebrow)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-            title
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(2)
-            Text(verbatim: timestamp)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                // Unread shows only as the bold preview, so VoiceOver hears it in words here.
-                .accessibilityLabel(Text(verbatim: conversation.isUnread
-                    ? "\(String(localized: .dailyChatCardUnreadTitle(people.partnerName))). \(timestamp)"
-                    : timestamp))
-            if let preview = conversation.summary.lastMessagePreview {
-                let name = conversation.summary.lastMessageSenderUserID == people.currentUserID
-                    ? String(localized: .chatsCoupleChatYou) : people.partnerName
-                Text(.chatsCoupleChatPreview(name, preview))
-                    .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.caption)
-                    .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                Text(verbatim: header.eyebrow)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaAccentPrimary)
+                titleRow
+            }
+            HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                if let preview = conversation.summary.lastMessagePreview {
+                    let name = conversation.summary.lastMessageSenderUserID == people.currentUserID
+                        ? String(localized: .chatsCoupleChatYou) : people.partnerName
+                    Text(.chatsCoupleChatPreview(name, preview))
+                        .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                        .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                }
+                Spacer(minLength: 0)
+                accessory
             }
         }
+    }
+
+    @ViewBuilder
+    private var titleRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            titleText
+            timestampText
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                titleText
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                timestampText
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var titleText: some View {
+        title
+            .font(PaeoniaTypography.bodyEmphasis)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+    }
+
+    private var timestampText: some View {
+        Text(verbatim: timestamp)
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextSecondary)
+            // Unread shows only as the bold preview, so VoiceOver hears it in words here.
+            .accessibilityLabel(Text(verbatim: conversation.isUnread
+                ? "\(String(localized: .dailyChatCardUnreadTitle(people.partnerName))). \(timestamp)"
+                : timestamp))
     }
 
     private var timestamp: String {
