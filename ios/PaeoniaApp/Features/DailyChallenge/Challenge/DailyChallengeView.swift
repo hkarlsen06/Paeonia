@@ -311,16 +311,12 @@ struct DailyChallengeScreen: View {
 }
 
 extension DailyChallengeScreen {
-    /// The seal moment is over. The card folds away and today's question row, now in the
-    /// list, lights up for a moment so the person sees where the conversation went.
+    /// The seal moment is over, so the card folds away and today's row takes its place in
+    /// the list. The list does not scroll to the row. The toast `MainTabView` shows says
+    /// the answer went in.
     private func finishHeroMoment() {
-        // Scroll once the list has settled. A scroll started while the card folds aims at
-        // the old layout, and the next update snaps the list to where it should be.
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
             heroHold.release()
-        } completion: {
-            guard isDayComplete, let todayID = viewModel.snapshot.todayQuestion?.id else { return }
-            focusedQuestionIDs.wrappedValue = [todayID]
         }
     }
 

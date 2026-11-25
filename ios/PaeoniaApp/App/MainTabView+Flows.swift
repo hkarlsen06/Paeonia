@@ -80,6 +80,15 @@ extension MainTabView {
         firstDayQuestionOpenedAt = nil
         guard dailyChallengeViewModel.hasSentAnswer else { return }
         let awaitsPartner = dailyChallengeViewModel.takeAnswerAwaitingPartner()
+        // On Chats the card folds away into the list, so nothing on screen says the answer went in.
+        if awaitsPartner, selection.wrappedValue == .questions,
+           !dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday {
+            let partnerName = dailyChallengeViewModel.participants.partnerName
+            bannerCenter.show(.info(
+                message: String(localized: .dailyChallengeAnsweredWaitingToast(partnerName)),
+                systemImage: "checkmark.circle"
+            ))
+        }
         let answeredTogether = closesFirstDay && !awaitsPartner
             && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
         Task {

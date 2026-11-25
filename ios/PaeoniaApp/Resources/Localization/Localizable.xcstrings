@@ -11935,6 +11935,24 @@
         }
       }
     },
+    "dailyChallenge.answeredWaiting.toast" : {
+      "comment" : "Toast at the bottom of the Chats tab after you answer today's question and your partner hasn't answered yet, so there is nothing to reveal. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You answered. Waiting for %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har svart. Venter på %@."
+          }
+        }
+      }
+    },
     "dailyChallenge.choice.partnerFallback" : {
       "comment" : "Fallback name for the partner in a partner-choice answer when their display name is unknown",
       "extractionState" : "manual",
