@@ -114,15 +114,14 @@ struct WelcomeStartDateStep: View {
     private var datePicker: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
 
-        return DatePicker(
+        return GraphicalDatePicker(
             selection: $selectedDate,
-            in: ...Date(),
-            displayedComponents: .date
-        ) {
-            Text(.homeMilestoneEditorDateLabel)
-        }
-        .datePickerStyle(.graphical)
-        .tint(.paeoniaAccentPrimary)
+            latest: Date(),
+            label: .homeMilestoneEditorDateLabel,
+            tint: .paeoniaAccentPrimary
+        )
+        // The inset SwiftUI's graphical DatePicker kept around the calendar.
+        .padding(.horizontal, PaeoniaSpacing.space4)
         .padding(PaeoniaSpacing.space12)
         .background(.paeoniaSurfacePrimary, in: shape)
         .overlay {
