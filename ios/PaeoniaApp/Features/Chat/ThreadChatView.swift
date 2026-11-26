@@ -24,6 +24,8 @@ struct ThreadChatView: View {
     private static let revealDuration: Duration = .seconds(2.4)
     /// How far up the list scrolls before the button back to the newest message shows.
     private static let scrollToNewestThreshold: CGFloat = 240
+    /// How far from the oldest loaded message the list asks for older ones, about two screens.
+    private static let olderMessagesLoadDistance: CGFloat = 1_600
 
     @State var viewModel: ThreadChatViewModel
     /// The day a question's chat opened from. Nil for a memory's or a story's chat.
@@ -268,12 +270,15 @@ struct ThreadChatView: View {
             let isAway = offset > Self.scrollToNewestThreshold
             if isAway != isAwayFromNewest { isAwayFromNewest = isAway }
         }
-        // A request during a load would return at once and show the loading row for nothing.
+        // Older messages load before the list reaches its top, behind an empty row, so a fast
+        // scroll keeps going while they arrive. A request during a load would return at once
+        // and leave the list waiting for a new drag before it asks again.
         .enableLoadMoreOlderMessages(
-            hasMoreToLoad: viewModel.hasOlderMessages && !viewModel.isLoadingOlderMessages
-        ) {
-            await viewModel.loadOlderMessages()
-        }
+            triggerType: .pixels(Self.olderMessagesLoadDistance),
+            hasMoreToLoad: viewModel.hasOlderMessages && !viewModel.isLoadingOlderMessages,
+            handleClosure: { await viewModel.loadOlderMessages() },
+            loadingIndicatorBuilder: { EmptyView() }
+        )
         .chatTheme(chatTheme)
         .overlay { chatEmptyState }
         .overlay {
