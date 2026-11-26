@@ -1,6 +1,7 @@
 import CoreTransferable
 import Foundation
 import os
+import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -111,6 +112,17 @@ nonisolated enum VideoPreparation {
         try await prepare(source: try await copy(item), into: directory, cap: cap, ticket: ticket)
     }
 
+    /// Copies a Live Photo pick's clip out of the picker and prepares it, sound and all. Throws
+    /// for a still.
+    static func prepareLivePhotoClip(
+        _ item: PhotosPickerItem,
+        into directory: URL,
+        ticket: Ticket
+    ) async throws -> PreparedVideo {
+        let clip = try await copyLivePhotoClip(item)
+        return try await prepare(source: clip, into: directory, cap: .threeMinutes, ticket: ticket)
+    }
+
     /// Copies a library pick into `directory`, for a caller that makes the video again from the
     /// original after an edit, such as the story composer.
     static func keep(_ item: PhotosPickerItem, in directory: URL, ticket: Ticket) async throws -> URL {
@@ -142,6 +154,17 @@ nonisolated enum VideoPreparation {
         }
         guard let picked else { throw VideoTranscodeError.unreadable }
         return picked.fileURL
+    }
+
+    /// Copies a Live Photo pick's clip out of the picker into the working folder.
+    private static func copyLivePhotoClip(_ item: PhotosPickerItem) async throws -> URL {
+        guard let livePhoto = try await item.loadTransferable(type: PHLivePhoto.self),
+              let clip = PHAssetResource.assetResources(for: livePhoto).first(where: { $0.type == .pairedVideo })
+        else { throw VideoTranscodeError.unreadable }
+        try FileManager.default.createDirectory(at: workingDirectoryURL(), withIntermediateDirectories: true)
+        let file = workingDirectoryURL().appendingPathComponent("\(UUID().uuidString.lowercased()).mov")
+        try await PHAssetResourceManager.default().writeData(for: clip, toFile: file, options: nil)
+        return file
     }
 
     /// Moves `file` into `directory` in the outgoing folder, or deletes it when a privacy purge

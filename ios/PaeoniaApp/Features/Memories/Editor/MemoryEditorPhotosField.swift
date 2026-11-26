@@ -213,7 +213,8 @@ struct MemoryEditorPhotosField: View {
     }
 
     /// A photo loads as data. A video is made small enough to send, which can take a while
-    /// for a long one. Also returns what to tell about the picks that failed.
+    /// for a long one, and so is a Live Photo's clip. A Live Photo whose clip fails is added as
+    /// a still. Also returns what to tell about the picks that failed.
     private static func load(
         _ items: [PhotosPickerItem],
         ticket: VideoPreparation.Ticket
@@ -232,7 +233,11 @@ struct MemoryEditorPhotosField: View {
                     if videoFailure == nil || error as? VideoTranscodeError == .tooLong { videoFailure = error }
                 }
             } else if let data = try? await item.loadTransferable(type: Data.self) {
-                loaded.append(MemoryDraftMedia(content: .photo(data)))
+                // The picker lists a Live Photo only as a JPEG, so every photo tries for a clip.
+                let motion = try? await VideoPreparation.prepareLivePhotoClip(
+                    item, into: MemoryDraftMedia.videoDirectoryURL(), ticket: ticket
+                )
+                loaded.append(MemoryDraftMedia(content: motion.map { .livePhoto(data, motion: $0) } ?? .photo(data)))
             } else {
                 photoFailed = true
             }
