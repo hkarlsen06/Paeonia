@@ -172,7 +172,9 @@ struct RelationshipDaysReveal: View {
         popCount += 1
         burstID = popCount
         PaeoniaHaptics.milestoneReached()
-        GameSound.win.play()
+        // At its event level, Win landed about 15 dB above the last tick and jumped out of the
+        // quiet count. At the subtle level it lands about 7 dB above it (2026-11-26).
+        GameSound.win.play(level: .subtle)
     }
 
     /// Sleeps for `seconds`, returning false if the reveal went away meanwhile.
