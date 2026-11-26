@@ -349,8 +349,9 @@ class Queue:
     Whoever reads the line, under the guard lock, also clears it of requesters
     that cannot take their turn. One that died or stalled while waiting keeps
     its place as a reservation, so a run that a tool timeout killed rejoins
-    where it stood. A running ticket with no heartbeat has lost its supervisor,
-    so nobody is waiting for its result and its Xcode is stopped.
+    where it stood. A running ticket whose supervisor exited, or with no
+    heartbeat, has lost its supervisor, so nobody is waiting for its result and
+    its Xcode is stopped.
     """
 
     def __init__(self, resource, root=None, label="?", action="?"):
@@ -408,7 +409,7 @@ class Queue:
                 stalled = self.stalled(path) if locked(path) else None
                 if stalled is None or (stalled > STALE and not ticket.started_at):
                     self.vacate(ticket)
-                elif stalled > STALE and self.orphaned(ticket, stalled):
+                elif (stalled > STALE or self.unsupervised(ticket)) and self.orphaned(ticket, max(stalled, STALE)):
                     path.unlink()
                 else:
                     result.append(ticket)
@@ -423,6 +424,12 @@ class Queue:
             reserved = ticket.path.with_suffix(".reserved")
             ticket.path.rename(reserved)
             os.utime(reserved)
+
+    @staticmethod
+    def unsupervised(ticket):
+        """A running ticket whose supervisor has exited. Waiters that come and go, as agent-device's
+        runner launches do, never watch one long enough for its missing heartbeat to time it out."""
+        return bool(ticket.started_at and ticket.pid) and not process_alive(ticket.pid)
 
     def orphaned(self, ticket, stalled):
         """Stops the Xcode of a running ticket nobody supervises. True once the ticket is to be dropped."""

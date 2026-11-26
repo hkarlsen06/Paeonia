@@ -291,6 +291,18 @@ raise SystemExit(m["xcodebuild"](sys.argv[1:] or ["build"], {str(self.fake)!r}, 
         self.assertFalse(agent.process_alive(build_pid))
         self.assertEqual(self.log(), [["start", "holder"], ["start", "waiter"], ["end", "waiter"]])
 
+    def test_run_whose_supervisor_died_gives_way_without_the_stall_wait(self):
+        # agent-device starts its runner again every few seconds, so no single waiter
+        # watched a dead run long enough to time it out, and the phone stayed taken.
+        orphan = self.hold(FAKE_SLEEP="60")
+        build_pid = int(self.events.read_text().split()[2])
+        orphan.kill()
+        orphan.wait(timeout=5)
+        started = time.monotonic()
+        self.assertEqual(self.start(tag="waiter", FAKE_SLEEP="0.05", TEST_STALE="30").wait(timeout=40), 0)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertFalse(agent.process_alive(build_pid))
+
     def test_run_that_stalled_while_holding_a_phone_takes_it_again(self):
         device = "device-00008150-000230D82E40401C"
         compile = self.hold(FAKE_SLEEP="5", TEST_STALE="1")
@@ -315,10 +327,13 @@ raise SystemExit(m["xcodebuild"](sys.argv[1:] or ["build"], {str(self.fake)!r}, 
 
     def test_killed_supervisor_does_not_allow_overlapping_build(self):
         first = self.hold(FAKE_SLEEP="0.6")
+        build_pid = int(self.events.read_text().split()[2])
         first.kill()
         first.wait(timeout=5)
         self.assertEqual(self.start(tag="second").wait(timeout=10), 0)
-        self.assertEqual(self.log(), [["start", "holder"], ["end", "holder"], ["start", "second"], ["end", "second"]])
+        # The orphaned build is stopped, not left to finish beside the next one.
+        self.assertFalse(agent.process_alive(build_pid))
+        self.assertEqual(self.log()[-2:], [["start", "second"], ["end", "second"]])
 
     def test_cancellation_stops_build_before_releasing_queue(self):
         child = self.hold(FAKE_SLEEP="30")
