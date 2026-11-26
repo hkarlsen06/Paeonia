@@ -37,7 +37,6 @@ struct GuessMySpotPickView: View {
         .onChange(of: selection) { _, item in
             guard let item else { return }
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             loadTask?.cancel()
             loadTask = Task { await load(item) }
         }

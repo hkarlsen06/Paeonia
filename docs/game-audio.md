@@ -2,6 +2,18 @@
 
 Every bundled `GameSound` shares one file loudness, and `CallSound` has a louder one. The short struck clicks (`PEAK_SOUNDS`) peak at the ceiling instead. Playback levels describe an effect's role (`GameSound+Levels.swift`), so a new recording never needs its own volume number. `ios/Scripts/normalize-game-sounds.py` owns the numeric limits.
 
+## When a sound plays
+
+A sound marks something that happened: a move landed, the partner did something, a reveal resolved, a letter opened. Handling gets only the haptic: picking a row, pressing a button or toggle, hovering a column, dragging a pin or a line, picking up the die. Sounds on every touch are what make people turn sound off, and the haptic already confirms the touch (sound pass, 2026-11-27).
+
+- The partner's moves and turns sound, because the person may not be looking.
+- A result uses one meaning in every game: `win` for a match or a win, `bonus` for close, `soft` for a miss or a loss. `nudge` only means the partner did something.
+- A designed reveal can tick its count-up or its letters, quietly, because the ticks lead to the result.
+
+## Switches
+
+More, Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game sounds covers everything in `Features/Games`. Sound effects covers every other `GameSound` and the pairing celebration, and code outside `Features/Games` must say `play(in: .app)` (`scripts/check-repo-rules.mjs`). Call sounds have no switch, because a call needs its ringback and its connected and ended cues.
+
 ## Files
 
 - Game sounds are mono. Call sounds are stereo with the same sound on both channels, because `AVAudioPlayer` plays a mono file on the first output channel only, and on an upright iPhone that is the earpiece.

@@ -111,11 +111,9 @@ struct ConnectFourInputLayer: View {
             hoverColumn = column
             withAnimation(appearAnimation) { isHovering = true }
             PaeoniaHaptics.selection()
-            GameSound.tick.play()
         } else if hoverColumn != column {
             withAnimation(moveAnimation) { hoverColumn = column }
             PaeoniaHaptics.selection()
-            GameSound.tick.play()
         }
     }
 

@@ -28,7 +28,7 @@ struct MindMeldRevealHaptics {
         },
         continued: {
             PaeoniaHaptics.streakContinued()
-            GameSound.tap.play()
+            GameSound.bonus.play()
         },
         soft: {
             PaeoniaHaptics.partnerDrawingReceived()

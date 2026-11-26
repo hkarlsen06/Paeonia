@@ -212,7 +212,6 @@ struct MindMeldWriteView: View {
             } else if viewModel.isFirstRound {
                 Button {
                     PaeoniaHaptics.selection()
-                    GameSound.tap.play()
                     viewModel.surpriseMe()
                 } label: {
                     Label {

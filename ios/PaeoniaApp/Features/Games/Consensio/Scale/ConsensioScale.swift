@@ -252,7 +252,6 @@ struct ConsensioScale: View {
                 if !isTouching {
                     isTouching = true
                     PaeoniaHaptics.selection()
-                    GameSound.tap.play()
                 }
                 tickIfNeeded(position)
                 editable.move(position, true)
@@ -272,7 +271,6 @@ struct ConsensioScale: View {
         defer { lastTickBucket = bucket }
         guard let lastTickBucket, lastTickBucket != bucket else { return }
         PaeoniaHaptics.selection()
-        GameSound.tick.play()
     }
 }
 

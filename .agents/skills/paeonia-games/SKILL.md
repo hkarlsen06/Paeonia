@@ -62,7 +62,7 @@ Agents wrote these decisions, and the developer has not reviewed them. Treat eac
 ## Adding a game
 
 - Draw & Guess is the worked example for every seam. A kind shows in the app only once its hub model is in `GamesViewModel.games`.
-- Reuse `Features/Games/Shared/` instead of copying code. Play a `GameSound` next to each haptic.
+- Reuse `Features/Games/Shared/` instead of copying code. A move, a partner action or a result plays a `GameSound` with its haptic. Buttons, rows, toggles and dragging get the haptic alone (`docs/game-audio.md`).
 - A game owns its iOS folder, tests, backend module, tables and design doc. Shared files take small additions at the registry points. Do not change Draw & Guess except to move reused code into `Features/Games/Shared/` with its behavior unchanged. Ask the developer before a real change to a shared seam.
 - Conflicts at the registry points and in `Localizable.xcstrings` are two lists growing. Keep both sides and merge the String Catalog by key. For anything more, stop and ask.
 
@@ -89,4 +89,4 @@ Word lists, topics, openings, dare words and ideas follow these rules. Each game
 
 ## Sounds
 
-Before adding or changing game, call or pairing sounds, read `docs/game-audio.md`.
+Before adding or changing any sound, read `docs/game-audio.md`.

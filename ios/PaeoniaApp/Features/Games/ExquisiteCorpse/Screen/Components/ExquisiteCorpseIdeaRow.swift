@@ -34,7 +34,6 @@ struct ExquisiteCorpseIdeaRow: View {
     private var askButton: some View {
         Button {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             onAsk()
         } label: {
             HStack(spacing: PaeoniaSpacing.space4) {
@@ -79,7 +78,6 @@ struct ExquisiteCorpseIdeaRow: View {
     ) -> some View {
         Button {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             action()
         } label: {
             Image(systemName: systemName)

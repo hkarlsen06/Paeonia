@@ -24,7 +24,6 @@ struct StoryChainDareSheet: View {
                             isSelected: viewModel.dareToGive?.wordID == choice.wordID
                         ) {
                             PaeoniaHaptics.selection()
-                            GameSound.tap.play()
                             viewModel.giveDare(choice)
                             dismiss()
                         }
@@ -131,7 +130,6 @@ struct StoryChainDareSheet: View {
         guard !ownWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if viewModel.giveOwnDare(ownWord) {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             dismiss()
         } else {
             showsError = true

@@ -61,7 +61,7 @@ struct DrawAndGuessRevealHaptics {
         },
         soft: {
             PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.nudge.play()
+            GameSound.soft.play()
         },
         scoreTick: {
             PaeoniaHaptics.streakTick(intensity: $0)

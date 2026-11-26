@@ -99,7 +99,6 @@ struct StoryChainChooseOpeningView: View {
     private func select(_ choice: StoryChainOpeningChoice) {
         guard !isStarting else { return }
         PaeoniaHaptics.selection()
-        GameSound.tap.play()
         withAnimation(reduceMotion ? nil : PaeoniaMotion.buttonPress) {
             viewModel.selectedOpening = choice
         }

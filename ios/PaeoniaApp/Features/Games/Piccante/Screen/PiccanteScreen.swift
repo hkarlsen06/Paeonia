@@ -174,7 +174,6 @@ extension PiccanteScreen {
             if viewModel.canAct {
                 PiccanteSizeChoices { size in
                     PaeoniaHaptics.gameContinued()
-                    GameSound.tap.play()
                     Task { await viewModel.act(.choose, size: size) }
                 }
             }

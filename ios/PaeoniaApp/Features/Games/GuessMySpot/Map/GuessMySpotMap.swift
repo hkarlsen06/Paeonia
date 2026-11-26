@@ -166,7 +166,6 @@ struct GuessMySpotMap: View {
         if let onPinTap {
             Button {
                 PaeoniaHaptics.selection()
-                GameSound.tap.play()
                 onPinTap(pin.id)
             } label: {
                 pinMark(pin)
@@ -222,7 +221,6 @@ struct GuessMySpotMap: View {
     private var satelliteButton: some View {
         Button {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
                 if let satellite {
                     satellite.wrappedValue.toggle()

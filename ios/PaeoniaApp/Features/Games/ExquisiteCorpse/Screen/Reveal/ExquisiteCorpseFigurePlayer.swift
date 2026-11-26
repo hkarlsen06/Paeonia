@@ -48,7 +48,6 @@ final class ExquisiteCorpseFigurePlayer {
         monotonicNow: @escaping @Sendable () -> TimeInterval = { CACurrentMediaTime() },
         selection: @escaping @MainActor () -> Void = {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
         }
     ) {
         self.monotonicNow = monotonicNow

@@ -114,7 +114,6 @@ struct DrawAndGuessChooseWordView: View {
                 ForEach(shownChoices) { choice in
                     DrawAndGuessWordRow(choice: choice, isSelected: selected == choice.difficulty) {
                         PaeoniaHaptics.selection()
-                        GameSound.tap.play()
                         withAnimation(PaeoniaMotion.buttonPress) { selected = choice.difficulty }
                     }
                     .transition(.opacity)
@@ -130,7 +129,6 @@ struct DrawAndGuessChooseWordView: View {
             } else {
                 DrawAndGuessOwnWordRow {
                     PaeoniaHaptics.selection()
-                    GameSound.tap.play()
                     selected = nil
                     isWritingOwn = true
                     isFieldFocused = true
@@ -151,7 +149,6 @@ struct DrawAndGuessChooseWordView: View {
         }
         guard canStart, !isStarting else { return }
         PaeoniaHaptics.drawingSent()
-        GameSound.tap.play()
         isStarting = true
         isFieldFocused = false
         Task {

@@ -27,7 +27,6 @@ struct ConsensioChooseView: View {
             Button {
                 guard viewModel.startPlacing() else { return }
                 PaeoniaHaptics.selection()
-                GameSound.tap.play()
                 focusedField = nil
             } label: {
                 Text(.consensioChooseStart)
@@ -93,7 +92,6 @@ struct ConsensioChooseView: View {
         let isSelected = viewModel.selectedChoice == choice
         return Button {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             viewModel.select(choice)
         } label: {
             ConsensioTopicRow(choice: choice, isSelected: isSelected)
@@ -159,7 +157,6 @@ struct ConsensioChooseView: View {
         } else {
             Button {
                 PaeoniaHaptics.selection()
-                GameSound.tap.play()
                 viewModel.openOwnTopic()
             } label: {
                 HStack(spacing: PaeoniaSpacing.space12) {

@@ -38,7 +38,6 @@ struct GuessMySpotRevealCameraButtons: View {
         let isCurrent = focus == target
         return Button {
             PaeoniaHaptics.selection()
-            GameSound.tap.play()
             onSelect(target)
         } label: {
             icon()

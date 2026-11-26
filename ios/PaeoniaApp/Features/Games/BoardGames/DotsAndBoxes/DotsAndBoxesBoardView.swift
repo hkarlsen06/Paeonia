@@ -153,7 +153,6 @@ struct DotsAndBoxesBoardView: View {
             // Sliding from one line to another ticks. The first touch and the lift do not.
             if old != nil, new != nil {
                 PaeoniaHaptics.selection()
-                GameSound.tick.play()
             }
         }
     }

@@ -330,7 +330,6 @@ extension UltimateTicTacToeBoardView {
 
     private func choose(_ next: UltimateTicTacToePick) {
         PaeoniaHaptics.selection()
-        GameSound.tap.play()
         withAnimation(PaeoniaMotion.stateChange) {
             pick = next
         }
