@@ -45,10 +45,11 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     private var engineNode = AVAudioPlayerNode()
     private var players: [CallSound: AVAudioPlayer]
     private weak var engine: AVAudioEngine?
-    private var gain: Float = 1
+    private var gain = speakerGain
 
-    /// The sounds are made for the speaker. At full gain the earpiece played the ringback as loud
-    /// at the ear as the speaker did.
+    private static let speakerGain: Float = 0.8
+    /// The sounds are made for the speaker. At the speaker's gain the earpiece played the ringback
+    /// as loud at the ear as the speaker did.
     private static let earpieceGain: Float = 0.1
 
     override init() {
@@ -88,7 +89,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     func setOnEarpiece(_ isOnEarpiece: Bool) {
         CallAudio.queue.async {
             self.lock.withLock {
-                let gain = isOnEarpiece ? Self.earpieceGain : 1
+                let gain = isOnEarpiece ? Self.earpieceGain : Self.speakerGain
                 guard gain != self.gain else { return }
                 self.gain = gain
                 self.applyGain()
