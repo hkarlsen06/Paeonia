@@ -5,8 +5,8 @@ import {
   mediaAssetHasLiveReference,
   queueMemoryMediaAssetsIfOrphaned,
   queueOldMediaAssetIfOrphaned,
+  queueDueOrphanedMediaAssets,
   queueOrphanedMediaAssetForDelete,
-  queueOrphanedMediaAssetsForDelete,
 } from "./mediaOrphans";
 
 beforeEach(() => {
@@ -155,47 +155,49 @@ describe("media orphan queueing", () => {
     expect((await asset(t, assetId))?.storage_delete_status).toBe("pending");
   });
 
-  test("the sweep queues only unreferenced finalized assets and honors the limit", async () => {
+  test("the sweep checks an upload once, when its grace ends, and leaves later removals to their write", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    const linked = await insertAsset(t, couple.first.userId, couple.coupleId);
-    await insertMemoryWithMedia(t, couple, linked);
-    const orphanA = await insertAsset(t, couple.first.userId, couple.coupleId, { updated_at: "2026-10-10T10:00:00.000Z" });
-    const orphanB = await insertAsset(t, couple.first.userId, couple.coupleId, { updated_at: "2026-10-10T10:30:00.000Z" });
+    // As `finalize_media_upload` sets it for an upload finalized at 11:00.
+    const due = { orphan_check_at: "2026-10-17T11:00:00.000Z" };
+    const linked = await insertAsset(t, couple.first.userId, couple.coupleId, due);
+    const memoryId = await insertMemoryWithMedia(t, couple, linked);
+    const orphanA = await insertAsset(t, couple.first.userId, couple.coupleId, due);
+    const orphanB = await insertAsset(t, couple.first.userId, couple.coupleId, due);
     // Fresh uploads may still be waiting for an offline write to attach them.
-    expect(await t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx))).toMatchObject({ queued: 0 });
-    vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
-    expect(await t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx, 1))).toMatchObject({ queued: 1 });
+    expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx))).toEqual({ queued: 0, more: false });
+
+    vi.setSystemTime(new Date("2026-10-17T11:01:00.000Z"));
+    expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx, 2))).toEqual({ queued: 1, more: true });
+    expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx, 2))).toEqual({ queued: 1, more: false });
     expect((await asset(t, orphanA))?.storage_delete_status).toBe("pending");
-    expect((await asset(t, orphanB))?.storage_delete_status).toBe("none");
-    expect(await t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx))).toMatchObject({ queued: 1 });
-    expect((await asset(t, linked))?.storage_delete_status).toBe("none");
-    await expect(t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx, 0))).rejects.toThrow(
+    expect((await asset(t, orphanB))?.storage_delete_status).toBe("pending");
+    const kept = await asset(t, linked);
+    expect(kept?.storage_delete_status).toBe("none");
+    expect(kept?.orphan_check_at).toBeUndefined();
+
+    // Once the memory goes, the sweep no longer looks: the delete queues the file.
+    await t.run(async (ctx) => {
+      const memory = await ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", memoryId)).unique();
+      await ctx.db.patch(memory!._id, { deleted_at: "2026-10-17T11:00:00.000Z" });
+    });
+    expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx))).toEqual({ queued: 0, more: false });
+    await t.run((ctx) => queueMemoryMediaAssetsIfOrphaned(ctx, memoryId));
+    expect((await asset(t, linked))?.storage_delete_status).toBe("pending");
+    await expect(t.run((ctx) => queueDueOrphanedMediaAssets(ctx, 0))).rejects.toThrow(
       /23514.*orphaned media queue limit is out of range/,
     );
   });
 
-  test("the sweep pages through every failed deletion and queues a deleted one without waiting out the grace", async () => {
+  test("an old referenced asset is never queued by the sweep", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    const failed = { storage_delete_status: "failed", deleted_at: "2026-10-10T11:30:00.000Z" };
-    const ids = [
-      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
-      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
-      await insertAsset(t, couple.first.userId, couple.coupleId, failed),
-    ];
-    // An upload nobody deleted still waits for the write that attaches it.
-    const fresh = await insertAsset(t, couple.first.userId, couple.coupleId);
-
-    let cursor: string | null = null;
-    let pages = 0;
-    do {
-      const page: { continueCursor: string | null } = await t.run((ctx) => queueOrphanedMediaAssetsForDelete(ctx, 1, cursor));
-      cursor = page.continueCursor;
-      pages += 1;
-    } while (cursor !== null && pages < 10);
-    expect(cursor).toBeNull();
-    for (const id of ids) expect((await asset(t, id))?.storage_delete_status).toBe("pending");
-    expect((await asset(t, fresh))?.storage_delete_status).toBe("none");
+    const linked = await insertAsset(t, couple.first.userId, couple.coupleId, { orphan_check_at: "2026-10-10T11:00:00.000Z" });
+    await insertMemoryWithMedia(t, couple, linked);
+    for (const time of ["2026-10-10T12:00:00.000Z", "2027-10-10T12:00:00.000Z"]) {
+      vi.setSystemTime(new Date(time));
+      expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx))).toEqual({ queued: 0, more: false });
+    }
+    expect((await asset(t, linked))?.storage_delete_status).toBe("none");
   });
 });

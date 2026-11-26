@@ -161,6 +161,7 @@ async function queueForDelete(ctx: WriterCtx, asset: Doc<"media_assets">): Promi
       deleted_at: asset.deleted_at ?? nowIso(),
       storage_delete_status: "pending" as const,
       last_storage_delete_error: undefined,
+      orphan_check_at: undefined,
     }),
   );
 }
@@ -168,7 +169,9 @@ async function queueForDelete(ctx: WriterCtx, asset: Doc<"media_assets">): Promi
 /**
  * Port of `internal.queue_orphaned_media_asset_for_delete`. Marks a finalized
  * asset for storage deletion when nothing live references it. Returns true when
- * the asset was queued.
+ * the asset was queued. Every write that takes away a reference `mediaAssetHasLiveReference`
+ * counts calls this, or one of the helpers below, after its last write: the sweep never looks
+ * at a file again once its upload grace is over.
  */
 export async function queueOrphanedMediaAssetForDelete(
   ctx: WriterCtx,
@@ -189,53 +192,48 @@ const UNATTACHED_UPLOAD_GRACE_MS = 7 * 24 * 3_600_000;
 // The app sets a profile photo right after its upload, and an account without a subscription can
 // upload them, so an unused one goes after a day.
 const UNATTACHED_PROFILE_PHOTO_GRACE_MS = 24 * 3_600_000;
+// A deletion that ran out of tries, or found the file still shown, is looked at again this much later.
+const FAILED_DELETE_RECHECK_MS = 6 * 3_600_000;
 
-/** The statuses the sweep pages through, in order. A `failed` row goes back in the queue once nothing shows it. */
-const SWEPT_STATUSES = ["none", "failed"] as const;
+/** `orphan_check_at` for an upload finalized at `finalizedAt`: the end of its grace. */
+export function orphanCheckAfterUpload(purpose: Doc<"media_assets">["upload_purpose"], finalizedAt: string): string {
+  return addMs(finalizedAt, purpose === "profile_photo" ? UNATTACHED_PROFILE_PHOTO_GRACE_MS : UNATTACHED_UPLOAD_GRACE_MS);
+}
+
+/** `orphan_check_at` for a deletion that failed at `now`. */
+export function orphanCheckAfterFailedDelete(now: string): string {
+  return addMs(now, FAILED_DELETE_RECHECK_MS);
+}
 
 /**
- * Port of `internal.queue_orphaned_media_assets_for_delete`: the sweep for
- * orphans that no write path caught. Visits one page of `limit` assets, first
- * the healthy ones and then the failed deletions, oldest first, and returns the
- * cursor for the next page (null when done). Skips assets finalized within
- * `UNATTACHED_UPLOAD_GRACE_MS`, or a day for a profile photo, unless something
- * deleted them already.
+ * Port of `internal.queue_orphaned_media_assets_for_delete`, narrowed to the files no write path
+ * can queue: an upload nobody attached by the end of its grace, and a failed deletion due another
+ * try. Checks up to `limit` assets whose `orphan_check_at` has come, queues those nothing shows,
+ * and clears the check on the rest, so each check runs once and leaves the range. Returns whether
+ * a full page came back.
  */
-export async function queueOrphanedMediaAssetsForDelete(
+export async function queueDueOrphanedMediaAssets(
   ctx: WriterCtx,
   limit = 200,
-  cursor: string | null = null,
-): Promise<{ queued: number; continueCursor: string | null }> {
+): Promise<{ queued: number; more: boolean }> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
     return fail("23514", "orphaned media queue limit is out of range");
   }
-  // The cursor is the status being paged and that status's own cursor, so each call pages one range.
-  const [phase, statusCursor] = cursor === null ? [0, null] : (JSON.parse(cursor) as [number, string | null]);
-  const status = SWEPT_STATUSES[phase];
-  if (status === undefined) return fail("23514", "orphaned media queue cursor is invalid");
-  const now = nowIso();
-  const finalizedBefore = addMs(now, -UNATTACHED_UPLOAD_GRACE_MS);
-  const profilePhotoFinalizedBefore = addMs(now, -UNATTACHED_PROFILE_PHOTO_GRACE_MS);
-  const page = await ctx.db
+  const due = await ctx.db
     .query("media_assets")
-    .withIndex("by_storage_delete_status_updated_at", (q) => q.eq("storage_delete_status", status))
-    .paginate({ cursor: statusCursor, numItems: limit });
+    .withIndex("by_orphan_check_at", (q) => q.gt("orphan_check_at", undefined).lte("orphan_check_at", nowIso()))
+    .take(limit);
   let queued = 0;
-  for (const asset of page.page) {
-    // The grace keeps an upload for a write still waiting on a phone. A deleted asset has no such write.
-    const graceEnd = asset.upload_purpose === "profile_photo" ? profilePhotoFinalizedBefore : finalizedBefore;
-    if (asset.deleted_at === undefined && asset.upload_finalized_at !== undefined && asset.upload_finalized_at > graceEnd) continue;
+  for (const asset of due) {
     if (isQueueable(asset) && !(await mediaAssetHasLiveReference(ctx, asset.id))) {
       await queueForDelete(ctx, asset);
       queued += 1;
+    } else {
+      // Shown, or already queued: whatever takes its last reference away queues it.
+      await ctx.db.patch(asset._id, { orphan_check_at: undefined });
     }
   }
-  const next: [number, string | null] | null = !page.isDone
-    ? [phase, page.continueCursor]
-    : phase + 1 < SWEPT_STATUSES.length
-      ? [phase + 1, null]
-      : null;
-  return { queued, continueCursor: next === null ? null : JSON.stringify(next) };
+  return { queued, more: due.length === limit };
 }
 
 /**

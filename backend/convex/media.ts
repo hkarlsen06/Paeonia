@@ -22,7 +22,13 @@ import {
   normalizeMediaFileExtension,
   storageSha256Hex,
 } from "./lib/mediaAssets";
-import { blobIsReferenced, mediaAssetHasLiveReference, queueOrphanedMediaAssetsForDelete } from "./lib/mediaOrphans";
+import {
+  blobIsReferenced,
+  mediaAssetHasLiveReference,
+  orphanCheckAfterFailedDelete,
+  orphanCheckAfterUpload,
+  queueDueOrphanedMediaAssets,
+} from "./lib/mediaOrphans";
 import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { isCorpseUploadPurpose, reserveCorpseUpload } from "./lib/exquisiteCorpse"; // Exquisite corpse
@@ -550,6 +556,7 @@ export const finalize_media_upload = mutation({
             height,
             duration_ms: durationMs,
             upload_finalized_at: finalizedAt,
+            orphan_check_at: orphanCheckAfterUpload(asset.upload_purpose, finalizedAt),
             storage_id: storageId,
           }),
         );
@@ -762,8 +769,8 @@ async function deleteOldExpiredReservations(ctx: MutationCtx, now: string, limit
  * Port of `claim_media_storage_deletes` plus the Edge Function loop. Deletes the
  * blob of every queued asset that nothing live references. A `pending` asset starts
  * a round of `maxAttempts` tries, `retryAfterMs` apart, and `storage_delete_attempts`
- * counts the tries of that round. A round that runs out leaves the asset `failed`, and
- * `sweep_orphan_storage` queues it for a new round 6 hours later.
+ * counts the tries of that round. A round that runs out, or an asset something still shows, is
+ * left `failed`, and `sweep_orphan_storage` looks at it again 6 hours later.
  */
 export async function deleteQueuedMediaStorage(
   ctx: MutationCtx,
@@ -789,7 +796,6 @@ export async function deleteQueuedMediaStorage(
     for (const asset of queued) {
       if (picked.length >= limit) break;
       // A row that can never be deleted leaves the queue, so the next run reads fresh rows.
-      // `failed` rows go back in the queue when their last reference goes (`queueOrphanedMediaAssetForDelete`).
       const spent = status === "retrying" && asset.storage_delete_attempts >= maxAttempts;
       if (spent || (await mediaAssetHasLiveReference(ctx, asset.id))) {
         await ctx.db.patch(
@@ -797,6 +803,7 @@ export async function deleteQueuedMediaStorage(
           withUpdatedAt({
             storage_delete_status: "failed" as const,
             last_storage_delete_error: spent ? "storage delete attempts used up" : "media is still in use",
+            orphan_check_at: orphanCheckAfterFailedDelete(now),
           }),
         );
         continue;
@@ -831,6 +838,7 @@ export async function deleteQueuedMediaStorage(
           storage_deleted_at: now,
           storage_delete_attempts: attempts,
           last_storage_delete_error: undefined,
+          orphan_check_at: undefined,
           storage_id: undefined,
         }),
       );
@@ -844,6 +852,7 @@ export async function deleteQueuedMediaStorage(
           storage_delete_status: attempts >= maxAttempts ? ("failed" as const) : ("retrying" as const),
           storage_delete_attempts: attempts,
           last_storage_delete_error: message === "" ? undefined : message,
+          ...(attempts >= maxAttempts ? { orphan_check_at: orphanCheckAfterFailedDelete(now) } : {}),
         }),
       );
     }
@@ -918,25 +927,26 @@ export const expire_pending_uploads = internalMutation({
 });
 
 /**
- * The 6 hour job. Queues orphaned assets nothing caught, one page per run, and schedules the next
- * page until every asset was checked. The first page also deletes the first page of unreferenced
- * blobs and starts `sweep_orphan_blobs` on the rest. `blobs` counts the first page only.
+ * The 6 hour job. Queues the assets whose orphan check has come (`queueDueOrphanedMediaAssets`), one
+ * page per run, and schedules the next page while a full one came back. The first page also
+ * deletes the first page of unreferenced blobs and starts `sweep_orphan_blobs` on the rest.
+ * `blobs` counts the first page only.
  */
 export const sweep_orphan_storage = internalMutation({
-  args: { limit: v.optional(v.number()), cursor: v.optional(v.string()) },
+  args: { limit: v.optional(v.number()), continued: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     // The cron starts a chain only when the last one finished, so a slow chain never runs twice.
-    if (args.cursor === undefined && (await chainIsRunning(ctx, "orphan_asset_sweep"))) return { queued: 0, blobs: 0 };
-    const { queued, continueCursor } = await queueOrphanedMediaAssetsForDelete(ctx, args.limit, args.cursor ?? null);
-    if (continueCursor !== null) {
+    if (!args.continued && (await chainIsRunning(ctx, "orphan_asset_sweep"))) return { queued: 0, blobs: 0 };
+    const { queued, more } = await queueDueOrphanedMediaAssets(ctx, args.limit);
+    if (more) {
       const next = await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_storage, {
         limit: args.limit,
-        cursor: continueCursor,
+        continued: true,
       });
       await recordChainPage(ctx, "orphan_asset_sweep", next);
     }
     // A blob sweep still going from an earlier start covers most of this window, which overlaps its own.
-    if (args.cursor !== undefined || (await chainIsRunning(ctx, "orphan_blob_sweep"))) return { queued, blobs: 0 };
+    if (args.continued || (await chainIsRunning(ctx, "orphan_blob_sweep"))) return { queued, blobs: 0 };
     const windowEnd = Date.now() - ORPHAN_BLOB_MIN_AGE_MS;
     const limit = args.limit ?? 500;
     const blobs = await sweepOrphanStorage(ctx, windowEnd, limit, null);

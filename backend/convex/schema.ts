@@ -1317,6 +1317,10 @@ export default defineSchema({
     storage_deleted_at: optTs,
     storage_delete_attempts: v.number(),
     last_storage_delete_error: optString,
+    // When the orphan sweep next asks whether anything shows the file: when a finalized upload's
+    // grace ends, and some hours after a deletion failed. Every other way a file stops being shown
+    // queues it at once (`lib/mediaOrphans.ts`).
+    orphan_check_at: optTs,
     // Convex file storage id. Set when the upload finishes.
     storage_id: v.optional(v.id("_storage")),
     created_at: ts,
@@ -1330,6 +1334,7 @@ export default defineSchema({
     .index("by_owner_user_id_upload_status_upload_purpose", ["owner_user_id", "upload_status", "upload_purpose"])
     .index("by_storage_delete_status_updated_at", ["storage_delete_status", "updated_at"])
     .index("by_upload_status_upload_expires_at", ["upload_status", "upload_expires_at"])
+    .index("by_orphan_check_at", ["orphan_check_at"])
     .index("by_storage_id", ["storage_id"])
     // The relationship cleanup and purge read only the files of a couple they still have to change.
     .index("by_couple_id_bucket_storage_delete_status_deleted_at", [

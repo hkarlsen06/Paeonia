@@ -96,8 +96,8 @@ crons.interval("delete-expired-notes", { minutes: 15 }, internal.stories.delete_
 // Replaces the cleanup-media-storage Edge Function, claim_media_storage_deletes, and
 // claim_expired_pending_uploads. The SQL drain ran after each queueing write; the other two had no schedule.
 crons.interval("cleanup-media-storage", { minutes: 5 }, internal.media.cleanup_media_storage, {});
-// New in Convex: replaces operator runs of queue_orphaned_media_assets_for_delete and
-// removes uploaded blobs that no media asset references. See media.ts.
+// New in Convex: queues uploads nobody attached by the end of their grace and failed deletions due
+// another try (`orphan_check_at`), and removes uploaded blobs that no media asset references. See media.ts.
 crons.interval("sweep-orphan-media-storage", { hours: 6 }, internal.media.sweep_orphan_storage, {});
 
 // New in Convex: internal.expire_stale_entitlements had no pg_cron job. Entitlement checks compare

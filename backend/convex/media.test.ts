@@ -973,7 +973,7 @@ describe("storage cleanup", () => {
     await queueForDelete(t, up.assetId);
     expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ claimed: 0, deleted: 0 });
     expect(await blobExists(t, up.storageId)).toBe(true);
-    // It leaves the queue, and the orphan check queues it again once the memory is gone.
+    // It leaves the queue, and deleting the memory queues it again.
     expect((await asset(t, up.assetId))?.storage_delete_status).toBe("failed");
   });
 
@@ -994,17 +994,18 @@ describe("storage cleanup", () => {
     expect(await blobExists(t, spent.storageId)).toBe(true);
   });
 
-  test("a failed asset gets a new round of tries once the sweep queues it again", async () => {
+  test("a failed asset gets a new round of tries 6 hours later", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
-    await queueForDelete(t, up.assetId, { storage_delete_status: "failed", storage_delete_attempts: 5 });
+    await queueForDelete(t, up.assetId, { storage_delete_status: "retrying", storage_delete_attempts: 5, updated_at: "2026-10-10T10:00:00.000Z" });
+    await t.mutation(internal.media.cleanup_media_storage, {});
+    expect((await asset(t, up.assetId))?.storage_delete_status).toBe("failed");
 
-    vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
-    // The sweep reads the failed rows on a later page of its chain.
-    await t.mutation(internal.media.sweep_orphan_storage, {});
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await asset(t, up.assetId))?.storage_delete_status).toBe("pending");
+    vi.setSystemTime(new Date("2026-10-10T17:59:00.000Z"));
+    expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ queued: 0 });
+    vi.setSystemTime(new Date("2026-10-10T18:01:00.000Z"));
+    expect(await t.mutation(internal.media.sweep_orphan_storage, {})).toMatchObject({ queued: 1 });
     expect(await t.mutation(internal.media.cleanup_media_storage, {})).toMatchObject({ claimed: 1, deleted: 1 });
     expect(await asset(t, up.assetId)).toMatchObject({ storage_delete_status: "deleted", storage_delete_attempts: 1 });
     expect(await blobExists(t, up.storageId)).toBe(false);
@@ -1040,7 +1041,6 @@ describe("storage cleanup", () => {
     expect(await blobExists(t, fresh)).toBe(true);
     // A day-old upload may still be waiting for an offline write to attach it.
     expect((await asset(t, orphanAsset.assetId))?.storage_delete_status).toBe("none");
-    // The sweep's next page, through the failed deletions, ends its chain.
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     vi.setSystemTime(new Date("2026-10-17T12:00:01.000Z"));
