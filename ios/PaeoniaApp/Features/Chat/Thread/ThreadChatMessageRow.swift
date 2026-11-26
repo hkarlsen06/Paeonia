@@ -50,10 +50,6 @@ struct ThreadChatMessageRow: View {
     @State var payloadFrame: CGRect = .zero
 
     var isCurrentUser: Bool { row.isCurrentUser }
-    /// The partner's bubbles start after this column, and so does a call they placed.
-    private var partnerAvatarSlotWidth: CGFloat {
-        Self.avatarSize * (1 + 2 * (avatarStyling?.decorations.partner.outset ?? 0))
-    }
     private var groupContext: ThreadChatGroupContext { row.groupContext }
     /// The long-press menu shows a still copy of the row, so its gestures stay off.
     var isInMenu: Bool { messageFrame != nil }
@@ -77,7 +73,6 @@ struct ThreadChatMessageRow: View {
         case let .message(message) where message.call != nil:
             // A tap on a reply's quote of the call lands here and lights the row up like a message.
             ThreadChatCallRow(message: message, isOwn: isCurrentUser)
-                .padding(.leading, isCurrentUser ? 0 : partnerAvatarSlotWidth + PaeoniaSpacing.space8)
                 .background(isHighlighted ? Color.paeoniaAccentPrimary.opacity(0.14) : Color.clear)
         case let .message(message) where message.talk != nil: ThreadChatTalkRow(message: message, isOwn: isCurrentUser)
         default:
@@ -90,7 +85,7 @@ struct ThreadChatMessageRow: View {
             HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
                 if !isCurrentUser {
                     avatarSlot
-                        .frame(width: partnerAvatarSlotWidth)
+                        .frame(width: Self.avatarSize * (1 + 2 * (avatarStyling?.decorations.partner.outset ?? 0)))
                 }
                 VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 3) {
                     payload

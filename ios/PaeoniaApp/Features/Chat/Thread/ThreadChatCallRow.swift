@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// A call's row in "Just us", on the caller's side like a message: a quiet line for a missed,
-/// declined, unanswered or plain finished call, and a card when the call left photos, games or a
-/// daily question.
+/// A call's row in the middle of "Just us": a quiet line for a missed, declined, unanswered or
+/// plain finished call, and a centered card when the call left photos, games or a daily question.
 /// It has no reply, edit, reaction or report actions. A reply to it quotes its title and time
 /// (`ThreadChatReplyPreview.call`).
 struct ThreadChatCallRow: View {
@@ -18,7 +17,6 @@ struct ThreadChatCallRow: View {
     private var isFromPartnerUnanswered: Bool { call?.outcome == .missed && !isOwn }
     /// Only a call the person missed stands out. One they declined is not news to them.
     private var isMissedFromPartner: Bool { isFromPartnerUnanswered && call?.marksUnread == true }
-    private var side: HorizontalAlignment { isOwn ? .trailing : .leading }
 
     var body: some View {
         if let call {
@@ -29,7 +27,7 @@ struct ThreadChatCallRow: View {
                     quietRow(for: call)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .center))
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space12)
             .accessibilityIdentifier("chat.callRow")
@@ -37,7 +35,7 @@ struct ThreadChatCallRow: View {
     }
 
     private func quietRow(for call: ThreadChatCall) -> some View {
-        VStack(alignment: side, spacing: PaeoniaSpacing.space8) {
+        VStack(spacing: PaeoniaSpacing.space8) {
             header(for: call, prominent: isMissedFromPartner)
             if isFromPartnerUnanswered {
                 CallBackButton()
@@ -81,7 +79,7 @@ struct ThreadChatCallRow: View {
                 .foregroundStyle(.paeoniaTextTertiary)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
-        .multilineTextAlignment(isOwn ? .trailing : .leading)
+        .multilineTextAlignment(.center)
         .accessibilityElement(children: .combine)
     }
 
