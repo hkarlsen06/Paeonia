@@ -35,10 +35,12 @@ struct PresencePlacePill: View {
     private var label: some View {
         HStack(spacing: PaeoniaSpacing.space4 * scale) {
             icon
+            // A place's name is short, so the pill always fits it whole, also while its width animates.
             Text(verbatim: title)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
+                .fixedSize()
         }
         .padding(.leading, PaeoniaSpacing.space4 * scale)
         .padding(.trailing, PaeoniaSpacing.space8 * scale)

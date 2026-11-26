@@ -123,9 +123,10 @@ extension PresencePillStatus {
         return String(localized: .presenceStatusHere)
     }
 
-    /// "Robin is here. Playing Mind Meld", for VoiceOver on the avatar.
+    /// "Robin is here. Playing Mind Meld", for VoiceOver on the avatar. A notice is announced as it
+    /// shows, so an away partner's label only says they are away.
     func accessibilityLabel(partnerName: String) -> LocalizedStringResource {
-        if isAway, callout == nil { return .presenceAvatarAccessibilityLabelAway(partnerName) }
+        if isAway { return .presenceAvatarAccessibilityLabelAway(partnerName) }
         if callout == nil, presence?.place == nil { return .presenceAvatarAccessibilityLabelHere(partnerName) }
         return .presenceAvatarAccessibilityLabel(partnerName, headline)
     }

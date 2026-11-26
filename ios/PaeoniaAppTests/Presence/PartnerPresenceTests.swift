@@ -43,6 +43,8 @@ struct PresenceRelayRoomTests {
 
         room.expire(now: start.addingTimeInterval(PresenceRelayRoom.rejoinGrace))
         #expect(room.partner == .away)
+        room.expire(now: start.addingTimeInterval(PresenceRelayRoom.rejoinGrace + PresenceRelayRoom.departureHold))
+        #expect(room.partner == nil)
     }
 
     @Test func partnerSocketsThatHaveNotReportedLeaveItToTheServer() {
@@ -52,9 +54,25 @@ struct PresenceRelayRoomTests {
         #expect(room.partner == nil)
 
         room.expire(now: start.addingTimeInterval(PresenceRelayRoom.reportWait))
-        #expect(room.partner == .away)
+        #expect(room.partner == nil)
+    }
 
-        room.apply(.disconnected, now: start.addingTimeInterval(10))
+    /// A partner whose phone could not reach the relay is still in the app as far as the server knows.
+    @Test func aPartnerWithNoSocketIsLeftToTheServer() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 0), now: start)
+        #expect(room.partner == nil)
+    }
+
+    @Test func thePartnersLastSocketLeavingCountsAsAwayUntilTheServerHasNoticed() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 0), now: start)
+        room.apply(.partnerJoined(socketID: "robin"), now: start)
+        room.apply(.partnerLeft(socketID: "robin", reason: .closed), now: start)
+        #expect(room.partner == .away)
+        #expect(room.nextDeadline == start.addingTimeInterval(PresenceRelayRoom.departureHold))
+
+        room.expire(now: start.addingTimeInterval(PresenceRelayRoom.departureHold))
         #expect(room.partner == nil)
     }
 
@@ -99,6 +117,29 @@ struct PartnerPresenceModelTests {
         try await harness.until { harness.model.partner != nil }
         #expect(harness.model.partner == .away(since: nil))
         #expect(harness.model.mode.shownNotice == nil)
+    }
+
+    /// The partner's phone may not reach the relay. The server still has them in the app.
+    @Test func aPartnerWithNoRelaySocketIsHereWhileTheServerSaysSo() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.link.continuation.yield(.connected(socketID: "me", partnerSockets: 0))
+        harness.readings.yield(reading(PartnerPresence(place: .tab(.us))))
+        try await harness.until { harness.model.partner?.presence?.place == .tab(.us) }
+    }
+
+    /// SwiftUI may start the next run before the last one finishes.
+    @Test func aRunThatEndsLateLeavesTheNextRunsSocketOpen() async throws {
+        let harness = PresenceHarness()
+        let first = harness.start()
+        try await harness.until { harness.gateway.openedLinks == 1 }
+        let second = harness.start()
+        defer { second.cancel() }
+        try await harness.until { harness.gateway.openedLinks == 2 }
+        first.cancel()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!harness.gateway.links[1].isClosed)
     }
 
     @Test func aDroppedConnectionKeepsThePartnerWhereTheyWere() async throws {
@@ -187,10 +228,10 @@ private final class PresenceHarness {
     let gateway: FakePresenceGateway
     let model: PartnerPresenceModel
     var readings: AsyncStream<PartnerPresenceReading?>.Continuation { gateway.continuation }
-    var link: FakePresenceLink { gateway.link }
+    var link: FakePresenceLink { gateway.links[max(gateway.openedLinks - 1, 0)] }
 
     init() {
-        gateway = FakePresenceGateway(link: FakePresenceLink())
+        gateway = FakePresenceGateway()
         model = PartnerPresenceModel(gateway: gateway)
     }
 
@@ -208,19 +249,37 @@ private final class PresenceHarness {
 }
 
 private final class FakePresenceGateway: PartnerPresenceGateway, @unchecked Sendable {
-    let stream: AsyncStream<PartnerPresenceReading?>
-    let continuation: AsyncStream<PartnerPresenceReading?>.Continuation
-    let link: FakePresenceLink
+    /// Each run reads its own stream and opens its own link, as the live gateway does.
+    private var continuations: [AsyncStream<PartnerPresenceReading?>.Continuation] = []
+    /// The stream the next run reads.
+    private var pending = AsyncStream<PartnerPresenceReading?>.makeStream()
+    private(set) var links: [FakePresenceLink]
+    private(set) var openedLinks = 0
 
-    init(link: FakePresenceLink) {
-        self.link = link
-        (stream, continuation) = AsyncStream.makeStream()
+    @MainActor init() {
+        links = [FakePresenceLink()]
+    }
+
+    /// The stream of the newest run, or of the run about to start.
+    var continuation: AsyncStream<PartnerPresenceReading?>.Continuation {
+        continuations.last ?? pending.continuation
     }
 
     func setInApp(_: Bool, isDrawing _: Bool, memoryPhoto _: MemoryPhotoPlace?) {}
     func setShowsPresence(_ shows: Bool) -> Bool { shows }
-    func readings(coupleID _: UUID) -> AsyncStream<PartnerPresenceReading?> { stream }
-    @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? { link }
+
+    func readings(coupleID _: UUID) -> AsyncStream<PartnerPresenceReading?> {
+        let current = pending
+        continuations.append(current.continuation)
+        pending = AsyncStream.makeStream()
+        return current.stream
+    }
+
+    @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? {
+        if openedLinks == links.count { links.append(FakePresenceLink()) }
+        openedLinks += 1
+        return links[openedLinks - 1]
+    }
 }
 
 @MainActor
@@ -233,6 +292,8 @@ private final class FakePresenceLink: PresenceRelayLink {
         (events, continuation) = AsyncStream.makeStream()
     }
 
+    private(set) var isClosed = false
+
     func send(_ body: PresenceRelayMessage.Body) { sent.append(body) }
-    func close() {}
+    func close() { isClosed = true }
 }

@@ -117,6 +117,8 @@ final class PartnerPresenceModel {
     private var lastWrite: Task<Void, Never>?
     /// Between the start and the end of `run`, when heartbeats go out.
     private var isRunning = false
+    /// The newest `run`, the only one that may close the room and the socket.
+    private var currentRun: UUID?
 
     /// The heartbeat comes 2.5 times per timeout (`APP_PRESENCE_TIMEOUT_MS`, 30 seconds).
     init(
@@ -193,16 +195,22 @@ final class PartnerPresenceModel {
     func run(coupleID: UUID) async {
         if self.coupleID != coupleID { forget(coupleID: coupleID) }
         let heartbeat = Task { await beat() }
+        let run = UUID()
+        currentRun = run
         isRunning = true
         isFollowingLive = false
         connectRelay(coupleID: coupleID)
         defer {
-            isRunning = false
             heartbeat.cancel()
-            leaveRoom()
-            disconnectRelay()
-            isReadingLive = false
-            deadlineTask?.cancel()
+            // A run that ends after the next one started leaves that run's room and socket alone.
+            if currentRun == run {
+                currentRun = nil
+                isRunning = false
+                leaveRoom()
+                disconnectRelay()
+                isReadingLive = false
+                deadlineTask?.cancel()
+            }
         }
         for await reading in gateway.readings(coupleID: coupleID) {
             guard !Task.isCancelled else { return }

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// What one phone tells the partner's phones in the couple's presence room on the relay
 /// (`backend/docs/games-and-relay.md`). The relay forwards it as is. A phone sends it as it connects,
@@ -80,12 +81,17 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
     /// How long the room waits for the partner's sockets that were there before this phone to say
     /// where they are. After that the server's rooms decide.
     static let reportWait: TimeInterval = 3
+    /// How long the room says the partner is away after their last socket left. Past that the server
+    /// decides, which has noticed by then (its app room drops a phone after 30 seconds).
+    static let departureHold: TimeInterval = 45
 
     private(set) var ownSocket: String?
     private(set) var sockets: [String: Socket] = [:]
     /// Partner sockets the welcome counted that have not said where they are, and until when the
     /// room waits for them.
     private(set) var awaitingPeers: Awaiting?
+    /// Until when the partner counts as away because their last socket left.
+    private(set) var departedUntil: Date?
 
     struct Awaiting: Equatable, Sendable {
         var count: Int
@@ -104,10 +110,12 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
             sockets = [:]
             awaitingPeers = partnerSockets > 0
                 ? Awaiting(count: partnerSockets, until: now.addingTimeInterval(Self.reportWait)) : nil
+            departedUntil = nil
         case .disconnected, .unavailable:
             ownSocket = nil
             sockets = [:]
             awaitingPeers = nil
+            departedUntil = nil
         case let .partnerJoined(socketID):
             if case .leaving = sockets[socketID] {} else if sockets[socketID] == nil { sockets[socketID] = .joined }
         case let .partnerLeft(socketID, reason):
@@ -117,22 +125,30 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
             }
             if reason?.isFinal == false, case let .reported(report) = socket {
                 sockets[socketID] = .leaving(was: report, until: now.addingTimeInterval(Self.rejoinGrace))
+            } else {
+                departedUntil = now.addingTimeInterval(Self.departureHold)
             }
         case let .partner(body):
             if sockets[body.from] == nil { awaitingPeers = awaitingPeers?.less }
             sockets[body.from] = .reported(Report(here: body.here, place: body.place, at: now))
+            departedUntil = nil
             // A socket that comes back after its session ended takes the place of the one that left.
             sockets = sockets.filter { _, socket in if case .leaving = socket { false } else { true } }
         }
         expire(now: now)
     }
 
-    /// Forgets the sockets whose grace ran out, and stops waiting for sockets that never reported.
+    /// Forgets the sockets whose grace ran out, which then count as gone, stops waiting for sockets
+    /// that never reported, and hands an old departure to the server.
     mutating func expire(now: Date) {
-        sockets = sockets.filter { _, socket in
-            if case let .leaving(_, until) = socket { until > now } else { true }
+        for (id, socket) in sockets {
+            if case let .leaving(_, until) = socket, until <= now {
+                sockets[id] = nil
+                departedUntil = until.addingTimeInterval(Self.departureHold)
+            }
         }
         if let awaiting = awaitingPeers, awaiting.until <= now { awaitingPeers = nil }
+        if let departedUntil, departedUntil <= now { self.departedUntil = nil }
     }
 
     /// The next time `expire` changes something.
@@ -140,11 +156,12 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
         let leaving = sockets.values.compactMap { socket -> Date? in
             if case let .leaving(_, until) = socket { until } else { nil }
         }
-        return (leaving + [awaitingPeers?.until].compactMap { $0 }).min()
+        return (leaving + [awaitingPeers?.until, departedUntil].compactMap { $0 }).min()
     }
 
-    /// Where the partner is, or nil while the room can't say: this phone is not connected, or a partner
-    /// socket has not said where it is yet.
+    /// Where the partner is, or nil while the room can't say. A partner with no socket here is not
+    /// away. Their phone may have no relay, so the server decides. The room says away only when a
+    /// socket says so, or when the partner's last socket just left.
     var partner: RelayPartner? {
         guard isConnected else { return nil }
         let reported = sockets.values.compactMap { socket -> Report? in
@@ -154,8 +171,9 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
             }
         }
         if let newest = reported.filter(\.here).max(by: { $0.at < $1.at }) { return .here(newest.place) }
-        let isWaiting = awaitingPeers != nil || sockets.values.contains(.joined)
-        return isWaiting ? nil : .away
+        if !reported.isEmpty { return .away }
+        if awaitingPeers != nil || sockets.values.contains(.joined) { return nil }
+        return departedUntil == nil ? nil : .away
     }
 }
 
@@ -178,11 +196,23 @@ final class LivePresenceRelayLink: PresenceRelayLink {
     private let connection: WidgetLiveConnection
     private let encoder = JSONEncoder()
 
+    private static let logger = Logger(subsystem: "no.paeonia.app", category: "Presence")
+
     init(coupleID: UUID, client: PaeoniaConvexClient) {
         (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
+        let logger = Self.logger
         connection = WidgetLiveConnection(
             coupleID: coupleID,
-            ticketProvider: { _ in try await client.mutation("appPresence:create_presence_live_ticket") },
+            ticketProvider: { _ in
+                do {
+                    let ticket: WidgetLiveTicket? = try await client.mutation("appPresence:create_presence_live_ticket")
+                    if ticket == nil { logger.notice("Presence room: no ticket") }
+                    return ticket
+                } catch {
+                    logger.error("Presence room: ticket failed: \(error.localizedDescription, privacy: .public)")
+                    throw error
+                }
+            },
             keepAlive: .presence)
         let continuation = continuation
         let decoder = JSONDecoder()
@@ -190,32 +220,47 @@ final class LivePresenceRelayLink: PresenceRelayLink {
             switch message.type {
             case .welcome:
                 guard let id = message.id else { return }
+                logger.notice("Presence room: connected with \(message.peers ?? 0) partner sockets")
                 continuation.yield(.connected(socketID: id, partnerSockets: message.peers ?? 0))
             case .joined:
                 guard let id = message.id else { return }
+                logger.notice("Presence room: a socket joined")
                 continuation.yield(.partnerJoined(socketID: id))
             case .left:
                 guard let id = message.id else { return }
+                logger.notice("Presence room: a socket left (\(message.reason ?? "no reason", privacy: .public))")
                 continuation.yield(.partnerLeft(socketID: id, reason: message.reason.flatMap(PresenceRelayLeave.init)))
             case .live, .liveEnd, .ops, .hello:
                 break
             }
         }
         connection.onPresenceData = { data in
-            guard let message = try? decoder.decode(PresenceRelayMessage.self, from: data) else { return }
+            guard let message = try? decoder.decode(PresenceRelayMessage.self, from: data) else {
+                logger.error("Presence room: a message did not decode")
+                return
+            }
+            logger.notice("Presence room: partner here \(message.presence.here)")
             continuation.yield(.partner(message.presence))
         }
-        connection.onDisconnect = { continuation.yield(.disconnected) }
-        connection.onUnavailable = { continuation.yield(.unavailable) }
+        connection.onDisconnect = {
+            logger.notice("Presence room: disconnected")
+            continuation.yield(.disconnected)
+        }
+        connection.onUnavailable = {
+            logger.notice("Presence room: unavailable")
+            continuation.yield(.unavailable)
+        }
         connection.start()
     }
 
     func send(_ body: PresenceRelayMessage.Body) {
         guard let data = try? encoder.encode(PresenceRelayMessage(presence: body)) else { return }
+        Self.logger.notice("Presence room: sent here \(body.here)")
         connection.send(presenceData: data)
     }
 
     func close() {
+        Self.logger.notice("Presence room: closed by this phone")
         connection.stop()
         continuation.finish()
     }
