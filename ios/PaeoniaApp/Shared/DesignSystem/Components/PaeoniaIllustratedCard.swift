@@ -64,6 +64,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
     let open: () -> Void
     /// While set, the title and status hide, actions are off, and VoiceOver reads this label.
     var loadingLabel: LocalizedStringResource?
+    /// False drops the button to the secondary look, for an action that only looks back.
+    var isActionProminent = true
     @ViewBuilder let artwork: () -> Artwork
     /// At the top center, over the picture, such as the score.
     @ViewBuilder let badge: () -> Badge
@@ -223,7 +225,7 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                 Text(actionTitle)
                     .paeoniaLoadingReveal(isLoading, delay: 0.16)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: isActionProminent))
             .disabled(isLoading)
             .accessibilityIdentifier(actionIdentifier)
 

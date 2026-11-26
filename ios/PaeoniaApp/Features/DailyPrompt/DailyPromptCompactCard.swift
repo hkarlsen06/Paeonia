@@ -24,7 +24,7 @@ struct DailyPromptCompactCard: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            if waitsForPartner {
+            if copy.waitsForPartner {
                 Button(action: onAnswer) {
                     headline
                         .contentShape(Rectangle())
@@ -48,12 +48,6 @@ struct DailyPromptCompactCard: View {
         }
     }
 
-    /// Nothing waits for this person until the partner answers, so the row itself opens their
-    /// answer, with a chevron instead of a button that would outweigh everything below it.
-    private var waitsForPartner: Bool {
-        copy.isReviewAction && state.completeFollowUp == .waitingForPartner
-    }
-
     /// The envelope beside the words. At accessibility text sizes the words get the whole
     /// width, with the envelope above them.
     private var headline: some View {
@@ -64,7 +58,7 @@ struct DailyPromptCompactCard: View {
             envelope
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(copy.title)
-                    .font(waitsForPartner ? PaeoniaTypography.sectionTitle : PaeoniaTypography.title)
+                    .font(copy.waitsForPartner ? PaeoniaTypography.sectionTitle : PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
                 if let message = copy.message {
@@ -75,7 +69,7 @@ struct DailyPromptCompactCard: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if waitsForPartner && !dynamicTypeSize.isAccessibilitySize {
+            if copy.waitsForPartner && !dynamicTypeSize.isAccessibilitySize {
                 Image(systemName: "chevron.right")
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextTertiary)

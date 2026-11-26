@@ -51,9 +51,10 @@ nonisolated struct DailyPromptCardArt: Equatable, Sendable {
     }
 }
 
-/// Keeps the card looking like it did before today's question was answered, so the
+/// Keeps the card's picture as it was before today's question was answered, so the
 /// seal can break on screen before the card shrinks. The answer flow covers the card
-/// while the state turns complete, so the card must not collapse behind the flow.
+/// while the state turns complete, so the card must not collapse behind the flow. Only
+/// the picture waits. The words and the button show the answer at once.
 nonisolated struct DailyPromptCardHold: Equatable, Sendable {
     /// The last state that showed a question to answer. Nil once released.
     private var lastActive: DailyChallengeCardState?
@@ -76,10 +77,10 @@ nonisolated struct DailyPromptCardHold: Equatable, Sendable {
         state.kind == .complete && lastActive != nil
     }
 
-    /// The state the card draws. While holding it is the last active picture.
-    func shownState(for state: DailyChallengeCardState) -> DailyChallengeCardState {
-        guard isHolding(for: state), let last = lastActive else { return state }
-        return last
+    /// The picture the card draws. While holding it is the last active picture.
+    func art(for state: DailyChallengeCardState) -> DailyPromptCardArt {
+        guard isHolding(for: state), let last = lastActive else { return DailyPromptCardArt(state) }
+        return DailyPromptCardArt(last)
     }
 
     /// Lets the card show its real state.

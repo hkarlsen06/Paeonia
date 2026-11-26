@@ -16,7 +16,8 @@ extension EnvironmentValues {
 /// shrinks with the envelope still sealed, and it opens on the short row when the partner
 /// answers (see `playMoment` and `playOpening`). If the card is out of sight then,
 /// such as when the flow closes onto the Questions tab, the moment plays when it is next
-/// seen.
+/// seen. Until then the picture card stays, but its words and button already show the
+/// answer.
 ///
 /// The card is the source the answering flow zooms out of; its parent marks it with
 /// `.matchedTransitionSource`, so the card itself appears to grow into the full-screen
@@ -76,11 +77,10 @@ struct DailyPromptCard: View {
     @State private var momentTask: Task<Void, Never>?
 
     var body: some View {
-        // While the moment is pending the card draws its last active state.
-        let shown = hold.shownState(for: state)
-        let art = DailyPromptCardArt(shown)
+        // While the moment is pending the card draws its last active picture.
+        let art = hold.art(for: state)
         let copy = DailyPromptCardCopy(
-            state: shown,
+            state: state,
             partnerName: partnerName,
             prefersPartnerAnswersWhenComplete: prefersPartnerAnswersWhenComplete
         )
@@ -91,7 +91,7 @@ struct DailyPromptCard: View {
             if isInline {
                 // One view for both shapes, so its parts change instead of crossfading.
                 DailyPromptInlineCard(
-                    state: shown,
+                    state: state,
                     art: art,
                     copy: copy,
                     partnerPhotoAssetID: partnerPhotoAssetID,
@@ -100,7 +100,7 @@ struct DailyPromptCard: View {
                     onOpenPartnerQuestion: onOpenPartnerQuestion
                 )
             } else {
-                card(shown: shown, art: art, copy: copy)
+                card(art: art, copy: copy)
             }
         }
         .overlayPreferenceValue(DailyPromptEnvelopeSpots.self) { spots in
@@ -109,7 +109,7 @@ struct DailyPromptCard: View {
         // The partner's answer arrives while the question waits on screen, so its title and seal change in
         // view. The short row has its own envelope moment for it.
         .animation(
-            reduceMotion || art.shape != .hero ? nil : .easeInOut(duration: 0.35), value: shown.hasPartnerAnsweredToday
+            reduceMotion || art.shape != .hero ? nil : .easeInOut(duration: 0.35), value: state.hasPartnerAnsweredToday
         )
         .onChange(of: state, initial: true) { _, new in observe(new) }
         .onChange(of: flowIsPresented) { scheduleMomentIfSeen() }
@@ -294,13 +294,11 @@ struct DailyPromptCard: View {
 extension DailyPromptCard {
     /// Outside Home's map layout, the picture card or the short row, each a card of its own.
     @ViewBuilder
-    fileprivate func card(
-        shown: DailyChallengeCardState, art: DailyPromptCardArt, copy: DailyPromptCardCopy
-    ) -> some View {
+    fileprivate func card(art: DailyPromptCardArt, copy: DailyPromptCardCopy) -> some View {
         switch art.shape {
         case .hero:
             DailyPromptHeroCard(
-                state: shown,
+                state: state,
                 art: art,
                 copy: copy,
                 partnerPhotoAssetID: partnerPhotoAssetID,
@@ -313,7 +311,7 @@ extension DailyPromptCard {
             .transition(.opacity)
         case .compact:
             DailyPromptCompactCard(
-                state: shown,
+                state: state,
                 copy: copy,
                 partnerPhotoAssetID: partnerPhotoAssetID,
                 zoomNamespace: zoomNamespace,

@@ -36,12 +36,6 @@ struct DailyPromptInlineCard: View {
     private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
     private var isCompact: Bool { art.shape == .compact }
 
-    /// Nothing waits for this person until the partner answers, so the row itself opens their
-    /// answer, with a chevron instead of a button that would outweigh everything below it.
-    private var waitsForPartner: Bool {
-        isCompact && copy.isReviewAction && state.completeFollowUp == .waitingForPartner
-    }
-
     /// The picture card's words sit centered under the envelope at accessibility sizes.
     private var centersWords: Bool { isStacked && !isCompact }
 
@@ -55,7 +49,7 @@ struct DailyPromptInlineCard: View {
                 // the map. A tap still opens the question.
                 .homeMapRows("question", homeMapExplorer)
 
-            if !waitsForPartner {
+            if !copy.waitsForPartner {
                 Button(action: onAnswer) {
                     // A container that stays, so only the words change and not the button.
                     ZStack {
@@ -64,7 +58,7 @@ struct DailyPromptInlineCard: View {
                             .changesWords(String(localized: copy.actionTitle))
                     }
                 }
-                .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: !isCompact || !copy.isReviewAction))
+                .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: !copy.isReviewAction))
                 .disabled(copy.isLoading)
                 .accessibilityIdentifier("home.dailyPrompt.action")
             }
@@ -89,9 +83,9 @@ struct DailyPromptInlineCard: View {
         }
         .buttonStyle(.paeoniaPressableCard)
         .disabled(copy.isLoading)
-        .accessibilityRemoveTraits(waitsForPartner ? [] : .isButton)
-        .accessibilityHint(waitsForPartner ? Text(copy.actionTitle) : Text(verbatim: ""))
-        .accessibilityIdentifier(waitsForPartner ? "home.dailyPrompt.action" : "home.dailyPrompt.question")
+        .accessibilityRemoveTraits(copy.waitsForPartner ? [] : .isButton)
+        .accessibilityHint(copy.waitsForPartner ? Text(copy.actionTitle) : Text(verbatim: ""))
+        .accessibilityIdentifier(copy.waitsForPartner ? "home.dailyPrompt.action" : "home.dailyPrompt.question")
     }
 
     /// The short row's envelope stands on the line under the title, as if it were a word
@@ -108,7 +102,7 @@ struct DailyPromptInlineCard: View {
                 envelope
                 words
             }
-            if waitsForPartner && !isStacked {
+            if copy.waitsForPartner && !isStacked {
                 Image(systemName: "chevron.right")
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextTertiary)
