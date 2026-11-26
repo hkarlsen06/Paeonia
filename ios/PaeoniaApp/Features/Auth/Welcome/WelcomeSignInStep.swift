@@ -334,8 +334,8 @@ private struct WelcomeSignInAgreement: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(sentence)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .tint(.paeoniaTextPrimary)
+                .foregroundStyle(.paeoniaTextTertiary)
+                .tint(.paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 // The catalog's links name a page (`terms`, `privacy`) instead of a URL.
@@ -352,7 +352,7 @@ private struct WelcomeSignInAgreement: View {
                     .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
-            .foregroundStyle(.paeoniaTextSecondary)
+            .foregroundStyle(.paeoniaTextTertiary)
             .accessibilityAddTraits(.isLink)
         }
         .font(PaeoniaTypography.caption)
