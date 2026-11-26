@@ -3,8 +3,9 @@ import SwiftUI
 /// The screen behind the More tab's nickname row: one field for what the person calls their partner.
 ///
 /// While there are unsaved edits the back button steps aside for Cancel, like the profile screen, so a
-/// stray swipe never throws away typed text. Save sits at the bottom within thumb reach. The More tab
-/// shows the banner for the result, so it still appears if the person has moved on.
+/// stray swipe never throws away typed text. Save sits at the bottom within thumb reach, under the
+/// keyboard while it is open, so Done saves too. The More tab shows the banner for the result, so it
+/// still appears if the person has moved on.
 struct PartnerNicknameView: View {
     let editor: PartnerNicknameEditorModel
     /// The partner's own name. The editor is the one screen that shows it next to the nickname.
@@ -44,7 +45,7 @@ struct PartnerNicknameView: View {
                 }
             }
         }
-        .keyboardDoneToolbar()
+        .keyboardDoneToolbar(onDone: save)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: savedNickname, initial: true) { _, nickname in
             editor.updateSavedNickname(nickname)
@@ -110,7 +111,7 @@ struct PartnerNicknameView: View {
         editor.hasChanges || editor.isSaving
     }
 
-    /// Return saves too. The editor ignores it while there is nothing to save.
+    /// Done saves, above the keyboard and on it. The editor ignores it while there is nothing to save.
     private func save() {
         PaeoniaKeyboard.dismiss()
         Task { await editor.save() }

@@ -29,9 +29,11 @@ enum PaeoniaKeyboard {
 extension View {
     /// Shows a "Done" button at the trailing edge above the keyboard that dismisses it.
     /// The system shows the bar above the software keyboard and at the bottom of the
-    /// screen when a hardware keyboard is connected.
-    func keyboardDoneToolbar() -> some View {
-        modifier(KeyboardDoneButtonModifier())
+    /// screen when a hardware keyboard is connected. On a screen whose edit is finished
+    /// when the person taps Done, pass the save as `onDone`, so Done never leaves a
+    /// second Save to tap.
+    func keyboardDoneToolbar(onDone: @escaping () -> Void = {}) -> some View {
+        modifier(KeyboardDoneButtonModifier(onDone: onDone))
     }
 
     /// Dismisses the keyboard when the user taps anywhere on this view that isn't an
@@ -109,6 +111,8 @@ private struct PaeoniaBottomBarModifier<Bar: View>: ViewModifier {
 }
 
 private struct KeyboardDoneButtonModifier: ViewModifier {
+    let onDone: () -> Void
+
     func body(content: Content) -> some View {
         content
             .toolbar {
@@ -116,6 +120,7 @@ private struct KeyboardDoneButtonModifier: ViewModifier {
                     Spacer()
                     Button {
                         PaeoniaKeyboard.dismiss()
+                        onDone()
                     } label: {
                         Text(.commonDone)
                             .fontWeight(.semibold)
