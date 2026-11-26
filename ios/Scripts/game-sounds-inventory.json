@@ -13,7 +13,7 @@
   "LudoHome": 1,
   "LudoStep": 2,
   "Mark": 1,
-  "Nudge": 2,
+  "Nudge": 1,
   "Page": 4,
   "PiccanteBite": 5,
   "PiccanteBurn": 1,
@@ -27,6 +27,7 @@
   "Stamp": 2,
   "Tap": 4,
   "Tick": 1,
+  "Uplift": 1,
   "Win": 1,
   "Wrong": 1
 }

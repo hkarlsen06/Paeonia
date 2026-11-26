@@ -15,6 +15,9 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case send = "Send"
     /// Something from the partner arrived, or the partner came into the game.
     case nudge = "Nudge"
+    /// Nudge a step higher, landing on the bright major third. It says something has built up,
+    /// so it never stands in for Nudge on an ordinary turn. Nothing plays it yet.
+    case uplift = "Uplift"
     /// The partner left the game. Nudge's notes, falling.
     case leave = "Leave"
     /// The answer is out.
@@ -61,13 +64,5 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     func play(level: GameSoundLevel? = nil, intensity: Double = 1, variation: Int? = nil) {
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
         GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation)
-    }
-
-    /// How often a sound plays its second file instead of its first, for a sound whose two files
-    /// are not interchangeable. Nil lets the variants take turns at random.
-    /// Nudge's second file is brighter, so right after the first it sounds like a second thing
-    /// happened. It plays about one nudge in eight, never twice in a row.
-    var rareVariantChance: Double? {
-        self == .nudge ? 1.0 / 8 : nil
     }
 }
