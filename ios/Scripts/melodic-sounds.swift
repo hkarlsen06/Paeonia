@@ -278,6 +278,8 @@ private func feedbackCues() -> [Cue] {
             note(72, 38, 0.000, attack: 0.008, decay: 0.52),
             note(65, 28, 0.130, attack: 0.010, decay: 0.62), note(79, 42, 0.130, attack: 0.008, decay: 0.62),
         ]),
+        // Nudge1 with C5 and G5 a whole step up, over the same F4, so it is heard as a lift from
+        // Nudge. Change the two together.
         Cue(.game, "Uplift1", duration: 1.30, cutoff: 2_450, room: 0.55, fadeOut: 0.38, notes: [
             note(74, 38, 0.000, attack: 0.008, decay: 0.52),
             note(65, 28, 0.130, attack: 0.010, decay: 0.62), note(81, 42, 0.130, attack: 0.008, decay: 0.62),

@@ -18,7 +18,7 @@ Every bundled `GameSound` shares one file loudness, and `CallSound` has a louder
 - Call sounds play at `CallSoundPlayer.speakerGain` (0.8), above the game levels, because a call plays through a car or AirPods as often as the speaker and the ringback must be heard over the room. On the earpiece they play at `CallSoundPlayer.earpieceGain` (0.1). At 0.3 the earpiece was still too loud. The developer chose 0.1 on an iPhone 18 Pro Max on 2026-11-22.
 - The partner coming into a game plays the rising `nudge`, and leaving it plays the falling `leave` (`gamePartnerLeaveSound`), the developer's call on 2026-11-26.
 - A board game's turn cue only taps, without the nudge, when the partner's move hands over the turn, because the piece landing already sounded. A rematch the partner started still plays the nudge (the developer's call, 2026-11-26).
-- Every turn plays the same `nudge`. Its brighter version is the separate `uplift`, because alternating them made one turn sound bigger than the last, as if something had built up (the developer's call, 2026-11-26).
+- Every turn plays the same `nudge`. `uplift` is a lift from `nudge`, the same notes a whole step higher, and only makes sense heard as a step up from it. It means something built up, so it never stands in for `nudge`. Alternating the two made one turn sound bigger than the last (the developer's call, 2026-11-26).
 - The app never normalizes a user's voice messages, recordings or music.
 
 ## Checks

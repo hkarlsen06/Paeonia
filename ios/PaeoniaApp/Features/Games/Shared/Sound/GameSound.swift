@@ -15,8 +15,9 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case send = "Send"
     /// Something from the partner arrived, or the partner came into the game.
     case nudge = "Nudge"
-    /// Nudge a step higher, landing on the bright major third. It says something has built up,
-    /// so it never stands in for Nudge on an ordinary turn. Nothing plays it yet.
+    /// A lift from Nudge: Nudge's notes a whole step higher over the same F, ending on the major
+    /// third. It only makes sense heard as a step up from Nudge, so it means something built up
+    /// from the nudges before it, and it never stands in for Nudge. Nothing plays it yet.
     case uplift = "Uplift"
     /// The partner left the game. Nudge's notes, falling.
     case leave = "Leave"
