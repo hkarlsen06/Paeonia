@@ -83,14 +83,14 @@ async function postRevocation(args: Parameters<typeof signRelayRevocation>[0]): 
 async function tryAgain(
   what: string,
   failure: string,
-  attempt: number | undefined,
+  attempt = 0,
   schedule: (delay: number, attempt: number) => Promise<unknown>,
 ): Promise<void> {
-  const delay = RETRY_DELAYS_MS[attempt ?? 0];
+  const delay = RETRY_DELAYS_MS[attempt];
   if (delay === undefined) {
     console.error(`[live-relay] ${what} failed every try: ${failure}`);
     return;
   }
   console.warn(`[live-relay] ${what} failed (${failure}), trying again`);
-  await schedule(delay, (attempt ?? 0) + 1);
+  await schedule(delay, attempt + 1);
 }

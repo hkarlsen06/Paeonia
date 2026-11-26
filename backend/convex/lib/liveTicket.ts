@@ -45,7 +45,12 @@ export async function signRelayRevocation(args: {
   if (!relayUrl || !secret) return null;
   // wss://relay.paeonia.no/canvas becomes https://relay.paeonia.no/revoke.
   const url = new URL("/revoke", relayUrl.replace(/^ws/, "http")).toString();
-  const claims: Record<string, unknown> = { c: args.coupleId, rv: true, at: args.revokedAtMs, e: Date.now() + LIVE_TICKET_TTL_MS };
+  const claims: Record<string, unknown> = {
+    c: args.coupleId,
+    rv: true,
+    at: args.revokedAtMs,
+    e: Date.now() + LIVE_TICKET_TTL_MS,
+  };
   if (args.channel !== undefined) claims.ch = args.channel;
   return { url, token: await signClaims(secret, claims) };
 }

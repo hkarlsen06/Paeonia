@@ -183,10 +183,7 @@ export function nextAlarm(attachments: Attachment[], kept: Budget[]): number | n
   return times.length === 0 ? null : Math.min(...times);
 }
 
-/**
- * A presence socket sends `ping` this often. The runtime answers `pong` without waking the room, so
- * a ping is never forwarded.
- */
+/** A presence socket sends `ping` this often. The room answers `pong` and never forwards a ping. */
 export const PING = "ping";
 export const PONG = "pong";
 export const PING_INTERVAL_MS = 4_000;
