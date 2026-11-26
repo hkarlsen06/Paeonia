@@ -32,7 +32,8 @@ struct OwnBusyBadge: View {
                     Label {
                         Text(.callsBusyShowFree)
                     } icon: {
-                        Image(systemName: "circle")
+                        // Filled because the person is busy now, like the call menu.
+                        Image(systemName: "circle.fill")
                     }
                 }
                 .accessibilityIdentifier("home.ownBusy.off")

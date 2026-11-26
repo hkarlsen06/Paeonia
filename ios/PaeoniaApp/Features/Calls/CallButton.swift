@@ -58,12 +58,13 @@ struct CallButton: View {
     }
 
     /// "Show me as busy" for an hour, until 07:00 or until turned off, or, under "You show as busy
-    /// until 15:00", "Show me as free".
+    /// until 15:00", "Show me as free". The circle shows the state the person is in now, filled while
+    /// busy, not the state a tap leads to.
     @ViewBuilder
     private func busyMenu(_ status: PartnerStatusModel) -> some View {
         if let own = status.reading?.ownTalkStatus, own.isBusy(at: .now) {
             Section(PartnerStatusText.ownBusy(until: own.busyUntil)) {
-                menuItem(.callsBusyShowFree, systemImage: "circle", identifier: "calls.busy.off") {
+                menuItem(.callsBusyShowFree, systemImage: "circle.fill", identifier: "calls.busy.off") {
                     Task { await status.setBusy(nil) }
                 }
             }
@@ -80,7 +81,7 @@ struct CallButton: View {
                 Label {
                     Text(.callsBusyShowBusy)
                 } icon: {
-                    Image(systemName: "circle.fill")
+                    Image(systemName: "circle")
                 }
             }
             .accessibilityIdentifier("calls.busy.on")
