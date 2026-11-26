@@ -37,12 +37,13 @@ struct CallPictureInPictureAnchorView: UIViewRepresentable {
 }
 
 /// The system's picker for AirPods, a headset or a car, which the call screen shows in place of
-/// the speaker button while one is connected.
+/// the speaker button while one has the sound. It sits on a filled circle, like a switch that is on,
+/// so its symbol takes the circle's inverse color.
 struct CallRoutePicker: UIViewRepresentable {
     func makeUIView(context _: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.activeTintColor = .white
+        picker.tintColor = UIColor(Color.paeoniaTextInverse)
+        picker.activeTintColor = UIColor(Color.paeoniaTextInverse)
         picker.prioritizesVideoDevices = false
         return picker
     }

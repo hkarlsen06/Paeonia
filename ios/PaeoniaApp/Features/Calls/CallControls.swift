@@ -50,7 +50,8 @@ struct CallControls: View {
                 CallRoutePicker()
                     .callTurned()
                     .frame(width: CallControlButton.size, height: CallControlButton.size)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    // Filled like Speaker while it is on, because the sound has left the earpiece.
+                    .background(Color.paeoniaTextPrimary, in: Circle())
                     .accessibilityLabel(Text(.callsControlAudioRoute(name)))
                     .accessibilityIdentifier("calls.route")
                 Text(verbatim: name)
