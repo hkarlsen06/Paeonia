@@ -61,13 +61,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     private func playNow(_ sound: GameSound, gain: Float, variation: Int?) {
         let buffers = buffers(for: sound)
         guard !buffers.isEmpty, ready() else { return }
-        // A random variant that is not the one just played, so repeats never sound the same.
-        var index = Int.random(in: buffers.indices)
-        if let variation {
-            index = min(max(variation, 0), buffers.count - 1)
-        } else if buffers.count > 1, index == lastVariant[sound] {
-            index = (index + 1) % buffers.count
-        }
+        let index = variantIndex(of: sound, count: buffers.count, variation: variation)
         lastVariant[sound] = index
 
         let voice = voices[nextVoice]
@@ -76,6 +70,21 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
         voice.scheduleBuffer(buffers[index], at: nil, options: .interrupts)
         try? voice.playAudio()
         scheduleIdlePause()
+    }
+
+    /// A random variant that is not the one just played, so repeats never sound the same.
+    /// A sound with a rare variant plays its first file and only now and then the rare one.
+    private func variantIndex(of sound: GameSound, count: Int, variation: Int?) -> Int {
+        if let variation {
+            return min(max(variation, 0), count - 1)
+        }
+        guard count > 1 else { return 0 }
+        let last = lastVariant[sound]
+        if let chance = sound.rareVariantChance {
+            return last != 1 && Double.random(in: 0..<1) < chance ? 1 : 0
+        }
+        let index = Int.random(in: 0..<count)
+        return index == last ? (index + 1) % count : index
     }
 
     private func buffers(for sound: GameSound) -> [AVAudioPCMBuffer] {

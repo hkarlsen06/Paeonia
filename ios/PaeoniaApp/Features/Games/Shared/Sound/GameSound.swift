@@ -62,4 +62,12 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
         GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation)
     }
+
+    /// How often a sound plays its second file instead of its first, for a sound whose two files
+    /// are not interchangeable. Nil lets the variants take turns at random.
+    /// Nudge's second file is brighter, so right after the first it sounds like a second thing
+    /// happened. It plays about one nudge in eight, never twice in a row.
+    var rareVariantChance: Double? {
+        self == .nudge ? 1.0 / 8 : nil
+    }
 }
