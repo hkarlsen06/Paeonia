@@ -20,7 +20,10 @@ struct PresenceIsland<Content: View, Face: View>: View {
         HStack(alignment: faceRow, spacing: 0) {
             if faceEdge == .leading { face }
             if showsContent {
+                // Content shorter than the face sits on the face's middle. Only taller content
+                // follows `faceRow`.
                 content
+                    .frame(minHeight: PresenceAvatar.outerSize.height)
                     .transition(reduceMotion ? .opacity : contentTransition)
             }
             if faceEdge == .trailing { face }
