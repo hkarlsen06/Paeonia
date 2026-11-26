@@ -284,7 +284,8 @@
   /// `coupleCalls` opens "Just us" with its call rows, a call card or asks to talk, and
   /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
-  /// shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
+  /// shows. With `partnerLeavesGame`, Robin is in Mind Meld and closes it a few seconds after the
+  /// app shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
   /// With `topicRound`, the topics are `DeveloperTopicRoundFixture`'s, and the live round's topic
   /// picker opens a moment after the app shows, as Together opens it.
   struct DeveloperCallLocalFlow: View {
@@ -307,7 +308,7 @@
       partnerMoves: Bool = false, partnerPlays: Bool = false,
       coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
-      callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
+      partnerLeavesGame: Bool = false, callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
       busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil
     ) {
@@ -319,7 +320,7 @@
       _presence = State(initialValue: partnerDoes.map { notice in
         DeveloperPresenceFixture.model(
           partner: PartnerPresence(games: [.mindMeld]), noticeDuration: .seconds(notice.lasts ? 5 : 3_600))
-      } ?? (partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil))
+      } ?? Self.presence(partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
       center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
@@ -333,6 +334,13 @@
       self.partnerMoves = partnerMoves
       self.partnerPlays = partnerPlays
       self.coupleCalls = coupleCalls
+    }
+
+    private static func presence(partnerPlays: Bool, partnerLeavesGame: Bool) -> PartnerPresenceModel? {
+      if partnerLeavesGame {
+        return DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.mindMeld]), later: PartnerPresence())
+      }
+      return partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil
     }
 
     /// The game Robin is in, so opening it from the call finds it.

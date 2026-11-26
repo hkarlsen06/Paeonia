@@ -42041,6 +42041,24 @@
         }
       }
     },
+    "presence.status.leftGame" : {
+      "comment" : "Shown for a few seconds beside the partner's face or video during a call when they close a game. %@ is the game's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gikk ut av %@"
+          }
+        }
+      }
+    },
     "presence.status.openedATopic" : {
       "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened a topic during the call that is not named here, such as a private one. A tap opens the topics.",
       "extractionState" : "manual",

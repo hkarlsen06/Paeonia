@@ -201,7 +201,7 @@ struct PresenceCalloutContent: View {
     @ViewBuilder
     private var icon: some View {
         switch callout {
-        case let .openedGame(kind), let .game(kind, _):
+        case let .openedGame(kind), let .leftGame(kind), let .game(kind, _):
             PaeoniaBannerGameIcon(kind: kind)
                 .frame(width: 28, height: 28)
         case .openedDrawing:

@@ -70,8 +70,9 @@ nonisolated struct PresenceMessageNotice: Equatable, Sendable {
 /// The call that covers the partner's avatar, which decides what the call says in its place.
 nonisolated enum PresenceCallCover: Equatable, Sendable {
     case none
-    /// The ring pill or the call's bubble. They say which game or drawing the partner opened, and the
-    /// partner's messages and notifications keep their banners around them.
+    /// The ring pill or the call's bubble. They say which game or drawing the partner opened and
+    /// which game they left, and the partner's messages and notifications keep their banners around
+    /// them.
     case small
     /// The full call screen, which hides the banners, so it says the partner's messages and
     /// notifications as well.
@@ -82,6 +83,9 @@ nonisolated enum PresenceCallCover: Equatable, Sendable {
 nonisolated enum PresenceNotice: Equatable, Sendable {
     case message(PresenceMessageNotice)
     case openedGame(GameKind)
+    /// The partner closed a game. Only the call says it, because the avatar's badge already shows
+    /// where they are.
+    case leftGame(GameKind)
     case openedDrawing
     /// A notification from the partner that arrived while the app is open, such as a letter or a
     /// story.
@@ -92,20 +96,23 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case together(CallTogetherNotice)
 
     /// True when the notice tells this person something new. A message must come from a chat they
-    /// don't have on screen, and a game the partner opened must be one they don't have open.
+    /// don't have on screen, and a game the partner opened or left must be one they don't have open,
+    /// where the game says it.
     func concerns(_ viewer: PresenceViewerPlace) -> Bool {
         switch self {
         case let .message(message): message.chat != viewer.visibleChat
-        case let .openedGame(kind): kind != viewer.openGame
+        case let .openedGame(kind), let .leftGame(kind): kind != viewer.openGame
         case .openedDrawing: !viewer.isDrawing
         case .update, .game, .together: true
         }
     }
 
-    /// False once the partner has left the game or the drawing the notice says they opened.
+    /// False once the partner has left the game or the drawing the notice says they opened, or is
+    /// back in the game it says they left.
     func isTrue(of partner: PartnerPresence?) -> Bool {
         switch self {
         case let .openedGame(kind): partner?.games.contains(kind) == true
+        case let .leftGame(kind): partner?.games.contains(kind) != true
         case .openedDrawing: partner?.isDrawing == true
         case .message, .update, .game, .together: true
         }
@@ -120,7 +127,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     var isAboutPartner: Bool {
         switch self {
         case .game, .together: false
-        case .message, .openedGame, .openedDrawing, .update: true
+        case .message, .openedGame, .leftGame, .openedDrawing, .update: true
         }
     }
 
@@ -134,6 +141,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         switch self {
         case let .message(message): .message(message)
         case let .openedGame(kind): .openedGame(kind)
+        case let .leftGame(kind): .leftGame(kind)
         case .openedDrawing: .openedDrawing
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
@@ -185,6 +193,8 @@ nonisolated struct PresenceViewerPlace: Equatable, Sendable {
 nonisolated enum PresenceCallout: Equatable, Sendable {
     case message(PresenceMessageNotice)
     case openedGame(GameKind)
+    /// Opens nothing, because the partner is no longer there.
+    case leftGame(GameKind)
     case openedDrawing
     case typing(ThreadChatSubject)
     case update(PaeoniaForegroundNotice)
@@ -196,6 +206,7 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case let .message(message): .chat(message.chat)
         case let .openedGame(kind), let .game(kind, _): .game(kind)
         case .openedDrawing: .drawing
+        case .leftGame: nil
         case let .typing(chat): .chat(chat)
         case let .update(update): update.deepLink.map(PresenceDestination.link)
         case let .together(notice): .link(notice.link)
@@ -206,7 +217,7 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
     var lasts: Bool {
         switch self {
         case .openedGame, .openedDrawing, .together: true
-        case .message, .typing, .update, .game: false
+        case .message, .leftGame, .typing, .update, .game: false
         }
     }
 

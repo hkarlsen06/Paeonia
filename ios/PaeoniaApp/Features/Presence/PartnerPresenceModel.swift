@@ -220,18 +220,9 @@ final class PartnerPresenceModel {
         // "Opened Ludo" that waited while the avatar was away is no longer true once they left Ludo.
         choose(pill.chosen.keepingNotice { $0.isTrue(of: partner) })
         if let callNotice, !callNotice.isTrue(of: partner) { setCallNotice(nil) }
-        // The first reading of a run finds the partner where they already were. After that, a game,
-        // the drawing, "Just us" or a game's chat that appears was just opened.
+        // The first reading of a run finds the partner where they already were.
         guard case let .reading(before) = previous, let partner else { return }
-        for kind in partner.games where before?.games.contains(kind) != true {
-            receive(.openedGame(kind))
-        }
-        if partner.isDrawing, before?.isDrawing != true { receive(.openedDrawing) }
-        if partner.chat == .couple, before?.chat != .couple { partnerOpenedCoupleChat += 1 }
-        if case let .game(game) = partner.chat, before?.chat != partner.chat {
-            partnerOpenedGameChat = PartnerGameChatOpen(
-                kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
-        }
+        partnerMoved(from: before, to: partner)
     }
 
     /// Whenever the partner goes, their notices go too.
@@ -248,12 +239,15 @@ final class PartnerPresenceModel {
     /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes or
     /// the avatar comes back from the edge or the cover over the app closes. A lasting notice
     /// (`PresenceNotice.lasts`) has no time. A notice that tells this person nothing new is dropped.
-    /// While a call covers the avatar, the call says it instead (`PresenceCallCover`).
+    /// While a call covers the avatar, the call says it instead (`PresenceCallCover`). Only the call
+    /// says a game the partner left, because the avatar's badge already shows it.
     /// False while neither the avatar nor the call takes it, so the caller shows a banner instead.
     @discardableResult
     func receive(_ notice: PresenceNotice) -> Bool {
         guard isShown else { return false }
         switch (callCover, notice) {
+        case (.none, .leftGame):
+            break
         case (.none, _):
             if notice.concerns(viewer) { choose(pill.chosen.receiving(notice)) }
         case (.small, .message), (.small, .update):
@@ -417,6 +411,23 @@ extension PartnerPresenceModel {
 }
 
 private extension PartnerPresenceModel {
+    /// A game, the drawing, "Just us" or a game's chat that appears was just opened, and a game that
+    /// goes was just left. Leaving comes first, so a switch to another game says the one they opened.
+    func partnerMoved(from before: PartnerPresence?, to partner: PartnerPresence) {
+        for kind in before?.games ?? [] where !partner.games.contains(kind) {
+            receive(.leftGame(kind))
+        }
+        for kind in partner.games where before?.games.contains(kind) != true {
+            receive(.openedGame(kind))
+        }
+        if partner.isDrawing, before?.isDrawing != true { receive(.openedDrawing) }
+        if partner.chat == .couple, before?.chat != .couple { partnerOpenedCoupleChat += 1 }
+        if case let .game(game) = partner.chat, before?.chat != partner.chat {
+            partnerOpenedGameChat = PartnerGameChatOpen(
+                kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
+        }
+    }
+
     /// A notice about what this person now has on screen goes, so it does not come back when they
     /// leave it.
     func dropNoticesAboutTheScreen() {

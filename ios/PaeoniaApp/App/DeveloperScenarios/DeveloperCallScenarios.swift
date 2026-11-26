@@ -15,7 +15,8 @@
       callEnded, callEndedNoAnswer, callEndedCouldNotRing, callNoAnswerReply, callNoAnswerRecording,
       callFailedOffline, callRejoin,
       callBubbleVoiceGame, callBubbleVideoGame,
-      callBubblePartnerOpenedGame, callScreenPartnerOpenedGame, callScreenVoicePartnerPlays,
+      callBubblePartnerOpenedGame, callBubblePartnerLeftGame, callScreenPartnerOpenedGame,
+      callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
       callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callJustUsReplies, callCard,
@@ -177,6 +178,19 @@
           $0.partnerVideoAspectRatio = 9.0 / 16
         },
         presentation: .small, partnerDoes: .openedGame(.mindMeld))
+    }
+
+    static let callBubblePartnerLeftGame = DeveloperScenario(
+      "call-bubble-partner-left-game", "Call · Robin leaves a game during a video call",
+      "Robin closes Mind Meld while the video bubble is over Us, and the bubble says so for a moment", .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          $0.isCameraOn = true
+          $0.partnerCamera = .on
+          $0.partnerVideoAspectRatio = 9.0 / 16
+        },
+        presentation: .small, partnerLeavesGame: true)
     }
 
     static let callScreenPartnerOpenedGame = DeveloperScenario(
