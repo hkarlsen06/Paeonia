@@ -19,6 +19,7 @@ line is its name and version, the second is where it comes from, and the licence
 line. `PackageLicence.parse` in the app reads the same format.
 """
 import glob
+import hashlib
 import json
 import os
 import plistlib
@@ -38,7 +39,13 @@ def stop(message):
 
 
 def checkouts():
-    """The folder where Xcode cloned this worktree's packages."""
+    """The folder where Xcode cloned this worktree's packages. `scripts/ios-agent` builds share
+    one folder per Package.resolved, and a build without it clones into its own derived data."""
+    with open(RESOLVED, "rb") as stream:
+        digest = hashlib.sha256(stream.read()).hexdigest()[:16]
+    shared = os.path.expanduser(f"~/Library/Developer/Xcode/DerivedData/SharedSourcePackages/{digest}/checkouts")
+    if os.path.isdir(shared):
+        return shared
     for record in glob.glob(os.path.expanduser("~/Library/Developer/Xcode/DerivedData/*/info.plist")):
         try:
             with open(record, "rb") as stream:
