@@ -245,6 +245,11 @@ final class RootPairingPermissionPrimerCoordinator {
             markPushDeclined()
         }
         dismiss()
+        spotlightFirstSteps()
+    }
+
+    /// Onboarding hands over to Us, which points at the things to try.
+    func spotlightFirstSteps() {
         firstStepsSpotlight = .now
     }
 
