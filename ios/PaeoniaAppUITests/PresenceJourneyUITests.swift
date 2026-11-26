@@ -1,25 +1,27 @@
 import XCTest
 
-/// The partner's avatar through the real root, with a partner who stays in a game. A tap on the
-/// avatar opens its toolbar. Message slides "Just us" over Us without a switch of tab, and opens the
-/// game's own chat inside a game. Join from the toolbar over the chat opens the partner's game.
+/// The partner's avatar through the real root, with a partner who stays in a game. The pill under
+/// the avatar names the game. A tap on the avatar opens its toolbar, and Message slides "Just us" over
+/// Us without a switch of tab. A tap on the pill opens the partner's game, where the pill goes away.
 final class PresenceJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
     @MainActor
-    func testAvatarOpensJustUsAndJoinsThePartnersGame() throws {
+    func testAvatarOpensJustUsAndThePillOpensThePartnersGame() throws {
         let app = launch(scenario: "local-flow-presence")
 
         let avatar = app.descendants(matching: .any)["presence.avatar"].firstMatch
         XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(avatar.label.contains("Mind Meld"), avatar.label)
+        let pill = app.buttons["presence.pill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(pill.label.contains("Mind Meld"), pill.label)
         avatar.tap()
 
         let message = app.buttons["presence.message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.buttons["presence.join"].exists, app.debugDescription)
         attach(app, named: "The toolbar open over Us")
         message.tap()
 
@@ -29,18 +31,15 @@ final class PresenceJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["chat.slideOver.back"].exists, app.debugDescription)
         attach(app, named: "Just us slid over Us")
 
-        avatar.tap()
-        let join = app.buttons["presence.join"]
-        XCTAssertTrue(join.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(app.buttons["presence.message"].exists, app.debugDescription)
-        join.tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), app.debugDescription)
+        pill.tap()
 
         let tutorial = app.buttons["games.tutorial.next"]
         for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
         XCTAssertTrue(app.textFields["mindMeld.field"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(join.exists, app.debugDescription)
-        attach(app, named: "Mind Meld opened from Join")
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), app.debugDescription)
+        attach(app, named: "Mind Meld opened from the pill")
     }
 
     /// In a game, Message opens the game's chat over the board. With that chat open, Message

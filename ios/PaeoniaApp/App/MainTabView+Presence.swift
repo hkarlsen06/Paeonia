@@ -50,6 +50,15 @@ extension MainTabView {
             .onChange(of: isHere, initial: true) { _, isHere in presenceModel.isHere = isHere }
             .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }
+            .onChange(of: partnerLastInAppAt, initial: true) { _, date in presenceModel.lastInAppAt = date }
+            .onChange(of: presenceModel.partner, initial: true) { _, partner in
+                PartnerGamePlace.shared.update(partner)
+            }
+            .onAppear {
+                presenceModel.nameTopic = { [topicsViewModel] key in
+                    topicsViewModel.topic(key).flatMap { $0.isPrivate ? nil : $0.title }
+                }
+            }
             // A notification from the partner that arrives while the app is open shows in the avatar.
             .onAppear {
                 PaeoniaNotificationRouter.shared.takePartnerNotices(for: presenceModel) { [presenceModel] notice in
@@ -62,7 +71,7 @@ extension MainTabView {
             }
             // The full call screen covers the game, so it says when a game newly needs this person.
             .onChange(of: gamesViewModel.needs) { previous, current in
-                let openGame = presenceModel.viewer.openGame
+                let openGame = openGameKind
                 guard let news = GameNeed.newlyNeeded(previous: previous, current: current, openGame: openGame)
                 else { return }
                 presenceModel.gameNeedsYou(news.kind, news.need)
@@ -103,12 +112,39 @@ extension MainTabView {
             .map(\.subject)
     }
 
-    /// What this person has on screen, so the avatar leaves out the chat and the game they are in.
+    /// When the partner last left the app, while they are out of it.
+    private var partnerLastInAppAt: Date? {
+        guard let reading = models.partnerStatus.reading, !reading.partnerInApp else { return nil }
+        return reading.partnerLastInAppAt
+    }
+
+    /// Where this person is, as the partner's pill names it: the chat on screen, the drawing, the game,
+    /// topic or memory pushed on its tab, or else the tab. A sheet or cover counts as the tab under it,
+    /// so a letter being written or a story being made stays a surprise.
+    private var presencePlace: AppPlace {
+        if let visibleChatSubject { return .chat(visibleChatSubject) }
+        let tab = selection.wrappedValue
+        switch tab {
+        case .us where widgetDrawingPresented.wrappedValue:
+            return .drawing
+        case .games:
+            if let openGameKind { return .game(openGameKind) }
+        case .questions:
+            if case let .topic(key) = questionsPath.last { return .topic(key) }
+        case .memories:
+            if let memory = memoriesPath.last { return .memory(memory) }
+        case .us, .settings:
+            break
+        }
+        return .tab(tab)
+    }
+
+    /// What this person has on screen, so the avatar leaves out the chat and the place they are in.
     private var presenceViewer: PresenceViewerPlace {
         let openGame = openGameKind
         return PresenceViewerPlace(
+            place: presencePlace,
             visibleChat: visibleChatSubject,
-            openGame: openGame,
             gameChat: identity.coupleID.flatMap { coupleID in
                 openGame.map { GameChatSubject(coupleID: coupleID, kind: $0) }
             },
@@ -122,20 +158,43 @@ extension MainTabView {
     /// covers over the tabs first.
     private func openPresenceRequest() {
         switch presenceModel.takeOpenRequest() {
-        case let .chat(subject):
-            openChatAction(for: subject)()
-        case let .game(kind):
-            isCoupleChatSlidOver = false
-            dismissGameChatSheet()
-            openGameFromHome(.game(kind))
-        case .drawing:
-            isCoupleChatSlidOver = false
-            dismissGameChatSheet()
-            actions.openWidgetDrawing()
+        case let .place(place):
+            open(place)
         case let .link(link):
             isCoupleChatSlidOver = false
             PaeoniaNotificationRouter.shared.route(link)
         case nil:
+            break
+        }
+    }
+
+    /// Goes where the partner is. A tab opens at its first screen. The call overlay opens the call.
+    private func open(_ place: AppPlace) {
+        if case let .chat(subject) = place {
+            openChatAction(for: subject)()
+            return
+        }
+        isCoupleChatSlidOver = false
+        dismissGameChatSheet()
+        switch place {
+        case let .game(kind):
+            openGameFromHome(.game(kind))
+        case .drawing:
+            actions.openWidgetDrawing()
+        case let .topic(key):
+            PaeoniaNotificationRouter.shared.route(.topic(key: key))
+        case let .memory(id):
+            PaeoniaNotificationRouter.shared.route(.memory(memoryID: id, showsComments: false))
+        case let .tab(tab):
+            switch tab {
+            case .us: widgetDrawingPresented.wrappedValue = false
+            case .questions: questionsPath = []
+            case .games: gamesPath = []
+            case .memories: memoriesPath = []
+            case .settings: break
+            }
+            selection.wrappedValue = tab
+        case .chat, .call:
             break
         }
     }

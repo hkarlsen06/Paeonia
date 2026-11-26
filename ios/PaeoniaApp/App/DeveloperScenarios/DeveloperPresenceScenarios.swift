@@ -6,38 +6,38 @@
   nonisolated extension DeveloperScenario {
     static let presence: [DeveloperScenario] = [
       presenceUsTab, presencePlaying, presenceMessage, presenceTyping, presenceTucked, presenceOverCover,
-      presenceInChat, presenceLetter, presenceUnread, presenceOpenedGame, presenceOpenedDrawing,
-      presenceOpenedJustUs, presenceOpenedGameChat, presenceMemoryPhoto, localFlowPresence, localFlowPresenceGameChat,
+      presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presenceAway,
+      presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat, presenceMemoryPhoto, localFlowPresence,
+      localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
       "presence-us-tab", "Presence · Robin is here", "Robin's picture over Us while you both have the app open",
       .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence()) }
+    ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us))) }
 
     static let presencePlaying = DeveloperScenario(
       "presence-playing", "Presence · Robin plays Mind Meld",
-      "Robin is in Mind Meld and writes there, and the toolbar is open with Call, Message and Join", .presence
+      "Robin is in Mind Meld and writes there, and the toolbar is open with Call and Message", .presence
     ) { _ in
-      DeveloperPresenceFlow(
-        partner: PartnerPresence(games: [.mindMeld]), mode: .expanded(pending: nil), partnerWrites: true)
+      DeveloperPresenceFlow(partner: .at(.game(.mindMeld)), mode: .expanded(pending: nil), partnerWrites: true)
     }
 
     static let presenceMessage = DeveloperScenario(
       "presence-message", "Presence · Robin's message",
       "Robin writes in Just us, and the message shows beside the picture instead of a banner", .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(chat: .couple), notice: DeveloperPresenceFixture.message) }
+    ) { _ in DeveloperPresenceFlow(partner: .at(.chat(.couple)), notice: DeveloperPresenceFixture.message) }
 
     static let presenceTyping = DeveloperScenario(
       "presence-typing", "Presence · Robin types", "Robin types in Just us", .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(chat: .couple, typing: .couple)) }
+    ) { _ in DeveloperPresenceFlow(partner: .here(PartnerPresence(place: .chat(.couple), typing: .couple))) }
 
     static let presenceTucked = DeveloperScenario(
       "presence-tucked", "Presence · tucked away",
       "The picture thrown past the right edge, with a dot for Robin's message that came meanwhile", .presence
     ) { _ in
       DeveloperPresenceFlow(
-        partner: PartnerPresence(chat: .couple), mode: .tucked(edge: .trailing, pending: nil),
+        partner: .at(.chat(.couple)), mode: .tucked(edge: .trailing, pending: nil),
         notice: DeveloperPresenceFixture.message)
     }
 
@@ -47,7 +47,7 @@
       .presence
     ) { _ in
       DeveloperPresenceFlow(
-        partner: PartnerPresence(chat: .couple), notice: DeveloperPresenceFixture.message,
+        partner: .at(.chat(.couple)), notice: DeveloperPresenceFixture.message,
         launchLink: "paeonia://daily/today")
     }
 
@@ -56,45 +56,50 @@
       "Robin is in Just us too, and the open toolbar keeps clear of the composer", .presence
     ) { _ in
       DeveloperPresenceFlow(
-        partner: PartnerPresence(chat: .couple), mode: .expanded(pending: nil), launchLink: "paeonia://chat")
+        partner: .at(.chat(.couple)), mode: .expanded(pending: nil), launchLink: "paeonia://chat")
     }
 
     static let presenceLetter = DeveloperScenario(
       "presence-letter", "Presence · Robin's letter",
       "Robin sends a letter while you both have the app open, and the picture says so instead of a banner",
       .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(), pushNotice: DeveloperPresenceFixture.letterPush) }
+    ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us)), pushNotice: DeveloperPresenceFixture.letterPush) }
 
     static let presenceUnread = DeveloperScenario(
       "presence-unread", "Presence · Robin writes in Mind Meld",
       "Robin's message grows out of the picture, goes back in after a few seconds, and leaves a count", .presence
     ) { _ in
-      DeveloperPresenceFlow(
-        partner: PartnerPresence(games: [.mindMeld]), noticeDuration: .seconds(4), partnerWrites: true)
+      DeveloperPresenceFlow(partner: .at(.game(.mindMeld)), noticeDuration: .seconds(4), partnerWrites: true)
     }
 
-    static let presenceOpenedGame = DeveloperScenario(
-      "presence-opened-game", "Presence · Robin opens Dots and Boxes",
-      "Robin opens Dots and Boxes, and the picture opens with Call, Message and Join until you tap it or join",
-      .presence
+    static let presencePillGame = DeveloperScenario(
+      "presence-pill-game", "Presence · Robin in Dots and Boxes",
+      "Robin is in Dots and Boxes, and the pill under the picture names it and goes there", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.game(.dotsAndBoxes))) }
+
+    static let presencePillDrawing = DeveloperScenario(
+      "presence-pill-drawing", "Presence · Robin draws",
+      "Robin has your drawing open, and the pill under the picture names it and goes there", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.drawing)) }
+
+    static let presenceAway = DeveloperScenario(
+      "presence-away", "Presence · Robin is away",
+      "Robin is out of the app, so the picture is gray, and the toolbar says when Robin left", .presence
     ) { _ in
-      DeveloperPresenceFlow(
-        partner: PartnerPresence(games: [.dotsAndBoxes]), notice: .openedGame(.dotsAndBoxes),
-        noticeDuration: .seconds(5))
+      DeveloperPresenceFlow(partner: .away(since: .now.addingTimeInterval(-24 * 60)), mode: .expanded(pending: nil))
     }
 
-    static let presenceOpenedDrawing = DeveloperScenario(
-      "presence-opened-drawing", "Presence · Robin opens the drawing",
-      "Robin opens your drawing, and the picture opens with Call, Message and Join until you tap it or join", .presence
+    static let presenceLeaves = DeveloperScenario(
+      "presence-leaves", "Presence · Robin leaves the app",
+      "Robin is in Ludo, then leaves the app a few seconds after it shows, and the picture turns gray", .presence
     ) { _ in
-      DeveloperPresenceFlow(
-        partner: PartnerPresence(isDrawing: true), notice: .openedDrawing, noticeDuration: .seconds(5))
+      DeveloperPresenceFlow(partner: .at(.game(.ludo)), later: .away(since: nil), noticeDuration: .seconds(5))
     }
 
     static let presenceOpenedJustUs = DeveloperScenario(
       "presence-opened-just-us", "Presence · Robin opens Just us",
       "Robin opens Just us a few seconds after the app shows, and its edge peeks in with Robin's face", .presence
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(), later: PartnerPresence(chat: .couple)) }
+    ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us)), later: .at(.chat(.couple))) }
 
     static let presenceOpenedGameChat = DeveloperScenario(
       "presence-opened-game-chat", "Presence · Robin opens Four in a Row's chat",
@@ -106,8 +111,7 @@
         seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games/connect-four",
         avatarStories: .noStory,
         presence: DeveloperPresenceFixture.model(
-          partner: PartnerPresence(games: [.connectFour]),
-          later: PartnerPresence(games: [.connectFour], chat: .game(subject))))
+          partner: .at(.game(.connectFour)), later: .at(.chat(.game(subject)))))
     }
 
     static let presenceMemoryPhoto = DeveloperScenario(
@@ -118,8 +122,9 @@
 
     static let localFlowPresence = DeveloperScenario(
       "local-flow-presence", "Local flow · Robin in Mind Meld",
-      "Tap Robin's picture over Us, write in Just us from Message, and join Robin's game", .localFlows
-    ) { _ in DeveloperPresenceFlow(partner: PartnerPresence(games: [.mindMeld]), noticeDuration: .seconds(5)) }
+      "Tap Robin's picture over Us, write in Just us from Message, and join Robin's game from the pill",
+      .localFlows
+    ) { _ in DeveloperPresenceFlow(partner: .at(.game(.mindMeld)), noticeDuration: .seconds(5)) }
 
     static let localFlowPresenceGameChat = DeveloperScenario(
       "local-flow-presence-game-chat", "Local flow · Message in Four in a Row",
@@ -129,7 +134,14 @@
       DeveloperLocalFlowHost(
         seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games/connect-four",
         avatarStories: .noStory,
-        presence: DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])))
+        presence: DeveloperPresenceFixture.model(partner: .at(.game(.connectFour))))
+    }
+  }
+
+  extension PartnerState {
+    /// The partner here, at `place`.
+    static func at(_ place: AppPlace) -> PartnerState {
+      .here(PartnerPresence(place: place))
     }
   }
 
@@ -148,7 +160,7 @@
     /// an hour.
     @MainActor
     static func model(
-      partner: PartnerPresence, later: PartnerPresence? = nil, mode: PresencePillMode = .avatar(notice: nil),
+      partner: PartnerState, later: PartnerState? = nil, mode: PresencePillMode = .avatar(notice: nil),
       noticeDuration: Duration = .seconds(3_600)
     ) -> PartnerPresenceModel {
       PartnerPresenceModel(
@@ -163,18 +175,21 @@
   /// opens as the app starts. Mind Meld is on Games, so Join opens it.
   private struct DeveloperPresenceFlow: View {
     @State private var model: PartnerPresenceModel
+    /// When the partner left, for a partner who starts away.
+    private let leftAt: Date?
     private let notice: PresenceNotice?
     private let pushNotice: PaeoniaForegroundNotice?
     private let launchLink: String?
     private let partnerWrites: Bool
 
     init(
-      partner: PartnerPresence, later: PartnerPresence? = nil, mode: PresencePillMode = .avatar(notice: nil),
+      partner: PartnerState, later: PartnerState? = nil, mode: PresencePillMode = .avatar(notice: nil),
       notice: PresenceNotice? = nil,
       pushNotice: PaeoniaForegroundNotice? = nil, noticeDuration: Duration = .seconds(3_600),
       launchLink: String? = nil, partnerWrites: Bool = false
     ) {
       self.partnerWrites = partnerWrites
+      leftAt = if case let .away(since) = partner { since } else { nil }
       _model = State(
         initialValue: DeveloperPresenceFixture.model(
           partner: partner, later: later, mode: mode, noticeDuration: noticeDuration))
@@ -188,6 +203,10 @@
         seed: .paired, gameConversation: .mindMeldWrite, launchLink: launchLink, avatarStories: .noStory,
         presence: model, partnerWritesAfter: partnerWrites ? .seconds(1.5) : nil)
         .task {
+          if let leftAt {
+            while !model.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+            model.lastInAppAt = leftAt
+          }
           guard notice != nil || pushNotice != nil else { return }
           // A moment after the avatar shows, as a live notice would.
           while !model.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
@@ -202,9 +221,11 @@
   /// A memory with two photos open on the first, while Robin has the same memory open on the second.
   private struct DeveloperPresenceMemoryPhoto: View {
     @State private var model = DeveloperPresenceFixture.model(
-      partner: PartnerPresence(
+      partner: .here(PartnerPresence(
+        place: .memory(DeveloperMemoryGalleryFixture.memoryID),
         memoryPhoto: MemoryPhotoPlace(
-          memoryID: DeveloperMemoryGalleryFixture.memoryID, mediaAssetID: DeveloperMemoryGalleryFixture.secondPhotoID)))
+          memoryID: DeveloperMemoryGalleryFixture.memoryID,
+          mediaAssetID: DeveloperMemoryGalleryFixture.secondPhotoID))))
 
     var body: some View {
       DeveloperMemoryDetailScenarioView()
@@ -215,22 +236,26 @@
     }
   }
 
-  /// The partner in a scenario. "Show when I'm here" hides them and brings them back as the server
-  /// would. A partner with somewhere to go `later` goes there a few seconds after the first reading.
+  /// The partner in a scenario, through the server's rooms only, as when no relay is set up. "Show
+  /// when I'm here" hides them and brings them back as the server would. A partner with somewhere to go
+  /// `later` goes there a few seconds after the first reading. A partner who is away left at the time
+  /// the model's `lastInAppAt` says, which the scenario sets.
   @MainActor
   final class DeveloperPresenceFeed {
-    private var partner: PartnerPresence
-    private var later: PartnerPresence?
+    private var partner: PartnerState
+    private var later: PartnerState?
     private var showsPresence = true
     private var continuations: [UUID: AsyncStream<PartnerPresenceReading?>.Continuation] = [:]
 
-    init(partner: PartnerPresence, later: PartnerPresence? = nil) {
+    init(partner: PartnerState, later: PartnerState? = nil) {
       self.partner = partner
       self.later = later
     }
 
     private var reading: PartnerPresenceReading {
-      PartnerPresenceReading(showsPresence: showsPresence, partner: showsPresence ? partner : nil)
+      PartnerPresenceReading(
+        showsPresence: showsPresence, partnerShowsPresence: partner != .hidden,
+        partner: showsPresence ? partner.presence : nil)
     }
 
     func add(_ continuation: AsyncStream<PartnerPresenceReading?>.Continuation, id: UUID) {
@@ -278,5 +303,7 @@
         continuation.onTermination = { _ in Task { @MainActor in feed.remove(id: id) } }
       }
     }
+
+    @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? { nil }
   }
 #endif

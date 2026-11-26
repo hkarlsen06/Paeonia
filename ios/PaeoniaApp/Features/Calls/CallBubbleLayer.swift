@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The small call over the app: the bubble, and while the partner shares their screen, a second
 /// window with it. Each is a `CallFloatingWindow` of its own, so each moves, pinches and tucks away
-/// on its own. The screen's window first shows beside the bubble, never on it. While the partner's
-/// avatar is under the call, what the partner just did shows for a few seconds beside the bubble
-/// (`CallNotices`), such as the game they opened, where a tap joins them, with the call's own news.
+/// on its own. The screen's window first shows beside the bubble, never on it. The bubble covers the
+/// partner's avatar, so the pill that says where the partner is hangs under it, and what the partner
+/// just did shows for a few seconds beside it (`CallNotices`), with the call's own news.
 struct CallBubbleLayer: View {
     let model: CallOverlayModel
     let session: CallSession
@@ -19,10 +19,10 @@ struct CallBubbleLayer: View {
         model.presence.callCallout
     }
 
-    /// Where the partner is, for the bubble's badge, unless the callout beside it already names it.
-    private var badgePlace: PresencePlace? {
-        guard let place = model.presence.status?.place, callout?.names(place) != true else { return nil }
-        return place
+    /// An ended call's bubble says nothing of where the partner is.
+    private var placePill: PresencePlacePill.Content? {
+        if case .ended = session.phase { return nil }
+        return model.presence.callPill
     }
 
     private var showsScreen: Bool {
@@ -48,6 +48,7 @@ struct CallBubbleLayer: View {
             }
         }
         .animation(motion, value: callout)
+        .animation(motion, value: placePill)
         .animation(motion, value: showsScreen)
         .animation(motion, value: session.screenShare)
         .animation(motion, value: session.weakConnection)
@@ -71,17 +72,18 @@ struct CallBubbleLayer: View {
         ) { scale, resize, tuck in
             CallBubble(
                 center: model.center, session: session, participants: model.participants,
-                place: badgePlace,
-                openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
-                placeTapFrameChanged: { model.bubbleBadgeFrame = $0 },
                 videoScale: scale,
                 resizeVideo: resize, tuck: tuck, open: { model.openFull(showing: .partner) })
-        } notices: { _ in
-            CallNotices(
-                session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
-                openCallout: model.openCallout, dismissCallout: model.presence.clearCallNotice,
-                alignment: model.spot.isLeading ? .leading : .trailing)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
+        } notices: { below in
+            VStack(alignment: model.spot.isLeading ? .leading : .trailing, spacing: PaeoniaSpacing.space8) {
+                if below, let placePill { CallPlacePill(content: placePill, model: model) }
+                CallNotices(
+                    session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
+                    openCallout: model.openCallout, dismissCallout: model.presence.clearCallNotice,
+                    alignment: model.spot.isLeading ? .leading : .trailing)
+                if !below, let placePill { CallPlacePill(content: placePill, model: model) }
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
         }
     }
 

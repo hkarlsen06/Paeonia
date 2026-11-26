@@ -28,6 +28,7 @@ struct StoryChainScreen: View {
         .gameMenuInviteHost()
         .preferredColorScheme(.dark)
         .task { await viewModel.start() }
+        .gamePartnerSounds(isHere: viewModel.partnerPresence.isHere)
         .onDisappear { viewModel.stop() }
         .onChange(of: scenePhase) { _, phase in
             // Control Center, a system alert or the app switcher only make the app inactive. Keep the game live.

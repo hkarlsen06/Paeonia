@@ -8,7 +8,8 @@ struct GamePlayersRow: View {
     let partner: BoardGamePlayerInfo
     let turn: BoardGameTurnLabel
     let partnerName: String
-    let partnerIsHere: Bool
+    /// Nil in a replay, where the partner is neither here nor away.
+    let partnerIsHere: Bool?
 
     var showsMarks = false
     var result: BoardGameResultContent?
@@ -40,6 +41,8 @@ struct GamePlayersRow: View {
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: turn)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: result == nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: partnerIsHere)
+        .gamePartnerSounds(isHere: partnerIsHere ?? false)
     }
 
     private var stacked: some View {
@@ -57,13 +60,17 @@ struct GamePlayersRow: View {
 
     private func portrait(_ player: BoardGamePlayerInfo, isMe: Bool) -> some View {
         let active = turn.isActive(forMe: isMe)
+        let isAway = !isMe && partnerIsHere == false
         return VStack(spacing: PaeoniaSpacing.space8) {
-            if showsMarks {
-                BoardGamePlayerAvatar(player: player, isActive: active, size: 48)
-            } else {
-                BoardGameAvatar(player: player, size: 48)
-                    .scaleEffect(active ? 1.1 : 1)
+            Group {
+                if showsMarks {
+                    BoardGamePlayerAvatar(player: player, isActive: active, size: 48)
+                } else {
+                    BoardGameAvatar(player: player, size: 48)
+                        .scaleEffect(active ? 1.1 : 1)
+                }
             }
+            .gamePartnerAway(isAway)
             HStack(spacing: PaeoniaSpacing.space4) {
                 if showsMarks && showsOwnerSymbols {
                     BoardOwnerSymbol(owner: player.style.owner)
@@ -75,6 +82,7 @@ struct GamePlayersRow: View {
             .foregroundStyle(active ? Color.paeoniaTextPrimary : .paeoniaTextSecondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+            if isAway { GamePartnerAwayLabel() }
             if let count = result?.winCount(isMe: isMe) {
                 BoardGameResultCount(count: count)
                     .transition(.opacity)
@@ -82,7 +90,7 @@ struct GamePlayersRow: View {
         }
         .padding(PaeoniaSpacing.space8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isMe ? Text(.boardGamesPlayerYou) : partnerIsHere
+        .accessibilityLabel(isMe ? Text(.boardGamesPlayerYou) : partnerIsHere == true
             ? Text(.boardGamesStatusHere(partnerName)) : Text(verbatim: partnerName))
         .accessibilityValue(spokenValue(isMe: isMe, active: active))
     }

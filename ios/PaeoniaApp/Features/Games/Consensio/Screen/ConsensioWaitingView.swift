@@ -47,13 +47,7 @@ struct ConsensioWaitingView: View {
         .animation(stateChange, value: viewModel.partnerStatus)
         .animation(stateChange, value: viewModel.sendState.isHeldOnPhone)
         .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: viewModel.partnerMarker)
-        .onChange(of: viewModel.partnerStatus) { old, new in
-            if old == .away, new != .away {
-                PaeoniaHaptics.partnerDrawingReceived()
-                GameSound.nudge.play()
-            }
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.partnerStatus != .away)
+        .gamePartnerSounds(isHere: viewModel.partnerStatus != .away)
         .keepsScreenAwake(isWaitingForGuess && viewModel.partnerStatus == .guessing)
         .accessibilityIdentifier(isWaitingForGuess ? "consensio.waiting.guess" : "consensio.waiting.topic")
     }

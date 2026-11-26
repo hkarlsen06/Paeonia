@@ -81,6 +81,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - LiveKit's `captureDevices()` lists only single wide lenses, so `CallCamera` finds the combined back camera itself, which lets zoom reach 0.5x.
 - Picture in Picture runs during every call, voice too, so the person still sees where the partner is and a camera the partner turns on shows at once. It can't start once the app is in the background. It draws with `AVSampleBufferDisplayLayer`, because a Metal view stops drawing in the background. An iPhone's camera runs outside the app only while Picture in Picture runs. Release the controller when the call ends, because `stopPictureInPicture()` does nothing in the background and leaves a black window. Give each new source view a new controller, because AVKit keeps watching the first one.
 - Presence keeps running in the background during a call so Picture in Picture can show where the partner is. The person still counts as away.
+- The pill under the partner's name on the call says where they are, "Here with you" while both have the call screen open, and "In another app" while they are away. In a video call it sits under the name in the top bar and fades with the controls, so it never covers the video (2026-11-26).
 - The screen stays awake while a camera or a share is on, and in sleep mode. A voice call dims as usual.
 
 ## Screen sharing

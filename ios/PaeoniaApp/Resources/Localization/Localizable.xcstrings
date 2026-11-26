@@ -22453,6 +22453,24 @@
         }
       }
     },
+    "games.presence.awayLabel" : {
+      "comment" : "Under the partner's name and gray picture in a game while they are out of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borte"
+          }
+        }
+      }
+    },
     "games.presence.here" : {
       "comment" : "Spoken presence in the current game, separate from move or word progress.",
       "extractionState" : "manual",
@@ -41825,6 +41843,24 @@
         }
       }
     },
+    "presence.avatar.accessibilityLabel.away" : {
+      "comment" : "VoiceOver label of the partner's gray floating picture while they are out of the app. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not in the app"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ er ikke i appen"
+          }
+        }
+      }
+    },
     "presence.avatar.accessibilityLabel.here" : {
       "comment" : "VoiceOver label of the partner's floating picture while they have the app open and are not in a game or chat. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -41947,6 +41983,204 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpner chatten."
+          }
+        }
+      }
+    },
+    "presence.pill.accessibilityHint" : {
+      "comment" : "VoiceOver hint of the pill under the partner's floating picture that names where they are in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes there."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Går dit."
+          }
+        }
+      }
+    },
+    "presence.place.call" : {
+      "comment" : "Pill under the partner's face or video naming where they are: the full call screen. A tap opens the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtalen"
+          }
+        }
+      }
+    },
+    "presence.place.chat" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: a chat about a question, a memory or a story. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        }
+      }
+    },
+    "presence.place.drawing" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: the couple's drawing. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drawing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegningen"
+          }
+        }
+      }
+    },
+    "presence.place.gameChat" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: a game's chat. %@ is the game's name, such as Ludo. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatten i %@"
+          }
+        }
+      }
+    },
+    "presence.place.memory" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: one memory. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minne"
+          }
+        }
+      }
+    },
+    "presence.place.otherApp" : {
+      "comment" : "Pill under the partner's face or video during a call while the partner has left Paeonia for another app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In another app"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I en annen app"
+          }
+        }
+      }
+    },
+    "presence.place.topic" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: a topic whose name is private. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
+          }
+        }
+      }
+    },
+    "presence.status.away" : {
+      "comment" : "Beside the partner's gray floating picture once tapped, while they are out of the app and nobody knows when they left.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borte"
+          }
+        }
+      }
+    },
+    "presence.status.awaySince" : {
+      "comment" : "Beside the partner's gray floating picture once tapped, while they are out of the app. %@ says when they left, such as 24 min. ago.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away · %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borte · %@"
+          }
+        }
+      }
+    },
+    "presence.status.call" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: the full call screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the call screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På samtaleskjermen"
           }
         }
       }
@@ -42077,20 +42311,56 @@
         }
       }
     },
-    "presence.status.leftGame" : {
-      "comment" : "Shown for a few seconds beside the partner's face or video during a call when they close a game. %@ is the game's name.",
+    "presence.status.inTab" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture. %@ is the name of a tab, such as Games or Memories.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Left %@"
+            "value" : "In %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gikk ut av %@"
+            "value" : "I %@"
+          }
+        }
+      }
+    },
+    "presence.status.leftApp" : {
+      "comment" : "Shown for a few seconds beside the partner's floating picture as they leave Paeonia. Their picture turns gray.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left the app"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gikk ut av appen"
+          }
+        }
+      }
+    },
+    "presence.status.memory" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: one memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking at a memory"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ser på et minne"
           }
         }
       }
@@ -42109,42 +42379,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpnet et tema"
-          }
-        }
-      }
-    },
-    "presence.status.openedDrawing" : {
-      "comment" : "VoiceOver and status text when the partner has just opened the couple's drawing.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opened the drawing"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Åpnet tegningen"
-          }
-        }
-      }
-    },
-    "presence.status.openedGame" : {
-      "comment" : "Shown for a few seconds beside the partner's floating picture when they open a game. %@ is the game's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opened %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Åpnet %@"
           }
         }
       }
@@ -42253,6 +42487,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startet %@"
+          }
+        }
+      }
+    },
+    "presence.status.topic" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: a topic's screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking at a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ser på et tema"
           }
         }
       }
@@ -42397,42 +42649,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noe nytt"
-          }
-        }
-      }
-    },
-    "presence.toolbar.join.accessibilityLabel" : {
-      "comment" : "VoiceOver label of the Join button under the partner's floating picture. %@ is the game's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bli med i %@"
-          }
-        }
-      }
-    },
-    "presence.toolbar.joinDrawing.accessibilityLabel" : {
-      "comment" : "VoiceOver label of the button in the partner's floating picture that opens the drawing the partner is drawing on. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Draw with %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tegn med %@"
           }
         }
       }

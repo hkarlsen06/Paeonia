@@ -9,9 +9,10 @@ import SwiftUI
 /// "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
 /// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did
 /// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
-/// the app's banners are under the call. Where the partner is in the app shows as their avatar's place badge,
-/// on the face or beside the name (`CallPlaceBadge`). During video the controls fade out after a few seconds without
-/// a touch, so nothing covers the video, and a tap brings them back. The partner's shared screen is the
+/// the app's banners are under the call. Where the partner is shows as a pill (`CallPlacePill`), under
+/// the name, or in a video call under the name in the top bar, which fades with the controls. During
+/// video the controls fade out after a few seconds without a touch, so nothing covers the video, and a
+/// tap brings them back. The partner's shared screen is the
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
 /// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
 /// sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`).
@@ -29,10 +30,10 @@ struct CallScreen: View {
     /// Shrinks the call to its bubble and opens what the callout is about.
     var openCallout: (PresenceDestination) -> Void = { _ in }
     var dismissCallout: () -> Void = {}
-    /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
-    var place: PresencePlace?
-    /// Shrinks the call to its bubble and opens where the partner is. Nil while this person is there too.
-    var openPlace: (() -> Void)?
+    /// The pill that says where the partner is (`PartnerPresenceModel.callPill`).
+    var placePill: PresencePlacePill.Content?
+    /// Shrinks the call to its bubble and opens where the partner is.
+    var openPlace: (AppPlace) -> Void = { _ in }
     /// Shrinks the call to its bubble, or to the ring pill while the partner's call rings in the app.
     var minimize: () -> Void = {}
     /// Which video fills the screen and how the previews follow it.
@@ -153,7 +154,7 @@ struct CallScreen: View {
         .gesture(swipeDown, including: isPinching || followUp?.isBusy == true ? .subviews : .all)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: place)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: placePill)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .task(id: session.id) { center.engine.refreshCallContext() }
@@ -204,7 +205,7 @@ struct CallScreen: View {
                     session: session,
                     participants: participants,
                     partnerTimeZone: center.partnerTimeZone,
-                    place: place,
+                    placePill: isEnded ? nil : placePill,
                     openPlace: openPlace
                 )
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
@@ -236,7 +237,7 @@ struct CallScreen: View {
             if isUnderWay {
                 CallTopBarButtons(
                     session: session, engine: center.engine, partnerName: participants.partnerName,
-                    canOpenChat: canOpenChat, openChat: { openCallout(.chat(.couple)) })
+                    canOpenChat: canOpenChat, openChat: { openCallout(.place(.chat(.couple))) })
                     .transition(.opacity)
             }
         }
@@ -345,26 +346,26 @@ struct CallScreen: View {
 // MARK: - Over the video
 
 extension CallScreen {
-    /// The partner's name and what the call is doing, over the video, with their place badge.
-    @ViewBuilder
+    /// The partner's name and what the call is doing, over the video, with the pill that says where
+    /// they are under them, so the name keeps the row's width.
     private var videoTitle: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(verbatim: participants.partnerName)
-                .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
-            CallStatusLine(
-                phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                font: PaeoniaTypography.caption)
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                Text(verbatim: participants.partnerName)
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(1)
+                CallStatusLine(
+                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                    font: PaeoniaTypography.caption)
+            }
+            .accessibilityElement(children: .combine)
+            if let placePill, !isEnded {
+                CallPlacePill(content: placePill, open: openPlace)
+                    .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+            }
         }
-        .accessibilityElement(children: .combine)
         .transition(.opacity)
-        if let place, place != .here, !isEnded {
-            CallPlaceBadge(place: place, open: openPlace, scale: 1.2)
-                // Level with the name.
-                .padding(.top, PaeoniaSpacing.space2)
-                .transition(.scale.combined(with: .opacity))
-        }
     }
 }
 

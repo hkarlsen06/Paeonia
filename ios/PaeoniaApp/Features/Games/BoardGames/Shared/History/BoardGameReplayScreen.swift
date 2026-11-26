@@ -85,13 +85,13 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
                 LudoPlayersRow(
                     me: playerInfo(players.meInfo, as: model.me),
                     partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: false
+                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil
                 )
             } else {
                 GamePlayersRow(
                     me: playerInfo(players.meInfo, as: model.me),
                     partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: false, showsMarks: true
+                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil, showsMarks: true
                 )
             }
             Spacer(minLength: 0)

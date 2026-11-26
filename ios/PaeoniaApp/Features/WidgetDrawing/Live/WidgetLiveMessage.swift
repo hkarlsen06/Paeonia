@@ -47,6 +47,8 @@ nonisolated struct WidgetLiveMessage: Codable, Equatable, Sendable {
     /// who just joined.
     var snapshot: Bool?
     var peers: Int?
+    /// In `left`: why the relay says the socket left (`PresenceRelayLeave`).
+    var reason: String?
     /// In `hello`: asks the partner's canvas for a snapshot.
     var needsCanvas: Bool?
     /// In `hello`: the sender's socket id.
@@ -69,7 +71,7 @@ nonisolated struct WidgetLiveMessage: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case type, id, ink, color, side, points, upserts, removals, ended, snapshot
-        case peers, needsCanvas, from, role, width, seed, lineStyle, snap
+        case peers, reason, needsCanvas, from, role, width, seed, lineStyle, snap
     }
 
     /// Whether the message stays inside what an honest canvas sends. One small message

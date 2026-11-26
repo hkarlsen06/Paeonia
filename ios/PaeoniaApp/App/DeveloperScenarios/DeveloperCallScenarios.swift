@@ -168,7 +168,7 @@
 
     static let callBubblePartnerOpenedGame = DeveloperScenario(
       "call-bubble-partner-opened-game", "Call · Robin opens a game during a video call",
-      "Robin opens Mind Meld while the video bubble is over Us, and the bubble says so until you join or close it",
+      "Robin opens Mind Meld while the video bubble is over Us, and the pill under the bubble names it",
       .calls
     ) { _ in
       DeveloperCallLocalFlow(
@@ -177,12 +177,12 @@
           $0.partnerCamera = .on
           $0.partnerVideoAspectRatio = 9.0 / 16
         },
-        presentation: .small, partnerDoes: .openedGame(.mindMeld))
+        presentation: .small, partnerOpensGame: true)
     }
 
     static let callBubblePartnerLeftGame = DeveloperScenario(
       "call-bubble-partner-left-game", "Call · Robin leaves a game during a video call",
-      "Robin closes Mind Meld while the video bubble is over Us, and the bubble says so for a moment", .calls
+      "Robin closes Mind Meld while the video bubble is over Us, and the pill under the bubble goes", .calls
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
@@ -195,8 +195,7 @@
 
     static let callScreenPartnerOpenedGame = DeveloperScenario(
       "call-screen-partner-opened-game", "Call · Robin opens a game during a full-screen video call",
-      "Robin opens Mind Meld while the video call fills the screen, and the call says so above its buttons "
-        + "until you join or close it",
+      "Robin opens Mind Meld while the video call fills the screen, and the pill under the name says so",
       .calls
     ) { _ in
       DeveloperCallLocalFlow(
@@ -205,12 +204,12 @@
           $0.partnerCamera = .on
           $0.partnerVideoAspectRatio = 9.0 / 16
         },
-        partnerDoes: .openedGame(.mindMeld))
+        partnerOpensGame: true)
     }
 
     static let callScreenVoicePartnerPlays = DeveloperScenario(
       "call-screen-voice-partner-plays", "Call · full-screen voice call while Robin plays",
-      "Robin is in Four in a Row during a full-screen voice call, so the face wears the game's badge", .calls
+      "Robin is in Four in a Row during a full-screen voice call, so the pill under the name says so", .calls
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active), partnerPlays: true)
@@ -218,7 +217,7 @@
 
     static let callScreenVideoPartnerPlays = DeveloperScenario(
       "call-screen-video-partner-plays", "Call · full-screen video call while Robin plays",
-      "Robin is in Four in a Row during a full-screen video call, so the name wears the game's badge", .calls
+      "Robin is in Four in a Row during a full-screen video call, so the pill under the name names the game", .calls
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {

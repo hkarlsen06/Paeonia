@@ -1,0 +1,238 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// The presence room as this phone sees it.
+struct PresenceRelayRoomTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    private func here(_ place: AppPlace, from socket: String = "robin") -> PresenceRelayEvent {
+        .partner(PresenceRelayMessage.Body(from: socket, here: true, place: place))
+    }
+
+    @Test func aPartnerWhoClosesTheAppIsAwayAtOnce() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)
+        room.apply(here(.game(.ludo)), now: start)
+        #expect(room.partner == .here(.game(.ludo)))
+
+        room.apply(.partnerLeft(socketID: "robin", reason: .closed), now: start)
+        #expect(room.partner == .away)
+    }
+
+    @Test func aSessionThatEndsKeepsThePartnerUntilTheirPhoneComesBack() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)
+        room.apply(here(.drawing), now: start)
+        room.apply(.partnerLeft(socketID: "robin", reason: .expired), now: start)
+        #expect(room.partner == .here(.drawing))
+
+        room.apply(.partnerJoined(socketID: "robin-2"), now: start.addingTimeInterval(1))
+        room.apply(here(.drawing, from: "robin-2"), now: start.addingTimeInterval(1))
+        room.expire(now: start.addingTimeInterval(10))
+        #expect(room.partner == .here(.drawing))
+    }
+
+    @Test func aSessionThatEndsForGoodLeavesThePartnerAwayAfterTheGrace() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 0), now: start)
+        room.apply(.partnerJoined(socketID: "robin"), now: start)
+        room.apply(here(.tab(.games)), now: start)
+        room.apply(.partnerLeft(socketID: "robin", reason: .revoked), now: start)
+        #expect(room.nextDeadline == start.addingTimeInterval(PresenceRelayRoom.rejoinGrace))
+
+        room.expire(now: start.addingTimeInterval(PresenceRelayRoom.rejoinGrace))
+        #expect(room.partner == .away)
+    }
+
+    @Test func partnerSocketsThatHaveNotReportedLeaveItToTheServer() {
+        var room = PresenceRelayRoom()
+        #expect(room.partner == nil)
+        room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)
+        #expect(room.partner == nil)
+
+        room.expire(now: start.addingTimeInterval(PresenceRelayRoom.reportWait))
+        #expect(room.partner == .away)
+
+        room.apply(.disconnected, now: start.addingTimeInterval(10))
+        #expect(room.partner == nil)
+    }
+
+    @Test func aPhoneInTheBackgroundDuringACallIsAway() {
+        var room = PresenceRelayRoom()
+        room.apply(.connected(socketID: "me", partnerSockets: 0), now: start)
+        room.apply(.partner(PresenceRelayMessage.Body(from: "robin", here: false, place: nil)), now: start)
+        #expect(room.partner == .away)
+    }
+}
+
+/// The model takes the relay's word while it is connected, the server's otherwise, and keeps what it
+/// knew when neither can say.
+@MainActor
+struct PartnerPresenceModelTests {
+    private let both = PartnerPresenceReading(showsPresence: true, partnerShowsPresence: true, partner: nil)
+
+    private func reading(_ partner: PartnerPresence?) -> PartnerPresenceReading {
+        PartnerPresenceReading(showsPresence: true, partnerShowsPresence: true, partner: partner)
+    }
+
+    @Test func theRelaySaysWhenThePartnerLeavesBeforeTheServerDoes() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(reading(PartnerPresence(place: .game(.ludo))))
+        harness.link.continuation.yield(.connected(socketID: "me", partnerSockets: 1))
+        harness.link.continuation.yield(.partner(.init(from: "robin", here: true, place: .game(.ludo))))
+        try await harness.until { harness.model.partner?.presence?.place == .game(.ludo) }
+
+        harness.link.continuation.yield(.partnerLeft(socketID: "robin", reason: .closed))
+        try await harness.until { if case .away = harness.model.partner { true } else { false } }
+        #expect(harness.model.mode.shownNotice == .leftApp)
+        #expect(harness.model.status?.isAway == true)
+    }
+
+    @Test func theFirstReadingFindsAPartnerWhoLeftWithoutSayingSo() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(both)
+        try await harness.until { harness.model.partner != nil }
+        #expect(harness.model.partner == .away(since: nil))
+        #expect(harness.model.mode.shownNotice == nil)
+    }
+
+    @Test func aDroppedConnectionKeepsThePartnerWhereTheyWere() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(reading(PartnerPresence(place: .drawing)))
+        try await harness.until { harness.model.partner?.presence?.place == .drawing }
+
+        harness.readings.yield(nil)
+        harness.link.continuation.yield(.disconnected)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(harness.model.partner?.presence?.place == .drawing)
+        #expect(harness.model.mode.shownNotice == nil)
+    }
+
+    @Test func eitherHidingTheirPresenceHidesTheAvatar() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.link.continuation.yield(.connected(socketID: "me", partnerSockets: 0))
+        harness.link.continuation.yield(.partner(.init(from: "robin", here: true, place: .tab(.us))))
+        harness.readings.yield(PartnerPresenceReading(showsPresence: true, partnerShowsPresence: false, partner: nil))
+        try await harness.until { harness.model.partner == .hidden }
+        #expect(!harness.model.isShown)
+        #expect(harness.model.partnerHidesPresence)
+    }
+
+    @Test func thePillNamesWhereThePartnerIsUnlessThisPersonIsThere() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(reading(PartnerPresence(place: .game(.connectFour))))
+        try await harness.until { harness.model.status?.pill == .game(.connectFour) }
+
+        harness.model.viewer.place = .game(.connectFour)
+        #expect(harness.model.status?.pill == nil)
+        harness.model.viewer.place = .tab(.games)
+        #expect(harness.model.status?.pill == .game(.connectFour))
+    }
+
+    @Test func thisPhoneTellsThePartnerWhereItIs() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.model.viewer.place = .chat(.couple)
+        harness.readings.yield(both)
+        harness.link.continuation.yield(.connected(socketID: "me", partnerSockets: 0))
+        try await harness.until { harness.link.sent.last?.place == .chat(.couple) }
+
+        harness.model.callCover = .fullScreen
+        #expect(harness.link.sent.last == PresenceRelayMessage.Body(from: "me", here: true, place: .call))
+        harness.model.isHere = false
+        #expect(harness.link.sent.last == PresenceRelayMessage.Body(from: "me", here: false, place: nil))
+    }
+}
+
+/// Every game asks whether the partner is in it. The app's presence answers whenever it knows where
+/// they are, and the game's own room and heartbeat answer otherwise.
+@MainActor
+struct PartnerGamePlaceTests {
+    @Test func theAppsPresenceDecidesWheneverItKnowsWhereThePartnerIs() {
+        let place = PartnerGamePlace()
+        #expect(place.isHere(in: .ludo, inGame: true))
+
+        let ludoChat = GameChatSubject(coupleID: UUID(), kind: .ludo)
+        place.update(.here(PartnerPresence(place: .chat(.game(ludoChat)))))
+        #expect(place.isHere(in: .ludo, inGame: false))
+        #expect(!place.isHere(in: .mindMeld, inGame: true))
+
+        place.update(.away(since: nil))
+        #expect(!place.isHere(in: .ludo, inGame: true))
+
+        place.update(.here(PartnerPresence(place: .tab(.games))))
+        #expect(!place.isHere(in: .ludo, inGame: true))
+
+        place.update(.here(PartnerPresence(place: nil)))
+        #expect(place.isHere(in: .ludo, inGame: true))
+        place.update(.hidden)
+        #expect(!place.isHere(in: .ludo, inGame: false))
+    }
+}
+
+@MainActor
+private final class PresenceHarness {
+    let gateway: FakePresenceGateway
+    let model: PartnerPresenceModel
+    var readings: AsyncStream<PartnerPresenceReading?>.Continuation { gateway.continuation }
+    var link: FakePresenceLink { gateway.link }
+
+    init() {
+        gateway = FakePresenceGateway(link: FakePresenceLink())
+        model = PartnerPresenceModel(gateway: gateway)
+    }
+
+    func start() -> Task<Void, Never> {
+        let model = model
+        return Task { await model.run(coupleID: UUID()) }
+    }
+
+    func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(condition())
+    }
+}
+
+private final class FakePresenceGateway: PartnerPresenceGateway, @unchecked Sendable {
+    let stream: AsyncStream<PartnerPresenceReading?>
+    let continuation: AsyncStream<PartnerPresenceReading?>.Continuation
+    let link: FakePresenceLink
+
+    init(link: FakePresenceLink) {
+        self.link = link
+        (stream, continuation) = AsyncStream.makeStream()
+    }
+
+    func setInApp(_: Bool, isDrawing _: Bool, memoryPhoto _: MemoryPhotoPlace?) {}
+    func setShowsPresence(_ shows: Bool) -> Bool { shows }
+    func readings(coupleID _: UUID) -> AsyncStream<PartnerPresenceReading?> { stream }
+    @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? { link }
+}
+
+@MainActor
+private final class FakePresenceLink: PresenceRelayLink {
+    let events: AsyncStream<PresenceRelayEvent>
+    let continuation: AsyncStream<PresenceRelayEvent>.Continuation
+    private(set) var sent: [PresenceRelayMessage.Body] = []
+
+    init() {
+        (events, continuation) = AsyncStream.makeStream()
+    }
+
+    func send(_ body: PresenceRelayMessage.Body) { sent.append(body) }
+    func close() {}
+}

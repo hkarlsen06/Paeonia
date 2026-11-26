@@ -5,10 +5,8 @@ extension PresenceCallout {
     /// The partner's notification arrives in words already, so every case is a plain string.
     var title: String {
         switch self {
-        case let .message(message): String(localized: PresencePlace.chatting(in: message.chat))
-        case let .openedGame(kind): String(localized: .presenceStatusOpenedGame(String(localized: kind.name)))
-        case let .leftGame(kind): String(localized: .presenceStatusLeftGame(String(localized: kind.name)))
-        case .openedDrawing: String(localized: .presenceStatusOpenedDrawing)
+        case let .message(message): String(localized: AppPlace.chatting(in: message.chat))
+        case .leftApp: String(localized: .presenceStatusLeftApp)
         case let .typing(chat): String(localized: Self.typing(in: chat))
         case let .update(update): update.title ?? update.message
         case .game(_, .yourTurn): String(localized: .presenceNoticeGameYourTurn)
@@ -22,7 +20,7 @@ extension PresenceCallout {
     func detail(partnerName: String) -> String? {
         switch self {
         case let .message(message): message.preview
-        case .openedGame, .leftGame, .openedDrawing, .typing, .together: nil
+        case .leftApp, .typing, .together: nil
         case let .update(update): update.title == nil ? nil : update.message
         case let .game(kind, .yourTurn):
             String(localized: .presenceNoticeGameWith(String(localized: kind.name), partnerName))
@@ -40,7 +38,7 @@ extension PresenceCallout {
             [update.title, update.message].compactMap(\.self).joined(separator: ". ")
         case .game:
             [title, detail(partnerName: partnerName)].compactMap(\.self).joined(separator: ". ")
-        case .openedGame, .leftGame, .openedDrawing, .typing, .together:
+        case .leftApp, .typing, .together:
             title
         }
     }
@@ -71,14 +69,17 @@ extension CallTogetherNotice {
     }
 }
 
-extension PresencePlace {
-    /// "Here now", "Playing Mind Meld" or "In Just us".
-    var title: LocalizedStringResource {
+extension AppPlace {
+    /// What VoiceOver says of the partner here: "Playing Mind Meld", "In Just us" or "In Games".
+    var status: LocalizedStringResource {
         switch self {
-        case let .playing(kind): .presenceStatusPlaying(String(localized: kind.name))
+        case let .tab(tab): .presenceStatusInTab(String(localized: tab.title))
+        case let .game(kind): .presenceStatusPlaying(String(localized: kind.name))
         case .drawing: .presenceStatusDrawing
-        case let .chatting(chat): Self.chatting(in: chat)
-        case .here: .presenceStatusHere
+        case let .chat(chat): Self.chatting(in: chat)
+        case .topic: .presenceStatusTopic
+        case .memory: .presenceStatusMemory
+        case .call: .presenceStatusCall
         }
     }
 
@@ -91,17 +92,41 @@ extension PresencePlace {
         case .story: .presenceStatusChattingStory
         }
     }
+
+    /// The pill's words: "Ludo", "Just us", "Games". A topic shows its name only when it is not
+    /// private (`topicTitle`).
+    func pillTitle(topicTitle: String? = nil) -> String {
+        switch self {
+        case let .tab(tab): String(localized: tab.title)
+        case let .game(kind): String(localized: kind.name)
+        case .drawing: String(localized: .presencePlaceDrawing)
+        case .chat(.couple): String(localized: .chatsCoupleChatTitle)
+        case let .chat(.game(game)): String(localized: .presencePlaceGameChat(String(localized: game.kind.name)))
+        case .chat: String(localized: .presencePlaceChat)
+        case .topic: topicTitle ?? String(localized: .presencePlaceTopic)
+        case .memory: String(localized: .presencePlaceMemory)
+        case .call: String(localized: .presencePlaceCall)
+        }
+    }
 }
 
 extension PresencePillStatus {
-    /// The callout while there is one, otherwise where the partner is.
+    /// The callout while there is one, otherwise where the partner is, or when they left.
     var headline: String {
-        callout?.title ?? String(localized: place.title)
+        if let callout { return callout.title }
+        if let place = presence?.place { return String(localized: place.status) }
+        if isAway {
+            guard let awaySince else { return String(localized: .presenceStatusAway) }
+            let ago = awaySince.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
+            return String(localized: .presenceStatusAwaySince(ago))
+        }
+        return String(localized: .presenceStatusHere)
     }
 
     /// "Robin is here. Playing Mind Meld", for VoiceOver on the avatar.
     func accessibilityLabel(partnerName: String) -> LocalizedStringResource {
-        if callout == nil, place == .here { return .presenceAvatarAccessibilityLabelHere(partnerName) }
+        if isAway, callout == nil { return .presenceAvatarAccessibilityLabelAway(partnerName) }
+        if callout == nil, presence?.place == nil { return .presenceAvatarAccessibilityLabelHere(partnerName) }
         return .presenceAvatarAccessibilityLabel(partnerName, headline)
     }
 }

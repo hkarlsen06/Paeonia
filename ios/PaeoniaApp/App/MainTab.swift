@@ -11,7 +11,7 @@ import Foundation
 /// Tab selection is owned by `RootViewModel` so that navigation intent — such as
 /// opening the widget drawing screen from the Home Screen widget — can select the
 /// correct tab and present its destination as a single, atomic state change.
-enum MainTab: String, CaseIterable, Identifiable {
+nonisolated enum MainTab: String, CaseIterable, Identifiable, Codable, Sendable {
     case us
     case questions
     case games

@@ -20,12 +20,15 @@ extension ExquisiteCorpseViewModel {
 
     /// Reads what the partner is doing from the relay room, and from their
     /// heartbeat when the room says nothing, then works out the invite button.
+    /// `PartnerGamePlace` says whether they are in the game.
     func updatePresenceState() {
         let shared = overview?.presence(for: .exquisiteCorpse)
-        partnerPresence = ExquisiteCorpsePartnerPresence(
+        let inRoom = ExquisiteCorpsePartnerPresence(
             live?.partnerActivity ?? .away,
             isHeartbeatFresh: shared?.partnerPresent == true
         )
+        partnerPresence = PartnerGamePlace.shared.isHere(in: .exquisiteCorpse, inGame: inRoom.isHere)
+            ? (inRoom.isHere ? inRoom : .here) : .away
         invite = GameInviteState.make(
             lastInviteAt: shared?.lastInviteAt,
             localSentAt: localInviteSentAt,

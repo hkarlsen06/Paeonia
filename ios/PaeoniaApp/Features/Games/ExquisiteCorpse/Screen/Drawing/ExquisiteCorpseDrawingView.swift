@@ -85,11 +85,7 @@ struct ExquisiteCorpseDrawingView: View {
         ) { board.applyEdit($0) }
         .modifier(WidgetDrawingPencilDoubleTap(viewModel: board))
         .gameClearDrawingToolbar(board: board, identifier: "corpse.clear")
-        .onChange(of: viewModel.partnerPresence) { old, new in
-            guard new != .away, new != old else { return }
-            partnerPresenceChanged(from: old)
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
+        .gamePartnerSounds(isHere: viewModel.partnerPresence.isHere, tapsOnArrival: !board.isStrokeInProgress)
     }
 
     // Native creation stays before the gesture canvas when enlarged content must scroll.
@@ -136,14 +132,5 @@ struct ExquisiteCorpseDrawingView: View {
         } trailing: {
             EmptyView()
         }
-    }
-
-    /// The partner came into the game, or their phone said what they are doing.
-    private func partnerPresenceChanged(from old: ExquisiteCorpsePartnerPresence) {
-        guard !old.isHere else { return }
-        if !board.isStrokeInProgress {
-            PaeoniaHaptics.partnerDrawingReceived()
-        }
-        GameSound.nudge.play()
     }
 }

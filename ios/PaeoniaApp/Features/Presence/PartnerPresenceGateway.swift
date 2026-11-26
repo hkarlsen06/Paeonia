@@ -1,6 +1,7 @@
 import Foundation
 
-/// The `appPresence:*` functions (`backend/convex/appPresence.ts`).
+/// The `appPresence:*` functions (`backend/convex/appPresence.ts`), and the couple's presence room on
+/// the relay.
 nonisolated protocol PartnerPresenceGateway: Sendable {
     /// A heartbeat while the app is in front, saying whether the drawing is open and which memory
     /// photo is on screen, or leaving.
@@ -10,6 +11,8 @@ nonisolated protocol PartnerPresenceGateway: Sendable {
     /// Every reading of the presence query for the couple. Nil while the subscription is down,
     /// when nobody can say the partner is still here.
     func readings(coupleID: UUID) -> AsyncStream<PartnerPresenceReading?>
+    /// Connects to the couple's presence room on the relay. Nil where there is no relay.
+    @MainActor func openRelay(coupleID: UUID) -> (any PresenceRelayLink)?
 }
 
 nonisolated struct LivePartnerPresenceGateway: PartnerPresenceGateway {
@@ -43,6 +46,10 @@ nonisolated struct LivePartnerPresenceGateway: PartnerPresenceGateway {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    @MainActor func openRelay(coupleID: UUID) -> (any PresenceRelayLink)? {
+        LivePresenceRelayLink(coupleID: coupleID, client: client)
+    }
 }
 
 /// A build without a backend: nobody is ever here.
@@ -60,6 +67,8 @@ nonisolated struct UnavailablePartnerPresenceGateway: PartnerPresenceGateway {
     func readings(coupleID _: UUID) -> AsyncStream<PartnerPresenceReading?> {
         AsyncStream { _ in }
     }
+
+    @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? { nil }
 }
 
 extension LivePartnerPresenceGateway {
@@ -169,22 +178,29 @@ nonisolated struct PartnerPresenceRow: Decodable, Sendable {
     }
 
     let showsPresence: Bool
+    let partnerShowsPresence: Bool
     let partner: Partner?
 
     enum CodingKeys: String, CodingKey {
         case showsPresence = "shows_presence"
+        case partnerShowsPresence = "partner_shows_presence"
         case partner
     }
 
+    /// The rooms name only a chat, the drawing and games, so the place is the nearest of them: a chat
+    /// over a game is the chat, and of several games, the last in `GameKind` order.
     func reading(coupleID: UUID) -> PartnerPresenceReading {
         PartnerPresenceReading(
             showsPresence: showsPresence,
+            partnerShowsPresence: partnerShowsPresence,
             partner: partner.map { partner in
-                PartnerPresence(
-                    games: partner.games,
-                    isDrawing: partner.drawing,
+                let chat = partner.chat?.subject(coupleID: coupleID)
+                let place: AppPlace? = chat.map(AppPlace.chat)
+                    ?? (partner.drawing ? .drawing : nil)
+                    ?? partner.games.last.map(AppPlace.game)
+                return PartnerPresence(
+                    place: place,
                     memoryPhoto: partner.memoryPhoto?.place,
-                    chat: partner.chat?.subject(coupleID: coupleID),
                     typing: partner.typing?.subject(coupleID: coupleID))
             })
     }

@@ -56,3 +56,21 @@ struct GamePresenceLabel: View {
         .accessibilityValue(Text(isHere ? .gamesPresenceHere : .gamesPresenceAway))
     }
 }
+
+/// "Away" under the partner's name while they are out of the game.
+struct GamePartnerAwayLabel: View {
+    var body: some View {
+        Text(.gamesPresenceAwayLabel)
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextTertiary)
+            .transition(.opacity)
+    }
+}
+
+extension View {
+    /// The partner's picture while they are out of the game: gray and faded, like their floating avatar
+    /// while they are out of the app.
+    func gamePartnerAway(_ isAway: Bool) -> some View {
+        grayscale(isAway ? 1 : 0).opacity(isAway ? 0.6 : 1)
+    }
+}

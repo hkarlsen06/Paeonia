@@ -30,12 +30,7 @@ struct MindMeldPartnerStatusRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(isPresent ? .gamesPresenceHere : .gamesPresenceAway))
         .accessibilityIdentifier("mindMeld.partnerStatus")
-        .onChange(of: isPresent) { old, new in
-            guard new, !old else { return }
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.nudge.play()
-        }
-        .gamePartnerLeaveSound(isHere: isPresent)
+        .gamePartnerSounds(isHere: isPresent)
         .onChange(of: status) { old, new in
             statusChanged(from: old, to: new)
         }

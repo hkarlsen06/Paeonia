@@ -1,29 +1,51 @@
 import SwiftUI
 
-/// Where the partner is while they have Paeonia open, decoded from `appPresence:get_partner_presence`
-/// at the boundary.
+/// Where a person is in Paeonia, as their phone tells the partner's phone over the relay
+/// (`PresenceRelayMessage`). The pill under the partner's avatar names it, and a tap goes there.
+/// A screen the partner could not follow into, or one that would give a surprise away, such as a
+/// letter being written, counts as its tab.
+nonisolated enum AppPlace: Codable, Hashable, Sendable {
+    case tab(MainTab)
+    case game(GameKind)
+    /// The couple's widget drawing.
+    case drawing
+    case chat(ThreadChatSubject)
+    /// A topic's screen, by key.
+    case topic(String)
+    case memory(UUID)
+    /// The full call screen.
+    case call
+
+    /// The game open here, with or without its chat over the board.
+    var game: GameKind? {
+        switch self {
+        case let .game(kind): kind
+        case let .chat(.game(chat)): chat.kind
+        default: nil
+        }
+    }
+}
+
+/// The partner while they have Paeonia open.
 nonisolated struct PartnerPresence: Equatable, Sendable {
-    /// The game screens the partner has open, the one they opened last at the end.
-    var games: [GameKind] = []
-    /// The partner has the couple's widget drawing open.
-    var isDrawing = false
+    /// Nil while only the server's rooms say they are here, and none of them names a place.
+    var place: AppPlace?
     /// The memory photo the partner has on screen.
     var memoryPhoto: MemoryPhotoPlace?
-    /// The chat screen the partner has open.
-    var chat: ThreadChatSubject?
     /// The chat the partner types in.
     var typing: ThreadChatSubject?
+}
 
-    /// The game the partner opened last, which the avatar names and Join opens.
-    var game: GameKind? { games.last }
+/// What this phone knows of the partner.
+nonisolated enum PartnerState: Equatable, Sendable {
+    /// Either of the two hides their presence ("Show when I'm here"), so neither sees the other.
+    case hidden
+    /// Out of the app. `since` is when they left, when anyone knows.
+    case away(since: Date?)
+    case here(PartnerPresence)
 
-    /// This reading with its games in the order the partner opened them. A game still open keeps
-    /// its place in `previous`, and a new one goes last.
-    func ordered(after previous: PartnerPresence?) -> PartnerPresence {
-        let kept = previous?.games.filter(games.contains) ?? []
-        var ordered = self
-        ordered.games = kept + games.filter { !kept.contains($0) }
-        return ordered
+    var presence: PartnerPresence? {
+        if case let .here(presence) = self { presence } else { nil }
     }
 }
 
@@ -41,23 +63,14 @@ nonisolated struct PartnerGameChatOpen: Equatable, Sendable {
     let count: Int
 }
 
-/// One reading of the presence query: this person's own "Show when I'm here", and the partner while
-/// they are in the app and both partners show it.
+/// One reading of the presence query: each partner's "Show when I'm here", and the partner's rooms
+/// on the server while they are in the app and both show it.
 nonisolated struct PartnerPresenceReading: Equatable, Sendable {
     var showsPresence: Bool
+    var partnerShowsPresence: Bool
     var partner: PartnerPresence?
-}
 
-/// What the model knows of the partner during one run.
-nonisolated enum PartnerFeed: Equatable, Sendable {
-    /// No reading yet in this run, or the subscription dropped, so nobody can say where the partner is.
-    case waiting
-    /// The latest reading. Nil while the partner is away or either partner hides their presence.
-    case reading(PartnerPresence?)
-
-    var partner: PartnerPresence? {
-        if case let .reading(partner) = self { partner } else { nil }
-    }
+    var bothShow: Bool { showsPresence && partnerShowsPresence }
 }
 
 /// A partner's new message the avatar shows for a moment in place of a banner.
@@ -70,9 +83,8 @@ nonisolated struct PresenceMessageNotice: Equatable, Sendable {
 /// The call that covers the partner's avatar, which decides what the call says in its place.
 nonisolated enum PresenceCallCover: Equatable, Sendable {
     case none
-    /// The ring pill or the call's bubble. They say which game or drawing the partner opened and
-    /// which game they left, and the partner's messages and notifications keep their banners around
-    /// them.
+    /// The ring pill or the call's bubble. The partner's messages and notifications keep their
+    /// banners around them.
     case small
     /// The full call screen, which hides the banners, so it says the partner's messages and
     /// notifications as well.
@@ -82,11 +94,8 @@ nonisolated enum PresenceCallCover: Equatable, Sendable {
 /// Something the partner just did that the avatar says for a moment.
 nonisolated enum PresenceNotice: Equatable, Sendable {
     case message(PresenceMessageNotice)
-    case openedGame(GameKind)
-    /// The partner closed a game. Only the call says it, because the avatar's badge already shows
-    /// where they are.
-    case leftGame(GameKind)
-    case openedDrawing
+    /// The partner left Paeonia. Their face turns gray as it shows.
+    case leftApp
     /// A notification from the partner that arrived while the app is open, such as a letter or a
     /// story.
     case update(PaeoniaForegroundNotice)
@@ -96,30 +105,16 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case together(CallTogetherNotice)
 
     /// True when the notice tells this person something new. A message must come from a chat they
-    /// don't have on screen, and a game the partner opened or left must be one they don't have open,
-    /// where the game says it.
+    /// don't have on screen.
     func concerns(_ viewer: PresenceViewerPlace) -> Bool {
-        switch self {
-        case let .message(message): message.chat != viewer.visibleChat
-        case let .openedGame(kind), let .leftGame(kind): kind != viewer.openGame
-        case .openedDrawing: !viewer.isDrawing
-        case .update, .game, .together: true
-        }
+        if case let .message(message) = self { message.chat != viewer.visibleChat } else { true }
     }
 
-    /// False once the partner has left the game or the drawing the notice says they opened, or is
-    /// back in the game it says they left.
-    func isTrue(of partner: PartnerPresence?) -> Bool {
-        switch self {
-        case let .openedGame(kind): partner?.games.contains(kind) == true
-        case let .leftGame(kind): partner?.games.contains(kind) != true
-        case .openedDrawing: partner?.isDrawing == true
-        case .message, .update, .game, .together: true
-        }
+    /// False once the partner is back, for a notice that says they left.
+    func isTrue(of partner: PartnerState?) -> Bool {
+        if case .leftApp = self, case .here = partner { false } else { true }
     }
 
-    /// Stays until this person opens it or closes it, or the partner leaves. Other notices go after a
-    /// few seconds.
     var lasts: Bool { callout.lasts }
 
     /// False for a game that needs this person and for what the partner opened from Together. Those
@@ -127,7 +122,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     var isAboutPartner: Bool {
         switch self {
         case .game, .together: false
-        case .message, .openedGame, .leftGame, .openedDrawing, .update: true
+        case .message, .leftApp, .update: true
         }
     }
 
@@ -140,9 +135,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     var callout: PresenceCallout {
         switch self {
         case let .message(message): .message(message)
-        case let .openedGame(kind): .openedGame(kind)
-        case let .leftGame(kind): .leftGame(kind)
-        case .openedDrawing: .openedDrawing
+        case .leftApp: .leftApp
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
         case let .together(notice): .together(notice)
@@ -173,8 +166,10 @@ nonisolated struct CallTogetherNotice: Equatable, Sendable {
 
 /// What this person has on screen, which decides what the avatar leaves out.
 nonisolated struct PresenceViewerPlace: Equatable, Sendable {
+    /// Where this person is, as their phone tells the partner. The partner's pill hides while it is
+    /// the same place.
+    var place = AppPlace.tab(.us)
     var visibleChat: ThreadChatSubject?
-    var openGame: GameKind?
     /// The chat of the game on screen. Nil outside a game.
     var gameChat: GameChatSubject?
     /// The couple's widget drawing is open on the Us tab.
@@ -192,10 +187,8 @@ nonisolated struct PresenceViewerPlace: Equatable, Sendable {
 /// What the avatar calls out in its capsule. A tap opens the chat, the game or the screen it is about.
 nonisolated enum PresenceCallout: Equatable, Sendable {
     case message(PresenceMessageNotice)
-    case openedGame(GameKind)
-    /// Opens nothing, because the partner is no longer there.
-    case leftGame(GameKind)
-    case openedDrawing
+    /// Opens nothing, because the partner is no longer here.
+    case leftApp
     case typing(ThreadChatSubject)
     case update(PaeoniaForegroundNotice)
     case game(GameKind, GameNeed)
@@ -203,80 +196,57 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
 
     var destination: PresenceDestination? {
         switch self {
-        case let .message(message): .chat(message.chat)
-        case let .openedGame(kind), let .game(kind, _): .game(kind)
-        case .openedDrawing: .drawing
-        case .leftGame: nil
-        case let .typing(chat): .chat(chat)
+        case let .message(message): .place(.chat(message.chat))
+        case let .game(kind, _): .place(.game(kind))
+        case .leftApp: nil
+        case let .typing(chat): .place(.chat(chat))
         case let .update(update): update.deepLink.map(PresenceDestination.link)
         case let .together(notice): .link(notice.link)
         }
     }
 
-    /// Where the partner went stays true until they leave, so it is not missed with a glance away.
+    /// What the partner opened from Together stays until they open something else, so it is not
+    /// missed with a glance away. Other callouts go after a few seconds.
     var lasts: Bool {
-        switch self {
-        case .openedGame, .openedDrawing, .together: true
-        case .message, .leftGame, .typing, .update, .game: false
-        }
-    }
-
-    /// True when it says the partner went to `place`, so a badge for that place would say it twice.
-    func names(_ place: PresencePlace) -> Bool {
-        switch (self, place) {
-        case let (.openedGame(opened), .playing(game)): opened == game
-        case (.openedDrawing, .drawing): true
-        default: false
-        }
-    }
-}
-
-/// Where the partner is, shown as the avatar's badge.
-nonisolated enum PresencePlace: Equatable, Sendable {
-    case playing(GameKind)
-    case drawing
-    case chatting(ThreadChatSubject)
-    case here
-
-    /// A game comes before the drawing, and the drawing before a chat.
-    init(_ partner: PartnerPresence) {
-        if let game = partner.game {
-            self = .playing(game)
-        } else if partner.isDrawing {
-            self = .drawing
-        } else if let chat = partner.chat {
-            self = .chatting(chat)
-        } else {
-            self = .here
-        }
+        if case .together = self { true } else { false }
     }
 }
 
 /// What the avatar says about the partner.
 nonisolated struct PresencePillStatus: Equatable, Sendable {
     var callout: PresenceCallout?
-    var place: PresencePlace
+    /// Nil while the partner is away.
+    var presence: PartnerPresence?
+    /// When the partner left, while they are away.
+    var awaySince: Date?
+    /// The place the pill under the face names. Nil while the partner is where this person is, or
+    /// away, or nobody knows where they are.
+    var pill: AppPlace?
+
+    var isAway: Bool { presence == nil }
 
     /// The callout is the notice, or else the chat the partner types in. The chat this person has
     /// on screen makes no typing callout, and a notice that no longer concerns them makes none.
-    init(partner: PartnerPresence, notice: PresenceNotice?, viewer: PresenceViewerPlace) {
-        place = PresencePlace(partner)
-        if let notice, notice.concerns(viewer) {
-            callout = notice.callout
-        } else {
-            callout = partner.typing.flatMap { $0 == viewer.visibleChat ? nil : .typing($0) }
+    init?(partner: PartnerState?, notice: PresenceNotice?, viewer: PresenceViewerPlace) {
+        switch partner {
+        case let .here(presence):
+            self.presence = presence
+            pill = presence.place.flatMap { $0 == viewer.place ? nil : $0 }
+            callout = presence.typing.flatMap { $0 == viewer.visibleChat ? nil : .typing($0) }
+        case let .away(since):
+            awaySince = since
+        case .hidden, nil:
+            return nil
         }
+        if let notice, notice.concerns(viewer) { callout = notice.callout }
     }
 }
 
 /// Where a tap on the partner's avatar goes. `MainTabView` opens it.
 nonisolated enum PresenceDestination: Equatable, Sendable {
-    /// "Just us" for Message, or the chat a message or typing is about.
-    case chat(ThreadChatSubject)
-    /// The game the partner is in, for Join and for "Opened".
-    case game(GameKind)
-    /// The couple's widget drawing, while the partner draws.
-    case drawing
+    /// A place in the app: the partner's place from the pill, the chat Message or a message opens,
+    /// or the game a callout is about.
+    case place(AppPlace)
     /// Where the partner's notification goes, as if it were tapped.
     case link(PaeoniaDeepLink)
 }

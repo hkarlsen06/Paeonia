@@ -1,17 +1,24 @@
 import SwiftUI
 
-/// What Picture in Picture says about the partner: where they are in the app, the chat they type
-/// in, and what they last opened from Together during the call. Nil fields say nothing.
+/// What Picture in Picture says about the partner: where they are in the app or that they are in
+/// another app, the chat they type in, and what they last opened from Together during the call.
+/// Nil fields say nothing.
 nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
-    var place: PresencePlace?
-    var typing: ThreadChatSubject?
+    var partner: PartnerState?
     var together: CallTogetherNotice?
+
+    var place: AppPlace? { partner?.presence?.place }
+    var typing: ThreadChatSubject? { partner?.presence?.typing }
+
+    var isAway: Bool {
+        if case .away = partner { true } else { false }
+    }
 }
 
 /// What Picture in Picture draws over the video: the partner's photo on the call screen's colors
 /// while they show no video, with a camera-off symbol in a call with video, and what it says about
-/// the partner. Over the photo the badge sits on its corner with the words under it. Over a video it
-/// is a badge in the corner that opens to say them, and closes again (`CallPictureInPicturePlace`).
+/// the partner. Over the photo the words sit under it. Over a video the place is a small picture in
+/// the corner that opens to say them, and closes again (`CallPictureInPicturePlace`).
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
     var name = ""
@@ -49,11 +56,11 @@ struct CallPictureInPictureOverlay: View, Equatable {
         return saysTogether ? presence.together.map(PresenceCallout.together) : nil
     }
 
-    /// The callout, or else where the partner is. Nil while they are only here.
+    /// The callout, or else where the partner is, or that they are in another app.
     private var caption: String? {
         if let callout { return callout.title }
-        guard let place = presence.place, place != .here else { return nil }
-        return String(localized: place.title)
+        if presence.isAway { return String(localized: .presencePlaceOtherApp) }
+        return presence.place.map { String(localized: $0.status) }
     }
 
     mutating func follow(_ next: CallPictureInPicturePresence) {
@@ -73,12 +80,8 @@ struct CallPictureInPictureOverlay: View, Equatable {
     private func photo(size: CGFloat) -> some View {
         VStack(spacing: size * 0.14) {
             PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartnerTwo, size: size)
-                .overlay(alignment: .bottomTrailing) {
-                    if let place = presence.place {
-                        let scale = Self.badgeScale(size / 50)
-                        PresencePlaceBadge(place: place, scale: scale).offset(x: 4 * scale, y: 4 * scale)
-                    }
-                }
+                .grayscale(presence.isAway ? 1 : 0)
+                .opacity(presence.isAway ? 0.6 : 1)
             if let caption {
                 Text(caption)
                     .font(.system(size: max(12, size * 0.17), weight: .semibold))
@@ -109,14 +112,14 @@ struct CallPictureInPictureOverlay: View, Equatable {
     }
 }
 
-/// The partner's place badge over their video, which opens toward the middle to say what the window
-/// says, such as "Playing Mind Meld", as the avatar's notice does, and closes to the badge after a few
-/// seconds. It opens when Picture in Picture shows and each time the words change, and stays open
+/// The partner's place as a small picture over their video, which opens toward the middle to say what
+/// the window says, such as "Playing Mind Meld", as the avatar's notice does, and closes to the picture
+/// after a few seconds. It opens when Picture in Picture shows and each time the words change, and stays open
 /// while `staysOpen`, as the avatar does while the partner types.
 private struct CallPictureInPicturePlace: View {
     let caption: String
     let staysOpen: Bool
-    let place: PresencePlace?
+    let place: AppPlace?
     let badgeScale: CGFloat
 
     @State private var isOpen = false
@@ -134,12 +137,13 @@ private struct CallPictureInPicturePlace: View {
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, PaeoniaSpacing.space8)
-                    .padding(.trailing, hasBadge ? 0 : PaeoniaSpacing.space8)
+                    .padding(.trailing, place == nil ? PaeoniaSpacing.space8 : 0)
                     .padding(.vertical, PaeoniaSpacing.space4)
                     .transition(.opacity)
             }
-            if let place, hasBadge {
-                PresencePlaceBadge(place: place, scale: badgeScale)
+            if let place {
+                PresencePlaceIcon(place: place, side: 20 * badgeScale)
+                    .padding(PaeoniaSpacing.space2 * badgeScale)
             }
         }
         .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * badgeScale))
@@ -150,10 +154,5 @@ private struct CallPictureInPicturePlace: View {
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = false }
         }
-    }
-
-    /// "Here now" has no badge, so the words close to nothing.
-    private var hasBadge: Bool {
-        place.map { $0 != .here } ?? false
     }
 }

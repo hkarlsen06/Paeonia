@@ -91,14 +91,11 @@ nonisolated private struct IslandRevealShape: Shape {
     }
 }
 
-/// The partner's face with a small badge for where they are: the game's picture or a chat bubble.
-/// Its photo is the one the ring pill and the call screen grow out of (`CallMorphPart`). The glass
-/// around it is `PresenceIsland`'s.
+/// The partner's face, gray while they are out of the app. Its photo is the one the ring pill and
+/// the call screen grow out of (`CallMorphPart`). The glass around it is `PresenceIsland`'s.
 struct PresenceAvatar: View {
     let participants: DailyChallengeParticipants
-    let place: PresencePlace
-    /// Given while a tap on the badge opens where the partner is (`PresencePlaceBadge.tapFrameChanged`).
-    var placeTapFrameChanged: ((CGRect) -> Void)?
+    let isAway: Bool
 
     static let size: CGFloat = 44
     /// The face with the glass around it, which is what sits at the edge.
@@ -111,12 +108,10 @@ struct PresenceAvatar: View {
             tint: .paeoniaPartnerTwo,
             size: Self.size
         )
+        .grayscale(isAway ? 1 : 0)
+        .opacity(isAway ? 0.6 : 1)
         .padding(PaeoniaSpacing.space4)
-        .overlay(alignment: .bottomTrailing) {
-            PresencePlaceBadge(place: place, tapFrameChanged: placeTapFrameChanged)
-        }
-        // The photo's own frame, which the call's photo matches. The badge reaches past it and
-        // scales with it, so it grows out of the call and back into it with the photo.
+        // The photo's own frame, which the call's photo matches.
         .frame(width: Self.size, height: Self.size)
         .callMorph(.photo, size: Self.size)
         .padding(PaeoniaSpacing.space4)
@@ -197,22 +192,19 @@ struct PresenceCalloutContent: View {
     }
 
     private var hint: LocalizedStringResource {
-        if case .chat = callout.destination { return .presenceNoticeOpenChatAccessibilityHint }
+        if case .place(.chat) = callout.destination { return .presenceNoticeOpenChatAccessibilityHint }
         return .presenceNoticeOpenAccessibilityHint
     }
 
     @ViewBuilder
     private var icon: some View {
         switch callout {
-        case let .openedGame(kind), let .leftGame(kind), let .game(kind, _):
+        case let .game(kind, _):
             PaeoniaBannerGameIcon(kind: kind)
-                .frame(width: 28, height: 28)
-        case .openedDrawing:
-            PaeoniaDeepLinkIcon(link: .widgetDrawing)
                 .frame(width: 28, height: 28)
         case .typing:
             GameTypingDots()
-        case .message:
+        case .message, .leftApp:
             EmptyView()
         case let .update(update):
             if let link = update.deepLink {
@@ -226,27 +218,23 @@ struct PresenceCalloutContent: View {
     }
 }
 
-/// Where the partner is, then Call, Message, and Join while the partner is in a game or the drawing
-/// that this person does not have open, as round buttons inside the avatar's capsule. The place
-/// sits next to the face and puts its badge into words, and a tap on it opens what the badge opens.
-/// The buttons are smaller than the face, so they read as the avatar's own controls rather than
-/// things beside it.
+/// Where the partner is, then Call and Message, as round buttons inside the avatar's capsule. The
+/// place sits next to the face and says where they are, "Here with you" when that is where this
+/// person is, or when they left. A tap on a place this person is not in goes there, as the pill under
+/// the face does. The buttons are smaller than the face, so they read as the avatar's own controls
+/// rather than things beside it.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
     /// Fits "Spiller Prikker og streker" on one line. A narrower phone wraps it onto a second.
     static let placeWidthCap: CGFloat = 180
 
     let partnerName: String
-    let place: PresencePlace?
-    /// What a tap on the place opens (`PartnerPresenceModel.placeTarget`).
-    let placeTarget: PresenceDestination?
+    let status: PresencePillStatus?
     /// The end of the capsule the face is at, which the place sits next to.
     let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
     let messageChat: ThreadChatSubject?
     let unreadChats: Int
-    /// A game or the drawing.
-    let join: PresenceDestination?
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
     let open: (PresenceDestination) -> Void
@@ -269,19 +257,17 @@ struct PresenceActions: View {
                 .accessibilityValue(
                     unreadChats > 0 ? Text(.presenceAvatarUnreadChats(unreadChats)) : Text(verbatim: ""))
             }
-            joinButton
             if faceEdge == .trailing { placeCaption }
         }
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
-    /// The avatar's own VoiceOver label already says where the partner is, and its actions go there.
-    /// A place this person has open too has nowhere to go, so it says the partner is here with them.
+    /// The avatar's own VoiceOver label already says where the partner is, and the pill goes there.
     @ViewBuilder
     private var placeCaption: some View {
-        if let place, place != .here {
+        if let caption {
             WidthCap(Self.placeWidthCap) {
-                Text(placeTarget == nil ? .presenceStatusWithYou : place.title)
+                Text(verbatim: caption)
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
                     .lineLimit(2)
@@ -292,11 +278,18 @@ struct PresenceActions: View {
             .frame(minHeight: PresenceAvatar.outerSize.height)
             .contentShape(.rect)
             .onTapGesture {
-                if let placeTarget { open(placeTarget) }
+                if let pill = status?.pill { open(.place(pill)) }
             }
-            .allowsHitTesting(placeTarget != nil)
+            .allowsHitTesting(status?.pill != nil)
             .accessibilityHidden(true)
         }
+    }
+
+    private var caption: String? {
+        guard let status else { return nil }
+        if status.isAway { return status.headline }
+        guard let place = status.presence?.place else { return nil }
+        return status.pill == nil ? String(localized: .presenceStatusWithYou) : String(localized: place.status)
     }
 
     private func messageLabel(_ chat: ThreadChatSubject) -> LocalizedStringResource {
@@ -309,36 +302,11 @@ struct PresenceActions: View {
         case .couple: .presenceToolbarMessageAccessibilityLabel(partnerName)
         }
     }
-
-    @ViewBuilder
-    private var joinButton: some View {
-        switch join {
-        case let .game(kind):
-            PresenceActionButton(
-                label: .presenceToolbarJoinAccessibilityLabel(String(localized: kind.name)),
-                identifier: "presence.join", fill: .paeoniaPresence, action: { open(.game(kind)) }
-            ) {
-                PaeoniaBannerGameIcon(kind: kind)
-                    .frame(width: 22, height: 22)
-            }
-        case .drawing:
-            PresenceActionButton(
-                label: .presenceToolbarJoinDrawingAccessibilityLabel(partnerName),
-                identifier: "presence.join", fill: .paeoniaPresence, action: { open(.drawing) }
-            ) {
-                Image(systemName: "pencil")
-                    .accessibilityHidden(true)
-            }
-        case .chat, .link, nil:
-            EmptyView()
-        }
-    }
 }
 
 private struct PresenceActionButton<Icon: View>: View {
     let label: LocalizedStringResource
     let identifier: String
-    var fill: Color = .white.opacity(0.12)
     var badgeCount = 0
     let action: () -> Void
     @ViewBuilder let icon: Icon
@@ -349,7 +317,7 @@ private struct PresenceActionButton<Icon: View>: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .frame(width: PresenceActions.buttonSize, height: PresenceActions.buttonSize)
-                .background(fill, in: Circle())
+                .background(.white.opacity(0.12), in: Circle())
                 .overlay(alignment: .topTrailing) {
                     if badgeCount > 0 {
                         PresenceUnreadBadge(count: badgeCount)

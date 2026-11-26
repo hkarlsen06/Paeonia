@@ -2,19 +2,13 @@ import SwiftUI
 
 /// The call, shrunk to a bubble that floats over every screen. A voice call shows the partner's
 /// face, the call time, mute and end. A video call shows the partner's video, at the size the
-/// person pinched it to, blurred while it has stopped (`CallPartnerVideoCover`). Either way it
-/// wears the partner's place badge at its bottom trailing corner, as their avatar does, because it
-/// covers the avatar, and a tap on the badge opens where they are. A tap anywhere else opens the
-/// call screen again.
+/// person pinched it to, blurred while it has stopped (`CallPartnerVideoCover`). It covers the
+/// partner's avatar, so the pill that says where the partner is hangs under it (`CallBubbleLayer`).
+/// A tap opens the call screen again.
 struct CallBubble: View {
     let center: CallCenter
     let session: CallSession
     let participants: DailyChallengeParticipants
-    /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
-    var place: PresencePlace?
-    /// Opens where the partner is, from a tap on the badge. Nil while this person is there too.
-    var openPlace: (() -> Void)?
-    var placeTapFrameChanged: (CGRect) -> Void = { _ in }
     /// How much bigger or smaller than `videoSize(for:)` the video shows.
     var videoScale: CGFloat = 1
     /// VoiceOver's swipe up or down makes the video bigger or smaller.
@@ -36,9 +30,6 @@ struct CallBubble: View {
     static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
     private static let avatarSize: CGFloat = 44
 
-    /// Where the place badge takes taps (`PresencePlaceBadge.tapTarget(_:contains:)`).
-    @State private var placeTapFrame = CGRect.zero
-
     /// The bubble shows `session`'s video, which a pinch resizes, and not its voice controls.
     static func showsVideo(_ session: CallSession) -> Bool {
         if case .ended = session.phase { return false }
@@ -58,23 +49,11 @@ struct CallBubble: View {
                 voice
             }
         }
-        // Behind, because a content shape on the bubble would stop the place badge's taps past it.
-        .background { Color.clear.contentShape(.rect) }
-        .onTapGesture(coordinateSpace: .global) { location in
-            if let openPlace, !isEnded, PresencePlaceBadge.tapTarget(placeTapFrame, contains: location) {
-                openPlace()
-            } else {
-                open()
-            }
-        }
+        .contentShape(.rect)
+        .onTapGesture(perform: open)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text(.callsOpenCall), open)
         .accessibilityAction(named: Text(.presenceActionTuck), tuck)
-        .accessibilityActions {
-            if let openPlace, !isEnded {
-                Button(.presenceActionGoToPartner(participants.partnerName), action: openPlace)
-            }
-        }
     }
 
     /// Picture in Picture grows out of it while the partner shows no video.
@@ -93,18 +72,7 @@ struct CallBubble: View {
             )
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: 30) }
-        .overlay(alignment: .bottomTrailing) { placeBadge.offset(x: 4, y: 4) }
         .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var placeBadge: some View {
-        if let place, !isEnded {
-            PresencePlaceBadge(place: place, tapFrameChanged: openPlace == nil ? nil : { frame in
-                placeTapFrame = frame
-                placeTapFrameChanged(frame)
-            })
-        }
     }
 
     private var voice: some View {
@@ -151,8 +119,6 @@ struct CallBubble: View {
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))
             }
-            // Centered on the rounded corner's curve, so it hangs on the edge as it does on a face.
-            .overlay(alignment: .bottomTrailing) { placeBadge.offset(x: 6, y: 6) }
             .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
             .accessibilityElement()
             .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))

@@ -260,7 +260,7 @@
       DeveloperLocalFlowHost(
         seed: .paired, gameConversation: .connectFourPartnerTurn, callPartner: .answers,
         launchLink: "paeonia://games/connect-four", avatarStories: .noStory,
-        presence: DeveloperPresenceFixture.model(partner: PartnerPresence()))
+        presence: DeveloperPresenceFixture.model(partner: .at(.tab(.us))))
     }
 
     static let localFlowIncomingCall = DeveloperScenario(
@@ -270,14 +270,14 @@
     ) { _ in
       DeveloperLocalFlowHost(
         seed: .paired, callPartner: .callsIn, avatarStories: .noStory,
-        presence: DeveloperPresenceFixture.model(partner: PartnerPresence()))
+        presence: DeveloperPresenceFixture.model(partner: .at(.tab(.us))))
     }
   }
 
   /// The real paired app from a local flow, with a call center of its own. `game` opens Four in a
   /// Row on Robin's turn, and with `partnerMoves` Robin plays a disc a moment after the app shows.
   /// `backCamera` puts the back camera's flashlight and zoom slider above the call's buttons. With
-  /// `partnerPlays` Robin is in Four in a Row, so the bubble wears its badge, and what the call says
+  /// `partnerPlays` Robin is in Four in a Row, so the pill under the bubble names it, and what the call says
   /// stays until the scenario closes (`DeveloperPresenceFixture`).
   /// `plans` are the couple's planned calls on Us, `planEditor` has the plan editor up, and
   /// `busyPrompt` the question before calling a busy partner.
@@ -285,7 +285,8 @@
   /// `nightPrompt` has the night question up.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
   /// shows. With `partnerLeavesGame`, Robin is in Mind Meld and closes it a few seconds after the
-  /// app shows. With `partnerOpensTogether`, Robin opens it from Together a moment after the app shows.
+  /// app shows, and with `partnerOpensGame` Robin opens Mind Meld then. With `partnerOpensTogether`,
+  /// Robin opens it from Together a moment after the app shows.
   /// With `topicRound`, the topics are `DeveloperTopicRoundFixture`'s, and the live round's topic
   /// picker opens a moment after the app shows, as Together opens it.
   struct DeveloperCallLocalFlow: View {
@@ -295,6 +296,7 @@
     private let game: Bool
     private let partnerMoves: Bool
     private let partnerPlays: Bool
+    private let partnerOpensGame: Bool
     private let coupleCalls: DeveloperCallFixture.CoupleChatKind?
     private let presentation: CallPresentation
     private let partnerDoes: PresenceNotice?
@@ -308,7 +310,8 @@
       partnerMoves: Bool = false, partnerPlays: Bool = false,
       coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
-      partnerLeavesGame: Bool = false, callToRejoin: CallToRejoin? = nil, partnerOpensTogether: CallTogether? = nil,
+      partnerLeavesGame: Bool = false, partnerOpensGame: Bool = false, callToRejoin: CallToRejoin? = nil,
+      partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
       busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil
     ) {
@@ -319,8 +322,9 @@
       // A notice that lasts gets the app's own few seconds, which it outlives.
       _presence = State(initialValue: partnerDoes.map { notice in
         DeveloperPresenceFixture.model(
-          partner: PartnerPresence(games: [.mindMeld]), noticeDuration: .seconds(notice.lasts ? 5 : 3_600))
-      } ?? Self.presence(partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame))
+          partner: .at(.game(.mindMeld)), noticeDuration: .seconds(notice.lasts ? 5 : 3_600))
+      } ?? Self.presence(
+        partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame, partnerOpensGame: partnerOpensGame))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
       center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
@@ -333,19 +337,25 @@
       self.game = game
       self.partnerMoves = partnerMoves
       self.partnerPlays = partnerPlays
+      self.partnerOpensGame = partnerOpensGame
       self.coupleCalls = coupleCalls
     }
 
-    private static func presence(partnerPlays: Bool, partnerLeavesGame: Bool) -> PartnerPresenceModel? {
+    private static func presence(
+      partnerPlays: Bool, partnerLeavesGame: Bool, partnerOpensGame: Bool
+    ) -> PartnerPresenceModel? {
       if partnerLeavesGame {
-        return DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.mindMeld]), later: PartnerPresence())
+        return DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld)), later: .at(.tab(.us)))
       }
-      return partnerPlays ? DeveloperPresenceFixture.model(partner: PartnerPresence(games: [.connectFour])) : nil
+      if partnerOpensGame {
+        return DeveloperPresenceFixture.model(partner: .at(.tab(.us)), later: .at(.game(.mindMeld)))
+      }
+      return partnerPlays ? DeveloperPresenceFixture.model(partner: .at(.game(.connectFour))) : nil
     }
 
     /// The game Robin is in, so opening it from the call finds it.
     private var conversation: DeveloperScenario? {
-      if partnerDoes != nil { return .mindMeldWrite }
+      if partnerDoes != nil || partnerOpensGame { return .mindMeldWrite }
       return partnerPlays ? .connectFourPartnerTurn : nil
     }
 

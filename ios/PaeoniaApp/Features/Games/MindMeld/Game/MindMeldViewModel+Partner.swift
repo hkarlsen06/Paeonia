@@ -23,9 +23,11 @@ extension MindMeldViewModel {
         live.map { $0.partnerActivity != .away } ?? false
     }
 
-    /// The partner has the game open: in the live room, or by their heartbeat.
+    /// The partner has the game open: `PartnerGamePlace`, or else the live room or their heartbeat.
     var isPartnerHere: Bool {
-        isPartnerInLiveRoom || overview?.presence(for: .mindMeld)?.partnerPresent == true
+        PartnerGamePlace.shared.isHere(
+            in: .mindMeld,
+            inGame: isPartnerInLiveRoom || overview?.presence(for: .mindMeld)?.partnerPresent == true)
     }
 
     /// Works out the partner's status and the invite. A locked word beats typing,

@@ -24,10 +24,9 @@ struct CallReadyScreen: View {
     let center: CallCenter
     let prompt: CallReadyPrompt
     let participants: DailyChallengeParticipants
-    /// Where the partner is in the app. Nil while they are away or either partner hides presence.
-    var place: PresencePlace?
-    /// Opens where the partner is. Nil while this person is there too.
-    var openPlace: (() -> Void)?
+    /// The pill that says where the partner is (`PartnerPresenceModel.callPill`).
+    var placePill: PresencePlacePill.Content?
+    var openPlace: (AppPlace) -> Void = { _ in }
     let startCall: () -> Void
     let dismiss: () -> Void
 
@@ -36,7 +35,6 @@ struct CallReadyScreen: View {
 
     private static let avatarSize: CGFloat = 132
     private static let glowSize = avatarSize * 1.45
-    private static let badgeScale: CGFloat = 1.8
     private static let dismissDistance: CGFloat = 120
 
     private var isRejoin: Bool {
@@ -115,6 +113,7 @@ struct CallReadyScreen: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("calls.ready.status")
+            placePillView
         }
     }
 
@@ -128,15 +127,14 @@ struct CallReadyScreen: View {
         )
         .accessibilityHidden(true)
         .frame(width: Self.avatarSize, height: Self.avatarSize)
-        .overlay(alignment: .bottomTrailing) { placeBadge }
         .callMorph(.photo, size: Self.avatarSize)
         .frame(width: Self.glowSize, height: Self.glowSize)
     }
 
     @ViewBuilder
-    private var placeBadge: some View {
-        if let place, place != .here {
-            CallPlaceBadge(place: place, open: openPlace, scale: Self.badgeScale)
+    private var placePillView: some View {
+        if let placePill {
+            CallPlacePill(content: placePill, open: openPlace, scale: 1.2)
                 .transition(.scale.combined(with: .opacity))
         }
     }

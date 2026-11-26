@@ -38,13 +38,7 @@ struct GuessMySpotWaitingView: View {
         )
         .animation(stateChange, value: viewModel.partnerStatus)
         .animation(stateChange, value: viewModel.sendState.isHeldOnPhone)
-        .onChange(of: viewModel.partnerStatus) { old, new in
-            if old == .away, new != .away {
-                PaeoniaHaptics.partnerDrawingReceived()
-                GameSound.nudge.play()
-            }
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.partnerStatus != .away)
+        .gamePartnerSounds(isHere: viewModel.partnerStatus != .away)
         .keepsScreenAwake(isWaitingForGuess && viewModel.partnerStatus == .guessing)
     }
 

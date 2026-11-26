@@ -15,7 +15,7 @@
       "Robin, who is in the app, answers today's question while you look at Us", .deepLinks
     ) { _ in
       DeveloperLocalFlowHost(
-        seed: .paired, avatarStories: .noStory, presence: DeveloperPresenceFixture.model(partner: PartnerPresence()),
+        seed: .paired, avatarStories: .noStory, presence: DeveloperPresenceFixture.model(partner: .at(.tab(.us))),
         partnerAnswersAfter: .seconds(12))
     }
 

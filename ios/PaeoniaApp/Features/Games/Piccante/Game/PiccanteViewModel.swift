@@ -181,9 +181,10 @@ final class PiccanteViewModel {
         else { return }
         sendState = GameSendState(waiting: operationsInFlight)
         playStyle = overview?.settings?.playStyle ?? .against
-        partnerHere =
-            live.map { $0.partnerActivity != .away } == true
-            || overview?.presence(for: .piccante)?.partnerPresent == true
+        partnerHere = PartnerGamePlace.shared.isHere(
+            in: .piccante,
+            inGame: live.map { $0.partnerActivity != .away } == true
+                || overview?.presence(for: .piccante)?.partnerPresent == true)
         if !partnerHere { partnerSelected = nil }
         if !partnerHere { lastHeartbeatLift = nil }
         invite = GameInviteState.make(

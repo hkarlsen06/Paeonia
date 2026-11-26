@@ -3,7 +3,7 @@ import ThinkingOrbsKit
 
 /// The partner's face, their name, what the call is doing and their time, in the middle of the call
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
-/// The face wears the partner's place badge, as their avatar does, because the call covers the avatar.
+/// The call covers the partner's avatar, so the pill that says where they are sits under the name.
 /// A double-tap on the face sends the partner a heart, which pulses over it (`CallHeartPulse`).
 /// While the call is under way a ring around the face grows with the partner's voice (`CallVoiceRing`).
 struct CallIdentity: View {
@@ -11,10 +11,9 @@ struct CallIdentity: View {
     let session: CallSession
     let participants: DailyChallengeParticipants
     let partnerTimeZone: TimeZone?
-    /// Where the partner is in the app. Nil while they are away or either partner hides their presence.
-    var place: PresencePlace?
-    /// Opens where the partner is. Nil while this person is there too.
-    var openPlace: (() -> Void)?
+    /// The pill that says where the partner is (`PartnerPresenceModel.callPill`).
+    var placePill: PresencePlacePill.Content?
+    var openPlace: (AppPlace) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var doubleTap = CallDoubleTap()
@@ -25,8 +24,6 @@ struct CallIdentity: View {
     private static let glowScales: [CGFloat] = [0.86, 1]
     /// Wider than the glow, so the web shows around the photo. Its dots stop short of the name.
     private static let orbSize = avatarSize * 1.75
-    /// The avatar's badge grown with the face, but less, so it stays a badge.
-    private static let badgeScale: CGFloat = 1.8
 
     private var isEnded: Bool {
         if case .ended = session.phase { return true }
@@ -50,6 +47,7 @@ struct CallIdentity: View {
             .accessibilityElement(children: .combine)
             // On the combined element, because the children it merges are not exposed.
             .accessibilityIdentifier("calls.status")
+            placePillView
         }
     }
 
@@ -83,8 +81,6 @@ struct CallIdentity: View {
         .gesture(SpatialTapGesture().onEnded { tap in
             if doubleTap.isSecondTap(at: tap.location) { engine.sendHeart() }
         })
-        // On the circle's edge, where the avatar's badge sits on its smaller face.
-        .overlay(alignment: .bottomTrailing) { placeBadge }
         .callMorph(.photo, size: Self.avatarSize)
         // The frame holds the glow at its largest in every phase, so it never reaches the name
         // and the name stays put when the call connects.
@@ -92,9 +88,9 @@ struct CallIdentity: View {
     }
 
     @ViewBuilder
-    private var placeBadge: some View {
-        if let place, place != .here, !isEnded {
-            CallPlaceBadge(place: place, open: openPlace, scale: Self.badgeScale)
+    private var placePillView: some View {
+        if let placePill, !isEnded {
+            CallPlacePill(content: placePill, open: openPlace, scale: 1.2)
                 .transition(.scale.combined(with: .opacity))
         }
     }

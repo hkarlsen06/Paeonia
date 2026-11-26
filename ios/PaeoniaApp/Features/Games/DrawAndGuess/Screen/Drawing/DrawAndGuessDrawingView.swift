@@ -69,11 +69,7 @@ struct DrawAndGuessDrawingView: View {
             guard id != nil, let attempt = viewModel.round?.attempts.last(where: { $0.id == id }) else { return }
             showGuess(attempt)
         }
-        .onChange(of: viewModel.partnerPresence) { old, new in
-            guard new != .away, new != old else { return }
-            partnerPresenceChanged(from: old)
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
+        .gamePartnerSounds(isHere: viewModel.partnerPresence.isHere)
         .task(id: shownGuess?.id) {
             guard shownGuess != nil else { return }
             try? await Task.sleep(for: .seconds(6))
@@ -149,13 +145,6 @@ struct DrawAndGuessDrawingView: View {
         )
         announcement.accessibilitySpeechAnnouncementPriority = .low
         AccessibilityNotification.Announcement(announcement).post()
-    }
-
-    /// The partner came into the game, or their phone said what they are doing.
-    private func partnerPresenceChanged(from old: DrawAndGuessPartnerPresence) {
-        guard !old.isHere else { return }
-        PaeoniaHaptics.partnerDrawingReceived()
-        GameSound.nudge.play()
     }
 }
 

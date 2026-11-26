@@ -104,18 +104,15 @@ final class CallOverlayModel {
     /// Where each part is in the window, for `touchArea`. Each has its own, so one that is leaving
     /// can't move another's.
     var bubbleFrame = CGRect.zero
-    /// The call's news and what the partner just did, beside the bubble (`CallNotices`).
+    /// The pill that says where the partner is, the call's news and what the partner just did, beside
+    /// the bubble (`CallBubbleLayer`).
     var bubbleNoticesFrame = CGRect.zero
-    /// The tap target of the partner's place badge on the bubble, which reaches past the bubble.
-    var bubbleBadgeFrame = CGRect.zero
     var screenFrame = CGRect.zero
     var screenTabFrame = CGRect.zero
     var ringFrame = CGRect.zero
     var rejoinFrame = CGRect.zero
-    /// The partner's avatar with its notice and toolbar.
+    /// The partner's avatar with its pill, notice and toolbar.
     var avatarFrame = CGRect.zero
-    /// The tap target of the place badge on the avatar, which reaches past the avatar's glass.
-    var avatarBadgeFrame = CGRect.zero
     /// The tab at the edge while the avatar or the bubble is tucked away.
     var tabFrame = CGRect.zero
     /// The last call the overlay showed, so the screen, the bubble or the pill can leave on screen
@@ -286,12 +283,16 @@ final class CallOverlayModel {
         }
     }
 
-    /// Opens where the partner is, from the place badge on the call's bubble or the full call screen.
+    /// Opens where the partner is, from the pill under the call's bubble or on the full call screen.
     /// The call shrinks to its bubble, so what opens shows under it, and the covers over the app close
-    /// first.
-    func openPartnerPlace(_ destination: PresenceDestination) {
+    /// first. The partner on the call screen opens it here too.
+    func openPartnerPlace(_ place: AppPlace) {
+        guard place != .call else {
+            presentation = .full
+            return
+        }
         presentation = .small
-        AppCovers.close { [presence] in presence.open(destination) }
+        AppCovers.close { [presence] in presence.open(.place(place)) }
     }
 
     /// The app's scene phase, which this window's views read as `scenePhase`, because a window of
@@ -332,21 +333,22 @@ final class CallOverlayModel {
         case .rejoin: .frame(rejoinFrame)
         case .presence:
             switch presence.mode {
-            case .avatar: .frames(presence.placeTarget == nil ? [avatarFrame] : [avatarFrame, avatarBadgeFrame])
+            case .avatar: .frame(avatarFrame)
             case .expanded: .everywhere
             case .tucked: .frame(tabFrame)
             }
         }
     }
 
-    /// The bubble or its tab, its badge and notices, and the screen's window or its tab.
+    /// The bubble or its tab, its pill and notices, and the screen's window or its tab.
     private var smallCallFrames: [CGRect] {
         var frames = [bubble.isTucked ? tabFrame : bubbleFrame]
         if let session = center.session ?? lastSession, !bubble.isTucked {
-            // An ended call's bubble wears no badge (`CallBubble.placeBadge`).
-            let wearsBadge = if case .ended = session.phase { false } else { true }
-            if wearsBadge, presence.placeTarget != nil { frames.append(bubbleBadgeFrame) }
-            if CallNotices.showsAny(session, callout: presence.callCallout) { frames.append(bubbleNoticesFrame) }
+            // An ended call's bubble has no pill (`CallBubbleLayer.placePill`).
+            let hasPill = if case .ended = session.phase { false } else { presence.callPill != nil }
+            if hasPill || CallNotices.showsAny(session, callout: presence.callCallout) {
+                frames.append(bubbleNoticesFrame)
+            }
         }
         if let screenWindow { frames.append(screenWindow.isTucked ? screenTabFrame : screenFrame) }
         return frames

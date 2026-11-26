@@ -76,16 +76,19 @@ struct PresencePillLayer: View {
 
     // MARK: - The avatar, its notice and its toolbar
 
-    /// The avatar's capsule against its edge. A notice or the buttons widen it toward the middle of
-    /// the screen, and the face stays where it is.
+    /// The avatar's capsule against its edge, with the pill that says where the partner is under it,
+    /// or over it near the bottom of the screen. A notice or the buttons widen the capsule toward the
+    /// middle of the screen, and the face stays where it is. The pill waits while they show, because
+    /// the toolbar says the place too.
     private func pill(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
         let spot = overlay.spot
         let rowY = placement.center(of: spot, bubble: PresenceAvatar.outerSize).y
         let rowHeight = PresenceAvatar.outerSize.height
+        let downward = placement.growsDownward(fromY: rowY, rowHeight: rowHeight)
         let content = islandContent(status)
-        return PresenceIsland(
+        let island = PresenceIsland(
             faceEdge: spot.edge,
-            faceRow: placement.growsDownward(fromY: rowY, rowHeight: rowHeight) ? .top : .bottom,
+            faceRow: downward ? .top : .bottom,
             showsContent: content != .none
         ) {
             islandContent(content)
@@ -100,18 +103,37 @@ struct PresencePillLayer: View {
                     }
                 }
         }
+        let placePill = content == .none ? placePill(status) : nil
+        return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
+            if !downward, let placePill { placePill }
+            island
+            if downward, let placePill { placePill }
+        }
         // The window passes every touch outside this frame to the app underneath.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
         .placed(at: spot, rowHeight: rowHeight, in: placement)
         .offset(dragOffset)
     }
 
+    /// Where the partner is, while it is not where this person is. A tap goes there, unless a sheet
+    /// over the app holds unsaved work, which nothing here may close.
+    private func placePill(_ status: PresencePillStatus) -> AnyView? {
+        guard let place = status.pill else { return nil }
+        let title = place.pillTitle(topicTitle: model.topicTitle(place))
+        return AnyView(
+            PresencePlacePill(
+                content: .place(place, title: title),
+                open: coversHoldUnsavedWork ? nil : { open(.place(place)) }
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        )
+    }
+
     /// What the capsule holds beside the face.
     private enum IslandContent: Equatable {
         case none
         case callout(PresenceCallout)
-        /// Call, Message, and Join for `join`, a game or the drawing.
-        case actions(join: PresenceDestination?)
+        case actions
         /// Where the partner is, for an open toolbar over a sheet that holds unsaved work, which
         /// nothing here may close.
         case place
@@ -121,17 +143,10 @@ struct PresencePillLayer: View {
         }
     }
 
-    /// The open toolbar shows the buttons. So does the partner opening a game or the drawing, so Join
-    /// is one tap away.
+    /// The open toolbar shows the buttons, and otherwise a callout shows while there is one.
     private func islandContent(_ status: PresencePillStatus) -> IslandContent {
-        let canLeave = !coversHoldUnsavedWork
-        if model.mode.isExpanded { return canLeave ? .actions(join: model.joinTarget) : .place }
-        switch status.callout {
-        case let .openedGame(kind) where canLeave: return .actions(join: .game(kind))
-        case .openedDrawing where canLeave: return .actions(join: .drawing)
-        case let .some(callout): return .callout(callout)
-        case nil: return .none
-        }
+        if model.mode.isExpanded { return coversHoldUnsavedWork ? .place : .actions }
+        return status.callout.map(IslandContent.callout) ?? .none
     }
 
     @ViewBuilder
@@ -146,12 +161,11 @@ struct PresencePillLayer: View {
             ) {
                 if let destination = callout.destination { open(destination, clearingNotice: true) }
             }
-        case let .actions(join):
+        case .actions:
             PresenceActions(
-                partnerName: partnerName, place: model.status?.place, placeTarget: model.placeTarget,
-                faceEdge: overlay.spot.edge,
+                partnerName: partnerName, status: model.status, faceEdge: overlay.spot.edge,
                 messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
-                join: join, call: call, message: { open(.chat($0)) },
+                call: call, message: { open(.place(.chat($0))) },
                 open: { open($0, clearingNotice: true) }
             )
             .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
@@ -165,21 +179,10 @@ struct PresencePillLayer: View {
     }
 
     private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
-        let placeTarget = coversHoldUnsavedWork ? nil : model.placeTarget
-        return PresenceAvatar(
-            participants: overlay.participants, place: status.place,
-            placeTapFrameChanged: placeTarget == nil ? nil : { overlay.avatarBadgeFrame = $0 }
-        )
-            // A content shape here would also stop the place badge's taps past the face, so the
-            // circle behind the face takes the taps on its glass ring instead.
-            .background { Color.clear.contentShape(Circle()) }
-            .onTapGesture(coordinateSpace: .global) { location in
-                if let placeTarget, PresencePlaceBadge.tapTarget(overlay.avatarBadgeFrame, contains: location) {
-                    open(placeTarget)
-                } else {
-                    model.toggleToolbar()
-                }
-            }
+        let pill = coversHoldUnsavedWork ? nil : status.pill
+        return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
+            .contentShape(Circle())
+            .onTapGesture { model.toggleToolbar() }
             .gesture(drag(in: placement))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
@@ -191,8 +194,8 @@ struct PresencePillLayer: View {
             .accessibilityAction { model.toggleToolbar() }
             .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(overlay.spot.edge) }
             .accessibilityActions {
-                if let placeTarget {
-                    Button(.presenceActionGoToPartner(partnerName)) { open(placeTarget) }
+                if let pill {
+                    Button(.presenceActionGoToPartner(partnerName)) { open(.place(pill)) }
                 }
             }
             .accessibilityIdentifier("presence.avatar")

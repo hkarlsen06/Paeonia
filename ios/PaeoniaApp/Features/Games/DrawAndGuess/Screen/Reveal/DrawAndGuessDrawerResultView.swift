@@ -129,12 +129,7 @@ struct DrawAndGuessDrawerResultView: View {
             }
             AccessibilityNotification.Announcement(announcement).post()
         }
-        .onChange(of: viewModel.partnerPresence.isHere) { old, new in
-            guard new, !old else { return }
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.nudge.play()
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
+        .gamePartnerSounds(isHere: viewModel.partnerPresence.isHere)
         .onChange(of: timeline.titleShown) { _, shown in
             if shown, UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
         }

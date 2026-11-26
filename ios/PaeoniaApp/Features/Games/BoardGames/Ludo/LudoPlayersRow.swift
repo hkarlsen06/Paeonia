@@ -10,7 +10,8 @@ struct LudoPlayersRow: View {
     let partner: BoardGamePlayerInfo
     let turn: BoardGameTurnLabel
     let partnerName: String
-    let partnerIsHere: Bool
+    /// Nil in a replay, where the partner is neither here nor away.
+    let partnerIsHere: Bool?
     var result: BoardGameResultContent?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -32,6 +33,7 @@ struct LudoPlayersRow: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: turn)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: partnerIsHere)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: result == nil)
+        .gamePartnerSounds(isHere: partnerIsHere ?? false)
     }
 
     // MARK: Layouts
@@ -72,6 +74,7 @@ struct LudoPlayersRow: View {
             styledName(isMe: isMe)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if isAway(isMe: isMe) { GamePartnerAwayLabel() }
             winCount(isMe: isMe)
         }
         .padding(PaeoniaSpacing.space8)
@@ -86,7 +89,10 @@ struct LudoPlayersRow: View {
     private func row(for player: BoardGamePlayerInfo, isMe: Bool) -> some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             avatar(for: player, isMe: isMe)
-            styledName(isMe: isMe)
+            VStack(alignment: .leading, spacing: 0) {
+                styledName(isMe: isMe)
+                if isAway(isMe: isMe) { GamePartnerAwayLabel() }
+            }
             Spacer(minLength: 0)
             winCount(isMe: isMe)
         }
@@ -105,6 +111,11 @@ struct LudoPlayersRow: View {
             isActive: isActive(isMe: isMe),
             size: Self.avatarSize
         )
+        .gamePartnerAway(isAway(isMe: isMe))
+    }
+
+    private func isAway(isMe: Bool) -> Bool {
+        !isMe && partnerIsHere == false
     }
 
     @ViewBuilder
@@ -139,7 +150,7 @@ struct LudoPlayersRow: View {
 
     /// "[Name] is here" while my partner has the game open, otherwise the name.
     private func spokenName(isMe: Bool) -> Text {
-        !isMe && partnerIsHere ? Text(.boardGamesStatusHere(partnerName)) : name(isMe: isMe)
+        !isMe && partnerIsHere == true ? Text(.boardGamesStatusHere(partnerName)) : name(isMe: isMe)
     }
 
     /// "Your turn", "[Name]'s turn", "You won" or "[Name] won" for the active

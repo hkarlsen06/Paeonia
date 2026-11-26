@@ -88,7 +88,7 @@ private struct CallTogetherPresenter: ViewModifier {
         case .topic:
             open(.link(.topicRoundPicker))
         case .drawing:
-            open(.drawing)
+            open(.place(.drawing))
         case .game:
             open(.link(.gamesHub))
         case .memory:

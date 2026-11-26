@@ -144,8 +144,8 @@ private struct CallOverlayHost: ViewModifier {
                 center.returnedFromPictureInPicture = { [model] callout in
                     if case let .together(notice) = callout {
                         model.openCallout(.link(notice.link))
-                    } else if let target = model.presence.placeTarget {
-                        model.openPartnerPlace(target)
+                    } else if case let .place(place, _) = model.presence.callPill {
+                        model.openPartnerPlace(place)
                     }
                 }
             }
@@ -325,12 +325,10 @@ private struct CallOverlayRoot: View {
     private func readyLayer(_ prompt: CallReadyPrompt, screenTravel: CGFloat) -> some View {
         CallReadyScreen(
             center: model.center, prompt: prompt, participants: model.participants,
-            place: model.presence.status?.place,
-            openPlace: model.presence.placeTarget.map { target in
-                {
-                    model.dismissReadyToCall()
-                    model.openPartnerPlace(target)
-                }
+            placePill: model.presence.callPill,
+            openPlace: { place in
+                model.dismissReadyToCall()
+                model.openPartnerPlace(place)
             },
             startCall: { startReadyCall(prompt) },
             dismiss: model.dismissReadyToCall
@@ -366,8 +364,7 @@ private struct CallOverlayRoot: View {
                 center: model.center, session: session, participants: model.participants,
                 callout: model.presence.callCallout, openCallout: model.openCallout,
                 dismissCallout: model.presence.clearCallNotice,
-                place: model.presence.status?.place,
-                openPlace: model.presence.placeTarget.map { target in { model.openPartnerPlace(target) } },
+                placePill: model.presence.callPill, openPlace: model.openPartnerPlace,
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn,

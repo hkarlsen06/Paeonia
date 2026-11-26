@@ -38,7 +38,8 @@ Agents wrote these decisions, and the developer has not reviewed them. Treat eac
 - The Us tab shows one game card, for the game the partner has open, above today's questions, because a partner waiting in a game is the one thing not to miss.
 - Invite pushes are rate-limited across all games (`gameInvitePush`), so hopping between games cannot keep the partner's phone buzzing. An invite past the limit still shows on the partner's hub.
 - The partner's game Live Activity starts whenever they open a game, also on days the couple is together, because it is how you see that they opened a game and whose turn it is (2026-11-22). It names the game and whose turn it is, never a move.
-- Game screens draw no presence ring of their own around avatars (removed 2026-11-18). The partner's floating avatar, badged with the game's picture, says they are there.
+- Game screens draw no presence ring of their own around avatars (removed 2026-11-18). The partner's floating avatar says whether they are there. It turns gray while they are out of the app, and the pill under it names any other place they are in.
+- Every game asks `PartnerGamePlace` whether the partner is in it, so the game never disagrees with the avatar. The app's presence room knows within a second, and the game's own room and heartbeat count only when it can't say. Board games and Piccante gray the partner's portrait and put "Away" under the name (2026-11-26).
 - Game notices use the shared bottom glass banner.
 - Queued moves show no offline reassurance line. A failed send on a working connection keeps its warning and retry.
 - Result buttons name the partner's next action, such as "Continue · Robin is waiting".

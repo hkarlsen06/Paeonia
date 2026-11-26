@@ -44,13 +44,7 @@ struct MindMeldWaitingView: View {
         // screen is open. Everything moves to its new place together.
         .animation(stateChange, value: viewModel.partnerStatus)
         .animation(stateChange, value: viewModel.isPartnerHere)
-        .onChange(of: viewModel.isPartnerHere) { old, new in
-            if !old, new {
-                PaeoniaHaptics.partnerDrawingReceived()
-                GameSound.nudge.play()
-            }
-        }
-        .gamePartnerLeaveSound(isHere: viewModel.isPartnerHere)
+        .gamePartnerSounds(isHere: viewModel.isPartnerHere)
         .accessibilityIdentifier("mindMeld.waiting")
     }
 

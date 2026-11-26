@@ -21,7 +21,31 @@ class WidgetLiveConnection {
         )
     }
 
-    private static let pingInterval: Duration = .seconds(25)
+    /// How the connection notices that it is gone.
+    nonisolated enum KeepAlive: Sendable {
+        /// A WebSocket ping every 25 seconds, because proxies close a socket that has been quiet for
+        /// about 100 seconds.
+        case standard
+        /// The text `ping` every 4 seconds, which the relay's presence room answers with `pong` without
+        /// waking. The room closes a socket that stops pinging, and this side drops one that hears
+        /// nothing for 10 seconds, so both phones learn of a lost connection within seconds.
+        case presence
+
+        var interval: Duration {
+            switch self {
+            case .standard: .seconds(25)
+            case .presence: .seconds(4)
+            }
+        }
+
+        /// How long the socket may go without hearing anything before this side drops it.
+        var silenceLimit: Duration? {
+            switch self {
+            case .standard: nil
+            case .presence: .seconds(10)
+            }
+        }
+    }
     /// A socket that stayed open this long was a working connection, so the next
     /// drop waits only the shortest time again. A socket that keeps closing right
     /// after it opens keeps backing off, because each connect costs a Convex call.
@@ -30,14 +54,21 @@ class WidgetLiveConnection {
     var onMessage: ((WidgetLiveMessage) -> Void)?
     /// A call setup message, as the JSON of a `CallLiveEnvelope`. `CallRelay` decodes it.
     var onCallData: ((Data) -> Void)?
+    /// A presence message, as the JSON of a `PresenceRelayMessage`.
+    var onPresenceData: ((Data) -> Void)?
     /// The socket closed. Not called after `stop()`.
     var onDisconnect: (() -> Void)?
+    /// The server gave no ticket, so the connection stopped trying.
+    var onUnavailable: (() -> Void)?
 
     private let coupleID: UUID
     private let ticketProvider: TicketProvider
     private let session: URLSession
     /// The longest wait between reconnects. A call keeps it short.
     private let backoff: LiveBackoff
+    private let keepAlive: KeepAlive
+    /// When the socket last heard anything, for `KeepAlive.silenceLimit`.
+    private var lastHeard = ContinuousClock.now
     private var runTask: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private let encoder = JSONEncoder()
@@ -51,11 +82,13 @@ class WidgetLiveConnection {
         coupleID: UUID,
         ticketProvider: @escaping TicketProvider = defaultTicketProvider,
         session: URLSession = .paeonia,
-        maxBackoff: Duration = .seconds(30)
+        maxBackoff: Duration = .seconds(30),
+        keepAlive: KeepAlive = .standard
     ) {
         self.coupleID = coupleID
         self.ticketProvider = ticketProvider
         self.session = session
+        self.keepAlive = keepAlive
         backoff = LiveBackoff(base: .seconds(1), cap: maxBackoff)
     }
 
@@ -123,6 +156,11 @@ class WidgetLiveConnection {
         send(text: callData)
     }
 
+    /// Sends a presence message, the JSON of a `PresenceRelayMessage`. Dropped while offline.
+    func send(presenceData: Data) {
+        send(text: presenceData)
+    }
+
     private func send(text data: Data) {
         guard let socket, let text = String(data: data, encoding: .utf8) else {
             return
@@ -147,18 +185,32 @@ class WidgetLiveConnection {
             }
             // No relay is set up on the server. Drawing works as before.
             guard let ticket, !Task.isCancelled else {
+                if !Task.isCancelled { onUnavailable?() }
                 return
             }
 
             let socket = openSocket(with: ticket)
-            // Proxies close a socket that has been quiet for about 100 seconds.
-            let pinger = Task {
+            lastHeard = .now
+            let keepAlive = keepAlive
+            let pinger = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: Self.pingInterval)
+                    try? await Task.sleep(for: keepAlive.interval)
+                    guard !Task.isCancelled else { return }
+                    if let limit = keepAlive.silenceLimit, let self, ContinuousClock.now - lastHeard > limit {
+                        socket.cancel(with: .goingAway, reason: nil)
+                        return
+                    }
                     // A failed ping means the connection is gone even if receive has not noticed.
                     // Cancelling makes receive return, so the loop reconnects.
-                    socket.sendPing { error in
-                        if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+                    switch keepAlive {
+                    case .standard:
+                        socket.sendPing { error in
+                            if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+                        }
+                    case .presence:
+                        socket.send(.string("ping")) { error in
+                            if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+                        }
                     }
                 }
             }
@@ -198,7 +250,8 @@ class WidgetLiveConnection {
             guard let message = try? await socket.receive() else {
                 break
             }
-            guard case let .string(text) = message else {
+            lastHeard = .now
+            guard case let .string(text) = message, text != "pong" else {
                 continue
             }
             // Parsing waits for each message in turn, so they keep their order.
@@ -211,6 +264,8 @@ class WidgetLiveConnection {
                 receive(gameData: data)
             case let .call(data):
                 onCallData?(data)
+            case let .presence(data):
+                onPresenceData?(data)
             case let .live(decoded):
                 onMessage?(decoded)
             case nil:
@@ -223,6 +278,7 @@ class WidgetLiveConnection {
     nonisolated enum Incoming: Sendable {
         case game(Data)
         case call(Data)
+        case presence(Data)
         case live(WidgetLiveMessage)
     }
 
@@ -237,6 +293,8 @@ class WidgetLiveConnection {
             return .game(data)
         case .call:
             return .call(data)
+        case .presence:
+            return .presence(data)
         case var .live(message):
             message.preparedUpserts = message.decodeUpserts()
             return message.isWithinLimits ? .live(message) : nil
@@ -246,17 +304,22 @@ class WidgetLiveConnection {
     }
 }
 
-/// Tells a game or call message from a drawing message in the same parse that decodes it.
+/// Tells a game, call or presence message from a drawing message in the same parse that decodes it.
 private nonisolated enum IncomingWrapper: Decodable {
     case game
     case call
+    case presence
     case live(WidgetLiveMessage)
+
+    private enum PresenceKey: String, CodingKey { case presence }
 
     init(from decoder: any Decoder) throws {
         if (try? GameLiveEnvelopeTag(from: decoder)) != nil {
             self = .game
         } else if (try? CallLiveEnvelopeTag(from: decoder)) != nil {
             self = .call
+        } else if (try? decoder.container(keyedBy: PresenceKey.self))?.contains(.presence) == true {
+            self = .presence
         } else {
             self = try .live(WidgetLiveMessage(from: decoder))
         }

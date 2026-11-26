@@ -1,28 +1,38 @@
 import Observation
 import SwiftUI
 
-/// The partner's presence while both have Paeonia open: where the partner is, this person's own
-/// "Show when I'm here", the heartbeat that tells the partner this person is here, and how the
-/// partner's avatar is drawn with the notice it shows. `MainTabView` owns one and runs it while the
-/// app is in the foreground for the signed-in couple, and during a call with the app in the
-/// background too, so Picture in Picture shows where the partner is. This person is in the room
-/// only while `isHere`.
+/// The partner's presence: where the partner is, this person's own "Show when I'm here", what this
+/// phone tells the partner, and how the partner's avatar is drawn with the notice it shows.
+/// `MainTabView` owns one and runs it while the app is in the foreground for the signed-in couple, and
+/// during a call with the app in the background too, so Picture in Picture shows where the partner is.
+///
+/// Two sources say where the partner is. The couple's presence room on the relay hears the partner's
+/// phone connect, move and leave as it happens, so it decides while this phone is connected to it.
+/// The server's rooms (`appPresence:get_partner_presence`) decide otherwise, and always say whether
+/// either partner hides their presence. A partner this phone can no longer hear about stays as last
+/// known, so a dropped connection never looks like the partner leaving.
 @MainActor
 @Observable
 final class PartnerPresenceModel {
-    private(set) var feed = PartnerFeed.waiting
+    /// Nil until this phone first knows, and again after a change of couple.
+    private(set) var partner: PartnerState?
     /// "Show when I'm here", as the switch shows it. It moves at once and goes back if the save fails.
     private(set) var showsPresence = true
     /// A reading has said what "Show when I'm here" is. The switch waits for it.
     private(set) var isSettingLoaded = false
+    /// The partner hides their presence, while this person shows theirs.
+    var partnerHidesPresence: Bool {
+        reading.map { $0.showsPresence && !$0.partnerShowsPresence } ?? false
+    }
     private var pill: PresencePill
     /// Where a tap on the avatar asked to go. `MainTabView` opens it and clears it.
     private(set) var openRequest: PresenceDestination?
     /// What this person has on screen. `MainTabView` keeps it current. Opening or closing the
-    /// drawing tells the partner at once, not at the next heartbeat.
+    /// drawing tells the server at once, not at the next heartbeat.
     var viewer = PresenceViewerPlace() {
         didSet {
             if isRunning, isHere, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
+            if viewer.place != oldValue.place { sendOwnPresence() }
             dropNoticesAboutTheScreen()
         }
     }
@@ -39,6 +49,7 @@ final class PartnerPresenceModel {
     var isHere = true {
         didSet {
             guard isRunning, isHere != oldValue else { return }
+            sendOwnPresence()
             if !isHere {
                 leaveRoom()
             } else if confirmedShowsPresence {
@@ -46,12 +57,18 @@ final class PartnerPresenceModel {
             }
         }
     }
+    /// When the partner last left the app, from the server (`memberStatus:get_partner_status`).
+    /// `MainTabView` keeps it current.
+    var lastInAppAt: Date? {
+        didSet { if lastInAppAt != oldValue { resolve() } }
+    }
     /// The call that shows in the avatar's place. The call overlay keeps it current.
     var callCover = PresenceCallCover.none {
         didSet {
             if callCover == .none || (callCover == .small && callNotice?.isFullScreenOnly == true) {
                 setCallNotice(nil)
             }
+            if (callCover == .fullScreen) != (oldValue == .fullScreen) { sendOwnPresence() }
         }
     }
     /// What the partner just did, which the call says while it covers the avatar, for a few seconds
@@ -60,6 +77,8 @@ final class PartnerPresenceModel {
     /// The chats with a message from the partner this person has not read, newest first, which the
     /// avatar counts once its notice has gone. `MainTabView` keeps it current.
     var unreadChats: [ThreadChatSubject] = []
+    /// Names a topic by key, or nil for a private one. `MainTabView` sets it.
+    @ObservationIgnored var nameTopic: (String) -> String? = { _ in nil }
     /// Grows each time the partner opens "Just us" while this person is here, so its edge can
     /// peek in.
     private(set) var partnerOpenedCoupleChat = 0
@@ -71,6 +90,23 @@ final class PartnerPresenceModel {
     private let heartbeatInterval: Duration
     private let noticeDuration: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let now: () -> Date
+    /// The last reading of the server's rooms. It stays while the subscription is down.
+    private var reading: PartnerPresenceReading?
+    /// The subscription to the server's rooms is up.
+    private var isReadingLive = false
+    private var room = PresenceRelayRoom()
+    private var link: (any PresenceRelayLink)?
+    private var relayTask: Task<Void, Never>?
+    /// The last presence this phone sent to the room, so a change sends once.
+    private var sentPresence: PresenceRelayMessage.Body?
+    /// When this phone saw the partner leave during this run.
+    private var awaySince: Date?
+    /// This run already knew where the partner was, so a change it hears is news. The first reading
+    /// of a run finds the partner where they already were.
+    private var isFollowingLive = false
+    private var deadlineTask: Task<Void, Never>?
+    private var coupleID: UUID?
     /// The setting the server last confirmed.
     private var confirmedShowsPresence = true
     private var isSavingShowsPresence = false
@@ -88,17 +124,19 @@ final class PartnerPresenceModel {
         heartbeatInterval: Duration = .seconds(12),
         noticeDuration: Duration = .seconds(5),
         mode: PresencePillMode = .avatar(notice: nil),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        now: @escaping () -> Date = Date.init
     ) {
         self.gateway = gateway
         pill = PresencePill(chosen: mode)
         self.heartbeatInterval = heartbeatInterval
         self.noticeDuration = noticeDuration
         self.sleep = sleep
+        self.now = now
     }
 
-    /// The partner is here and both partners show it, so the avatar shows while no call is up.
-    var isShown: Bool { feed.partner != nil }
+    /// The partner shows as their avatar, here or away, while no call is up.
+    var isShown: Bool { status != nil }
 
     /// How the avatar is drawn.
     var mode: PresencePillMode { pill.mode }
@@ -109,35 +147,35 @@ final class PartnerPresenceModel {
     }
 
     var status: PresencePillStatus? {
-        feed.partner.map { PresencePillStatus(partner: $0, notice: mode.shownNotice, viewer: viewer) }
+        PresencePillStatus(partner: partner, notice: mode.shownNotice, viewer: viewer)
+    }
+
+    /// Where this person is, as the partner sees it. The full call screen counts as the call.
+    var ownPlace: AppPlace {
+        callCover == .fullScreen ? .call : viewer.place
+    }
+
+    /// What the pill on the call says: where the partner is while it is not where this person is,
+    /// "Here with you" while both have the call screen open, or that they are in another app, because
+    /// no picture of theirs turns gray on the call. Nil while either hides their presence.
+    var callPill: PresencePlacePill.Content? {
+        switch partner {
+        case let .here(presence):
+            guard let place = presence.place else { return nil }
+            if place == .call, ownPlace == .call { return .withYou }
+            return place == ownPlace ? nil : .place(place, title: place.pillTitle(topicTitle: topicTitle(place)))
+        case .away:
+            return .otherApp
+        case .hidden, nil:
+            return nil
+        }
     }
 
     /// What Picture in Picture says about the partner. It shows only with the app in the background,
     /// where no chat is on screen, so typing in any chat counts.
     var pictureInPicture: CallPictureInPicturePresence {
         let together: CallTogetherNotice? = if case let .together(notice) = callNotice { notice } else { nil }
-        return CallPictureInPicturePresence(
-            place: feed.partner.map(PresencePlace.init), typing: feed.partner?.typing, together: together)
-    }
-
-    /// What Join opens: the partner's game while it is not the one this person has open, or else
-    /// the drawing while the partner draws and this person does not.
-    var joinTarget: PresenceDestination? {
-        guard let partner = feed.partner else { return nil }
-        if let game = partner.game, game != viewer.openGame { return .game(game) }
-        if partner.isDrawing, !viewer.isDrawing { return .drawing }
-        return nil
-    }
-
-    /// What a tap on the partner's place badge opens: the game, the drawing or the chat they are in.
-    /// Nil while this person has it open too, or the partner is elsewhere in the app.
-    var placeTarget: PresenceDestination? {
-        switch feed.partner.map(PresencePlace.init) {
-        case let .playing(game) where game != viewer.openGame: .game(game)
-        case .drawing where !viewer.isDrawing: .drawing
-        case let .chatting(chat) where chat != viewer.visibleChat: .chat(chat)
-        default: nil
-        }
+        return CallPictureInPicturePresence(partner: partner, together: together)
     }
 
     /// What Message opens: the chat with the partner's newest unread message, or else
@@ -150,21 +188,36 @@ final class PartnerPresenceModel {
     // MARK: - Running
 
     /// Follows the partner and, while `isHere`, says this person is here, until the task is
-    /// cancelled. Then it says this person left and forgets the partner, so nothing of the session
-    /// stays after sign-out, a relationship ending, the call ending in the background or the app
-    /// leaving the foreground without a call.
+    /// cancelled. Then it says this person left. What it knew of the partner stays for the next run,
+    /// so the avatar keeps its place while the app is in the background, unless the couple changed.
     func run(coupleID: UUID) async {
+        if self.coupleID != coupleID { forget(coupleID: coupleID) }
         let heartbeat = Task { await beat() }
         isRunning = true
+        isFollowingLive = false
+        connectRelay(coupleID: coupleID)
         defer {
             isRunning = false
             heartbeat.cancel()
-            leave()
+            leaveRoom()
+            disconnectRelay()
+            isReadingLive = false
+            deadlineTask?.cancel()
         }
         for await reading in gateway.readings(coupleID: coupleID) {
             guard !Task.isCancelled else { return }
-            apply(reading)
+            apply(reading, coupleID: coupleID)
         }
+    }
+
+    private func forget(coupleID: UUID?) {
+        self.coupleID = coupleID
+        partner = nil
+        reading = nil
+        awaySince = nil
+        room = PresenceRelayRoom()
+        choose(pill.chosen.partnerLeft)
+        setCallNotice(nil)
     }
 
     /// A person who hides their presence sends no heartbeat. The server would only take them out
@@ -174,11 +227,6 @@ final class PartnerPresenceModel {
             if isHere, confirmedShowsPresence { await enqueueInApp(true).value }
             try? await sleep(heartbeatInterval)
         }
-    }
-
-    private func leave() {
-        leaveRoom()
-        follow(.waiting)
     }
 
     private func leaveRoom() {
@@ -204,33 +252,145 @@ final class PartnerPresenceModel {
         return write
     }
 
-    private func apply(_ reading: PartnerPresenceReading?) {
-        // A dropped subscription says nothing about the partner, so a notice that waits keeps
-        // waiting until a reading says they left.
+    private func apply(_ reading: PartnerPresenceReading?, coupleID: UUID) {
+        // A dropped subscription says nothing about the partner.
         guard let reading else {
-            feed = .waiting
+            isReadingLive = false
+            resolve()
             return
         }
+        let bothShowedBefore = self.reading?.bothShow
+        self.reading = reading
+        isReadingLive = true
         confirmedShowsPresence = reading.showsPresence
         isSettingLoaded = true
         if !isSavingShowsPresence { showsPresence = reading.showsPresence }
-        let previous = feed
-        let partner = reading.partner?.ordered(after: previous.partner)
-        follow(.reading(partner))
-        // "Opened Ludo" that waited while the avatar was away is no longer true once they left Ludo.
-        choose(pill.chosen.keepingNotice { $0.isTrue(of: partner) })
-        if let callNotice, !callNotice.isTrue(of: partner) { setCallNotice(nil) }
-        // The first reading of a run finds the partner where they already were.
-        guard case let .reading(before) = previous, let partner else { return }
-        partnerMoved(from: before, to: partner)
+        // The relay gives no ticket while either hides their presence, so showing it again connects again.
+        if reading.bothShow, bothShowedBefore == false { connectRelay(coupleID: coupleID) }
+        resolve()
     }
 
-    /// Whenever the partner goes, their notices go too.
-    private func follow(_ next: PartnerFeed) {
-        feed = next
-        if next.partner == nil {
+    // MARK: - The relay
+
+    private func connectRelay(coupleID: UUID) {
+        disconnectRelay()
+        guard let link = gateway.openRelay(coupleID: coupleID) else { return }
+        self.link = link
+        relayTask = Task { [weak self] in
+            for await event in link.events {
+                guard !Task.isCancelled else { return }
+                self?.apply(event)
+            }
+        }
+    }
+
+    /// Closes the socket, which tells the partner at once that this person left. A moment in the
+    /// background lets the close go out after the app leaves the front.
+    private func disconnectRelay() {
+        relayTask?.cancel()
+        relayTask = nil
+        guard let link else { return }
+        self.link = nil
+        let background = BackgroundTaskToken(name: "Presence relay")
+        link.close()
+        let sleep = sleep
+        Task {
+            try? await sleep(.seconds(1))
+            background.end()
+        }
+        room.apply(.disconnected, now: now())
+        sentPresence = nil
+    }
+
+    private func apply(_ event: PresenceRelayEvent) {
+        room.apply(event, now: now())
+        switch event {
+        case .connected, .partnerJoined:
+            // The partner's new socket, or this one, hears where this person is.
+            sentPresence = nil
+            sendOwnPresence()
+        case .disconnected, .unavailable, .partnerLeft, .partner:
+            break
+        }
+        resolve()
+    }
+
+    private func sendOwnPresence() {
+        guard let link, let socket = room.ownSocket, confirmedShowsPresence else { return }
+        let body = PresenceRelayMessage.Body(from: socket, here: isHere, place: isHere ? ownPlace : nil)
+        guard body != sentPresence else { return }
+        sentPresence = body
+        link.send(body)
+    }
+
+    // MARK: - Where the partner is
+
+    /// Works out where the partner is from both sources, and keeps what was known when neither can
+    /// say.
+    private func resolve() {
+        let now = now()
+        room.expire(now: now)
+        scheduleDeadline()
+        let next: PartnerState?
+        if let reading, !reading.bothShow {
+            next = .hidden
+        } else if let relay = room.partner {
+            switch relay {
+            case let .here(place):
+                next = .here(PartnerPresence(
+                    place: place ?? reading?.partner?.place, memoryPhoto: reading?.partner?.memoryPhoto,
+                    typing: reading?.partner?.typing))
+            case .away:
+                next = .away(since: awayTime)
+            }
+        } else if isReadingLive, let reading {
+            next = reading.partner.map(PartnerState.here) ?? .away(since: awayTime)
+        } else {
+            next = nil
+        }
+        guard let next else { return }
+        move(to: next, at: now)
+    }
+
+    /// The newer of when this phone saw the partner leave and when the server says they did.
+    private var awayTime: Date? {
+        [awaySince, lastInAppAt].compactMap { $0 }.max()
+    }
+
+    private func move(to next: PartnerState, at now: Date) {
+        let previous = partner
+        var next = next
+        let isNews = isFollowingLive && isRunning
+        isFollowingLive = isRunning
+        if case .here = previous, case .away = next, isNews {
+            awaySince = now
+            next = .away(since: awayTime)
+        }
+        if case .here = next { awaySince = nil }
+        guard next != previous else { return }
+        partner = next
+        if case .hidden = next {
             choose(pill.chosen.partnerLeft)
             if callNotice?.isAboutPartner == true { setCallNotice(nil) }
+        } else {
+            choose(pill.chosen.keepingNotice { $0.isTrue(of: next) })
+            if let callNotice, !callNotice.isTrue(of: next) { setCallNotice(nil) }
+        }
+        guard isNews else { return }
+        if case .here = previous, case .away = next { receive(.leftApp) }
+        if let presence = next.presence { partnerMoved(from: previous?.presence, to: presence) }
+    }
+
+    /// Wakes the model when a partner socket's grace runs out, or the wait for one to report ends.
+    private func scheduleDeadline() {
+        deadlineTask?.cancel()
+        guard let deadline = room.nextDeadline else { return }
+        let delay = max(0, deadline.timeIntervalSince(now()))
+        let sleep = sleep
+        deadlineTask = Task { [weak self] in
+            try? await sleep(.milliseconds(Int(delay * 1_000) + 50))
+            guard !Task.isCancelled else { return }
+            self?.resolve()
         }
     }
 
@@ -239,19 +399,19 @@ final class PartnerPresenceModel {
     /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes or
     /// the avatar comes back from the edge or the cover over the app closes. A lasting notice
     /// (`PresenceNotice.lasts`) has no time. A notice that tells this person nothing new is dropped.
-    /// While a call covers the avatar, the call says it instead (`PresenceCallCover`). Only the call
-    /// says a game the partner left, because the avatar's badge already shows it.
+    /// While a call covers the avatar, the call says it instead (`PresenceCallCover`), apart from the
+    /// partner leaving the app, which the call's place pill already says.
     /// False while neither the avatar nor the call takes it, so the caller shows a banner instead.
     @discardableResult
     func receive(_ notice: PresenceNotice) -> Bool {
         guard isShown else { return false }
         switch (callCover, notice) {
-        case (.none, .leftGame):
-            break
         case (.none, _):
             if notice.concerns(viewer) { choose(pill.chosen.receiving(notice)) }
         case (.small, .message), (.small, .update):
             return false
+        case (_, .leftApp):
+            break
         case (.small, _), (.fullScreen, _):
             if notice.concerns(viewer) { setCallNotice(notice) }
         }
@@ -354,8 +514,14 @@ final class PartnerPresenceModel {
 extension PartnerPresenceModel {
     /// The photo the partner has on screen in memory `memoryID`. Nil while they look at no photo of it.
     func partnerPhoto(in memoryID: UUID) -> UUID? {
-        guard let photo = feed.partner?.memoryPhoto, photo.memoryID == memoryID else { return nil }
+        guard let photo = partner?.presence?.memoryPhoto, photo.memoryID == memoryID else { return nil }
         return photo.mediaAssetID
+    }
+
+    /// The name of a topic the partner has open, for the pill. Nil for a private topic, which is never
+    /// named outside it.
+    func topicTitle(_ place: AppPlace) -> String? {
+        if case let .topic(key) = place { nameTopic(key) } else { nil }
     }
 }
 
@@ -411,18 +577,11 @@ extension PartnerPresenceModel {
 }
 
 private extension PartnerPresenceModel {
-    /// A game, the drawing, "Just us" or a game's chat that appears was just opened, and a game that
-    /// goes was just left. Leaving comes first, so a switch to another game says the one they opened.
+    /// "Just us" or a game's chat that the partner just opened.
     func partnerMoved(from before: PartnerPresence?, to partner: PartnerPresence) {
-        for kind in before?.games ?? [] where !partner.games.contains(kind) {
-            receive(.leftGame(kind))
-        }
-        for kind in partner.games where before?.games.contains(kind) != true {
-            receive(.openedGame(kind))
-        }
-        if partner.isDrawing, before?.isDrawing != true { receive(.openedDrawing) }
-        if partner.chat == .couple, before?.chat != .couple { partnerOpenedCoupleChat += 1 }
-        if case let .game(game) = partner.chat, before?.chat != partner.chat {
+        guard partner.place != before?.place else { return }
+        if partner.place == .chat(.couple) { partnerOpenedCoupleChat += 1 }
+        if case let .chat(.game(game)) = partner.place {
             partnerOpenedGameChat = PartnerGameChatOpen(
                 kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
         }
