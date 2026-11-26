@@ -5,7 +5,8 @@ Every bundled `GameSound` shares one file loudness, and `CallSound` has a louder
 ## Files
 
 - Game sounds are mono. Call sounds are stereo with the same sound on both channels, because `AVAudioPlayer` plays a mono file on the first output channel only, and on an upright iPhone that is the earpiece.
-- The ringback is quieter than the other call sounds (`FILE_LOUDNESS`) and struck softer, because it repeats for as long as the call rings and sounded harsh in the room at full loudness.
+- The ring keeps a louder file than the other call sounds (`FILE_LOUDNESS`), because it is the partner's ringtone and has to carry across a room. The connected and ended sounds were far too loud at the ring's level, so the developer had them lowered on 2026-11-26.
+- The ringback is quieter still and struck softer, because it repeats for as long as the call rings.
 - Peak normalization alone does not meet the standard. Shorter clips are measured with silence padded to 400 ms, but the file keeps its frame count and timing.
 - The ring and the ringback are each one whole 2.5-second period. The system call UI loops the ring as the ringtone, and `CallRinger` repeats it every 2.5 seconds in the app. With equal periods, two phones ringing in one room keep the same distance apart instead of drifting (2026-11-22). Change `CallRinger.period` and both cues' lengths together.
 - Call cues sit an octave above most game sounds, because a phone speaker plays little below about 600 Hz. A mono ringback on A4 was barely audible held to the ear.

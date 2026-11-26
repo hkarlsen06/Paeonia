@@ -22,11 +22,13 @@ LIBRARIES = {
     "call": (RESOURCES / "CallSounds", ROOT / "ios/PaeoniaApp/Services/Calls/CallSound.swift", "CallSound"),
 }
 # Each library's integrated loudness in LUFS and true peak ceiling in dBTP. Call sounds play
-# louder, because a ringback has to carry from a phone's speaker across a room.
-LEVELS = {"game": (-26.0, -3.0), "call": (-12.0, -1.0)}
-# Files with their own loudness. The ringback repeats for as long as the call rings, and at the
-# call level it sounded harsh in the room (2026-11-22).
-FILE_LOUDNESS = {"CallSoundRingback.caf": -18.0}
+# louder, because they must be heard through a car or over a room. At -12 the connected sound
+# was far too loud (2026-11-26).
+LEVELS = {"game": (-26.0, -3.0), "call": (-22.0, -1.0)}
+# Files with their own loudness. The ring is the partner's ringtone and has to carry across a
+# room. The ringback repeats for as long as the call rings, and at -18 it was still too loud
+# (2026-11-26).
+FILE_LOUDNESS = {"CallSoundRing.caf": -12.0, "CallSoundRingback.caf": -26.0}
 # Sounds that peak at the ceiling instead of meeting the loudness. These struck clicks from
 # detent-sounds.py are dark and about 20 ms long, so at the ceiling they measure 3 to 6 LU under
 # the game loudness, and limiting them up to it flattened them (2026-11-26).
