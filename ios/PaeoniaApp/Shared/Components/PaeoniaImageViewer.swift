@@ -4,7 +4,7 @@ import UIKit
 
 /// Photos, GIFs and videos fill the screen, and the buttons float over them. A tap hides
 /// the buttons and another brings them back, a pinch or a double tap zooms a photo or a
-/// video, and a swipe down closes the viewer.
+/// video, holding a Live Photo plays it, and a swipe down closes the viewer.
 struct PaeoniaImageViewerOverlay: View {
     let items: [PaeoniaImageViewerItem]
     let onDismiss: () -> Void
@@ -179,9 +179,9 @@ struct PaeoniaImageViewerOverlay: View {
             if item.id == selectedItemID { selectedPageIsZoomed = isZoomed }
         }
         switch item.media {
-        case let .photo(image, load, _):
+        case let .photo(photo):
             PaeoniaImageViewerPage(
-                item: item, initialImage: image, loader: load, isSelected: isSelected,
+                item: item, photo: photo, isSelected: isSelected,
                 zoomControls: zoomControls, onZoomStateChanged: onZoomStateChanged,
                 onFailureChanged: onFailureChanged, onTap: toggleChrome
             )
@@ -336,13 +336,13 @@ extension PaeoniaImageViewerOverlay {
         switch media {
         case let .animated(load):
             return try await load()
-        case let .photo(image, load, saveData):
-            if let saveData, let raw = try await saveData() {
+        case let .photo(photo):
+            if let raw = try await photo.saveData?() {
                 return raw
             }
-            let photo = if let image { image } else { try await load?() }
-            guard let photo else { return nil }
-            return await Self.encodeForPhotoLibrary(photo)
+            let image = if let image = photo.image { image } else { try await photo.load?() }
+            guard let image else { return nil }
+            return await Self.encodeForPhotoLibrary(image)
         case .video:
             return nil
         }

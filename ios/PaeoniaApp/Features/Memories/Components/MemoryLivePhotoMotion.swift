@@ -18,6 +18,14 @@ struct MemoryLivePhotoMotion: View {
     /// The `playCount` last seen, so only a new request plays under Reduce Motion.
     @State private var seenPlayCount = 0
 
+    /// Loads the clip's file, for the full-screen viewer.
+    static func clip(for motionAssetID: UUID) -> @Sendable () async throws -> URL {
+        {
+            guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
+            return try await cache.fileURL(for: motionAssetID, priority: .playback)
+        }
+    }
+
     private struct Request: Equatable {
         let motionAssetID: UUID
         let playCount: Int

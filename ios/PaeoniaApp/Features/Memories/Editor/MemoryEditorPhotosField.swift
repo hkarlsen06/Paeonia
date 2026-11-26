@@ -255,9 +255,14 @@ struct MemoryEditorPhotosField: View {
 
     private func presentStaged(_ item: MemoryDraftMedia) {
         switch item.content {
-        case let .photo(data), let .livePhoto(data, _):
+        case let .photo(data):
             guard let uiImage = UIImage(data: data) else { return }
             imageViewerSelection = PaeoniaImageViewerSelection(image: uiImage)
+        case let .livePhoto(data, motion):
+            guard let uiImage = UIImage(data: data) else { return }
+            let clipURL = motion.fileURL
+            let viewerItem = PaeoniaImageViewerItem(id: item.id.uuidString, image: uiImage, livePhotoClip: { clipURL })
+            imageViewerSelection = PaeoniaImageViewerSelection(items: [viewerItem], initialItemID: viewerItem.id)
         case .video(let video):
             let fileURL = video.fileURL
             let viewerItem = PaeoniaImageViewerItem(id: item.id.uuidString) { PaeoniaVideoFile(url: fileURL) }

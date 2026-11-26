@@ -15,11 +15,11 @@ struct PaeoniaImageViewerPage: View {
     @State private var hasLoadedFullImage: Bool
     @State private var failure: PaeoniaFailure?
     @State private var loadAttempt = 0
+    @State private var livePhoto: PaeoniaLivePhotoPlayback?
 
     init(
         item: PaeoniaImageViewerItem,
-        initialImage: UIImage?,
-        loader: (@Sendable () async throws -> UIImage?)?,
+        photo: PaeoniaImageViewerItem.Photo,
         isSelected: Bool,
         zoomControls: PaeoniaImageZoomController,
         onZoomStateChanged: @escaping (Bool) -> Void,
@@ -27,15 +27,16 @@ struct PaeoniaImageViewerPage: View {
         onTap: @escaping () -> Void
     ) {
         self.item = item
-        self.initialImage = initialImage
-        self.loader = loader
+        self.initialImage = photo.image
+        self.loader = photo.load
         self.isSelected = isSelected
         self.zoomControls = zoomControls
         self.onZoomStateChanged = onZoomStateChanged
         self.onFailureChanged = onFailureChanged
         self.onTap = onTap
-        _image = State(initialValue: initialImage)
-        _hasLoadedFullImage = State(initialValue: loader == nil)
+        _image = State(initialValue: photo.image)
+        _hasLoadedFullImage = State(initialValue: photo.load == nil)
+        _livePhoto = State(initialValue: photo.livePhotoClip.map(PaeoniaLivePhotoPlayback.init(loadClip:)))
     }
 
     var body: some View {
@@ -48,11 +49,17 @@ struct PaeoniaImageViewerPage: View {
                     onZoomStateChanged: onZoomStateChanged,
                     onTap: onTap,
                     // A photo the viewer was handed shows at once. One that loads fades in.
-                    fadesIn: initialImage == nil
+                    fadesIn: initialImage == nil,
+                    livePhoto: livePhoto
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isImage)
                 .accessibilityLabel(Text(verbatim: PhotoDescription.label(item.accessibilityText)))
+                .accessibilityActions {
+                    if let livePhoto {
+                        Button { livePhoto.play() } label: { Text(.memoriesLivePhotoPlay) }
+                    }
+                }
                 .accessibilityIdentifier("imageViewer.photo")
                 .accessibilityIgnoresInvertColors()
             } else if let failure {
@@ -71,11 +78,15 @@ struct PaeoniaImageViewerPage: View {
         .contentShape(Rectangle())
         .task(id: loadAttempt) { await loadImageIfNeeded() }
         .onChange(of: failure, initial: true) { _, failure in onFailureChanged(failure != nil) }
-        .onChange(of: isSelected) { _, newValue in
-            if !newValue {
+        .onChange(of: isSelected, initial: true) { _, newValue in
+            if newValue {
+                livePhoto?.prepare()
+            } else {
                 onZoomStateChanged(false)
+                livePhoto?.stop()
             }
         }
+        .onDisappear { livePhoto?.stop() }
     }
 
     private func loadImageIfNeeded() async {

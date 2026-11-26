@@ -24,7 +24,8 @@ enum PaeoniaZoomableContent {
 }
 
 /// Pinch and double-tap zoom for one photo or video in the full-screen viewer. A single
-/// tap, once it is clearly not a double tap, calls `onTap`.
+/// tap, once it is clearly not a double tap, calls `onTap`. Holding a photo plays its
+/// `livePhoto` over it.
 struct PaeoniaZoomableMediaView: UIViewRepresentable {
     let content: PaeoniaZoomableContent
     let isActive: Bool
@@ -34,9 +35,13 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
     /// Fades the photo in when it arrives after a spinner. The fade runs in UIKit,
     /// because a SwiftUI transition does not animate this view in the viewer's pages.
     var fadesIn = false
+    var livePhoto: PaeoniaLivePhotoPlayback?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(content: content, controls: controls, onZoomStateChanged: onZoomStateChanged, onTap: onTap)
+        Coordinator(
+            content: content, livePhoto: livePhoto, controls: controls,
+            onZoomStateChanged: onZoomStateChanged, onTap: onTap
+        )
     }
 
     func makeUIView(context: Context) -> UIScrollView {
@@ -52,19 +57,7 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
         scrollView.maximumZoomScale = 4
         scrollView.panGestureRecognizer.isEnabled = false
         scrollView.addSubview(context.coordinator.contentView)
-
-        let doubleTapRecognizer = UITapGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(Coordinator.handleDoubleTap(_:))
-        )
-        doubleTapRecognizer.numberOfTapsRequired = 2
-        scrollView.addGestureRecognizer(doubleTapRecognizer)
-        let tapRecognizer = UITapGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(Coordinator.handleTap)
-        )
-        tapRecognizer.require(toFail: doubleTapRecognizer)
-        scrollView.addGestureRecognizer(tapRecognizer)
+        addGestures(to: scrollView, coordinator: context.coordinator)
         scrollView.onLayout = { [weak coordinator = context.coordinator] scrollView in
             coordinator?.layoutIfNeeded(in: scrollView)
         }
@@ -95,6 +88,30 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
         coordinator.configure(content: content, in: scrollView, forceReset: deactivated)
     }
 
+    private func addGestures(to scrollView: UIScrollView, coordinator: Coordinator) {
+        let doubleTapRecognizer = UITapGestureRecognizer(
+            target: coordinator,
+            action: #selector(Coordinator.handleDoubleTap(_:))
+        )
+        doubleTapRecognizer.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTapRecognizer)
+        let tapRecognizer = UITapGestureRecognizer(
+            target: coordinator,
+            action: #selector(Coordinator.handleTap)
+        )
+        tapRecognizer.require(toFail: doubleTapRecognizer)
+        scrollView.addGestureRecognizer(tapRecognizer)
+        if livePhoto != nil {
+            let holdRecognizer = UILongPressGestureRecognizer(
+                target: coordinator,
+                action: #selector(Coordinator.handleHold(_:))
+            )
+            holdRecognizer.minimumPressDuration = 0.25
+            tapRecognizer.require(toFail: holdRecognizer)
+            scrollView.addGestureRecognizer(holdRecognizer)
+        }
+    }
+
     static func dismantleUIView(_ scrollView: UIScrollView, coordinator: Coordinator) {
         coordinator.controls.release(scrollView)
     }
@@ -117,6 +134,7 @@ extension PaeoniaZoomableMediaView {
         var onTap: () -> Void
         var isActive = true
         let controls: PaeoniaImageZoomController
+        private let livePhoto: PaeoniaLivePhotoPlayback?
 
         private let minimumZoomEpsilon: CGFloat = 0.01
         private let minimumZoomSnapThreshold: CGFloat = 0.06
@@ -129,6 +147,7 @@ extension PaeoniaZoomableMediaView {
 
         init(
             content: PaeoniaZoomableContent,
+            livePhoto: PaeoniaLivePhotoPlayback?,
             controls: PaeoniaImageZoomController,
             onZoomStateChanged: @escaping (Bool) -> Void,
             onTap: @escaping () -> Void
@@ -144,6 +163,11 @@ extension PaeoniaZoomableMediaView {
                 contentView = playerView
             }
             contentView.accessibilityIgnoresInvertColors = true
+            if let livePhoto {
+                livePhoto.view.frame = contentView.bounds
+                contentView.addSubview(livePhoto.view)
+            }
+            self.livePhoto = livePhoto
             self.controls = controls
             self.onZoomStateChanged = onZoomStateChanged
             self.onTap = onTap
@@ -156,6 +180,15 @@ extension PaeoniaZoomableMediaView {
         @objc
         func handleTap() {
             onTap()
+        }
+
+        @objc
+        func handleHold(_ recognizer: UILongPressGestureRecognizer) {
+            switch recognizer.state {
+            case .began: livePhoto?.hold(true)
+            case .ended, .cancelled, .failed: livePhoto?.hold(false)
+            default: break
+            }
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {

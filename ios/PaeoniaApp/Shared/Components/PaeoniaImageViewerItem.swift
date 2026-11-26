@@ -2,14 +2,18 @@ import UIKit
 
 /// One page of the full-screen viewer: a photo, an animated GIF or a video.
 struct PaeoniaImageViewerItem: Identifiable {
+    struct Photo {
+        /// Shows at once, until `load` replaces it with the full photo.
+        var image: UIImage?
+        var load: (@Sendable () async throws -> UIImage?)?
+        /// The original file bytes, so Save writes the original without re-encoding.
+        var saveData: (@Sendable () async throws -> Data?)?
+        /// A Live Photo's clip, which plays while the person holds the photo.
+        var livePhotoClip: (@Sendable () async throws -> URL)?
+    }
+
     enum Media {
-        /// `image` shows at once, and `load` replaces it with the full photo. `saveData`
-        /// returns the original file bytes, so Save writes the original without re-encoding.
-        case photo(
-            image: UIImage?,
-            load: (@Sendable () async throws -> UIImage?)?,
-            saveData: (@Sendable () async throws -> Data?)?
-        )
+        case photo(Photo)
         /// Played one frame at a time, and saved as the same bytes, so the saved GIF still
         /// moves. It does not zoom.
         case animated(load: @Sendable () async throws -> Data?)
@@ -26,11 +30,12 @@ struct PaeoniaImageViewerItem: Identifiable {
         id: String = UUID().uuidString,
         image: UIImage,
         accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
+        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
+        livePhotoClip: (@Sendable () async throws -> URL)? = nil
     ) {
         self.id = id
         self.accessibilityText = accessibilityText
-        self.media = .photo(image: image, load: nil, saveData: saveDataLoader)
+        self.media = .photo(Photo(image: image, saveData: saveDataLoader, livePhotoClip: livePhotoClip))
     }
 
     init(
@@ -47,11 +52,14 @@ struct PaeoniaImageViewerItem: Identifiable {
         image: UIImage? = nil,
         accessibilityText: String? = nil,
         saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
+        livePhotoClip: (@Sendable () async throws -> URL)? = nil,
         imageLoader: @escaping @Sendable () async throws -> UIImage?
     ) {
         self.id = id
         self.accessibilityText = accessibilityText
-        self.media = .photo(image: image, load: imageLoader, saveData: saveDataLoader)
+        self.media = .photo(Photo(
+            image: image, load: imageLoader, saveData: saveDataLoader, livePhotoClip: livePhotoClip
+        ))
     }
 
     init(
@@ -59,11 +67,12 @@ struct PaeoniaImageViewerItem: Identifiable {
         image: UIImage? = nil,
         accessibilityText: String? = nil,
         saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
+        livePhotoClip: (@Sendable () async throws -> URL)? = nil,
         imageLoader: @escaping @Sendable () async throws -> UIImage?
     ) {
         self.init(
             id: id.uuidString, image: image, accessibilityText: accessibilityText,
-            saveDataLoader: saveDataLoader, imageLoader: imageLoader
+            saveDataLoader: saveDataLoader, livePhotoClip: livePhotoClip, imageLoader: imageLoader
         )
     }
 

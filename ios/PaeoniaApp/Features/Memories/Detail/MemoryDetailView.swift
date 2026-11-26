@@ -285,7 +285,9 @@ struct MemoryDetailView: View {
     private func closeAfterRemoval() {
         if record == nil { dismiss() }
     }
+}
 
+extension MemoryDetailView {
     /// Opens the full-screen viewer on the tapped photo, with every photo of the memory
     /// to swipe through. Each page loads the full-resolution photo itself; the carousel
     /// only holds smaller copies. A video plays in its own viewer, so it is left out.
@@ -295,7 +297,8 @@ struct MemoryDetailView: View {
         let items = mediaItems.filter { !$0.isVideo }.map { media in
             let mediaAssetID = media.mediaAssetID
             return PaeoniaImageViewerItem(
-                id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText)
+                id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText),
+                livePhotoClip: media.motionAssetID.map(MemoryLivePhotoMotion.clip(for:))
             ) {
                 guard let data = await provider?.imageData(for: mediaAssetID) else { return nil }
                 return await MemoryImageDecoding.downsample(
