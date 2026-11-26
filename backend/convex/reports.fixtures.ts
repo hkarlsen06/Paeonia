@@ -91,3 +91,74 @@ export async function makeMemory(t: TestConvex, couple: TestCouple, assetIds: st
   return { id, mediaIds };
 }
 
+
+/** Today's question with an answer from each partner. The first partner's answer shows the photos. */
+export async function makeDailyAnswer(t: TestConvex, couple: TestCouple, assetIds: string[]) {
+  const id = newUuid();
+  await t.run(async (ctx) => {
+    const dayId = newUuid();
+    const instanceId = newUuid();
+    await ctx.db.insert("couple_days", {
+      id: dayId,
+      couple_id: couple.coupleId,
+      local_date: "2026-10-10",
+      anchor_time_zone_id: "UTC",
+      starts_at: "2026-10-10T00:00:00.000Z",
+      ends_at: "2026-10-11T00:00:00.000Z",
+      created_at: NOW,
+    });
+    await ctx.db.insert("daily_question_instances", {
+      id: instanceId,
+      couple_day_id: dayId,
+      couple_id: couple.coupleId,
+      question_id: newUuid(),
+      question_version_id: newUuid(),
+      status: "active",
+      created_at: NOW,
+    });
+    for (const [answerId, userId] of [[id, couple.first.userId], [newUuid(), couple.second.userId]]) {
+      await ctx.db.insert("daily_question_answers", {
+        id: answerId,
+        instance_id: instanceId,
+        user_id: userId,
+        moderation_status: "visible",
+        created_at: NOW,
+        updated_at: NOW,
+      });
+    }
+    for (const [index, assetId] of assetIds.entries()) {
+      await ctx.db.insert("daily_answer_media", { answer_id: id, media_asset_id: assetId, sort_order: index });
+    }
+  });
+  return { id };
+}
+
+/** A message from the first partner in the couple's chat, with photos. */
+export async function makeChatMessage(t: TestConvex, couple: TestCouple, assetIds: string[]) {
+  const id = newUuid();
+  await t.run(async (ctx) => {
+    const threadId = newUuid();
+    await ctx.db.insert("conversation_threads", {
+      id: threadId,
+      couple_id: couple.coupleId,
+      kind: "couple",
+      created_by_user_id: couple.first.userId,
+      moderation_status: "visible",
+      created_at: NOW,
+      updated_at: NOW,
+    });
+    await ctx.db.insert("thread_messages", {
+      id,
+      thread_id: threadId,
+      couple_id: couple.coupleId,
+      sender_user_id: couple.first.userId,
+      moderation_status: "visible",
+      created_at: NOW,
+      updated_at: NOW,
+    });
+    for (const [index, assetId] of assetIds.entries()) {
+      await ctx.db.insert("thread_message_media", { message_id: id, media_asset_id: assetId, sort_order: index });
+    }
+  });
+  return { id };
+}

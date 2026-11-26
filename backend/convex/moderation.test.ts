@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { newUuid } from "./lib/ids";
 import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { tombstoneReportTargets } from "./lib/reports";
-import { makeAsset, makeMemory, operation } from "./reports.fixtures";
+import { makeAsset, makeChatMessage, makeDailyAnswer, makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, transactionIso, type TestConvex, type TestCouple } from "./test.setup";
 
 const START = new Date("2026-10-10T12:00:00.000Z");
@@ -376,5 +377,75 @@ describe("report snapshot assets", () => {
     await expect(t.mutation(internal.moderation.purge_deleted_report_snapshots, { p_limit: 5000 })).rejects.toThrow(
       /23514.*report snapshot purge limit is out of range/,
     );
+  });
+});
+
+describe("storage of removed content", () => {
+  type Target = { kind: string; id: string; aux?: string };
+  const targets: Record<string, (t: TestConvex, couple: TestCouple, assetId: string) => Promise<Target>> = {
+    "a memory": async (t, couple, assetId) => ({ kind: "memory", id: (await makeMemory(t, couple, [assetId])).id }),
+    "a memory photo": async (t, couple, assetId) => ({
+      kind: "memory_media",
+      id: (await makeMemory(t, couple, [assetId])).mediaIds[0],
+    }),
+    "an answer": async (t, couple, assetId) => ({ kind: "daily_answer", id: (await makeDailyAnswer(t, couple, [assetId])).id }),
+    "a chat message": async (t, couple, assetId) => ({ kind: "thread_message", id: (await makeChatMessage(t, couple, [assetId])).id }),
+    "a chat photo": async (t, couple, assetId) => ({
+      kind: "thread_message_media",
+      id: (await makeChatMessage(t, couple, [assetId])).id,
+      aux: assetId,
+    }),
+  };
+
+  const stored = (t: TestConvex, storageId: Id<"_storage">) => t.run(async (ctx) => (await ctx.storage.get(storageId)) !== null);
+  const deleteQueued = (t: TestConvex) => t.mutation(internal.media.cleanup_media_storage, {});
+
+  for (const [name, makeTarget] of Object.entries(targets)) {
+    test(`removing ${name} deletes its file once the report's copy is made`, async () => {
+      const t = newTest();
+      const couple = await createCouple(t);
+      const asset = await makeAsset(t, couple);
+      const target = await makeTarget(t, couple, asset.id);
+      const reportId = await report(t, couple, target.kind, target.id, { p_target_aux_id: target.aux ?? null });
+      await act(t, reportId, "remove");
+
+      // The report's copy still needs the file.
+      await deleteQueued(t);
+      expect(await stored(t, asset.storageId)).toBe(true);
+
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const [copy] = await t.run((ctx) => ctx.db.query("report_snapshot_assets").collect());
+      expect(copy.copy_status).toBe("copied");
+      await deleteQueued(t);
+      expect(await stored(t, asset.storageId)).toBe(false);
+      expect(await stored(t, copy.storage_id!)).toBe(true);
+    });
+  }
+
+  test("delete_storage on a profile deletes its photo", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const asset = await makeAsset(t, couple, { bucket: "profile-photos" });
+    await t.run(async (ctx) => {
+      const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", couple.first.userId)).unique();
+      await ctx.db.patch(profile!._id, { profile_photo_asset_id: asset.id });
+    });
+    const reportId = await report(t, couple, "profile", couple.first.userId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await act(t, reportId, "delete_storage");
+    await deleteQueued(t);
+    expect(await stored(t, asset.storageId)).toBe(false);
+  });
+
+  test("a hidden memory still holds its photo", async () => {
+    const { t, reportId, asset, assetRow } = await memorySetup();
+    await act(t, reportId, "hide");
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", asset.id)).unique();
+      await ctx.db.patch(row!._id, { storage_delete_status: "pending" });
+    });
+    await deleteQueued(t);
+    expect(await stored(t, asset.storageId)).toBe(true);
+    expect(await assetRow()).toMatchObject({ storage_delete_status: "failed", last_storage_delete_error: "media is still in use" });
   });
 });

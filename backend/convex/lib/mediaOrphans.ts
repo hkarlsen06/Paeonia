@@ -26,24 +26,35 @@ export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string): Promis
 }
 
 /**
+ * Whether a row still shows its file: nobody deleted it and moderation did not remove it. A removal
+ * queues the row's files for deletion, which blocks a restore, and the report keeps its own copy.
+ */
+function showsMedia<Row extends { deleted_at?: string; moderation_status?: Doc<"media_assets">["moderation_status"] }>(
+  row: Row | null,
+): row is Row {
+  return row !== null && row.deleted_at === undefined && row.moderation_status !== "removed";
+}
+
+/**
  * Port of `internal.media_asset_has_live_reference`. A report's copy that is still to be made counts,
- * so a file deleted right after the report stays until `copy_report_snapshot_asset` has read it.
+ * so a file deleted or removed right after the report stays until `copy_report_snapshot_asset` has
+ * read it. Nothing else holds a file that moderation removed.
  */
 export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
-  if (await profileShowsPhoto(ctx, assetId)) return true;
   for await (const copy of ctx.db
     .query("report_snapshot_assets")
     .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", assetId))) {
     if (copy.copy_status === "pending_copy") return true;
   }
+  if ((await getByUuid(ctx, "media_assets", assetId))?.moderation_status === "removed") return false;
+  if (await profileShowsPhoto(ctx, assetId)) return true;
 
   const answerMedia = await ctx.db
     .query("daily_answer_media")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
   for (const link of answerMedia) {
-    const answer = await getByUuid(ctx, "daily_question_answers", link.answer_id);
-    if (answer && answer.deleted_at === undefined) return true;
+    if (showsMedia(await getByUuid(ctx, "daily_question_answers", link.answer_id))) return true;
   }
 
   const memoryMedia = await ctx.db
@@ -55,16 +66,14 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", assetId))
     .collect();
   for (const link of [...memoryMedia, ...memoryMotion]) {
-    if (link.deleted_at !== undefined) continue;
-    const memory = await getByUuid(ctx, "memories", link.memory_id);
-    if (memory && memory.deleted_at === undefined) return true;
+    if (showsMedia(link) && showsMedia(await getByUuid(ctx, "memories", link.memory_id))) return true;
   }
 
   const stories = await ctx.db
     .query("stories")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
-  if (stories.some((story) => story.deleted_at === undefined)) return true;
+  if (stories.some(showsMedia)) return true;
 
   const widgetPhoto = await ctx.db
     .query("widget_photos")
@@ -76,7 +85,7 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .query("letters")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
-  if (letters.some((letter) => letter.deleted_at === undefined)) return true;
+  if (letters.some(showsMedia)) return true;
 
   const messageMedia = await ctx.db
     .query("thread_message_media")
@@ -84,9 +93,8 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .collect();
   for (const link of messageMedia) {
     const message = await getByUuid(ctx, "thread_messages", link.message_id);
-    if (!message || message.deleted_at !== undefined) continue;
-    const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
-    if (thread && thread.deleted_at === undefined) return true;
+    if (!showsMedia(message)) continue;
+    if (showsMedia(await getByUuid(ctx, "conversation_threads", message.thread_id))) return true;
   }
 
   const revisions = await ctx.db
@@ -94,9 +102,7 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .withIndex("by_payload_media_asset_id", (q) => q.eq("payload_media_asset_id", assetId))
     .collect();
   for (const revision of revisions) {
-    if (revision.deleted_at !== undefined) continue;
-    const canvas = await getByUuid(ctx, "widget_canvases", revision.canvas_id);
-    if (canvas && canvas.deleted_at === undefined) return true;
+    if (showsMedia(revision) && showsMedia(await getByUuid(ctx, "widget_canvases", revision.canvas_id))) return true;
   }
 
   const draft = await ctx.db

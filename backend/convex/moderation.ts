@@ -291,11 +291,17 @@ async function loadTarget(
         : null;
       if (!row) return notFound();
       const photo = row.profile_photo_asset_id ? [row.profile_photo_asset_id] : [];
+      const base = touched(row);
       return {
-        ...touched(row),
+        ...base,
+        // Only an explicit delete_storage removes a profile photo. A removed profile can be restored,
+        // so its status alone does not let go of the photo: the profile stops naming it.
+        setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
+          await base.setStatus(status, reportId);
+          if (action === "delete_storage" && photo.length > 0) await ctx.db.patch(row._id, { profile_photo_asset_id: undefined });
+        },
         restoreAssetIds: photo,
         restoreMessage: CONTENT_RESTORE_MESSAGE,
-        // Only an explicit delete_storage removes a profile photo.
         storageAssetIds: action === "delete_storage" ? photo : [],
       };
     }
