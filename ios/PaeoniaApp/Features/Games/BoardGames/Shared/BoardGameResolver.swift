@@ -96,13 +96,14 @@ nonisolated extension BoardGameSnapshot {
     /// this person's own extra moves. A game this person moves first in counts as a
     /// handover only when the partner started it with "Play again". `startedHere` says
     /// this phone started it. The first game always goes first to whoever created it.
+    /// A handover by a move was heard as the piece landed, so it only taps.
     func attention(userID: UUID, startedHere: Bool) -> GameAttention {
         let me = player(for: userID)
         guard board.outcome == nil, board.next == me, let movers = Board.movers(moves) else {
             return GameAttention()
         }
         if let partnerMove = movers.lastIndex(where: { $0 != me }) {
-            return GameAttention(turn: "game \(gameNumber) move \(partnerMove + 1)")
+            return GameAttention(turn: "game \(gameNumber) move \(partnerMove + 1)", turnWasHeard: true)
         }
         guard gameNumber > 1, !startedHere else { return GameAttention() }
         return GameAttention(turn: "game \(gameNumber) started")

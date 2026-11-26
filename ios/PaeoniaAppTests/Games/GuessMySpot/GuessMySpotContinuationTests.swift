@@ -12,7 +12,7 @@ struct GuessMySpotContinuationTests {
         )
         var turns = 0
         var steps = 0
-        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { turns += 1 }, step: { steps += 1 }))
+        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { _ in turns += 1 }, step: { steps += 1 }))
         viewModel.isRunning = true
         viewModel.isActive = true
         await viewModel.reload()
@@ -48,7 +48,7 @@ struct GuessMySpotContinuationTests {
             participants: DeveloperGamesFixture.participants
         )
         var cues = 0
-        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { cues += 1 }, step: { cues += 1 }))
+        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { _ in cues += 1 }, step: { cues += 1 }))
         viewModel.isRunning = true
         viewModel.isActive = true
         await viewModel.reload()
@@ -70,7 +70,7 @@ struct GuessMySpotContinuationTests {
         let room = WidgetLiveDrawing(connection: connection, role: .result)
         viewModel.attach(room)
         var cues = 0
-        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { cues += 1 }, step: { cues += 1 }))
+        viewModel.attentionCue = GameAttentionCue(player: .init(turn: { _ in cues += 1 }, step: { cues += 1 }))
         viewModel.isRunning = true
         viewModel.isActive = true
         await viewModel.reload()

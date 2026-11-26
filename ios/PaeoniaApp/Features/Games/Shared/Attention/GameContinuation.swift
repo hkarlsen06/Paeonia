@@ -25,6 +25,6 @@ nonisolated struct GameContinuation: Equatable, Sendable {
 
 extension GameAttention {
     func including(_ continuation: GameContinuation?) -> GameAttention {
-        GameAttention(turn: turn, partnerStep: partnerStep ?? continuation?.id)
+        GameAttention(turn: turn, turnWasHeard: turnWasHeard, partnerStep: partnerStep ?? continuation?.id)
     }
 }

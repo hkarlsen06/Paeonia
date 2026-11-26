@@ -42,7 +42,7 @@ extension DrawAndGuessSimulationRegressionTests {
             guard let viewModel = phone.viewModel else { return }
             let name = phone.name
             viewModel.attentionCue = GameAttentionCue(player: GameAttentionCue.Player(
-                turn: { [weak self] in self?.cues[name, default: []].append("turn") },
+                turn: { [weak self] _ in self?.cues[name, default: []].append("turn") },
                 step: { [weak self] in self?.cues[name, default: []].append("step") }
             ))
             viewModel.recompute()

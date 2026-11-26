@@ -446,6 +446,16 @@ extension BoardGameResolverTests {
         #expect(try turn(Array(box.prefix(1))) != afterPartner)
     }
 
+    /// The partner's piece already sounded as it landed, so its handover only taps.
+    /// A rematch the partner started moved no piece, so it still plays the nudge.
+    @Test func onlyAHandoverWithoutAMoveSounds() throws {
+        let afterMove = try resolve(Fixture.game(first: partner, moves: [3]), [], as: ConnectFourBoard.self)
+        let rematch = try resolve(Fixture.game(gameNumber: 2), [], as: ConnectFourBoard.self)
+
+        #expect(afterMove.attention(userID: me, startedHere: false).turnWasHeard)
+        #expect(!rematch.attention(userID: me, startedHere: false).turnWasHeard)
+    }
+
     /// A game I move first in is a handover only when the partner started it with
     /// "Play again". The first game is always its creator's own.
     @Test func aGameThePartnerStartedForMeIsMyMove() throws {

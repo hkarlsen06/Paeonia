@@ -5,12 +5,16 @@ nonisolated struct GameAttention: Equatable, Sendable {
     /// Names the partner's action that made it this person's turn, such as "round 12 drawing sent".
     /// Nil while the game waits for the partner, and nil when this person's own action started the turn.
     var turn: String?
+    /// The partner's action that made it this person's turn already sounded on screen,
+    /// such as a Four in a Row disc landing, so the turn cue only taps.
+    var turnWasHeard: Bool
     /// Names the partner's newest action that needs this person without handing them the turn,
     /// such as a wrong guess on their drawing in Draw & Guess. Nil when there is none.
     var partnerStep: String?
 
-    init(turn: String? = nil, partnerStep: String? = nil) {
+    init(turn: String? = nil, turnWasHeard: Bool = false, partnerStep: String? = nil) {
         self.turn = turn
+        self.turnWasHeard = turnWasHeard
         self.partnerStep = partnerStep
     }
 }
@@ -21,13 +25,15 @@ nonisolated struct GameAttention: Equatable, Sendable {
 final class GameAttentionCue {
     /// The haptics and sounds the cue plays. Injected so tests can record them.
     struct Player {
-        var turn: @MainActor () -> Void
+        var turn: @MainActor (_ withSound: Bool) -> Void
         var step: @MainActor () -> Void
 
         static let live = Player(
-            turn: {
+            turn: { withSound in
                 PaeoniaHaptics.gameYourTurn()
-                GameSound.nudge.play()
+                if withSound {
+                    GameSound.nudge.play()
+                }
             },
             step: {
                 PaeoniaHaptics.gamePartnerStep()
@@ -63,7 +69,7 @@ final class GameAttentionCue {
             return
         }
         if isNewTurn {
-            player.turn()
+            player.turn(!attention.turnWasHeard)
         } else if isNewStep {
             player.step()
         }

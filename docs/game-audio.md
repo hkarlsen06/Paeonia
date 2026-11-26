@@ -15,6 +15,7 @@ Every bundled `GameSound` shares one file loudness, and `CallSound` has a louder
 - Use `level:` only when the same sound has a different role. `intensity:` shapes a bounce or replay, and must never compensate for a file's loudness. Variants have no random gain.
 - Outside a call, game sounds play in the ambient session, so the silent switch mutes them. During a call they play in the call's engine, whose session ignores the silent switch.
 - Call sounds play at `CallSoundPlayer.speakerGain` (0.8), above the game levels, because a call plays through a car or AirPods as often as the speaker and the ringback must be heard over the room. On the earpiece they play at `CallSoundPlayer.earpieceGain` (0.1). At 0.3 the earpiece was still too loud. The developer chose 0.1 on an iPhone 18 Pro Max on 2026-11-22.
+- A board game's turn cue only taps, without the nudge, when the partner's move hands over the turn, because the piece landing already sounded. A rematch the partner started still plays the nudge (the developer's call, 2026-11-26).
 - The app never normalizes a user's voice messages, recordings or music.
 
 ## Checks
