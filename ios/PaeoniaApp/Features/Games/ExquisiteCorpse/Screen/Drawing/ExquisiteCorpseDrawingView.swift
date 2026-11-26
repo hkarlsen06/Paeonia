@@ -89,6 +89,7 @@ struct ExquisiteCorpseDrawingView: View {
             guard new != .away, new != old else { return }
             partnerPresenceChanged(from: old)
         }
+        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
     }
 
     // Native creation stays before the gesture canvas when enlarged content must scroll.

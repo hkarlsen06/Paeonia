@@ -35,6 +35,7 @@ struct MindMeldPartnerStatusRow: View {
             PaeoniaHaptics.partnerDrawingReceived()
             GameSound.nudge.play()
         }
+        .gamePartnerLeaveSound(isHere: isPresent)
         .onChange(of: status) { old, new in
             statusChanged(from: old, to: new)
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Deterministic generator for Paeonia's melodic and crafted acoustic cues (24 GameSound CAFs + 4 CallSound CAFs).
+// Deterministic generator for Paeonia's melodic and crafted acoustic cues (25 GameSound CAFs + 4 CallSound CAFs).
 // Uses macOS's sampled GS SoundFont (`gs_instruments.dls`) through the warm felt-piano filter and
 // room-reflection treatment from `PairingGather` / `PairingRelease`, then normalizes with
 // `ios/Scripts/normalize-game-sounds.py`.
@@ -281,6 +281,10 @@ private func feedbackCues() -> [Cue] {
         Cue(.game, "Nudge2", duration: 1.30, cutoff: 2_450, room: 0.55, fadeOut: 0.38, notes: [
             note(74, 38, 0.000, attack: 0.008, decay: 0.52),
             note(65, 28, 0.130, attack: 0.010, decay: 0.62), note(81, 42, 0.130, attack: 0.008, decay: 0.62),
+        ]),
+        Cue(.game, "Leave1", duration: 1.30, cutoff: 2_200, room: 0.55, fadeOut: 0.40, notes: [
+            note(79, 36, 0.000, attack: 0.010, decay: 0.52),
+            note(65, 28, 0.150, attack: 0.012, decay: 0.66), note(72, 34, 0.150, attack: 0.012, decay: 0.66),
         ]),
     ]
 }

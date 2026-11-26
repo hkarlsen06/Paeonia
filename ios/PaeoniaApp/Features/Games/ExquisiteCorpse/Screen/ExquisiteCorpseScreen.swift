@@ -77,17 +77,21 @@ struct ExquisiteCorpseScreen: View {
         }
     }
 
-    /// The partner came into the game while this person waits. The drawing screen
+    /// The partner came into or left the game while this person waits. The drawing screen
     /// does this on its own, with the pulse on the avatar.
     private func partnerPresenceChanged(
         from old: ExquisiteCorpsePartnerPresence,
         to new: ExquisiteCorpsePartnerPresence
     ) {
-        guard !old.isHere, new.isHere else { return }
+        guard old.isHere != new.isHere else { return }
         switch viewModel.phase {
         case .waiting, .watching, .waitingToSync:
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.nudge.play()
+            if new.isHere {
+                PaeoniaHaptics.partnerDrawingReceived()
+                GameSound.nudge.play()
+            } else {
+                GameSound.leave.play()
+            }
         default:
             break
         }

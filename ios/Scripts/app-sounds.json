@@ -12,6 +12,7 @@
         {"name": "Tick", "recorded": true},
         {"name": "Send", "recorded": true},
         {"name": "Nudge", "recorded": true, "n": 2},
+        {"name": "Leave", "recorded": true},
         {"name": "Chime", "recorded": true},
         {"name": "Win", "recorded": true},
         {"name": "Bonus", "recorded": true},

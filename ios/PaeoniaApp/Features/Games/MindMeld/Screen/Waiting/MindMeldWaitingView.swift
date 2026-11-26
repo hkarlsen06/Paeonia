@@ -50,6 +50,7 @@ struct MindMeldWaitingView: View {
                 GameSound.nudge.play()
             }
         }
+        .gamePartnerLeaveSound(isHere: viewModel.isPartnerHere)
         .accessibilityIdentifier("mindMeld.waiting")
     }
 

@@ -53,6 +53,7 @@ struct ConsensioWaitingView: View {
                 GameSound.nudge.play()
             }
         }
+        .gamePartnerLeaveSound(isHere: viewModel.partnerStatus != .away)
         .keepsScreenAwake(isWaitingForGuess && viewModel.partnerStatus == .guessing)
         .accessibilityIdentifier(isWaitingForGuess ? "consensio.waiting.guess" : "consensio.waiting.topic")
     }

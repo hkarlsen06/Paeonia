@@ -13,8 +13,10 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case tick = "Tick"
     /// A turn or a drawing sent off.
     case send = "Send"
-    /// Something from the partner arrived.
+    /// Something from the partner arrived, or the partner came into the game.
     case nudge = "Nudge"
+    /// The partner left the game. Nudge's notes, falling.
+    case leave = "Leave"
     /// The answer is out.
     case chime = "Chime"
     /// Somebody won, or the two of you matched.

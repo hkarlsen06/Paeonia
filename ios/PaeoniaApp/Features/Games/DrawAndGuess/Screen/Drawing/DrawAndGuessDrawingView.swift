@@ -73,6 +73,7 @@ struct DrawAndGuessDrawingView: View {
             guard new != .away, new != old else { return }
             partnerPresenceChanged(from: old)
         }
+        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
         .task(id: shownGuess?.id) {
             guard shownGuess != nil else { return }
             try? await Task.sleep(for: .seconds(6))

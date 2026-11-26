@@ -134,6 +134,7 @@ struct DrawAndGuessDrawerResultView: View {
             PaeoniaHaptics.partnerDrawingReceived()
             GameSound.nudge.play()
         }
+        .gamePartnerLeaveSound(isHere: viewModel.partnerPresence.isHere)
         .onChange(of: timeline.titleShown) { _, shown in
             if shown, UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
         }
