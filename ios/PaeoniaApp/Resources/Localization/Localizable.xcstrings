@@ -48644,6 +48644,96 @@
         }
       }
     },
+    "settings.sounds.app" : {
+      "comment" : "Switch that turns the app's sound effects outside games on or off on this phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound effects"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lydeffekter"
+          }
+        }
+      }
+    },
+    "settings.sounds.appHelp" : {
+      "comment" : "Says which sounds the Sound effects switch covers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hearts, letters, answers and celebrations."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hjerter, brev, svar og feiringer."
+          }
+        }
+      }
+    },
+    "settings.sounds.game" : {
+      "comment" : "Switch that turns sounds in games on or off on this phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game sounds"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spillyder"
+          }
+        }
+      }
+    },
+    "settings.sounds.gameHelp" : {
+      "comment" : "Says which sounds the Game sounds switch covers. 'Coming and going' means the partner opening or leaving a game.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves, results and your partner coming and going."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trekk, resultater og når partneren din kommer og går."
+          }
+        }
+      }
+    },
+    "settings.sounds.title" : {
+      "comment" : "Settings destination with switches for the app's sound effects.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sounds"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyder"
+          }
+        }
+      }
+    },
     "settings.unpair.button" : {
       "comment" : "Button on the You tab that ends the pairing with the partner. Placed low and behind a confirmation so it is not tapped by accident.",
       "extractionState" : "manual",

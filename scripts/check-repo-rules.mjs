@@ -191,6 +191,18 @@ if (tracked(SIRI_AI_GATE_FILE).length) {
   }
 }
 
+// A sound outside Games belongs to the Sound effects switch, not the Game sounds one.
+for (const path of appSwift.filter((path) => !path.startsWith("ios/PaeoniaApp/Features/Games/"))) {
+  read(path)
+    .split("\n")
+    .forEach((line, index) => {
+      if (/^\s*\/\//.test(line)) return;
+      if (/GameSound\.\w+\.play\((?!in: \.app\b)/.test(line)) {
+        fail(`${path}:${index + 1} plays a GameSound outside Features/Games without \`in: .app\`. Pass \`in: .app\` so the Sound effects switch can turn it off.`);
+      }
+    });
+}
+
 const licenceHeadings = read(PACKAGE_LICENCES_FILE)
   .split("\n\f\n")
   .map((entry) => entry.split("\n", 1)[0]);

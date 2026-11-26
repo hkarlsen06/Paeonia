@@ -56,7 +56,7 @@ nonisolated final class PairingCelebrationSoundPlayer: @unchecked Sendable {
     }
 
     private func play(_ name: String, offset: Double = 0, at deviceTime: Double? = nil) {
-        guard !PaeoniaAudioSession.isCallActive,
+        guard !PaeoniaAudioSession.isCallActive, SoundGroup.app.isOn,
               let player = players[name], offset < player.duration else { return }
         player.currentTime = offset
         player.volume = 1

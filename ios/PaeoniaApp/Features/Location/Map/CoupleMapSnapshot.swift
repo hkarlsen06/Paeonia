@@ -295,7 +295,7 @@ struct CoupleMapSnapshot: View {
         // No heart without visible avatars to fly between: ignore taps before the first
         // map and while a sweep is still uncovering them.
         guard snapshot != nil, !isRevealing else { return }
-        GameSound.send.play()
+        GameSound.send.play(in: .app)
         flights.send()
         onSendHeart()
     }

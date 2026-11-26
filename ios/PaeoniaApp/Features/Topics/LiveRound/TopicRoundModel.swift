@@ -152,14 +152,14 @@ final class TopicRoundModel: Identifiable {
             revealedPicks += 1
             matches += 1
             PaeoniaHaptics.partnerChoiceMatched()
-            GameSound.win.play()
+            GameSound.win.play(in: .app)
         case .different:
             revealedPicks += 1
             PaeoniaHaptics.answerRevealed()
-            GameSound.soft.play()
+            GameSound.soft.play(in: .app)
         case .none:
             PaeoniaHaptics.answerRevealed()
-            GameSound.chime.play()
+            GameSound.chime.play(in: .app)
         }
         AccessibilityNotification.Announcement(revealAnnouncement).post()
     }

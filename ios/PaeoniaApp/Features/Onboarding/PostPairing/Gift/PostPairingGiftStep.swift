@@ -184,7 +184,7 @@ struct PostPairingGiftStep: View {
         }
         onOpen()
         PaeoniaHaptics.giftUnwrapped()
-        GameSound.fold.play()
+        GameSound.fold.play(in: .app)
         withAnimation(PaeoniaMotion.stateChange) {
             float = 0
         }
@@ -223,7 +223,7 @@ struct PostPairingGiftStep: View {
         }
         guard await sleep(0.2) else { return false }
 
-        GameSound.flip.play()
+        GameSound.flip.play(in: .app)
         withAnimation(.spring(duration: 0.55, bounce: 0.22)) {
             stage = .cardOut
         }

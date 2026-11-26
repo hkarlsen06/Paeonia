@@ -11,11 +11,11 @@ struct PostPairingGiftEffects {
     static let live = PostPairingGiftEffects(
         strokeFinished: {
             PaeoniaHaptics.streakTick(intensity: 0.3)
-            GameSound.tick.play()
+            GameSound.tick.play(in: .app)
         },
         replayFinished: {
             PaeoniaHaptics.giftReplayFinished()
-            GameSound.chime.play()
+            GameSound.chime.play(in: .app)
         }
     )
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The games' sound effects. Each one is a file, or a few numbered variants, named
+/// The app's sound effects, made for the games first. Each one is a file, or a few numbered variants, named
 /// `GameSound<rawValue><n>.caf` in Resources/GameSounds. `ios/Scripts/app-sounds.py`
 /// makes them from `ios/Scripts/app-sounds.json`.
 nonisolated enum GameSound: String, CaseIterable, Sendable {
@@ -61,8 +61,14 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
 
     /// Uses the shared level for this sound. Intensity is for animation and bounce envelopes.
     /// `variation` picks a variant by index, holding the last one past the end. Nil picks one
-    /// at random.
-    func play(level: GameSoundLevel? = nil, intensity: Double = 1, variation: Int? = nil) {
+    /// at random. Code outside Features/Games passes `in: .app` (`scripts/check-repo-rules.mjs`).
+    func play(
+        in group: SoundGroup = .game,
+        level: GameSoundLevel? = nil,
+        intensity: Double = 1,
+        variation: Int? = nil
+    ) {
+        guard group.isOn else { return }
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
         GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation)
     }

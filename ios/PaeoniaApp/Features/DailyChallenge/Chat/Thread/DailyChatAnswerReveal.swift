@@ -99,7 +99,7 @@ private struct DailyChatAnswerReveal: ViewModifier {
     /// The firm tap and the games' reveal chime, as the bubble lands.
     private func land() {
         PaeoniaHaptics.partnerAnswerLanded()
-        GameSound.chime.play()
+        GameSound.chime.play(in: .app)
     }
 }
 

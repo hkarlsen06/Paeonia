@@ -172,7 +172,6 @@ struct QuestionTimeStep: View {
             return
         }
         PaeoniaHaptics.selection()
-        GameSound.tick.play()
         model.select(choice)
     }
 

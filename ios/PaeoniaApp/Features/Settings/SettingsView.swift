@@ -346,6 +346,8 @@ extension SettingsView {
 
             AppLockSettingsRow()
 
+            SoundSettingsRow()
+
             AccessibilitySettingsRow()
         } header: {
             Text(.settingsSectionApp)

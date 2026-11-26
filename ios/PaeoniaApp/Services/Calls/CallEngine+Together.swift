@@ -28,7 +28,7 @@ extension CallEngine {
             if UIApplication.shared.applicationState == .active {
                 CallHaptics.heart()
             } else {
-                GameSound.heartbeat.play()
+                GameSound.heartbeat.play(in: .app)
             }
         }
     }

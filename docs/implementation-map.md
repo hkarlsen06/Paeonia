@@ -59,7 +59,7 @@ The rest (Consensio, Piccante, Dots and Boxes, Ultimate Tic-Tac-Toe, Ludo) use t
 
 ## More
 
-Profile, partner nickname, notifications, location, accessibility, subscription and licences each have a folder in `Features/Settings/`. Elsewhere:
+Profile, partner nickname, notifications, location, sounds, accessibility, subscription and licences each have a folder in `Features/Settings/`. Elsewhere:
 
 - App lock: `Features/AppLock/`.
 - Privacy and safety, including "Download my data": `Features/PrivacySafety/`.

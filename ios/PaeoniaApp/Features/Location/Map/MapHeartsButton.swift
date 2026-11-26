@@ -25,7 +25,7 @@ struct MapHeartsButton: View {
 
     var body: some View {
         Button {
-            GameSound.send.play()
+            GameSound.send.play(in: .app)
             flights.send()
             onSend()
         } label: {

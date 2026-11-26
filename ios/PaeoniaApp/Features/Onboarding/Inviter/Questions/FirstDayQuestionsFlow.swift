@@ -154,7 +154,7 @@ struct FirstDayQuestionsFlow: View {
                 return
             }
             PaeoniaHaptics.firstDayAnswerSaved()
-            GameSound.send.play()
+            GameSound.send.play(in: .app)
             isComposerFocused = false
         }
     }
@@ -224,7 +224,7 @@ private struct FirstDayQuestionsFinish: View {
             }
             hasLanded = true
             PaeoniaHaptics.answerRevealed()
-            GameSound.chime.play()
+            GameSound.chime.play(in: .app)
         }
     }
 }

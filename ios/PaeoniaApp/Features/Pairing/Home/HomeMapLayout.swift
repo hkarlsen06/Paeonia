@@ -402,7 +402,7 @@ extension HomeMapLayout {
     /// sounds and taps the same.
     func sendHeart() {
         guard let hearts else { return }
-        GameSound.send.play()
+        GameSound.send.play(in: .app)
         flights.send()
         hearts.tap()
     }

@@ -257,7 +257,7 @@ struct MailReaderView: View {
             return
         }
         // The paper slides up out of the pocket, then grows into the page.
-        GameSound.slide.play()
+        GameSound.slide.play(in: .app)
         withAnimation(PaeoniaMotion.standardCurve(duration: 0.45)) { opening = .letterOut }
         try? await Task.sleep(for: .milliseconds(550))
         await unfold()

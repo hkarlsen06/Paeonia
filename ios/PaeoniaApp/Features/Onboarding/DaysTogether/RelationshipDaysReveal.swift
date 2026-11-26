@@ -162,7 +162,7 @@ struct RelationshipDaysReveal: View {
             guard await sleep(tick.time - elapsed) else { return }
             elapsed = tick.time
             PaeoniaHaptics.streakTick(intensity: tick.intensity)
-            GameSound.tick.play(intensity: tick.intensity * 0.8)
+            GameSound.tick.play(in: .app, intensity: tick.intensity * 0.8)
         }
 
         _ = await sleep(countUp.duration - elapsed)
@@ -174,7 +174,7 @@ struct RelationshipDaysReveal: View {
         PaeoniaHaptics.milestoneReached()
         // At its event level, Win landed about 15 dB above the last tick and jumped out of the
         // quiet count. At the subtle level it lands about 7 dB above it (2026-11-26).
-        GameSound.win.play(level: .subtle)
+        GameSound.win.play(in: .app, level: .subtle)
     }
 
     /// Sleeps for `seconds`, returning false if the reveal went away meanwhile.

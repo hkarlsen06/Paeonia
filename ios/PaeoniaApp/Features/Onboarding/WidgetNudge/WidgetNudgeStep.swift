@@ -122,7 +122,7 @@ struct WidgetNudgeStep: View {
             return
         }
         PaeoniaHaptics.widgetAdded()
-        GameSound.win.play()
+        GameSound.win.play(in: .app)
         if !reduceMotion {
             bloomStart = Date()
         }

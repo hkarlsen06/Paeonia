@@ -129,7 +129,6 @@ struct WelcomeStartDateStep: View {
         }
         .onChange(of: selectedDate) { _, _ in
             PaeoniaHaptics.selection()
-            GameSound.tick.play()
         }
     }
 

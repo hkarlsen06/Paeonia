@@ -234,7 +234,7 @@ struct MilestoneCountdownCard: View {
     private func celebrate(_ milestone: CoupleDateEvent) {
         celebrationID += 1
         petalShower(seed: milestone.id, hearts: true)
-        GameSound.win.play()
+        GameSound.win.play(in: .app)
         withAnimation(reduceMotion ? PaeoniaMotion.easeOut(duration: 0.2) : PaeoniaMotion.celebrationReveal) {
             isCelebrating = true
         }
