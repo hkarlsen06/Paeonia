@@ -98,12 +98,13 @@ extension RootView {
     var joinScreen: some View {
         PairingJoinView(
             viewModel: pairingJoinViewModel,
-            code: pendingJoinInviteCode,
+            invite: pendingJoinInvite,
             session: viewModel.currentSession,
             replacesPaywall: viewModel.state == .limitedAuthenticated,
             joinCodeSubmission: joinCodeSubmission,
             onAccepted: inviteAccepted,
-            onForgetCode: { pendingJoinInviteCode = nil },
+            onRefused: joinInviteRefused,
+            onForgetCode: { pendingJoinInvite = nil },
             onSignOut: signOut,
             onDeleteAccount: deleteAccount
         )

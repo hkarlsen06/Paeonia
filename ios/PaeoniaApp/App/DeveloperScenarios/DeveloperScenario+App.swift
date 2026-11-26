@@ -19,7 +19,7 @@
       homeMailWaiting,
       homeLaunchDuringReveal, homeLaunchLocationFirst, homeLaunchCalendarFirst, homeLaunchOverlapping,
       homeAfterRestore, homeLaunchOneByOne,
-      pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingInviteExpired,
+      pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingJoinExpired, pairingInviteExpired,
       pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
       pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedDrewFirst, firstDayEnding,
       firstDayEndingQuestionTime,
@@ -167,6 +167,10 @@
     static let pairingJoinPartner = pairing(
       "pairing-join-partner", "Pairing · join partner",
       "Join screen for someone with a partner's code, in place of the paywall"
+    )
+    static let pairingJoinExpired = pairing(
+      "pairing-join-expired", "Pairing · saved code expired",
+      "Join screen whose saved partner code turns out to be expired, asking for a new one"
     )
     static let pairingInviteExpired = pairing(
       "pairing-invite-expired", "Pairing invite · expired", "Expired invite recovery state"

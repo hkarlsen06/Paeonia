@@ -35,7 +35,7 @@ struct PairingJoinViewModelTests {
 
         #expect(!(await viewModel.checkCode(partnerCode, currentUserID: userID)))
 
-        #expect(viewModel.lastError == .ownCode)
+        #expect(viewModel.lastError == .refused(.ownCode))
         #expect(viewModel.preview(for: partnerCode) == nil)
     }
 

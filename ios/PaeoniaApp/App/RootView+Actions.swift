@@ -20,7 +20,7 @@ extension RootView {
     /// production changes, so this view stays safe to host with an in-memory
     /// binding in local flows and previews.
     func captureInviteCode(_ code: String) {
-        pendingJoinInviteCode = code
+        pendingJoinInvite = PendingJoinInvite(code: code)
     }
 
     /// A code typed on the paywall, the invite screen or the join screen. The server
@@ -29,7 +29,19 @@ extension RootView {
     /// the join screen for it.
     var joinCodeSubmission: PairingCodeSubmission {
         PairingCodeSubmission(check: checkJoinCode) { code in
-            pendingJoinInviteCode = pairingJoinViewModel.checkedCode ?? code
+            pendingJoinInvite = PendingJoinInvite(code: pairingJoinViewModel.checkedCode ?? code)
+        }
+    }
+
+    /// The server turned the saved code down. The person said they are joining, so the
+    /// join screen stays and asks for a new code. Only "Invite my partner instead" forgets
+    /// the code and starts the steps for someone who starts the couple.
+    func joinInviteRefused(_ refused: PendingJoinInvite) {
+        guard pendingJoinInvite?.code == refused.code else {
+            return
+        }
+        withAnimation(PaeoniaMotion.stateChange) {
+            pendingJoinInvite = refused
         }
     }
 
@@ -74,7 +86,7 @@ extension RootView {
     func inviteAccepted() {
         Task {
             await viewModel.refreshAfterInviteAccepted()
-            pendingJoinInviteCode = nil
+            pendingJoinInvite = nil
         }
     }
 
@@ -116,7 +128,7 @@ extension RootView {
         // out, deleted the account, or the session ended on its own. A code saved
         // while signed out stays for whoever signs in next.
         if !Self.keepsJoinInviteCode(from: previousUserID, to: userID) {
-            pendingJoinInviteCode = nil
+            pendingJoinInvite = nil
         }
         // Signing back in as the same person starts the steps before the paywall over.
         if userID == nil {
@@ -159,9 +171,9 @@ extension RootView {
         // invite accepted just before the app closed, or saved on an old link.
         // A link that opened the app is still explained.
         if Self.blocksJoining(state) {
-            let explains = joinLinkOpenedDuringLaunch && pendingJoinInviteCode != nil
+            let explains = joinLinkOpenedDuringLaunch && pendingJoinInvite != nil
             joinLinkOpenedDuringLaunch = false
-            pendingJoinInviteCode = nil
+            pendingJoinInvite = nil
             if explains {
                 showAlreadyPairedNotice()
             }
@@ -204,7 +216,7 @@ extension RootView {
             return
         }
 
-        pendingJoinInviteCode = nil
+        pendingJoinInvite = nil
         showAlreadyPairedNotice()
     }
 

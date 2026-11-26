@@ -3,8 +3,8 @@ import Foundation
 /// Why checking or joining a partner's code did not work.
 enum PairingJoinError: Equatable {
     case invalid
-    case notFound
-    case ownCode
+    /// The server turned the code down, and trying it again cannot help.
+    case refused(PairingCodeRefusal)
     case checkFailed(PaeoniaFailure)
     case joinFailed(PaeoniaFailure)
 
@@ -13,24 +13,29 @@ enum PairingJoinError: Equatable {
         switch self {
         case .invalid:
             .pairingJoinErrorInvalid
-        case .notFound:
-            .pairingJoinErrorNotFound
-        case .ownCode:
-            .pairingJoinErrorOwnCode
+        case let .refused(refusal):
+            refusal.message
         case let .checkFailed(failure):
             failure == .offline ? .pairingJoinErrorCheckFailed : .pairingJoinErrorCheckFailedLater
         case let .joinFailed(failure):
             failure == .offline ? .pairingJoinErrorJoinFailed : .pairingJoinErrorJoinFailedLater
         }
     }
+}
 
-    /// True when trying the same code again cannot help, so a saved copy should go.
-    var isFinal: Bool {
+/// Why the server turned a partner's code down for good.
+nonisolated enum PairingCodeRefusal: String, Sendable {
+    /// The code expired, was used or replaced, or never existed.
+    case notFound
+    /// The code is this person's own.
+    case ownCode
+
+    var message: LocalizedStringResource {
         switch self {
-        case .invalid, .notFound, .ownCode:
-            true
-        case .checkFailed, .joinFailed:
-            false
+        case .notFound:
+            .pairingJoinErrorNotFound
+        case .ownCode:
+            .pairingJoinErrorOwnCode
         }
     }
 }

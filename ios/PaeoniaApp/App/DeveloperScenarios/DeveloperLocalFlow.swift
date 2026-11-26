@@ -7,7 +7,7 @@
   @MainActor
   struct DeveloperLocalFlowHost: View {
     @State private var deepLink: PaeoniaDeepLink?
-    @State private var pendingInviteCode: String?
+    @State private var pendingJoinInvite: PendingJoinInvite?
     @State private var environment: DeveloperLocalFlowEnvironment
     private let partnerWritesAfter: Duration?
     private let partnerMovesAfter: Duration?
@@ -51,7 +51,7 @@
     var body: some View {
       RootView(
         deepLink: $deepLink,
-        pendingJoinInviteCode: $pendingInviteCode,
+        pendingJoinInvite: $pendingJoinInvite,
         viewModel: environment.rootViewModel,
         locationViewModel: environment.locationViewModel,
         appleSignInProvider: environment.appleSignInProvider,

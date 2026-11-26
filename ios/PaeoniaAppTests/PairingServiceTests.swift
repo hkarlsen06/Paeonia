@@ -100,16 +100,37 @@ struct PairingInviteCodeTests {
         let savedAt = Date(timeIntervalSince1970: 1_000_000)
         var currentDate = savedAt
         let store = UserDefaultsPairingJoinInviteStore(defaults: defaults, now: { currentDate })
-        store.saveInviteCode(canonicalCode)
+        let invite = try #require(PendingJoinInvite(code: canonicalCode))
+        store.saveInvite(invite)
 
         currentDate = savedAt.addingTimeInterval(UserDefaultsPairingJoinInviteStore.maximumAge)
-        #expect(store.loadInviteCode() == canonicalCode)
+        #expect(store.loadInvite() == invite)
 
         currentDate = savedAt.addingTimeInterval(UserDefaultsPairingJoinInviteStore.maximumAge + 1)
-        #expect(store.loadInviteCode() == nil)
+        #expect(store.loadInvite() == nil)
         // The expired code is gone, not only hidden.
         currentDate = savedAt
-        #expect(store.loadInviteCode() == nil)
+        #expect(store.loadInvite() == nil)
+    }
+
+    /// A code the server turned down keeps the person on the join screen, so it outlives
+    /// the age limit until they enter a new code or choose to invite instead.
+    @Test func pendingJoinInviteStoreKeepsARefusedCodeWhateverItsAge() throws {
+        let suiteName = "PaeoniaAppTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let savedAt = Date(timeIntervalSince1970: 1_000_000)
+        var currentDate = savedAt
+        let store = UserDefaultsPairingJoinInviteStore(defaults: defaults, now: { currentDate })
+        let refused = try #require(PendingJoinInvite(code: canonicalCode)).refused(.notFound)
+        store.saveInvite(refused)
+
+        currentDate = savedAt.addingTimeInterval(UserDefaultsPairingJoinInviteStore.maximumAge + 1)
+        #expect(store.loadInvite() == refused)
+
+        let newCode = try #require(PendingJoinInvite(code: "02BCDE"))
+        store.saveInvite(newCode)
+        #expect(store.loadInvite() == newCode)
     }
 
     @Test func pendingJoinInviteStorePersistsNormalizedCode() throws {
@@ -118,13 +139,14 @@ struct PairingInviteCodeTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let store = UserDefaultsPairingJoinInviteStore(defaults: defaults)
-        store.saveInviteCode("01-ab-cd")
+        let invite = try #require(PendingJoinInvite(code: "01-ab-cd"))
+        store.saveInvite(invite)
 
-        #expect(store.loadInviteCode() == canonicalCode)
+        #expect(store.loadInvite()?.code == canonicalCode)
 
-        store.clearInviteCode()
+        store.clearInvite()
 
-        #expect(store.loadInviteCode() == nil)
+        #expect(store.loadInvite() == nil)
     }
 
     @MainActor

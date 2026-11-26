@@ -356,7 +356,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
                 UserDefaultsPairingInviteStore.shared.clearInvite(
                     for: ownerUserID.uuidString
                 )
-                UserDefaultsPairingJoinInviteStore.shared.clearInviteCode()
+                UserDefaultsPairingJoinInviteStore.shared.clearInvite()
                 PushRegistrationFingerprintStore.resetAll()
                 // A sign-in token for the account that is leaving.
                 ConvexTokenStore.clear()

@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The screen for someone who has a partner's code. The root shows it instead of
 /// the paywall or the invite screen while a code is saved. It shows who the code
-/// belongs to and joins them. Without a code the person goes back to the screen
-/// this one stood in for.
+/// belongs to and joins them. A code the server turns down stays saved as refused,
+/// and the screen asks for a new one. Without a code the person goes back to the
+/// screen this one stood in for.
 struct PairingJoinView: View {
     let viewModel: PairingJoinViewModel
     /// The saved partner code. Nil only for a moment while the screen leaves.
-    let code: String?
+    let invite: PendingJoinInvite?
     /// This person. A former partner's screen shows their photo next to the partner's.
     let session: AuthSession?
     /// The joiner has no subscription of their own, so this screen stands in for
@@ -18,6 +19,8 @@ struct PairingJoinView: View {
     /// partner code.
     let joinCodeSubmission: PairingCodeSubmission
     let onAccepted: () -> Void
+    /// Saves the code as refused.
+    let onRefused: (PendingJoinInvite) -> Void
     /// Forgets the saved code.
     let onForgetCode: () -> Void
     let onSignOut: () -> Void
@@ -71,7 +74,7 @@ struct PairingJoinView: View {
                 .onboardingBottomBarFade()
                 .screenEntrance(order: 4)
         }
-        .task(id: code) {
+        .task(id: invite) {
             // A different code, from a new link, must not keep showing who the
             // last one belonged to.
             if code != nil, viewModel.preview(for: code) == nil {
@@ -119,6 +122,10 @@ struct PairingJoinView: View {
 
     // MARK: - Layout
 
+    private var code: String? {
+        invite?.code
+    }
+
     /// A former partner whose shared things can still come back gets the restore
     /// offer, and everyone else the plain join.
     @ViewBuilder
@@ -138,12 +145,15 @@ struct PairingJoinView: View {
         shownPreview?.canRestore == true || showsWaiting
     }
 
-    /// A quiet spinner while the code is checked, or a retry when the check could
-    /// not finish. The bottom buttons stay, so the person can always use another
-    /// code or go back.
+    /// A quiet spinner while the code is checked, why a refused code cannot work, or a
+    /// retry when the check could not finish. The bottom buttons stay, so the person
+    /// can always use another code or go back.
     @ViewBuilder
     private var loadingOrFailure: some View {
-        if let failure = viewModel.checkFailure, !viewModel.isChecking {
+        if let refusal = invite?.refusal {
+            PaeoniaEmptyStateView(title: .pairingJoinRefusedTitle, message: refusal.message, systemImage: "number")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let failure = viewModel.checkFailure, !viewModel.isChecking {
             PaeoniaLoadFailureView(
                 failure: failure,
                 offlineMessage: .pairingJoinErrorCheckFailed,
@@ -169,7 +179,7 @@ struct PairingJoinView: View {
     /// because that link also asks the person to join only their real partner.
     private var actions: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
-            if replacesPaywall, !showsWaiting {
+            if replacesPaywall, !showsWaiting, invite?.refusal == nil {
                 Text(.pairingJoinCovered)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
@@ -178,7 +188,9 @@ struct PairingJoinView: View {
                     .padding(.bottom, PaeoniaSpacing.space8)
             }
 
-            if isRestoreOffer {
+            if invite?.refusal != nil {
+                otherCodeButton
+            } else if isRestoreOffer {
                 restoreButtons
             } else {
                 joinButton(joinTitle, restore: false, id: "pairing.join.accept")
@@ -201,6 +213,18 @@ struct PairingJoinView: View {
         .disabled(viewModel.isAccepting || didJoin)
     }
 
+    /// The way on when the saved code does not work.
+    private var otherCodeButton: some View {
+        Button {
+            isEnteringCode = true
+        } label: {
+            Text(.pairingJoinOtherCode)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .accessibilityIdentifier("pairing.join.otherCode")
+    }
+
     private var joinTitle: LocalizedStringResource {
         shownPreview?.inviterDisplayName?.trimmedNonEmpty.map { .pairingJoinTitle($0) } ?? .pairingJoinTitleFallback
     }
@@ -221,19 +245,17 @@ struct PairingJoinView: View {
 
     // MARK: - Actions
 
-    /// A code that cannot work anymore is forgotten, which takes the person back to
-    /// the paywall or the invite screen. The banner says why.
+    /// A refused code is never checked again. A code the server turns down is saved
+    /// as refused, and the screen says why.
     private func checkCode() async {
-        guard let code,
-              !(await viewModel.checkCode(code, currentUserID: session?.id)),
-              let error = viewModel.lastError,
-              error.isFinal
+        guard let invite, invite.refusal == nil,
+              !(await viewModel.checkCode(invite.code, currentUserID: session?.id)),
+              case let .refused(refusal) = viewModel.lastError
         else {
             return
         }
 
-        bannerCenter.show(.error(message: String(localized: error.message)))
-        onForgetCode()
+        onRefused(invite.refused(refusal))
     }
 
     /// With `restore`, asks the inviter to bring back what the two had. The screen then
@@ -255,11 +277,11 @@ struct PairingJoinView: View {
                 // Forgetting it here would show the previous screen for a moment.
                 didJoin = true
                 onAccepted()
+            } else if case let .refused(refusal) = viewModel.lastError, let invite {
+                shownPreview = nil
+                onRefused(invite.refused(refusal))
             } else if let error = viewModel.lastError {
                 bannerCenter.show(.error(message: String(localized: error.message)))
-                if error.isFinal {
-                    onForgetCode()
-                }
             }
         }
     }

@@ -7,7 +7,7 @@ import SwiftUI
 struct PaeoniaApp: App {
     @UIApplicationDelegateAdaptor(PaeoniaAppDelegate.self) private var appDelegate
     @State private var deepLink: PaeoniaDeepLink?
-    @State private var pendingJoinInviteCode = UserDefaultsPairingJoinInviteStore.shared.loadInviteCode()
+    @State private var pendingJoinInvite = UserDefaultsPairingJoinInviteStore.shared.loadInvite()
     @State private var notificationRouter = PaeoniaNotificationRouter.shared
     /// Built once, in `init` or at the first unlock after a restart. `RootView`'s initializer runs
     /// on every update of this body, so defaults built there would be made and thrown away each time.
@@ -49,15 +49,15 @@ struct PaeoniaApp: App {
                     return
                 }
 
-                if let inviteCode = PairingJoinURL.inviteCode(from: url) {
-                    pendingJoinInviteCode = inviteCode
+                if let invite = PairingJoinURL.inviteCode(from: url).flatMap(PendingJoinInvite.init(code:)) {
+                    pendingJoinInvite = invite
                 }
             }
-            .onChange(of: pendingJoinInviteCode) { _, inviteCode in
-                if let inviteCode {
-                    UserDefaultsPairingJoinInviteStore.shared.saveInviteCode(inviteCode)
+            .onChange(of: pendingJoinInvite) { _, invite in
+                if let invite {
+                    UserDefaultsPairingJoinInviteStore.shared.saveInvite(invite)
                 } else {
-                    UserDefaultsPairingJoinInviteStore.shared.clearInviteCode()
+                    UserDefaultsPairingJoinInviteStore.shared.clearInvite()
                 }
             }
             // Tapped notifications route through the same typed deep-link path
@@ -143,7 +143,7 @@ struct PaeoniaApp: App {
         if let root {
             RootView(
                 deepLink: $deepLink,
-                pendingJoinInviteCode: $pendingJoinInviteCode,
+                pendingJoinInvite: $pendingJoinInvite,
                 viewModel: root.viewModel,
                 locationViewModel: root.locationViewModel
             )

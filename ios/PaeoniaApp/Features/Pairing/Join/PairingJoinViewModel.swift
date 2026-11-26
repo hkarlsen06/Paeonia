@@ -86,11 +86,11 @@ final class PairingJoinViewModel {
 
         do {
             guard let preview = try await pairingService.previewInvite(codeInput: code) else {
-                return fail(.notFound)
+                return fail(.refused(.notFound))
             }
 
             if let currentUserID, AuthUserIdentity.matches(currentUserID, preview.inviterUserID.uuidString) {
-                return fail(.ownCode)
+                return fail(.refused(.ownCode))
             }
 
             show(preview, code: code, userID: currentUserID)
@@ -138,7 +138,7 @@ final class PairingJoinViewModel {
                 unconfirmedAccept = nil
                 if Self.inviteIsGone(message) {
                     clearCheckedCode()
-                    return fail(.notFound)
+                    return fail(.refused(.notFound))
                 }
             } else {
                 unconfirmedAccept = attempt

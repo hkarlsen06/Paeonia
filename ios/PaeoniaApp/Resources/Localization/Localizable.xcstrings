@@ -38478,7 +38478,7 @@
       }
     },
     "pairing.join.error.notFound" : {
-      "comment" : "Top banner shown when a partner's invite code is expired, used up, or does not exist",
+      "comment" : "Shown when a partner's invite code is expired, used up, or does not exist: as a top banner after typing it, or under the title of the join screen for a saved code",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -38496,7 +38496,7 @@
       }
     },
     "pairing.join.error.ownCode" : {
-      "comment" : "Top banner shown when the user enters the invite code they made themselves",
+      "comment" : "Shown when the user enters the invite code they made themselves: as a top banner after typing it, or under the title of the join screen for a saved code",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -38640,7 +38640,7 @@
       }
     },
     "pairing.join.otherCode" : {
-      "comment" : "Quiet button on the join screen that opens code entry to type a different partner code.",
+      "comment" : "Button on the join screen that opens code entry to type a different partner code. The main button when the saved code does not work.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -38653,6 +38653,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bruk en annen kode"
+          }
+        }
+      }
+    },
+    "pairing.join.refused.title" : {
+      "comment" : "Title on the join screen when the partner's saved invite code expired, was used, or is the person's own. The line under it says why and what to do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code doesn't work"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne koden virker ikke"
           }
         }
       }

@@ -62,7 +62,8 @@
         )
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(.paeoniaBackgroundPrimary)
-      case .pairingJoinPartner, .pairingSafetyWarning, .pairingJoinRestore, .pairingJoinRestoreWaiting:
+      case .pairingJoinPartner, .pairingJoinExpired, .pairingSafetyWarning, .pairingJoinRestore,
+        .pairingJoinRestoreWaiting:
         DeveloperJoinScenarioView(mode: joinMode)
       case .pairingRestoreRequest:
         PaeoniaScreenFrame {
@@ -119,6 +120,7 @@
 
     private var joinMode: DeveloperScenarioPairingService.Mode {
       switch scenario {
+      case .pairingJoinExpired: .expired
       case .pairingSafetyWarning: .safetyWarning
       case .pairingJoinRestore: .restorable
       case .pairingJoinRestoreWaiting: .restoreWaiting
@@ -158,6 +160,7 @@
   /// The join screen in place of the paywall, with a local partner code.
   private struct DeveloperJoinScenarioView: View {
     @State private var viewModel: PairingJoinViewModel
+    @State private var invite = PendingJoinInvite(code: "LOVE26")
 
     init(mode: DeveloperScenarioPairingService.Mode) {
       _viewModel = State(
@@ -172,11 +175,12 @@
       PaeoniaScreenFrame {
         PairingJoinView(
           viewModel: viewModel,
-          code: "LOVE26",
+          invite: invite,
           session: DeveloperScenarioFixture.photoSession,
           replacesPaywall: true,
           joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
           onAccepted: {},
+          onRefused: { invite = $0 },
           onForgetCode: {},
           onSignOut: {},
           onDeleteAccount: {}

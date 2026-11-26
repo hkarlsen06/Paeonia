@@ -87,7 +87,7 @@ extension RootView {
         // A partner's code takes the place of the paywall and the invite screen.
         if PendingJoinInviteFlowResolver().shouldPresentInviteAcceptance(
             for: viewModel.state,
-            pendingInviteCode: pendingJoinInviteCode
+            pendingInviteCode: pendingJoinInvite?.code
         ) {
             return .join
         }
@@ -140,7 +140,7 @@ extension RootView {
             return nil
         }
         return OnboardingProgress.fraction(
-            path: pendingJoinInviteCode == nil ? .starting : .joining,
+            path: pendingJoinInvite == nil ? .starting : .joining,
             stage: stage
         )
     }
@@ -152,7 +152,7 @@ extension RootView {
             AuthOnboardingView(
                 session: viewModel.currentSession,
                 isWorking: viewModel.isWorking,
-                isPhotoRequired: pendingJoinInviteCode == nil,
+                isPhotoRequired: pendingJoinInvite == nil,
                 onCompleteOnboarding: completeOnboarding,
                 onSignOut: signOut,
                 onDeleteAccount: deleteAccount
@@ -194,13 +194,13 @@ extension RootView {
             model: viewModel.welcomeFlow,
             isWorking: viewModel.isWorking,
             signingInWith: viewModel.signingInWith,
-            pendingInviteCode: pendingJoinInviteCode,
+            pendingInviteCode: pendingJoinInvite?.code,
             onAppleSignIn: signInWithApple,
             onGoogleSignIn: signInWithGoogle,
             onSendEmailCode: viewModel.sendEmailSignInCode(to:),
             onVerifyEmailCode: viewModel.signInWithEmailCode,
             onSubmitInviteCode: captureInviteCode,
-            onForgetInviteCode: { pendingJoinInviteCode = nil }
+            onForgetInviteCode: { pendingJoinInvite = nil }
         )
     }
 

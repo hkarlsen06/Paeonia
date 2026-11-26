@@ -47,7 +47,7 @@ struct RootView: View {
     /// The usage statistics question is showing. It takes a primer's turn.
     @State var isUsageQuestionPresented = false
     @Binding var deepLink: PaeoniaDeepLink?
-    @Binding var pendingJoinInviteCode: String?
+    @Binding var pendingJoinInvite: PendingJoinInvite?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.openURL) var openURL
     @Environment(\.scenePhase) var scenePhase
@@ -68,7 +68,7 @@ struct RootView: View {
     @MainActor
     init(
         deepLink: Binding<PaeoniaDeepLink?> = .constant(nil),
-        pendingJoinInviteCode: Binding<String?> = .constant(nil),
+        pendingJoinInvite: Binding<PendingJoinInvite?> = .constant(nil),
         viewModel: RootViewModel? = nil,
         locationViewModel: LocationMapViewModel? = nil,
         appleSignInProvider: (any AppleSignInProviding)? = nil,
@@ -102,7 +102,7 @@ struct RootView: View {
             )
         )
         _deepLink = deepLink
-        _pendingJoinInviteCode = pendingJoinInviteCode
+        _pendingJoinInvite = pendingJoinInvite
         self.appleSignInProvider = appleSignInProvider ?? AppleSignInService()
         self.widgetCanvasSync = widgetCanvasSync ?? WidgetCanvasSyncServiceFactory.makeDefault()
         self.pushAuthorization = pushAuthorization ?? PushAuthorizationService()
@@ -187,7 +187,7 @@ struct RootView: View {
             .onChange(of: callQuickActionInputs, initial: true) { _, inputs in
                 callQuickActionInputsChanged(to: inputs)
             }
-            .onChange(of: pendingJoinInviteCode) { _, code in
+            .onChange(of: pendingJoinInvite?.code) { _, code in
                 pendingJoinInviteCodeChanged(to: code)
             }
             .onChange(of: scenePhase) { oldPhase, phase in
