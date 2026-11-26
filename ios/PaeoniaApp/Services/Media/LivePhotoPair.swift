@@ -51,25 +51,23 @@ nonisolated struct LivePhotoPair: Sendable {
         guard CGImageDestinationFinalize(destination) else { throw LivePhotoPairError.unreadable }
     }
 
-    /// Copies the clip's video as it is into a QuickTime file, with the identifier and a marker
-    /// halfway through, where the shutter was.
+    /// Copies the clip's video and sound as they are into a QuickTime file, with the identifier
+    /// and a marker halfway through, where the shutter was.
     private static func writeClip(_ clip: URL, identifier: String, to url: URL) async throws {
         let asset = AVURLAsset(url: clip)
         let source = try await SourceClip(asset)
         let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: source.track, outputSettings: nil)
-        guard reader.canAdd(output) else { throw LivePhotoPairError.unreadable }
-        // Asking for a provider or a receiver adds the output or the input.
-        let samples = reader.outputProvider(for: output)
-
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.metadata = [identifierItem(identifier)]
 
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: source.format)
         videoInput.transform = source.transform
+        let video = try copier(of: source.track, from: reader, to: videoInput, in: writer)
+        let sound = try source.sound.map { try copier(of: $0.track, from: reader, to: AVAssetWriterInput(
+            mediaType: .audio, outputSettings: nil, sourceFormatHint: $0.format
+        ), in: writer) }
         let markerInput = try stillImageTimeInput()
-        guard writer.canAdd(videoInput), writer.canAdd(markerInput) else { throw LivePhotoPairError.unreadable }
-        let video = writer.inputReceiver(for: videoInput)
+        guard writer.canAdd(markerInput) else { throw LivePhotoPairError.unreadable }
         let marker = writer.inputMetadataReceiver(for: markerInput)
 
         try start(reader, writer)
@@ -78,13 +76,11 @@ nonisolated struct LivePhotoPair: Sendable {
             let shutter = CMTimeMultiplyByRatio(source.duration, multiplier: 1, divisor: 2)
             try await marker.append(stillImageTime(at: shutter))
             marker.finish()
-            var frames = 0
-            while let sample = try await samples.next() {
-                try await video.append(sample)
-                frames += 1
-            }
+            // At once, because the writer interleaves the tracks and waits for the one behind.
+            async let soundCopied = sound?.copy()
+            let frames = try await video.copy()
+            _ = try await soundCopied
             guard frames > 0 else { throw LivePhotoPairError.unreadable }
-            video.finish()
         } catch {
             writer.cancelWriting()
             reader.cancelReading()
@@ -96,11 +92,38 @@ nonisolated struct LivePhotoPair: Sendable {
         }
     }
 
+    /// Asking for a provider or a receiver adds the output or the input.
+    private static func copier(
+        of track: AVAssetTrack, from reader: AVAssetReader, to input: AVAssetWriterInput, in writer: AVAssetWriter
+    ) throws -> TrackCopy {
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        guard reader.canAdd(output), writer.canAdd(input) else { throw LivePhotoPairError.unreadable }
+        return TrackCopy(samples: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input))
+    }
+
+    /// Unchecked, because each copy runs in one task only.
+    private struct TrackCopy: @unchecked Sendable {
+        let samples: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
+        let receiver: AVAssetWriterInput.SampleBufferReceiver
+
+        /// Returns how many samples it copied.
+        func copy() async throws -> Int {
+            var count = 0
+            while let sample = try await samples.next() {
+                try await receiver.append(sample)
+                count += 1
+            }
+            receiver.finish()
+            return count
+        }
+    }
+
     private struct SourceClip {
         let track: AVAssetTrack
         let duration: CMTime
         let format: CMFormatDescription?
         let transform: CGAffineTransform
+        let sound: (track: AVAssetTrack, format: CMFormatDescription?)?
 
         init(_ asset: AVURLAsset) async throws {
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -111,6 +134,11 @@ nonisolated struct LivePhotoPair: Sendable {
             )
             guard duration.isNumeric, duration > .zero else { throw LivePhotoPairError.unreadable }
             (self.track, self.duration, format, self.transform) = (track, duration, formats.first, transform)
+            if let soundTrack = try await asset.loadTracks(withMediaType: .audio).first {
+                sound = (soundTrack, try await soundTrack.load(.formatDescriptions).first)
+            } else {
+                sound = nil
+            }
         }
     }
 

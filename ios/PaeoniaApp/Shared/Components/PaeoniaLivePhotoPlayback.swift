@@ -3,7 +3,8 @@ import UIKit
 
 /// A Live Photo's clip in the full-screen viewer. As in the Photos app, it plays over the photo,
 /// zoomed with it, for as long as the person holds the photo, and fades back to the photo when
-/// they let go. VoiceOver plays it once through. The clip has no sound.
+/// they let go. VoiceOver plays it once through. Its sound follows the silent switch, and is off
+/// during a call.
 final class PaeoniaLivePhotoPlayback {
     /// Lies over the photo inside its zoom view, clear until the clip plays.
     let view = StoryPlayerLayerView.PlayerView()
@@ -39,6 +40,8 @@ final class PaeoniaLivePhotoPlayback {
     func play() {
         wantsToPlay = true
         guard let player else { return prepare() }
+        player.isMuted = PaeoniaAudioSession.isCallActive
+        if !player.isMuted { PaeoniaAudioSession.useAmbient() }
         player.seek(to: .zero)
         player.play()
         UIView.animate(withDuration: PaeoniaMotion.motionFast) { self.view.alpha = 1 }
@@ -66,7 +69,6 @@ final class PaeoniaLivePhotoPlayback {
             guard let url else { return }
             let item = AVPlayerItem(url: url)
             let player = AVPlayer(playerItem: item)
-            player.isMuted = true
             player.allowsExternalPlayback = false
             player.preventsDisplaySleepDuringVideoPlayback = false
             endObserver = NotificationCenter.default.addObserver(
