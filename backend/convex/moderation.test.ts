@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { tombstoneReportTargets } from "./lib/reports";
 import { makeAsset, makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, transactionIso, type TestConvex, type TestCouple } from "./test.setup";
@@ -271,6 +272,27 @@ describe("report snapshot assets", () => {
     await resetCopy(t);
     expect(await t.action(internal.moderation.copy_report_snapshot_asset, { p_snapshot_asset_id: row.id })).toBe(true);
     expect(await snapshotAssetRow(t)).toMatchObject({ copy_status: "copied" });
+  });
+
+  test("a photo deleted while its report copy waits is queued once the copy is done", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const asset = await makeAsset(t, couple);
+    const memory = await makeMemory(t, couple, [asset.id]);
+    await report(t, couple, "memory", memory.id);
+    const status = async () =>
+      (await t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", asset.id)).unique()))
+        ?.storage_delete_status;
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", memory.id)).unique();
+      await ctx.db.patch(row!._id, { deleted_at: new Date().toISOString() });
+      await queueMemoryMediaAssetsIfOrphaned(ctx, memory.id);
+    });
+    // The copy still needs the file.
+    expect(await status()).toBe("none");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await snapshotAssetRow(t)).copy_status).toBe("copied");
+    expect(await status()).toBe("pending");
   });
 
   test("a copy that fails once is tried again and succeeds", async () => {

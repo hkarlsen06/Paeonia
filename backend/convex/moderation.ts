@@ -8,6 +8,7 @@ import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
 import { storageSha256Hex } from "./lib/mediaAssets";
+import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { memoryMediaAssetIds, touchMemoryForSync } from "./memories";
 import { addPairSafetyWarningFlag, upsertRelationshipBlock } from "./lib/relationshipBlock";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
@@ -506,6 +507,8 @@ export const mark_report_snapshot_asset_copied = internalMutation({
           storage_id: args.p_storage_id,
         }),
       );
+      // A pending copy kept the source alive. The source may have lost its last other reference meanwhile.
+      await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
       return true;
     }
     return asset.copy_status === "copied";
@@ -556,6 +559,7 @@ export const report_snapshot_copy_finished = internalMutation({
             : "copy was canceled",
       }),
     );
+    await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
   },
 });
 
@@ -690,6 +694,10 @@ export const purge_deleted_report_snapshots = internalMutation({
     for (const asset of purgeable) {
       await ctx.db.delete(asset._id);
       reportIds.add(asset.report_id);
+    }
+    // A copy that never finished kept its source alive until now.
+    for (const asset of purgeable) {
+      if (asset.copy_status === "pending_copy") await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
     }
 
     const hasCopies = async (reportId: string) =>

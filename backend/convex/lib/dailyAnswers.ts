@@ -26,6 +26,7 @@ import {
   type LoadedDailyQuestion,
 } from "./dailyQuestions";
 import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
+import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 
 /**
  * Daily answers: reveal rules, read models, and the answer writes. The reveal rule
@@ -728,6 +729,7 @@ export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: str
       .collect()
   ).filter((day) => now < day.ends_at);
 
+  const mediaAssetIds: string[] = [];
   for (const day of days) {
     const instances = await ctx.db
       .query("daily_question_instances")
@@ -761,6 +763,7 @@ export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: str
             media_asset_id: item.media_asset_id,
           });
           await ctx.db.delete(item._id);
+          mediaAssetIds.push(item.media_asset_id);
         }
         await deleteReactionsOf(ctx, "thread_message", message.id);
         await tombstoneReportTargets(ctx, "thread_message", message.id);
@@ -771,13 +774,13 @@ export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: str
       if (thread) await ctx.db.delete(thread._id);
     }
 
-    // 2. Every answer and its detail rows. Linked media assets stay in place.
+    // 2. Every answer and its detail rows.
     for (const instance of instances) {
       const answers = await ctx.db
         .query("daily_question_answers")
         .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id))
         .collect();
-      for (const answer of answers) await deleteAnswer(ctx, coupleId, answer);
+      for (const answer of answers) mediaAssetIds.push(...(await deleteAnswer(ctx, coupleId, answer)));
     }
 
     // 3. The day's skips.
@@ -803,5 +806,7 @@ export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: str
     // 5. A fresh question.
     await ensureDailyQuestion(ctx, day.id);
   }
+  // After the last write, so each file is judged by what still shows it.
+  await queueOldMediaAssetIfOrphaned(ctx, ...mediaAssetIds);
   return days.length;
 }
