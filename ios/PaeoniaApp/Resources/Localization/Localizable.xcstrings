@@ -28899,6 +28899,24 @@
         }
       }
     },
+    "inviter.setup.question.answeredButton" : {
+      "comment" : "Onboarding, first question step: the main button once the person has answered, shown disabled for a moment before the next step comes in",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Besvart"
+          }
+        }
+      }
+    },
     "inviter.setup.question.message" : {
       "comment" : "Onboarding step before the paywall: line under 'Answer your first question'. The partner has not joined yet.",
       "extractionState" : "manual",

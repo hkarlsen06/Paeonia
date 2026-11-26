@@ -86,9 +86,11 @@ struct InviterSetupQuestionStep: View {
         OnboardingStepScaffold(
             title: .inviterSetupQuestionTitle,
             message: .inviterSetupQuestionMessage,
-            primary: OnboardingStepAction(title: .inviterSetupQuestionAnswerButton, isLoading: isOpeningQuestions) {
-                openQuestions()
-            },
+            primary: isAnswered
+                ? OnboardingStepAction(title: .inviterSetupQuestionAnsweredButton, isEnabled: false) {}
+                : OnboardingStepAction(title: .inviterSetupQuestionAnswerButton, isLoading: isOpeningQuestions) {
+                    openQuestions()
+                },
             isReady: model.hasLoaded
         ) {
             if let question = model.draft?.question {
@@ -135,6 +137,12 @@ struct InviterSetupQuestionStep: View {
     }
 
     private static let zoomID = "inviterSetup.question"
+
+    /// The flow closed with an answer, so the step only waits to move on. The step shows
+    /// again while the flow zooms back into the card, before the next step comes in.
+    private var isAnswered: Bool {
+        hasFinished || closedQuestion?.answerText != nil
+    }
 
     private func openQuestions() {
         guard !isOpeningQuestions else {
