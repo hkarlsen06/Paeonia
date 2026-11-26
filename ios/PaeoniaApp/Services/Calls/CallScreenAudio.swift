@@ -37,6 +37,8 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     /// buffers' callbacks while `lock` is held.
     private let queuedFrames = Atomic(0)
     private var isMicrophoneOnOwnMixer = false
+    /// Read on the engine's tap thread, so atomic.
+    private let isMicrophoneMuted = Atomic(false)
 
     /// Whether mute can silence the microphone alone, because it reaches WebRTC through
     /// `microphone`.
@@ -98,6 +100,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
             try engine.connectNode(source, to: microphone, format: format)
             try engine.connectNode(microphone, to: mixer, format: format)
             isMicrophoneOnOwnMixer = true
+            keepMicrophoneSound()
         } catch {
             CallAudio.log.error(
                 "microphone mixer not connected, trying direct: \(error.localizedDescription, privacy: .public)"
@@ -110,9 +113,33 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         }
     }
 
+    /// Runs under `lock`. What the person says goes into `CallSoundHistory`, for photos of the
+    /// call. Muted, it is silence there too.
+    private func keepMicrophoneSound() {
+        microphone.removeTap(onBus: 0)
+        do {
+            // The iOS 27 SDK has no Swift overlay for the throwing tap, so its error is a `()` slot.
+            try microphone.__installTap(
+                onBus: 0, bufferSize: 4_800, format: nil, error: ()
+            ) { [weak self] buffer, when in
+                guard let self else { return }
+                let length = Double(buffer.frameLength) / buffer.format.sampleRate
+                let end = when.isHostTimeValid
+                    ? AVAudioTime.seconds(forHostTime: when.hostTime) + length
+                    : ProcessInfo.processInfo.systemUptime
+                CallSoundHistory.shared.add(
+                    buffer, from: .own, isSilenced: self.isMicrophoneMuted.load(ordering: .relaxed), at: end
+                )
+            }
+        } catch {
+            CallAudio.log.error("microphone not kept for photos: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func leaveCallEngine(_ engine: AVAudioEngine) {
         lock.withLock {
             guard engine === self.engine else { return }
+            microphone.removeTap(onBus: 0)
             player.stop()
             engine.detach(player)
             engine.detach(microphone)
@@ -124,6 +151,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
 
     /// Mute silences the microphone and leaves the shared screen's sound.
     func setMicrophoneMuted(_ isMuted: Bool) {
+        isMicrophoneMuted.store(isMuted, ordering: .relaxed)
         lock.withLock {
             microphone.outputVolume = isMuted ? 0 : 1
         }

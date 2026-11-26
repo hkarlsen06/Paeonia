@@ -5,7 +5,7 @@ import os
 
 /// The moving part of a photo of the call, which makes it a Live Photo. It runs from
 /// `before` the shutter to `after` it, of the partner's video with this person's camera in the
-/// corner the way `CallPhoto` places it. A silent mp4, like Live Photos in the Photos app.
+/// corner the way `CallPhoto` places it, with the call's sound (`CallSoundHistory`).
 nonisolated enum CallMotion {
     static let before: TimeInterval = 1.5
     static let after: TimeInterval = 1.5
@@ -27,10 +27,12 @@ nonisolated enum CallMotion {
     /// Writing usually takes well under a second.
     static let writingLimit: Duration = .seconds(5)
 
-    /// Like `make(partner:own:)`, but gives up after `writingLimit`, so a video encoder that never
-    /// answers, as the simulator's does while it records the screen, cannot hold up the photo. A
-    /// clip that finishes later is deleted.
-    static func make(partner: Side, own: Side?, within limit: Duration) async -> PreparedVideo? {
+    /// Like `make(partner:own:sound:)`, but gives up after `writingLimit`, so a video encoder that
+    /// never answers, as the simulator's does while it records the screen, cannot hold up the
+    /// photo. A clip that finishes later is deleted.
+    static func make(
+        partner: Side, own: Side?, sound: CallSoundHistory.Piece?, within limit: Duration
+    ) async -> PreparedVideo? {
         await withCheckedContinuation { (continuation: CheckedContinuation<PreparedVideo?, Never>) in
             let waiting = OSAllocatedUnfairLock<CheckedContinuation<PreparedVideo?, Never>?>(initialState: continuation)
             let finish: @Sendable (PreparedVideo?) -> Void = { clip in
@@ -53,7 +55,7 @@ nonisolated enum CallMotion {
             }
             writing.withLock { task in
                 task = Task {
-                    let clip = await make(partner: partner, own: own)
+                    let clip = await make(partner: partner, own: own, sound: sound)
                     timer.cancel()
                     finish(clip)
                 }
@@ -62,9 +64,10 @@ nonisolated enum CallMotion {
     }
 
     /// Writes the clip to a new file in the temporary folder. Nil when there were too few frames or
-    /// writing failed, and the photo then saves without moving.
+    /// writing failed, and the photo then saves without moving. A clip whose sound fails to add
+    /// keeps moving without it.
     @concurrent
-    static func make(partner: Side, own: Side?) async -> PreparedVideo? {
+    static func make(partner: Side, own: Side?, sound: CallSoundHistory.Piece?) async -> PreparedVideo? {
         guard let first = partner.frames.first, let last = partner.frames.last,
               last.time - first.time >= shortest
         else { return nil }
@@ -78,6 +81,11 @@ nonisolated enum CallMotion {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
         do {
             try await write(partner: partner, own: own, size: size, to: url)
+            if let sound {
+                let duration = last.time - first.time + 1.0 / 15
+                try? await addSound(sound.samples(from: first.time, to: first.time + duration), to: url)
+            }
+            try Task.checkCancellation()
         } catch {
             try? FileManager.default.removeItem(at: url)
             return nil
@@ -222,6 +230,68 @@ nonisolated enum CallMotion {
                 y: (size.height - scaled.extent.height) / 2
             ))
             .cropped(to: CGRect(origin: .zero, size: size))
+    }
+}
+
+extension CallMotion {
+    static let soundBitRate = 64_000
+
+    /// Adds `samples` to the clip as its sound, without encoding its video again.
+    private static func addSound(_ samples: [Float], to url: URL) async throws {
+        let folder = FileManager.default.temporaryDirectory
+        let soundURL = folder.appendingPathComponent("\(UUID().uuidString).m4a")
+        let joinedURL = folder.appendingPathComponent("\(UUID().uuidString).mp4")
+        defer {
+            try? FileManager.default.removeItem(at: soundURL)
+            try? FileManager.default.removeItem(at: joinedURL)
+        }
+        try writeSound(samples, to: soundURL)
+        let video = AVURLAsset(url: url)
+        let sound = AVURLAsset(url: soundURL)
+        let composition = AVMutableComposition()
+        guard let videoTrack = try await video.loadTracks(withMediaType: .video).first,
+              let soundTrack = try await sound.loadTracks(withMediaType: .audio).first,
+              let joinedVideo = composition.addMutableTrack(
+                  withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
+              ),
+              let joinedSound = composition.addMutableTrack(
+                  withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
+              )
+        else { throw CallMotionError.writing }
+        let (duration, soundDuration) = try await (video.load(.duration), sound.load(.duration))
+        try joinedVideo.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: videoTrack, at: .zero)
+        try joinedSound.insertTimeRange(
+            CMTimeRange(start: .zero, duration: min(duration, soundDuration)), of: soundTrack, at: .zero
+        )
+        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw CallMotionError.writing
+        }
+        try await export.export(to: joinedURL, as: .mp4)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: joinedURL)
+    }
+
+    private static func writeSound(_ samples: [Float], to url: URL) throws {
+        guard let format = CallSoundHistory.format,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = buffer.floatChannelData?[0]
+        else { throw CallMotionError.writing }
+        samples.withUnsafeBufferPointer { pointer in
+            if let base = pointer.baseAddress { channel.update(from: base, count: pointer.count) }
+        }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        let file = try AVAudioFile(
+            forWriting: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: CallSoundHistory.sampleRate,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: soundBitRate,
+            ],
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        try file.write(from: buffer)
+        file.close()
     }
 }
 

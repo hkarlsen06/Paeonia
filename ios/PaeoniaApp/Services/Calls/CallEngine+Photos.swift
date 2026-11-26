@@ -124,6 +124,7 @@ struct CallMomentRecording {
     private let own: CallVideoFeed?
     private let partnerBefore: CallMotion.Side?
     private let ownBefore: CallMotion.Side?
+    private let soundBefore: CallSoundHistory.Piece?
 
     init(partner: CallVideoFeed, own: CallVideoFeed?) {
         let shutter = ProcessInfo.processInfo.systemUptime
@@ -132,6 +133,7 @@ struct CallMomentRecording {
         self.own = own
         partnerBefore = Self.side(of: partner, from: shutter - CallMotion.before, through: shutter)
         ownBefore = own.flatMap { Self.side(of: $0, from: shutter - CallMotion.before, through: shutter) }
+        soundBefore = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: shutter)
     }
 
     /// Waits out the moment after the shutter and writes the clip. Photos shows a Live Photo's
@@ -147,9 +149,11 @@ struct CallMomentRecording {
         let half = min(shutter - first.time, last.time - shutter)
         guard half > 0 else { return nil }
         let moment = (shutter - half)...(shutter + half)
+        let soundAfter = CallSoundHistory.shared.piece(from: shutter, to: end)
         return await CallMotion.make(
             partner: partnerSide.keeping(moment),
             own: ownSide?.keeping(moment),
+            sound: soundBefore.map { $0.followed(by: soundAfter) } ?? soundAfter,
             within: CallMotion.writingLimit
         )
     }

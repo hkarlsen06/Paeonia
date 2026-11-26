@@ -73,6 +73,14 @@ final class CallMediaSession {
     private let statsLog = CallStatsLog()
     private var videoTransceiver: LKRTCRtpTransceiver?
     private var remoteVideoTrack: LKRTCVideoTrack?
+    /// Its sound goes into `CallSoundHistory`, for photos of the call.
+    private var remoteAudioTrack: LKRTCAudioTrack? {
+        didSet {
+            guard oldValue !== remoteAudioTrack else { return }
+            oldValue?.remove(CallSoundHistory.shared)
+            remoteAudioTrack?.add(CallSoundHistory.shared)
+        }
+    }
     private var isCameraOn: Bool
     private var isMuted: Bool
     /// The camera the newest start asked for, so a share can start it again in a new size.
@@ -233,6 +241,7 @@ final class CallMediaSession {
         relay.stop()
         videoTrack.remove(localFeed)
         remoteVideoTrack?.remove(partnerFeed)
+        remoteAudioTrack = nil
         observer.session = nil
         peerConnection.close()
     }
@@ -447,6 +456,7 @@ extension CallMediaSession {
         }
         remoteVideoTrack?.remove(partnerFeed)
         remoteVideoTrack = nil
+        remoteAudioTrack = nil
         videoTransceiver = nil
         if role == .offerer {
             addTransceivers()
@@ -528,6 +538,7 @@ extension CallMediaSession {
         audioInit.streamIds = [Self.streamID]
         if let transceiver = peerConnection.addTransceiver(with: audioTrack, init: audioInit) {
             CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
+            remoteAudioTrack = transceiver.receiver.track as? LKRTCAudioTrack
         }
 
         let videoInit = LKRTCRtpTransceiverInit()
@@ -551,6 +562,7 @@ extension CallMediaSession {
             switch transceiver.mediaType {
             case .audio:
                 transceiver.sender.track = audioTrack
+                remoteAudioTrack = transceiver.receiver.track as? LKRTCAudioTrack
             case .video where videoTransceiver == nil:
                 useVideoTransceiver(transceiver)
             case .video:

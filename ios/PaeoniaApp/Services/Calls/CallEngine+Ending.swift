@@ -127,5 +127,6 @@ extension CallEngine {
         partnerVideo.clear()
         localVideo.clear()
         partnerScreen.clear()
+        CallSoundHistory.shared.clear()
     }
 }

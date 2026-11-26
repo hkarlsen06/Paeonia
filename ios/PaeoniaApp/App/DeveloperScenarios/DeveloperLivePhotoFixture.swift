@@ -4,8 +4,8 @@
   import SwiftUI
   import UIKit
 
-  /// A Live Photo clip made from a still photo, which zooms slowly in, written by the app's own
-  /// `CallMotion` as a call's would be. Local flows and scenarios have no video to film.
+  /// A Live Photo clip made from a still photo, which zooms slowly in to a rising tone, written by
+  /// the app's own `CallMotion` as a call's would be. Local flows and scenarios have no video to film.
   nonisolated enum DeveloperLivePhotoFixture {
     static let frameCount = 45
 
@@ -18,8 +18,21 @@
       return await CallMotion.make(
         partner: CallMotion.Side(frames: partnerFrames, isMirrored: false),
         own: ownFrames.map { CallMotion.Side(frames: $0, isMirrored: false) },
+        sound: tone,
         within: CallMotion.writingLimit
       )
+    }
+
+    /// A soft rising tone for the clip's sound, starting with the first frame.
+    private static var tone: CallSoundHistory.Piece {
+      let rate = CallSoundHistory.sampleRate
+      let count = Int(Double(frameCount) / 15 * rate)
+      let samples = (0..<count).map { index -> Float in
+        let time = Double(index) / rate
+        let fade = min(1, time / 0.2, (Double(count) / rate - time) / 0.2)
+        return Float(0.2 * fade * sin(2 * .pi * (330 + 40 * time) * time))
+      }
+      return CallSoundHistory.Piece(start: 0, samples: samples)
     }
 
     private static func frame(_ image: CGImage, zoom: CGFloat, at time: TimeInterval) -> CallFrameHistory.Frame? {
