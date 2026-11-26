@@ -388,6 +388,34 @@ describe("refresh", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await storedRows(t)).toEqual([]);
   });
+
+  test("while the partner is in the app with the viewer, weather five minutes old is looked up and no wake goes out", async () => {
+    const t = newTest();
+    const couple = await sharingCouple(t);
+    await addDevice(t, couple.first.userId);
+    await battery(couple.first, 80, "2026-11-21T11:00:00.000Z");
+    await weather(t, couple, couple.first, 12.3, "2026-11-21T11:54:00.000Z");
+    const inApp = (user: TestUser, present: boolean) =>
+      user.as.mutation(api.appPresence.set_app_presence, { p_present: present, p_drawing: false, p_memory_photo: null });
+    const wakes = () =>
+      t.run((ctx) => ctx.db.query("notification_outbox").collect()).then((rows) => rows.filter((row) => row.kind === "battery_wake"));
+
+    await inApp(couple.first, true);
+    await refresh(couple.second);
+    expect(await wakes()).toEqual([]);
+    expect(await scheduledLookups(t)).toMatchObject([{ args: [{ user_id: couple.first.userId }] }]);
+
+    // A viewer who hides their presence learns nothing from how fresh the partner's status is.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.setSystemTime(new Date("2026-11-21T12:20:00.000Z"));
+    await couple.second.as.mutation(api.appPresence.set_shows_presence, { p_shows: false });
+    await inApp(couple.first, true);
+    await weather(t, couple, couple.first, 12.3, "2026-11-21T12:10:00.000Z");
+    await refresh(couple.second);
+    expect(await wakes()).toHaveLength(1);
+    expect(await scheduledLookups(t)).toHaveLength(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
 });
 
 describe("lock screen and cleanup", () => {

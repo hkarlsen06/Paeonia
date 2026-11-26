@@ -86,15 +86,17 @@ const LIMITS = {
   // about one a second.
   locationUpdate: { kind: "token bucket", rate: 3600, period: HOUR, capacity: 120 },
   // The battery for the partner. A phone sends a report for each 5 points or change of charging, a
-  // few an hour.
+  // few an hour, and while the partner has the app open with them, for each point and every five
+  // minutes.
   statusReport: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
   // A silent push that asks the person's phone for its battery, keyed by the person woken. Apple asks
   // for no more than two or three silent pushes an hour, and iOS holds back an app's pushes when it
   // gets more.
   batteryWake: { kind: "token bucket", rate: 2, period: HOUR, capacity: 1 },
-  // A WeatherKit lookup of the person's weather, keyed by that person. One per half hour, which also
-  // stands for a lookup still running and spaces out the tries after one failed.
-  weatherLookup: { kind: "token bucket", rate: 2, period: HOUR, capacity: 1 },
+  // A WeatherKit lookup of the person's weather, keyed by that person. One per five minutes, as often
+  // as two people in the app together ask, which also stands for a lookup still running and spaces out
+  // the tries after one failed.
+  weatherLookup: { kind: "token bucket", rate: 12, period: HOUR, capacity: 1 },
   // One bucket for the whole server (`requestWeatherLookup`). Apple's membership includes 500,000
   // WeatherKit calls a month, about 690 an hour.
   weatherKitApi: { kind: "token bucket", rate: 600, period: HOUR, capacity: 100 },

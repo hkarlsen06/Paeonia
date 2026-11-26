@@ -11,6 +11,8 @@ final class MemberStatusReporter {
     private var lastBattery: MemberStatusReportPolicy.SentBattery?
     private var isSendingBattery = false
     private var batteryObservers: [any NSObjectProtocol] = []
+    /// `PartnerStatusModel` sets it while the partner has the app open with this person.
+    var cadence: MemberStatusReportPolicy.Cadence = .usual
 
     /// While the app is open, a change of level or charging is reported when the policy allows.
     func watchBattery() {
@@ -27,7 +29,7 @@ final class MemberStatusReporter {
     /// `force` sends even when the policy would wait, such as right after "Share my battery" is turned on.
     func reportBattery(force: Bool = false) async {
         guard !isSendingBattery, let report = OwnBatteryReading.current(),
-              force || MemberStatusReportPolicy.sendsBattery(report, after: lastBattery)
+              force || MemberStatusReportPolicy.sendsBattery(report, after: lastBattery, cadence: cadence)
         else {
             return
         }

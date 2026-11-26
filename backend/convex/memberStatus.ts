@@ -9,7 +9,7 @@ import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { timestampArg } from "./lib/ids";
 import { shownPartnerTimeZone } from "./lib/locationPause";
-import { lastInApp, showsPresence } from "./lib/presence";
+import { appRoom, lastInApp, onlineUserIds, showsPresence } from "./lib/presence";
 import { MAX_BUSY_MS, talkStatusView } from "./lib/talkStatus";
 import {
   batteryChangeIsVisible,
@@ -20,6 +20,7 @@ import {
   requestWeatherLookup,
   sharesBattery,
   STATUS_REFRESH_MS,
+  TOGETHER_STATUS_REFRESH_MS,
   writeMemberStatus,
 } from "./lib/memberStatus";
 import {
@@ -119,6 +120,8 @@ export const report_battery = mutation({
  * old wakes the partner's phones with a silent push, and the phone reports it (`battery_wake`), at
  * most once per half hour. Weather that old is looked up again (`requestWeatherLookup`). Both are best
  * effort, because iOS may hold the push back. What arrives reaches the app through `get_partner_status`.
+ * While the partner has the app open and the two see each other there, their open app keeps the
+ * battery within five minutes by itself, so no push goes out, and weather five minutes old is looked up.
  */
 export const refresh_partner_status = mutation({
   args: {},
@@ -126,8 +129,13 @@ export const refresh_partner_status = mutation({
     const userId = await requireUserId(ctx);
     const { coupleId, partnerId } = await coupleAndPartner(ctx, userId);
     const now = nowIso();
+    // Only someone who shows their presence is in the app room.
+    const together =
+      showsPresence(await findProfile(ctx, userId)) &&
+      (await onlineUserIds(ctx, appRoom(coupleId))).includes(partnerId);
     const battery = (await findMemberStatus(ctx, coupleId, partnerId))?.battery;
     if (
+      !together &&
       sharesBattery(await findProfile(ctx, partnerId)) &&
       isOlderThan(battery?.reported_at, now, STATUS_REFRESH_MS) &&
       (await rateLimiter.limit(ctx, "batteryWake", { key: partnerId })).ok
@@ -142,7 +150,7 @@ export const refresh_partner_status = mutation({
         apns_collapse_id: `battery-wake:${coupleId}`,
       });
     }
-    await requestWeatherLookup(ctx, coupleId, partnerId);
+    await requestWeatherLookup(ctx, coupleId, partnerId, together ? TOGETHER_STATUS_REFRESH_MS : STATUS_REFRESH_MS);
     return null;
   },
 });

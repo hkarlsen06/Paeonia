@@ -21,6 +21,7 @@ final class PartnerStatusModel {
     private var isSavingSharesBattery = false
     private var coupleID: UUID?
     private let sendBattery: @MainActor (_ force: Bool) -> Void
+    private let setBatteryCadence: @MainActor (MemberStatusReportPolicy.Cadence) -> Void
     private let saveWeatherMark: @MainActor () -> Void
     private var hasSavedWeatherMark = false
     private var lastFreshStatusRequest: Date?
@@ -29,15 +30,21 @@ final class PartnerStatusModel {
 
     /// The app asks for a fresh status at most this often. The server waits longer between wakes.
     static let freshStatusRequestSpacing: TimeInterval = 5 * 60
+    /// How often the app checks the battery and asks again while the partner is in the app.
+    static let partnerInAppCheckInterval: Duration = .seconds(60)
 
     /// `sendBattery` reports this phone's battery. A run calls it as it ends, which is when the app
     /// goes to the background, so the partner sees the level the phone had as it closed. Saving
     /// "Share my battery" on calls it with `force`, so the partner sees the level at once.
+    /// `setBatteryCadence` tells the reporter how closely the partner follows the battery.
     /// `saveWeatherMark` runs once the partner's weather shows, because the widgets then need Apple's mark.
     init(
         gateway: any MemberStatusGateway,
         sendBattery: @escaping @MainActor (_ force: Bool) -> Void = { force in
             Task { await MemberStatusReporter.shared.reportBattery(force: force) }
+        },
+        setBatteryCadence: @escaping @MainActor (MemberStatusReportPolicy.Cadence) -> Void = { cadence in
+            MemberStatusReporter.shared.cadence = cadence
         },
         saveWeatherMark: @escaping @MainActor () -> Void = {
             Task { await WeatherMarkStore.refreshIfNeeded() }
@@ -47,6 +54,7 @@ final class PartnerStatusModel {
     ) {
         self.gateway = gateway
         self.sendBattery = sendBattery
+        self.setBatteryCadence = setBatteryCadence
         self.saveWeatherMark = saveWeatherMark
         self.outbox = outbox
         self.accountID = accountID
@@ -58,7 +66,10 @@ final class PartnerStatusModel {
 
     /// Follows the partner's status until the task is cancelled. A new couple starts from nothing.
     func run(coupleID: UUID) async {
-        defer { sendBattery(false) }
+        defer {
+            setBatteryCadence(.usual)
+            sendBattery(false)
+        }
         if self.coupleID != coupleID {
             self.coupleID = coupleID
             reading = nil
@@ -71,19 +82,45 @@ final class PartnerStatusModel {
         }
         let freshStatus = Task { await askForFreshStatus() }
         defer { freshStatus.cancel() }
+        let keepFresh = Task { await keepFreshWhilePartnerInApp() }
+        defer { keepFresh.cancel() }
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
-            guard let next else {
+            let wasPartnerInApp = isPartnerInApp
+            if let next {
+                reading = next
+                if next.weather != nil, !hasSavedWeatherMark {
+                    hasSavedWeatherMark = true
+                    saveWeatherMark()
+                }
+                confirmedSharesBattery = next.sharesBattery
+                if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
+            } else {
                 forgetPartnerPresence()
-                continue
             }
-            reading = next
-            if next.weather != nil, !hasSavedWeatherMark {
-                hasSavedWeatherMark = true
-                saveWeatherMark()
-            }
-            confirmedSharesBattery = next.sharesBattery
-            if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
+            if isPartnerInApp != wasPartnerInApp { partnerInAppChanged() }
+        }
+    }
+
+    /// The partner has the app open, and the two see each other there. Only then does the server say so.
+    private var isPartnerInApp: Bool { reading?.partnerInApp == true }
+
+    /// While the partner has the app open with this person, each phone keeps its own battery within
+    /// five minutes and asks for the other's weather as often, so neither sees an old reading. Both
+    /// start as soon as the partner comes.
+    private func partnerInAppChanged() {
+        setBatteryCadence(isPartnerInApp ? .partnerInApp : .usual)
+        guard isPartnerInApp else { return }
+        if confirmedSharesBattery { sendBattery(false) }
+        lastFreshStatusRequest = nil
+        Task { await askForFreshStatus() }
+    }
+
+    private func keepFreshWhilePartnerInApp() async {
+        while (try? await Task.sleep(for: Self.partnerInAppCheckInterval)) != nil {
+            guard isPartnerInApp else { continue }
+            if confirmedSharesBattery { sendBattery(false) }
+            await askForFreshStatus()
         }
     }
 
@@ -94,7 +131,8 @@ final class PartnerStatusModel {
     }
 
     /// Asks the server to bring the partner's battery and weather up to date when they are old. The
-    /// app asks as it comes to the front and as the partner's status sheet opens. The partner's phone
+    /// app asks as it comes to the front, as the partner's status sheet opens and while the partner is
+    /// in the app (`partnerInAppChanged`). The partner's phone
     /// may not answer, and what arrives comes through the subscription.
     func askForFreshStatus(now: Date = .now) async {
         if let last = lastFreshStatusRequest, now.timeIntervalSince(last) < Self.freshStatusRequestSpacing {

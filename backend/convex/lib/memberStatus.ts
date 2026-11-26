@@ -63,6 +63,8 @@ export async function partnerStatusFor(
 
 /** A battery or weather this old is asked for again when someone looks or the person moves. */
 export const STATUS_REFRESH_MS = 30 * 60_000;
+/** The same while the two have the app open together and see each other there. */
+export const TOGETHER_STATUS_REFRESH_MS = 5 * 60_000;
 
 /**
  * How old a position may be for the weather there to stand for where the person is. A phone that
@@ -103,14 +105,19 @@ export async function weatherLookupPosition(
 }
 
 /**
- * Looks up `userId`'s weather again when the stored one is missing or half an hour old and someone
- * may see it. One lookup per person per half hour, which also covers a lookup still running or one
+ * Looks up `userId`'s weather again when the stored one is missing or `maxAgeMs` old and someone
+ * may see it. One lookup per person per five minutes, which also covers a lookup still running or one
  * that failed, and the server's share of Apple's quota (`weatherKitApi`).
  */
-export async function requestWeatherLookup(ctx: MutationCtx, coupleId: string, userId: string): Promise<void> {
+export async function requestWeatherLookup(
+  ctx: MutationCtx,
+  coupleId: string,
+  userId: string,
+  maxAgeMs = STATUS_REFRESH_MS,
+): Promise<void> {
   const now = nowIso();
   const stored = (await findMemberStatus(ctx, coupleId, userId))?.weather;
-  if (!isOlderThan(stored?.reported_at, now, STATUS_REFRESH_MS)) return;
+  if (!isOlderThan(stored?.reported_at, now, maxAgeMs)) return;
   if (!(await weatherLookupPosition(ctx, coupleId, userId, now))) return;
   // A full server bucket must not cost the person their half hour.
   if (!(await rateLimiter.check(ctx, "weatherKitApi")).ok) return;
