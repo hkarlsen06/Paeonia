@@ -71,8 +71,15 @@ const relayChannels = quotedList(RELAY_TICKET_FILE, /export const ALLOWED_CHANNE
 const swiftKinds = [...read(SWIFT_GAME_KIND_FILE).matchAll(/^\s*case \w+ = "([a-z_]+)"/gm)].map(
   (match) => match[1],
 );
-sameSet("ALLOWED_CHANNELS in relay/src/ticket.ts (without `call`)", gameKinds, relayChannels.filter((channel) => channel !== "call"));
-if (!relayChannels.includes("call")) fail("ALLOWED_CHANNELS in relay/src/ticket.ts must list `call`.");
+const NON_GAME_CHANNELS = ["call", "presence"];
+sameSet(
+  "ALLOWED_CHANNELS in relay/src/ticket.ts (without `call` and `presence`)",
+  gameKinds,
+  relayChannels.filter((channel) => !NON_GAME_CHANNELS.includes(channel)),
+);
+for (const channel of NON_GAME_CHANNELS) {
+  if (!relayChannels.includes(channel)) fail(`ALLOWED_CHANNELS in relay/src/ticket.ts must list \`${channel}\`.`);
+}
 sameSet("GameKind in ios/PaeoniaApp/Features/Games/Models/GameKind.swift", gameKinds, swiftKinds);
 
 // "Connect Four" is a Hasbro trademark, so no text a person reads may use it.

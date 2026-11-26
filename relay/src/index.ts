@@ -3,30 +3,42 @@ import {
   budgetAfterLeaving,
   deliveryFor,
   isExpired,
+  lastSignOfLife,
+  livenessCheck,
   MAX_MESSAGE_BYTES,
   MAX_SOCKETS_PER_ROOM,
   messageBytes,
   nextAlarm,
+  PING,
+  PONG,
   refillsAt,
+  ROOM_CLOSES,
   SESSION_MS,
   socketToReplace,
   spend,
   userBudget,
   type Attachment,
   type Budget,
+  type LeaveReason,
+  type RoomClose,
 } from "./room.ts";
 import { limiterKey, MAP_PREFIX, proxyMap } from "./map.ts";
 import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevocation, verifyTicket } from "./ticket.ts";
 
 /**
  * Live drawing relay. Each couple gets one room per channel (a Durable Object): the
- * widget canvas room, and one room for each game channel in the ticket. The room
+ * widget canvas room, and one room for each channel in the ticket. The room
  * forwards every message from one socket to the other person's sockets as is,
  * and never stores or reads the drawing. The app owns the message format.
  * Sockets of the same user (the Us tab and the canvas on one phone) never
  * hear from each other. A socket past its 10-minute session hears nothing more: the room
  * closes it before forwarding to it, and an alarm closes it when the room is quiet. A socket whose
- * user sends more than their budget (`spend` in room.ts) is closed with 4003.
+ * user sends more than their budget (`spend` in room.ts) is closed with 4003. When a socket leaves, the
+ * others hear `{"type":"left","id":<socket id>,"reason":<LeaveReason>}`.
+ *
+ * The presence room tells the partner at once when the app comes to the front or leaves it, so its
+ * sockets must ping (`PING_INTERVAL_MS`). The runtime answers each ping, and the alarm closes a
+ * socket that went quiet with 4005.
  *
  * A person's budget lives where hibernation keeps it, because the room's memory does not survive
  * that. Each of their sockets carries it in its attachment, and the newest copy counts
@@ -36,7 +48,8 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
  *
  * When a relationship ends, Convex posts to `/revoke`. Every room of the couple then closes its
  * sockets with 4004 and refuses the tickets Convex may have signed before (`signedBeforeRevocation`),
- * so neither partner can keep a live connection to the other.
+ * so neither partner can keep a live connection to the other. A revocation that names a channel
+ * reaches that room only, as when a partner turns "Show when I'm here" on or off.
  *
  * The Worker also answers `/map/...`, the proxy for the Us tab's map (`map.ts`).
  */
@@ -63,7 +76,8 @@ export default {
       const token = request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
       const revocation = await verifyRevocation(token, env.RELAY_TICKET_SECRET, Date.now());
       if (!revocation) return new Response("Unauthorized", { status: 401 });
-      const rooms = roomNames(revocation.coupleId).map((name) => env.ROOMS.jurisdiction("eu").getByName(name));
+      const names = revocation.channel === undefined ? roomNames(revocation.coupleId) : [roomName(revocation)];
+      const rooms = names.map((name) => env.ROOMS.jurisdiction("eu").getByName(name));
       await Promise.all(rooms.map((room) => room.revoke(revocation.revokedAt)));
       return new Response(null, { status: 204 });
     }
@@ -76,20 +90,29 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("X-Paeonia-User", ticket.userId);
     headers.set("X-Paeonia-Ticket-Expires", String(ticket.expiresAt));
+    headers.set("X-Paeonia-Channel", ticket.channel ?? "");
     // Rooms run in the EU only, so what the partners draw and say never leaves it on the way.
     return env.ROOMS.jurisdiction("eu").getByName(roomName(ticket)).fetch(new Request(request, { headers }));
   },
 };
 
 export class CanvasRoom extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Every room answers, since only presence sockets ping. The answer's time is a sign of life (`checkLiveness`).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
+
   async fetch(request: Request): Promise<Response> {
     const userId = request.headers.get("X-Paeonia-User") ?? "";
     const ticketExpiresAt = Number(request.headers.get("X-Paeonia-Ticket-Expires"));
+    const checksLiveness = request.headers.get("X-Paeonia-Channel") === "presence";
     const revocation = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
     if (signedBeforeRevocation(ticketExpiresAt, revocation?.at)) {
-      return new Response("Relationship ended", { status: 403 });
+      return new Response("Access revoked", { status: 403 });
     }
     this.expireSockets(Date.now());
+    this.checkLiveness(Date.now());
     const now = Date.now();
     let sockets = this.ctx.getWebSockets().filter((socket) => !attachmentOf(socket).hasLeft);
     if (sockets.length >= MAX_SOCKETS_PER_ROOM) {
@@ -97,7 +120,7 @@ export class CanvasRoom extends DurableObject<Env> {
       const replace = socketToReplace(sockets.map(attachmentOf), userId, now);
       const stale = sockets.find((socket) => attachmentOf(socket).socketId === replace);
       if (!stale) return new Response("Room is full", { status: 429 });
-      this.close(stale, 4002, "replaced by a newer connection");
+      this.close(stale, "replaced");
       sockets = sockets.filter((socket) => socket !== stale);
     }
     const peers = sockets.filter((socket) => attachmentOf(socket).userId !== userId);
@@ -115,17 +138,18 @@ export class CanvasRoom extends DurableObject<Env> {
       closesAt: now + SESSION_MS,
       budget,
       ticketExpiresAt,
+      ...(checksLiveness && { liveness: { heardAt: now } }),
     } satisfies Attachment);
     server.send(JSON.stringify({ type: "welcome", id: socketId, peers: peers.length }));
     this.broadcast(server, JSON.stringify({ type: "joined", id: socketId }));
-    await this.scheduleAlarm(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), []));
+    await this.scheduleAlarm(earliest(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), []), this.checkLiveness(now)));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   /**
-   * The couple's relationship ended at `at`, by Convex's clock: closes the sockets opened with a ticket
-   * signed before then, and refuses such tickets. A couple brought back keeps the sockets it opened
-   * since, even when the revocation arrives late.
+   * The room was revoked at `at`, by Convex's clock: closes the sockets opened with a ticket signed
+   * before then, and refuses such tickets. A couple brought back keeps the sockets it opened since,
+   * even when the revocation arrives late.
    */
   async revoke(at: number): Promise<void> {
     const kept = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
@@ -135,18 +159,20 @@ export class CanvasRoom extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) {
       const attachment = attachmentOf(socket);
       if (!attachment.hasLeft && signedBeforeRevocation(attachment.ticketExpiresAt, revocation.at)) {
-        this.close(socket, 4004, "relationship ended");
+        this.close(socket, "revoked");
       }
     }
   }
 
   /**
-   * Closes the sockets whose session ended while nobody sent anything, drops kept budgets that
-   * refilled, and forgets a revocation once every ticket signed before it has expired.
+   * Closes the sockets whose session ended while nobody sent anything and the presence sockets that
+   * went quiet, drops kept budgets that refilled, and forgets a revocation once every ticket signed
+   * before it has expired.
    */
   async alarm(): Promise<void> {
     const now = Date.now();
     this.expireSockets(now);
+    const nextLivenessCheck = this.checkLiveness(now);
     const waiting: Budget[] = [];
     for (const [key, budget] of await this.ctx.storage.list<Budget>({ prefix: BUDGET_PREFIX })) {
       if (refillsAt(budget) <= now) await this.ctx.storage.delete(key);
@@ -156,8 +182,7 @@ export class CanvasRoom extends DurableObject<Env> {
     let forgetRevocationAt: number | null = null;
     if (revocation !== undefined && revocation.forgetAt <= now) await this.ctx.storage.delete(REVOCATION_KEY);
     else if (revocation !== undefined) forgetRevocationAt = revocation.forgetAt;
-    const due = [nextAlarm(this.ctx.getWebSockets().map(attachmentOf), waiting), forgetRevocationAt].filter((at) => at !== null);
-    await this.scheduleAlarm(due.length > 0 ? Math.min(...due) : null);
+    await this.scheduleAlarm(earliest(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), waiting), forgetRevocationAt, nextLivenessCheck));
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -169,22 +194,28 @@ export class CanvasRoom extends DurableObject<Env> {
     const current = userBudget(this.ctx.getWebSockets().map(attachmentOf), attachment.userId, undefined, now);
     const budget = spend(current, bytes, now);
     if (budget === null) {
-      this.close(ws, 4003, "too many messages");
+      this.close(ws, "budget");
       return;
     }
-    ws.serializeAttachment({ ...attachment, budget } satisfies Attachment);
-    if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message);
+    ws.serializeAttachment({
+      ...attachment,
+      budget,
+      ...(attachment.liveness && { liveness: { heardAt: now } }),
+    } satisfies Attachment);
+    // The runtime answers a ping before it gets here, unless the answer was not set yet.
+    if (message === PING) trySend(ws, PONG);
+    else if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message);
     // Forward first: the message may be an erase or a clear, and dropping it
     // would bring the strokes back when the app reconnects.
     if (isExpired(attachment, now)) this.expire(ws);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
-    this.leave(ws);
+    this.leave(ws, "closed");
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.leave(ws);
+    this.leave(ws, "closed");
   }
 
   private expireSockets(now: number): void {
@@ -194,14 +225,29 @@ export class CanvasRoom extends DurableObject<Env> {
     }
   }
 
-  private expire(ws: WebSocket): void {
-    this.close(ws, 4001, "session expired");
+  /** Closes the presence sockets that went quiet, and returns when to look again. */
+  private checkLiveness(now: number): number | null {
+    const sockets = this.ctx.getWebSockets();
+    const signs = sockets.flatMap((socket) => {
+      const attachment = attachmentOf(socket);
+      const at = lastSignOfLife(attachment, this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? null);
+      return at === null ? [] : [{ socketId: attachment.socketId, at }];
+    });
+    const { quiet, nextCheckAt } = livenessCheck(signs, now);
+    for (const socket of sockets) {
+      if (quiet.includes(attachmentOf(socket).socketId)) this.close(socket, "quiet");
+    }
+    return nextCheckAt;
   }
 
-  private close(ws: WebSocket, code: number, reason: string): void {
-    this.leave(ws);
+  private expire(ws: WebSocket): void {
+    this.close(ws, "expired");
+  }
+
+  private close(ws: WebSocket, reason: RoomClose): void {
+    this.leave(ws, reason);
     try {
-      ws.close(code, reason);
+      ws.close(ROOM_CLOSES[reason].code, ROOM_CLOSES[reason].text);
     } catch {
       // Already closing.
     }
@@ -228,7 +274,7 @@ export class CanvasRoom extends DurableObject<Env> {
    * Tells the others once, even when both the error and the close handler run, and passes the
    * user's budget on, so a new socket does not start with a full one.
    */
-  private leave(ws: WebSocket): void {
+  private leave(ws: WebSocket, reason: LeaveReason): void {
     const attachment = attachmentOf(ws);
     if (attachment.hasLeft) return;
     ws.serializeAttachment({ ...attachment, hasLeft: true } satisfies Attachment);
@@ -242,7 +288,7 @@ export class CanvasRoom extends DurableObject<Env> {
       // waitUntil the room could be evicted first and keep the budget until it next wakes.
       this.ctx.waitUntil(this.keepBudget(attachment.userId, next.keep));
     }
-    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId }));
+    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId, reason }));
   }
 
   private broadcast(sender: WebSocket, message: string | ArrayBuffer): void {
@@ -253,11 +299,7 @@ export class CanvasRoom extends DurableObject<Env> {
       if (delivery === "expire") {
         this.expire(peer);
       } else if (delivery === "send") {
-        try {
-          peer.send(message);
-        } catch {
-          // The peer is closing. Its close handler tells the others.
-        }
+        trySend(peer, message);
       }
     }
   }
@@ -276,6 +318,20 @@ const REVOCATION_KEY = "revocation";
  */
 const REVOCATION_KEPT_MS = TICKET_TTL_MS + 4 * 60_000;
 const budgetKey = (userId: string) => `${BUDGET_PREFIX}${userId}`;
+
+/** The earliest of the times, or null when there is none. */
+function earliest(...times: (number | null)[]): number | null {
+  const due = times.filter((at) => at !== null);
+  return due.length > 0 ? Math.min(...due) : null;
+}
+
+function trySend(socket: WebSocket, message: string | ArrayBuffer): void {
+  try {
+    socket.send(message);
+  } catch {
+    // The socket is closing. Its close handler tells the others.
+  }
+}
 
 function attachmentOf(socket: WebSocket): Attachment {
   return socket.deserializeAttachment() as Attachment;

@@ -7,12 +7,16 @@ import {
   deliveryFor,
   fullBudget,
   isExpired,
+  lastSignOfLife,
+  livenessCheck,
   MAX_MESSAGE_BYTES,
   MESSAGE_BURST,
   MESSAGES_PER_SECOND,
   messageBytes,
   MIN_REPLACE_AGE_MS,
   nextAlarm,
+  PING_INTERVAL_MS,
+  QUIET_MS,
   refillsAt,
   socketToReplace,
   spend,
@@ -208,4 +212,45 @@ test("a user with fewer than two sockets takes the place of the oldest socket of
 test("a socket younger than the replace age is kept, so two surfaces cannot evict each other in a loop", () => {
   const young = now - MIN_REPLACE_AGE_MS + 1;
   assert.equal(socketToReplace([socket("a", 1, false, young), socket("a", 2, false, young + 1)], "a", now), null);
+});
+
+test("a presence socket's last sign of life is the newest of its open, its last message and its last pong", () => {
+  const presence = (heardAt: number, hasLeft?: boolean): Attachment => ({ ...socket("a", now + 600_000, hasLeft), liveness: { heardAt } });
+  assert.equal(lastSignOfLife(presence(now), null), now);
+  assert.equal(lastSignOfLife(presence(now), now + 8_000), now + 8_000);
+  assert.equal(lastSignOfLife(presence(now + 9_000), now + 8_000), now + 9_000);
+  // Sockets of other rooms, and sockets that already left, are not checked.
+  assert.equal(lastSignOfLife(socket("a", now + 600_000), now + 8_000), null);
+  assert.equal(lastSignOfLife(presence(now, true), null), null);
+});
+
+test("a presence socket silent for longer than three pings is quiet", () => {
+  const signs = [
+    { socketId: "a1", at: now - QUIET_MS },
+    { socketId: "b1", at: now - QUIET_MS - 1 },
+  ];
+  assert.deepEqual(livenessCheck(signs, now).quiet, ["b1"]);
+  // A room with no presence socket left is not woken for them.
+  assert.equal(livenessCheck(signs.slice(1), now).nextCheckAt, null);
+  assert.deepEqual(livenessCheck([], now), { quiet: [], nextCheckAt: null });
+});
+
+test("a socket that pings is kept, and one that stops is closed 12 to 16 seconds after its last sign of life", () => {
+  // The alarm runs `livenessCheck` at each `nextCheckAt`, with the newest pong the runtime gave by then.
+  const closesAt = (lastPing: number) => {
+    const pongs = Array.from({ length: lastPing / PING_INTERVAL_MS }, (_, index) => now + (index + 1) * PING_INTERVAL_MS);
+    let at = now + QUIET_MS + PING_INTERVAL_MS;
+    for (let checks = 0; checks < 1_000; checks += 1) {
+      const heard = Math.max(now, ...pongs.filter((pong) => pong <= at));
+      const { quiet, nextCheckAt } = livenessCheck([{ socketId: "a1", at: heard }], at);
+      if (quiet.length > 0) return { at, heard };
+      at = nextCheckAt!;
+    }
+    assert.fail("never closed");
+  };
+  for (const lastPing of [0, 4_000, 60_000, 3_600_000]) {
+    const closed = closesAt(lastPing);
+    assert.equal(closed.heard, now + lastPing);
+    assert.ok(closed.at - closed.heard > QUIET_MS && closed.at - closed.heard <= QUIET_MS + PING_INTERVAL_MS, String(lastPing));
+  }
 });

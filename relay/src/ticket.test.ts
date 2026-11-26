@@ -65,7 +65,20 @@ test("a revocation reaches the canvas room and every channel room of the couple"
   const names = roomNames("couple-1");
   assert.equal(names[0], "couple-1");
   assert.ok(names.includes("couple-1:call"));
+  assert.ok(names.includes("couple-1:presence"));
   assert.ok(names.includes("couple-1:draw_and_guess"));
+});
+
+test("a revocation that names a channel reaches that channel's room only", async () => {
+  const revocation = await verifyRevocation(sign({ c: "couple-1", rv: true, at: now, e: now + 60_000, ch: "presence" }), secret, now);
+  assert.deepEqual(revocation, { coupleId: "couple-1", revokedAt: now, channel: "presence" });
+  assert.equal(roomName(revocation!), "couple-1:presence");
+  for (const ch of ["canvas", "", "presence:x", 7, null]) {
+    assert.equal(await verifyRevocation(sign({ c: "couple-1", rv: true, at: now, e: now + 60_000, ch }), secret, now), null, JSON.stringify(ch));
+  }
+  // A presence ticket is not a revocation, and a presence revocation is not a ticket.
+  assert.equal(await verifyRevocation(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "presence" }), secret, now), null);
+  assert.equal(await verifyTicket(sign({ c: "couple-1", u: "user-1", rv: true, at: now, e: now + 60_000, ch: "presence" }), secret, now), null);
 });
 
 test("a ticket that may have been signed before the revocation is refused", () => {

@@ -1,6 +1,6 @@
 /**
- * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket` and
- * `calls:create_call_live_ticket` in Convex:
+ * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket`,
+ * `calls:create_call_live_ticket` and `appPresence:create_presence_live_ticket` in Convex:
  * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel}).hex(hmacSha256(payload))`.
  * Convex already checked that the user may draw with this couple.
  * Without `ch` the socket joins the couple's widget canvas room. With `ch` it joins the
@@ -9,10 +9,11 @@
 export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string };
 
 /**
- * The channels a ticket may name: every game kind, and `call`. A game's channel is its kind, and
- * Convex issues tickets for every kind in `GAME_KINDS` (backend/convex/lib/validators.ts), so keep
- * the game kinds here the same as that list (scripts/check-repo-rules.mjs checks it). `call`
- * carries the setup messages of a voice or video call, and `calls:create_call_live_ticket` issues it.
+ * The channels a ticket may name: every game kind, `call` and `presence`. A game's channel is its
+ * kind, and Convex issues tickets for every kind in `GAME_KINDS` (backend/convex/lib/validators.ts),
+ * so keep the game kinds here the same as that list (scripts/check-repo-rules.mjs checks it). `call`
+ * carries the setup messages of a voice or video call. `presence` carries where in the app each
+ * partner is, while the app is in front.
  */
 export const ALLOWED_CHANNELS: readonly string[] = [
   "draw_and_guess",
@@ -27,11 +28,12 @@ export const ALLOWED_CHANNELS: readonly string[] = [
   "piccante",
   "guess_my_spot",
   "call",
+  "presence",
 ];
 
-/** The Durable Object name for a ticket's room. */
-export function roomName(ticket: Ticket): string {
-  return ticket.channel === undefined ? ticket.coupleId : `${ticket.coupleId}:${ticket.channel}`;
+/** The Durable Object name for the room of a ticket or a revocation. */
+export function roomName(room: { coupleId: string; channel?: string }): string {
+  return room.channel === undefined ? room.coupleId : `${room.coupleId}:${room.channel}`;
 }
 
 /** Every room of a couple: the widget canvas room and one per channel. */
@@ -75,21 +77,27 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
   if (claims.e <= now) return null;
   if (claims.ch === undefined) return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e };
-  if (typeof claims.ch !== "string" || !ALLOWED_CHANNELS.includes(claims.ch)) return null;
+  if (!isAllowedChannel(claims.ch)) return null;
   return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e, channel: claims.ch };
 }
 
+function isAllowedChannel(channel: unknown): channel is string {
+  return typeof channel === "string" && ALLOWED_CHANNELS.includes(channel);
+}
+
 /**
- * A revocation from Convex, sent when a relationship ends (`revoke_couple` in
- * backend/convex/liveRelay.ts): `{c: coupleId, rv: true, at: endedAtMs, e: expiresAtMs}`. `rv` keeps
- * a ticket and a revocation apart, so neither works as the other. `at` is the end by Convex's clock,
- * the clock that dates tickets.
+ * A revocation from Convex (backend/convex/liveRelay.ts): `{c: coupleId, rv: true, at: revokedAtMs,
+ * e: expiresAtMs, ch?: channel}`. Without `ch` it reaches every room of the couple, as when their
+ * relationship ends. With `ch` it reaches that channel's room only. `rv` keeps a ticket and a
+ * revocation apart, so neither works as the other. `at` is by Convex's clock, the clock that dates tickets.
  */
-export type Revocation = { coupleId: string; revokedAt: number };
+export type Revocation = { coupleId: string; revokedAt: number; channel?: string };
 
 export async function verifyRevocation(raw: string, secret: string, now: number): Promise<Revocation | null> {
   const claims = await verifySigned(raw, secret);
   if (!claims || claims.rv !== true || typeof claims.c !== "string") return null;
   if (typeof claims.at !== "number" || typeof claims.e !== "number" || claims.e <= now) return null;
-  return { coupleId: claims.c, revokedAt: claims.at };
+  if (claims.ch === undefined) return { coupleId: claims.c, revokedAt: claims.at };
+  if (!isAllowedChannel(claims.ch)) return null;
+  return { coupleId: claims.c, revokedAt: claims.at, channel: claims.ch };
 }

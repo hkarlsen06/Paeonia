@@ -11,7 +11,26 @@ export type Attachment = {
   hasLeft?: boolean;
   /** When the socket's ticket expires, by Convex's clock. A revocation closes the sockets whose ticket predates it. */
   ticketExpiresAt: number;
+  /**
+   * Set on presence sockets, which must show they are alive (`lastSignOfLife`). `heardAt` is when the
+   * socket opened or last sent a message.
+   */
+  liveness?: { heardAt: number };
 };
+
+/**
+ * Why a socket left, as the `left` event names it, and the code and text the room closes it with.
+ * `closed` is the app or the network, so the room sends no close of its own.
+ */
+export const ROOM_CLOSES = {
+  expired: { code: 4001, text: "session expired" },
+  replaced: { code: 4002, text: "replaced by a newer connection" },
+  budget: { code: 4003, text: "too many messages" },
+  revoked: { code: 4004, text: "access revoked" },
+  quiet: { code: 4005, text: "no ping" },
+} as const;
+export type RoomClose = keyof typeof ROOM_CLOSES;
+export type LeaveReason = RoomClose | "closed";
 
 /** A socket must reconnect with a fresh ticket after this, so Convex checks access again. */
 export const SESSION_MS = 10 * 60_000;
@@ -162,4 +181,40 @@ export function nextAlarm(attachments: Attachment[], kept: Budget[]): number | n
     ...kept.map(refillsAt),
   ];
   return times.length === 0 ? null : Math.min(...times);
+}
+
+/**
+ * A presence socket sends `ping` this often. The runtime answers `pong` without waking the room, so
+ * a ping is never forwarded.
+ */
+export const PING = "ping";
+export const PONG = "pong";
+export const PING_INTERVAL_MS = 4_000;
+/** A presence socket silent for longer than this is closed with 4005. Two pings may be lost on the way. */
+export const QUIET_MS = 3 * PING_INTERVAL_MS;
+
+/**
+ * When a presence socket last showed it is alive: the newest of its open, its last message and
+ * `pongAt`, when the runtime last answered its ping. Null for a socket the room does not check.
+ */
+export function lastSignOfLife(attachment: Attachment, pongAt: number | null): number | null {
+  if (attachment.liveness === undefined || attachment.hasLeft) return null;
+  return Math.max(attachment.liveness.heardAt, pongAt ?? 0);
+}
+
+/**
+ * The presence sockets to close because they went quiet, and when to look again, or null when no
+ * other socket needs a look. The look comes one ping after a socket could first turn quiet, so a
+ * room with presence sockets wakes about every 12 to 16 seconds and closes a quiet socket within 16.
+ */
+export function livenessCheck(
+  signs: { socketId: string; at: number }[],
+  now: number,
+): { quiet: string[]; nextCheckAt: number | null } {
+  const quiet = signs.filter((sign) => now - sign.at > QUIET_MS);
+  const alive = signs.filter((sign) => !quiet.includes(sign));
+  return {
+    quiet: quiet.map((sign) => sign.socketId),
+    nextCheckAt: alive.length === 0 ? null : Math.min(...alive.map((sign) => sign.at)) + QUIET_MS + PING_INTERVAL_MS,
+  };
 }
