@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
-import { createCouple, newTest } from "./test.setup";
+import { createCouple, newTest, type TestConvex } from "./test.setup";
 
 const leave = () => ({
   p_client_operation_id: newUuid(),
@@ -10,6 +10,11 @@ const leave = () => ({
   p_client_sequence: 1,
   p_local_created_at: new Date().toISOString(),
 });
+
+const scheduledRevocations = async (t: TestConvex) =>
+  (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect()))
+    .filter((job) => job.name === "liveRelay:revoke_presence")
+    .map((job) => job.args[0]);
 
 describe("closing a couple's relay rooms", () => {
   let fetchMock: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
@@ -53,6 +58,22 @@ describe("closing a couple's relay rooms", () => {
     const couple = await createCouple(t);
     await t.action(internal.liveRelay.revoke_couple, { couple_id: couple.coupleId, ended_at: new Date().toISOString() });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("turning \"Show when I'm here\" on or off closes the couple's presence room only", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await couple.first.as.mutation(api.appPresence.set_shows_presence, { p_shows: true });
+    expect(await scheduledRevocations(t)).toEqual([]);
+
+    await couple.first.as.mutation(api.appPresence.set_shows_presence, { p_shows: false });
+    expect(await scheduledRevocations(t)).toEqual([{ couple_id: couple.coupleId }]);
+    await t.action(internal.liveRelay.revoke_presence, { couple_id: couple.coupleId });
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe("https://relay.example.test/revoke");
+    const token = (init.headers as Record<string, string>).Authorization.replace(/^Bearer /, "");
+    const claims = JSON.parse(atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+    expect(claims).toMatchObject({ c: couple.coupleId, rv: true, ch: "presence" });
   });
 
   test("a failed revocation tries again", async () => {

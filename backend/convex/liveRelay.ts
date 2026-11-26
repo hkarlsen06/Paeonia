@@ -17,10 +17,10 @@ export const couple_still_ended = internalQuery({
 });
 
 /**
- * Closes the couple's live drawing, game and call rooms on the relay when their relationship
- * ends (`endRelationshipForPair`), so no socket opened before the end keeps passing messages.
- * A failure tries again a few times, unless the couple was brought back meanwhile. Each socket
- * ends on its own within 10 minutes regardless.
+ * Closes the couple's live drawing, game, call and presence rooms on the relay when their
+ * relationship ends (`endRelationshipForPair`), so no socket opened before the end keeps passing
+ * messages. A failure tries again a few times, unless the couple was brought back meanwhile. Each
+ * socket ends on its own within 10 minutes regardless.
  */
 export const revoke_couple = internalAction({
   args: {
@@ -37,28 +37,60 @@ export const revoke_couple = internalAction({
     if (!(await ctx.runQuery(internal.liveRelay.couple_still_ended, { couple_id: args.couple_id, ended_at: args.ended_at }))) {
       return null;
     }
-    let failure: string;
-    try {
-      const signed = await signRelayRevocation(args.couple_id, revokedAt);
-      if (!signed) return null;
-      const response = await fetch(signed.url, { method: "POST", headers: { Authorization: `Bearer ${signed.token}` } });
-      if (response.ok) return null;
-      failure = `status ${response.status}`;
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
-    }
-    const attempt = args.attempt ?? 0;
-    const delay = RETRY_DELAYS_MS[attempt];
-    if (delay === undefined) {
-      console.error(`[live-relay] revoking couple ${args.couple_id} failed every try: ${failure}`);
-      return null;
-    }
-    console.warn(`[live-relay] revoking couple ${args.couple_id} failed (${failure}), trying again`);
-    await ctx.scheduler.runAfter(delay, internal.liveRelay.revoke_couple, {
-      ...args,
-      revoked_at: revokedAt,
-      attempt: attempt + 1,
-    });
+    const failure = await postRevocation({ coupleId: args.couple_id, revokedAtMs: revokedAt });
+    if (failure === null) return null;
+    await tryAgain(`revoking couple ${args.couple_id}`, failure, args.attempt, (delay, attempt) =>
+      ctx.scheduler.runAfter(delay, internal.liveRelay.revoke_couple, { ...args, revoked_at: revokedAt, attempt }));
     return null;
   },
 });
+
+/**
+ * Closes the couple's presence room on the relay when either partner turns "Show when I'm here" on
+ * or off (`set_shows_presence`), and makes it refuse the tickets signed before. The app reconnects
+ * with a new ticket, which checks the setting again. A failure tries again a few times.
+ */
+export const revoke_presence = internalAction({
+  args: {
+    couple_id: v.string(),
+    /** When the first try ran, after the change committed. Retries sign the same time. */
+    revoked_at: v.optional(v.number()),
+    attempt: v.optional(v.number()),
+  },
+  handler: async (ctx, args): Promise<null> => {
+    const revokedAt = args.revoked_at ?? Date.now();
+    const failure = await postRevocation({ coupleId: args.couple_id, revokedAtMs: revokedAt, channel: "presence" });
+    if (failure === null) return null;
+    await tryAgain(`revoking the presence room of couple ${args.couple_id}`, failure, args.attempt, (delay, attempt) =>
+      ctx.scheduler.runAfter(delay, internal.liveRelay.revoke_presence, { ...args, revoked_at: revokedAt, attempt }));
+    return null;
+  },
+});
+
+/** Posts a signed revocation. Returns why it failed, or null when it went through or the relay is not configured. */
+async function postRevocation(args: Parameters<typeof signRelayRevocation>[0]): Promise<string | null> {
+  try {
+    const signed = await signRelayRevocation(args);
+    if (!signed) return null;
+    const response = await fetch(signed.url, { method: "POST", headers: { Authorization: `Bearer ${signed.token}` } });
+    return response.ok ? null : `status ${response.status}`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** Schedules the next try of a failed revocation, or logs that every try failed. */
+async function tryAgain(
+  what: string,
+  failure: string,
+  attempt: number | undefined,
+  schedule: (delay: number, attempt: number) => Promise<unknown>,
+): Promise<void> {
+  const delay = RETRY_DELAYS_MS[attempt ?? 0];
+  if (delay === undefined) {
+    console.error(`[live-relay] ${what} failed every try: ${failure}`);
+    return;
+  }
+  console.warn(`[live-relay] ${what} failed (${failure}), trying again`);
+  await schedule(delay, (attempt ?? 0) + 1);
+}

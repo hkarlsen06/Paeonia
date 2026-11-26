@@ -1,12 +1,14 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
-import type { WriterCtx } from "./lib/db";
+import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { uuidArg } from "./lib/ids";
+import { signLiveTicket } from "./lib/liveTicket";
 import { clearMemberStatusPart, findMemberStatus, writeMemberStatus } from "./lib/memberStatus";
 import {
   appRoom,
@@ -20,6 +22,7 @@ import {
 } from "./lib/presence";
 import { nowIso } from "./lib/time";
 import { findProfile, updateProfile } from "./lib/profiles";
+import { consumeRateLimit } from "./lib/rateLimits";
 
 // Whether the partner has Paeonia open, and where in it they are: a game, the drawing, a memory's
 // photo, a chat, or typing in one. The app shows it as the partner's floating avatar. Each person can turn it off,
@@ -85,10 +88,19 @@ export const set_app_presence = mutation({
   },
 });
 
+/** Whether the caller shows their presence, and the partner with their own setting. */
+async function presenceSettings(ctx: ReaderCtx, coupleId: string, userId: string) {
+  const shows = showsPresence(await findProfile(ctx, userId));
+  const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id;
+  const partner = partnerId === undefined ? null : { id: partnerId, shows: showsPresence(await findProfile(ctx, partnerId)) };
+  return { shows, partner };
+}
+
 /**
  * Turns "Show when I'm here" on or off. Off takes the caller out of the app rooms at once. Either
  * change deletes when each of the two last left the app, so nobody sees a time from while one of
- * them could not see the other's.
+ * them could not see the other's, and closes the couple's presence room on the relay, so its sockets
+ * reconnect with a ticket that checks the setting again.
  */
 export const set_shows_presence = mutation({
   args: { p_shows: v.boolean() },
@@ -107,29 +119,48 @@ export const set_shows_presence = mutation({
         await forgetOfflineRoomUser(ctx, appRoom(coupleId), member.user_id);
         await clearMemberStatusPart(ctx, coupleId, member.user_id, "left_app_at");
       }
+      await ctx.scheduler.runAfter(0, internal.liveRelay.revoke_presence, { couple_id: coupleId });
     }
     return { shows_presence: args.p_shows };
   },
 });
 
 /**
- * The caller's own setting, and where the partner is while they have the app open. `partner` is
- * null unless both partners show their presence and the partner is in the app room. Its `games`
- * are the game screens they have open, `drawing` whether the drawing is open and `memory_photo` the
- * memory photo they look at. `chat` is the chat screen they have open and `typing` the chat they
- * type in, each a `ChatPlace`. It reads no clock. The presence component ends each room after its
- * timeout, which updates this query.
+ * The caller's own setting, the partner's (`partner_shows_presence`, false without a partner), and
+ * where the partner is while they have the app open. `partner` is null unless both partners show
+ * their presence and the partner is in the app room. Its `games` are the game screens they have
+ * open, `drawing` whether the drawing is open and `memory_photo` the memory photo they look at.
+ * `chat` is the chat screen they have open and `typing` the chat they type in, each a `ChatPlace`.
+ * It reads no clock. The presence component ends each room after its timeout, which updates this query.
  */
 export const get_partner_presence = query({
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const shows = showsPresence(await findProfile(ctx, userId));
-    const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id;
-    if (!shows || partnerId === undefined || !showsPresence(await findProfile(ctx, partnerId))) {
-      return { shows_presence: shows, partner: null };
-    }
-    return { shows_presence: shows, partner: await placesInApp(ctx, coupleId, partnerId) };
+    const { shows, partner } = await presenceSettings(ctx, coupleId, userId);
+    return {
+      shows_presence: shows,
+      partner_shows_presence: partner?.shows ?? false,
+      partner: shows && partner?.shows ? await placesInApp(ctx, coupleId, partner.id) : null,
+    };
+  },
+});
+
+/**
+ * A 60-second ticket for the couple's presence room on the relay (`<couple>:presence`), which tells
+ * the partner at once when this phone comes to Paeonia, leaves it or moves between screens. Null
+ * while either partner hides their presence, or while the relay is not configured.
+ */
+export const create_presence_live_ticket = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireUserId(ctx);
+    await assertNoPendingAccountDeletion(ctx, userId);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    await consumeRateLimit(ctx, "liveTicket", userId);
+    const { shows, partner } = await presenceSettings(ctx, coupleId, userId);
+    if (!shows || !partner?.shows) return null;
+    return await signLiveTicket({ coupleId, userId, channel: "presence" });
   },
 });

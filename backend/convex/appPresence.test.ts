@@ -23,6 +23,7 @@ const enterApp = (user: TestUser, drawing = false) => setInApp(user, true, drawi
 const setShows = (user: TestUser, shows: boolean) =>
   user.as.mutation(api.appPresence.set_shows_presence, { p_shows: shows });
 const partnerOf = (user: TestUser) => user.as.query(api.appPresence.get_partner_presence, {});
+const presenceTicketOf = (user: TestUser) => user.as.mutation(api.appPresence.create_presence_live_ticket, {});
 const lastInAppOf = async (user: TestUser) => {
   const partner = (await user.as.query(api.memberStatus.get_partner_status, {})).partner;
   return { in_app: partner?.in_app, last_in_app_at: partner?.last_in_app_at };
@@ -39,8 +40,40 @@ describe("access", () => {
       expect((await failure(enterApp(user))).code).toBe("42501");
       expect((await failure(setShows(user, false))).code).toBe("42501");
       expect((await failure(partnerOf(user))).code).toBe("42501");
+      expect((await failure(presenceTicketOf(user))).code).toBe("42501");
     }
     expect(await inAppRoom(t, unpaid.coupleId)).toEqual([]);
+  });
+});
+
+describe("presence room ticket", () => {
+  beforeEach(() => {
+    process.env.PAEONIA_LIVE_RELAY_URL = "wss://relay.example.test/canvas";
+    process.env.PAEONIA_LIVE_RELAY_SECRET = "relay-secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+  });
+  afterEach(() => {
+    delete process.env.PAEONIA_LIVE_RELAY_URL;
+    delete process.env.PAEONIA_LIVE_RELAY_SECRET;
+    vi.unstubAllGlobals();
+  });
+
+  test("is signed for the presence room only while both partners show their presence", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const ticket = await presenceTicketOf(couple.first);
+    const claims = JSON.parse(atob(ticket!.ticket.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+    expect(claims).toMatchObject({ c: couple.coupleId, u: couple.first.userId, ch: "presence" });
+
+    await setShows(couple.second, false);
+    expect(await presenceTicketOf(couple.first)).toBeNull();
+    expect(await presenceTicketOf(couple.second)).toBeNull();
+    expect(await partnerOf(couple.first)).toMatchObject({ shows_presence: true, partner_shows_presence: false });
+    expect(await partnerOf(couple.second)).toMatchObject({ shows_presence: false, partner_shows_presence: true });
+
+    await setShows(couple.second, true);
+    expect(await presenceTicketOf(couple.second)).not.toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
 
@@ -48,11 +81,12 @@ describe("partner presence", () => {
   test("shows the partner only while they are in the app", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    expect(await partnerOf(couple.second)).toEqual({ shows_presence: true, partner: null });
+    expect(await partnerOf(couple.second)).toEqual({ shows_presence: true, partner_shows_presence: true, partner: null });
 
     await enterApp(couple.first);
     expect(await partnerOf(couple.second)).toEqual({
       shows_presence: true,
+      partner_shows_presence: true,
       partner: { games: [], drawing: false, memory_photo: null, chat: null, typing: null },
     });
     expect((await partnerOf(couple.first)).partner).toBeNull();
@@ -92,8 +126,8 @@ describe("partner presence", () => {
 
     expect(await setShows(couple.first, false)).toEqual({ shows_presence: false });
     expect((await inAppRoom(t, couple.coupleId)).map((row) => row.userId)).toEqual([couple.second.userId]);
-    expect(await partnerOf(couple.first)).toEqual({ shows_presence: false, partner: null });
-    expect(await partnerOf(couple.second)).toEqual({ shows_presence: true, partner: null });
+    expect(await partnerOf(couple.first)).toEqual({ shows_presence: false, partner_shows_presence: true, partner: null });
+    expect(await partnerOf(couple.second)).toEqual({ shows_presence: true, partner_shows_presence: false, partner: null });
 
     // A heartbeat from a phone that has not heard of the change yet shows nothing.
     await enterApp(couple.first);
@@ -102,8 +136,8 @@ describe("partner presence", () => {
     await setShows(couple.first, true);
     await enterApp(couple.first);
     await setShows(couple.second, false);
-    expect(await partnerOf(couple.second)).toEqual({ shows_presence: false, partner: null });
-    expect(await partnerOf(couple.first)).toEqual({ shows_presence: true, partner: null });
+    expect(await partnerOf(couple.second)).toEqual({ shows_presence: false, partner_shows_presence: true, partner: null });
+    expect(await partnerOf(couple.first)).toEqual({ shows_presence: true, partner_shows_presence: false, partner: null });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
