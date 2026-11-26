@@ -15,8 +15,8 @@ import UIKit
 /// check on it. `hidesWidget` leaves the widget out while a picture of its drawing
 /// flies in, so nothing that looks like a second drawing shows under the picture. The
 /// drawing's place is `WidgetHomeScreenMockDrawingSlot`. Once it turns false, the
-/// drawing shows at once where the picture landed and the rest of the widget fades in
-/// around it.
+/// drawing shows at once where the picture landed and the widget grows out of it,
+/// showing its name and time as its edge passes them.
 struct WidgetHomeScreenMock: View {
     let drawing: UIImage
     var authorName: String?
@@ -29,6 +29,8 @@ struct WidgetHomeScreenMock: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popCount = 0
+    /// The drawing's square in the widget, where the widget grows from.
+    @State private var drawingFrame: CGRect = .zero
 
     private var showsPress: Bool { !isAdded && activeStep == 0 }
     private var jiggles: Bool { !isAdded && (1...3).contains(activeStep ?? -1) }
@@ -101,27 +103,34 @@ struct WidgetHomeScreenMock: View {
 
     // MARK: Widget
 
-    private static let widgetFadeIn = PaeoniaMotion.easeOut(duration: 0.3)
+    private static let widgetGrowth = Animation.spring(duration: 0.55, bounce: 0)
+    private nonisolated static let widgetSpace = "WidgetHomeScreenMock.widget"
 
     private func widget(metrics: Metrics, time: TimeInterval) -> some View {
         let side = metrics.widgetSide
         // Read here, since the keyframe closure can't read view state.
         let pops = !reduceMotion
+        let tile = WidgetGrowingOutOfDrawing(
+            drawing: drawingFrame,
+            cornerRadius: side * 0.065,
+            growth: hidesWidget ? 0 : 1
+        )
 
         return VStack(alignment: .leading, spacing: side * 0.03) {
             widgetDrawing
 
             widgetFooter(side: side)
-                .opacity(hidesWidget ? 0 : 1)
-                .animation(Self.widgetFadeIn, value: hidesWidget)
         }
         .padding(side * 0.05)
         .frame(width: side, height: side * 1.05)
+        .coordinateSpace(.named(Self.widgetSpace))
+        .mask {
+            tile.animation(reduceMotion ? nil : Self.widgetGrowth, value: hidesWidget)
+        }
         .background {
-            RoundedRectangle(cornerRadius: side * 0.065, style: .continuous)
+            tile
                 .fill(.paeoniaBackgroundPrimary)
-                .opacity(hidesWidget ? 0 : 1)
-                .animation(Self.widgetFadeIn, value: hidesWidget)
+                .animation(reduceMotion ? nil : Self.widgetGrowth, value: hidesWidget)
         }
         .overlay(alignment: .topTrailing) {
             if isAdded {
@@ -153,6 +162,9 @@ struct WidgetHomeScreenMock: View {
                 .accessibilityHidden(true)
                 .frame(width: drawingSide, height: drawingSide)
                 .opacity(hidesWidget ? 0 : 1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.widgetSpace)) } action: {
+                    drawingFrame = $0
+                }
                 .anchorPreference(key: WidgetHomeScreenMockDrawingSlot.self, value: .bounds) { $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -274,6 +286,33 @@ struct WidgetHomeScreenMock: View {
             return .zero
         }
         return .degrees(sin(time * 2 * .pi * 6 + Double(index) * 1.7) * 1.8)
+    }
+}
+
+/// The widget's tile growing out of its drawing: the drawing's square at a growth of 0,
+/// the whole tile at 1.
+private nonisolated struct WidgetGrowingOutOfDrawing: Shape {
+    let drawing: CGRect
+    let cornerRadius: CGFloat
+    var growth: CGFloat
+
+    var animatableData: CGFloat {
+        get { growth }
+        set { growth = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        func mix(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
+            start + (end - start) * growth
+        }
+        let frame = CGRect(
+            x: mix(drawing.minX, rect.minX),
+            y: mix(drawing.minY, rect.minY),
+            width: mix(drawing.width, rect.width),
+            height: mix(drawing.height, rect.height)
+        )
+        let corner = mix(DrawingCanvasShape.cornerRadius(in: drawing), cornerRadius)
+        return RoundedRectangle(cornerRadius: corner, style: .continuous).path(in: frame)
     }
 }
 

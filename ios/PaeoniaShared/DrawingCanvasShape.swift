@@ -5,7 +5,10 @@ import SwiftUI
 /// saved drawing shown smaller in the app or the widget keeps the same corners.
 nonisolated struct DrawingCanvasShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let radius = min(rect.width, rect.height) * 28 / 360
-        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+        RoundedRectangle(cornerRadius: Self.cornerRadius(in: rect), style: .continuous).path(in: rect)
+    }
+
+    static func cornerRadius(in rect: CGRect) -> CGFloat {
+        min(rect.width, rect.height) * 28 / 360
     }
 }

@@ -166,7 +166,11 @@ struct WelcomeFlowView: View {
             if !reduceMotion {
                 // The canvas's tools are mostly gone before the picture sets off.
                 try? await Task.sleep(for: .seconds(0.2))
-                withAnimation(Self.glide) {
+                // Hands over only once the picture holds still, which is after the Home
+                // Screen has come in. A spring counts as done a little before that, when
+                // the picture was still larger than the widget's drawing and the Home
+                // Screen around it still see-through.
+                withAnimation(Self.glide, completionCriteria: .removed) {
                     advance(handOff.id, to: .gliding)
                 } completion: {
                     advance(handOff.id, to: .landed)
