@@ -17,12 +17,15 @@ Read this before changing game functions, presence rooms, the Cloudflare relay o
 
 ## Live relay
 
-`relay/` is a Cloudflare Worker at `wss://relay.paeonia.no/canvas`. It forwards drawing, game and call messages between the two partners of one couple and stores none of them. The connection limits are in `relay/src/room.ts`.
+`relay/` is a Cloudflare Worker at `wss://relay.paeonia.no/canvas`. It forwards drawing, game, call and presence messages between the two partners of one couple and stores none of them. The connection limits are in `relay/src/room.ts`.
 
 - Rooms are Durable Objects in the EU jurisdiction. A room's id depends on the jurisdiction, so changing it moves every couple to new rooms. That is harmless, because a room holds no content, only each person's remaining send budget.
 - A person's sockets share one budget, and a new socket starts where the last one stopped, so reconnecting gives nothing back.
 - The ticket mutations return null while `PAEONIA_LIVE_RELAY_URL` or `PAEONIA_LIVE_RELAY_SECRET` is unset, and the app then works without the relay.
+- When a socket leaves, the others hear `{"type":"left","id":…,"reason":…}`. `closed` means the app or the network closed it, and the other reasons name the room's close code (`ROOM_CLOSES`).
 - When a relationship ends, `liveRelay:revoke_couple` posts a signed revocation, and the couple's rooms refuse older tickets. A failed revocation retries for about six minutes, which covers the gap while `scripts/deploy-backend` deploys Convex before the relay.
+- The presence room (`<couple>:presence`) holds one socket per phone while Paeonia is in front, so the partner sees the other arrive and leave the moment the socket opens or closes, not after a Convex heartbeat times out. `appPresence:create_presence_live_ticket` returns null while either partner hides their presence, and changing the setting posts a revocation for that room only (`liveRelay:revoke_presence`). The Convex app rooms stay, for readers such as `get_partner_status`.
+- A phone that loses its connection can leave a socket that never closes, so presence sockets send `ping` every 4 seconds. The runtime answers `pong` without waking the room, and the room's alarm closes a socket that has shown no sign of life for 12 seconds with 4005. For this the alarm wakes the room every 12 to 16 seconds, and only while a presence socket is open.
 - The Worker secret `RELAY_TICKET_SECRET` must equal Convex's `PAEONIA_LIVE_RELAY_SECRET`. To rotate it, set one new value in both places (`npx wrangler secret put RELAY_TICKET_SECRET` from `relay/`, and `npx convex env set`).
 
 ## Map proxy
