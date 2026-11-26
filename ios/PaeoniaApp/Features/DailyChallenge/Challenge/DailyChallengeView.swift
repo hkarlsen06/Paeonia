@@ -29,6 +29,8 @@ struct DailyChallengeScreen: View {
     var topicsCard: TopicsCardContent?
     var coupleID: UUID?
     var partnerGameKinds: Set<GameKind> = []
+    /// Set while an open game waits for this tab's bar to go before Games shows it.
+    var hidesTabBarForGame = false
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -60,7 +62,7 @@ struct DailyChallengeScreen: View {
     }
 
     private var hidesTabBar: Bool {
-        isChatOpen || isOpeningChat
+        isChatOpen || isOpeningChat || hidesTabBarForGame
     }
 
     var body: some View {

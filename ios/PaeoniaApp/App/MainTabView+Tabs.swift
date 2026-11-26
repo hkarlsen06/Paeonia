@@ -10,7 +10,6 @@ extension MainTabView {
                 Tab(value: tab) {
                     tabRoot(for: tab)
                         .paeoniaBannerBottomEdge(at: .bottom, isActive: tab == selection.wrappedValue)
-                        .toolbarVisibility(gameTabBarVisibility, for: .tabBar)
                         .modifier(TabBarPlacementReporter { tabBarPlacement = $0 })
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .global).maxY - $0.safeAreaInsets.bottom
@@ -63,7 +62,8 @@ extension MainTabView {
         }
     }
 
-    /// Declare visibility above the tab stacks, before the selected stack appears.
+    /// Declared above the Games stack, before it appears. Only Games gets it there: above
+    /// a stack it overrides every screen in it, so another tab's chat couldn't hide the bar.
     private var gameTabBarVisibility: Visibility {
         (gameChatReturn.isPending || selection.wrappedValue == .games && !gamesPath.isEmpty)
             && hidesTabBarInGames
@@ -384,7 +384,8 @@ extension MainTabView {
             stories: storiesViewModel,
             topicsCard: questionsTopicsCard,
             coupleID: identity.coupleID,
-            partnerGameKinds: Set(gamesViewModel.partnerGameKinds)
+            partnerGameKinds: Set(gamesViewModel.partnerGameKinds),
+            hidesTabBarForGame: gameChatReturn.isPending
         )
     }
 
