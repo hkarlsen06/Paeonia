@@ -88,10 +88,8 @@ struct ExquisiteCorpseScreen: View {
         case .waiting, .watching, .waitingToSync:
             if new.isHere {
                 PaeoniaHaptics.partnerDrawingReceived()
-                GameSound.nudge.play()
-            } else {
-                GameSound.leave.play()
             }
+            GameSound.playPartnerPresence(isHere: new.isHere)
         default:
             break
         }

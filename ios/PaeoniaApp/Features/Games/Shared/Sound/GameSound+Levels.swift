@@ -1,6 +1,8 @@
 /// Bundled files share one loudness target. These levels describe their role in the app.
 /// See docs/game-audio.md before adding sounds or changing the balance.
 nonisolated enum GameSoundLevel: Double, Sendable {
+    /// Something the person may notice or not, such as the partner coming into the game.
+    case hint = 0.12
     case subtle = 0.24
     case interaction = 0.4
     case event = 0.56

@@ -8,10 +8,18 @@ extension View {
         onChange(of: isHere) { wasHere, isHere in
             if !wasHere, isHere {
                 if tapsOnArrival { PaeoniaHaptics.partnerDrawingReceived() }
-                GameSound.nudge.play()
+                GameSound.playPartnerPresence(isHere: true)
             } else if wasHere, !isHere {
-                GameSound.leave.play()
+                GameSound.playPartnerPresence(isHere: false)
             }
         }
+    }
+}
+
+extension GameSound {
+    /// The partner came into the game or left it. Only a hint, so it plays far below the
+    /// `nudge` of a turn.
+    static func playPartnerPresence(isHere: Bool) {
+        (isHere ? GameSound.nudge : .leave).play(level: .hint)
     }
 }
