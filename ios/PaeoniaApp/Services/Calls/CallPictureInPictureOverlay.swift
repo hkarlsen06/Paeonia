@@ -61,7 +61,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
     /// The callout, or else where the partner is, or that they are in another app.
     private var caption: String? {
         if let callout { return callout.title }
-        if presence.isAway { return String(localized: .presencePlaceOtherApp) }
+        if presence.isAway { return String(localized: .presencePlaceNotInApp) }
         return presence.place.map { String(localized: $0.status) }
     }
 

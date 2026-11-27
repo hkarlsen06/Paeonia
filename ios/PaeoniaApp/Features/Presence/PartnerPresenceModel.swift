@@ -182,7 +182,7 @@ final class PartnerPresenceModel {
             if place == ownPlace { return hasJustMet ? .withYou : nil }
             return .place(place, title: place.pillTitle(topicTitle: topicTitle(place)))
         case .away:
-            return .otherApp
+            return .notInApp
         case .hidden, nil:
             return nil
         }

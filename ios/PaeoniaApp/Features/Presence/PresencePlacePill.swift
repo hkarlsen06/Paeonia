@@ -9,7 +9,7 @@ struct PresencePlacePill: View {
         /// On the full call screen, while this person has it open too.
         case withYou
         /// Out of Paeonia during a call, where no picture of theirs turns gray.
-        case otherApp
+        case notInApp
     }
 
     let content: Content
@@ -61,12 +61,12 @@ struct PresencePlacePill: View {
         switch content {
         case let .place(_, title): title
         case .withYou: String(localized: .presenceStatusWithYou)
-        case .otherApp: String(localized: .presencePlaceOtherApp)
+        case .notInApp: String(localized: .presencePlaceNotInApp)
         }
     }
 
     private var hasIcon: Bool {
-        content != .otherApp
+        content != .notInApp
     }
 
     @ViewBuilder
@@ -80,7 +80,7 @@ struct PresencePlacePill: View {
                 .foregroundStyle(.paeoniaPresence)
                 .frame(width: 20 * scale, height: 20 * scale)
                 .accessibilityHidden(true)
-        case .otherApp:
+        case .notInApp:
             EmptyView()
         }
     }

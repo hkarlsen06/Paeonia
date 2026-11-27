@@ -42095,7 +42095,7 @@
         }
       }
     },
-    "presence.place.otherApp" : {
+    "presence.place.notInApp" : {
       "comment" : "Pill under the partner's face or video during a call while the partner has left Paeonia. They may be on the Home Screen, so it never says another app.",
       "extractionState" : "manual",
       "localizations" : {
