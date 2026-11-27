@@ -27,7 +27,7 @@
         {"name": "LudoHome", "recorded": true},
         {"name": "ConnectFourDrop", "recorded": true, "n": 3},
         {"name": "Fold", "recorded": true, "n": 8},
-        {"name": "Flip", "sound": ["paper/card", "slide/paper"], "n": 3, "axes": {"bright": -0.5, "hard": -0.5}},
+        {"name": "Flip", "recorded": true, "n": 3},
         {"name": "Slide", "recorded": true},
         {"name": "Page", "recorded": true, "n": 4},
         {"name": "PiccanteBite", "recorded": true, "n": 5},
