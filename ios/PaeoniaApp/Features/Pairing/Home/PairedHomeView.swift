@@ -395,7 +395,6 @@ extension PairedHomeView {
                     .matchedGeometryEffect(
                         id: HomeLayoutSwitchCard.tiles, in: layoutSwitch, isSource: !usesMapHeader
                     )
-                    .layoutValue(key: HomeWideRole.self, value: .tiles)
                 mapCard
                 visitMemoryAsk
                 laterRecapCard
