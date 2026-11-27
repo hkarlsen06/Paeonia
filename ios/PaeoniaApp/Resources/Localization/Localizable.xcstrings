@@ -42096,19 +42096,19 @@
       }
     },
     "presence.place.otherApp" : {
-      "comment" : "Pill under the partner's face or video during a call while the partner has left Paeonia for another app.",
+      "comment" : "Pill under the partner's face or video during a call while the partner has left Paeonia. They may be on the Home Screen, so it never says another app.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In another app"
+            "value" : "Not in Paeonia"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I en annen app"
+            "value" : "Ikke i Paeonia"
           }
         }
       }
