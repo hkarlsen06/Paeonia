@@ -181,6 +181,24 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.status?.pill == .game(.connectFour))
     }
 
+    /// The pill says "Here with you" a moment as the partner arrives, but not for a partner who
+    /// was already there when the app opened.
+    @Test func meetingThePartnerSaysHereWithYouForAMoment() async throws {
+        let harness = PresenceHarness(metDuration: .milliseconds(100))
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(reading(PartnerPresence(place: .tab(.us))))
+        try await harness.until { harness.model.partner?.presence?.place == .tab(.us) }
+        #expect(harness.model.status?.hasJustMet == false)
+
+        harness.readings.yield(reading(PartnerPresence(place: .tab(.games))))
+        try await harness.until { harness.model.status?.pill == .tab(.games) }
+        harness.readings.yield(reading(PartnerPresence(place: .tab(.us))))
+        try await harness.until { harness.model.status?.hasJustMet == true }
+        try await harness.until { harness.model.status?.hasJustMet == false }
+        #expect(harness.model.status?.pill == nil)
+    }
+
     @Test func thisPhoneTellsThePartnerWhereItIs() async throws {
         let harness = PresenceHarness()
         let task = harness.start()
@@ -230,9 +248,9 @@ private final class PresenceHarness {
     var readings: AsyncStream<PartnerPresenceReading?>.Continuation { gateway.continuation }
     var link: FakePresenceLink { gateway.links[max(gateway.openedLinks - 1, 0)] }
 
-    init() {
+    init(metDuration: Duration = .seconds(2)) {
         gateway = FakePresenceGateway()
-        model = PartnerPresenceModel(gateway: gateway)
+        model = PartnerPresenceModel(gateway: gateway, metDuration: metDuration)
     }
 
     func start() -> Task<Void, Never> {

@@ -34,6 +34,7 @@ final class PartnerPresenceModel {
             if isRunning, isHere, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
             if viewer.place != oldValue.place { sendOwnPresence() }
             dropNoticesAboutTheScreen()
+            followTogether(isNews: isFollowingLive)
         }
     }
     /// The memory photo this person has on screen. `MemoryDetailView` keeps it current, apart from
@@ -69,6 +70,7 @@ final class PartnerPresenceModel {
                 setCallNotice(nil)
             }
             if (callCover == .fullScreen) != (oldValue == .fullScreen) { sendOwnPresence() }
+            followTogether(isNews: isFollowingLive)
         }
     }
     /// What the partner just did, which the call says while it covers the avatar, for a few seconds
@@ -85,10 +87,14 @@ final class PartnerPresenceModel {
     /// Changes each time the partner opens a game's chat while this person is here, so that
     /// game's chat can peek up under it.
     private(set) var partnerOpenedGameChat: PartnerGameChatOpen?
+    /// The partner just got to where this person is, or this person to them, so the pill says "Here
+    /// with you" for a moment before it goes, instead of vanishing as if the partner left.
+    private(set) var hasJustMet = false
 
     private let gateway: any PartnerPresenceGateway
     private let heartbeatInterval: Duration
     private let noticeDuration: Duration
+    private let metDuration: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
     private let now: () -> Date
     /// The last reading of the server's rooms. It stays while the subscription is down.
@@ -112,6 +118,9 @@ final class PartnerPresenceModel {
     private var isSavingShowsPresence = false
     private var noticeTask: Task<Void, Never>?
     private var callNoticeTask: Task<Void, Never>?
+    private var metTask: Task<Void, Never>?
+    /// The partner is where this person is, as `hasJustMet` last saw it.
+    private var isTogether = false
     /// The newest presence write. The next one waits for it, so a leave sent after a heartbeat
     /// reaches the server after it.
     private var lastWrite: Task<Void, Never>?
@@ -125,6 +134,7 @@ final class PartnerPresenceModel {
         gateway: any PartnerPresenceGateway,
         heartbeatInterval: Duration = .seconds(12),
         noticeDuration: Duration = .seconds(5),
+        metDuration: Duration = .seconds(2),
         mode: PresencePillMode = .avatar(notice: nil),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> Date = Date.init
@@ -133,6 +143,7 @@ final class PartnerPresenceModel {
         pill = PresencePill(chosen: mode)
         self.heartbeatInterval = heartbeatInterval
         self.noticeDuration = noticeDuration
+        self.metDuration = metDuration
         self.sleep = sleep
         self.now = now
     }
@@ -149,7 +160,9 @@ final class PartnerPresenceModel {
     }
 
     var status: PresencePillStatus? {
-        PresencePillStatus(partner: partner, notice: mode.shownNotice, viewer: viewer)
+        var status = PresencePillStatus(partner: partner, notice: mode.shownNotice, viewer: viewer)
+        status?.hasJustMet = hasJustMet
+        return status
     }
 
     /// Where this person is, as the partner sees it. The full call screen counts as the call.
@@ -158,14 +171,16 @@ final class PartnerPresenceModel {
     }
 
     /// What the pill on the call says: where the partner is while it is not where this person is,
-    /// "Here with you" while both have the call screen open, or that they are in another app, because
+    /// "Here with you" while both have the call screen open or just after they met, or that they are
+    /// in another app, because
     /// no picture of theirs turns gray on the call. Nil while either hides their presence.
     var callPill: PresencePlacePill.Content? {
         switch partner {
         case let .here(presence):
             guard let place = presence.place else { return nil }
             if place == .call, ownPlace == .call { return .withYou }
-            return place == ownPlace ? nil : .place(place, title: place.pillTitle(topicTitle: topicTitle(place)))
+            if place == ownPlace { return hasJustMet ? .withYou : nil }
+            return .place(place, title: place.pillTitle(topicTitle: topicTitle(place)))
         case .away:
             return .otherApp
         case .hidden, nil:
@@ -377,6 +392,7 @@ final class PartnerPresenceModel {
         if case .here = next { awaySince = nil }
         guard next != previous else { return }
         partner = next
+        followTogether(isNews: isNews)
         if case .hidden = next {
             choose(pill.chosen.partnerLeft)
             if callNotice?.isAboutPartner == true { setCallNotice(nil) }
@@ -592,6 +608,24 @@ private extension PartnerPresenceModel {
         if case let .chat(.game(game)) = partner.place {
             partnerOpenedGameChat = PartnerGameChatOpen(
                 kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
+        }
+    }
+
+    /// Notes whether the partner is where this person is. Meeting there, as news, shows "Here with
+    /// you" for `metDuration`. The first reading of a run finds the partner where they already were.
+    private func followTogether(isNews: Bool) {
+        let together = partner?.presence?.place == ownPlace
+        guard together != isTogether else { return }
+        isTogether = together
+        metTask?.cancel()
+        hasJustMet = together && isNews
+        guard hasJustMet else { return }
+        let sleep = sleep
+        let duration = metDuration
+        metTask = Task { [weak self] in
+            try? await sleep(duration)
+            guard !Task.isCancelled else { return }
+            self?.hasJustMet = false
         }
     }
 

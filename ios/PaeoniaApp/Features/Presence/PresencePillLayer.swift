@@ -116,8 +116,15 @@ struct PresencePillLayer: View {
     }
 
     /// Where the partner is, while it is not where this person is. A tap goes there, unless a sheet
-    /// over the app holds unsaved work, which nothing here may close.
+    /// over the app holds unsaved work, which nothing here may close. Just after the two meet, it
+    /// says so before it goes.
     private func placePill(_ status: PresencePillStatus) -> AnyView? {
+        if status.hasJustMet {
+            return AnyView(
+                PresencePlacePill(content: .withYou)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            )
+        }
         guard let place = status.pill else { return nil }
         let title = place.pillTitle(topicTitle: model.topicTitle(place))
         return AnyView(

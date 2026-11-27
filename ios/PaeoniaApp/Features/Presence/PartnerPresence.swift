@@ -222,6 +222,8 @@ nonisolated struct PresencePillStatus: Equatable, Sendable {
     /// The place the pill under the face names. Nil while the partner is where this person is, or
     /// away, or nobody knows where they are.
     var pill: AppPlace?
+    /// The partner just got to where this person is, so the pill says "Here with you" for a moment.
+    var hasJustMet = false
 
     var isAway: Bool { presence == nil }
 
