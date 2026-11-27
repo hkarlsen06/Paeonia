@@ -195,7 +195,7 @@
 
     static let callScreenPartnerOpenedGame = DeveloperScenario(
       "call-screen-partner-opened-game", "Call · Robin opens a game during a full-screen video call",
-      "Robin opens Mind Meld while the video call fills the screen, and the pill under the name says so",
+      "Robin opens Mind Meld while the video call fills the screen, and the pill above the controls says so",
       .calls
     ) { _ in
       DeveloperCallLocalFlow(
@@ -217,7 +217,7 @@
 
     static let callScreenVideoPartnerPlays = DeveloperScenario(
       "call-screen-video-partner-plays", "Call · full-screen video call while Robin plays",
-      "Robin is in Four in a Row during a full-screen video call, so the pill under the name names the game", .calls
+      "Robin is in Four in a Row during a full-screen video call, so the pill above the controls names the game", .calls
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {

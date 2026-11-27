@@ -10,7 +10,7 @@ import SwiftUI
 /// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did
 /// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
 /// the app's banners are under the call. Where the partner is shows as a pill (`CallPlacePill`), under
-/// the name, or in a video call under the name in the top bar, which fades with the controls. During
+/// the name, or in a video call under those notices, where it stays while the controls hide. During
 /// video the controls fade out after a few seconds without a touch, so nothing covers the video, and a
 /// tap brings them back. The partner's shared screen is the
 /// exception. While it is the big video the controls stay until a tap, which hides them and the previews
@@ -286,11 +286,18 @@ struct CallScreen: View {
 
     /// Above the controls, with no height of its own, so nothing on the screen moves for it. While the
     /// controls are hidden it moves down into their room, like the previews, and back up when they
-    /// show again.
+    /// show again. In a video call the pill that says where the partner is sits under the notices, in
+    /// the middle, where no preview goes, and it stays while the controls hide.
     private var noticesView: some View {
-        CallNotices(
-            session: session, engine: center.engine, partnerName: participants.partnerName, callout: shownCallout,
-            openCallout: openCallout, dismissCallout: dismissCallout)
+        VStack(spacing: PaeoniaSpacing.space8) {
+            CallNotices(
+                session: session, engine: center.engine, partnerName: participants.partnerName,
+                callout: shownCallout, openCallout: openCallout, dismissCallout: dismissCallout)
+            if hasMainVideo, let placePill {
+                CallPlacePill(content: placePill, open: openPlace)
+                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+            }
+        }
             .frame(height: 0, alignment: .bottom)
             .offset(y: showsHUD || reduceMotion ? -PaeoniaSpacing.space16 : bottomHeight ?? 0)
     }
@@ -346,25 +353,18 @@ struct CallScreen: View {
 // MARK: - Over the video
 
 extension CallScreen {
-    /// The partner's name and what the call is doing, over the video, with the pill that says where
-    /// they are under them, so the name keeps the row's width.
+    /// The partner's name and what the call is doing, over the video.
     private var videoTitle: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(verbatim: participants.partnerName)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
-                CallStatusLine(
-                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                    font: PaeoniaTypography.caption)
-            }
-            .accessibilityElement(children: .combine)
-            if let placePill, !isEnded {
-                CallPlacePill(content: placePill, open: openPlace)
-                    .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
-            }
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(verbatim: participants.partnerName)
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(1)
+            CallStatusLine(
+                phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                font: PaeoniaTypography.caption)
         }
+        .accessibilityElement(children: .combine)
         .transition(.opacity)
     }
 }
