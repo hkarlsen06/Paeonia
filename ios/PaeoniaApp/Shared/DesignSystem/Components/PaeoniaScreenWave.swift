@@ -5,8 +5,8 @@ import SwiftUI
 /// Plays a distortion wave over the whole window, from `source` (a frame in global
 /// coordinates). Read it with `@Environment(\.screenWave)`. It does nothing outside
 /// `PaeoniaScreenWaveHost`, and nothing under Reduce Motion or VoiceOver. The host sets
-/// the style's `cornerRadius` to the window's own, and plays the wave's own haptic with it,
-/// so a caller that gets `true` plays no haptic of its own for the same moment. `onEnd`
+/// the style's `cornerRadius` to the window's own, and plays the wave's own haptic and sound
+/// with it, so a caller that gets `true` plays no haptic of its own for the same moment. `onEnd`
 /// runs once a wave that played is over, however it ended, so a flow can move on then.
 struct ScreenWaveAction {
     fileprivate var play: (
@@ -42,6 +42,10 @@ struct PaeoniaScreenWaveHost: ViewModifier {
         let onEnd: () -> Void
         var isRevealed = false
     }
+
+    /// Seconds into `GameSound.wave` of its release (`ios/Scripts/wave-sound.py`). A wave with a
+    /// shorter pull starts the sound later in, so the release lands on the launch.
+    static let soundRelease: TimeInterval = 0.5
 
     @State private var run: Run?
     @State private var haptic: (any CHHapticPatternPlayer)?
@@ -84,11 +88,12 @@ struct PaeoniaScreenWaveHost: ViewModifier {
         // The picture under the wave is old, so the touch that ends it does nothing else.
         .contentShape(.rect)
         .gesture(DragGesture(minimumDistance: 0).onChanged { _ in finish(run.id) })
-        // The wave starts when this flips, so it mounts at rest first. The haptic starts
-        // with it, so its pull and release land on the wave's.
+        // The wave starts when this flips, so it mounts at rest first. The haptic and the
+        // sound start with it, so their pull and release land on the wave's.
         .onAppear {
             self.run?.isRevealed = true
             haptic = ScreenWaveHaptics.play(for: run.style)
+            GameSound.wave.play(in: .app, from: max(0, Self.soundRelease - run.style.anticipation))
         }
         .transition(.opacity)
     }
@@ -127,6 +132,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
         guard let run, run.id == id else { return }
         try? haptic?.stop(atTime: CHHapticTimeImmediate)
         haptic = nil
+        GameSound.wave.stop()
         guard animated else {
             self.run = nil
             run.onEnd()

@@ -58,18 +58,28 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// One soft heartbeat, for a heart from the partner during a call while Paeonia is in the
     /// background, where the phone can't tap.
     case heartbeat = "Heartbeat"
+    /// A screen wave: a drawing or a story sent off. `PaeoniaScreenWaveHost` plays it with the wave,
+    /// and its release is `PaeoniaScreenWaveHost.soundRelease` seconds in.
+    case wave = "Wave"
 
     /// Uses the shared level for this sound. Intensity is for animation and bounce envelopes.
     /// `variation` picks a variant by index, holding the last one past the end. Nil picks one
-    /// at random. Code outside Features/Games passes `in: .app` (`scripts/check-repo-rules.mjs`).
+    /// at random. `from` starts that many seconds into the file. Code outside Features/Games
+    /// passes `in: .app` (`scripts/check-repo-rules.mjs`).
     func play(
         in group: SoundGroup = .game,
         level: GameSoundLevel? = nil,
         intensity: Double = 1,
-        variation: Int? = nil
+        variation: Int? = nil,
+        from offset: TimeInterval = 0
     ) {
         guard group.isOn else { return }
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
-        GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation)
+        GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation, from: offset)
+    }
+
+    /// Fades out this sound wherever it still plays.
+    func stop() {
+        GameSoundPlayer.shared.stop(self)
     }
 }

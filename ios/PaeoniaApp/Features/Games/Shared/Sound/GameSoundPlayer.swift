@@ -33,6 +33,8 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     /// attaching that node to the new engine crashed the app.
     private weak var callEngine: AVAudioEngine?
     private let voices = (0..<voiceCount).map { _ in AVAudioPlayerNode() }
+    /// The sound each voice was last given, until `stop` fades it out.
+    private var voiceSounds = [GameSound?](repeating: nil, count: voiceCount)
     private var nextVoice = 0
     private var variants: [GameSound: [AVAudioPCMBuffer]] = [:]
     private var lastVariant: [GameSound: Int] = [:]
@@ -40,8 +42,13 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
 
     private init() {}
 
-    func play(_ sound: GameSound, gain: Float, variation: Int? = nil) {
-        queue.async { self.playNow(sound, gain: gain, variation: variation) }
+    func play(_ sound: GameSound, gain: Float, variation: Int? = nil, from offset: TimeInterval = 0) {
+        queue.async { self.playNow(sound, gain: gain, variation: variation, from: offset) }
+    }
+
+    /// Fades out every voice still playing `sound`, over 60 ms so it ends without a click.
+    func stop(_ sound: GameSound) {
+        queue.async { self.fadeOut(sound) }
     }
 
     /// Loads every sound and readies the engine, so the first sound of a game is on time.
@@ -58,7 +65,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
         }
     }
 
-    private func playNow(_ sound: GameSound, gain: Float, variation: Int?) {
+    private func playNow(_ sound: GameSound, gain: Float, variation: Int?, from offset: TimeInterval) {
         let buffers = buffers(for: sound)
         guard !buffers.isEmpty, ready() else { return }
         // A random variant that is not the one just played, so repeats never sound the same.
@@ -69,13 +76,46 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
             index = (index + 1) % buffers.count
         }
         lastVariant[sound] = index
+        guard let buffer = offset > 0 ? Self.slice(buffers[index], from: offset) : buffers[index] else { return }
 
         let voice = voices[nextVoice]
+        voiceSounds[nextVoice] = sound
         nextVoice = (nextVoice + 1) % voices.count
         voice.volume = gain
-        voice.scheduleBuffer(buffers[index], at: nil, options: .interrupts)
+        voice.scheduleBuffer(buffer, at: nil, options: .interrupts)
         try? voice.playAudio()
         scheduleIdlePause()
+    }
+
+    private func fadeOut(_ sound: GameSound) {
+        let steps = 6
+        for (index, voice) in voices.enumerated() where voiceSounds[index] == sound {
+            voiceSounds[index] = nil
+            let volume = voice.volume
+            for step in 1...steps {
+                queue.asyncAfter(deadline: .now() + Double(step) * 0.01) {
+                    // A newer sound took the voice.
+                    guard self.voiceSounds[index] == nil else { return }
+                    voice.volume = volume * Float(steps - step) / Float(steps)
+                    if step == steps { voice.stop() }
+                }
+            }
+        }
+    }
+
+    /// The buffer from `seconds` in, or nil past its end.
+    private static func slice(_ buffer: AVAudioPCMBuffer, from seconds: TimeInterval) -> AVAudioPCMBuffer? {
+        let start = AVAudioFrameCount(seconds * buffer.format.sampleRate)
+        guard start < buffer.frameLength,
+              let slice = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength - start),
+              let source = buffer.floatChannelData,
+              let target = slice.floatChannelData
+        else { return nil }
+        slice.frameLength = buffer.frameLength - start
+        for channel in 0..<Int(buffer.format.channelCount) {
+            target[channel].update(from: source[channel] + Int(start), count: Int(slice.frameLength))
+        }
+        return slice
     }
 
     private func buffers(for sound: GameSound) -> [AVAudioPCMBuffer] {
