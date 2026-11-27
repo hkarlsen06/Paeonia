@@ -18,6 +18,12 @@ struct PresencePlacePill: View {
     /// How much bigger than under the floating picture it draws, for a bigger face.
     var scale: CGFloat = 1
 
+    /// The clear room above and below the capsule that makes its tap target 44 points tall, the
+    /// smallest Apple's guidelines allow.
+    static let tapMargin: CGFloat = 8
+    /// The capsule's height under the floating picture.
+    static let height: CGFloat = 28
+
     var body: some View {
         Group {
             if let open {
@@ -42,12 +48,12 @@ struct PresencePlacePill: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .padding(.leading, PaeoniaSpacing.space4 * scale)
-        .padding(.trailing, PaeoniaSpacing.space8 * scale)
-        .frame(minHeight: 28 * scale)
+        // A round icon sits close to the capsule's round end, and words keep clear of it.
+        .padding(.leading, (hasIcon ? PaeoniaSpacing.space4 : PaeoniaSpacing.space12) * scale)
+        .padding(.trailing, PaeoniaSpacing.space12 * scale)
+        .frame(minHeight: Self.height * scale)
         .glassEffect(.regular.interactive(), in: Capsule())
-        // A tap target at least 44 points tall, the smallest Apple's guidelines allow.
-        .frame(minHeight: 44)
+        .frame(minHeight: Self.height + 2 * Self.tapMargin)
         .contentShape(.rect)
     }
 
@@ -57,6 +63,10 @@ struct PresencePlacePill: View {
         case .withYou: String(localized: .presenceStatusWithYou)
         case .otherApp: String(localized: .presencePlaceOtherApp)
         }
+    }
+
+    private var hasIcon: Bool {
+        content != .otherApp
     }
 
     @ViewBuilder
@@ -76,7 +86,7 @@ struct PresencePlacePill: View {
     }
 }
 
-/// A place as a small round picture: the game's picture, or a symbol for the drawing, a chat or a tab.
+/// A place as a small picture: the game's picture, or a symbol for the drawing, a chat or a tab.
 struct PresencePlaceIcon: View {
     let place: AppPlace
     let side: CGFloat
@@ -90,7 +100,6 @@ struct PresencePlaceIcon: View {
                 .font(.system(size: side * 0.55, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .frame(width: side, height: side)
-                .background(.paeoniaSurfacePrimary, in: Circle())
                 .accessibilityHidden(true)
         }
     }

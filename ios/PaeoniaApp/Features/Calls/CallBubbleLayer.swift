@@ -76,15 +76,25 @@ struct CallBubbleLayer: View {
                 resizeVideo: resize, tuck: tuck, open: { model.openFull(showing: .partner) })
         } notices: { below in
             VStack(alignment: model.spot.isLeading ? .leading : .trailing, spacing: PaeoniaSpacing.space8) {
-                if below, let placePill { CallPlacePill(content: placePill, model: model) }
+                if below, let placePill { pill(placePill, below: below) }
                 CallNotices(
                     session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
                     openCallout: model.openCallout, dismissCallout: model.presence.clearCallNotice,
                     alignment: model.spot.isLeading ? .leading : .trailing)
-                if !below, let placePill { CallPlacePill(content: placePill, model: model) }
+                if !below, let placePill { pill(placePill, below: below) }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
         }
+    }
+
+    /// Its tap target reaches over the bubble's edge, so the pill sits as close to the video as it
+    /// does to the partner's face and reads as the bubble's. Its round end sits inside the bubble's
+    /// round corner, sharing its middle, rather than at the screen's edge.
+    private func pill(_ content: PresencePlacePill.Content, below: Bool) -> some View {
+        let inset = max(0, CallBubble.cornerRadius(for: session) - PresencePlacePill.height / 2)
+        return CallPlacePill(content: content, model: model)
+            .padding(below ? .top : .bottom, -PresencePlacePill.tapMargin)
+            .padding(model.spot.isLeading ? .leading : .trailing, inset)
     }
 
     private func screenWindow(_ screen: Binding<CallFloat>, in placement: CallBubblePlacement) -> some View {

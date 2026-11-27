@@ -29,6 +29,12 @@ struct CallBubble: View {
     /// How far a pinch may shrink or grow the video.
     static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
     private static let avatarSize: CGFloat = 44
+    private static let videoCornerRadius = PaeoniaRadius.radius20
+
+    /// The radius of the bubble's corners: the video's, or the round ends of the voice controls.
+    static func cornerRadius(for session: CallSession) -> CGFloat {
+        showsVideo(session) ? videoCornerRadius : avatarSize / 2 + PaeoniaSpacing.space8
+    }
 
     /// The bubble shows `session`'s video, which a pinch resizes, and not its voice controls.
     static func showsVideo(_ session: CallSession) -> Bool {
@@ -115,9 +121,9 @@ struct CallBubble: View {
             .overlay { CallPhotoFlash(count: session.photoFlashes) }
             .frame(width: size.width * videoScale, height: size.height * videoScale)
             .overlay { CallHeartPulse(count: session.heartPulses, size: 44 * videoScale) }
-            .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
+            .clipShape(.rect(cornerRadius: Self.videoCornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))
+                RoundedRectangle(cornerRadius: Self.videoCornerRadius).strokeBorder(.white.opacity(0.25))
             }
             .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
             .accessibilityElement()

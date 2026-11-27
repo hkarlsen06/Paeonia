@@ -32,6 +32,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
+            let badgeScale = min(Self.badgeScale(side / 120), 1.3)
             if showsPhoto {
                 photo(size: side * 0.42)
                     .padding(.horizontal, side * 0.08)
@@ -40,9 +41,10 @@ struct CallPictureInPictureOverlay: View, Equatable {
             } else if let caption {
                 CallPictureInPicturePlace(
                     caption: caption, staysOpen: presence.typing != nil, place: presence.place,
-                    badgeScale: min(Self.badgeScale(side / 120), 1.3)
+                    badgeScale: badgeScale
                 )
-                .padding(PaeoniaSpacing.space8)
+                // Clear of the window's round corner.
+                .padding(PaeoniaSpacing.space12 * badgeScale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -125,6 +127,10 @@ private struct CallPictureInPicturePlace: View {
     @State private var isOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isGame: Bool {
+        if case .game = place { true } else { false }
+    }
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             if isOpen {
@@ -146,7 +152,10 @@ private struct CallPictureInPicturePlace: View {
                     .padding(PaeoniaSpacing.space2 * badgeScale)
             }
         }
-        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12 * badgeScale))
+        // A game's picture reads on any video, so it needs the backing only while the words show.
+        .background(
+            .paeoniaSurfacePrimary.opacity(isOpen || !isGame ? 1 : 0),
+            in: RoundedRectangle(cornerRadius: 12 * badgeScale))
         .task(id: caption) {
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
             guard !staysOpen else { return }
