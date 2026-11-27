@@ -52,7 +52,7 @@ final class CallPictureInPicture {
         restored: @escaping @MainActor (PresenceCallout?) -> Void
     ) {
         let overlay = overlay
-        restoreDelegate = RestoreDelegate { restored(overlay.rootView.callout) }
+        restoreDelegate = RestoreDelegate(callout: { overlay.rootView.callout }, restored: restored)
         cameraView = partner.makeView()
         screenView = partnerScreen.makeView()
         screenView.isHidden = true
@@ -253,11 +253,21 @@ final class CallPictureInPicture {
     }
 
     /// Hears the person tap Picture in Picture's button back to the app, which a return through the
-    /// app switcher or the Home Screen does not count as.
+    /// app switcher or the Home Screen does not count as. The window first grows back into the video
+    /// it started from, and only then does the app open what it said. Opened at once, the call
+    /// shrank to its bubble under the window, which then grew into a call screen no longer there
+    /// (2026-11-27).
     private final class RestoreDelegate: NSObject, AVPictureInPictureControllerDelegate {
-        let restored: @MainActor () -> Void
+        let callout: @MainActor () -> PresenceCallout?
+        let restored: @MainActor (PresenceCallout?) -> Void
+        /// What the window said as the person tapped back, opened once it has closed.
+        private var opensOnStop: (@MainActor () -> Void)?
 
-        init(_ restored: @escaping @MainActor () -> Void) {
+        init(
+            callout: @escaping @MainActor () -> PresenceCallout?,
+            restored: @escaping @MainActor (PresenceCallout?) -> Void
+        ) {
+            self.callout = callout
             self.restored = restored
         }
 
@@ -265,8 +275,19 @@ final class CallPictureInPicture {
             _: AVPictureInPictureController,
             restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
         ) {
-            MainActor.assumeIsolated { restored() }
+            MainActor.assumeIsolated {
+                let said = callout()
+                opensOnStop = { [restored] in restored(said) }
+            }
             completionHandler(true)
+        }
+
+        func pictureInPictureControllerDidStopPictureInPicture(_: AVPictureInPictureController) {
+            MainActor.assumeIsolated {
+                let open = opensOnStop
+                opensOnStop = nil
+                open?()
+            }
         }
     }
 }
