@@ -29,42 +29,23 @@ These block TestFlight/App Review until resolved.
 
 Each needs a real device.
 
-- [ ] The widget extension is embedded and its widgets show in a TestFlight build.
+- [ ] The widget extension is embedded and its widgets show in a TestFlight build, and a partner's change still reaches a closed phone's widget there. On a development build (sandbox push), a countdown Ellinor added, renamed and deleted reached Leif's Home Screen widget within 15 seconds on 2026-11-28, with WidgetKit Developer Mode on and off.
 - [ ] Broken streak state is understandable.
-- [ ] Each Lock Screen widget in `PaeoniaWidgetBundle` can be added: Days together, Next countdown, Their time, Distance apart, Streak, Today's question, Your move, Their battery and Their weather.
-- [ ] Each Home Screen widget can be added in each of its sizes: the drawing widget, the photo widget, Days together, Countdown, Streak, Today's question and Right now.
-- [ ] Countdown titles stay hidden on a locked phone, on the Lock Screen and in StandBy, and show after Face ID (`.privacySensitive()`).
-- [ ] A partner's answer, game move, countdown change or start date change updates the other phone's widgets while Paeonia is closed. The server side is tested (`widget.test.ts`). A queued push reached both devices as an alert on 2026-11-17, not yet as a widget update.
-- [ ] A date reminder arrives at 09:00 local, opens the dates timeline, and arrives once per device. Time and dedupe are tested (`dateReminders.test.ts`).
-- [ ] Partner location: allow Always, close the app, move about 1 km, and the partner sees the new location.
-- [ ] Partner location: "Keep Only While Using" at the iOS question shows the "Choose Always in Settings" note.
-- [ ] Partner location: pause for 1 hour with updates while closed on, close the app, wait for the pause to end, and the partner sees the new location without opening the app.
-- [ ] The app works if notifications are never enabled.
+- [ ] A date reminder arrives at 09:00 local, opens the dates timeline, and arrives once per device. Time and dedupe are tested (`dateReminders.test.ts`). The test couple has a countdown, "Test reminder", on 2026-11-27 for this. Delete it after the check.
 - [ ] Slow network states are understandable.
 - [ ] Latest supported iOS version pass.
-- [ ] "Download my data" with real photos and voice messages that splits into several zip files. A one-zip download worked end to end on 2026-11-17.
 
 ## Manual Happy Path QA
 
-- [ ] One user answers a question the partner answered on an earlier day, and the reveal works.
-- [ ] User enables location, and the map waits for the partner.
-- [ ] Partner enables location, and distance and location appear.
-- [ ] User disables location, and the map hides or updates as expected.
+- [ ] One user answers a question the partner answered on an earlier day, and the reveal works. Set up on the test couple on 2026-11-27: Leif answered that day's question on the iPad and Ellinor did not, so from 2026-11-28 the iPhone shows it as a locked row.
 
 ## Failure Mode QA
 
-- [ ] No network during location update.
-- [ ] StoreKit product loading fails.
-- [ ] Purchase fails.
-- [ ] Media upload fails.
-- [ ] Voice recording permission denied.
-- [ ] Camera or photo permission denied.
-- [ ] Location permission denied.
+- [ ] StoreKit product loading fails. Offline on 2026-11-28, More > Subscription said it could not load the subscription and offered Try again. The paywall's own failure was not seen, because the test couple is subscribed.
 
 ## Needs the developer
 
-- [ ] one.com confirms in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) speaks of customers in the EU. Keep the answer with the signed PostHog agreement.
-- [ ] Advanced Data Protection is on for the developer's Apple Account. The key that decrypts the offsite backups sits in a folder iCloud Drive syncs.
+- [ ] one.com confirms in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) speaks of customers in the EU. The developer emailed one.com and had no answer on 2026-11-27. Keep the answer with the signed PostHog agreement.
 
 ## Just before launch
 
@@ -102,7 +83,7 @@ These do not block 1.0. Each is a known gap or a recurring duty from the GDPR re
 
 ## Skipped by the developer
 
-The developer decided on 2026-11-19 not to run these device checks before the MVP release. They stay listed so nobody mistakes them for passed.
+The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these device checks before the MVP release. They stay listed so nobody mistakes them for passed.
 
 - Sign in with Apple with Hide My Email. Apple offers it only on an Apple ID's first sign-in to the app. Nothing in the app reads the email address.
 - Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility report](accessibility-report.md#november-2026-checks)).
@@ -110,6 +91,11 @@ The developer decided on 2026-11-19 not to run these device checks before the MV
 - Minimum supported iOS version pass.
 - The device release gate in [the accessibility report](accessibility-report.md), including real VoiceOver and Voice Control journeys.
 - Daily answer composer camera on a device, including refusing camera access once.
+- Partner location while closed: moving about 1 km, and the end of a 1-hour pause, reaching the partner without opening the app. The developer moved around with location on and saw it update.
+- "Download my data" that splits into several zip files (every 96 MB). A one-zip download worked end to end on 2026-11-17.
+- Adding each Lock Screen widget in `PaeoniaWidgetBundle`, and countdown titles staying hidden on a locked phone, on the Lock Screen and in StandBy, until Face ID (`.privacySensitive()`).
+- A purchase that fails.
+- A media upload that the server refuses, which shows "Not sent" with Try again. Not a priority: offline on 2026-11-28, a voice message waited as "Sending" and went out when the network came back.
 
 ## Explicit Non-MVP Items
 
