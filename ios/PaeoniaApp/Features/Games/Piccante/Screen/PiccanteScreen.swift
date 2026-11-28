@@ -250,6 +250,12 @@ extension PiccanteScreen {
             .background(PiccanteNoteColors.paper, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
             .submitLabel(.done)
             .accessibilityIdentifier("piccante.note")
+            // Capped here rather than in the view model, so SwiftUI sees the change and writes
+            // the capped text back into the field instead of showing what was typed past it.
+            .onChange(of: viewModel.note) { _, note in
+                let capped = PiccanteRules.cappedNote(note)
+                if capped != note { viewModel.note = capped }
+            }
     }
     private var noteCount: some View {
         Text(verbatim: "\(viewModel.note.unicodeScalars.count)/60")

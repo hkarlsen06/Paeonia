@@ -9,12 +9,7 @@ final class PiccanteViewModel {
     var selected: Int?
     var boardMode = PiccanteBoardMode.bite
     var partnerSelected: Int?
-    var note = "" {
-        didSet {
-            let capped = PiccanteRules.cappedNote(note)
-            if note != capped { note = capped }
-        }
-    }
+    var note = ""
     var shownBites = 0
     var revealSettled = false
     var noteRevealed = false
