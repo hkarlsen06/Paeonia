@@ -2,7 +2,7 @@
 
 `scripts/devices --help` lists the commands. This guide says when to use the devices and what to leave alone.
 
-The iPhone (Cold Harbor) is signed in as Hjalmar and the iPad (Allentown) as Henrik, the two partners of one couple on `api.paeonia.no`. Both show the app in Norwegian. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Mer" (More).
+The iPhone (Cold Harbor) is signed in as Ellinor and the iPad (Allentown) as Leif, the two partners of one couple on `api.paeonia.no`. Both show the app in Norwegian. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Mer" (More).
 
 Use a device for anything it shows better than a simulator: the real app with real data, iPad hardware, performance and smoothness, the camera, haptics, sound, widgets, pushes, background work, calls, screen sharing and Picture in Picture. The developer prefers a device for these (2026-11-17). If your change needs a device that `scripts/devices status` does not show, ask the developer to connect it and say what you will test. Calls need both. Keep developer scenarios and UI tests on the simulator, because they need fixture data.
 
@@ -19,7 +19,7 @@ Use a device for anything it shows better than a simulator: the real app with re
 ## A call between the two
 
 1. `scripts/devices install`, then `scripts/devices iphone open no.paeonia.app` and the same for the iPad.
-2. `scripts/devices iphone press 'label="Ring Henrik"'`, then `scripts/devices ipad wait text "Svar" 15000`.
+2. `scripts/devices iphone press 'label="Ring Leif"'` opens a menu. Press `'id=calls.start.voice'` ("Lydsamtale") in it, then `scripts/devices ipad wait text "Svar" 15000`.
 3. Screenshot the ringing device, answer with `press 'label="Svar"'` ("Avvis" declines), and check `scripts/devices ipad appstate`. `runningForeground` means Paeonia stayed in front.
 4. Hang up with `press 'label="Legg på"'`. The other buttons are "Demp" (mute), "Høyttaler" (speaker), "Kamera" and "Del skjermen din" (share your screen).
 5. Read both devices' call reports with `scripts/call-reports --hosted 2`.
