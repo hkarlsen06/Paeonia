@@ -93,10 +93,13 @@ struct HomeWidgetUnavailableView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottomTrailing) {
-            Image(systemName: symbol)
-                .font(.system(size: family == .systemSmall ? 34 : 44, weight: .semibold))
-                .foregroundStyle(Color.paeoniaWidgetAccentPrimary.opacity(0.3))
-                .accessibilityHidden(true)
+            // A small widget's message fills it to the corner, so the faded symbol would sit under the text.
+            if family != .systemSmall {
+                Image(systemName: symbol)
+                    .font(.system(size: 44, weight: .semibold))
+                    .foregroundStyle(Color.paeoniaWidgetAccentPrimary.opacity(0.3))
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .combine)
     }
