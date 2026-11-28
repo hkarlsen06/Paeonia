@@ -57,6 +57,8 @@ struct PiccanteRulesTests {
         #expect(note.unicodeScalars.count == 60)
         #expect(PiccanteRules.validNote(note))
         #expect(PiccanteRules.cappedNote("A\nB\tC") == "ABC")
+        let hearts = PiccanteRules.cappedNote("😂" + String(repeating: "❤️", count: 30))
+        #expect(hearts == "😂" + String(repeating: "❤️", count: 29))
     }
 
     @Test(arguments: [3, 4, 5]) func illustratedVarietiesKeepDistinctNeighbors(size: Int) {

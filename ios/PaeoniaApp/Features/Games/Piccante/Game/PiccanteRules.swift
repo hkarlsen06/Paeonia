@@ -28,7 +28,7 @@ nonisolated enum PiccanteRules {
             let category = $0.properties.generalCategory
             return category != .control && category != .lineSeparator && category != .paragraphSeparator
         }
-        return String(String.UnicodeScalarView(scalars.prefix(60)))
+        return MemoryDataService.prefix(String(scalars), fittingCodePoints: 60)
     }
 
     static func variety(gameID: UUID, number: Int, tile: Int) -> PiccanteVariety {
