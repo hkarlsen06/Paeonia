@@ -252,13 +252,12 @@ struct CallTogetherSharing: ViewModifier {
     }
 
     /// A round invite asks the person to join, so unlike the other things the partner opens it makes a
-    /// sound and a tap. Sleep mode keeps it quiet, as it does for hearts, and a tap needs the app in
-    /// front.
+    /// sound and a tap. Sleep mode keeps it quiet, as it does for hearts. Haptics can't play in the
+    /// background, where Picture in Picture shows the invite, so there only the sound plays.
     private func cueRoundInvite() {
-        guard callCenter?.session?.sleep.isOn != true, UIApplication.shared.applicationState == .active
-        else { return }
+        guard callCenter?.session?.sleep.isOn != true else { return }
         GameSound.nudge.play(in: .app)
-        PaeoniaHaptics.partnerInvited()
+        if UIApplication.shared.applicationState == .active { PaeoniaHaptics.partnerInvited() }
     }
 
     private func notice(for together: CallTogether) -> CallTogetherNotice {
