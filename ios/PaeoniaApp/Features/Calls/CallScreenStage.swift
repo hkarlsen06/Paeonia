@@ -10,7 +10,7 @@ struct CallScreenStage: View {
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
     /// hidden, the previews move into it.
     let makesRoomForControls: Bool
-    /// From the bottom of the safe area to the top of the controls' stack.
+    /// From the bottom of the safe area to the top of the controls' stack, or of the pill over it.
     let controlsHeight: CGFloat
     /// The window's safe area, measured outside the stage.
     let safeArea: EdgeInsets

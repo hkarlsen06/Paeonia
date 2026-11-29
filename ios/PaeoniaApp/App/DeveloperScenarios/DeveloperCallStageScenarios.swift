@@ -22,6 +22,19 @@
       DeveloperCallFixture.bothCameras(&$0)
       DeveloperCallFixture.partnerShares(&$0, wide: true)
     }
+    static let callScreenSharePartnerAway = DeveloperScenario(
+      "call-screen-share-partner-away", "Call · Robin shares their screen from another app",
+      "Robin's screen keeps clear of the \"Not in Paeonia\" pill above the buttons, and a tap on your own "
+        + "camera puts the pill beside the flip button",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+          DeveloperCallFixture.partnerShares(&$0)
+        },
+        partnerAway: true)
+    }
     static let callVoiceScreenShare = screen(
       "call-voice-screen-share", "Call · Robin shares their screen in a voice call",
       "Robin's screen sits between the top bar and the buttons of the voice call, and a tap makes it fill the call",

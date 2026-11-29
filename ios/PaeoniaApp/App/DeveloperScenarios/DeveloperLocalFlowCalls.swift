@@ -307,7 +307,7 @@
     init(
       session: CallSession? = nil, presentation: CallPresentation = .full,
       backCamera: CallBackCamera? = nil, game: Bool = false,
-      partnerMoves: Bool = false, partnerPlays: Bool = false,
+      partnerMoves: Bool = false, partnerPlays: Bool = false, partnerAway: Bool = false,
       coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
       nightPrompt: CallStarter.NightPrompt? = nil, partnerDoes: PresenceNotice? = nil,
       partnerLeavesGame: Bool = false, partnerOpensGame: Bool = false, callToRejoin: CallToRejoin? = nil,
@@ -321,7 +321,8 @@
       self.partnerOpensTogether = partnerOpensTogether
       _presence = State(initialValue: partnerDoes == nil
         ? Self.presence(
-          partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame, partnerOpensGame: partnerOpensGame)
+          partnerPlays: partnerPlays, partnerAway: partnerAway, partnerLeavesGame: partnerLeavesGame,
+          partnerOpensGame: partnerOpensGame)
         : DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld))))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
@@ -340,8 +341,11 @@
     }
 
     private static func presence(
-      partnerPlays: Bool, partnerLeavesGame: Bool, partnerOpensGame: Bool
+      partnerPlays: Bool, partnerAway: Bool, partnerLeavesGame: Bool, partnerOpensGame: Bool
     ) -> PartnerPresenceModel? {
+      if partnerAway {
+        return DeveloperPresenceFixture.model(partner: .away(since: nil))
+      }
       if partnerLeavesGame {
         return DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld)), later: .at(.tab(.us)))
       }

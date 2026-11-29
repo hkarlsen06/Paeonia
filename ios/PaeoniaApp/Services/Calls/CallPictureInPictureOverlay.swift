@@ -17,8 +17,9 @@ nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
 
 /// What Picture in Picture draws over the video: the partner's photo on the call screen's colors
 /// while they show no video, with a camera-off symbol in a call with video, and what it says about
-/// the partner. Over the photo the words sit under it. Over a video the place is a small picture in
-/// the corner that opens to say them, and closes again (`CallPictureInPicturePlace`).
+/// the partner. Over the photo the words sit under it. Over a video the place, or that the partner is in
+/// another app, is a small picture in the corner that opens to say them, and closes again
+/// (`CallPictureInPicturePlace`).
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
     var name = ""
@@ -41,10 +42,10 @@ struct CallPictureInPictureOverlay: View, Equatable {
             } else if let caption {
                 CallPictureInPicturePlace(
                     caption: caption, staysOpen: presence.typing != nil, place: presence.place,
-                    badgeScale: badgeScale
+                    isAway: presence.isAway, badgeScale: badgeScale
                 )
                 // Clear of the window's round corner.
-                .padding(PaeoniaSpacing.space12 * badgeScale)
+                .padding(PaeoniaSpacing.space8 * badgeScale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -58,11 +59,12 @@ struct CallPictureInPictureOverlay: View, Equatable {
         return saysTogether ? presence.together.map(PresenceCallout.together) : nil
     }
 
-    /// The callout, or else where the partner is, or that they are in another app.
+    /// The callout, or else where the partner is, or that they are in another app, in the call pill's
+    /// short words, because the smallest window has room for about ten letters a line.
     private var caption: String? {
         if let callout { return callout.title }
         if presence.isAway { return String(localized: .presencePlaceNotInApp) }
-        return presence.place.map { String(localized: $0.status) }
+        return presence.place.map { $0.pillTitle() }
     }
 
     mutating func follow(_ next: CallPictureInPicturePresence) {
@@ -114,14 +116,15 @@ struct CallPictureInPictureOverlay: View, Equatable {
     }
 }
 
-/// The partner's place as a small picture over their video, which opens toward the middle to say what
-/// the window says, such as "Playing Mind Meld", as the avatar's notice does, and closes to the picture
-/// after a few seconds. It opens when Picture in Picture shows and each time the words change, and stays open
-/// while `staysOpen`, as the avatar does while the partner types.
+/// The partner's place, or that they are in another app, as a small picture over their video, which opens
+/// toward the middle to say what the window says, such as "Mind Meld", as the avatar's notice does, and
+/// closes to the picture after a few seconds. It opens when Picture in Picture shows and each time the words
+/// change, and stays open while `staysOpen`, as the avatar does while the partner types.
 private struct CallPictureInPicturePlace: View {
     let caption: String
     let staysOpen: Bool
     let place: AppPlace?
+    let isAway: Bool
     let badgeScale: CGFloat
 
     @State private var isOpen = false
@@ -131,25 +134,36 @@ private struct CallPictureInPicturePlace: View {
         if case .game = place { true } else { false }
     }
 
+    private var hasPicture: Bool {
+        place != nil || isAway
+    }
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             if isOpen {
                 // The window can be narrower than a game's name, so the words keep a small size
-                // whatever the window's, and wrap instead of cutting off.
+                // whatever the window's, and wrap to a second line before they shrink.
                 Text(caption)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.85)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, PaeoniaSpacing.space8)
-                    .padding(.trailing, place == nil ? PaeoniaSpacing.space8 : 0)
-                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .padding(.trailing, hasPicture ? 0 : PaeoniaSpacing.space8)
+                    .padding(.vertical, PaeoniaSpacing.space2)
                     .transition(.opacity)
             }
             if let place {
                 PresencePlaceIcon(place: place, side: 20 * badgeScale)
                     .padding(PaeoniaSpacing.space2 * badgeScale)
+            } else if isAway {
+                Image(systemName: "arrow.up.forward.app")
+                    .font(.system(size: 11 * badgeScale, weight: .semibold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .frame(width: 20 * badgeScale, height: 20 * badgeScale)
+                    .padding(PaeoniaSpacing.space2 * badgeScale)
+                    .accessibilityHidden(true)
             }
         }
         // A game's picture reads on any video, so it needs the backing only while the words show.

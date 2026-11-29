@@ -60,6 +60,9 @@ struct CallScreen: View {
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
     @State private var bottomHeight: CGFloat?
+    /// The call's row of buttons, the bottom of `bottomHeight`.
+    @State private var controlsRowHeight: CGFloat = 0
+    @State private var placePillHeight: CGFloat = 0
     @State private var isHUDHidden = false
     /// Counts taps on the controls, so each one starts the wait before they hide again.
     @State private var hudTouches = 0
@@ -122,8 +125,8 @@ struct CallScreen: View {
                 // shared screen the stage fades instead (`changeStage`), so the partner's camera moves
                 // into the corner the controls leave.
                 makesRoomForControls: showsHUD || (reduceMotion && !isPartnerScreenMain),
-                controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
-                sharedScreen: sharedScreen,
+                controlsHeight: (bottomHeight ?? 0) + pillPlacement.rise, safeArea: safeArea, turn: turn,
+                corner: $previewCorner, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged)
             .opacity(stageOpacity)
@@ -275,6 +278,7 @@ struct CallScreen: View {
                     // swiftlint:disable:next accessibility_trait_for_button
                     controls
                         .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsRowHeight = $0 }
                 }
                 .callHUD(isShown: showsHUD)
             }
@@ -290,20 +294,32 @@ struct CallScreen: View {
     /// Above the controls, with no height of its own, so nothing on the screen moves for it. While the
     /// controls are hidden it moves down into their room, like the previews, and back up when they
     /// show again. In a video call the pill that says where the partner is sits under the notices, in
-    /// the middle, where no preview goes, and it stays while the controls hide.
+    /// the middle, where no preview goes, and it stays while the controls hide. Beside the flip button
+    /// alone, it sits at the flip button's height rather than above it.
     private var noticesView: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
+        let placement = pillPlacement
+        return ZStack {
             CallNotices(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
                 callout: shownCallout, together: together, openCallout: openCallout,
                 openTogether: openTogether, dismissTogether: dismissTogether)
+                .frame(height: 0, alignment: .bottom)
+                .offset(y: placement.noticesBottom)
             if hasMainVideo, let placePill {
                 CallPlacePill(content: placePill, open: openPlace)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placePillHeight = $0 }
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: placement.pillBottom)
             }
         }
-            .frame(height: 0, alignment: .bottom)
-            .offset(y: showsHUD || reduceMotion ? -PaeoniaSpacing.space16 : bottomHeight ?? 0)
+    }
+
+    private var pillPlacement: CallPlacePillPlacement {
+        CallPlacePillPlacement(
+            pillHeight: hasMainVideo && placePill != nil ? placePillHeight : nil,
+            controlsShow: showsHUD || reduceMotion, bottomHeight: bottomHeight ?? 0,
+            controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.main == .local)
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
