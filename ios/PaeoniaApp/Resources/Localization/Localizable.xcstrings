@@ -42203,6 +42203,24 @@
         }
       }
     },
+    "presence.place.aRound" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: answering a question in a live round of a topic whose name is private or unknown. A tap joins the round.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarer på et tema"
+          }
+        }
+      }
+    },
     "presence.place.call" : {
       "comment" : "Pill under the partner's face or video naming where they are: the full call screen. A tap opens the call.",
       "extractionState" : "manual",
@@ -42307,6 +42325,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ikke i Paeonia"
+          }
+        }
+      }
+    },
+    "presence.place.round" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: answering a topic's question in a live round during a call. %@ is the topic's name, such as Travel. A tap joins the round.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarer på %@"
+          }
+        }
+      }
+    },
+    "presence.place.todaysQuestion" : {
+      "comment" : "Pill under the partner's floating picture naming where they are in the app: they have today's question open to answer it. A tap goes there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today's question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dagens spørsmål"
           }
         }
       }
@@ -42653,6 +42707,24 @@
         }
       }
     },
+    "presence.status.round" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: answering a question in a live round of a topic during a call. The topic is not named.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering a topic"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarer på et tema"
+          }
+        }
+      }
+    },
     "presence.status.startedATopic" : {
       "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner started a live round of a topic that is not named here, such as a private one. A tap opens the same question.",
       "extractionState" : "manual",
@@ -42685,6 +42757,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startet %@"
+          }
+        }
+      }
+    },
+    "presence.status.todaysQuestion" : {
+      "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: they have today's question open to answer it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering today's question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarer på dagens spørsmål"
           }
         }
       }

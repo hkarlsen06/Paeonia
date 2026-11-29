@@ -79,6 +79,8 @@ extension AppPlace {
         case let .chat(chat): Self.chatting(in: chat)
         case .topic: .presenceStatusTopic
         case .memory: .presenceStatusMemory
+        case .round: .presenceStatusRound
+        case .todaysQuestion: .presenceStatusTodaysQuestion
         case .call: .presenceStatusCall
         }
     }
@@ -93,8 +95,8 @@ extension AppPlace {
         }
     }
 
-    /// The pill's words: "Ludo", "Just us", "Games". A topic shows its name only when it is not
-    /// private (`topicTitle`).
+    /// The pill's words: "Ludo", "Just us", "Games". A topic or round shows its name only when it is
+    /// not private (`topicTitle`).
     func pillTitle(topicTitle: String? = nil) -> String {
         switch self {
         case let .tab(tab): String(localized: tab.title)
@@ -105,6 +107,9 @@ extension AppPlace {
         case .chat: String(localized: .presencePlaceChat)
         case .topic: topicTitle ?? String(localized: .presencePlaceTopic)
         case .memory: String(localized: .presencePlaceMemory)
+        case .round: topicTitle.map { String(localized: .presencePlaceRound($0)) }
+            ?? String(localized: .presencePlaceARound)
+        case .todaysQuestion: String(localized: .presencePlaceTodaysQuestion)
         case .call: String(localized: .presencePlaceCall)
         }
     }

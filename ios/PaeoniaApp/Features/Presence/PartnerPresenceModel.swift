@@ -542,10 +542,14 @@ extension PartnerPresenceModel {
         return photo.mediaAssetID
     }
 
-    /// The name of a topic the partner has open, for the pill. Nil for a private topic, which is never
-    /// named outside it.
+    /// The name of the topic the partner has open or answers, for the pill. Nil for a private topic,
+    /// which is never named outside it.
     func topicTitle(_ place: AppPlace) -> String? {
-        if case let .topic(key) = place { nameTopic(key) } else { nil }
+        switch place {
+        case let .topic(key): nameTopic(key)
+        case let .round(round): nameTopic(round.topicKey)
+        default: nil
+        }
     }
 }
 

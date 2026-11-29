@@ -118,11 +118,15 @@ extension MainTabView {
         return reading.partnerLastInAppAt
     }
 
-    /// Where this person is, as the partner's pill names it: the chat on screen, the drawing, the game,
-    /// topic or memory pushed on its tab, or else the tab. A sheet or cover counts as the tab under it,
-    /// so a letter being written or a story being made stays a surprise.
+    /// Where this person is, as the partner's pill names it: a live round, the chat on screen,
+    /// today's question, the drawing, the game, topic or memory pushed on its tab, or else the tab. Any other
+    /// sheet or cover counts as the tab under it, so a letter being written or a story being made stays
+    /// a surprise. The round's cover sits over every tab and chat, and the picker and the consent
+    /// sheet stay the tab.
     private var presencePlace: AppPlace {
+        if let round = models.topicRounds.round { return .round(round) }
         if let visibleChatSubject { return .chat(visibleChatSubject) }
+        if isAnswerFlowPresented { return .todaysQuestion }
         let tab = selection.wrappedValue
         switch tab {
         case .us where widgetDrawingPresented.wrappedValue:
@@ -185,6 +189,10 @@ extension MainTabView {
             PaeoniaNotificationRouter.shared.route(.topic(key: key))
         case let .memory(id):
             PaeoniaNotificationRouter.shared.route(.memory(memoryID: id, showsComments: false))
+        case let .round(round):
+            models.topicRounds.open(round)
+        case .todaysQuestion:
+            PaeoniaNotificationRouter.shared.route(.dailyToday(coupleDayID: nil))
         case let .tab(tab):
             switch tab {
             case .us: widgetDrawingPresented.wrappedValue = false

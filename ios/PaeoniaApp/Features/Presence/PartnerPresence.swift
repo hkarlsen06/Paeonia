@@ -13,6 +13,10 @@ nonisolated enum AppPlace: Codable, Hashable, Sendable {
     /// A topic's screen, by key.
     case topic(String)
     case memory(UUID)
+    /// A live topic round on screen. It covers every tab and chat, so it comes before them.
+    case round(TopicRound)
+    /// Today's question, in its answer flow. An earlier question's flow counts as its tab.
+    case todaysQuestion
     /// The full call screen.
     case call
 

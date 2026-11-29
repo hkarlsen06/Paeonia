@@ -112,6 +112,8 @@ struct PresencePlaceIcon: View {
         case .chat: "bubble.left.fill"
         case .topic: "text.bubble.fill"
         case .memory: "photo.fill"
+        case .round: "text.bubble.fill"
+        case .todaysQuestion: "bubble.left.and.bubble.right.fill"
         case .call: "phone.fill"
         }
     }

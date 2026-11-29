@@ -6,9 +6,9 @@
   nonisolated extension DeveloperScenario {
     static let presence: [DeveloperScenario] = [
       presenceUsTab, presencePlaying, presenceMessage, presenceTyping, presenceTucked, presenceOverCover,
-      presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presenceAway,
-      presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat, presenceMemoryPhoto, localFlowPresence,
-      localFlowPresenceGameChat,
+      presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
+      presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
+      presenceMemoryPhoto, localFlowPresence, localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -81,6 +81,16 @@
       "presence-pill-drawing", "Presence · Robin draws",
       "Robin has your drawing open, and the pill under the picture names it and goes there", .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.drawing)) }
+
+    static let presencePillRound = DeveloperScenario(
+      "presence-pill-round", "Presence · Robin answers a topic",
+      "Robin is in a live topic round, and the pill under the picture says so and joins it", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.round(DeveloperTopicRoundFixture.round(for: .fresh)))) }
+
+    static let presencePillTodaysQuestion = DeveloperScenario(
+      "presence-pill-todays-question", "Presence · Robin answers today's question",
+      "Robin has today's question open, and the pill under the picture names it and goes there", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.todaysQuestion)) }
 
     static let presenceAway = DeveloperScenario(
       "presence-away", "Presence · Robin is away",

@@ -3,7 +3,7 @@ import Foundation
 /// One question of a topic that both partners answer at the same time during a call, then see
 /// together. Both phones share it over the call (`CallTogether.round`), so the partner's round
 /// screen moves with this one.
-nonisolated struct TopicRound: Hashable, Sendable {
+nonisolated struct TopicRound: Hashable, Codable, Sendable {
     let topicKey: String
     /// The question in the catalog (`DailyChallengeQuestion.questionID`), the same on both phones.
     let questionID: UUID
