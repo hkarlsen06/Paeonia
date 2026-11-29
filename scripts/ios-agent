@@ -46,8 +46,13 @@ STALE = 60
 # Seconds a requester that left the line while waiting keeps its place.
 RESERVED = 900
 # Seconds an extra simulator stays booted after its reservation ends. A boot takes about 45 seconds
-# and five cores, and nearly half of the runs on an extra simulator start within five minutes of the last.
-WARM = 300
+# and five cores, but a booted simulator's 200 to 300 processes make this 18 GB Mac swap.
+WARM = 120
+# Xcode left in the background this many seconds while the Mac swaps out at least SWAPPING bytes
+# between two checks gets a notification to quit it, at most once per XCODE_NUDGE_INTERVAL.
+XCODE_IDLE = 20 * 60
+SWAPPING = 100 * 2**20
+XCODE_NUDGE_INTERVAL = 60 * 60
 STATE = Path.home() / ".local/state/ios-agent"
 
 
@@ -63,7 +68,7 @@ def actions(arguments):
 
 
 def simulator_count():
-    value = os.environ.get("IOS_AGENT_SIMULATORS", "3")
+    value = os.environ.get("IOS_AGENT_SIMULATORS", "2")
     if value not in ("1", "2", "3"):
         raise ValueError("IOS_AGENT_SIMULATORS must be 1, 2 or 3")
     return int(value)
@@ -177,6 +182,50 @@ def enforce_simulators(directory=None):
                 continue
             subprocess.run(["/usr/bin/xcrun", "simctl", "shutdown", udid], timeout=15, check=True)
             idle.unlink()
+
+
+def xcode_nudge_due(now, running, frontmost, last_front, swapped, last_nudge):
+    """Whether to tell the user to quit Xcode: it idles in the background while the Mac swaps."""
+    return (running and not frontmost and now - last_front >= XCODE_IDLE and swapped >= SWAPPING
+            and now - last_nudge >= XCODE_NUDGE_INTERVAL)
+
+
+def nudge_idle_xcode(directory=None):
+    """Notifies the user once Xcode has idled in the background for XCODE_IDLE while the Mac swaps.
+
+    The modification time of `front` is when Xcode was last frontmost or not running, and that of
+    `nudged` when the last notification went out. `swapouts` holds the kernel's swap-out count.
+    """
+    directory = directory or STATE / "xcode"
+    directory.mkdir(parents=True, exist_ok=True)
+    front, nudged, counter = directory / "front", directory / "nudged", directory / "swapouts"
+    now = time.time()
+    running = subprocess.run(["/usr/bin/pgrep", "-x", "Xcode"], capture_output=True).returncode == 0
+    front_app = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, timeout=5).stdout.strip()
+    shown = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", front_app],
+                           capture_output=True, text=True, timeout=5).stdout
+    frontmost = 'bundleID="com.apple.dt.Xcode"' in shown
+    if not running or frontmost or not front.exists():
+        front.touch()
+    statistics = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=5, check=True).stdout
+    page = int(re.search(r"page size of (\d+) bytes", statistics).group(1))
+    swapouts = int(re.search(r"Swapouts:\s+(\d+)", statistics).group(1))
+    try:
+        swapped = max(0, swapouts - int(counter.read_text())) * page
+    except (OSError, ValueError):
+        swapped = 0
+    counter.write_text(str(swapouts))
+    last_nudge = nudged.stat().st_mtime if nudged.exists() else 0
+    if not xcode_nudge_due(now, running, frontmost, front.stat().st_mtime, swapped, last_nudge):
+        return False
+    idle = f"{int(now - front.stat().st_mtime) // 60} minutes"
+    message = (f"Xcode has been in the background for {idle} while the Mac swaps. "
+               "Quit it to give builds and simulators its memory.")
+    subprocess.run(["/usr/bin/osascript", "-e", f'display notification "{message}" with title "Quit Xcode?"'],
+                   capture_output=True, timeout=15)
+    log(f"asked the user to quit Xcode; in the background for {idle}, {swapped >> 20} MB swapped out since the last check")
+    nudged.touch()
+    return True
 
 
 def destinations(arguments):
@@ -932,7 +981,7 @@ def install_user(home=None, launchd=True, checks=None, replace=False):
     log_path.parent.mkdir(parents=True, exist_ok=True)
     changed = converge(launch_agent, plistlib.dumps({
         "Label": "no.hkarlsen.ios-agent",
-        "ProgramArguments": ["/usr/bin/python3", str(source), "enforce-simulators"],
+        "ProgramArguments": ["/usr/bin/python3", str(source), "check-mac"],
         "RunAtLoad": True, "StartInterval": 30,
         "StandardOutPath": str(log_path), "StandardErrorPath": str(log_path),
     }))
@@ -954,9 +1003,16 @@ def main(arguments=None):
             raise ValueError("simulator-lease requires a shared simulator name or ID and optional TTL seconds")
         grant_simulator(arguments[1], ttl_seconds=int(arguments[2]) if len(arguments) == 3 else None)
         return 0
-    if arguments == ["enforce-simulators"]:
-        enforce_simulators()
-        return 0
+    if arguments == ["check-mac"]:
+        # One failing check, such as a simctl call that times out while the Mac swaps, must not skip the other.
+        failed = False
+        for check in (enforce_simulators, nudge_idle_xcode):
+            try:
+                check()
+            except (subprocess.SubprocessError, OSError, ValueError, AttributeError) as error:
+                log(f"{check.__name__}: {error}")
+                failed = True
+        return 1 if failed else 0
     parser = argparse.ArgumentParser(description="Shared Mac build queue and live iPhone discovery")
     parser.add_argument("command", choices=("devices", "destination", "physical-destination", "install-user", "status"))
     parser.add_argument("--json", action="store_true")

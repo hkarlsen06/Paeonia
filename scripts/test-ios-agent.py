@@ -74,10 +74,12 @@ class PolicyTests(unittest.TestCase):
                 off = agent.build_arguments(["-project", str(project), "build"])
                 self.assertNotIn("-clonedSourcePackagesDirPath", off)
 
-    def test_pool_is_three_simulators_unless_made_smaller(self):
+    def test_pool_is_two_simulators_unless_set_otherwise(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("IOS_AGENT_SIMULATORS", None)
-            agent.build_arguments(["test", "-destination", "platform=iOS Simulator,name=Shared iPhone 3"])
+            agent.build_arguments(["test", "-destination", "platform=iOS Simulator,name=Shared iPhone 2"])
+            with self.assertRaises(ValueError):
+                agent.build_arguments(["test", "-destination", "platform=iOS Simulator,name=Shared iPhone 3"])
             with self.assertRaises(ValueError):
                 agent.build_arguments(["test", "-destination", "platform=iOS Simulator,name=iPhone 17 Pro"])
         with mock.patch.dict(os.environ, {"IOS_AGENT_SIMULATORS": "1"}):
@@ -88,8 +90,8 @@ class PolicyTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         agent.build_arguments(["test"] + argument)
             agent.check_simulator("Shared iPhone")
-        with mock.patch.dict(os.environ, {"IOS_AGENT_SIMULATORS": "2"}):
-            agent.check_simulator(agent.SIMULATORS[1][1])
+        with mock.patch.dict(os.environ, {"IOS_AGENT_SIMULATORS": "3"}):
+            agent.check_simulator(agent.SIMULATORS[2][1])
 
     def test_the_ipad_stays_in_a_smaller_pool(self):
         with mock.patch.dict(os.environ, {"IOS_AGENT_SIMULATORS": "1"}):
@@ -658,6 +660,47 @@ class SimulatorLeaseTests(unittest.TestCase):
                 self.assertEqual(self.shutdowns(lease_root, devices), [])
             with mock.patch.object(agent, "memory_critical", return_value=True):
                 self.assertEqual(self.shutdowns(lease_root, devices), [udid])
+
+    def test_xcode_idling_while_the_mac_swaps_gets_one_notification_an_hour(self):
+        mac = {"front": "com.apple.dt.Xcode", "swapouts": 1000}
+        page = 16384
+
+        def run(command, **unused):
+            if command[0].endswith("pgrep"):
+                return mock.Mock(returncode=0)
+            if command[0].endswith("lsappinfo"):
+                return mock.Mock(stdout="ASN:0x0-0x1:" if command[1] == "front" else f'    bundleID="{mac["front"]}"\n')
+            if command[0].endswith("vm_stat"):
+                return mock.Mock(stdout=f"Mach Virtual Memory Statistics: (page size of {page} bytes)\n"
+                                        f"Swapouts:                                 {mac['swapouts']}.\n")
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+
+            def check(swapped_pages, idle=None):
+                mac["swapouts"] += swapped_pages
+                if idle is not None:
+                    os.utime(directory / "front", (time.time() - idle,) * 2)
+                with mock.patch.object(agent.subprocess, "run", side_effect=run) as calls:
+                    agent.nudge_idle_xcode(directory)
+                return [call.args[0] for call in calls.call_args_list if call.args[0][0].endswith("osascript")]
+
+            swapping = agent.SWAPPING // page
+            self.assertEqual(check(swapping), [])
+            mac["front"] = "com.t3tools.t3code"
+            self.assertEqual(check(swapping, idle=agent.XCODE_IDLE - 60), [])
+            self.assertEqual(check(swapping // 2, idle=agent.XCODE_IDLE), [])
+            notification, = check(swapping, idle=agent.XCODE_IDLE)
+            self.assertIn("Xcode has been in the background for 20 minutes", notification[-1])
+            self.assertEqual(check(swapping, idle=agent.XCODE_IDLE * 2), [])
+            os.utime(directory / "nudged", (time.time() - agent.XCODE_NUDGE_INTERVAL,) * 2)
+            self.assertEqual(len(check(swapping, idle=agent.XCODE_IDLE * 3)), 1)
+            mac["front"] = "com.apple.dt.Xcode"
+            self.assertEqual(check(swapping), [])
+            mac["front"] = "com.t3tools.t3code"
+            os.utime(directory / "nudged", (time.time() - agent.XCODE_NUDGE_INTERVAL,) * 2)
+            self.assertEqual(check(swapping), [])
 
 
 if __name__ == "__main__":

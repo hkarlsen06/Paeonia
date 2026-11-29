@@ -13,16 +13,17 @@
 # `simulator` is a pool of shared simulators with one lock each. Taking it
 # renews the slot this worktree's session holds, or else takes the first free
 # slot, boots its simulator if needed, and waits while every slot is busy.
-# Shared iPhone stays booted. Shared iPhone 2 and 3 boot only while the slots
-# before them are busy. ios-agent shuts each down once no lock has held it for
-# five minutes. IOS_AGENT_SIMULATORS=1 or 2 makes the pool smaller.
+# Shared iPhone stays booted. Shared iPhone 2 boots only while the first slot is
+# busy. ios-agent shuts it down once no lock has held it for two minutes. The
+# pool is two iPhones, because a third booted simulator makes this Mac swap.
+# IOS_AGENT_SIMULATORS=1 or 3 changes that.
 # `acquire simulator` prints the simulator's name on stdout, as in
 # SIM="$(scripts/lock acquire simulator)" && xcrun simctl install "$SIM" ...
 # `run simulator` passes AGENT_SIMULATOR_NAME and AGENT_SIMULATOR_UDID to its
 # command. A simulator's own name, such as "Shared iPhone 2", takes that slot
 # only. Shared iPad and Shared iPhone Duo are taken only by their names, as in
 # SIM="$(scripts/lock acquire "Shared iPad")", and IOS_AGENT_SIMULATORS leaves
-# them in. ios-agent shuts them down like Shared iPhone 2 and 3.
+# them in. ios-agent shuts them down like Shared iPhone 2.
 # `release simulator` releases every slot this worktree's session holds.
 #
 # The simulator locks are machine-wide, in /tmp/agent-locks (AGENT_SIMULATOR_LOCK_ROOT
@@ -76,7 +77,7 @@ simulator-ipad|Shared iPad
 simulator-duo|Shared iPhone Duo"
 NAMED_SLOTS="$(sed -n '4,$s/|.*//p' <<<"$SIMULATOR_POOL" | tr '\n' ' ')"
 
-SIMULATOR_COUNT="${IOS_AGENT_SIMULATORS:-3}"
+SIMULATOR_COUNT="${IOS_AGENT_SIMULATORS:-2}"
 case "$SIMULATOR_COUNT" in
   1|2|3) ;;
   *) echo "IOS_AGENT_SIMULATORS must be 1, 2, or 3" >&2; exit 2 ;;
