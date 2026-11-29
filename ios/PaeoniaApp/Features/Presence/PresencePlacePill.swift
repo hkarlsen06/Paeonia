@@ -48,8 +48,9 @@ struct PresencePlacePill: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        // A round icon sits close to the capsule's round end, and words keep clear of it.
-        .padding(.leading, (hasIcon ? PaeoniaSpacing.space4 : PaeoniaSpacing.space12) * scale)
+        // An icon has no backing of its own, so it needs room from the capsule's round end too, less
+        // than words because a symbol's frame already has some.
+        .padding(.leading, (hasIcon ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) * scale)
         .padding(.trailing, PaeoniaSpacing.space12 * scale)
         .frame(minHeight: Self.height * scale)
         .glassEffect(.regular.interactive(), in: Capsule())
