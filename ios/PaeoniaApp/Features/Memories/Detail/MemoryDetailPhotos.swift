@@ -8,9 +8,10 @@ struct MemoryDetailViewport {
     let topInset: CGFloat
 
     /// 9:16 across the width, the shape of a phone's camera and of a call, short enough that the
-    /// title under the photos shows too.
+    /// title under the photos shows too. Whole points, so the photo's bottom edge is on a pixel and
+    /// the fade covers a playing Live Photo there to its last row.
     var photoHeight: CGFloat {
-        min(size.width * 16 / 9, size.height * 0.85)
+        min(size.width * 16 / 9, size.height * 0.85).rounded(.down)
     }
 
     /// Keeps a photo's Live and video badges clear of the bar's buttons and of the fade.

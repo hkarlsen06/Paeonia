@@ -5,7 +5,8 @@ import UIKit
 /// Plays a Live Photo's clip over its photo, the way the Photos app does, then fades back to the
 /// photo. It plays only while `isShown`, such as for the carousel's current page: once as it
 /// shows, unless Reduce Motion is on, again each time `playCount` goes up, and over and over with
-/// `loops`. As in Photos, the play as the photo shows is silent, and the others have sound.
+/// `loops`. Every play has sound, so a person finds a clip's sound without asking for it. The
+/// sound follows the silent switch, and a call keeps it quiet.
 struct MemoryLivePhotoMotion: View {
     let motionAssetID: UUID
     var playCount = 0
@@ -54,7 +55,7 @@ struct MemoryLivePhotoMotion: View {
         else { return }
         // Each play has its own player, so a play cut short by a newer one never touches it.
         let player = AVPlayer(playerItem: AVPlayerItem(asset: clip))
-        player.isMuted = !(isRequested || loops) || PaeoniaAudioSession.isCallActive
+        player.isMuted = PaeoniaAudioSession.isCallActive
         if !player.isMuted { PaeoniaAudioSession.useAmbient() }
         player.allowsExternalPlayback = false
         player.preventsDisplaySleepDuringVideoPlayback = false
@@ -92,6 +93,8 @@ private struct MemoryLivePhotoPlayerLayer: UIViewRepresentable {
     func makeUIView(context _: Context) -> PlayerView {
         let view = PlayerView()
         view.playerLayer.videoGravity = .resizeAspectFill
+        // A filling clip reaches past the photo's edge, out from under the fade over it.
+        view.clipsToBounds = true
         view.playerLayer.player = player
         return view
     }
