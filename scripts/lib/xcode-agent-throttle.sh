@@ -115,6 +115,9 @@ else
     XA_XCODEBUILD=(nice -n "$XA_NICE" "${XA_XCODEBUILD[@]}")
   fi
 fi
+# The app's targets leave out x86_64 for the simulator, but package targets
+# don't read that, so a generic simulator build compiled every package twice.
+XA_XCODEBUILD=("${XA_XCODEBUILD[@]}" EXCLUDED_ARCHS=x86_64)
 
 # ios-agent keeps one line here for the xcodebuild it is running for us:
 # "queued<TAB>what it waits for", then "running<TAB>start time".
