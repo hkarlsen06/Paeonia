@@ -95,9 +95,7 @@ final class CallOverlayModel {
     var previewCorner = CallPreviewCorner.initial
     /// The app has a couple, so "Just us" can open from the call.
     var canOpenChat = false
-    /// How the person holds the phone, which the full call screen follows during video.
-    let deviceTurn = CallDeviceTurn()
-    /// A developer scenario's pinned turn, in place of `deviceTurn`.
+    /// A developer scenario's pinned turn, in place of how the person holds the phone.
     var turnOverride: CallTurn?
     /// Where the ring pill shows, decided as it comes on screen so it never moves while it rings.
     private(set) var ringAnchor = RingAnchor.top
@@ -232,7 +230,7 @@ final class CallOverlayModel {
     }
 
     var turn: CallTurn {
-        turnOverride ?? deviceTurn.turn
+        turnOverride ?? CallHoldSensor.shared.turn
     }
 
     func showFull() {

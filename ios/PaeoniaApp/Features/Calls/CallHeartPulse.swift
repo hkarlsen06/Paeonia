@@ -8,6 +8,8 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     var togetherShown = false
     /// The sleep screen's buttons, which otherwise hide 4 seconds after a tap.
     var sleepControlsShown = false
+    /// The turn button, as if Portrait Orientation Lock held the call upright on a phone held this way.
+    var turnOffered: CallTurn?
 }
 
 extension EnvironmentValues {

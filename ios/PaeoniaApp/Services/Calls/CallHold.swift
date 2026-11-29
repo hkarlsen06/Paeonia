@@ -47,14 +47,27 @@ nonisolated enum CallHold: UInt8, Sendable {
     /// `last`, and so does one less than 15 degrees past the halfway point to another hold, so
     /// the hold doesn't flicker there.
     static func from(gravityX x: Double, y: Double, last: Self) -> Self {
-        guard (x * x + y * y).squareRoot() > 0.5 else { return last }
-        let degrees = atan2(x, -y) * 180 / .pi
-        func distance(to hold: Self) -> Double {
-            let difference = abs(degrees - hold.degrees).truncatingRemainder(dividingBy: 360)
-            return min(difference, 360 - difference)
-        }
-        guard distance(to: last) > 60 else { return last }
-        return [Self.portrait, .left, .right, .upsideDown].min { distance(to: $0) < distance(to: $1) } ?? last
+        guard let degrees = degrees(gravityX: x, y: y), distance(degrees, to: last) > 60 else { return last }
+        return allCases.min { distance(degrees, to: $0) < distance(degrees, to: $1) } ?? last
+    }
+
+    /// The hold within `limit` degrees of gravity, or nil when there is none or the phone is near flat.
+    static func from(gravityX x: Double, y: Double, within limit: Double) -> Self? {
+        guard let degrees = degrees(gravityX: x, y: y) else { return nil }
+        return allCases.first { distance(degrees, to: $0) <= limit }
+    }
+
+    private static let allCases: [Self] = [.portrait, .left, .right, .upsideDown]
+
+    /// Nil while the phone lies within 30 degrees of flat.
+    private static func degrees(gravityX x: Double, y: Double) -> Double? {
+        guard (x * x + y * y).squareRoot() > 0.5 else { return nil }
+        return atan2(x, -y) * 180 / .pi
+    }
+
+    private static func distance(_ degrees: Double, to hold: Self) -> Double {
+        let difference = abs(degrees - hold.degrees).truncatingRemainder(dividingBy: 360)
+        return min(difference, 360 - difference)
     }
 
     /// Where gravity points in this hold, in degrees from the phone's bottom toward its right side.
@@ -68,16 +81,20 @@ nonisolated enum CallHold: UInt8, Sendable {
     }
 }
 
-/// Follows how the phone is held while the camera or a share runs. On screen it follows iOS's own
-/// orientation, so Portrait Orientation Lock keeps the phone upright, as on the call screen
-/// (`CallDeviceTurn`). iOS stops reporting that in the background, where the accelerometer takes
-/// over. Core Motion keeps delivering there while the call keeps the app awake.
+/// Follows how the phone is held while the camera, a share or the full call screen runs. On screen
+/// it follows iOS's own orientation, so Portrait Orientation Lock keeps the call upright. When
+/// gravity holds the phone another way for a second, the call screen offers to turn (`offer`), and
+/// after a tap the call follows gravity until the phone is back the way iOS has it. In the
+/// background, where iOS stops reporting its orientation, gravity decides. Core Motion keeps
+/// delivering there while the call keeps the app awake.
+@Observable
 final class CallHoldSensor {
     static let shared = CallHoldSensor()
 
     enum User {
         case camera
         case screen
+        case callScreen
     }
 
     /// For the camera. Read on the capture threads.
@@ -91,42 +108,64 @@ final class CallHoldSensor {
         state.isInBackground.load(ordering: .relaxed) ? state.hold : .portrait
     }
 
+    /// How far the full call screen turns its videos and symbols from the way the screen is drawn.
+    /// An iPad turns its own screen, so only the difference to it counts there.
+    private(set) var turn = CallTurn.none
+    /// The turn a tap on the call screen's turn button would give, while it shows.
+    private(set) var offer: CallTurn?
+
     private nonisolated static let state = State()
-    private var users: Set<User> = []
-    private var observers: [any NSObjectProtocol] = []
-    private let motion = CMMotionManager()
-    private let motionQueue = OperationQueue()
+    @ObservationIgnored private var users: Set<User> = []
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private let motion = CMMotionManager()
+    @ObservationIgnored private var gravity = Gravity()
+    /// iOS's own orientation, which stops changing under Portrait Orientation Lock.
+    @ObservationIgnored private var systemHold = CallHold.portrait
+    @ObservationIgnored private var isFollowingGravity = false
+    @ObservationIgnored private var offered: CallHold?
+    @ObservationIgnored private var offerTask: Task<Void, Never>?
 
     private init() {
         motion.accelerometerUpdateInterval = 0.1
-        motionQueue.maxConcurrentOperationCount = 1
     }
 
     func setUsed(_ isUsed: Bool, by user: User) {
         let wasUsed = !users.isEmpty
         if isUsed { users.insert(user) } else { users.remove(user) }
-        guard users.isEmpty == wasUsed else { return }
-        if isUsed { start() } else { stop() }
+        if users.isEmpty != wasUsed {
+            if isUsed { start() } else { stop() }
+        }
+        update()
+    }
+
+    /// The call follows gravity until the phone is back the way iOS has it.
+    func followGravity() {
+        guard offer != nil else { return }
+        isFollowingGravity = true
+        update()
     }
 
     private func start() {
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         let center = NotificationCenter.default
         observers = [
-            center.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { CallHoldSensor.shared.followDevice() }
-            },
-            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { CallHoldSensor.shared.followGravity() }
-            },
-            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { CallHoldSensor.shared.leaveGravity() }
-            },
-        ]
-        if UIApplication.shared.applicationState == .background {
-            followGravity()
-        } else {
-            followDevice()
+            UIDevice.orientationDidChangeNotification,
+            UIApplication.didEnterBackgroundNotification,
+            UIApplication.willEnterForegroundNotification,
+        ].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { notification in
+                let name = notification.name
+                MainActor.assumeIsolated { CallHoldSensor.shared.handle(name) }
+            }
+        }
+        Self.state.isInBackground.store(UIApplication.shared.applicationState == .background, ordering: .relaxed)
+        readSystemHold()
+        gravity = Gravity()
+        if motion.isAccelerometerAvailable {
+            motion.startAccelerometerUpdates(to: .main) { data, _ in
+                guard let acceleration = data?.acceleration else { return }
+                MainActor.assumeIsolated { CallHoldSensor.shared.measured(acceleration) }
+            }
         }
     }
 
@@ -136,26 +175,94 @@ final class CallHoldSensor {
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
         motion.stopAccelerometerUpdates()
         Self.state.isInBackground.store(false, ordering: .relaxed)
+        isFollowingGravity = false
     }
 
-    /// Face up, face down and unknown keep the last hold.
-    private func followDevice() {
+    private func handle(_ name: Notification.Name) {
+        switch name {
+        case UIApplication.didEnterBackgroundNotification:
+            Self.state.isInBackground.store(true, ordering: .relaxed)
+        case UIApplication.willEnterForegroundNotification:
+            Self.state.isInBackground.store(false, ordering: .relaxed)
+            readSystemHold()
+        default:
+            readSystemHold()
+        }
+        update()
+    }
+
+    /// Face up, face down and unknown keep the last hold. iOS reports nothing new in the background.
+    private func readSystemHold() {
         guard !Self.state.isInBackground.load(ordering: .relaxed),
               let hold = CallHold(UIDevice.current.orientation)
         else { return }
+        systemHold = hold
+    }
+
+    private func measured(_ acceleration: CMAcceleration) {
+        let before = (gravity.hold, gravity.clearHold)
+        gravity.add(x: acceleration.x, y: acceleration.y)
+        guard (gravity.hold, gravity.clearHold) != before else { return }
+        update()
+    }
+
+    private func update() {
+        let isInBackground = Self.state.isInBackground.load(ordering: .relaxed)
+        if isFollowingGravity, gravity.clearHold == systemHold || users.isEmpty {
+            isFollowingGravity = false
+        }
+        let hold = isInBackground || isFollowingGravity ? gravity.hold ?? systemHold : systemHold
         Self.state.setHold(hold)
+        if users.contains(.callScreen) {
+            // Upside down keeps the last turn.
+            if hold != .upsideDown { turn = Self.turn(for: hold) }
+        } else {
+            turn = .none
+        }
+        updateOffer(isInBackground: isInBackground)
     }
 
-    private func followGravity() {
-        Self.state.isInBackground.store(true, ordering: .relaxed)
-        guard motion.isAccelerometerAvailable, !motion.isAccelerometerActive else { return }
-        motion.startAccelerometerUpdates(to: motionQueue, withHandler: Self.state.gravityHandler())
+    /// Offers the turn once gravity has held the phone clearly on its side, or clearly upright,
+    /// another way than iOS for a second, and takes the offer back after a few seconds. It comes
+    /// again only after the phone was back the way iOS has it.
+    private func updateOffer(isInBackground: Bool) {
+        var wanted: CallHold?
+        if users.contains(.callScreen), !isInBackground, !isFollowingGravity,
+           let clear = gravity.clearHold, clear != systemHold, clear != .upsideDown, systemHold != .upsideDown {
+            wanted = clear
+        }
+        guard wanted != offered else { return }
+        offered = wanted
+        offerTask?.cancel()
+        offer = nil
+        guard let wanted else { return }
+        offerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.offer = Self.turn(for: wanted)
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.offer = nil
+        }
     }
 
-    private func leaveGravity() {
-        motion.stopAccelerometerUpdates()
-        Self.state.isInBackground.store(false, ordering: .relaxed)
-        followDevice()
+    private static func turn(for hold: CallHold) -> CallTurn {
+        let device: CallTurn = switch hold {
+        case .left: .left
+        case .right: .right
+        case .portrait, .upsideDown: .none
+        }
+        let screen: CallTurn = switch interfaceOrientation {
+        case .landscapeLeft: .right
+        case .landscapeRight: .left
+        default: .none
+        }
+        return CallTurn(rawValue: max(-1, min(1, device.rawValue - screen.rawValue))) ?? .none
+    }
+
+    private static var interfaceOrientation: UIInterfaceOrientation {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?
+            .effectiveGeometry.interfaceOrientation ?? .portrait
     }
 
     private nonisolated final class State: Sendable {
@@ -169,28 +276,27 @@ final class CallHoldSensor {
         func setHold(_ hold: CallHold) {
             storedHold.store(hold.rawValue, ordering: .relaxed)
         }
-
-        /// Smooths the accelerometer into gravity, on the sensor's serial queue.
-        func gravityHandler() -> CMAccelerometerHandler {
-            let gravity = Gravity()
-            return { [self] data, _ in
-                // A reading queued before the app came back must not undo iOS's hold.
-                guard let acceleration = data?.acceleration, isInBackground.load(ordering: .relaxed) else { return }
-                // The first reading starts the average, so a phone on its side doesn't pass
-                // through portrait first.
-                let share = gravity.isStarted ? 0.3 : 1
-                gravity.isStarted = true
-                gravity.x += (acceleration.x - gravity.x) * share
-                gravity.y += (acceleration.y - gravity.y) * share
-                setHold(CallHold.from(gravityX: gravity.x, y: gravity.y, last: hold))
-            }
-        }
     }
 
-    /// Touched only on the sensor's serial queue.
-    private nonisolated final class Gravity: @unchecked Sendable {
-        var isStarted = false
-        var x = 0.0
-        var y = 0.0
+    /// The accelerometer smoothed into gravity, in the phone's own axes.
+    private struct Gravity {
+        private var x = 0.0
+        private var y = 0.0
+        private var isStarted = false
+        /// Nil until the first reading.
+        private(set) var hold: CallHold?
+        /// The hold while the phone is within 30 degrees of it, nil in between and near flat.
+        private(set) var clearHold: CallHold?
+
+        mutating func add(x newX: Double, y newY: Double) {
+            // The first reading starts the average, so a phone on its side doesn't pass through
+            // portrait first.
+            let share = isStarted ? 0.3 : 1
+            isStarted = true
+            x += (newX - x) * share
+            y += (newY - y) * share
+            hold = CallHold.from(gravityX: x, y: y, last: hold ?? .portrait)
+            clearHold = CallHold.from(gravityX: x, y: y, within: 30)
+        }
     }
 }

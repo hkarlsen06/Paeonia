@@ -287,7 +287,7 @@ private struct CallOverlayRoot: View {
         }
         // The full call screen follows how the phone is held, like the Camera app.
         .onChange(of: model.shownLayer == .screen && model.center.session != nil, initial: true) { _, isScreen in
-            if isScreen { model.deviceTurn.start() } else { model.deviceTurn.stop() }
+            CallHoldSensor.shared.setUsed(isScreen, by: .callScreen)
         }
     }
 
@@ -375,6 +375,7 @@ private struct CallOverlayRoot: View {
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn,
+                turnOffer: CallHoldSensor.shared.offer, acceptTurn: CallHoldSensor.shared.followGravity,
                 followUp: model.followUp, callAgain: { model.callAgain(with: starter) },
                 declineWithReply: model.declineWithReply,
                 setWritingReply: model.setWritingReply)

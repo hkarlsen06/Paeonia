@@ -1,4 +1,3 @@
-import Observation
 import SwiftUI
 import UIKit
 
@@ -56,60 +55,6 @@ nonisolated enum CallTurn: Int, Equatable, Sendable {
     }
 }
 
-/// Follows how the person holds the phone, like the Camera app does while the screen stays upright.
-/// Face up and face down keep the last turn. iOS stops reporting turns while Portrait Orientation
-/// Lock is on, so the call then stays upright, which is what the person asked for.
-@MainActor
-@Observable
-final class CallDeviceTurn {
-    private(set) var turn = CallTurn.none
-    @ObservationIgnored private var observer: NSObjectProtocol?
-
-    func start() {
-        guard observer == nil else { return }
-        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        observer = NotificationCenter.default.addObserver(
-            forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update() }
-        }
-        update()
-    }
-
-    func stop() {
-        guard let observer else { return }
-        NotificationCenter.default.removeObserver(observer)
-        self.observer = nil
-        UIDevice.current.endGeneratingDeviceOrientationNotifications()
-        turn = .none
-    }
-
-    private func update() {
-        let device: CallTurn
-        switch UIDevice.current.orientation {
-        case .portrait: device = .none
-        case .landscapeLeft: device = .left
-        case .landscapeRight: device = .right
-        // Upside down, face up and face down keep the last turn.
-        default: return
-        }
-        // An iPad turns its own screen, so only the difference to it counts.
-        let screen: CallTurn = switch Self.interfaceOrientation {
-        case .landscapeLeft: .right
-        case .landscapeRight: .left
-        default: .none
-        }
-        let next = CallTurn(rawValue: max(-1, min(1, device.rawValue - screen.rawValue))) ?? .none
-        guard next != turn else { return }
-        turn = next
-    }
-
-    private static var interfaceOrientation: UIInterfaceOrientation {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?
-            .effectiveGeometry.interfaceOrientation ?? .portrait
-    }
-}
-
 extension EnvironmentValues {
     /// Pins how the phone is held, for a developer scenario's screenshot.
     @Entry var callTurnOverride: CallTurn?
@@ -132,5 +77,29 @@ private struct CallTurnedModifier: ViewModifier {
         content
             .rotationEffect(turn.angle)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: turn)
+    }
+}
+
+/// Offers to turn the call while Portrait Orientation Lock keeps it upright on a phone held another
+/// way (`CallHoldSensor.offer`). It sits above the controls at the edge that is the bottom the way
+/// the phone is held, and stands upright that way.
+struct CallTurnButton: View {
+    let offer: CallTurn
+    let controlsHeight: CGFloat
+    let accept: () -> Void
+
+    var body: some View {
+        Button(action: accept) {
+            Image(systemName: "rectangle.portrait.rotate")
+                .font(.system(size: 17, weight: .semibold))
+                .rotationEffect(offer.angle)
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+        .accessibilityLabel(Text(.callsTurnWithPhone))
+        .accessibilityIdentifier("calls.turnWithPhone")
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.bottom, controlsHeight + PaeoniaSpacing.space24 + PaeoniaSpacing.space16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: offer == .right ? .bottomLeading : .bottomTrailing)
     }
 }

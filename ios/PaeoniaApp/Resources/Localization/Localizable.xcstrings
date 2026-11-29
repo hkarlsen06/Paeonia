@@ -9019,6 +9019,24 @@
         }
       }
     },
+    "calls.turnWithPhone" : {
+      "comment" : "VoiceOver label of the button that shows for a few seconds on the call screen when Portrait Orientation Lock is on and the phone is held on its side. A tap turns the videos and the buttons to match how the phone is held.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn with the phone"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snu med telefonen"
+          }
+        }
+      }
+    },
     "calls.unmute" : {
       "comment" : "VoiceOver label of the bubble's microphone button while it is muted.",
       "extractionState" : "manual",

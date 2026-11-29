@@ -44,6 +44,10 @@ struct CallScreen: View {
     var canOpenChat = false
     /// How the phone is held. It turns the videos only while one shows.
     var deviceTurn = CallTurn.none
+    /// The turn a tap on the turn button would give, while Portrait Orientation Lock keeps the call
+    /// upright on a phone held another way (`CallHoldSensor.offer`).
+    var turnOffer: CallTurn?
+    var acceptTurn: () -> Void = {}
     /// The no-answer screen's recorder and the partner's reply. Nil where a call cannot send.
     var followUp: CallFollowUpModel?
     /// Closes the no-answer screen and calls again.
@@ -55,6 +59,7 @@ struct CallScreen: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.callScreenPins.turnOffered) private var pinnedTurnOffer
     @AccessibilityPresentation(.controls) private var showsControls
     @State private var dragOffset: CGFloat = 0
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
@@ -140,6 +145,9 @@ struct CallScreen: View {
             CallPhotoFlash(count: session.photoFlashes)
             hud
                 .environment(\.callTurn, turn)
+            if let offer = shownTurnOffer {
+                CallTurnButton(offer: offer, controlsHeight: bottomHeight ?? 0, accept: acceptTurn)
+            }
             if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
                 CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
                     .transition(.opacity)
@@ -162,6 +170,7 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: placePill)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnOffer)
         .task(id: session.id) { center.engine.refreshCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
@@ -184,6 +193,11 @@ struct CallScreen: View {
     }
 
     // MARK: - Layout
+
+    /// Only while a video shows, because only videos turn.
+    private var shownTurnOffer: CallTurn? {
+        stage.sources.isEmpty ? nil : pinnedTurnOffer ?? turnOffer
+    }
 
     /// Dark edges over the big video, so the name and the buttons stay readable.
     private var scrims: some View {

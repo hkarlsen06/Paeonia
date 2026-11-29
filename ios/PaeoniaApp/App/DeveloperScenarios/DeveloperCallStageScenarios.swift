@@ -137,6 +137,12 @@
       DeveloperCallFixture.partnerShares(&$0)
     }
 
+    static let callScreenShareTurnOffer = screen(
+      "call-screen-share-turn-offer", "Call · offer to turn under Portrait Orientation Lock",
+      "Robin shares and the locked phone is on its side, so a turn button shows above the buttons",
+      phase: DeveloperCallFixture.active, pins: CallScreenPins(turnOffered: .left)
+    ) { DeveloperCallFixture.partnerShares(&$0) }
+
     // MARK: Hearts
 
     static let callHeartVoice = DeveloperScenario(

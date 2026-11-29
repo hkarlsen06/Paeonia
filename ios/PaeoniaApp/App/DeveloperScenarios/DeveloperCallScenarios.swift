@@ -25,6 +25,7 @@
       callSharingScreen, callShareStarting, callShareFailed, callPhotoTaken, callPartnerTookPhoto,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
+      callScreenShareTurnOffer,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callPictureInPicture,
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
@@ -316,12 +317,13 @@
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
       backCamera: CallBackCamera? = nil, turn: CallTurn? = nil, followUp: CallFollowUpPreview? = nil,
+      pins: CallScreenPins = CallScreenPins(),
       configure: @escaping @Sendable (inout CallSession) -> Void = { _ in }
     ) -> DeveloperScenario {
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
           session: DeveloperCallFixture.session(phase: phase, direction: direction, configure: configure),
-          backCamera: backCamera, turn: turn, followUp: followUp)
+          backCamera: backCamera, turn: turn, pins: pins, followUp: followUp)
       }
     }
   }
