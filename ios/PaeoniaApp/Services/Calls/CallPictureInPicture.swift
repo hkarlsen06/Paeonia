@@ -163,6 +163,12 @@ final class CallPictureInPicture {
         updateOverlay { $0.follow(presence) }
     }
 
+    /// A photo or screenshot the partner just took flashes the window and shows a badge while the
+    /// notice lasts.
+    func setPhotoNotice(_ notice: CallPhotoNotice?) {
+        updateOverlay { $0.showCapture(notice) }
+    }
+
     /// The engine tells it on every change to the call, so only a change draws it again.
     private func updateOverlay(_ change: (inout CallPictureInPictureOverlay) -> Void) {
         var next = overlay.rootView

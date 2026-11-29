@@ -20,8 +20,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
         /// (`CallShareTurns`), and nil when the share stopped.
         case screen(turn: Int?)
-        /// The sender took a photo of this phone's video.
-        case photo
+        /// The sender took a photo of this phone's video, or a screenshot while this phone's shared
+        /// screen showed on theirs. The capture names the message's type.
+        case capture(CallCapture)
         /// The sender double-tapped this person, or sent a heart from Together. Each phone sends at
         /// most 3 a second and plays at most 3 a second (`CallHeartRate`).
         case heart
@@ -127,18 +128,17 @@ nonisolated extension CallSignal: Codable {
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
             message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
-        case "photo": message = .photo
         case "heart": message = .heart
         case "together": message = try .together(Self.decodeTogether(from: container))
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
         case "rest": message = try Self.decodeRest(from: container)
         case "restart": message = .restart
         default:
-            throw DecodingError.dataCorruptedError(
-                forKey: .type,
-                in: container,
-                debugDescription: "Unknown call message \(type)"
-            )
+            guard let capture = CallCapture(rawValue: type) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .type, in: container, debugDescription: "Unknown call message \(type)")
+            }
+            message = .capture(capture)
         }
     }
 
@@ -170,8 +170,8 @@ nonisolated extension CallSignal: Codable {
         case let .screen(turn):
             try container.encode("screen", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
-        case .photo:
-            try container.encode("photo", forKey: .type)
+        case let .capture(capture):
+            try container.encode(capture.rawValue, forKey: .type)
         case .heart:
             try container.encode("heart", forKey: .type)
         case let .together(together):

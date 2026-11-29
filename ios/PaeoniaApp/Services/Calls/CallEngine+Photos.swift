@@ -20,7 +20,7 @@ extension CallEngine {
         }
         // The person taking the photo is in it too, as they see themselves on the call screen.
         let own = session.isCameraOn ? localVideo.snapshot() : nil
-        run.media?.sendPhoto()
+        run.media?.sendCapture(.photo)
         center?.session?.photoFlashes += 1
         let callID = run.callID
         let moment = CallMomentRecording(
@@ -44,10 +44,27 @@ extension CallEngine {
     }
 
     func watchPhotos(of media: CallMediaSession, in run: CallRun) {
-        media.onPartnerPhoto = { [weak self, weak run] in
+        media.onPartnerCapture = { [weak self, weak run] capture in
             guard let self, let run, run === self.run, !run.isFinished else { return }
             center?.session?.photoFlashes += 1
-            photoNoticeChanged(.partnerTook, in: run)
+            photoNoticeChanged(.partnerCaptured(capture), in: run)
+        }
+    }
+
+    /// A screenshot taken while the partner's shared screen is on this phone tells the partner, as
+    /// a call photo does.
+    func observeScreenshots() -> any NSObjectProtocol {
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.userDidTakeScreenshotNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let run = self.run, !run.isFinished,
+                      self.center?.session?.isPartnerSharingScreen == true
+                else { return }
+                run.media?.sendCapture(.screenshot)
+            }
         }
     }
 
@@ -55,6 +72,7 @@ extension CallEngine {
     func photoNoticeChanged(_ notice: CallPhotoNotice?, in run: CallRun) {
         guard run === self.run, !run.isFinished, let center, center.session != nil else { return }
         center.session?.photoNotice = notice
+        pictureInPicture.setPhotoNotice(notice)
         run.photoNotice?.cancel()
         run.photoNotice = nil
         guard notice != nil else { return }

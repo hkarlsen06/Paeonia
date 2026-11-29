@@ -19,7 +19,8 @@ nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
 /// while they show no video, with a camera-off symbol in a call with video, and what it says about
 /// the partner. Over the photo the words sit under it. Over a video the place, or that the partner is in
 /// another app, is a small picture in the corner that opens to say them, and closes again
-/// (`CallPictureInPicturePlace`).
+/// (`CallPictureInPicturePlace`). A photo the partner takes, or a screenshot of this person's shared
+/// screen, flashes the window white and shows a badge in the top corner while the call's notice lasts.
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
     var name = ""
@@ -29,11 +30,31 @@ struct CallPictureInPictureOverlay: View, Equatable {
     /// What the partner opened from Together is newer than where they are. Moving somewhere else
     /// makes the place the news again.
     private var saysTogether = false
+    private var capture: CallCapture?
+    /// Goes up for each capture, so the window flashes once for each.
+    private var flashes = 0
 
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             let badgeScale = min(Self.badgeScale(side / 120), 1.3)
+            content(side: side, badgeScale: badgeScale)
+                .overlay(alignment: .topTrailing) {
+                    if let capture {
+                        captureBadge(capture, scale: badgeScale)
+                            .padding(PaeoniaSpacing.space4 * badgeScale)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.smooth, value: capture)
+        }
+        .overlay { CallPhotoFlash(count: flashes) }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func content(side: CGFloat, badgeScale: CGFloat) -> some View {
+        ZStack {
             if showsPhoto {
                 photo(size: side * 0.42)
                     .padding(.horizontal, side * 0.08)
@@ -49,7 +70,24 @@ struct CallPictureInPictureOverlay: View, Equatable {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
-        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The same circle as the place's closed badge.
+    private func captureBadge(_ capture: CallCapture, scale: CGFloat) -> some View {
+        Image(systemName: capture == .photo ? "camera.shutter.button" : "camera.viewfinder")
+            .font(.system(size: 11 * scale, weight: .semibold))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .frame(width: 24 * scale, height: 24 * scale)
+            .background(.paeoniaSurfacePrimary, in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    /// A photo or a screenshot by the partner flashes the window once and shows its badge. Any other
+    /// notice, or none, takes the badge away.
+    mutating func showCapture(_ notice: CallPhotoNotice?) {
+        capture = if case let .partnerCaptured(capture) = notice { capture } else { nil }
+        if capture != nil { flashes += 1 }
     }
 
     /// The newest of what the partner does, which the window says instead of the place: typing for

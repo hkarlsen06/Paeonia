@@ -41,8 +41,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var cameraOffSuggestion: CallCameraOffSuggestion?
     /// What the call says about a photo of the partner's video for a few seconds.
     var photoNotice: CallPhotoNotice?
-    /// Goes up by one each time either person takes a photo, so both call screens flash and tap
-    /// once for each, the moment the shutter is pressed.
+    /// Goes up by one each time either person takes a photo, or the partner a screenshot of this
+    /// person's shared screen, so the call screens flash and tap once for each.
     var photoFlashes = 0
     /// Goes up by one for each heart either person sends, so the heart over the partner's face or
     /// video pulses once for each.
@@ -115,10 +115,16 @@ nonisolated enum CallPhotoNotice: Equatable, Sendable {
     /// This person took a photo, which was saved in the memory `memoryID`. `thumbnail` is a small
     /// JPEG for the notice. `id` is new for each photo, so each one shows as a new notice.
     case taken(id: UUID, thumbnail: Data, memoryID: UUID)
-    /// The partner took a photo of this person's video.
-    case partnerTook
+    case partnerCaptured(CallCapture)
     /// The frame could not be read or saved.
     case failed
+}
+
+/// What the partner caught of this person: a photo of their video, or a screenshot while their shared
+/// screen showed on the partner's phone. The raw value is the call message's type (`CallSignal`).
+nonisolated enum CallCapture: String, Equatable, Sendable {
+    case photo
+    case screenshot
 }
 
 /// Something to do together that a person opened during a call: today's question, a topic, a

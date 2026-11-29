@@ -23,6 +23,7 @@
       callJustUsTalk,
       callVideoScreenShare, callVideoScreenShareWide, callScreenSharePartnerAway, callVoiceScreenShare,
       callSharingScreen, callShareStarting, callShareFailed, callPhotoTaken, callPartnerTookPhoto,
+      callPartnerTookScreenshot,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
       callScreenShareTurnOffer,

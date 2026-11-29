@@ -32,8 +32,8 @@ final class CallMediaSession {
     var onPartnerReturned: (() -> Void)?
     var onPartnerCamera: ((CallCameraState) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
-    /// The partner took a photo of this person's video.
-    var onPartnerPhoto: (() -> Void)?
+    /// The partner took a photo of this person's video, or a screenshot of their shared screen.
+    var onPartnerCapture: ((CallCapture) -> Void)?
     /// The partner sent a heart.
     var onPartnerHeart: (() -> Void)?
     /// The partner opened something to do together.
@@ -345,8 +345,8 @@ final class CallMediaSession {
             guard !isHeld else { return }
             health.isPartnersWeak = isWeak
             onWeakConnection?(health.weakSide)
-        case .photo where !isHeld:
-            onPartnerPhoto?()
+        case let .capture(capture) where !isHeld:
+            onPartnerCapture?(capture)
         case .heart where !isHeld:
             onPartnerHeart?()
         case let .together(together) where !isHeld:
@@ -363,7 +363,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .photo, .heart, .together, .sleep, .rest:
+        case .offer, .answer, .restart, .capture, .heart, .together, .sleep, .rest:
             break
         }
     }
@@ -763,9 +763,10 @@ extension CallMediaSession {
         startCamera(front: isFrontCamera)
     }
 
-    /// Tells the partner's phone this person took a photo of its video.
-    func sendPhoto() {
-        send(.photo)
+    /// Tells the partner's phone this person took a photo of its video, or a screenshot while its
+    /// shared screen showed here.
+    func sendCapture(_ capture: CallCapture) {
+        send(.capture(capture))
     }
 
     /// Sends the partner a heart.

@@ -102,6 +102,7 @@ final class CallEngine {
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?
+    private var screenshotObserver: (any NSObjectProtocol)?
     private var interruptionObservers: [any NSObjectProtocol] = []
     private var audioRestartObserver: (any NSObjectProtocol)?
     /// Clears an ended call's screen after it has shown for a while (`CallEngine+Ending.swift`).
@@ -138,6 +139,7 @@ final class CallEngine {
             MainActor.assumeIsolated { self?.refreshAudioRoute() }
         }
         proximityObserver = observeProximity()
+        screenshotObserver = observeScreenshots()
         interruptionObservers = observeAudioInterruptions()
         audioRestartObserver = rebuildAudioAfterServiceRestarts()
         CallAudio.onEngineStart = { [weak self] in self?.noteSleepDisturbed("the audio engine started again") }

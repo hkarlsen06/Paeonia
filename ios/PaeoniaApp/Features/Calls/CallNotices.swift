@@ -250,9 +250,13 @@ private struct CallPhotoNoticeView: View {
         switch notice {
         case let .taken(_, thumbnail, memoryID):
             CallPhotoTakenNotice(thumbnail: UIImage(data: thumbnail), open: { open(memoryID) })
-        case .partnerTook:
+        case .partnerCaptured(.photo):
             CallNoticeLine(
                 text: .callsPhotoPartnerTook(partnerName), symbol: "camera.fill", identifier: "calls.photo.partnerTook")
+        case .partnerCaptured(.screenshot):
+            CallNoticeLine(
+                text: .callsPhotoPartnerScreenshot(partnerName), symbol: "camera.viewfinder",
+                identifier: "calls.photo.partnerScreenshot")
         case .failed:
             CallNoticeLine(
                 text: .callsPhotoFailed, symbol: "exclamationmark.circle", identifier: "calls.photo.failed")

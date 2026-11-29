@@ -110,6 +110,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - Flip is a button on the person's own preview, and above the call's buttons while their own camera is the big video, because a double-tap alone went unnoticed. A double-tap flips only the big own camera, because a double-tap on a preview would delay every swap.
 - Call photos are Live Photos and go into one memory per call, saved through the outbox at once so nothing is lost when the call ends. A call within an hour of the last one joins its memory, so a dropped call and its call back make one memory. The developer chose that over one memory per day, because a day mixes calls and partners in different time zones disagree on the day.
 - A call photo's clip has the call's sound, both voices, as the developer asked (2026-11-26), and a shared screen's sound as the partner hears it. A muted microphone records silence. As in the Photos app, the play as a photo scrolls into view is silent, and a hold, the Live badge or VoiceOver plays it with sound. Photos taken before the change stay silent, because their sound was never kept.
+- A call photo, and a screenshot taken while the partner's shared screen shows, tell the partner. Their call says so, and Picture in Picture flashes white and shows a badge in its top corner while the notice lasts, a shutter button for a photo and a viewfinder for a screenshot (the developer's choice, 2026-11-29).
 
 ## Sleep mode
 

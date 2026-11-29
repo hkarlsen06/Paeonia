@@ -121,7 +121,7 @@
       "A small line above the buttons says Robin took a photo", phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      $0.photoNotice = .partnerTook
+      $0.photoNotice = .partnerCaptured(.photo)
     }
     static let callVideoSideways = screen(
       "call-video-sideways", "Call · phone on its side",

@@ -7147,6 +7147,24 @@
         }
       }
     },
+    "calls.photo.partnerScreenshot" : {
+      "comment" : "Short notice on the call when the partner took a screenshot while this person's shared screen showed on their phone. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ took a screenshot"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tok et skjermbilde"
+          }
+        }
+      }
+    },
     "calls.photo.partnerTook" : {
       "comment" : "Short notice on the call when the partner took a photo of this person's video. %@ is the partner's name.",
       "extractionState" : "manual",
