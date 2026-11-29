@@ -1,7 +1,7 @@
 import XCTest
 
 /// Home's "Things to try together" card after the first day, run through the real root in
-/// the paired local flow. A row opens its feature, and a swipe toward the trailing edge hides the card.
+/// the paired local flow. A row opens its feature, and a swipe to the left hides the card.
 final class FirstStepsJourneyUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -34,7 +34,7 @@ final class FirstStepsJourneyUITests: XCTestCase {
         usTab.tap()
         XCTAssertTrue(memoryRow.waitForExistence(timeout: 5))
         scrollUntilHittable(memoryRow, in: app)
-        memoryRow.swipeRight()
+        memoryRow.swipeLeft()
         XCTAssertTrue(memoryRow.waitForNonExistence(timeout: 5))
         XCTAssertFalse(memoriesTab.isSelected, "the swipe never also taps the row under it")
     }
