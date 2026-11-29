@@ -32,9 +32,7 @@ nonisolated struct StreakMilestoneStore {
     /// which then also counts the milestones up to `count` as shown, since the save has
     /// its own celebration. Callers claim it only when they are about to show it.
     func claimSave(on day: String, count: Int, userID: UUID) -> Bool {
-        let saveKey = key(prefix: Self.saveKeyPrefix, userID: userID)
-        guard defaults.string(forKey: saveKey) != day else { return false }
-        defaults.set(day, forKey: saveKey)
+        guard claim(day, prefix: Self.saveKeyPrefix, userID: userID) else { return false }
         markRestored(upTo: count, userID: userID)
         return true
     }
@@ -42,7 +40,12 @@ nonisolated struct StreakMilestoneStore {
     /// True the first time this phone claims the couple day `day` (`yyyy-MM-dd`) on which
     /// the streak counted. Callers claim it only when they are about to show a moment.
     func claimDay(_ day: String, userID: UUID) -> Bool {
-        let dayKey = key(prefix: Self.dayKeyPrefix, userID: userID)
+        claim(day, prefix: Self.dayKeyPrefix, userID: userID)
+    }
+
+    /// Stores `day` under the key and returns true, unless that key already holds it.
+    private func claim(_ day: String, prefix: String, userID: UUID) -> Bool {
+        let dayKey = key(prefix: prefix, userID: userID)
         guard defaults.string(forKey: dayKey) != day else { return false }
         defaults.set(day, forKey: dayKey)
         return true

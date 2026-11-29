@@ -36,47 +36,49 @@ struct StreakMilestoneTests {
         #expect(StreakMilestoneTracker.claim(count: 30, shown: shown).milestone == nil)
     }
 
-    @Test func storeKeepsShownMilestonesPerUser() throws {
+    /// Runs `body` with a store on its own UserDefaults suite, removed afterwards.
+    private static func withStore(_ body: (StreakMilestoneStore) throws -> Void) throws {
         let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = StreakMilestoneStore(defaults: defaults)
-        let user = UUID()
-        let partner = UUID()
+        try body(StreakMilestoneStore(defaults: defaults))
+    }
 
-        #expect(store.claim(count: 7, userID: user) == 7)
-        #expect(store.claim(count: 7, userID: user) == nil)
-        // The partner's phone keeps its own record.
-        #expect(store.claim(count: 7, userID: partner) == 7)
-        store.markRestored(upTo: 14, userID: user)
-        #expect(store.claim(count: 14, userID: user) == nil)
+    @Test func storeKeepsShownMilestonesPerUser() throws {
+        try Self.withStore { store in
+            let user = UUID()
+            let partner = UUID()
+
+            #expect(store.claim(count: 7, userID: user) == 7)
+            #expect(store.claim(count: 7, userID: user) == nil)
+            // The partner's phone keeps its own record.
+            #expect(store.claim(count: 7, userID: partner) == 7)
+            store.markRestored(upTo: 14, userID: user)
+            #expect(store.claim(count: 14, userID: user) == nil)
+        }
     }
 
     @Test func aFreeSaveIsCelebratedOnceAndSkipsTheMilestonesItBringsBack() throws {
-        let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = StreakMilestoneStore(defaults: defaults)
-        let user = UUID()
+        try Self.withStore { store in
+            let user = UUID()
 
-        #expect(store.claimSave(on: "2026-10-12", count: 7, userID: user))
-        #expect(!store.claimSave(on: "2026-10-12", count: 7, userID: user))
-        // The save has its own moment, so reaching 7 with it is not a second one.
-        #expect(store.claim(count: 7, userID: user) == nil)
-        // A later save is a new moment.
-        #expect(store.claimSave(on: "2026-11-02", count: 4, userID: user))
+            #expect(store.claimSave(on: "2026-10-12", count: 7, userID: user))
+            #expect(!store.claimSave(on: "2026-10-12", count: 7, userID: user))
+            // The save has its own moment, so reaching 7 with it is not a second one.
+            #expect(store.claim(count: 7, userID: user) == nil)
+            // A later save is a new moment.
+            #expect(store.claimSave(on: "2026-11-02", count: 4, userID: user))
+        }
     }
 
     @Test func eachCountedDayIsCelebratedOncePerUser() throws {
-        let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let store = StreakMilestoneStore(defaults: defaults)
-        let user = UUID()
+        try Self.withStore { store in
+            let user = UUID()
 
-        #expect(store.claimDay("2026-11-28", userID: user))
-        #expect(!store.claimDay("2026-11-28", userID: user))
-        #expect(store.claimDay("2026-11-28", userID: UUID()))
-        #expect(store.claimDay("2026-11-29", userID: user))
+            #expect(store.claimDay("2026-11-28", userID: user))
+            #expect(!store.claimDay("2026-11-28", userID: user))
+            #expect(store.claimDay("2026-11-28", userID: UUID()))
+            #expect(store.claimDay("2026-11-29", userID: user))
+        }
     }
 }
