@@ -10,7 +10,9 @@
     static let frameCount = 45
 
     @concurrent
-    static func motion(partner: CGImage, own: CGImage?) async -> PreparedVideo? {
+    static func motion(
+      partner: CGImage, own: CGImage?, corner: CallPreviewCorner = .initial
+    ) async -> PreparedVideo? {
       let partnerFrames = (0..<frameCount).compactMap { index in
         frame(partner, zoom: 1 + 0.1 * CGFloat(index) / CGFloat(frameCount - 1), at: Double(index) / 15)
       }
@@ -18,6 +20,7 @@
       return await CallMotion.make(
         partner: CallMotion.Side(frames: partnerFrames, isMirrored: false),
         own: ownFrames.map { CallMotion.Side(frames: $0, isMirrored: false) },
+        corner: corner,
         sound: tone,
         within: CallMotion.writingLimit
       )

@@ -14,6 +14,8 @@ struct CallTopBarButtons: View {
     let session: CallSession
     let engine: any CallEngineActions
     let partnerName: String
+    /// Where the person's own camera shows, which is where the photo puts it.
+    let previewCorner: CallPreviewCorner
     let canOpenChat: Bool
     let openChat: () -> Void
 
@@ -37,7 +39,9 @@ struct CallTopBarButtons: View {
     private var buttons: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             if canTakePhoto {
-                Button(action: engine.takePhoto) {
+                Button {
+                    engine.takePhoto(corner: previewCorner)
+                } label: {
                     Image(systemName: "camera.shutter.button")
                         .font(.system(size: 17, weight: .semibold))
                         .callTurned()

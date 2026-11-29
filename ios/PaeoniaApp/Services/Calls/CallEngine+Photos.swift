@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// Photos of the call, of the partner's video with this person's camera in a corner. Each moves
@@ -7,7 +8,7 @@ extension CallEngine {
     /// How long the call says a photo was taken, or did not save.
     static let photoNoticeLinger: Duration = .seconds(4)
 
-    func takePhoto() {
+    func takePhoto(corner: CallPreviewCorner) {
         guard let run, !run.isFinished, let session = center?.session, session.partnerCamera == .on else { return }
         switch session.phase {
         case .active, .reconnecting: break
@@ -22,13 +23,15 @@ extension CallEngine {
         run.media?.sendPhoto()
         center?.session?.photoFlashes += 1
         let callID = run.callID
-        let moment = CallMomentRecording(partner: partnerVideo, own: session.isCameraOn ? localVideo : nil)
+        let moment = CallMomentRecording(
+            partner: partnerVideo, own: session.isCameraOn ? localVideo : nil, corner: corner
+        )
         // The photo lives only in memory until `keep` saves it, a couple of seconds after the
         // shutter, so the app keeps running for it when the person leaves the app meanwhile.
         let background = BackgroundTaskToken(name: "Call photo")
         Task { [weak self] in
             defer { background.end() }
-            async let still = CallPhoto.make(partner: frame, own: own)
+            async let still = CallPhoto.make(partner: frame, own: own, corner: corner)
             let motion = await moment.finish()
             // The memory takes the photo even when the call ended meanwhile.
             guard let photo = await still, let memoryID = await keep(photo.jpeg, motion, callID) else {
@@ -63,8 +66,8 @@ extension CallEngine {
     }
 }
 
-/// A photo of the call: the partner's video, with this person's camera in a corner when it is on.
-/// A JPEG for the memory and a small one for the notice.
+/// A photo of the call: the partner's video, with this person's camera in the corner the call screen
+/// shows it in, when it is on. A JPEG for the memory and a small one for the notice.
 nonisolated struct CallPhoto: Sendable {
     static let thumbnailSide: CGFloat = 160
     /// The corner picture's width as a share of the photo's shorter side, its margin, and its
@@ -78,32 +81,39 @@ nonisolated struct CallPhoto: Sendable {
 
     /// Compressing takes a noticeable moment, so it runs off the main actor.
     @concurrent
-    static func make(partner: CGImage, own: CGImage?) async -> CallPhoto? {
-        let image = own.map { compose(partner: partner, own: $0) } ?? UIImage(cgImage: partner)
+    static func make(partner: CGImage, own: CGImage?, corner: CallPreviewCorner) async -> CallPhoto? {
+        let image = own.map { compose(partner: partner, own: $0, corner: corner) } ?? UIImage(cgImage: partner)
         guard let jpeg = ImageCompressor.compress(image)?.data, let thumbnail = thumbnail(of: image) else {
             return nil
         }
         return CallPhoto(jpeg: jpeg, thumbnail: thumbnail)
     }
 
-    static func compose(partner: CGImage, own: CGImage) -> UIImage {
+    static func compose(partner: CGImage, own: CGImage, corner: CallPreviewCorner) -> UIImage {
         let size = CGSize(width: partner.width, height: partner.height)
-        let shorter = min(size.width, size.height)
-        let insetWidth = shorter * insetShare
-        let insetSize = CGSize(width: insetWidth, height: insetWidth * CGFloat(own.height) / CGFloat(max(own.width, 1)))
-        let margin = shorter * insetMarginShare
-        let inset = CGRect(
-            origin: CGPoint(x: size.width - margin - insetSize.width, y: size.height - margin - insetSize.height),
-            size: insetSize
-        )
+        let inset = insetFrame(own: CGSize(width: own.width, height: own.height), in: size, corner: corner)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             UIImage(cgImage: partner).draw(in: CGRect(origin: .zero, size: size))
-            UIBezierPath(roundedRect: inset, cornerRadius: insetWidth * insetCornerShare).addClip()
+            UIBezierPath(roundedRect: inset, cornerRadius: inset.width * insetCornerShare).addClip()
             UIImage(cgImage: own).draw(in: inset)
         }
+    }
+
+    /// Where the person's own picture goes in a photo or clip of `size`, measured from its top left.
+    /// The call screen's corner is the photo's too, because both show the partner's video upright.
+    static func insetFrame(own: CGSize, in size: CGSize, corner: CallPreviewCorner) -> CGRect {
+        let shorter = min(size.width, size.height)
+        let width = shorter * insetShare
+        let height = width * own.height / max(own.width, 1)
+        let margin = shorter * insetMarginShare
+        return CGRect(
+            x: corner.horizontal == .leading ? margin : size.width - margin - width,
+            y: corner.vertical == .top ? margin : size.height - margin - height,
+            width: width, height: height
+        )
     }
 
     static func thumbnail(of image: UIImage) -> Data? {
@@ -122,15 +132,17 @@ struct CallMomentRecording {
     private let shutter: TimeInterval
     private let partner: CallVideoFeed
     private let own: CallVideoFeed?
+    private let corner: CallPreviewCorner
     private let partnerBefore: CallMotion.Side?
     private let ownBefore: CallMotion.Side?
     private let soundBefore: CallSoundHistory.Piece?
 
-    init(partner: CallVideoFeed, own: CallVideoFeed?) {
+    init(partner: CallVideoFeed, own: CallVideoFeed?, corner: CallPreviewCorner) {
         let shutter = ProcessInfo.processInfo.systemUptime
         self.shutter = shutter
         self.partner = partner
         self.own = own
+        self.corner = corner
         partnerBefore = Self.side(of: partner, from: shutter - CallMotion.before, through: shutter)
         ownBefore = own.flatMap { Self.side(of: $0, from: shutter - CallMotion.before, through: shutter) }
         soundBefore = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: shutter)
@@ -155,6 +167,7 @@ struct CallMomentRecording {
         return await CallMotion.make(
             partner: partnerSide.keeping(moment),
             own: ownSide?.keeping(moment),
+            corner: corner,
             sound: sound,
             within: CallMotion.writingLimit
         )

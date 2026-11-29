@@ -27,11 +27,12 @@ nonisolated enum CallMotion {
     /// Writing usually takes well under a second.
     static let writingLimit: Duration = .seconds(5)
 
-    /// Like `make(partner:own:sound:)`, but gives up after `writingLimit`, so a video encoder that
+    /// Like `make(partner:own:corner:sound:)`, but gives up after `writingLimit`, so a video encoder that
     /// never answers, as the simulator's does while it records the screen, cannot hold up the
     /// photo. A clip that finishes later is deleted.
     static func make(
-        partner: Side, own: Side?, sound: CallSoundHistory.Piece?, within limit: Duration
+        partner: Side, own: Side?, corner: CallPreviewCorner, sound: CallSoundHistory.Piece?,
+        within limit: Duration
     ) async -> PreparedVideo? {
         await withCheckedContinuation { (continuation: CheckedContinuation<PreparedVideo?, Never>) in
             let waiting = OSAllocatedUnfairLock<CheckedContinuation<PreparedVideo?, Never>?>(initialState: continuation)
@@ -55,7 +56,7 @@ nonisolated enum CallMotion {
             }
             writing.withLock { task in
                 task = Task {
-                    let clip = await make(partner: partner, own: own, sound: sound)
+                    let clip = await make(partner: partner, own: own, corner: corner, sound: sound)
                     timer.cancel()
                     finish(clip)
                 }
@@ -67,7 +68,9 @@ nonisolated enum CallMotion {
     /// writing failed, and the photo then saves without moving. A clip whose sound fails to add
     /// keeps moving without it.
     @concurrent
-    static func make(partner: Side, own: Side?, sound: CallSoundHistory.Piece?) async -> PreparedVideo? {
+    static func make(
+        partner: Side, own: Side?, corner: CallPreviewCorner, sound: CallSoundHistory.Piece?
+    ) async -> PreparedVideo? {
         guard let first = partner.frames.first, let last = partner.frames.last,
               last.time - first.time >= shortest
         else { return nil }
@@ -80,7 +83,7 @@ nonisolated enum CallMotion {
         guard size.width > 0, size.height > 0 else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
         do {
-            try await write(partner: partner, own: own, size: size, to: url)
+            try await write(partner: partner, own: own, corner: corner, size: size, to: url)
             if let sound {
                 let duration = last.time - first.time + 1.0 / 15
                 try? await addSound(sound.samples(from: first.time, to: first.time + duration), to: url)
@@ -106,7 +109,9 @@ nonisolated enum CallMotion {
         )
     }
 
-    private static func write(partner: Side, own: Side?, size: CGSize, to url: URL) async throws {
+    private static func write(
+        partner: Side, own: Side?, corner: CallPreviewCorner, size: CGSize, to url: URL
+    ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -128,7 +133,7 @@ nonisolated enum CallMotion {
         let lastTime: CMTime
         do {
             lastTime = try await withTaskCancellationHandler {
-                try await append(partner: partner, own: own, size: size, to: receiver)
+                try await append(partner: partner, own: own, corner: corner, size: size, to: receiver)
             } onCancel: {
                 // `cancelWriting` waits for the writer's queue, which may be the one resuming this
                 // task, so it runs elsewhere. It also ends an `append` that never returns.
@@ -151,6 +156,7 @@ nonisolated enum CallMotion {
     private static func append(
         partner: Side,
         own: Side?,
+        corner: CallPreviewCorner,
         size: CGSize,
         to receiver: AVAssetWriterInput.PixelBufferReceiver
     ) async throws -> CMTime {
@@ -172,6 +178,7 @@ nonisolated enum CallMotion {
             let image = compose(
                 upright(frame, mirrored: partner.isMirrored),
                 own: ownFrame.map { upright($0, mirrored: own?.isMirrored ?? false) },
+                corner: corner,
                 size: size
             )
             // Core Image works in linear light, so the render converts to sRGB like the photo's.
@@ -194,24 +201,23 @@ nonisolated enum CallMotion {
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 
-    /// The partner's frame filling the clip, with this person's in the corner. Core Image counts
-    /// from the bottom left, so the photo's bottom-right corner is near zero on the y axis.
-    private static func compose(_ partner: CIImage, own: CIImage?, size: CGSize) -> CIImage {
+    /// The partner's frame filling the clip, with this person's in `corner`. Core Image counts from
+    /// the bottom left, so the photo's frame for it turns upside down.
+    private static func compose(_ partner: CIImage, own: CIImage?, corner: CallPreviewCorner, size: CGSize) -> CIImage {
         let background = filled(partner, to: size)
         guard let own, own.extent.width > 0 else { return background }
-        let shorter = min(size.width, size.height)
-        let insetWidth = shorter * CallPhoto.insetShare
-        let insetHeight = insetWidth * own.extent.height / own.extent.width
-        let margin = shorter * CallPhoto.insetMarginShare
-        let inset = CGRect(x: size.width - margin - insetWidth, y: margin, width: insetWidth, height: insetHeight)
+        let fromTop = CallPhoto.insetFrame(own: own.extent.size, in: size, corner: corner)
+        let inset = CGRect(
+            x: fromTop.minX, y: size.height - fromTop.maxY, width: fromTop.width, height: fromTop.height
+        )
         let placed = own
             .transformed(by: CGAffineTransform(
-                scaleX: insetWidth / own.extent.width, y: insetHeight / own.extent.height
+                scaleX: inset.width / own.extent.width, y: inset.height / own.extent.height
             ))
             .transformed(by: CGAffineTransform(translationX: inset.minX, y: inset.minY))
         let mask = CIFilter.roundedRectangleGenerator()
         mask.extent = inset
-        mask.radius = Float(insetWidth * CallPhoto.insetCornerShare)
+        mask.radius = Float(inset.width * CallPhoto.insetCornerShare)
         mask.color = .white
         let blend = CIFilter.blendWithAlphaMask()
         blend.inputImage = placed

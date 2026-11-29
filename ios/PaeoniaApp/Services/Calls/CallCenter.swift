@@ -26,9 +26,10 @@ protocol CallEngineActions: AnyObject {
     func startScreenShare()
     /// Ends this person's screen share, and the system's sharing indicator goes away.
     func stopScreenShare()
-    /// Takes a photo of the partner's video while their camera sends. `CallCenter.keepPhoto` saves it
-    /// in a memory, and the partner's phone says that a photo was taken.
-    func takePhoto()
+    /// Takes a photo of the partner's video while their camera sends, with this person's camera in
+    /// `corner`, where the call screen shows it. `CallCenter.keepPhoto` saves it in a memory, and the
+    /// partner's phone says that a photo was taken.
+    func takePhoto(corner: CallPreviewCorner)
     /// Sends the partner a heart while the call is under way, at most 3 a second, and says whether it
     /// went. Call hearts do not count toward the Us tab's hearts.
     @discardableResult func sendHeart() -> Bool

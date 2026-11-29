@@ -377,7 +377,7 @@
     static func takenPhoto() -> CallPhotoNotice {
       let image = { (id: UUID) in DeveloperAvatarFixture.photoData(for: id).flatMap(UIImage.init(data:))?.cgImage }
       let photo = image(DeveloperAvatarFixture.partnerPhoto).map { partner in
-        image(DeveloperAvatarFixture.ownPhoto).map { CallPhoto.compose(partner: partner, own: $0) }
+        image(DeveloperAvatarFixture.ownPhoto).map { CallPhoto.compose(partner: partner, own: $0, corner: .initial) }
           ?? UIImage(cgImage: partner)
       }
       let thumbnail = photo.flatMap(CallPhoto.thumbnail(of:))
@@ -386,7 +386,7 @@
   }
 
   extension DeveloperCallEngine {
-    func takePhoto() {
+    func takePhoto(corner _: CallPreviewCorner) {
       center?.session?.photoNotice = DeveloperCallFixture.takenPhoto()
     }
   }

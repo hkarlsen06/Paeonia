@@ -237,7 +237,8 @@ struct CallScreen: View {
             if isUnderWay {
                 CallTopBarButtons(
                     session: session, engine: center.engine, partnerName: participants.partnerName,
-                    canOpenChat: canOpenChat, openChat: { openCallout(.place(.chat(.couple))) })
+                    previewCorner: previewCorner, canOpenChat: canOpenChat,
+                    openChat: { openCallout(.place(.chat(.couple))) })
                     .transition(.opacity)
             }
         }
