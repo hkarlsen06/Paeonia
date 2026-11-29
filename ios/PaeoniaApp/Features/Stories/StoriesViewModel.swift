@@ -313,12 +313,12 @@ final class StoriesViewModel {
     }
 
     nonisolated static func cleanNote(_ note: String) -> String? {
-        let trimmed = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(StoryNote.maxLength))
+        let trimmed = StoryNote.capped(note.trimmingCharacters(in: .whitespacesAndNewlines))
         return trimmed.isEmpty ? nil : trimmed
     }
 
     nonisolated static func cleanCaption(_ caption: String) -> String? {
-        let trimmed = String(caption.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Story.maxCaptionLength))
+        let trimmed = Story.cappedCaption(caption.trimmingCharacters(in: .whitespacesAndNewlines))
         return trimmed.isEmpty ? nil : trimmed
     }
 }

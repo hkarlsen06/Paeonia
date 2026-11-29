@@ -26,9 +26,9 @@ import { isUsableMediaAsset } from "./lib/mediaAssetState";
 
 /** A story video is at most a minute long. Chat and memory videos may run longer. */
 const MAX_STORY_VIDEO_DURATION_MS = 60_000;
-/** The app caps captions at 100 characters. Code points are counted here, so an emoji never trips it. */
+/** The app caps captions at 100 characters and at this many code points, which this counts. */
 const MAX_CAPTION_CODE_POINTS = 200;
-/** The app caps notes at 60 characters. */
+/** The app caps notes at 60 characters and at this many code points, which this counts. */
 const MAX_NOTE_CODE_POINTS = 120;
 /** A note shows for this long after it was set, then the cron deletes it. */
 const NOTE_LIFETIME_MS = 24 * 3_600_000;

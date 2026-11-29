@@ -181,9 +181,8 @@ struct StoryNoteScreen: View {
         .lineLimit(1...Self.maxLines)
         .foregroundStyle(.paeoniaTextPrimary)
         .onChange(of: text) { _, newText in
-            if newText.count > StoryNote.maxLength {
-                text = String(newText.prefix(StoryNote.maxLength))
-            }
+            let capped = StoryNote.capped(newText)
+            if capped != newText { text = capped }
         }
         .frame(width: textWidth)
         .fixedSize(horizontal: false, vertical: true)

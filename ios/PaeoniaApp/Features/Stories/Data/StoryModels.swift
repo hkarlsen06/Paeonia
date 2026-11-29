@@ -26,6 +26,13 @@ nonisolated struct Story: Codable, Equatable, Identifiable, Sendable {
     static let lifetime: TimeInterval = 24 * 60 * 60
     /// The composer caps captions at this many characters.
     static let maxCaptionLength = 100
+    /// `post_story` counts code points, so a caption of emojis made of several can pass
+    /// `maxCaptionLength` and still be refused.
+    static let maxCaptionCodePoints = 200
+
+    static func cappedCaption(_ caption: String) -> String {
+        MemoryDataService.prefix(String(caption.prefix(maxCaptionLength)), fittingCodePoints: maxCaptionCodePoints)
+    }
     /// The longest video a story takes. `post_story` refuses a longer one.
     static let maxVideoDurationMs = VideoLengthCap.oneMinute.maxDurationMs
 
@@ -74,6 +81,13 @@ nonisolated struct StoryNote: Codable, Equatable, Sendable {
 
     /// The note editor caps notes at this many characters.
     static let maxLength = 60
+    /// `set_note` counts code points, so a note of emojis made of several can pass
+    /// `maxLength` and still be refused.
+    static let maxCodePoints = 120
+
+    static func capped(_ text: String) -> String {
+        MemoryDataService.prefix(String(text.prefix(maxLength)), fittingCodePoints: maxCodePoints)
+    }
 
     func isOnHome(at now: Date) -> Bool {
         now < createdAt.addingTimeInterval(Story.lifetime)

@@ -117,6 +117,13 @@ struct StoryTimelineTests {
         let later = StoryFixture.now.addingTimeInterval(24 * 3_600)
         #expect(snapshot.note(of: StoryFixture.partner, at: later) == nil)
     }
+
+    @Test func notesAndCaptionsStopAtTheServersCodePointLimitWithoutSplittingAnEmoji() {
+        func families(_ count: Int) -> String { String(repeating: "👨‍👩‍👧", count: count) }
+        #expect(StoriesViewModel.cleanNote(String(repeating: "a", count: 70)) == String(repeating: "a", count: 60))
+        #expect(StoriesViewModel.cleanNote(families(60)) == families(24))
+        #expect(StoriesViewModel.cleanCaption(families(100)) == families(40))
+    }
 }
 
 @MainActor
