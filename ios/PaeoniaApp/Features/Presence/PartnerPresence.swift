@@ -105,8 +105,6 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case update(PaeoniaForegroundNotice)
     /// A game newly needs this person. Only the full call screen says it, because it covers the game.
     case game(GameKind, GameNeed)
-    /// The partner opened something to do together during the call. Only the call says it.
-    case together(CallTogetherNotice)
 
     /// True when the notice tells this person something new. A message must come from a chat they
     /// don't have on screen.
@@ -119,15 +117,10 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         if case .leftApp = self, case .here = partner { false } else { true }
     }
 
-    var lasts: Bool { callout.lasts }
-
-    /// False for a game that needs this person and for what the partner opened from Together. Those
-    /// are the game's and the call's news, so they stay when the partner leaves or hides their presence.
+    /// False for a game that needs this person, which is the game's news, so it stays when the partner
+    /// leaves or hides their presence.
     var isAboutPartner: Bool {
-        switch self {
-        case .game, .together: false
-        case .message, .leftApp, .update: true
-        }
+        if case .game = self { false } else { true }
     }
 
     /// A game that needs this person shows only on the full call screen, which covers the game, so it
@@ -142,7 +135,6 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         case .leftApp: .leftApp
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
-        case let .together(notice): .together(notice)
         }
     }
 }
@@ -165,6 +157,12 @@ nonisolated struct CallTogetherNotice: Equatable, Sendable {
         case let .round(round): knowsTopic ? .topicRound(round) : .topics
         case let .memory(id): .memory(memoryID: id, showsComments: false)
         }
+    }
+
+    /// This person is in the live round the invite is about, however they got there, so it is done.
+    func isDone(at place: AppPlace) -> Bool {
+        guard case let .round(invited) = together, case let .round(here) = place else { return false }
+        return invited.topicKey == here.topicKey
     }
 }
 
@@ -196,6 +194,8 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
     case typing(ThreadChatSubject)
     case update(PaeoniaForegroundNotice)
     case game(GameKind, GameNeed)
+    /// What the partner opened from Together. It stays on the call until it is dealt with
+    /// (`PartnerPresenceModel.callTogether`), and never shows in the avatar.
     case together(CallTogetherNotice)
 
     var destination: PresenceDestination? {
@@ -207,12 +207,6 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case let .update(update): update.deepLink.map(PresenceDestination.link)
         case let .together(notice): .link(notice.link)
         }
-    }
-
-    /// What the partner opened from Together stays until they open something else, so it is not
-    /// missed with a glance away. Other callouts go after a few seconds.
-    var lasts: Bool {
-        if case .together = self { true } else { false }
     }
 }
 

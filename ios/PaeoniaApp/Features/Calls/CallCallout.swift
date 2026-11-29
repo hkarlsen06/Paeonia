@@ -1,21 +1,38 @@
 import SwiftUI
 
 /// What the partner just did, in a glass capsule on the call while it covers the partner's avatar,
-/// as the avatar would say it. A tap opens it. A lasting callout stays until it is opened or closed,
-/// and the capsule's trailing end closes it.
+/// as the avatar would say it. A tap opens it. What the partner opened from Together stays until it
+/// is opened or closed, so it has a ✕ at the capsule's trailing end (`dismiss`), and an invite to a
+/// live round has Join before it.
 struct CallCallout: View {
     let callout: PresenceCallout
     let partnerName: String
     let open: (PresenceDestination) -> Void
-    let dismiss: () -> Void
+    var dismiss: (() -> Void)?
+
+    private var isRoundInvite: Bool {
+        if case let .together(notice) = callout, case .round = notice.together { true } else { false }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             PresenceCalloutContent(callout: callout, partnerName: partnerName, canOpen: callout.destination != nil) {
-                if let destination = callout.destination { open(destination) }
+                openDestination()
             }
             .padding(.vertical, PaeoniaSpacing.space8)
-            if callout.lasts {
+            if isRoundInvite {
+                Button(action: openDestination) {
+                    Text(.callsCalloutJoin)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaTextInverse)
+                        .padding(.horizontal, PaeoniaSpacing.space12)
+                        .padding(.vertical, PaeoniaSpacing.space4)
+                        .background(.paeoniaTextPrimary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("calls.callout.join")
+            }
+            if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
@@ -32,5 +49,9 @@ struct CallCallout: View {
         .fixedSize()
         .glassEffect(.regular.interactive(), in: Capsule())
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+    }
+
+    private func openDestination() {
+        if let destination = callout.destination { open(destination) }
     }
 }

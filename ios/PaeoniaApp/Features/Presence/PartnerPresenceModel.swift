@@ -69,13 +69,17 @@ final class PartnerPresenceModel {
             if callCover == .none || (callCover == .small && callNotice?.isFullScreenOnly == true) {
                 setCallNotice(nil)
             }
+            if callCover == .none { callTogether = nil }
             if (callCover == .fullScreen) != (oldValue == .fullScreen) { sendOwnPresence() }
             followTogether(isNews: isFollowingLive)
         }
     }
-    /// What the partner just did, which the call says while it covers the avatar, for a few seconds
-    /// or as long as a lasting notice stays (`PresenceNotice.lasts`).
+    /// What the partner just did, which the call says while it covers the avatar, for a few seconds.
     private(set) var callNotice: PresenceNotice?
+    /// What the partner opened from Together, which the call says until this person opens or closes
+    /// it, or is already there. It has no time and lives apart from `callNotice`, so a message or a
+    /// game's notice never replaces it.
+    private(set) var callTogether: CallTogetherNotice?
     /// The chats with a message from the partner this person has not read, newest first, which the
     /// avatar counts once its notice has gone. `MainTabView` keeps it current.
     var unreadChats: [ThreadChatSubject] = []
@@ -191,8 +195,7 @@ final class PartnerPresenceModel {
     /// What Picture in Picture says about the partner. It shows only with the app in the background,
     /// where no chat is on screen, so typing in any chat counts.
     var pictureInPicture: CallPictureInPicturePresence {
-        let together: CallTogetherNotice? = if case let .together(notice) = callNotice { notice } else { nil }
-        return CallPictureInPicturePresence(partner: partner, together: together)
+        CallPictureInPicturePresence(partner: partner, together: callTogether)
     }
 
     /// What Message opens: the chat with the partner's newest unread message, or else
@@ -241,6 +244,7 @@ final class PartnerPresenceModel {
         room = PresenceRelayRoom()
         choose(pill.chosen.partnerLeft)
         setCallNotice(nil)
+        callTogether = nil
     }
 
     /// A person who hides their presence sends no heartbeat. The server would only take them out
@@ -421,8 +425,8 @@ final class PartnerPresenceModel {
     // MARK: - Notices
 
     /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes or
-    /// the avatar comes back from the edge or the cover over the app closes. A lasting notice
-    /// (`PresenceNotice.lasts`) has no time. A notice that tells this person nothing new is dropped.
+    /// the avatar comes back from the edge or the cover over the app closes. A notice that tells this
+    /// person nothing new is dropped.
     /// While a call covers the avatar, the call says it instead (`PresenceCallCover`), apart from the
     /// partner leaving the app, which the call's place pill already says.
     /// False while neither the avatar nor the call takes it, so the caller shows a banner instead.
@@ -475,7 +479,7 @@ final class PartnerPresenceModel {
         guard next != pill else { return }
         if let notice = next.mode.shownNotice, notice != mode.shownNotice {
             noticeTask?.cancel()
-            noticeTask = notice.lasts ? nil : expire(notice)
+            noticeTask = expire(notice)
         } else if next.mode.shownNotice == nil {
             noticeTask?.cancel()
         }
@@ -486,7 +490,7 @@ final class PartnerPresenceModel {
     private func setCallNotice(_ notice: PresenceNotice?) {
         callNoticeTask?.cancel()
         callNotice = notice
-        guard let notice, !notice.lasts else { return }
+        guard let notice else { return }
         let duration = noticeDuration
         let sleep = sleep
         callNoticeTask = Task { [weak self] in
@@ -498,6 +502,10 @@ final class PartnerPresenceModel {
 
     func clearCallNotice() {
         setCallNotice(nil)
+    }
+
+    func clearCallTogether() {
+        callTogether = nil
     }
 
     private func expire(_ notice: PresenceNotice) -> Task<Void, Never> {
@@ -597,10 +605,13 @@ extension PartnerPresenceModel {
 
 extension PartnerPresenceModel {
     /// Says on the call that the partner opened something from Together. It is the call's news, so it
-    /// shows while either partner hides their presence.
-    func partnerOpenedTogether(_ notice: CallTogetherNotice) {
-        guard callCover != .none else { return }
-        setCallNotice(.together(notice))
+    /// shows while either partner hides their presence. False when the call doesn't say it, as when no
+    /// call covers the avatar or this person is already there.
+    func partnerOpenedTogether(_ notice: CallTogetherNotice) -> Bool {
+        guard callCover != .none else { return false }
+        callTogether = notice
+        dropTogetherAlreadyHere()
+        return callTogether != nil
     }
 }
 
@@ -638,5 +649,10 @@ private extension PartnerPresenceModel {
     func dropNoticesAboutTheScreen() {
         choose(pill.chosen.keepingNotice { $0.concerns(viewer) })
         if let callNotice, !callNotice.concerns(viewer) { setCallNotice(nil) }
+        dropTogetherAlreadyHere()
+    }
+
+    func dropTogetherAlreadyHere() {
+        if callTogether?.isDone(at: viewer.place) == true { callTogether = nil }
     }
 }

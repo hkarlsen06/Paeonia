@@ -2,32 +2,34 @@ import SwiftUI
 
 /// What the call says beside its video, newest worries first: that this person shares their screen
 /// or that their share did not start, a photo of the partner's video, an offer to turn the camera
-/// off, a weak connection, that the partner turned sleep mode on or off, and what the partner just
-/// did (`CallCallout`). The full call screen shows
+/// off, a weak connection, that the partner turned sleep mode on or off, what the partner opened from
+/// Together, and what the partner just did (`CallCallout`). The full call screen shows
 /// it above its buttons and the bubble beside itself.
 struct CallNotices: View {
     let session: CallSession
     let engine: any CallEngineActions
     let partnerName: String
     let callout: PresenceCallout?
+    let together: CallTogetherNotice?
     let openCallout: (PresenceDestination) -> Void
-    let dismissCallout: () -> Void
+    let openTogether: (CallTogetherNotice) -> Void
+    let dismissTogether: () -> Void
     /// The side the stack lines up on, the bubble's side over the app.
     var alignment = HorizontalAlignment.center
 
     /// Whether any notice shows. An ended call shows none.
-    static func showsAny(_ session: CallSession, callout: PresenceCallout?) -> Bool {
+    static func showsAny(_ session: CallSession, callout: PresenceCallout?, together: CallTogetherNotice?) -> Bool {
         if case .ended = session.phase { return false }
-        return session.isSharingScreen || hasNews(session, callout: callout)
+        return session.isSharingScreen || hasNews(session, callout: callout, together: together)
     }
 
     /// Whether a notice other than the share's own shows, which the bubble's tab marks while it is
     /// tucked away.
-    static func hasNews(_ session: CallSession, callout: PresenceCallout?) -> Bool {
+    static func hasNews(_ session: CallSession, callout: PresenceCallout?, together: CallTogetherNotice?) -> Bool {
         if case .ended = session.phase { return false }
         return session.screenShare == .failed || session.photoNotice != nil
             || cameraOffSuggestion(in: session) != nil
-            || session.weakConnection != nil || session.sleepNotice != nil || callout != nil
+            || session.weakConnection != nil || session.sleepNotice != nil || callout != nil || together != nil
     }
 
     /// The offer only makes sense while the camera is on.
@@ -36,7 +38,7 @@ struct CallNotices: View {
     }
 
     var body: some View {
-        if Self.showsAny(session, callout: callout) {
+        if Self.showsAny(session, callout: callout, together: together) {
             VStack(alignment: alignment, spacing: PaeoniaSpacing.space8) {
                 shareNotices
                 if let notice = session.photoNotice {
@@ -61,12 +63,22 @@ struct CallNotices: View {
                         identifier: "calls.sleep.notice")
                         .transition(Self.arrival)
                 }
-                if let callout {
-                    CallCallout(
-                        callout: callout, partnerName: partnerName, open: openCallout, dismiss: dismissCallout)
-                        .transition(Self.arrival)
-                }
+                partnerNotices
             }
+        }
+    }
+
+    @ViewBuilder
+    private var partnerNotices: some View {
+        if let together {
+            CallCallout(
+                callout: .together(together), partnerName: partnerName,
+                open: { _ in openTogether(together) }, dismiss: dismissTogether)
+                .transition(Self.arrival)
+        }
+        if let callout {
+            CallCallout(callout: callout, partnerName: partnerName, open: openCallout)
+                .transition(Self.arrival)
         }
     }
 

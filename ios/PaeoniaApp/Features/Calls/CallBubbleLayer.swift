@@ -19,6 +19,10 @@ struct CallBubbleLayer: View {
         model.presence.callCallout
     }
 
+    private var together: CallTogetherNotice? {
+        model.presence.callTogether
+    }
+
     /// An ended call's bubble says nothing of where the partner is.
     private var placePill: PresencePlacePill.Content? {
         if case .ended = session.phase { return nil }
@@ -48,6 +52,7 @@ struct CallBubbleLayer: View {
             }
         }
         .animation(motion, value: callout)
+        .animation(motion, value: together)
         .animation(motion, value: placePill)
         .animation(motion, value: showsScreen)
         .animation(motion, value: session.screenShare)
@@ -66,7 +71,7 @@ struct CallBubbleLayer: View {
                 ? Text(.callsTabSharingAccessibilityLabel(partnerName))
                 : Text(.presenceTabAccessibilityLabel(partnerName)),
             tabIdentifier: "presence.tab",
-            hasWaitingNotice: CallNotices.hasNews(session, callout: callout),
+            hasWaitingNotice: CallNotices.hasNews(session, callout: callout, together: together),
             tabMark: session.isSharingScreen ? CallTopBarButtons.shareSymbol : nil,
             frameChanged: { model.bubbleFrame = $0 }, tabFrameChanged: { model.tabFrame = $0 }
         ) { scale, resize, tuck in
@@ -79,7 +84,8 @@ struct CallBubbleLayer: View {
                 if below, let placePill { pill(placePill, below: below) }
                 CallNotices(
                     session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
-                    openCallout: model.openCallout, dismissCallout: model.presence.clearCallNotice,
+                    together: together, openCallout: model.openCallout, openTogether: model.openTogether,
+                    dismissTogether: model.presence.clearCallTogether,
                     alignment: model.spot.isLeading ? .leading : .trailing)
                 if !below, let placePill { pill(placePill, below: below) }
             }

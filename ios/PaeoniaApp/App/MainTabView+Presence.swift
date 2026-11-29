@@ -209,7 +209,8 @@ extension MainTabView {
 }
 
 /// Tells the partner during a call which topic, memory or live round question this person opens, and
-/// says on the call what the partner opened from Together (`CallTogether`). The call's window has no
+/// says on the call what the partner opened from Together (`CallTogether`), which stays until it is
+/// dealt with (`PartnerPresenceModel.callTogether`). The call's window has no
 /// app environment, so the app says it as the topic, the memory or the round's question opens. Today's
 /// question says it from the Together sheet. A private topic is never named outside it, so its callout
 /// says only that a topic opened or started. An open round screen moves to the partner's round
@@ -245,8 +246,19 @@ struct CallTogetherSharing: ViewModifier {
             last = news
             guard let news else { continue }
             if case let .round(round) = news.together, rounds.follow(round) { continue }
-            presence.partnerOpenedTogether(notice(for: news.together))
+            let isShown = presence.partnerOpenedTogether(notice(for: news.together))
+            if isShown, case .round = news.together { cueRoundInvite() }
         }
+    }
+
+    /// A round invite asks the person to join, so unlike the other things the partner opens it makes a
+    /// sound and a tap. Sleep mode keeps it quiet, as it does for hearts, and a tap needs the app in
+    /// front.
+    private func cueRoundInvite() {
+        guard callCenter?.session?.sleep.isOn != true, UIApplication.shared.applicationState == .active
+        else { return }
+        GameSound.nudge.play(in: .app)
+        PaeoniaHaptics.partnerInvited()
     }
 
     private func notice(for together: CallTogether) -> CallTogetherNotice {

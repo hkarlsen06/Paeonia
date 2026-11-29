@@ -269,6 +269,11 @@ enum PaeoniaHaptics {
         impact(.soft)
     }
 
+    /// The partner invites this person into something on a call, such as a live topic round.
+    static func partnerInvited() {
+        impact(.light)
+    }
+
     /// The partner's hearts start flying across the Home card.
     static func heartsReceived() {
         impact(.soft)

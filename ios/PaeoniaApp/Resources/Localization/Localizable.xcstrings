@@ -5527,6 +5527,24 @@
         }
       }
     },
+    "calls.callout.join" : {
+      "comment" : "Short button on the call's notice that the partner started a live topic round. It joins the round, the same as a tap on the notice.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bli med"
+          }
+        }
+      }
+    },
     "calls.callPartner" : {
       "comment" : "VoiceOver label of the phone button that calls the partner. %@ is the partner's name.",
       "extractionState" : "manual",

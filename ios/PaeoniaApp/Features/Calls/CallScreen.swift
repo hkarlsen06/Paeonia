@@ -27,9 +27,12 @@ struct CallScreen: View {
     let session: CallSession
     let participants: DailyChallengeParticipants
     var callout: PresenceCallout?
+    /// What the partner opened from Together, which stays until it is opened or closed.
+    var together: CallTogetherNotice?
     /// Shrinks the call to its bubble and opens what the callout is about.
     var openCallout: (PresenceDestination) -> Void = { _ in }
-    var dismissCallout: () -> Void = {}
+    var openTogether: (CallTogetherNotice) -> Void = { _ in }
+    var dismissTogether: () -> Void = {}
     /// The pill that says where the partner is (`PartnerPresenceModel.callPill`).
     var placePill: PresencePlacePill.Content?
     /// Shrinks the call to its bubble and opens where the partner is.
@@ -293,7 +296,8 @@ struct CallScreen: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             CallNotices(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
-                callout: shownCallout, openCallout: openCallout, dismissCallout: dismissCallout)
+                callout: shownCallout, together: together, openCallout: openCallout,
+                openTogether: openTogether, dismissTogether: dismissTogether)
             if hasMainVideo, let placePill {
                 CallPlacePill(content: placePill, open: openPlace)
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))

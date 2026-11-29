@@ -283,6 +283,15 @@ final class CallOverlayModel {
         }
     }
 
+    /// Opens what the partner opened from Together, and closes its invite.
+    func openTogether(_ notice: CallTogetherNotice) {
+        presentation = .small
+        AppCovers.close { [presence] in
+            presence.clearCallTogether()
+            presence.open(.link(notice.link))
+        }
+    }
+
     /// Opens where the partner is, from the pill under the call's bubble or on the full call screen.
     /// The call shrinks to its bubble, so what opens shows under it, and the covers over the app close
     /// first. The partner on the call screen opens it here too.
@@ -346,7 +355,8 @@ final class CallOverlayModel {
         if let session = center.session ?? lastSession, !bubble.isTucked {
             // An ended call's bubble has no pill (`CallBubbleLayer.placePill`).
             let hasPill = if case .ended = session.phase { false } else { presence.callPill != nil }
-            if hasPill || CallNotices.showsAny(session, callout: presence.callCallout) {
+            if hasPill || CallNotices.showsAny(
+                session, callout: presence.callCallout, together: presence.callTogether) {
                 frames.append(bubbleNoticesFrame)
             }
         }

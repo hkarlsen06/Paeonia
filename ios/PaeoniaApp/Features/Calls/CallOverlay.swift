@@ -143,7 +143,7 @@ private struct CallOverlayHost: ViewModifier {
             .onAppear {
                 center.returnedFromPictureInPicture = { [model] callout in
                     if case let .together(notice) = callout {
-                        model.openCallout(.link(notice.link))
+                        model.openTogether(notice)
                     } else if case let .place(place, _) = model.presence.callPill {
                         model.openPartnerPlace(place)
                     }
@@ -251,6 +251,12 @@ private struct CallOverlayRoot: View {
             guard let callout else { return }
             AccessibilityNotification.Announcement(
                 callout.accessibilityLabel(partnerName: model.participants.partnerName)
+            ).post()
+        }
+        .onChange(of: model.presence.callTogether) { _, notice in
+            guard let notice else { return }
+            AccessibilityNotification.Announcement(
+                PresenceCallout.together(notice).accessibilityLabel(partnerName: model.participants.partnerName)
             ).post()
         }
         .onChange(of: model.center.session?.weakConnection) { _, side in
@@ -362,8 +368,9 @@ private struct CallOverlayRoot: View {
         case .screen:
             CallScreen(
                 center: model.center, session: session, participants: model.participants,
-                callout: model.presence.callCallout, openCallout: model.openCallout,
-                dismissCallout: model.presence.clearCallNotice,
+                callout: model.presence.callCallout, together: model.presence.callTogether,
+                openCallout: model.openCallout, openTogether: model.openTogether,
+                dismissTogether: model.presence.clearCallTogether,
                 placePill: model.presence.callPill, openPlace: model.openPartnerPlace,
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,

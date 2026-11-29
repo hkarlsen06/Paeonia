@@ -319,12 +319,10 @@
       self.presentation = presentation
       self.partnerDoes = partnerDoes
       self.partnerOpensTogether = partnerOpensTogether
-      // A notice that lasts gets the app's own few seconds, which it outlives.
-      _presence = State(initialValue: partnerDoes.map { notice in
-        DeveloperPresenceFixture.model(
-          partner: .at(.game(.mindMeld)), noticeDuration: .seconds(notice.lasts ? 5 : 3_600))
-      } ?? Self.presence(
-        partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame, partnerOpensGame: partnerOpensGame))
+      _presence = State(initialValue: partnerDoes == nil
+        ? Self.presence(
+          partnerPlays: partnerPlays, partnerLeavesGame: partnerLeavesGame, partnerOpensGame: partnerOpensGame)
+        : DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld))))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
       center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
