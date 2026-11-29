@@ -1,27 +1,24 @@
 import SwiftUI
 
-/// The full call screen. The partner's face and name on both partners' petal colors, what the
-/// call is doing, their local time, and the controls. During video one of up to three videos fills
-/// the screen, the partner's camera, their shared screen or your own, and the others are previews in
-/// a corner you drag them to (`CallStageView`). A tap on a preview makes it the big one. A swipe down,
-/// or the chevron, shrinks the call to the bubble, or to the ring pill while the partner's call rings
-/// inside the app. The message button at the top right shrinks the call to its bubble and slides
-/// "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
-/// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did
-/// and the call's own news show above the controls (`CallNotices`), because the partner's avatar and
-/// the app's banners are under the call. Where the partner is shows as a pill (`CallPlacePill`), under
-/// the name, or in a video call under those notices, where it stays while the controls hide. During
-/// video the controls fade out after a few seconds without a touch, so nothing covers the video, and a
-/// tap brings them back. The partner's shared screen is the exception. While it is the big video the
-/// controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
-/// display, with the partner's camera still in the corner (`CallSharedScreenMode`). With the back camera
-/// on, a zoom slider sits above them, and with the person's own camera as the big video, a flip button
-/// (`CallCameraControls`). A pinch on the person's own camera zooms too. A double-tap on the person's own
-/// camera while it fills the screen flips it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone
-/// held on its side turns the videos and the symbols the way it is held, while the screen stays upright
-/// (`CallTurn`). Each photo of the partner's video flashes the screen white and taps the phone, like a
-/// camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under way
-/// (`CallSleepScreen`).
+/// The full call screen. The partner's face and name on both partners' petal colors, what the call is doing, their
+/// local time, and the controls. During video one of up to three videos fills the screen, the partner's camera, their
+/// shared screen or your own, and the others are previews in a corner you drag them to (`CallStageView`). A tap on a
+/// preview makes it the big one. A swipe down, or the chevron, shrinks the call to the bubble, or to the ring pill
+/// while the partner's call rings inside the app. The message button at the top right shrinks the call to its bubble
+/// and slides "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
+/// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did and the call's own
+/// news show above the controls (`CallNotices`), because the partner's avatar and the app's banners are under the call.
+/// Where the partner is shows as a pill (`CallPlacePill`), under the name, or in a video call under those notices,
+/// where it stays while the controls hide. During video the controls fade out after a few seconds without a touch, so
+/// nothing covers the video, and a tap brings them back. The partner's shared screen is the exception. While it is the
+/// big video the controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
+/// display, with the partner's camera still in the corner (`CallSharedScreenMode`). With the back camera on, a zoom
+/// slider sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`). A
+/// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
+/// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
+/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`). Each photo of the partner's
+/// video flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
+/// covers all of it while the call is under way (`CallSleepScreen`).
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
