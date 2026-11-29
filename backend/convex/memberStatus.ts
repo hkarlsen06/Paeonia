@@ -121,7 +121,7 @@ export const report_battery = mutation({
  * most once per half hour. Weather that old is looked up again (`requestWeatherLookup`). Both are best
  * effort, because iOS may hold the push back. What arrives reaches the app through `get_partner_status`.
  * While the partner has the app open and the two see each other there, their open app keeps the
- * battery within five minutes by itself, so no push goes out, and weather five minutes old is looked up.
+ * battery a minute old at most by itself, so no push goes out, and weather five minutes old is looked up.
  */
 export const refresh_partner_status = mutation({
   args: {},

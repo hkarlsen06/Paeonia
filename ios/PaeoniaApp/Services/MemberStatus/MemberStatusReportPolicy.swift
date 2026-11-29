@@ -11,31 +11,22 @@ nonisolated enum MemberStatusReportPolicy {
     enum Cadence: Sendable {
         /// Each report can push the partner's widgets, so small changes wait.
         case usual
-        /// The partner has the app open with this person and sees the level as it moves.
+        /// The partner has the app open with this person. Every check sends, unchanged or not, so the
+        /// partner sees the level and how old it is to the minute (`PartnerStatusModel`).
         case partnerInApp
-
-        var batteryStep: Int {
-            switch self {
-            case .usual: 5
-            case .partnerInApp: 1
-            }
-        }
-
-        /// A report this old is sent again even when nothing moved.
-        var refreshInterval: TimeInterval {
-            switch self {
-            case .usual: 30 * 60
-            case .partnerInApp: 5 * 60
-            }
-        }
     }
 
-    /// Nothing sent this launch, charging started or stopped, the level moved a step, or the
-    /// cadence's interval passed.
+    /// The `.usual` cadence sends again for a move of this many points.
+    static let usualBatteryStep = 5
+    /// The `.usual` cadence sends a report this old again even when nothing moved.
+    static let usualRefreshInterval: TimeInterval = 30 * 60
+
+    /// Nothing sent this launch, the partner is in the app, charging started or stopped, the level
+    /// moved a step, or the last report is old.
     static func sendsBattery(_ report: OwnBatteryReport, after last: SentBattery?, cadence: Cadence) -> Bool {
-        guard let last else { return true }
+        guard let last, cadence == .usual else { return true }
         return last.isCharging != report.isCharging
-            || abs(last.level - report.level) >= cadence.batteryStep
-            || report.readAt.timeIntervalSince(last.at) >= cadence.refreshInterval
+            || abs(last.level - report.level) >= usualBatteryStep
+            || report.readAt.timeIntervalSince(last.at) >= usualRefreshInterval
     }
 }

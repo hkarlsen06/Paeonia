@@ -89,9 +89,10 @@ const LIMITS = {
   // about one a second.
   locationUpdate: { kind: "token bucket", rate: 3600, period: HOUR, capacity: 120 },
   // The battery for the partner. A phone sends a report for each 5 points or change of charging, a
-  // few an hour, and while the partner has the app open with them, for each point and every five
-  // minutes.
-  statusReport: { kind: "token bucket", rate: 120, period: HOUR, capacity: 60 },
+  // few an hour, and while the partner has the app open with them, one a minute and one for each
+  // point it moves, which a fast charge makes about 150 an hour. An iPad's report that loses to the
+  // phone's is refused before it counts.
+  statusReport: { kind: "token bucket", rate: 240, period: HOUR, capacity: 60 },
   // A silent push that asks the person's phone for its battery, keyed by the person woken. Apple asks
   // for no more than two or three silent pushes an hour, and iOS holds back an app's pushes when it
   // gets more.

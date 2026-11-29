@@ -105,9 +105,9 @@ final class PartnerStatusModel {
     /// The partner has the app open, and the two see each other there. Only then does the server say so.
     private var isPartnerInApp: Bool { reading?.partnerInApp == true }
 
-    /// While the partner has the app open with this person, each phone keeps its own battery within
-    /// five minutes and asks for the other's weather as often, so neither sees an old reading. Both
-    /// start as soon as the partner comes.
+    /// While the partner has the app open with this person, each phone sends its own battery every
+    /// minute, so the other sees how old it is to the minute, and asks for the other's weather every
+    /// five minutes. Both start as soon as the partner comes.
     private func partnerInAppChanged() {
         setBatteryCadence(isPartnerInApp ? .partnerInApp : .usual)
         guard isPartnerInApp else { return }
