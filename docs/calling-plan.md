@@ -104,7 +104,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - Hearts travel only on the relay. They never reach the server and don't count toward the Us tab's hearts. Haptics can't play in the background, so there a quiet heartbeat sound plays in the call's engine instead.
 - Flip is a button on the person's own preview, and above the call's buttons while their own camera is the big video, because a double-tap alone went unnoticed. A double-tap flips only the big own camera, because a double-tap on a preview would delay every swap.
 - Call photos are Live Photos and go into one memory per call, saved through the outbox at once so nothing is lost when the call ends. A call within an hour of the last one joins its memory, so a dropped call and its call back make one memory. The developer chose that over one memory per day, because a day mixes calls and partners in different time zones disagree on the day.
-- A call photo's clip has the call's sound, both voices, as the developer asked (2026-11-26). A muted microphone records silence. As in the Photos app, the play as a photo scrolls into view is silent, and a hold, the Live badge or VoiceOver plays it with sound. Photos taken before the change stay silent, because their sound was never kept.
+- A call photo's clip has the call's sound, both voices, as the developer asked (2026-11-26), and a shared screen's sound as the partner hears it. A muted microphone records silence. As in the Photos app, the play as a photo scrolls into view is silent, and a hold, the Live badge or VoiceOver plays it with sound. Photos taken before the change stay silent, because their sound was never kept.
 
 ## Sleep mode
 

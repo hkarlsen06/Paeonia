@@ -136,11 +136,11 @@ struct CallMomentRecording {
         soundBefore = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: shutter)
     }
 
-    /// Waits out the moment after the shutter and writes the clip. Photos shows a Live Photo's
-    /// photo at the middle of its clip, so a moment cut short on one side, such as by the call
-    /// ending, is cut as short on the other.
+    /// Waits out the moment after the shutter, and the sound still on its way, and writes the
+    /// clip. Photos shows a Live Photo's photo at the middle of its clip, so a moment cut short on
+    /// one side, such as by the call ending, is cut as short on the other.
     func finish() async -> PreparedVideo? {
-        try? await Task.sleep(for: .seconds(CallMotion.after))
+        try? await Task.sleep(for: .seconds(CallMotion.after + CallSoundHistory.latestArrival))
         let (start, end) = (shutter.nextUp, shutter + CallMotion.after)
         guard let partnerSide = Self.joined(partnerBefore, Self.side(of: partner, from: start, through: end)),
               let first = partnerSide.frames.first, let last = partnerSide.frames.last
@@ -149,11 +149,13 @@ struct CallMomentRecording {
         let half = min(shutter - first.time, last.time - shutter)
         guard half > 0 else { return nil }
         let moment = (shutter - half)...(shutter + half)
-        let soundAfter = CallSoundHistory.shared.piece(from: shutter, to: end)
+        // Taken whole, because the sound just before the shutter had not all arrived when it was
+        // pressed. A call that ended meanwhile forgot it, and leaves the sound from before.
+        let sound = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: end) ?? soundBefore
         return await CallMotion.make(
             partner: partnerSide.keeping(moment),
             own: ownSide?.keeping(moment),
-            sound: soundBefore.map { $0.followed(by: soundAfter) } ?? soundAfter,
+            sound: sound,
             within: CallMotion.writingLimit
         )
     }

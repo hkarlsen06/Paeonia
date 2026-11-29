@@ -37,8 +37,8 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     /// buffers' callbacks while `lock` is held.
     private let queuedFrames = Atomic(0)
     private var isMicrophoneOnOwnMixer = false
-    /// Read on the engine's tap thread, so atomic.
-    private let isMicrophoneMuted = Atomic(false)
+    /// Read on the engine's tap thread.
+    private let microphoneMute = OSAllocatedUnfairLock(initialState: CallMicrophoneMute())
 
     /// Whether mute can silence the microphone alone, because it reaches WebRTC through
     /// `microphone`.
@@ -77,6 +77,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
             }
             do {
                 try engine.connectNode(player, to: mixer, format: playerFormat)
+                keepScreenSound()
             } catch {
                 CallAudio.log.error("screen sound not connected: \(error.localizedDescription, privacy: .public)")
             }
@@ -116,23 +117,41 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     /// Runs under `lock`. What the person says goes into `CallSoundHistory`, for photos of the
     /// call. Muted, it is silence there too.
     private func keepMicrophoneSound() {
-        microphone.removeTap(onBus: 0)
+        let mute = microphoneMute
+        Self.keep(microphone, as: .ownVoice) { mute.withLock { $0 } }
+    }
+
+    /// Runs under `lock`. The shared screen's sound goes into `CallSoundHistory` as loud as the
+    /// partner hears it under the voice. The player's volume applies after the tap.
+    private func keepScreenSound() {
+        Self.keep(player, as: .ownScreen, volume: Self.volume)
+    }
+
+    /// Taps `node` into `CallSoundHistory`, timing each piece by when it was recorded.
+    private static func keep(
+        _ node: AVAudioNode,
+        as side: CallSoundHistory.Side,
+        volume: Float = 1,
+        mute: (@Sendable () -> CallMicrophoneMute)? = nil
+    ) {
+        node.removeTap(onBus: 0)
         do {
             // The iOS 27 SDK has no Swift overlay for the throwing tap, so its error is a `()` slot.
-            try microphone.__installTap(
-                onBus: 0, bufferSize: 4_800, format: nil, error: ()
-            ) { [weak self] buffer, when in
-                guard let self else { return }
+            try node.__installTap(onBus: 0, bufferSize: 4_800, format: nil, error: ()) { buffer, when in
                 let length = Double(buffer.frameLength) / buffer.format.sampleRate
                 let end = when.isHostTimeValid
                     ? AVAudioTime.seconds(forHostTime: when.hostTime) + length
                     : ProcessInfo.processInfo.systemUptime
-                CallSoundHistory.shared.add(
-                    buffer, from: .own, isSilenced: self.isMicrophoneMuted.load(ordering: .relaxed), at: end
-                )
+                let mute = mute?()
+                CallSoundHistory.shared.add(buffer, from: side, at: end) { time in
+                    mute?.isHeard(at: time) == false ? 0 : volume
+                }
             }
         } catch {
-            CallAudio.log.error("microphone not kept for photos: \(error.localizedDescription, privacy: .public)")
+            CallAudio.log.error("""
+                \(String(describing: side), privacy: .public) not kept for photos: \
+                \(error.localizedDescription, privacy: .public)
+                """)
         }
     }
 
@@ -140,6 +159,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         lock.withLock {
             guard engine === self.engine else { return }
             microphone.removeTap(onBus: 0)
+            player.removeTap(onBus: 0)
             player.stop()
             engine.detach(player)
             engine.detach(microphone)
@@ -151,7 +171,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
 
     /// Mute silences the microphone and leaves the shared screen's sound.
     func setMicrophoneMuted(_ isMuted: Bool) {
-        isMicrophoneMuted.store(isMuted, ordering: .relaxed)
+        microphoneMute.withLock { $0.set(isMuted, at: ProcessInfo.processInfo.systemUptime) }
         lock.withLock {
             microphone.outputVolume = isMuted ? 0 : 1
         }
@@ -221,5 +241,25 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(
             sampleBuffer, at: 0, frameCount: Int32(frames), into: buffer.mutableAudioBufferList)
         return status == noErr ? buffer : nil
+    }
+}
+
+/// When the microphone was last muted and unmuted, so a photo's sound keeps only what the partner
+/// heard. Engine taps deliver a tenth of a second at a time, which can span a change.
+nonisolated struct CallMicrophoneMute: Sendable {
+    private var isMuted = false
+    private var mutedAt: TimeInterval = 0
+    private var unmutedAt: TimeInterval = 0
+
+    mutating func set(_ isMuted: Bool, at time: TimeInterval) {
+        guard isMuted != self.isMuted else { return }
+        self.isMuted = isMuted
+        if isMuted { mutedAt = time } else { unmutedAt = time }
+    }
+
+    /// Everything before the latest unmute counts as muted, so a mute and unmute within one piece
+    /// never keeps what was said while muted.
+    func isHeard(at time: TimeInterval) -> Bool {
+        time >= unmutedAt && !(isMuted && time >= mutedAt)
     }
 }
