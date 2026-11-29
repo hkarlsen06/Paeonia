@@ -32,8 +32,8 @@ extension MainTabView {
             )
             // Hidden before the chat is pushed, like the Questions tab does, so the
             // chat opens at its final height and the topic stays still under the push.
-            .keepsTabBarBottomInset(whileHidden: isOpeningTopicChat || gameChatReturn.isPending)
-            .toolbarVisibility(isOpeningTopicChat || gameChatReturn.isPending ? .hidden : .visible, for: .tabBar)
+            .keepsTabBarBottomInset(whileHidden: isOpeningTopicChat || hidesTabBarForGame)
+            .toolbarVisibility(isOpeningTopicChat || hidesTabBarForGame ? .hidden : .visible, for: .tabBar)
         case let .questionChat(question):
             DailyQuestionChatPage(
                 question: question,

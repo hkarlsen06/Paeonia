@@ -29,7 +29,7 @@ struct DailyChallengeScreen: View {
     var topicsCard: TopicsCardContent?
     var coupleID: UUID?
     var partnerGameKinds: Set<GameKind> = []
-    /// Set while an open game waits for this tab's bar to go before Games shows it.
+    /// Set while Games shows a game, or one waits for this tab's bar to go before Games shows it.
     var hidesTabBarForGame = false
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter

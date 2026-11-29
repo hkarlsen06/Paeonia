@@ -65,9 +65,14 @@ extension MainTabView {
     /// Declared above the Games stack, before it appears. Only Games gets it there: above
     /// a stack it overrides every screen in it, so another tab's chat couldn't hide the bar.
     private var gameTabBarVisibility: Visibility {
+        hidesTabBarForGame ? .hidden : .automatic
+    }
+
+    /// A game is on its way to the front of Games, or is there. Chats hides its bar for it
+    /// too, through the switch: its `.visible` there would win over the game's `.hidden`.
+    var hidesTabBarForGame: Bool {
         (gameChatReturn.isPending || selection.wrappedValue == .games && !gamesPath.isEmpty)
             && hidesTabBarInGames
-            ? .hidden : .automatic
     }
 
     /// A bar along the top leaves a game its space. A bottom or side bar takes it.
@@ -385,7 +390,7 @@ extension MainTabView {
             topicsCard: questionsTopicsCard,
             coupleID: identity.coupleID,
             partnerGameKinds: Set(gamesViewModel.partnerGameKinds),
-            hidesTabBarForGame: gameChatReturn.isPending
+            hidesTabBarForGame: hidesTabBarForGame
         )
     }
 
