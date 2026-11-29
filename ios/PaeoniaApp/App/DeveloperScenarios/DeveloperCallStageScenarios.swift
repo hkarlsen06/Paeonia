@@ -114,7 +114,7 @@
       phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      $0.photoNotice = DeveloperCallFixture.takenPhoto()
+      $0.photoNotice = DeveloperCallFixture.takenPhoto(of: $0)
     }
     static let callPartnerTookPhoto = screen(
       "call-partner-took-photo", "Call · Robin took a photo of you",
@@ -399,26 +399,6 @@
       .padding(20)
       .frame(width: size.width, height: size.height, alignment: .topLeading)
       .background(Color(red: 1, green: 0.98, blue: 0.92))
-    }
-  }
-
-  nonisolated extension DeveloperCallFixture {
-    /// The notice right after a photo of Robin's video, with Robin's photo as the picture.
-    /// Robin's photo with Alex's in the corner, as a photo of a call with both cameras on.
-    static func takenPhoto() -> CallPhotoNotice {
-      let image = { (id: UUID) in DeveloperAvatarFixture.photoData(for: id).flatMap(UIImage.init(data:))?.cgImage }
-      let photo = image(DeveloperAvatarFixture.partnerPhoto).map { partner in
-        image(DeveloperAvatarFixture.ownPhoto).map { CallPhoto.compose(partner: partner, own: $0, corner: .initial) }
-          ?? UIImage(cgImage: partner)
-      }
-      let thumbnail = photo.flatMap(CallPhoto.thumbnail(of:))
-      return .taken(id: UUID(), thumbnail: thumbnail ?? Data(), memoryID: UUID())
-    }
-  }
-
-  extension DeveloperCallEngine {
-    func takePhoto(corner _: CallPreviewCorner) {
-      center?.session?.photoNotice = DeveloperCallFixture.takenPhoto()
     }
   }
 #endif

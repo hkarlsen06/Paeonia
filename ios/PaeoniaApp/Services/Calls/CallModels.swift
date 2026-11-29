@@ -39,7 +39,7 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var isPartnerVideoStalled = false
     /// Why the call screen offers to turn this person's camera off, or nil when it does not.
     var cameraOffSuggestion: CallCameraOffSuggestion?
-    /// What the call says about a photo of the partner's video for a few seconds.
+    /// What the call says about a photo of the call for a few seconds.
     var photoNotice: CallPhotoNotice?
     /// Goes up by one each time either person takes a photo, or the partner a screenshot of this
     /// person's shared screen, so the call screens flash and tap once for each.

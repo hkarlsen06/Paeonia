@@ -1,0 +1,101 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+
+/// Where each video goes in a photo of the call, and how a photo and every frame of its Live clip
+/// are drawn. A photo is the call screen's stage as the person arranged it, so which video is big,
+/// the previews' corner, and every video's place, shape and rounded corners carry over. The controls,
+/// the top bar and the place pill do not. Plum fills what the videos leave. Every photo has one shape,
+/// 9:16 while the person holds the phone upright and 16:9 while they hold it on its side, so the memory's
+/// photos match. The layout is `CallStageLayout` run again on that canvas, which keeps the photo and the
+/// screen on one layout calculation. `docs/calling-plan.md` has the decision.
+nonisolated struct CallPhotoLayout: Equatable, Sendable {
+    struct Tile: Equatable, Sendable {
+        let source: CallVideoSource
+        /// Measured from the canvas's top left, in points.
+        let frame: CGRect
+        let cornerRadius: CGFloat
+    }
+
+    /// The canvas in points, upright as the person sees it.
+    let size: CGSize
+    /// In drawing order, the big video first.
+    let tiles: [Tile]
+
+    /// Nil while no video of the stage has a picture to take, or while `stageWidth` is unknown.
+    /// `stageWidth` is the call screen's width in points, which stays the width of the canvas upright
+    /// and becomes its height on its side, so the previews keep the size they have on screen.
+    init?(
+        stage: CallStage, session: CallSession, corner: CallPreviewCorner, isSideways: Bool, stageWidth: CGFloat
+    ) {
+        guard stageWidth > 0 else { return nil }
+        let size = isSideways
+            ? CGSize(width: stageWidth * 16 / 9, height: stageWidth)
+            : CGSize(width: stageWidth, height: stageWidth * 16 / 9)
+        let layout = CallStageLayout(
+            stage: stage, session: session, in: CGRect(origin: .zero, size: size),
+            margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
+            corner: corner, turn: .none, sharedScreen: .fitted, isSideways: isSideways)
+        let tiles = stage.sources.compactMap { source -> Tile? in
+            guard source.hasPicture(in: session), let tile = layout.tiles[source] else { return nil }
+            return Tile(
+                source: source,
+                frame: CGRect(
+                    x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
+                    width: tile.size.width, height: tile.size.height),
+                cornerRadius: source.cornerRadius(isMain: source == stage.main, width: tile.size.width))
+        }
+        guard !tiles.isEmpty else { return nil }
+        self.init(size: size, tiles: tiles)
+    }
+
+    init(size: CGSize, tiles: [Tile]) {
+        self.size = size
+        self.tiles = tiles
+    }
+
+    /// The canvas drawn `pixelSize` big, with each tile's `images` filling its place, upright and
+    /// mirrored the way the call screen shows them. A tile without an image stays plum.
+    func composited(_ images: [CallVideoSource: CIImage], pixelSize: CGSize) -> CIImage {
+        let canvas = CGRect(origin: .zero, size: pixelSize)
+        let scale = CGSize(width: pixelSize.width / size.width, height: pixelSize.height / size.height)
+        var result = CIImage(color: CIColor(color: .paeoniaBackgroundPrimary)).cropped(to: canvas)
+        for tile in tiles {
+            guard let image = images[tile.source], image.extent.width > 0, image.extent.height > 0 else { continue }
+            // Core Image counts from the bottom left, and the layout from the top left.
+            let rect = CGRect(
+                x: tile.frame.minX * scale.width, y: pixelSize.height - tile.frame.maxY * scale.height,
+                width: tile.frame.width * scale.width, height: tile.frame.height * scale.height)
+            let fill = max(rect.width / image.extent.width, rect.height / image.extent.height)
+            let placed = image
+                .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+                .transformed(by: CGAffineTransform(scaleX: fill, y: fill))
+                .transformed(by: CGAffineTransform(
+                    translationX: rect.midX - image.extent.width * fill / 2,
+                    y: rect.midY - image.extent.height * fill / 2))
+                .cropped(to: rect)
+            let mask = CIFilter.roundedRectangleGenerator()
+            mask.extent = rect
+            mask.radius = Float(tile.cornerRadius * scale.width)
+            mask.color = .white
+            let blend = CIFilter.blendWithAlphaMask()
+            blend.inputImage = placed
+            blend.backgroundImage = result
+            blend.maskImage = mask.outputImage
+            result = (blend.outputImage ?? result).cropped(to: canvas)
+        }
+        return result
+    }
+}
+
+nonisolated extension CallVideoSource {
+    /// This video has a picture to take. A camera that is on shows one at once, and the partner's
+    /// camera and screen show one once their first frame has given them a shape.
+    func hasPicture(in session: CallSession) -> Bool {
+        switch self {
+        case .local: true
+        case .partner: session.partnerVideoAspectRatio != nil
+        case .partnerScreen: session.partnerScreenAspectRatio != nil
+        }
+    }
+}

@@ -82,9 +82,8 @@ final class CallEngine {
     let deviceID = CallDeviceID.current
     let system: any CallSystem
     let partnerVideo = CallVideoFeed(historySide: CallMotion.longerSide)
-    /// Small, since a photo shows this person's camera in a corner.
-    let localVideo = CallVideoFeed(historySide: CallMotion.longerSide / 2)
-    let partnerScreen = CallVideoFeed()
+    let localVideo = CallVideoFeed(historySide: CallMotion.longerSide)
+    let partnerScreen = CallVideoFeed(historySide: CallMotion.longerSide)
     let sounds = CallSoundPlayer()
     private(set) lazy var pictureInPicture = CallPictureInPicture(
         partner: partnerVideo, partnerScreen: partnerScreen,

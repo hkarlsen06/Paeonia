@@ -1,38 +1,42 @@
 import AVFoundation
 import CoreImage
-import CoreImage.CIFilterBuiltins
 import os
 
-/// The moving part of a photo of the call, which makes it a Live Photo. It runs from
-/// `before` the shutter to `after` it, of the partner's video with this person's camera in the
-/// corner the way `CallPhoto` places it, with the call's sound (`CallSoundHistory`).
+/// The moving part of a photo of the call, which makes it a Live Photo. It runs from `before` the
+/// shutter to `after` it, of the same stage as the photo (`CallPhotoLayout`), with the call's sound
+/// (`CallSoundHistory`). It runs on a fixed timeline of `framesPerSecond`, and each video shows its
+/// latest frame at or before each time.
 nonisolated enum CallMotion {
     static let before: TimeInterval = 1.5
     static let after: TimeInterval = 1.5
     /// The clip's longer side. Smaller than the photo, as the Photos app also does.
     static let longerSide = 720
     static let bitRate = 2_500_000
+    static let framesPerSecond: TimeInterval = 15
+    private static let timescale = CMTimeScale(framesPerSecond)
     /// Less than this and the photo stays still.
     static let shortest: TimeInterval = 0.5
 
+    /// One video's frames, oldest first.
     struct Side: Sendable {
         let frames: [CallFrameHistory.Frame]
         let isMirrored: Bool
 
-        func keeping(_ moment: ClosedRange<TimeInterval>) -> Side {
-            Side(frames: frames.filter { moment.contains($0.time) }, isMirrored: isMirrored)
+        /// The latest frame at or before `time`, or the first one while `time` is before them all.
+        func frame(at time: TimeInterval) -> CallFrameHistory.Frame? {
+            frames.last { $0.time <= time } ?? frames.first
         }
     }
 
     /// Writing usually takes well under a second.
     static let writingLimit: Duration = .seconds(5)
 
-    /// Like `make(partner:own:corner:sound:)`, but gives up after `writingLimit`, so a video encoder that
-    /// never answers, as the simulator's does while it records the screen, cannot hold up the
+    /// Like `make(layout:sides:moment:sound:)`, but gives up after `writingLimit`, so a video encoder
+    /// that never answers, as the simulator's does while it records the screen, cannot hold up the
     /// photo. A clip that finishes later is deleted.
     static func make(
-        partner: Side, own: Side?, corner: CallPreviewCorner, sound: CallSoundHistory.Piece?,
-        within limit: Duration
+        layout: CallPhotoLayout, sides: [CallVideoSource: Side], moment: ClosedRange<TimeInterval>,
+        sound: CallSoundHistory.Piece?, within limit: Duration
     ) async -> PreparedVideo? {
         await withCheckedContinuation { (continuation: CheckedContinuation<PreparedVideo?, Never>) in
             let waiting = OSAllocatedUnfairLock<CheckedContinuation<PreparedVideo?, Never>?>(initialState: continuation)
@@ -56,7 +60,7 @@ nonisolated enum CallMotion {
             }
             writing.withLock { task in
                 task = Task {
-                    let clip = await make(partner: partner, own: own, corner: corner, sound: sound)
+                    let clip = await make(layout: layout, sides: sides, moment: moment, sound: sound)
                     timer.cancel()
                     finish(clip)
                 }
@@ -69,24 +73,25 @@ nonisolated enum CallMotion {
     /// keeps moving without it.
     @concurrent
     static func make(
-        partner: Side, own: Side?, corner: CallPreviewCorner, sound: CallSoundHistory.Piece?
+        layout: CallPhotoLayout, sides: [CallVideoSource: Side], moment: ClosedRange<TimeInterval>,
+        sound: CallSoundHistory.Piece?
     ) async -> PreparedVideo? {
-        guard let first = partner.frames.first, let last = partner.frames.last,
-              last.time - first.time >= shortest
-        else { return nil }
-        // The frame at the shutter, so a phone turned during the moment makes a clip the shape of the photo.
-        let middleImage = upright(partner.frames[partner.frames.count / 2], mirrored: partner.isMirrored)
+        guard !sides.isEmpty, moment.upperBound - moment.lowerBound >= shortest else { return nil }
+        // The photo's shape at the clip's longer side, with even sides, which 4:2:0 video needs.
+        let scale = CGFloat(longerSide) / max(layout.size.width, layout.size.height)
         let size = CGSize(
-            width: CGFloat(Int(middleImage.extent.width) & ~1),
-            height: CGFloat(Int(middleImage.extent.height) & ~1)
+            width: CGFloat(Int(layout.size.width * scale) & ~1),
+            height: CGFloat(Int(layout.size.height * scale) & ~1)
         )
         guard size.width > 0, size.height > 0 else { return nil }
+        let length = moment.upperBound - moment.lowerBound
+        let timeline = Timeline(start: moment.lowerBound, count: Int(length * framesPerSecond) + 1)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
         do {
-            try await write(partner: partner, own: own, corner: corner, size: size, to: url)
+            try await write(layout: layout, sides: sides, timeline: timeline, size: size, to: url)
             if let sound {
-                let duration = last.time - first.time + 1.0 / 15
-                try? await addSound(sound.samples(from: first.time, to: first.time + duration), to: url)
+                let start = timeline.start
+                try? await addSound(sound.samples(from: start, to: start + timeline.duration), to: url)
             }
             try Task.checkCancellation()
         } catch {
@@ -104,13 +109,25 @@ nonisolated enum CallMotion {
             fileURL: url,
             width: Int(size.width),
             height: Int(size.height),
-            durationMs: Int(((last.time - first.time + 1.0 / 15) * 1_000).rounded()),
+            durationMs: Int((timeline.duration * 1_000).rounded()),
             byteSize: byteSize
         )
     }
 
+    /// The times of the clip's frames, from `start` every `1 / framesPerSecond`.
+    private struct Timeline {
+        let start: TimeInterval
+        let count: Int
+
+        var duration: TimeInterval { Double(count) / framesPerSecond }
+
+        func time(of index: Int) -> TimeInterval {
+            start + Double(index) / framesPerSecond
+        }
+    }
+
     private static func write(
-        partner: Side, own: Side?, corner: CallPreviewCorner, size: CGSize, to url: URL
+        layout: CallPhotoLayout, sides: [CallVideoSource: Side], timeline: Timeline, size: CGSize, to url: URL
     ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -133,7 +150,7 @@ nonisolated enum CallMotion {
         let lastTime: CMTime
         do {
             lastTime = try await withTaskCancellationHandler {
-                try await append(partner: partner, own: own, corner: corner, size: size, to: receiver)
+                try await append(layout: layout, sides: sides, timeline: timeline, size: size, to: receiver)
             } onCancel: {
                 // `cancelWriting` waits for the writer's queue, which may be the one resuming this
                 // task, so it runs elsewhere. It also ends an `append` that never returns.
@@ -147,40 +164,33 @@ nonisolated enum CallMotion {
         guard stop.beginFinishing() else { throw CancellationError() }
         guard writer.status == .writing else { throw writer.error ?? CallMotionError.writing }
         receiver.finish()
-        writer.endSession(atSourceTime: lastTime + CMTime(value: 1, timescale: 15))
+        writer.endSession(atSourceTime: lastTime + CMTime(value: 1, timescale: timescale))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CallMotionError.writing }
     }
 
     /// Returns the time of the last frame.
     private static func append(
-        partner: Side,
-        own: Side?,
-        corner: CallPreviewCorner,
+        layout: CallPhotoLayout,
+        sides: [CallVideoSource: Side],
+        timeline: Timeline,
         size: CGSize,
         to receiver: AVAssetWriterInput.PixelBufferReceiver
     ) async throws -> CMTime {
         let context = CIContext()
         let sRGB = CGColorSpace(name: CGColorSpace.sRGB)
-        let start = partner.frames[0].time
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
-        var lastTime = CMTime.invalid
-        for frame in partner.frames {
+        var lastTime = CMTime.zero
+        for index in 0..<timeline.count {
             try Task.checkCancellation()
-            let time = CMTime(seconds: frame.time - start, preferredTimescale: 600)
-            guard !lastTime.isValid || time > lastTime else { continue }
+            let time = CMTime(value: CMTimeValue(index), timescale: timescale)
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, attributes, &buffer)
             guard let buffer else { throw CallMotionError.writing }
-            let ownFrame = own.flatMap { side in
-                side.frames.last { $0.time <= frame.time } ?? side.frames.first
+            let images = sides.compactMapValues { side in
+                side.frame(at: timeline.time(of: index)).map { upright($0, mirrored: side.isMirrored) }
             }
-            let image = compose(
-                upright(frame, mirrored: partner.isMirrored),
-                own: ownFrame.map { upright($0, mirrored: own?.isMirrored ?? false) },
-                corner: corner,
-                size: size
-            )
+            let image = layout.composited(images, pixelSize: size)
             // Core Image works in linear light, so the render converts to sRGB like the photo's.
             context.render(image, to: buffer, bounds: CGRect(origin: .zero, size: size), colorSpace: sRGB)
             // Nothing touches the buffer after the render, so the writer may have it.
@@ -199,43 +209,6 @@ nonisolated enum CallMotion {
             image = image.oriented(.upMirrored)
         }
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
-    }
-
-    /// The partner's frame filling the clip, with this person's in `corner`. Core Image counts from
-    /// the bottom left, so the photo's frame for it turns upside down.
-    private static func compose(_ partner: CIImage, own: CIImage?, corner: CallPreviewCorner, size: CGSize) -> CIImage {
-        let background = filled(partner, to: size)
-        guard let own, own.extent.width > 0 else { return background }
-        let fromTop = CallPhoto.insetFrame(own: own.extent.size, in: size, corner: corner)
-        let inset = CGRect(
-            x: fromTop.minX, y: size.height - fromTop.maxY, width: fromTop.width, height: fromTop.height
-        )
-        let placed = own
-            .transformed(by: CGAffineTransform(
-                scaleX: inset.width / own.extent.width, y: inset.height / own.extent.height
-            ))
-            .transformed(by: CGAffineTransform(translationX: inset.minX, y: inset.minY))
-        let mask = CIFilter.roundedRectangleGenerator()
-        mask.extent = inset
-        mask.radius = Float(inset.width * CallPhoto.insetCornerShare)
-        mask.color = .white
-        let blend = CIFilter.blendWithAlphaMask()
-        blend.inputImage = placed
-        blend.backgroundImage = background
-        blend.maskImage = mask.outputImage
-        return (blend.outputImage ?? background).cropped(to: CGRect(origin: .zero, size: size))
-    }
-
-    /// Scaled to cover `size` and centred, for a frame whose shape changed during the clip.
-    private static func filled(_ image: CIImage, to size: CGSize) -> CIImage {
-        let scale = max(size.width / image.extent.width, size.height / image.extent.height)
-        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return scaled
-            .transformed(by: CGAffineTransform(
-                translationX: (size.width - scaled.extent.width) / 2,
-                y: (size.height - scaled.extent.height) / 2
-            ))
-            .cropped(to: CGRect(origin: .zero, size: size))
     }
 }
 

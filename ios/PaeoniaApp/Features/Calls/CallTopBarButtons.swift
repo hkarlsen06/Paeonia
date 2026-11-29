@@ -6,31 +6,29 @@ import SwiftUI
 /// and the call shares only once the person picks there. While the share starts the button spins and
 /// takes no tap. While they share the button is white, and a tap stops it. While the partner shares,
 /// a new share takes over and the partner's stops (`CallShareTurns`), so VoiceOver says so. While the
-/// partner's camera sends, a shutter left of Share takes a photo of it for a new memory. A moon left
-/// of Share turns on sleep mode for both phones (`CallSleepScreen`), which then covers this row.
+/// call shows a video, a shutter left of Share takes a photo of the stage as the person arranged it for
+/// a new memory (`CallPhotoLayout`). A moon left of Share turns on sleep mode for both phones
+/// (`CallSleepScreen`), which then covers this row.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
     let session: CallSession
     let engine: any CallEngineActions
     let partnerName: String
-    /// Where the person's own camera shows, which is where the photo puts it.
-    let previewCorner: CallPreviewCorner
+    /// What a photo shows, or nil while no video has a picture to take.
+    let photo: CallPhotoLayout?
     let canOpenChat: Bool
     let openChat: () -> Void
 
+    @Environment(\.displayScale) private var displayScale
     @Namespace private var glassNamespace
 
     private var takesOverPartnersShare: Bool {
         session.isPartnerSharingScreen && (session.screenShare == .off || session.screenShare == .failed)
     }
 
-    private var canTakePhoto: Bool {
-        session.partnerCamera == .on && session.partnerVideoAspectRatio != nil
-    }
-
     var body: some View {
-        // The shutter's glass grows out of the moon's when the partner's camera comes on.
+        // The shutter's glass grows out of the moon's when the first video comes on.
         GlassEffectContainer {
             buttons
         }
@@ -38,16 +36,16 @@ struct CallTopBarButtons: View {
 
     private var buttons: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
-            if canTakePhoto {
+            if let photo {
                 Button {
-                    engine.takePhoto(corner: previewCorner)
+                    engine.takePhoto(photo, scale: displayScale)
                 } label: {
                     Image(systemName: "camera.shutter.button")
                         .font(.system(size: 17, weight: .semibold))
                         .callTurned()
                 }
                 .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .accessibilityLabel(Text(.callsTakePhoto(partnerName)))
+                .accessibilityLabel(Text(.callsTakePhoto))
                 .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
                 .glassEffectID("photo", in: glassNamespace)
                 .accessibilityIdentifier("calls.takePhoto")

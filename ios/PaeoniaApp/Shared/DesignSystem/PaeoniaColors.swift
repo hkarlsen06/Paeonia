@@ -51,6 +51,7 @@ nonisolated extension Color {
 }
 
 nonisolated extension UIColor {
+    static let paeoniaBackgroundPrimary = UIColor(Color.paeoniaBackgroundPrimary)
     static let paeoniaAccentPrimary = UIColor(PaeoniaPalette.petalLight)
     static let paeoniaAccentSecondary = UIColor(PaeoniaPalette.pink)
     static let paeoniaPartnerTwo = UIColor(PaeoniaPalette.petalWarm)

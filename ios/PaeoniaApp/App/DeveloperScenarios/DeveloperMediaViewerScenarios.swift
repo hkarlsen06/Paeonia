@@ -20,7 +20,7 @@
       let opera = Self.bundledPhoto("oslo-opera")
       if opensVideo {
         guard let still = opera?.cgImage,
-              let clip = await DeveloperLivePhotoFixture.motion(partner: still, own: nil) else { return }
+              let clip = await DeveloperLivePhotoFixture.motion(of: still) else { return }
         let url = clip.fileURL
         let video = PaeoniaImageViewerItem(id: "video") { PaeoniaVideoFile(url: url) }
         selection = PaeoniaImageViewerSelection(items: [video], initialItemID: video.id)

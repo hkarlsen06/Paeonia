@@ -7094,7 +7094,7 @@
       }
     },
     "calls.photo.failed" : {
-      "comment" : "Short notice on the call after this person tried to take a photo of their partner's video and the photo could not be saved. It goes away after a few seconds.",
+      "comment" : "Short notice on the call after this person tried to take a photo of the call and the photo could not be saved. It goes away after a few seconds.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -7184,7 +7184,7 @@
       }
     },
     "calls.photo.saved" : {
-      "comment" : "Short notice on the call, next to a small copy of the photo, right after this person took a photo of their partner's video. The photo was saved in a memory, the same one for every photo of this call.",
+      "comment" : "Short notice on the call, next to a small copy of the photo, right after this person took a photo of the call. The photo was saved in a memory, the same one for every photo of this call.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8624,19 +8624,19 @@
       }
     },
     "calls.takePhoto" : {
-      "comment" : "VoiceOver label of the shutter button at the top of the call screen during a video call. It takes a photo of the partner's live video. %@ is the partner's name.",
+      "comment" : "VoiceOver label of the shutter button at the top of the call screen during a video call. It takes a photo of what the call shows: the partner's camera, the partner's shared screen and this person's own camera, as arranged on the screen.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Take a photo of %@"
+            "value" : "Take a photo of the call"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ta et bilde av %@"
+            "value" : "Ta et bilde av samtalen"
           }
         }
       }

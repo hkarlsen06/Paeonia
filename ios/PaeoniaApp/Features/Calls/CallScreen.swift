@@ -16,8 +16,8 @@ import SwiftUI
 /// slider sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`). A
 /// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
 /// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
-/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`). Each photo of the partner's
-/// video flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
+/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`). Each photo of the call
+/// flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
 /// covers all of it while the call is under way (`CallSleepScreen`).
 struct CallScreen: View {
     let center: CallCenter
@@ -79,6 +79,8 @@ struct CallScreen: View {
     @State private var isTogetherShown = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
+    /// The screen's width in points, which sizes a photo's canvas.
+    @State private var stageWidth: CGFloat = 0
     /// The turn the videos and symbols show, which follows `wantedTurn`.
     @State private var turn = CallTurn.none
     /// Under Reduce Motion the videos fade out and back in instead of moving (`changeStage`).
@@ -106,6 +108,12 @@ struct CallScreen: View {
 
     private var stage: CallStage {
         stageOrder.stage(for: session)
+    }
+
+    /// What the shutter takes: the stage as the person arranged it, in the shape the way they hold the phone gives.
+    private var photoLayout: CallPhotoLayout? {
+        CallPhotoLayout(
+            stage: stage, session: session, corner: previewCorner, isSideways: turn.isSideways, stageWidth: stageWidth)
     }
 
     private var hasMainVideo: Bool {
@@ -160,6 +168,7 @@ struct CallScreen: View {
         // Buttons and the callout win their own taps. While the controls are hidden they take
         // none, so the first tap only brings them back.
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { stageWidth = $0 })
         .contentShape(.rect)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .callSleepScreen(
@@ -260,7 +269,7 @@ struct CallScreen: View {
             if isUnderWay {
                 CallTopBarButtons(
                     session: session, engine: center.engine, partnerName: participants.partnerName,
-                    previewCorner: previewCorner, canOpenChat: canOpenChat,
+                    photo: photoLayout, canOpenChat: canOpenChat,
                     openChat: { openCallout(.place(.chat(.couple))) })
                     .transition(.opacity)
             }
