@@ -280,11 +280,8 @@ extension MainTabView {
         case .widgetDrawing, .search, .call, .topicRoundPicker, .topicRound:
             openOverCurrentScreen(deepLink)
             self.deepLink.wrappedValue = nil
-        case .subscription, .dataExport:
-            // RootView owns these: it opens App Store subscription management or the
-            // data download screen, then consumes the link. Acting here as well would
-            // race the root task.
-            break
+        case .subscription, .dataExport, .problemReports:
+            openAccountLink(deepLink)
         case .dailyReveal, .dailyChat, .dailyToday, .gameChat, .coupleChat, .topics, .topic:
             await handleQuestionsDeepLink(deepLink)
         case .memories, .memory, .memoryPhoto, .newMemory:
@@ -296,6 +293,16 @@ extension MainTabView {
         case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap, .widgetPhoto:
             await openUs(for: deepLink)
         }
+    }
+
+    /// RootView opens App Store subscription management and the data download screen, then
+    /// consumes the link, so acting on those here as well would race the root task. A reply to a
+    /// problem report opens Report a problem in More.
+    private func openAccountLink(_ deepLink: PaeoniaDeepLink) {
+        guard deepLink == .problemReports else { return }
+        selection.wrappedValue = .settings
+        models.settings(userID: identity.currentUserID).isShowingProblemReports = true
+        self.deepLink.wrappedValue = nil
     }
 
     /// Opens Home. A link to one story also opens it in the viewer, once the stories are read.

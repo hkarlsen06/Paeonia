@@ -10,10 +10,12 @@ nonisolated struct AppBadgeCounts: Decodable, Equatable, Sendable {
     var games: Int
     /// The partner's stories still on the Us tab that this person has not opened.
     var us: Int
+    /// Replies to this person's problem reports that they have not read.
+    var more: Int
     /// The tabs' items of the kinds whose alerts are on in Notifications.
     var icon: Int
 
-    static let zero = AppBadgeCounts(questions: 0, games: 0, us: 0, icon: 0)
+    static let zero = AppBadgeCounts(questions: 0, games: 0, us: 0, more: 0, icon: 0)
 }
 
 /// The server's badge counts for the tab bar. The tabs and the app icon read the

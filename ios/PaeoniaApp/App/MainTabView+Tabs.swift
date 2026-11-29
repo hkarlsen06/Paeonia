@@ -152,7 +152,9 @@ extension MainTabView {
         case .us:
             StoryTimeline.unseenCount(storiesViewModel.stories, partner: identity.partnerUserID, at: storyBadgeDate)
                 + mailViewModel.waiting.count
-        case .memories, .settings: 0
+        // Replies to problem reports this person has not read.
+        case .settings: AppBadges.shared.counts.more
+        case .memories: 0
         }
     }
 

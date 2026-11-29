@@ -1,9 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The reports and correction requests nobody has handled yet, the one that has waited longest
-/// first. A row opens the person it is about, where an admin can ban them. A swipe or a long
-/// press marks a case as handled, which closes it.
+/// The reports, correction requests and problem reports nobody has handled yet, the one that has
+/// waited longest first. A report or request row opens the person it is about, where an admin can
+/// ban them, and a swipe or a long press marks it as handled. A problem report row opens the
+/// report, where the admin sets its status and replies.
 struct AdminOpenCasesView: View {
     private let gateway: any AdminGateway
     @State private var viewModel: AdminOpenCasesViewModel
@@ -25,6 +26,9 @@ struct AdminOpenCasesView: View {
                 }
                 if !viewModel.correctionRequests.isEmpty {
                     correctionRequestsSection
+                }
+                if !viewModel.problemReports.isEmpty {
+                    problemReportsSection
                 }
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
@@ -113,6 +117,24 @@ struct AdminOpenCasesView: View {
             }
         } header: {
             Text(.adminCasesCorrectionsSection)
+        }
+    }
+
+    private var problemReportsSection: some View {
+        Section {
+            ForEach(viewModel.problemReports) { report in
+                NavigationLink {
+                    AdminProblemReportView(
+                        report: report,
+                        gateway: gateway,
+                        onChanged: { [viewModel] in await viewModel.load() }
+                    )
+                } label: {
+                    AdminProblemReportRow(report: report)
+                }
+            }
+        } header: {
+            Text(.adminCasesProblemReportsSection)
         }
     }
 

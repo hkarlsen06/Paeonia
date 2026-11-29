@@ -71,6 +71,7 @@ extension PaeoniaDeepLink {
         case .streak: "flame.fill"
         case .subscription: "arrow.clockwise"
         case .dataExport: "square.and.arrow.down"
+        case .problemReports: "exclamationmark.bubble.fill"
         case .search: "magnifyingglass"
         }
     }

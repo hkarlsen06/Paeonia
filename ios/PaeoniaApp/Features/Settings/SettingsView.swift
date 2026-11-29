@@ -65,6 +65,8 @@ struct SettingsView: View {
     @State private var signInMethods: SignInMethodsViewModel?
     /// Decides whether the Admin row shows. The server checks again on every admin call.
     @State private var adminAccess: AdminAccessModel
+    /// Owned here, so a draft and its screenshots stay while the person looks elsewhere.
+    @State private var problemReports = ProblemReportViewModel()
 
     @MainActor
     init(
@@ -148,7 +150,8 @@ struct SettingsView: View {
                     partnerName: partnerName,
                     privacySafetyService: privacySafetyService,
                     privacyOperationProvider: privacyOperationProvider,
-                    onLeftRelationship: onLeftRelationship
+                    onLeftRelationship: onLeftRelationship,
+                    problemReports: problemReports
                 )
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
@@ -157,6 +160,11 @@ struct SettingsView: View {
         .paeoniaGroupedList(showsTabBackdrop: true)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        // A reply push opens Report a problem over More.
+        .navigationDestination(isPresented: $viewModel.isShowingProblemReports) {
+            ProblemReportView(viewModel: problemReports)
+                .analyticsScreen("problem_report")
+        }
         .navigationDestination(item: $headerDestination) { destination in
             switch destination {
             case .profile:

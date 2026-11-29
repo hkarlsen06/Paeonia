@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The More tab's last section: the subscription, privacy and safety, support and
-/// the open source licences, with the legal links and the app version in its footer.
+/// The More tab's last section: the subscription, privacy and safety, support, reporting a
+/// problem and the open source licences, with the legal links and the app version in its footer.
 struct SettingsSubscriptionHelpSection: View {
     let viewModel: SettingsViewModel
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
@@ -10,6 +10,7 @@ struct SettingsSubscriptionHelpSection: View {
     let privacySafetyService: (any PrivacySafetyServicing)?
     let privacyOperationProvider: (any SyncClientOperationProviding)?
     let onLeftRelationship: () -> Void
+    let problemReports: ProblemReportViewModel
 
     @State private var activeLink: LegalLink?
 
@@ -44,6 +45,7 @@ struct SettingsSubscriptionHelpSection: View {
             .accessibilityIdentifier("settings.privacy")
 
             supportRow
+            problemReportRow
             licencesRow
         } header: {
             Text(.settingsSectionSubscriptionHelp)
@@ -86,6 +88,18 @@ struct SettingsSubscriptionHelpSection: View {
             SettingsMenuLabel(.settingsLicencesTitle, systemImage: "doc.text.fill")
         }
         .accessibilityIdentifier("settings.licences")
+    }
+
+    /// Counts the developer's replies this person has not read, like the badge on the More tab.
+    private var problemReportRow: some View {
+        NavigationLink {
+            ProblemReportView(viewModel: problemReports)
+                .analyticsScreen("problem_report")
+        } label: {
+            SettingsMenuLabel(.settingsProblemReportTitle, systemImage: "exclamationmark.bubble.fill")
+        }
+        .badge(AppBadges.shared.counts.more)
+        .accessibilityIdentifier("settings.problemReport")
     }
 
     private var supportRow: some View {

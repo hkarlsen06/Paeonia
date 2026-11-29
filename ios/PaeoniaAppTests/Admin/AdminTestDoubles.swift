@@ -167,6 +167,12 @@ final class AdminFakeGateway: AdminGateway, @unchecked Sendable {
         }
     }
 
+    func loadOpenProblemReports() async throws -> [AdminProblemReport] { [] }
+
+    func loadProblemReportScreenshots(reportID _: UUID) async throws -> [AdminProblemReportScreenshot] { [] }
+
+    func updateProblemReport(id _: UUID, status _: ProblemReportStatus?, reply _: String?) async throws {}
+
     func close(_ openCase: AdminOpenCase) async throws {
         try locked { state in
             if let changeError = state.changeError {

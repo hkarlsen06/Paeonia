@@ -1,7 +1,7 @@
 #if DEBUG
   import SwiftUI
 
-  /// The admin area with made-up reports and correction requests. The real one needs an admin
+  /// The admin area with made-up reports, correction requests and a problem report. The real one needs an admin
   /// account on the server.
   nonisolated extension DeveloperScenario {
     static let admin: [DeveloperScenario] = [adminHub, adminOpenCases]
@@ -11,7 +11,7 @@
     ) { _ in DeveloperAdminScenarioView { AdminHubView(gateway: $0) } }
     static let adminOpenCases = DeveloperScenario(
       "admin-open-cases", "Admin · reports and requests",
-      "Two open reports and one correction request that wait for an admin", .settings
+      "Two open reports, one correction request and one problem report that wait for an admin", .settings
     ) { _ in DeveloperAdminScenarioView { AdminOpenCasesView(gateway: $0) } }
   }
 
@@ -42,6 +42,26 @@
     func unbanUser(id _: UUID) async throws {}
     func loadAuditLog(targetUserID _: UUID?) async throws -> [AdminAuditEntry] { [] }
     func close(_: AdminOpenCase) async throws {}
+    func loadProblemReportScreenshots(reportID _: UUID) async throws -> [AdminProblemReportScreenshot] { [] }
+    func updateProblemReport(id _: UUID, status _: ProblemReportStatus?, reply _: String?) async throws {}
+
+    func loadOpenProblemReports() async throws -> [AdminProblemReport] {
+      [
+        AdminProblemReport(
+          id: UUID(uuidString: "c0000000-0000-4000-8000-000000000004") ?? UUID(),
+          status: .submitted,
+          message: "The chat froze when I sent two photos at once. I had to close the app.",
+          diagnostics: [
+            "app_version": .text("1.4"), "app_build": .text("212"), "os_version": .text("27.1"),
+            "device_model": .text("iPhone17,1"), "app_language": .text("nb"), "voice_over": .flag(false),
+          ],
+          reply: nil,
+          userID: Self.reporterID, userDisplayName: "Sofie",
+          screenshotCount: 2,
+          createdAt: DeveloperScenarioFixture.now.addingTimeInterval(-5 * 3_600)
+        ),
+      ]
+    }
 
     func loadOpenReports() async throws -> [AdminOpenReport] {
       [

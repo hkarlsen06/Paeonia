@@ -1,11 +1,12 @@
 import Foundation
 import Observation
 
-/// The reports and correction requests that wait for an admin.
+/// The reports, correction requests and problem reports that wait for an admin.
 @Observable
 final class AdminOpenCasesViewModel {
     private(set) var reports = [AdminOpenReport]()
     private(set) var correctionRequests = [AdminCorrectionRequest]()
+    private(set) var problemReports = [AdminProblemReport]()
     /// True once a read succeeded.
     private(set) var hasLoaded = false
     private(set) var loadFailure: PaeoniaFailure?
@@ -19,17 +20,18 @@ final class AdminOpenCasesViewModel {
         self.gateway = gateway
     }
 
-    var isEmpty: Bool { reports.isEmpty && correctionRequests.isEmpty }
+    var isEmpty: Bool { reports.isEmpty && correctionRequests.isEmpty && problemReports.isEmpty }
 
     func load() async {
         do {
             async let openReports = gateway.loadOpenReports()
             async let openRequests = gateway.loadOpenCorrectionRequests()
-            let result = try await (openReports, openRequests)
+            async let openProblems = gateway.loadOpenProblemReports()
+            let result = try await (openReports, openRequests, openProblems)
             guard !Task.isCancelled else {
                 return
             }
-            (reports, correctionRequests) = result
+            (reports, correctionRequests, problemReports) = result
             hasLoaded = true
             loadFailure = nil
         } catch {

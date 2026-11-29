@@ -42,6 +42,7 @@ struct AdminAuditRow: View {
         case .userUnbanned: Text(.adminAuditUnbanned(targetName))
         case .reportClosed: Text(.adminAuditReportClosed(targetName))
         case .correctionRequestClosed: Text(.adminAuditCorrectionRequestClosed(targetName))
+        case .problemReportUpdated: Text(.adminAuditProblemReportUpdated(targetName))
         case .other: Text(.adminAuditOther(targetName))
         }
     }

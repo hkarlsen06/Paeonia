@@ -56,6 +56,8 @@ final class SettingsViewModel {
     private(set) var isRestoringPurchases = false
     private(set) var subscriptionDetailsState = SubscriptionDetailsState.loading
     private(set) var notice: Notice?
+    /// Set by a push about a reply to a problem report, which opens Report a problem.
+    var isShowingProblemReports = false
 
     /// The last value the server reported or accepted for each switch. A failed
     /// save puts the switch back to this, not to whatever it showed before the tap.

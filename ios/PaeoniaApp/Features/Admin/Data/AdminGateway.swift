@@ -20,6 +20,12 @@ nonisolated protocol AdminGateway: Sendable {
     func loadOpenCorrectionRequests() async throws -> [AdminCorrectionRequest]
     /// Marks an open report or correction request as handled, which closes it for good.
     func close(_ openCase: AdminOpenCase) async throws
+    /// The problem reports that wait for the developer, the one that has waited longest first, up to 100.
+    func loadOpenProblemReports() async throws -> [AdminProblemReport]
+    /// Links to a problem report's screenshots, valid for 15 minutes.
+    func loadProblemReportScreenshots(reportID: UUID) async throws -> [AdminProblemReportScreenshot]
+    /// Sets the status, adds a reply the person reads in the app, or both. Nil leaves one as it is.
+    func updateProblemReport(id: UUID, status: ProblemReportStatus?, reply: String?) async throws
 }
 
 nonisolated struct LiveAdminGateway: AdminGateway {
@@ -81,6 +87,26 @@ nonisolated struct LiveAdminGateway: AdminGateway {
     }
 }
 
+extension LiveAdminGateway {
+    func loadOpenProblemReports() async throws -> [AdminProblemReport] {
+        try await client.query("admin:list_open_problem_reports")
+    }
+
+    func loadProblemReportScreenshots(reportID: UUID) async throws -> [AdminProblemReportScreenshot] {
+        try await client.mutation(
+            "admin:get_problem_report_screenshots",
+            args: ProblemReportRequest(reportID: reportID)
+        )
+    }
+
+    func updateProblemReport(id: UUID, status: ProblemReportStatus?, reply: String?) async throws {
+        try await client.mutation(
+            "admin:update_problem_report",
+            args: UpdateProblemReportRequest(reportID: id, status: status, reply: reply)
+        )
+    }
+}
+
 nonisolated enum AdminGatewayFactory {
     static func makeDefault() -> (any AdminGateway)? {
         guard let client = try? PaeoniaConvexClientProvider.shared.client() else {
@@ -133,6 +159,34 @@ nonisolated private struct CloseCorrectionRequestRequest: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case requestID = "p_request_id"
+    }
+}
+
+nonisolated private struct ProblemReportRequest: Encodable {
+    let reportID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case reportID = "p_report_id"
+    }
+}
+
+nonisolated private struct UpdateProblemReportRequest: Encodable {
+    let reportID: UUID
+    let status: ProblemReportStatus?
+    let reply: String?
+
+    enum CodingKeys: String, CodingKey {
+        case reportID = "p_report_id"
+        case status = "p_status"
+        case reply = "p_reply"
+    }
+
+    /// Leaves out a nil key, since the server reads a missing one as "leave it as it is".
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(reportID, forKey: .reportID)
+        try container.encodeIfPresent(status, forKey: .status)
+        try container.encodeIfPresent(reply, forKey: .reply)
     }
 }
 

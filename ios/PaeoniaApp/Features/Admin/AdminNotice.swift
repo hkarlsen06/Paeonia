@@ -10,7 +10,7 @@ nonisolated enum AdminFailure: Equatable, Sendable {
     case cannotBan
     case reasonInvalid
     case userNotFound
-    /// The report or correction request is gone, for example after its three years.
+    /// The report, correction request or problem report is gone, for example after its three years.
     case caseNotFound
     case other
 
@@ -49,10 +49,12 @@ nonisolated enum AdminNotice: Equatable, Sendable {
     case reasonInvalid
     case userNotFound
     case closeFailed(PaeoniaFailure)
+    case problemReportSaveFailed(PaeoniaFailure)
     case caseNotFound
     case banned
     case unbanned
     case caseHandled
+    case problemReportSaved
 
     /// The notice for a failed read. Nil when the screen just went away.
     init?(loadError error: any Error) {
@@ -71,6 +73,16 @@ nonisolated enum AdminNotice: Equatable, Sendable {
         case .notAdmin: self = .notAdmin
         case .caseNotFound: self = .caseNotFound
         case .cannotBan, .reasonInvalid, .userNotFound, .other: self = .closeFailed(PaeoniaFailure(error))
+        }
+    }
+
+    /// The notice for a problem report whose status or reply could not be saved.
+    init?(problemReportError error: any Error) {
+        switch AdminFailure(error) {
+        case .cancelled: return nil
+        case .notAdmin: self = .notAdmin
+        case .caseNotFound: self = .caseNotFound
+        case .cannotBan, .reasonInvalid, .userNotFound, .other: self = .problemReportSaveFailed(PaeoniaFailure(error))
         }
     }
 
@@ -104,7 +116,8 @@ extension AdminNotice {
         case .banFailed(.offline): .error(message: String(localized: .adminErrorBanFailed))
         case .unbanFailed(.offline): .error(message: String(localized: .adminErrorUnbanFailed))
         case .closeFailed(.offline): .error(message: String(localized: .adminErrorMarkHandledFailed))
-        case .banFailed(.other), .unbanFailed(.other), .closeFailed(.other):
+        case .problemReportSaveFailed(.offline): .error(message: String(localized: .commonOfflineMessage))
+        case .banFailed(.other), .unbanFailed(.other), .closeFailed(.other), .problemReportSaveFailed(.other):
             .error(message: String(localized: .commonActionFailedMessage))
         case .caseNotFound: .error(message: String(localized: .adminErrorCaseNotFound))
         case .cannotBan: .error(message: String(localized: .adminErrorCannotBan))
@@ -113,6 +126,7 @@ extension AdminNotice {
         case .banned: .info(message: String(localized: .adminNoticeBanned))
         case .unbanned: .info(message: String(localized: .adminNoticeUnbanned))
         case .caseHandled: .info(message: String(localized: .adminNoticeCaseHandled))
+        case .problemReportSaved: .info(message: String(localized: .adminNoticeProblemReportSaved))
         }
     }
 }

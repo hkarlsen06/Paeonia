@@ -94,6 +94,8 @@ nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable
         /// The target is the person who sent the report or the request.
         case reportClosed = "report_closed"
         case correctionRequestClosed = "correction_request_closed"
+        /// The target is the person who sent the problem report.
+        case problemReportUpdated = "problem_report_updated"
         /// An action this app version does not know.
         case other
 
@@ -188,5 +190,72 @@ nonisolated struct AdminCorrectionRequest: Decodable, Equatable, Identifiable, S
         case userDisplayName = "user_display_name"
         case requesterNote = "requester_note"
         case requestedAt = "requested_at"
+    }
+}
+
+/// One problem report that waits for the developer (`admin:list_open_problem_reports`): what the
+/// person wrote, what the app added about their phone, and any reply so far.
+nonisolated struct AdminProblemReport: Decodable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let status: ProblemReportStatus
+    let message: String
+    /// The facts the app added, by their server key, such as `app_version`.
+    let diagnostics: [String: AdminDiagnosticValue]
+    let reply: String?
+    let userID: UUID
+    let userDisplayName: String?
+    let screenshotCount: Int
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case status
+        case message
+        case diagnostics
+        case reply
+        case userID = "user_id"
+        case userDisplayName = "user_display_name"
+        case screenshotCount = "screenshot_count"
+        case createdAt = "created_at"
+    }
+}
+
+/// One diagnostics value: text, or a yes or no.
+nonisolated enum AdminDiagnosticValue: Decodable, Equatable, Sendable, CustomStringConvertible {
+    case text(String)
+    case flag(Bool)
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let flag = try? container.decode(Bool.self) {
+            self = .flag(flag)
+        } else {
+            self = .text(try container.decode(String.self))
+        }
+    }
+
+    var description: String {
+        switch self {
+        case let .text(text): text
+        case let .flag(flag): flag ? "yes" : "no"
+        }
+    }
+}
+
+/// A link to one of a problem report's screenshots (`admin:get_problem_report_screenshots`),
+/// valid for 15 minutes.
+nonisolated struct AdminProblemReportScreenshot: Decodable, Equatable, Identifiable, Sendable {
+    let mediaAssetID: UUID
+    let signedURL: URL
+    let width: Int?
+    let height: Int?
+
+    var id: UUID { mediaAssetID }
+
+    enum CodingKeys: String, CodingKey {
+        case mediaAssetID = "media_asset_id"
+        case signedURL = "signed_url"
+        case width
+        case height
     }
 }

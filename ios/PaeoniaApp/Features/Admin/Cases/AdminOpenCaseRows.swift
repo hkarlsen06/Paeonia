@@ -48,6 +48,29 @@ struct AdminCorrectionRequestRow: View {
     }
 }
 
+/// One problem report that waits: who sent it, what they wrote, its status, and when.
+struct AdminProblemReportRow: View {
+    let report: AdminProblemReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            AdminUserName(name: report.userDisplayName)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+
+            Text(report.status.adminTitle)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+
+            AdminCaseNote(note: report.message)
+            AdminCaseDate(date: report.createdAt)
+        }
+        .padding(.vertical, PaeoniaSpacing.space4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// What the person wrote, when they wrote anything.
 private struct AdminCaseNote: View {
     let note: String?

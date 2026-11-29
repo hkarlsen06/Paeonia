@@ -164,6 +164,24 @@
         }
       }
     },
+    "admin.audit.problemReportUpdated" : {
+      "comment" : "Admin log entry for a problem report an admin answered or changed the status of. The placeholder is the name of the person who sent it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered or updated a problem report from %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarte på eller oppdaterte en problemrapport fra %@"
+          }
+        }
+      }
+    },
     "admin.audit.reason" : {
       "comment" : "Admin log line with the ban reason. The placeholder is the reason.",
       "extractionState" : "manual",
@@ -417,19 +435,19 @@
       }
     },
     "admin.cases.emptyMessage" : {
-      "comment" : "Message shown on the admin screen when no report or correction request waits.",
+      "comment" : "Message shown on the admin screen when no report, correction request or problem report waits.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New reports and correction requests show up here."
+            "value" : "New reports, correction requests and problem reports show up here."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nye rapporter og forespørsler om retting vises her."
+            "value" : "Nye rapporter, forespørsler om retting og problemrapporter vises her."
           }
         }
       }
@@ -502,6 +520,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markere som behandlet?"
+          }
+        }
+      }
+    },
+    "admin.cases.problemReportsSection" : {
+      "comment" : "Section header above the problem reports that wait on the admin screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problem reports"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problemrapporter"
           }
         }
       }
@@ -1388,6 +1424,24 @@
         }
       }
     },
+    "admin.notice.problemReportSaved" : {
+      "comment" : "Banner after an admin saved a problem report's status or reply.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret"
+          }
+        }
+      }
+    },
     "admin.notice.unbanned" : {
       "comment" : "Banner after a ban was lifted.",
       "extractionState" : "manual",
@@ -1402,6 +1456,222 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utestengelsen er opphevet."
+          }
+        }
+      }
+    },
+    "admin.problemReport.diagnosticsSection" : {
+      "comment" : "Admin screen section header above the facts the app added about the person's phone and app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone and app"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon og app"
+          }
+        }
+      }
+    },
+    "admin.problemReport.messageSection" : {
+      "comment" : "Admin screen section header above what the person wrote in their problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What they wrote"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det de skrev"
+          }
+        }
+      }
+    },
+    "admin.problemReport.replyPlaceholder" : {
+      "comment" : "Placeholder in the admin's reply field for a problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the person reads in the app"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det personen leser i appen"
+          }
+        }
+      }
+    },
+    "admin.problemReport.replySection" : {
+      "comment" : "Admin screen section header and field label for the reply the person reads in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar"
+          }
+        }
+      }
+    },
+    "admin.problemReport.save" : {
+      "comment" : "Toolbar button that saves a problem report's status and reply. A new reply sends the person a notification.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre"
+          }
+        }
+      }
+    },
+    "admin.problemReport.screenshotsSection" : {
+      "comment" : "Admin screen section header above the screenshots a person attached to a problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermbilder"
+          }
+        }
+      }
+    },
+    "admin.problemReport.status.investigating" : {
+      "comment" : "Admin status choice: the developer is looking into the problem.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Investigating"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undersøkes"
+          }
+        }
+      }
+    },
+    "admin.problemReport.status.skipped" : {
+      "comment" : "Admin status choice: the problem will not be fixed, and the report closes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoppet over"
+          }
+        }
+      }
+    },
+    "admin.problemReport.status.solved" : {
+      "comment" : "Admin status choice: the problem is fixed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solved"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Løst"
+          }
+        }
+      }
+    },
+    "admin.problemReport.status.submitted" : {
+      "comment" : "Admin status of a problem report nobody has looked at yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny"
+          }
+        }
+      }
+    },
+    "admin.problemReport.statusSection" : {
+      "comment" : "Admin screen section header and picker label for a problem report's status.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "admin.problemReport.title" : {
+      "comment" : "Title of the admin screen for one problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problem report"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problemrapport"
           }
         }
       }
@@ -43877,6 +44147,366 @@
         }
       }
     },
+    "problemReport.diagnostics.note" : {
+      "comment" : "Small note under the problem report field that says what the app adds to each report automatically.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We also get the app and iOS version, your phone model, language, time zone and a few settings, such as text size and whether notifications are on. Nothing from your relationship is sent."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vi får også app- og iOS-versjonen, telefonmodellen, språket, tidssonen og noen innstillinger, som tekststørrelse og om varsler er på. Ingenting fra forholdet deres blir sendt."
+          }
+        }
+      }
+    },
+    "problemReport.field.label" : {
+      "comment" : "Label above the text field where the person describes a bug in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What went wrong?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hva gikk galt?"
+          }
+        }
+      }
+    },
+    "problemReport.field.placeholder" : {
+      "comment" : "Placeholder in the text field where the person describes a bug in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell us what happened and what you expected instead."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortell hva som skjedde, og hva du ventet i stedet."
+          }
+        }
+      }
+    },
+    "problemReport.history.header" : {
+      "comment" : "Heading above the list of problem reports the person sent earlier.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reports"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapportene dine"
+          }
+        }
+      }
+    },
+    "problemReport.history.loadFailed" : {
+      "comment" : "Shown where the earlier problem reports would be, when they could not load on a working connection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your earlier reports couldn't load. Try again later."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapportene du har sendt før, kunne ikke lastes. Prøv igjen senere."
+          }
+        }
+      }
+    },
+    "problemReport.reply.label" : {
+      "comment" : "Label above the developer's reply to a problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Our reply"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret vårt"
+          }
+        }
+      }
+    },
+    "problemReport.screenshot.label" : {
+      "comment" : "VoiceOver label of an attached screenshot on a problem report. The number is its place in the list, such as 1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot %lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermbilde %lld"
+          }
+        }
+      }
+    },
+    "problemReport.screenshot.remove" : {
+      "comment" : "VoiceOver label of the button that takes an attached screenshot off a problem report. The number is its place in the list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove screenshot %lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjern skjermbilde %lld"
+          }
+        }
+      }
+    },
+    "problemReport.screenshot.unreadable" : {
+      "comment" : "Error banner when a picked picture could not be attached to a problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That picture couldn't be added. Try another one."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det bildet kunne ikke legges til. Prøv et annet."
+          }
+        }
+      }
+    },
+    "problemReport.screenshots.add" : {
+      "comment" : "Button that opens the photo library to attach screenshots to a problem report.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add screenshots"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til skjermbilder"
+          }
+        }
+      }
+    },
+    "problemReport.send" : {
+      "comment" : "Button that sends a problem report to the developer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "problemReport.sendFailed.title" : {
+      "comment" : "Title of the error banner when a problem report could not be sent. The text stays in the field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your report wasn't sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporten ble ikke sendt"
+          }
+        }
+      }
+    },
+    "problemReport.sending" : {
+      "comment" : "Button label while a problem report is being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sender …"
+          }
+        }
+      }
+    },
+    "problemReport.sent.message" : {
+      "comment" : "Message of the banner after a problem report was sent. The reply shows on the same screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We'll look into it. Our reply will show here."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vi ser på det. Svaret vårt kommer her."
+          }
+        }
+      }
+    },
+    "problemReport.sent.title" : {
+      "comment" : "Title of the banner after a problem report was sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks for telling us"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takk for at du sa ifra"
+          }
+        }
+      }
+    },
+    "problemReport.status.investigating" : {
+      "comment" : "Status of a problem report the developer is looking into.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We're looking into it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vi ser på det"
+          }
+        }
+      }
+    },
+    "problemReport.status.skipped" : {
+      "comment" : "Status of a problem report the developer closed without a fix.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukket"
+          }
+        }
+      }
+    },
+    "problemReport.status.solved" : {
+      "comment" : "Status of a problem report the developer has fixed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solved"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Løst"
+          }
+        }
+      }
+    },
+    "problemReport.status.submitted" : {
+      "comment" : "Status of a problem report the developer has not looked at yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendt"
+          }
+        }
+      }
+    },
+    "problemReport.title" : {
+      "comment" : "Title of the screen where the person tells the developer about a bug and sees their earlier reports.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report a problem"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporter et problem"
+          }
+        }
+      }
+    },
     "questions.memoryChat.untitled" : {
       "comment" : "Title of a row on the Chats tab for a conversation about a memory that has no title. %@ is the memory's date, such as 26 October 2026",
       "extractionState" : "manual",
@@ -47329,6 +47959,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vis når jeg er her"
+          }
+        }
+      }
+    },
+    "settings.problemReport.title" : {
+      "comment" : "Row in the More tab, next to Support, that opens a screen where the person tells the developer about a bug.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report a problem"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporter et problem"
           }
         }
       }

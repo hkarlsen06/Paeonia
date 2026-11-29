@@ -1,0 +1,135 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Report a problem: a draft with optional screenshots, and the reports this person sent with
+/// the developer's status and reply. More owns it, so a draft survives leaving the screen.
+@Observable
+final class ProblemReportViewModel {
+    static let maxScreenshots = 4
+    /// The server's limit (`MAX_PROBLEM_REPORT_LENGTH` in `backend/convex/lib/problemReports.ts`).
+    static let maxMessageLength = 4_000
+
+    enum Event: Equatable {
+        case sent
+        case sendFailed(PaeoniaFailure)
+        /// A picked file could not be read as a picture.
+        case screenshotUnreadable
+    }
+
+    var draft = ""
+    private(set) var screenshots: [ProblemReportScreenshot] = []
+    /// The previews, by screenshot id.
+    private(set) var previews: [UUID: UIImage] = [:]
+    private(set) var isPreparingScreenshots = false
+    private(set) var isSending = false
+    /// Nil until the first read answered.
+    private(set) var reports: [ProblemReport]?
+    private(set) var loadFailure: PaeoniaFailure?
+    /// Reports whose reply was new when this visit read them, so the screen can mark them.
+    private(set) var newReplyIDs = Set<UUID>()
+    private(set) var event: Event?
+
+    /// The report id the screenshots upload under. It stays until a send succeeds.
+    private var reportID = UUID()
+    /// The send operation and what it sent, so a retry of the same draft sends it once.
+    private var pendingSend: (content: [String], operation: SyncClientOperation)?
+
+    private let gateway: (any ProblemReportGatewaying)?
+    private let operations: any SyncClientOperationProviding
+
+    init(
+        gateway: (any ProblemReportGatewaying)? = ProblemReportGatewayFactory.makeDefault(),
+        operations: any SyncClientOperationProviding = SyncClientOperationFactory.shared
+    ) {
+        self.gateway = gateway
+        self.operations = operations
+    }
+
+    var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isPreparingScreenshots && gateway != nil }
+
+    var screenshotsLeft: Int { Self.maxScreenshots - screenshots.count }
+
+    /// Reads the reports, and marks new replies as seen, which clears the badge on More.
+    func load() async {
+        guard let gateway else { return }
+        do {
+            let fresh = try await gateway.reports()
+            reports = fresh
+            loadFailure = nil
+            let unseen = fresh.filter { $0.reply != nil && !$0.replySeen }.map(\.id)
+            guard !unseen.isEmpty else { return }
+            newReplyIDs.formUnion(unseen)
+            try? await gateway.markRepliesSeen()
+        } catch {
+            if reports == nil, !error.isCancellation { loadFailure = PaeoniaFailure(error) }
+        }
+    }
+
+    /// Prepares picked pictures as clean JPEGs, up to `maxScreenshots` in all.
+    func addScreenshots(_ files: [Data]) async {
+        isPreparingScreenshots = true
+        defer { isPreparingScreenshots = false }
+        for data in files.prefix(screenshotsLeft) {
+            guard let photo = await CleanPhotoJPEG.makeAsync(from: data), let image = UIImage(data: photo.jpeg) else {
+                event = .screenshotUnreadable
+                continue
+            }
+            let screenshot = ProblemReportScreenshot(
+                id: UUID(),
+                photo: photo,
+                reserve: operations.makeOperation(),
+                finalize: operations.makeOperation()
+            )
+            screenshots.append(screenshot)
+            previews[screenshot.id] = image
+        }
+    }
+
+    func removeScreenshot(_ id: UUID) {
+        guard !isSending else { return }
+        screenshots.removeAll { $0.id == id }
+        previews[id] = nil
+    }
+
+    /// Sends the draft. A failure keeps it on screen, and sending again retries the same send.
+    func send(diagnostics: ProblemReportDiagnostics) async {
+        guard let gateway, canSend else { return }
+        isSending = true
+        defer { isSending = false }
+        let message = trimmedDraft
+        let content = [message] + screenshots.map(\.id.uuidString)
+        let operation: SyncClientOperation
+        if let pendingSend, pendingSend.content == content {
+            operation = pendingSend.operation
+        } else {
+            operation = operations.makeOperation()
+        }
+        pendingSend = (content, operation)
+        do {
+            try await gateway.send(
+                reportID: reportID,
+                message: message,
+                screenshots: screenshots,
+                diagnostics: diagnostics,
+                operation: operation
+            )
+        } catch {
+            event = .sendFailed(PaeoniaFailure(error))
+            return
+        }
+        draft = ""
+        screenshots = []
+        previews = [:]
+        reportID = UUID()
+        pendingSend = nil
+        event = .sent
+        await load()
+    }
+
+    func consumeEvent() {
+        event = nil
+    }
+}

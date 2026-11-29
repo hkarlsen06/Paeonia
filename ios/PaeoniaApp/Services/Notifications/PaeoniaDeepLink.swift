@@ -62,6 +62,9 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case subscription
     /// `paeonia://settings/data-export`: the download of the person's data is ready. Opens its screen.
     case dataExport
+    /// `paeonia://settings/problem-reports`: the developer replied to a problem report. Opens Report a
+    /// problem in More. Mirrors `problemReportsDeepLink` in `backend/convex/lib/deepLinks.ts`.
+    case problemReports
 
     static let scheme = "paeonia"
 
@@ -147,6 +150,7 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     private static let settingsLinks: [String: Self] = [
         "subscription": .subscription,
         "data-export": .dataExport,
+        "problem-reports": .problemReports,
     ]
 
     private static func recapLink(host: String, pathComponents: [String]) -> Self? {
