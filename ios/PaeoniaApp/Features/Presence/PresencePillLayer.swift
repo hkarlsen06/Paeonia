@@ -41,6 +41,8 @@ struct PresencePillLayer: View {
                 if let status = model.status {
                     if case let .tucked(edge, pending) = model.mode {
                         tab(edge: edge, hasWaitingNotice: pending != nil || !model.unreadChats.isEmpty, in: placement)
+                            // Tucked at the other edge, it comes out of that edge, not across the screen.
+                            .id(edge)
                     }
                     // Tucked away, the avatar waits just past its edge, so it slides out of and
                     // back into the side of the screen, and comes out with a pull on the tab.
