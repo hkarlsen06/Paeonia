@@ -40,14 +40,6 @@ struct CallScreenStage: View {
     /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on
     /// screen.
     private func previewMargins(_ insets: EdgeInsets) -> EdgeInsets {
-        let roomy = makesRoomForControls
-        let controls = controlsHeight + PaeoniaSpacing.space24
-        let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
-        return EdgeInsets(
-            top: insets.top + (roomy ? topBar : PaeoniaSpacing.space8),
-            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding,
-            bottom: insets.bottom + (roomy ? controls + PaeoniaSpacing.space16 : PaeoniaSpacing.space24),
-            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
-        )
+        CallStageLayout.margins(safeArea: insets, controlsHeight: makesRoomForControls ? controlsHeight : nil)
     }
 }

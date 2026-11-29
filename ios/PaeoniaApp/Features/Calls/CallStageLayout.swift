@@ -84,12 +84,30 @@ nonisolated struct CallStageLayout {
         stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none
     }
 
+    /// The room the previews and a fitted shared screen leave around `safeArea`, on screen. With
+    /// `controlsHeight`, the height from the bottom of the safe area to the top of the controls' stack,
+    /// they leave room for the chevron's row and the controls. With nil, as while the controls are hidden,
+    /// they leave none.
+    static func margins(safeArea insets: EdgeInsets, controlsHeight: CGFloat?) -> EdgeInsets {
+        let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
+        let controls = controlsHeight.map { $0 + PaeoniaSpacing.space24 + PaeoniaSpacing.space16 }
+        return EdgeInsets(
+            top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
+            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding,
+            bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
+            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
+        )
+    }
+
     /// `frame` is where the videos show on screen, `margins` the room around the previews and a fitted
     /// shared screen inside it, and `safeArea` the screen's own edges inside it, all on screen. `pill` is
-    /// the size of the pill the stage holds (`holdsPill`).
+    /// the size of the pill the stage holds (`holdsPill`). The previews take their shapes from how the
+    /// phone is held, which is `turn` unless `isSideways` says otherwise. A photo lays the stage out
+    /// already upright to the person, with `turn` at none.
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
-        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, pill pillSize: CGSize? = nil
+        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, isSideways: Bool? = nil,
+        pill pillSize: CGSize? = nil
     ) {
         let seen = turn.asSeen(frame.size)
         let room = Self.inset(seen, by: turn.asSeen(margins))
@@ -106,7 +124,8 @@ nonisolated struct CallStageLayout {
         let previews = stage.main == .partnerScreen
             ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
             : stage.previews
-        let sizes = previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
+        let sideways = isSideways ?? turn.isSideways
+        let sizes = previews.map { $0.previewSize(in: session, sideways: sideways) }
         // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its edges
         // went under the status bar and out of sight.
         let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio

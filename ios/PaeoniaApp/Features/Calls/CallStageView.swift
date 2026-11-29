@@ -44,11 +44,6 @@ struct CallStageView: View {
     @GestureState private var pinchStart: Double?
 
     static let space = "callStage"
-    private static let previewRadius = PaeoniaRadius.radius20
-    /// An iPhone's screen corners measured against its width, such as 55 pt on a 393 pt wide phone
-    /// and 62 pt on a 440 pt one. iOS has no public value for it, and the partner's phone could be
-    /// any of them, so the big shared screen rounds at this share of its width.
-    private static let phoneScreenCornerShare: CGFloat = 0.14
 
     var body: some View {
         let holdsPill = placePill != nil && CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
@@ -124,7 +119,7 @@ struct CallStageView: View {
             .modifier(CallTilePlacement(
                 center: CGPoint(x: tile.center.x + offset.width, y: tile.center.y + offset.height),
                 size: tile.size, degrees: turn.angle.degrees,
-                cornerRadius: radius(source, isMain: isMain, width: tile.size.width), isOutlined: !isMain))
+                cornerRadius: source.cornerRadius(isMain: isMain, width: tile.size.width), isOutlined: !isMain))
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden)
             .accessibilityHidden(isHidden)
@@ -149,13 +144,6 @@ struct CallStageView: View {
         case .partnerScreen: CallPartnerScreenCover.accessibilityValue(of: session, partnerName: partnerName)
         case .local: Text(verbatim: "")
         }
-    }
-
-    /// The partner's shared screen rounds like a phone's screen, at its size. Other videos fill the
-    /// screen, square to its edges.
-    private func radius(_ source: CallVideoSource, isMain: Bool, width: CGFloat) -> CGFloat {
-        guard isMain else { return Self.previewRadius }
-        return source == .partnerScreen ? width * Self.phoneScreenCornerShare : 0
     }
 
     /// Zooms the back camera from where it was when the pinch began, within its range. The slider

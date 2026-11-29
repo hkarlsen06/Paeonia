@@ -63,6 +63,19 @@ nonisolated extension CallVideoSource {
     static let previewArea: CGFloat = 104 * 152
     /// An upright phone's screen, the shape a shared screen takes until its first picture arrives.
     static let phoneScreenAspectRatio: CGFloat = 9 / 19.5
+    private static let previewRadius = PaeoniaRadius.radius20
+    /// An iPhone's screen corners measured against its width, such as 55 pt on a 393 pt wide phone
+    /// and 62 pt on a 440 pt one. iOS has no public value for it, and the partner's phone could be
+    /// any of them, so the big shared screen rounds at this share of its width.
+    private static let phoneScreenCornerShare: CGFloat = 0.14
+
+    /// The corner radius of this video's tile, of width `width`. The partner's shared screen rounds
+    /// like a phone's screen while it is the big video. The other big videos fill the screen, square
+    /// to its edges.
+    func cornerRadius(isMain: Bool, width: CGFloat) -> CGFloat {
+        guard isMain else { return Self.previewRadius }
+        return self == .partnerScreen ? width * Self.phoneScreenCornerShare : 0
+    }
 
     /// The preview's size, upright as the person holds the phone. Your own camera is wide while the
     /// phone is on its side, because the camera then sends wide pictures.
