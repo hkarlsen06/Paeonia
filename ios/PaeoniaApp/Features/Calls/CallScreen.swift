@@ -16,8 +16,8 @@ import SwiftUI
 /// controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
 /// display, with the partner's camera still in the corner (`CallSharedScreenMode`). With the back camera
 /// on, a zoom slider sits above them, and with the person's own camera as the big video, a flip button
-/// (`CallCameraControls`). A pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills
-/// the screen flips it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone
+/// (`CallCameraControls`). A pinch on the person's own camera zooms too. A double-tap on the person's own
+/// camera while it fills the screen flips it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone
 /// held on its side turns the videos and the symbols the way it is held, while the screen stays upright
 /// (`CallTurn`). Each photo of the partner's video flashes the screen white and taps the phone, like a
 /// camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under way
