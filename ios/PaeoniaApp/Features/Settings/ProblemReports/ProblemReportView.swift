@@ -101,6 +101,7 @@ struct ProblemReportView: View {
             }
             .font(PaeoniaTypography.bodyEmphasis)
         }
+        .tint(.paeoniaAccentPrimary)
         .disabled(viewModel.isSending)
         .accessibilityIdentifier("problemReport.addScreenshots")
     }
