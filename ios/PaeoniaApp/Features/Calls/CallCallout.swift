@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// What the partner just did, in a glass capsule on the call while it covers the partner's avatar,
+/// What the partner just did, in glass on the call while it covers the partner's avatar,
 /// as the avatar would say it. A tap opens it. What the partner opened from Together stays until it
-/// is opened or closed, so it has a ✕ at the capsule's trailing end (`dismiss`), and an invite to a
+/// is opened or closed, so it has a ✕ at the trailing end (`dismiss`), and an invite to a
 /// live round has Join before it.
 struct CallCallout: View {
     let callout: PresenceCallout
@@ -47,8 +47,14 @@ struct CallCallout: View {
             }
         }
         .fixedSize()
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: Self.glass)
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+    }
+
+    /// A capsule while it is one row with an icon, 52 pt tall. A message that wraps keeps that row's
+    /// corners, so it matches the callouts stacked with it instead of rounding its ends into the text.
+    private static var glass: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 26, style: .circular)
     }
 
     private func openDestination() {
