@@ -16,11 +16,11 @@ struct PresencePillLayer: View {
     @State private var tabHold: TabHold?
     /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
     @State private var pillWidth: CGFloat = 0
-    /// A sheet under the avatar holds unsaved work, so nothing here may close it.
-    @State private var coversHoldUnsavedWork = false
-
     private var model: PartnerPresenceModel { overlay.presence }
     private var partnerName: String { overlay.participants.partnerName }
+    /// A sheet under the avatar holds unsaved work, so nothing here may close it. The avatar asks
+    /// each time it changes, and a tap that would close the sheet asks again.
+    private var coversHoldUnsavedWork: Bool { AppCovers.holdUnsavedWork }
 
     private var motion: Animation {
         reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.callOverlay
@@ -61,21 +61,22 @@ struct PresencePillLayer: View {
             appearing.disablesAnimations = true
             withTransaction(appearing) { lookAtCovers() }
         }
-        .task { await followCovers() }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillOpen)) { notification in
+            guard PaeoniaAppWindow.cover(in: notification) != nil else { return }
+            model.coverOpened(tuckingAt: overlay.spot.edge)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillClose)) { notification in
+            coverClosing(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverDidClose)) { _ in
+            // The cover may still be up while this posts, so look once it is out.
+            Task { lookAtCovers() }
+        }
+        .onDisappear { model.coversClosed() }
         // The window's layer stays the same, so VoiceOver hears of a new notice only from here.
         .onChange(of: model.mode.shownNotice) { _, notice in
             guard let notice else { return }
             AccessibilityNotification.Announcement(notice.callout.accessibilityLabel(partnerName: partnerName)).post()
-        }
-    }
-
-    /// UIKit sends no event when something is presented over the app's window, so the layer looks
-    /// four times a second, and only while the avatar is on screen.
-    private func followCovers() async {
-        defer { model.coversClosed() }
-        while !Task.isCancelled {
-            lookAtCovers()
-            try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
@@ -85,8 +86,21 @@ struct PresencePillLayer: View {
         } else {
             model.coversClosed()
         }
-        let holdsUnsavedWork = AppCovers.holdUnsavedWork
-        if holdsUnsavedWork != coversHoldUnsavedWork { coversHoldUnsavedWork = holdsUnsavedWork }
+    }
+
+    /// The last cover over the app starts to close, and the avatar comes out as it goes. A sheet
+    /// swiped down lets it out once the finger lets the sheet go.
+    private func coverClosing(_ notification: Notification) {
+        guard let closing = PaeoniaAppWindow.cover(in: notification),
+              closing === PaeoniaAppWindow.rootViewController?.presentedViewController
+        else { return }
+        guard let swipe = closing.transitionCoordinator, swipe.isInteractive else {
+            model.coversClosed()
+            return
+        }
+        swipe.notifyWhenInteractionChanges { [model] context in
+            if !context.isCancelled { model.coversClosed() }
+        }
     }
 
     // MARK: - The avatar, its notice and its toolbar

@@ -51,4 +51,18 @@ enum PaeoniaAppWindow {
     static var isCovered: Bool {
         rootViewController?.presentedViewController != nil
     }
+
+    /// UIKit says that a sheet, cover or alert starts to open, starts to close, or has closed only
+    /// in these undocumented notifications. Their object is its view controller.
+    static let coverWillOpen = Notification.Name("UIPresentationControllerPresentationTransitionWillBeginNotification")
+    static let coverWillClose = Notification.Name("UIPresentationControllerDismissalTransitionWillBeginNotification")
+    static let coverDidClose = Notification.Name("UIPresentationControllerDismissalTransitionDidEndNotification")
+
+    /// The sheet, cover or alert that `notification` is about, when it is over the app's screens.
+    static func cover(in notification: Notification) -> UIViewController? {
+        guard let cover = notification.object as? UIViewController,
+              cover.presentingViewController?.viewIfLoaded?.window === window
+        else { return nil }
+        return cover
+    }
 }
