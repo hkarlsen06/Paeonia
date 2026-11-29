@@ -73,7 +73,7 @@ struct ThreadChatMessageRow: View {
         case let .message(message) where message.call != nil:
             // A tap on a reply's quote of the call lands here and lights the row up like a message.
             ThreadChatCallRow(message: message, isOwn: isCurrentUser)
-                .background(isHighlighted ? Color.paeoniaAccentPrimary.opacity(0.14) : Color.clear)
+                .background { if isHighlighted { ThreadChatHighlightFlash() } }
         case let .message(message) where message.talk != nil: ThreadChatTalkRow(message: message, isOwn: isCurrentUser)
         default:
             bubbleRow
@@ -100,7 +100,7 @@ struct ThreadChatMessageRow: View {
         }
         .padding(.top, groupContext.joinsPrevious ? 2 : PaeoniaSpacing.space4)
         .padding(.bottom, hasStatusLine ? 2 : (groupContext.joinsNext ? 2 : PaeoniaSpacing.space4))
-        .background(isHighlighted ? Color.paeoniaAccentPrimary.opacity(0.14) : Color.clear)
+        .background { if isHighlighted { ThreadChatHighlightFlash() } }
     }
 
     // MARK: - Payloads
