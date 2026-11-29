@@ -2,30 +2,26 @@ import SwiftUI
 
 extension DailyChallengeScreen {
     var tabContent: QuestionsTabContent {
-        // The hero card stands for today's question until its seal moment ends.
-        let heldID = isHoldingHero ? viewModel.snapshot.todayQuestion?.id : nil
+        // Today's question has its own place above the list (`todaySlot`), so its chat
+        // isn't listed again.
+        let todayQuestionID = viewModel.snapshot.todayQuestion?.questionID
         let current = viewModel.snapshot.questions.filter {
-            ($0.hasOwnAnswer || viewModel.isSending($0.id) || $0.isAwaitingCurrentUserAnswer) && $0.id != heldID
+            ($0.hasOwnAnswer || viewModel.isSending($0.id) || $0.isAwaitingCurrentUserAnswer)
+                && $0.questionID != todayQuestionID
         }
         return QuestionsTabContent(
             current: current,
             topics: topicsCard?.waitingQuestions ?? [],
-            history: (historyViewModel?.questions ?? []).filter { $0.id != heldID },
+            history: (historyViewModel?.questions ?? []).filter { $0.questionID != todayQuestionID },
             conversations: ordinaryConversations,
             messageDate: { viewModel.threadSummary(for: $0.questionID)?.lastMessageAt },
             isNew: { viewModel.attentionDate(for: $0) != nil }
         )
     }
 
-    var waitingRows: [QuestionsTabRow] {
-        tabContent.waitingForYou.filter { row in
-            guard case .question(let question) = row else { return true }
-            return question.id != viewModel.snapshot.todayQuestion?.id || viewModel.homeCardState.kind == .complete
-        }
-    }
-
     @ViewBuilder
     var waitingSection: some View {
+        let waitingRows = tabContent.waitingForYou
         if !waitingRows.isEmpty {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsWaitingForYou)

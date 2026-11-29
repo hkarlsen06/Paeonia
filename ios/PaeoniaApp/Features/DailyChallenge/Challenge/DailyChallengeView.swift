@@ -5,7 +5,8 @@ struct DailyChallengeScreen: View {
     let viewModel: DailyChallengeViewModel
     /// Namespace for the daily question zoom transition. The hero card and each
     /// answerable row mark themselves as zoom sources in it, so the tapped card appears
-    /// to grow into its full-screen answer flow.
+    /// to grow into its full-screen answer flow. Once today's question is answered, its
+    /// row takes the hero card's place, and the flow closes into the row.
     var zoomNamespace: Namespace.ID?
     var focusedQuestionIDs: Binding<[UUID]> = .constant([])
     var chatQuestion: Binding<DailyChallengeQuestion?> = .constant(nil)
@@ -51,9 +52,6 @@ struct DailyChallengeScreen: View {
     /// A story's chat opened from its row: the story with the chat raised over it, so a
     /// swipe down on the chat shows what it is about.
     @State private var storyChat: StoryViewerContent?
-    /// Keeps the hero card up after today's answer until its seal moment has played, so
-    /// the answer flow it opened zooms back into it. Armed when the card opens the flow.
-    @State private var heroHold = DailyPromptCardHold()
     /// How many conversations the Conversations section builds. More come in near the end.
     @State var recentLimit = PaeoniaPageLimit()
 
@@ -69,6 +67,12 @@ struct DailyChallengeScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 screenContent
+                // Today's card turns into its row behind the answer flow, which closes into
+                // the row, so the swap must be done before the flow starts closing. A new
+                // day's card still fades in.
+                .transaction(value: isDayComplete) { [isDayComplete] in
+                    if isDayComplete { $0.animation = nil }
+                }
                 // Sections and rows fade in and out, and the rest glides to its new place.
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: sectionLayout)
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
@@ -101,10 +105,6 @@ struct DailyChallengeScreen: View {
         .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onChange(of: isChatOpen) { _, isOpen in
             if !isOpen { isOpeningChat = false }
-        }
-        // A new day drops a hold from a flow that closed without an answer.
-        .onChange(of: viewModel.homeCardState) { _, state in
-            if state.kind == .noChallenge { heroHold.release() }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -155,7 +155,7 @@ struct DailyChallengeScreen: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             coupleChatCard
             waitingSection
-            heroCard
+            todaySlot
             topicsEntry
             topicsShelf
             activeGameChats
@@ -169,36 +169,32 @@ struct DailyChallengeScreen: View {
         viewModel.streakPill
     }
 
-    /// Whether the screen shows today's question as answered. The big card then gives way
-    /// to the conversation card for that question. Right after the answer, the screen
-    /// keeps the big card until its seal moment has played.
+    /// Whether today's question is answered, so its row stands in the big card's place.
     private var isDayComplete: Bool {
-        viewModel.homeCardState.kind == .complete && !isHoldingHero
+        viewModel.homeCardState.kind == .complete
     }
 
-    var isHoldingHero: Bool {
-        heroHold.isHolding(for: viewModel.homeCardState)
-    }
-
-    @ViewBuilder
-    private var heroCard: some View {
+    /// Today's question: the big card until it is answered, then its chat row. The swap
+    /// happens while the answer flow covers the screen. The zoom keeps the view it opened
+    /// from, so the source is the slot rather than the card, and the flow closes into the row.
+    private var todaySlot: some View {
         let state = viewModel.homeCardState
-        if !isDayComplete {
-            DailyPromptCard(
-                state: DailyChallengeCardState(
-                    kind: state.kind, hasPartnerAnsweredToday: state.hasPartnerAnsweredToday
-                ),
-                partnerName: viewModel.participants.partnerName,
-                partnerPhotoAssetID: viewModel.participants.partnerProfilePhotoAssetID,
-                onAnswer: {
-                    heroHold.observe(viewModel.homeCardState)
-                    onOpenAnswerFlow()
-                },
-                onMomentEnd: finishHeroMoment
-            )
-            .zoomSource(DailyFlowZoom.questions, in: zoomNamespace)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+        return ZStack {
+            if !isDayComplete {
+                DailyPromptCard(
+                    state: DailyChallengeCardState(
+                        kind: state.kind, hasPartnerAnsweredToday: state.hasPartnerAnsweredToday
+                    ),
+                    partnerName: viewModel.participants.partnerName,
+                    partnerPhotoAssetID: viewModel.participants.partnerProfilePhotoAssetID,
+                    onAnswer: onOpenAnswerFlow
+                )
+                .transition(.opacity)
+            } else if let today = viewModel.snapshot.todayQuestion {
+                todayRow(.question(today))
+            }
         }
+        .zoomSource(DailyFlowZoom.questions, in: zoomNamespace)
     }
 
     /// Pull to refresh reloads today's questions and the earlier days together.
@@ -275,7 +271,8 @@ struct DailyChallengeScreen: View {
             return
         }
 
-        let shownIDs = Set((tabContent.waitingForYou + tabContent.recent).map(\.id))
+        let todayID = isDayComplete ? viewModel.snapshot.todayQuestion?.id : nil
+        let shownIDs = Set((tabContent.waitingForYou + tabContent.recent).map(\.id) + [todayID].compactMap(\.self))
         let questionIDs = focusedIDs.filter(shownIDs.contains)
         guard let firstID = questionIDs.first else {
             focusedQuestionIDs.wrappedValue = []
@@ -302,15 +299,6 @@ struct DailyChallengeScreen: View {
 }
 
 extension DailyChallengeScreen {
-    /// The seal moment is over, so the card folds away and today's row takes its place in
-    /// the list. The list does not scroll to the row. The toast `MainTabView` shows says
-    /// the answer went in.
-    private func finishHeroMoment() {
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
-            heroHold.release()
-        }
-    }
-
     @ViewBuilder
     func todayRow(_ row: QuestionsTabRow) -> some View {
         switch row {
@@ -390,12 +378,12 @@ extension DailyChallengeScreen {
     }
 
     /// Everything that adds, removes or moves a section or a row, such as the hero
-    /// shrinking to one row. The screen animates on it as a whole.
+    /// giving way to today's row. The screen animates on it as a whole.
     var sectionLayout: ChatsSectionLayout {
         ChatsSectionLayout(
             isDayComplete: isDayComplete,
             isCalm: isCalm,
-            waiting: waitingRows.map(\.id),
+            waiting: tabContent.waitingForYou.map(\.id),
             recent: tabContent.recent.map(\.id),
             quietGames: quietGameKinds,
             history: historyViewModel.map { ChatsSectionLayout.HistoryStatus($0.state) }

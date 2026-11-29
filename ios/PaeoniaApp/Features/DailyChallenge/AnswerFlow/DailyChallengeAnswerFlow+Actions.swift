@@ -28,7 +28,7 @@ extension DailyChallengeAnswerFlow {
         submittedAnswer = viewModel.sendingPreview(for: question)
         sentQuestionID = question.id
         // Until the partner answers, the chat would only show the answer just written.
-        // The flow closes instead, and the daily card's seal moment says it was sent.
+        // The flow closes instead. Us's seal moment or Chats' toast says it was sent.
         guard viewModel.latestQuestion(question).hasPartnerAnswer else {
             dismiss()
             return
