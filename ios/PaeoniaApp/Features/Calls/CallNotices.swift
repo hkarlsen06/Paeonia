@@ -133,49 +133,48 @@ private struct CallSharingNotice: View {
     }
 }
 
-/// Offers to turn the person's camera off while the battery is low or the phone runs hot. Video makes
-/// both worse, and the voice can go on without it.
+/// Offers to turn the person's camera off while the battery is low or the phone runs hot, in one row
+/// like the share's notice: the reason, Turn off camera and a ✕ for Not now. Video makes both worse,
+/// and the voice can go on without it.
 private struct CallCameraOffNotice: View {
     let suggestion: CallCameraOffSuggestion
     let turnOff: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            Label {
-                Text(text)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: symbol)
-                    .foregroundStyle(.paeoniaTextPrimary)
-            }
-            HStack(spacing: PaeoniaSpacing.space8) {
-                Button(action: turnOff) {
-                    Text(.callsCameraOffTurnOff)
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaTextInverse)
-                        .padding(.horizontal, PaeoniaSpacing.space12)
-                        .padding(.vertical, PaeoniaSpacing.space4)
-                        .background(.paeoniaTextPrimary, in: Capsule())
-                }
-                .accessibilityIdentifier("calls.cameraOff.turnOff")
-                Button(action: dismiss) {
-                    Text(.callsCameraOffNotNow)
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .padding(.horizontal, PaeoniaSpacing.space12)
-                        .padding(.vertical, PaeoniaSpacing.space4)
-                        .background(.white.opacity(0.12), in: Capsule())
-                }
-                .accessibilityIdentifier("calls.cameraOff.notNow")
+        HStack(spacing: PaeoniaSpacing.space8) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextPrimary)
+            Button(action: turnOff) {
+                Text(.callsCameraOffTurnOff)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextInverse)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(.paeoniaTextPrimary, in: Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("calls.cameraOff.turnOff")
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .frame(width: 36)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(.callsCameraOffNotNow))
+            .accessibilityIdentifier("calls.cameraOff.notNow")
         }
-        .padding(PaeoniaSpacing.space12)
-        .frame(width: 260, alignment: .leading)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: PaeoniaRadius.radius20))
+        .padding(.leading, PaeoniaSpacing.space12)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .fixedSize()
+        .glassEffect(.regular.interactive(), in: Capsule())
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.cameraOff")
@@ -192,6 +191,13 @@ private struct CallCameraOffNotice: View {
         switch suggestion {
         case .lowBattery: "battery.25percent"
         case .hot: "thermometer.high"
+        }
+    }
+
+    private var tint: Color {
+        switch suggestion {
+        case .lowBattery: .paeoniaError
+        case .hot: .paeoniaWarning
         }
     }
 }

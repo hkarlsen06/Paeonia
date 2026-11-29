@@ -5564,43 +5564,43 @@
       }
     },
     "calls.cameraOff.hot" : {
-      "comment" : "Offer on the call while the phone is getting hot during a video call. Turn off and Not now follow it.",
+      "comment" : "Short reason in a one-row notice on a video call while the phone is getting hot. Turn off camera and a close button follow it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your phone is getting hot. Turn off your camera?"
+            "value" : "Your phone is hot"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefonen din blir varm. Vil du slå av kameraet?"
+            "value" : "Telefonen er varm"
           }
         }
       }
     },
     "calls.cameraOff.lowBattery" : {
-      "comment" : "Offer on the call while the phone's battery is low during a video call. Turn off and Not now follow it.",
+      "comment" : "Short reason in a one-row notice on a video call while the phone's battery is low. Turn off camera and a close button follow it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your battery is low. Turn off your camera to save it?"
+            "value" : "Low battery"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Batteriet ditt er nesten tomt. Vil du slå av kameraet for å spare strøm?"
+            "value" : "Lavt batteri"
           }
         }
       }
     },
     "calls.cameraOff.notNow" : {
-      "comment" : "Button that closes the offer to turn the camera off during a call and keeps the camera on.",
+      "comment" : "Accessibility label for the close button that hides the offer to turn the camera off during a call and keeps the camera on.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -5618,19 +5618,19 @@
       }
     },
     "calls.cameraOff.turnOff" : {
-      "comment" : "Button that turns this person's camera off during a call, after the offer about a low battery or a hot phone.",
+      "comment" : "Button that turns this person's camera off during a video call, after the short notice about a low battery or a hot phone.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn off"
+            "value" : "Turn off camera"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå av"
+            "value" : "Slå av kamera"
           }
         }
       }
