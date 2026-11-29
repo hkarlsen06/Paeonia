@@ -11,7 +11,7 @@ extension MainTabView {
             isLookBackDrawingHistoryPresented = true
         case let .memory(id):
             selection.wrappedValue = .memories
-            memoriesPath = [id]
+            memoriesPath = [MemoriesDestination(memoryID: id)]
         case nil:
             break
         }

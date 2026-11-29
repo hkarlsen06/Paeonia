@@ -51,7 +51,7 @@ extension MainTabView {
         switch destination {
         case let .memory(id):
             selection.wrappedValue = .memories
-            memoriesPath = [id]
+            memoriesPath = [MemoriesDestination(memoryID: id)]
         case let .memoryComments(id):
             // The memory's comments and the story's replies open the way a push about them does.
             deepLink.wrappedValue = .memory(memoryID: id, showsComments: true)

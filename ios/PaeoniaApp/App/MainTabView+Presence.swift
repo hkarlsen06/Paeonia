@@ -26,7 +26,7 @@ extension MainTabView {
                 deepLink: $pendingCallDeepLink)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
             .modifier(CallTogetherSharing(
-                openTopic: openTopicKey, openMemory: memoriesPath.last, topics: topicsViewModel,
+                openTopic: openTopicKey, openMemory: memoriesPath.last?.memoryID, topics: topicsViewModel,
                 rounds: models.topicRounds, presence: presenceModel))
     }
 
@@ -132,7 +132,7 @@ extension MainTabView {
         case .questions:
             if case let .topic(key) = questionsPath.last { return .topic(key) }
         case .memories:
-            if let memory = memoriesPath.last { return .memory(memory) }
+            if let memory = memoriesPath.last { return .memory(memory.memoryID) }
         case .us, .settings:
             break
         }

@@ -387,7 +387,7 @@ extension MainTabView {
             guard isCurrent(deepLink) else { return false }
         }
         if memoriesViewModel.record(for: memoryID) != nil {
-            memoriesPath = [memoryID]
+            memoriesPath = [MemoriesDestination(memoryID: memoryID)]
             then()
         }
         return true

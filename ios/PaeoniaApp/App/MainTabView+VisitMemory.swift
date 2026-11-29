@@ -6,6 +6,6 @@ extension MainTabView {
     func openSavedVisitMemory(_ memoryID: UUID) {
         memoriesViewModel.celebrationRequestedMemoryID = memoryID
         selection.wrappedValue = .memories
-        memoriesPath = [memoryID]
+        memoriesPath = [MemoriesDestination(memoryID: memoryID)]
     }
 }

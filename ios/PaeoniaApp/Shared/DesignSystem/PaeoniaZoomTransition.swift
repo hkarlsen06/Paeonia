@@ -20,8 +20,9 @@ extension View {
 
     /// Zooms a pushed screen or a cover out of its matching `zoomSource(_:in:cornerRadius:)`,
     /// so what was tapped appears to grow into the new screen. When `enabled` is false
-    /// (Reduce Motion) or no namespace is provided, it keeps its default transition, and so
-    /// does a screen whose source is not on screen, such as one a notification opened.
+    /// (Reduce Motion) or no namespace is provided, it keeps its default transition. Enable it
+    /// only when the source opened the screen: a pushed screen whose source has never been on
+    /// screen, such as one a link opened, has no swipe back.
     @ViewBuilder
     func zoomTransition(_ id: some Hashable, in namespace: Namespace.ID?, enabled: Bool) -> some View {
         if enabled, let namespace {

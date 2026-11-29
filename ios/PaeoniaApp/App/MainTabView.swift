@@ -209,7 +209,7 @@ struct MainTabView: View {
     /// The private topic the person tapped before saying yes to private topics.
     @State var privateTopicAwaitingConsent: TopicSummary?
     /// The Memories tab's stack, so the Home look-back card can open a memory in it.
-    @State var memoriesPath: [UUID] = []
+    @State var memoriesPath: [MemoriesDestination] = []
     /// The drawing history, opened from the Home look-back card.
     @State var isLookBackDrawingHistoryPresented = false
     @State var lookBackDrawingRevisionID: UUID?

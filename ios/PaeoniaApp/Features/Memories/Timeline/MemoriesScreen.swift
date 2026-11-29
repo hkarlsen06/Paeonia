@@ -81,13 +81,15 @@ struct MemoriesScreen: View {
                 MemoriesMapScreen(viewModel: viewModel, currentUserID: currentUserID, gameRounds: gameRounds)
                     .analyticsScreen("memories_map")
             }
-            .navigationDestination(for: UUID.self) { memoryID in
+            .navigationDestination(for: MemoriesDestination.self) { destination in
                 MemoryDetailView(
-                    memoryID: memoryID,
+                    memoryID: destination.memoryID,
                     currentUserID: currentUserID,
                     viewModel: viewModel
                 )
-                .zoomTransition(memoryID, in: memoryZoom, enabled: !reduceMotion)
+                .zoomTransition(
+                    destination.memoryID, in: memoryZoom, enabled: destination.zoomsFromCard && !reduceMotion
+                )
                 .analyticsScreen("memory_detail")
             }
             .onChange(of: scenePhase) { _, phase in
@@ -213,7 +215,7 @@ struct MemoriesScreen: View {
 
     private func memoryLinks(_ records: [MemoryRecord]) -> some View {
         ForEach(records, id: \.snapshot.memoryID) { record in
-            NavigationLink(value: record.snapshot.memoryID) {
+            NavigationLink(value: MemoriesDestination(memoryID: record.snapshot.memoryID, zoomsFromCard: true)) {
                 MemoryCardView(record: record)
                     .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
             }
