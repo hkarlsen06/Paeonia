@@ -19,7 +19,7 @@ struct PaeoniaEnvelopeLayer: View {
     }
 
     /// The art's width over its height.
-    static let aspect: CGFloat = 900 / 498
+    nonisolated static let aspect: CGFloat = 900 / 498
 
     let part: Part
     let width: CGFloat
