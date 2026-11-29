@@ -87,7 +87,7 @@ struct CallScreen: View {
     @State private var isWritingReply = false
 
     /// Between the controls and the bottom of the safe area.
-    static let bottomPadding = PaeoniaSpacing.space24
+    nonisolated static let bottomPadding = PaeoniaSpacing.space24
 
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
