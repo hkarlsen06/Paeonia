@@ -32,9 +32,6 @@ struct MemoryDetailView: View {
     /// The media asset id of the photo the carousel shows. Nil shows the first.
     @State private var shownPhotoID: UUID?
 
-    private let photoCarouselHeight: CGFloat = 320
-    private let photoCarouselPageControlInset: CGFloat = PaeoniaSpacing.space40
-
     init(
         memoryID: UUID,
         currentUserID: UUID?,
@@ -102,70 +99,84 @@ struct MemoryDetailView: View {
     }
 
     private func content(for record: MemoryRecord) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                header(for: record)
-
-                if !visibleMedia(for: record).isEmpty {
-                    photoGallery(for: record)
+        let hasMedia = !visibleMedia(for: record).isEmpty
+        return GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    if hasMedia {
+                        photoGallery(
+                            for: record,
+                            in: MemoryDetailViewport(size: proxy.size, topInset: proxy.safeAreaInsets.top)
+                        )
+                    }
+                    details(for: record)
                 }
-
-                if let summary = record.snapshot.call?.summary() {
-                    Text(summary)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let body = visibleBody(of: record.snapshot.partnerNote) {
-                    noteBlock(title: .memoriesDetailPartnerNote, body: body)
-                }
-
-                yourNoteSection(for: record)
-
-                MemoryCommentsSection(record: record, viewModel: viewModel)
             }
-            // A note or photo the partner adds, or an edit saved from the sheet, fades in while
-            // the rest makes room. Nothing changes on the first frame, so the zoom stays the
-            // only entrance.
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-            .padding(.top, PaeoniaSpacing.space16)
-            .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth()
         }
+        // The photos start at the top of the screen, under the status bar and the bar's buttons.
+        .ignoresSafeArea(.container, edges: hasMedia ? .top : [])
     }
 
-    private func photoGallery(for record: MemoryRecord) -> some View {
+    private func details(for record: MemoryRecord) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+            header(for: record)
+
+            if let summary = record.snapshot.call?.summary() {
+                Text(summary)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let body = visibleBody(of: record.snapshot.partnerNote) {
+                noteBlock(title: .memoriesDetailPartnerNote, body: body)
+            }
+
+            yourNoteSection(for: record)
+
+            MemoryCommentsSection(record: record, viewModel: viewModel)
+        }
+        // A note or photo the partner adds, or an edit saved from the sheet, fades in while
+        // the rest makes room. Nothing changes on the first frame, so the zoom stays the
+        // only entrance.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.top, PaeoniaSpacing.space16)
+        .padding(.bottom, PaeoniaSpacing.space32)
+        .paeoniaReadableWidth()
+    }
+
+    /// The photos edge to edge and as tall as 9:16, the shape of a phone's camera and of a call,
+    /// fading at the bottom into the title under them.
+    private func photoGallery(for record: MemoryRecord, in viewport: MemoryDetailViewport) -> some View {
         let mediaItems = visibleMedia(for: record)
+        let height = viewport.photoHeight
         let selection = Binding<UUID?>(
             get: { shownPhotoID ?? mediaItems.first?.mediaAssetID },
             set: { shownPhotoID = $0 }
         )
         return TabView(selection: selection) {
             ForEach(mediaItems, id: \.memoryMediaID) { media in
-                photoMenu(for: media) {
+                photoMenu(for: media, height: height) {
                     MemoryMediaImageView(
-                        media: media.media,
-                        motionAssetID: media.motionAssetID,
+                        media: media.media, motionAssetID: media.motionAssetID,
                         isShown: selection.wrappedValue == media.mediaAssetID,
-                        accessibilityText: media.accessibilityText,
-                        provider: mediaImageProvider,
-                        height: photoCarouselHeight,
-                        cornerRadius: PaeoniaRadius.radius16,
+                        accessibilityText: media.accessibilityText, provider: mediaImageProvider,
+                        height: height, cornerRadius: 0, letterboxes: true, badgeInsets: viewport.badgeInsets,
                         onTapImage: { mediaAssetID, _ in
                             presentImageViewer(initialMediaAssetID: mediaAssetID, mediaItems: mediaItems)
                         }
                     )
                 }
+                // In the page, under the page dots, and outside the menu's preview of the photo.
+                .overlay(alignment: .bottom) { MemoryPhotoFade() }
                 .accessibilityIdentifier("memory.photo.\(media.mediaAssetID.uuidString)")
                 .accessibilityAction(named: Text(.memoriesPhotoSave)) {
                     Task { await viewModel.saveToLibrary(media) }
                 }
-                .padding(.bottom, mediaItems.count > 1 ? photoCarouselPageControlInset : 0)
                 .tag(Optional(media.mediaAssetID))
                 // Siri knows photos only.
                 .appEntityIdentifier(media.isVideo ? nil : EntityIdentifier(
@@ -174,24 +185,27 @@ struct MemoryDetailView: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: mediaItems.count > 1 ? .automatic : .never))
-        // Over the photo only, clear of the page dots under it.
-        .overlay(alignment: .top) {
+        // Clear of the bar's buttons and of the fade with the page dots.
+        .overlay {
             partnerMarker(memoryID: record.snapshot.memoryID, shownPhotoID: selection.wrappedValue, in: mediaItems)
-                .frame(height: photoCarouselHeight)
+                .padding(.top, viewport.topInset)
+                .padding(.bottom, MemoryPhotoFade.height / 2)
         }
-        .frame(height: mediaItems.count > 1 ? photoCarouselHeight + photoCarouselPageControlInset : photoCarouselHeight)
+        .frame(height: height)
     }
 
     /// Pressing and holding a Live Photo plays it in the menu's preview, as in the Photos app.
     @ViewBuilder
-    private func photoMenu(for media: MemoryMediaSnapshot, @ViewBuilder photo: () -> some View) -> some View {
+    private func photoMenu(
+        for media: MemoryMediaSnapshot, height: CGFloat, @ViewBuilder photo: () -> some View
+    ) -> some View {
         if let motionAssetID = media.motionAssetID {
             photo().contextMenu {
                 savePhotoButton(for: media)
             } preview: {
                 MemoryLivePhotoPreview(
                     media: media, motionAssetID: motionAssetID, provider: mediaImageProvider,
-                    carouselHeight: photoCarouselHeight
+                    carouselHeight: height
                 )
             }
         } else {
@@ -404,47 +418,6 @@ extension MemoryDetailView {
 
     private func dayStartUTC(for record: MemoryRecord) -> Date {
         MemoryTimeline.parseLocalDate(record.snapshot.memoryDate) ?? record.snapshot.createdAt
-    }
-}
-
-/// A Live Photo playing over and over while the person presses and holds it, as in the Photos app.
-/// The whole photo shows, in the shape the carousel loaded it in, so the preview crops neither a
-/// sideways photo nor the corner with the person who took it. Its size is read when the preview
-/// opens, after the carousel has loaded the photo.
-private struct MemoryLivePhotoPreview: View {
-    static let bounds = CGSize(width: 320, height: 480)
-
-    let media: MemoryMediaSnapshot
-    let motionAssetID: UUID
-    let provider: (any MemoryMediaImageProviding)?
-    let carouselHeight: CGFloat
-
-    var body: some View {
-        let loaded = MemoryImageDecoding.cachedImage(
-            for: media.mediaAssetID, maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: carouselHeight)
-        )
-        let size = size(of: loaded)
-        Group {
-            // The carousel's copy, so the preview opens on the photo instead of a placeholder.
-            if let loaded {
-                Image(uiImage: loaded).resizable().scaledToFill()
-            } else {
-                MemoryMediaImageView(
-                    media: media.media, provider: provider, height: size.height, cornerRadius: 0, allowsViewing: false
-                )
-            }
-        }
-        .overlay { MemoryLivePhotoMotion(motionAssetID: motionAssetID, loops: true) }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-        .accessibilityHidden(true)
-    }
-
-    private func size(of photo: UIImage?) -> CGSize {
-        let aspect = photo.map { $0.size.width / max($0.size.height, 1) } ?? 3.0 / 4
-        return aspect >= Self.bounds.width / Self.bounds.height
-            ? CGSize(width: Self.bounds.width, height: Self.bounds.width / aspect)
-            : CGSize(width: Self.bounds.height * aspect, height: Self.bounds.height)
     }
 }
 

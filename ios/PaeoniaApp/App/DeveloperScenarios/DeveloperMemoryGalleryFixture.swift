@@ -17,7 +17,7 @@ enum DeveloperMemoryGalleryFixture {
                 memoryMediaID: firstPhotoID, mediaAssetID: firstPhotoID,
                 ownerUserID: DeveloperScenarioFixture.currentUserID, motionAssetID: livePhotoMotionID, sortOrder: 1,
                 updatedAt: original.updatedAt,
-                accessibilityText: "Oslo Opera House beside the water in evening sunlight."
+                accessibilityText: "Bryggen's wooden houses in Bergen under a snowy hillside, mirrored in the harbour."
             ),
             MemoryMediaSnapshot(
                 memoryMediaID: secondPhotoID, mediaAssetID: secondPhotoID,
@@ -60,7 +60,7 @@ actor DeveloperMemoryGalleryImageProvider: MemoryMediaImageProviding {
            requestCounts[mediaAssetID] == 2 { return nil }
         let name: String
         switch mediaAssetID {
-        case DeveloperMemoryGalleryFixture.firstPhotoID: name = "oslo-opera"
+        case DeveloperMemoryGalleryFixture.firstPhotoID: name = "bergen-bryggen"
         case DeveloperMemoryGalleryFixture.secondPhotoID: name = "oslo-cafe"
         default: return nil
         }

@@ -67,7 +67,7 @@
         }
       }
       .task {
-        let still = Bundle.main.url(forResource: "scenario-memory-oslo-opera", withExtension: "jpg")
+        let still = Bundle.main.url(forResource: "scenario-memory-bergen-bryggen", withExtension: "jpg")
           .flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
         if let still, let clip = await DeveloperLivePhotoFixture.motion(partner: still, own: nil) {
           await VideoFileCache.shared?.store(

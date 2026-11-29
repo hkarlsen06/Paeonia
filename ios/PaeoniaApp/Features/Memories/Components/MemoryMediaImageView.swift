@@ -25,6 +25,11 @@ struct MemoryMediaImageView: View {
     let provider: (any MemoryMediaImageProviding)?
     let height: CGFloat
     let cornerRadius: CGFloat
+    /// Shows a photo whole over a blurred copy of itself when filling the frame would crop away
+    /// much of it (`MediaFit`), such as a wide photo in a tall frame, as a story does.
+    let letterboxes: Bool
+    /// How far the Live and video badges sit from the frame's edges.
+    let badgeInsets: EdgeInsets
     let allowsViewing: Bool
     let onTapImage: ((UUID?, UIImage) -> Void)?
 
@@ -40,6 +45,11 @@ struct MemoryMediaImageView: View {
         provider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared,
         height: CGFloat = 240,
         cornerRadius: CGFloat = PaeoniaRadius.radius16,
+        letterboxes: Bool = false,
+        badgeInsets: EdgeInsets = EdgeInsets(
+            top: PaeoniaSpacing.space8, leading: PaeoniaSpacing.space8,
+            bottom: PaeoniaSpacing.space8, trailing: PaeoniaSpacing.space8
+        ),
         allowsViewing: Bool = true,
         onTapImage: ((UUID?, UIImage) -> Void)? = nil
     ) {
@@ -50,6 +60,8 @@ struct MemoryMediaImageView: View {
         self.provider = provider
         self.height = height
         self.cornerRadius = cornerRadius
+        self.letterboxes = letterboxes
+        self.badgeInsets = badgeInsets
         self.allowsViewing = allowsViewing
         self.onTapImage = onTapImage
 
@@ -69,7 +81,7 @@ struct MemoryMediaImageView: View {
             .overlay(alignment: .topLeading) {
                 if motionAssetID != nil, image != nil {
                     MemoryLivePhotoBadge { motionPlays += 1 }
-                        .padding(PaeoniaSpacing.space8)
+                        .padding(badgeInsets)
                 }
             }
             // VoiceOver reads the photo as one element, so the badge's play is one of its actions.
@@ -121,16 +133,11 @@ struct MemoryMediaImageView: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .overlay { content }
-            .overlay {
-                if let motionAssetID, image != nil {
-                    MemoryLivePhotoMotion(motionAssetID: motionAssetID, playCount: motionPlays, isShown: isShown)
-                }
-            }
             // On the frame, not the photo: a filled photo reaches past the visible corner.
             .overlay(alignment: .bottomLeading) {
                 if isVideo, image != nil {
                     VideoBadge(durationMs: videoDurationMs)
-                        .padding(PaeoniaSpacing.space8)
+                        .padding(badgeInsets)
                         .accessibilityHidden(true)
                 }
             }
@@ -150,16 +157,44 @@ struct MemoryMediaImageView: View {
     @ViewBuilder
     private var content: some View {
         if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .accessibilityHidden(true)
+            GeometryReader { frame in
+                if letterboxes, !MediaFit.fills(image.size, in: frame.size) {
+                    photo(image)
+                        .scaledToFit()
+                        .frame(width: frame.size.width, height: frame.size.height)
+                        .background {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 40, opaque: true)
+                                .overlay(.paeoniaBackgroundPrimary.opacity(0.35))
+                                .accessibilityHidden(true)
+                        }
+                } else {
+                    photo(image)
+                        .scaledToFill()
+                        .frame(width: frame.size.width, height: frame.size.height)
+                }
+            }
+            .accessibilityHidden(true)
         } else if didFail {
             Image(systemName: isVideo ? "video" : "photo")
                 .font(.largeTitle)
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// The photo with its Live Photo clip over it, so the clip covers the photo however it is fitted.
+    private func photo(_ image: UIImage) -> some View {
+        Image(uiImage: image)
+            .resizable()
+            .accessibilityHidden(true)
+            .overlay {
+                if let motionAssetID {
+                    MemoryLivePhotoMotion(motionAssetID: motionAssetID, playCount: motionPlays, isShown: isShown)
+                }
+            }
     }
 
     private func loadPhoto() async {

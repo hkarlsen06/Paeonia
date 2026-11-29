@@ -15,7 +15,7 @@ final class ImageViewerAccessibilityUITests: XCTestCase {
         let fittedLevel = try XCTUnwrap(level.value as? String)
         XCTAssertFalse(fit.isEnabled)
         XCTAssertFalse(app.buttons["imageViewer.previous"].isEnabled)
-        assertPhoto("Oslo Opera House beside the water in evening sunlight.", in: app)
+        assertPhoto("Bryggen's wooden houses in Bergen under a snowy hillside, mirrored in the harbour.", in: app)
 
         zoomIn.tap()
         waitFor(fit, enabled: true)
@@ -40,7 +40,7 @@ final class ImageViewerAccessibilityUITests: XCTestCase {
         zoomIn.tap()
         waitFor(fit, enabled: true)
         app.buttons["imageViewer.previous"].tap()
-        assertPhoto("Oslo Opera House beside the water in evening sunlight.", in: app)
+        assertPhoto("Bryggen's wooden houses in Bergen under a snowy hillside, mirrored in the harbour.", in: app)
         waitFor(fit, enabled: false)
         XCTAssertEqual(level.value as? String, fittedLevel)
         app.buttons["imageViewer.close"].tap()
@@ -57,7 +57,9 @@ final class ImageViewerAccessibilityUITests: XCTestCase {
         let retry = app.buttons["imageViewer.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
         let description = app.staticTexts["imageViewer.failure.description"]
-        XCTAssertEqual(description.label, "Oslo Opera House beside the water in evening sunlight.")
+        XCTAssertEqual(
+            description.label, "Bryggen's wooden houses in Bergen under a snowy hillside, mirrored in the harbour."
+        )
         let authoredDescription = description.label
         XCTAssertFalse(app.buttons["imageViewer.zoomIn"].isEnabled)
         retry.tap()
