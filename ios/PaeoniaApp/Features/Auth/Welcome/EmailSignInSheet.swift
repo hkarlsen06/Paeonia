@@ -103,10 +103,7 @@ struct EmailSignInSheet: View {
             .autocorrectionDisabled()
             .submitLabel(.send)
             .onSubmit(sendCode)
-            .padding(.horizontal, PaeoniaSpacing.space12)
-            .padding(.vertical, PaeoniaSpacing.space12)
-            .background(.paeoniaSurfaceSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+            .paeoniaTextFieldChrome(isFocused: focusedField == .email) { focusedField = .email }
             .accessibilityIdentifier("auth.email.field")
             .onAppear { focusedField = .email }
             .onChange(of: email) {

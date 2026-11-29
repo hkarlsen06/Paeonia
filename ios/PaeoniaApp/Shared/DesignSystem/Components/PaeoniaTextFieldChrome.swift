@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// Where a text field sits, which decides the box around it.
+enum PaeoniaTextFieldPlacement {
+    /// On the screen, as wide as the cards, with their corners.
+    case screen
+    /// Inside a card, so its corners follow the card's.
+    case card
+    /// In a composer that draws the surface, so the field draws no box.
+    case embedded
+}
+
 extension View {
     /// The box around a text field. The text field only takes taps on its lines of text, so
     /// a one-line field is about 22 points tall. A tap elsewhere in the box, or within 44
@@ -9,19 +19,23 @@ extension View {
     func paeoniaTextFieldChrome(
         isFocused: Bool,
         accent: Color = .paeoniaAccentPrimary,
-        isEmbedded: Bool = false,
+        placement: PaeoniaTextFieldPlacement = .screen,
         focus: @escaping () -> Void
     ) -> some View {
-        if isEmbedded {
+        switch placement {
+        case .embedded:
             frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .background {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture(perform: focus)
                 }
-        } else {
-            let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-            padding(PaeoniaSpacing.space12)
+        case .screen, .card:
+            let radius = placement == .screen
+                ? PaeoniaRadius.standard
+                : PaeoniaRadius.standard - PaeoniaSpacing.cardContentPadding
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            padding(PaeoniaSpacing.cardContentPadding)
                 .background {
                     shape.fill(.paeoniaBackgroundSecondary)
                         .onTapGesture(perform: focus)

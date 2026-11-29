@@ -9,7 +9,7 @@ extension DailyChallengeAnswerStep {
             label: isWhyLine ? .dailyChallengePickWhyLabel : .dailyChallengeTextAnswerLabel,
             placeholder: isWhyLine ? .dailyChallengePickWhyPlaceholder : .dailyChallengeTextAnswerPlaceholder,
             limit: question.maxAnswerTextLength,
-            isEmbedded: true
+            placement: .embedded
         )
         .disabled(isRecording)
     }
@@ -194,6 +194,7 @@ private struct DailyMediaDescriptionField: View {
             label: isVoice ? .mediaAccessibilityTranscript : .mediaAccessibilityPhotoDescription,
             placeholder: isVoice ? .mediaAccessibilityTranscriptHint : .mediaAccessibilityPhotoHint,
             limit: PhotoDescription.maximumLength,
+            placement: .card,
             lines: 1...5,
             accessibilityIdentifier: "daily.answer.mediaAccessibilityText"
         )

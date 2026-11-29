@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// A growing text field. Embedded fields share their surrounding composer's surface.
+/// A growing text field. An embedded field shares its composer's surface.
 struct DailyAnswerTextField: View {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
     var label: LocalizedStringResource = .dailyChallengeTextAnswerLabel
     var placeholder: LocalizedStringResource = .dailyChallengeTextAnswerPlaceholder
     var limit = DailyAnswerDraft.maxTextLength
-    var isEmbedded = false
+    var placement = PaeoniaTextFieldPlacement.screen
     var lines: ClosedRange<Int>?
     var accessibilityIdentifier = "daily.answer.text"
 
@@ -15,7 +15,7 @@ struct DailyAnswerTextField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if !isEmbedded {
+            if placement != .embedded {
                 HStack {
                     Text(label)
                         .font(PaeoniaTypography.caption.weight(.semibold))
@@ -27,7 +27,7 @@ struct DailyAnswerTextField: View {
 
             field
 
-            if isEmbedded {
+            if placement == .embedded {
                 characterCount.frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -39,14 +39,14 @@ struct DailyAnswerTextField: View {
             label: label,
             prompt: Text(placeholder).foregroundStyle(colors.secondary)
         )
-        .lineLimit(lines ?? (isEmbedded ? 2...4 : 3...8))
+        .lineLimit(lines ?? (placement == .embedded ? 2...4 : 3...8))
         .font(PaeoniaTypography.body)
         .foregroundStyle(colors.foreground)
         .dailyRevealMorphPart(.answerText)
         .tint(colors.accent)
         .focused(isFocused)
         .accessibilityIdentifier(accessibilityIdentifier)
-        .paeoniaTextFieldChrome(isFocused: isFocused.wrappedValue, accent: colors.accent, isEmbedded: isEmbedded) {
+        .paeoniaTextFieldChrome(isFocused: isFocused.wrappedValue, accent: colors.accent, placement: placement) {
             isFocused.wrappedValue = true
         }
     }

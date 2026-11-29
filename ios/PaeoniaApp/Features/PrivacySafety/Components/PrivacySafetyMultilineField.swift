@@ -39,20 +39,11 @@ struct PrivacySafetyMultilineField: View {
 
     private var field: some View {
         PaeoniaMultilineTextField(text: $text, label: label, prompt: Text(placeholder))
-        .lineLimit(lineLimit)
-        .font(PaeoniaTypography.body)
-        .foregroundStyle(.paeoniaTextPrimary)
-        .padding(PaeoniaSpacing.space12)
-        .focused($isFocused)
-        .background(.paeoniaBackgroundSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-                .stroke(
-                    isFocused ? Color.paeoniaAccentPrimary : Color.paeoniaBorder,
-                    lineWidth: isFocused ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
-                )
-        }
-        .animation(PaeoniaMotion.stateChange, value: isFocused)
+            .lineLimit(lineLimit)
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .focused($isFocused)
+            .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
+            .animation(PaeoniaMotion.stateChange, value: isFocused)
     }
 }

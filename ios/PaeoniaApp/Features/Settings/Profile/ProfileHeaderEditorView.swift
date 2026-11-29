@@ -22,6 +22,7 @@ struct ProfileHeaderEditorView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var selectedItem: PhotosPickerItem?
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -205,10 +206,8 @@ extension ProfileHeaderEditorView {
         .autocorrectionDisabled()
         .submitLabel(.done)
         .onSubmit(save)
-        .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaSurfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+        .focused($isNameFocused)
+        .paeoniaTextFieldChrome(isFocused: isNameFocused) { isNameFocused = true }
         .disabled(editor.isSaving)
         .accessibilityIdentifier("settings.profile.displayName")
     }

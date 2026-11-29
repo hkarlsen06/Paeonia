@@ -140,13 +140,14 @@ struct DailyChallengeAnswerStep: View {
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             composerContent
             .padding(PaeoniaSpacing.space16)
             .environment(\.dailyAnswerComposerColors, .composer)
-            .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20))
+            .background(.paeoniaSurfacePrimary, in: shape)
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20)
+                shape
                     .strokeBorder(.paeoniaAccentPrimary.opacity(0.14), lineWidth: PaeoniaRadius.strokeHairline)
             }
             .tint(.paeoniaAccentPrimary)

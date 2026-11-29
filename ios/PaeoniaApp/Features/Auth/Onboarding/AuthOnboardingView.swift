@@ -179,10 +179,7 @@ struct AuthOnboardingView: View {
         .submitLabel(.continue)
         .onSubmit(complete)
         .disabled(isWorking)
-        .padding(.horizontal, PaeoniaSpacing.space12)
-        .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaSurfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+        .paeoniaTextFieldChrome(isFocused: isNameFocused) { isNameFocused = true }
         .accessibilityIdentifier("auth.onboarding.displayName")
     }
 
