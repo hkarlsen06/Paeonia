@@ -5,13 +5,6 @@ struct PiccanteTurnButtons: View {
     let game: RemotePiccanteGame
 
     var body: some View {
-        switch viewModel.boardMode {
-        case .bite: biteButtons
-        case .sniff(let target): sniffButtons(target: target)
-        }
-    }
-
-    @ViewBuilder private var biteButtons: some View {
         if viewModel.showsBiteHint {
             Text(.piccanteBiteHint).foregroundStyle(.paeoniaTextSecondary)
         }
@@ -25,7 +18,7 @@ struct PiccanteTurnButtons: View {
         .accessibilityIdentifier("piccante.bite")
         if game.mySniff == nil {
             Button {
-                viewModel.startSniff()
+                Task { await viewModel.act(.sniff) }
             } label: {
                 Label {
                     Text(.piccanteSniffAction)
@@ -34,26 +27,8 @@ struct PiccanteTurnButtons: View {
                 }
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(!viewModel.canStartSniff)
+            .disabled(!viewModel.canSniffSelection)
             .accessibilityIdentifier("piccante.sniff")
         }
-    }
-    @ViewBuilder private func sniffButtons(target: Int?) -> some View {
-        Text(.piccanteSniffHint(viewModel.partnerName)).foregroundStyle(.paeoniaTextSecondary)
-        Button {
-            Task { await viewModel.confirmSniff() }
-        } label: {
-            Text(.piccanteSniffConfirm)
-        }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .disabled(target == nil || !viewModel.canAct)
-        .accessibilityIdentifier("piccante.sniff.confirm")
-        Button {
-            viewModel.cancelSniff()
-        } label: {
-            Text(.commonCancel)
-        }
-        .buttonStyle(PaeoniaQuietButtonStyle())
-        .accessibilityIdentifier("piccante.sniff.cancel")
     }
 }

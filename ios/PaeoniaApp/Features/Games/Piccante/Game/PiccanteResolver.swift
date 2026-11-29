@@ -49,7 +49,6 @@ nonisolated enum PiccanteResolver {
                 game?.myNote = nil
                 game?.mySniff = nil
                 game?.partnerHidden = false
-                game?.partnerSniffUsed = false
                 game?.bites = []
                 game?.chilis = []
                 game?.winnerUserID = nil

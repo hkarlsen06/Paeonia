@@ -84,7 +84,7 @@ export function piccanteView(state: PiccanteState, game: Pick<PiccanteGame, "id"
     turn_user_id: state.phase === "choosing" ? null : state.turn_user_id ?? null, phase, size: state.size ?? null, my_chili: mine?.tile ?? null,
     my_note: mine?.note ?? null, partner_hidden: state.chilis.some(c => c.user_id !== userId),
     my_sniff: sniff ? { tile: sniff.tile, has_chili: sniff.has_chili } : null,
-    partner_sniff_used: state.sniffs.some(s => s.user_id !== userId), bites: hiddenResult ? state.bites.slice(0, -1) : state.bites,
+    bites: hiddenResult ? state.bites.slice(0, -1) : state.bites,
     chilis: state.phase === "finished" && revealResult ? state.chilis.map(c => ({ ...c, note: c.note ?? null })) : [],
     winner_user_id: hiddenResult ? null : state.winner_user_id ?? null, loser_user_id: hiddenResult ? null : state.loser_user_id ?? null,
     my_wins: game.wins_by_user[userId] ?? 0, partner_wins: game.wins_by_user[partner] ?? 0,

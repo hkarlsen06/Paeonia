@@ -40979,24 +40979,6 @@
         }
       }
     },
-    "piccante.partner.sniffed" : {
-      "comment" : "Piccante game. partner sniffed.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ used a sniff."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ har luktet på en bit."
-          }
-        }
-      }
-    },
     "piccante.partnerLifted" : {
       "comment" : "Piccante game. partnerLifted.",
       "extractionState" : "manual",
@@ -41123,24 +41105,6 @@
         }
       }
     },
-    "piccante.sniff.confirm" : {
-      "comment" : "Piccante button that sniffs the chosen chocolate.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sniff this one"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lukt på denne"
-          }
-        }
-      }
-    },
     "piccante.sniff.failed.offline" : {
       "comment" : "Piccante sniff failure. Do not reveal the chocolate or its contents.",
       "extractionState" : "manual",
@@ -41173,24 +41137,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunne ikke lukte på sjokoladen"
-          }
-        }
-      }
-    },
-    "piccante.sniff.hint" : {
-      "comment" : "Piccante hint under the board while picking a chocolate to sniff. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check if it hides %@'s chili. Only you see the result."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk om den skjuler chilien til %@. Bare du ser resultatet."
           }
         }
       }
@@ -41299,24 +41245,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trygg å bite i"
-          }
-        }
-      }
-    },
-    "piccante.sniff.title" : {
-      "comment" : "Piccante title above the board while the person picks a chocolate to sniff.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sniff a chocolate"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lukt på en sjokoladebit"
           }
         }
       }

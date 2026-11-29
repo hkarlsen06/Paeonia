@@ -44,7 +44,6 @@ nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiabl
     var myNote: String?
     var partnerHidden: Bool
     var mySniff: PiccanteSniff?
-    var partnerSniffUsed: Bool
     var bites: [PiccanteBite]
     var chilis: [PiccanteChili]
     var winnerUserID: UUID?
@@ -63,7 +62,6 @@ nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiabl
         case myNote = "my_note"
         case partnerHidden = "partner_hidden"
         case mySniff = "my_sniff"
-        case partnerSniffUsed = "partner_sniff_used"
         case winnerUserID = "winner_user_id"
         case loserUserID = "loser_user_id"
         case myWins = "my_wins"

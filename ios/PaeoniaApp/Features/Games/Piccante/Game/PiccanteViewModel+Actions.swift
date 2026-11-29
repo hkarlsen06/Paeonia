@@ -1,6 +1,10 @@
 import Foundation
 
 extension PiccanteViewModel {
+    var canSniffSelection: Bool {
+        guard let game, let userID, let selected, canAct else { return false }
+        return PiccanteRules.canSniff(selected, in: game, userID: userID)
+    }
     func act(_ action: PiccanteAction, size: Int? = nil, tile: Int? = nil) async {
         guard let game, let userID, !isSaving else { return }
         let chosen = tile ?? selected

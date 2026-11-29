@@ -15,7 +15,6 @@ struct PiccanteBox: View {
     var revealsBurn: Bool?
     var burnShake = 0
     var currentUserID: UUID?
-    var selectable: ((Int) -> Bool)?
     var tileIdentifierPrefix = "piccante.tile"
 
     private var lastPartnerBite: PiccanteBite? {
@@ -53,7 +52,7 @@ struct PiccanteBox: View {
                         burnShake: burnShake)
                 }
                 .buttonStyle(PiccanteTileButtonStyle())
-                .disabled(!canSelect || eaten.contains { $0.tile == tile } || selectable?(tile) == false)
+                .disabled(!canSelect || eaten.contains { $0.tile == tile })
                 .accessibilityLabel(label(tile))
                 .accessibilityAddTraits(selected == tile ? [.isSelected] : [])
                 .accessibilityIdentifier("\(tileIdentifierPrefix).\(tile)")

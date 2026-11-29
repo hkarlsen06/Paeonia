@@ -101,7 +101,6 @@ struct PiccanteResolverTests {
         newGame.myNote = nil
         newGame.mySniff = nil
         newGame.partnerHidden = false
-        newGame.partnerSniffUsed = false
         newGame.winnerUserID = nil
         newGame.loserUserID = nil
         newGame.finishedAt = nil

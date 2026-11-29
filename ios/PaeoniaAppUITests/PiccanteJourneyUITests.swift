@@ -1,7 +1,7 @@
 import XCTest
 
 final class PiccanteJourneyUITests: XCTestCase {
-    @MainActor func testPrivateSniffChoiceDoesNotMoveLiftedBiteSelection() {
+    @MainActor func testSniffActsOnThePickedChocolateAndKeepsItSelected() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
@@ -9,29 +9,27 @@ final class PiccanteJourneyUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-paeonia.games.tutorialShown.v1.piccante", "YES",
         ]
         app.launch()
-        let tile = app.buttons["piccante.tile.6"]
-        XCTAssertTrue(tile.waitForExistence(timeout: 10))
-        tile.tap()
+        let own = app.buttons["piccante.tile.12"]
+        XCTAssertTrue(own.waitForExistence(timeout: 10))
+        own.tap()
         let sniff = app.buttons["piccante.sniff"]
         if !sniff.isHittable { app.swipeUp() }
         XCTAssertTrue(sniff.waitForExistence(timeout: 5))
+        XCTAssertFalse(sniff.isEnabled)
+        let tile = app.buttons["piccante.tile.6"]
+        if !tile.isHittable { app.swipeDown() }
+        tile.tap()
+        if !sniff.isHittable { app.swipeUp() }
+        XCTAssertTrue(sniff.isEnabled)
         sniff.tap()
-        let choice = app.buttons["piccante.tile.8"]
-        if !choice.isHittable { app.swipeDown() }
-        choice.tap()
-        XCTAssertTrue(choice.isSelected)
-        XCTAssertFalse(tile.isSelected)
-        let confirm = app.buttons["piccante.sniff.confirm"]
-        if !confirm.isHittable { app.swipeUp() }
-        confirm.tap()
         XCTAssertTrue(app.descendants(matching: .any)["piccante.sniff.answer"].waitForExistence(timeout: 5))
+        XCTAssertFalse(sniff.exists)
         if !tile.isHittable { app.swipeDown() }
         XCTAssertTrue(tile.isSelected)
-        XCTAssertFalse(choice.isSelected)
         app.terminate()
     }
 
-    @MainActor func testPrivateSniffWorksInsideBoardControls() {
+    @MainActor func testSniffWorksInsideBoardControls() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
@@ -43,20 +41,15 @@ final class PiccanteJourneyUITests: XCTestCase {
         XCTAssertTrue(controls.waitForExistence(timeout: 10))
         if !controls.isHittable { app.swipeUp() }
         controls.tap()
-        let sniff = app.buttons["piccante.controls.sniff"]
-        for _ in 0..<4 where !sniff.isHittable { app.swipeUp() }
-        XCTAssertTrue(sniff.isHittable)
-        sniff.tap()
-        let tile = app.buttons["piccante.sniff.list.8"]
+        let tile = app.buttons["piccante.controls.tile.8"]
         for _ in 0..<4 where !(tile.exists && tile.isHittable) { app.swipeDown() }
         XCTAssertTrue(tile.isHittable)
         tile.tap()
-        let confirm = app.buttons["piccante.controls.sniff.confirm"]
-        for _ in 0..<4 where !confirm.isHittable { app.swipeUp() }
-        confirm.tap()
-        XCTAssertTrue(app.buttons["piccante.controls.sniff"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["piccante.controls.sniff"].isEnabled)
+        let sniff = app.buttons["piccante.controls.sniff"]
+        for _ in 0..<4 where !sniff.isHittable { app.swipeUp() }
+        XCTAssertTrue(sniff.isEnabled)
+        sniff.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["piccante.controls.sniff"].waitForNonExistence(timeout: 5))
         app.terminate()
     }
-
 }

@@ -116,7 +116,6 @@ extension PiccanteScreen {
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: game)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.heldTile)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.sendState.isFailing)
-                    .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.boardMode)
             }
         }
     }
@@ -182,13 +181,12 @@ extension PiccanteScreen {
     private func box(_ game: RemotePiccanteGame) -> PiccanteBox {
         PiccanteBox(
             game: game, shownBites: viewModel.shownBites, revealsChilis: viewModel.revealSettled,
-            selected: viewModel.boardSelection, partnerSelected: viewModel.partnerSelected,
+            selected: viewModel.selected, partnerSelected: viewModel.partnerSelected,
             pendingTile: viewModel.heldTile,
             player: { $0 == viewModel.userID ? viewModel.meInfo : viewModel.partnerInfo },
             select: { viewModel.select($0) }, canSelect: viewModel.canAct,
             revealsBurn: viewModel.burnRevealed,
-            burnShake: viewModel.burnShake, currentUserID: viewModel.userID,
-            selectable: viewModel.boardMode == .bite ? nil : { viewModel.canSniff($0) })
+            burnShake: viewModel.burnShake, currentUserID: viewModel.userID)
     }
     @ViewBuilder private func controls(_ game: RemotePiccanteGame) -> some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -269,10 +267,6 @@ extension PiccanteScreen {
             PiccanteSniffResultCard(sniff: sniff, partnerName: viewModel.partnerName)
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
         }
-        if game.partnerSniffUsed {
-            Text(.piccantePartnerSniffed(viewModel.partnerName)).font(PaeoniaTypography.caption).foregroundStyle(
-                .paeoniaTextSecondary)
-        }
         GameLiveReactionButtons(isAvailable: viewModel.partnerHere, identifierPrefix: "piccante", send: viewModel.react)
     }
     @ViewBuilder private func resultControls(_ game: RemotePiccanteGame) -> some View {
@@ -304,9 +298,6 @@ extension PiccanteScreen {
         List {
             Group {
                 if let game = viewModel.game {
-                    if viewModel.boardMode != .bite {
-                        Text(.piccanteSniffHint(viewModel.partnerName))
-                    }
                     ForEach(0..<((game.size ?? 3) * (game.size ?? 3)), id: \.self) { tile in
                         nativeTileButton(tile, in: game)
                     }
@@ -318,49 +309,32 @@ extension PiccanteScreen {
         }
     }
     @ViewBuilder private func nativeTileButton(_ tile: Int, in game: RemotePiccanteGame) -> some View {
-        let sniffing = viewModel.boardMode != .bite
         Button {
             viewModel.select(tile)
         } label: {
             Text(verbatim: box(game).label(tile))
         }
-        .disabled(
-            !viewModel.canAct || game.bites.contains { $0.tile == tile } || (sniffing && !viewModel.canSniff(tile)))
-        .accessibilityIdentifier(sniffing ? "piccante.sniff.list.\(tile)" : "piccante.controls.tile.\(tile)")
+        .disabled(!viewModel.canAct || game.bites.contains { $0.tile == tile })
+        .accessibilityIdentifier("piccante.controls.tile.\(tile)")
     }
     @ViewBuilder private var nativeBiteButtons: some View {
-        switch viewModel.boardMode {
-        case .bite:
-            Button {
-                Task {
-                    await viewModel.act(.bite)
-                    boardControls = false
-                }
-            } label: {
-                Text(.piccanteBiteAction)
+        Button {
+            Task {
+                await viewModel.act(.bite)
+                boardControls = false
             }
-            .disabled(viewModel.selected == nil || !viewModel.canAct)
+        } label: {
+            Text(.piccanteBiteAction)
+        }
+        .disabled(viewModel.selected == nil || !viewModel.canAct)
+        if viewModel.game?.mySniff == nil {
             Button {
-                viewModel.startSniff()
+                Task { await viewModel.act(.sniff) }
             } label: {
                 Text(.piccanteSniffAction)
             }
-            .disabled(!viewModel.canStartSniff)
+            .disabled(!viewModel.canSniffSelection)
             .accessibilityIdentifier("piccante.controls.sniff")
-        case .sniff(let target):
-            Button {
-                Task { await viewModel.confirmSniff() }
-            } label: {
-                Text(.piccanteSniffConfirm)
-            }
-            .disabled(target == nil || !viewModel.canAct)
-            .accessibilityIdentifier("piccante.controls.sniff.confirm")
-            Button {
-                viewModel.cancelSniff()
-            } label: {
-                Text(.commonCancel)
-            }
-            .accessibilityIdentifier("piccante.controls.sniff.cancel")
         }
     }
     private var nativeControls: some View {

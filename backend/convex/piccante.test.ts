@@ -117,8 +117,11 @@ describe("Piccante integration", () => {
     const s = await ready();
     expect((await view(s.b)).game).toMatchObject({ my_chili: 8, my_note: "You owe me cake", chilis: [], phase: "biting", turn_user_id: s.b.userId });
     expect(JSON.stringify(await view(s.b))).not.toContain("You owe me tea");
+    const beforeSniff = (await view(s.a)).game!;
     await s.b.as.mutation(api.piccante.sniff_piccante_chocolate, { ...await s.args(s.b), p_tile: 0 });
-    expect((await view(s.a)).game).toMatchObject({ my_sniff: null, partner_sniff_used: true });
+    const { version: _before, ...partnerBefore } = beforeSniff;
+    const { version: _after, ...partnerAfter } = (await view(s.a)).game!;
+    expect(partnerAfter).toEqual(partnerBefore);
     expect((await view(s.b)).game!.my_sniff).toEqual({ tile: 0, has_chili: true });
     await s.b.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(s.b), p_tile: 8 });
     const end = await view(s.a);

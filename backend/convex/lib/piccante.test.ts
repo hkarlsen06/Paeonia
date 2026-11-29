@@ -70,10 +70,12 @@ describe("Piccante rules", () => {
     expect(apply(finished, "a", { kind: "rematch" })).toMatchObject({ game_number: 2, starter_user_id: "b", phase: "choosing", chilis: [], bites: [], sniffs: [] });
   });
   test("projection never contains partner chili, note or sniff before completion", () => {
-    const state = apply(hidden(), "b", { kind: "sniff", tile: 0 });
+    const before = hidden();
+    const state = apply(before, "b", { kind: "sniff", tile: 0 });
     const game = { id: "game", version: 1, wins_by_user: {}, games_finished: 0 };
     const a = piccanteView(state, game, "a");
-    expect(a).toMatchObject({ my_chili: 0, my_note: "Back rub!", my_sniff: null, partner_sniff_used: true, chilis: [] });
+    expect(a).toMatchObject({ my_chili: 0, my_note: "Back rub!", my_sniff: null, chilis: [] });
+    expect(a).toEqual(piccanteView(before, game, "a"));
     expect(JSON.stringify(a)).not.toContain("My secret!");
     expect(piccanteView(state, game, "b").my_sniff).toEqual({ tile: 0, has_chili: true });
     const end = piccanteView(apply(state, "b", { kind: "bite", tile: 0 }), game, "a");

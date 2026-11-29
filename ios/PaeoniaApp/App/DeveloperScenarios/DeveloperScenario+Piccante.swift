@@ -57,7 +57,6 @@
                 partnerHidden: scenario != .piccanteHide,
                 mySniff: scenario == .piccanteSniff ? .init(tile: 6, hasChili: false)
                     : scenario == .piccanteSniffHot ? .init(tile: 10, hasChili: true) : nil,
-                partnerSniffUsed: scenario == .piccanteSniff,
                 bites: scenario == .piccanteHide || [.piccanteChoose, .piccanteChooseSecond].contains(scenario)
                     ? []
                     : finished
