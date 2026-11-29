@@ -25,6 +25,7 @@ struct MemoriesMapScreen: View {
     @State private var screenHeight: CGFloat = 800
     /// How tall the card, panel or pill at the bottom is, above the safe area.
     @State private var bottomControlsHeight: CGFloat = 0
+    @Namespace private var cardZoom
 
     /// `initialSelectedID` and `initialCluster` open the screen with a card or a cluster
     /// sheet showing, for developer scenarios and screenshots.
@@ -72,7 +73,7 @@ struct MemoriesMapScreen: View {
                         bottom: proxy.safeAreaInsets.bottom + bottomControlsHeight,
                         right: 0
                     ),
-                    onOpen: { open($0, in: content) },
+                    onOpen: { open($0, in: content, fromCard: true) },
                     onOpenCluster: { cluster = MemoriesMapCluster(ids: $0.map(\.id)) },
                     initialFocusIDs: initialFocusIDs
                 )
@@ -115,13 +116,16 @@ struct MemoriesMapScreen: View {
             MemoriesUnplacedSheet(viewModel: viewModel)
         }
         .navigationDestination(item: $opened) { destination in
-            switch destination {
-            case let .memory(memoryID):
-                MemoryDetailView(memoryID: memoryID, currentUserID: currentUserID, viewModel: viewModel)
+            let zooms = !reduceMotion && destination.zoomsFromCard
+            switch destination.kind {
+            case .memory:
+                MemoryDetailView(memoryID: destination.id, currentUserID: currentUserID, viewModel: viewModel)
+                    .zoomTransition(destination.id, in: cardZoom, enabled: zooms)
                     .analyticsScreen("memory_detail")
-            case let .guessMySpotRound(roundID):
-                if let gameRounds, let round = gameRounds.rounds.first(where: { $0.id == roundID }) {
+            case .guessMySpotRound:
+                if let gameRounds, let round = gameRounds.rounds.first(where: { $0.id == destination.id }) {
                     GuessMySpotRoundDetail(round: round, history: gameRounds, showsClose: false)
+                        .zoomTransition(destination.id, in: cardZoom, enabled: zooms)
                         .analyticsScreen("guess_my_spot_round")
                 }
             }
@@ -202,8 +206,12 @@ struct MemoriesMapScreen: View {
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
 
                 if selectedID != nil {
-                    MemoriesMapCarousel(entries: content.placed, selectedID: $selectedID) { id in
-                        open(id, in: content)
+                    MemoriesMapCarousel(
+                        entries: content.placed,
+                        selectedID: $selectedID,
+                        zoomNamespace: reduceMotion ? nil : cardZoom
+                    ) { id in
+                        open(id, in: content, fromCard: true)
                     }
                     .transition(panelTransition)
                 }
@@ -252,20 +260,25 @@ struct MemoriesMapScreen: View {
     private func openPickedMemory() {
         guard let memoryToOpen else { return }
         self.memoryToOpen = nil
-        open(memoryToOpen, in: content)
+        open(memoryToOpen, in: content, fromCard: false)
     }
 
-    /// A memory opens its detail, a round opens the game's round.
-    private func open(_ id: UUID, in content: MemoriesMapContent) {
+    /// A memory opens its detail, a round opens the game's round. `fromCard` is true when
+    /// the selected card is on screen: a tap on it or on its pin.
+    private func open(_ id: UUID, in content: MemoriesMapContent, fromCard: Bool) {
         let kind = content.placed.first { $0.id == id }?.kind ?? .memory
-        opened = kind == .guessMySpotRound ? .guessMySpotRound(id) : .memory(id)
+        opened = MemoriesMapDestination(id: id, kind: kind, zoomsFromCard: fromCard)
     }
 }
 
-/// What a card or a cluster row opens.
-enum MemoriesMapDestination: Hashable {
-    case memory(UUID)
-    case guessMySpotRound(UUID)
+/// What a card or a cluster row opens. A screen opened from the card on screen zooms out of
+/// it. One picked in the cluster sheet may have no card on screen, and a zoom without its
+/// source cuts in, so it slides in instead. The choice travels with the pushed value,
+/// because a `@State` set in the same tap left the push without its zoom.
+struct MemoriesMapDestination: Hashable {
+    let id: UUID
+    let kind: MemoryMapEntryKind
+    let zoomsFromCard: Bool
 }
 
 /// The memories in a cluster that zooming can't separate. The sheet reads their

@@ -5,6 +5,8 @@ import SwiftUI
 struct MemoriesMapCarousel: View {
     let entries: [MemoryMapEntry]
     @Binding var selectedID: UUID?
+    /// The opened screen zooms out of the tapped card. Nil keeps the plain push.
+    let zoomNamespace: Namespace.ID?
     let onOpen: (UUID) -> Void
 
     @State private var scrolledID: UUID?
@@ -81,6 +83,7 @@ struct MemoriesMapCarousel: View {
             .contentShape(shape)
         }
         .buttonStyle(.paeoniaPressableCard)
+        .zoomSource(entry.id, in: zoomNamespace, cornerRadius: PaeoniaRadius.standard)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(entry.kind == .guessMySpotRound ? .memoriesMapRoundCardHint : .memoriesMapCardHint))
     }
