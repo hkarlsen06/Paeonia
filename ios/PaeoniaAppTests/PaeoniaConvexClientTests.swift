@@ -252,9 +252,16 @@ struct PaeoniaConvexClientTests {
 // In an extension so the suite's struct stays a readable length. The tests still
 // run one at a time with the rest of the suite, because they share the stub.
 extension PaeoniaConvexClientTests {
-    @Test func onlySucceededWritesReachTheWriteObserver() async throws {
+    @Test func callObserverHearsSucceededWritesAndFailedCalls() async throws {
         let paths = PathRecorder()
-        PaeoniaConvexClient.setWriteObserver { paths.record($0) }
+        PaeoniaConvexClient.setCallObserver { outcome in
+            switch outcome {
+            case let .wrote(path):
+                paths.record(path)
+            case let .failed(kind, path, _):
+                paths.record("failed \(kind) \(path)")
+            }
+        }
         StubURLProtocol.handler = { request in
             let body = (try? JSONSerialization.jsonObject(with: request.bodyData)) as? [String: Any]
             if body?["path"] as? String == "observerTest:failing_write" {
@@ -272,7 +279,11 @@ extension PaeoniaConvexClientTests {
         let _: PaeoniaConvexIgnoredResult = try await client.action("observerTest:action")
 
         // Other suites may send their own writes meanwhile, so only this test's paths count.
-        #expect(paths.all.filter { $0.hasPrefix("observerTest:") } == ["observerTest:write", "observerTest:action"])
+        #expect(paths.all.filter { $0.contains("observerTest:") } == [
+            "observerTest:write",
+            "failed mutation observerTest:failing_write",
+            "observerTest:action",
+        ])
     }
 }
 

@@ -8,8 +8,9 @@ import Synchronization
 /// the data is never sold.
 ///
 /// What leaves the phone: which screens open, the names of the server functions
-/// the app calls (never what is sent to them), the app version and device
-/// details, and crash stack traces. There are no screen recordings.
+/// the app calls (never what is sent to them), which calls failed and the error's
+/// code, the app version and device details, and crash stack traces. There are
+/// no screen recordings.
 ///
 /// Nothing runs until a paired person has said yes to "Help us improve
 /// Paeonia?" (`UsageSharingModel`). Saying no later stops it on this phone at
@@ -19,11 +20,11 @@ import Synchronization
 /// `PAEONIA_POSTHOG_PROJECT_KEY` fills in from the xcconfig files. An empty key
 /// leaves PostHog off, and every call here does nothing.
 enum PaeoniaAnalytics {
-    /// Server functions that are not counted. Some are called so often, or so
-    /// mechanically, that counting them says nothing about what people use.
-    /// The rest would tell PostHog about reports, a relationship ending or its
-    /// restore, privacy requests, data exports, account deletion, location
-    /// sharing choices or a person's yes to private topics.
+    /// Server functions PostHog never hears about, whether they succeed or fail.
+    /// Some are called so often, or so mechanically, that counting them says
+    /// nothing about what people use. The rest would tell PostHog about reports,
+    /// a relationship ending or its restore, privacy requests, data exports,
+    /// account deletion, location sharing choices or a person's yes to private topics.
     nonisolated private static let uncountedFunctions: Set<String> = [
         "access:get_or_create_app_account_token",
         "access:verify_purchase",
@@ -43,17 +44,21 @@ enum PaeoniaAnalytics {
         "dataExport:create_data_export_download_links",
         "dataExport:delete_data_export",
         "dataExport:request_data_export",
+        "dataExportStatus:get_data_export",
         "games:create_game_live_ticket",
         "games:set_game_presence",
         "identity:create_privacy_request",
         "identity:delete_account",
         "identity:ensure_current_user",
+        "identity:get_privacy_requests",
         "identity:launch",
         "identity:register_user_device",
         "identity:request_account_deletion",
         "liveActivities:end_game_live_activity",
         "liveActivities:end_live_activity_install",
         "liveActivities:register_live_activity_token",
+        "location:get_own_location_sharing",
+        "location:get_partner_location_visibility",
         "location:report_location_device_state",
         "location:update_latest_partner_location",
         "location:update_location_sharing_preference",
@@ -68,6 +73,7 @@ enum PaeoniaAnalytics {
         "relationship:leave_relationship",
         "relationship:mark_relationship_ended_notice_seen",
         "reports:submit_leave_and_report",
+        "topics:get_own_private_topics_consent",
         "topics:set_private_topics_consent",
         "widget:create_widget_live_ticket",
         "widget:get_or_create_widget_canvas",
@@ -168,14 +174,7 @@ enum PaeoniaAnalytics {
         let startsNow = !isRunning
         if startsNow {
             isRunning = true
-            PaeoniaConvexClient.setWriteObserver { path in
-                guard !uncountedFunctions.contains(path) else {
-                    return
-                }
-                sdkQueue.async {
-                    PostHogSDK.shared.capture(path)
-                }
-            }
+            PaeoniaConvexClient.setCallObserver(record)
         }
         sdkQueue.async {
             if startsNow {
@@ -184,6 +183,27 @@ enum PaeoniaAnalytics {
             identify(userID)
         }
         AnalyticsUploadGate.isOpen.withLock { $0 = true }
+    }
+
+    /// Counts a write as feature use, and sends a failed call to error tracking.
+    nonisolated private static func record(_ outcome: PaeoniaConvexCallOutcome) {
+        switch outcome {
+        case let .wrote(path):
+            guard !uncountedFunctions.contains(path) else {
+                return
+            }
+            sdkQueue.async {
+                PostHogSDK.shared.capture(path)
+            }
+        case let .failed(kind, path, error):
+            guard !uncountedFunctions.contains(path),
+                  let failure = FailedServerCall(kind: kind, path: path, error: error) else {
+                return
+            }
+            sdkQueue.async {
+                PostHogSDK.shared.captureException(failure, properties: failure.properties)
+            }
+        }
     }
 
     nonisolated private static func start(projectKey: String) {

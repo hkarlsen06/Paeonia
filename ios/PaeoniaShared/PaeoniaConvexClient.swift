@@ -17,13 +17,12 @@ nonisolated final class PaeoniaConvexClient: Sendable {
 
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Convex")
 
-    /// Called with the function's path after each mutation or action that
-    /// succeeds. The app counts these as feature use (`PaeoniaAnalytics`). The
-    /// widget leaves it unset.
-    private static let writeObserver = Mutex<(@Sendable (String) -> Void)?>(nil)
+    /// Told about each mutation or action that succeeds and each call that fails.
+    /// The app sends these to PostHog (`PaeoniaAnalytics`). The widget leaves it unset.
+    private static let callObserver = Mutex<(@Sendable (PaeoniaConvexCallOutcome) -> Void)?>(nil)
 
-    static func setWriteObserver(_ observer: @escaping @Sendable (String) -> Void) {
-        writeObserver.withLock { $0 = observer }
+    static func setCallObserver(_ observer: @escaping @Sendable (PaeoniaConvexCallOutcome) -> Void) {
+        callObserver.withLock { $0 = observer }
     }
 
     init(
@@ -98,7 +97,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
             switch envelope.status {
             case "success":
                 if kind != "query" {
-                    Self.writeObserver.withLock { $0 }?(path)
+                    Self.callObserver.withLock { $0 }?(.wrote(path: path))
                 }
                 guard let value = envelope.value else {
                     // `null` results decode only into optional or ignored result types.
@@ -116,6 +115,9 @@ nonisolated final class PaeoniaConvexClient: Sendable {
                 \(kind, privacy: .public) \(path, privacy: .public) failed after \
                 \(Self.milliseconds(since: start), privacy: .public) ms: \(error.logDescription, privacy: .public)
                 """)
+            if !error.isCancellation {
+                Self.callObserver.withLock { $0 }?(.failed(kind: kind, path: path, error: error))
+            }
             throw error
         }
     }
@@ -218,6 +220,14 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     private struct UploadResponse: Decodable {
         let storageId: String
     }
+}
+
+/// What `PaeoniaConvexClient` tells its call observer.
+nonisolated enum PaeoniaConvexCallOutcome: Sendable {
+    /// A mutation or action succeeded.
+    case wrote(path: String)
+    /// A query, mutation or action failed. A cancelled call is not a failure and is left out.
+    case failed(kind: String, path: String, error: any Error)
 }
 
 /// Empty argument object for functions that take no arguments.
