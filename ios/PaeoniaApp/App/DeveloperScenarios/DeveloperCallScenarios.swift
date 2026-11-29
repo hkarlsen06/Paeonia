@@ -27,7 +27,7 @@
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callHeartVoice, callHeartVideo, callHeartsVoice, callHeartsVideo,
-      callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callBubbleTogetherMemory,
+      callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callTogetherRound, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
     ]

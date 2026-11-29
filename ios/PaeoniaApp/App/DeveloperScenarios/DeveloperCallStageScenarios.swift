@@ -284,6 +284,18 @@
           phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
         partnerOpensTogether: .question)
     }
+    static let callTogetherRound = DeveloperScenario(
+      "call-together-round", "Call · Robin starts a topic round during a video call",
+      "Robin started a live round from Together and wrote a message, and the call shows the invite with Join "
+        + "above the message",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(
+          phase: DeveloperCallFixture.active, configure: DeveloperCallFixture.bothCameras),
+        partnerDoes: DeveloperPresenceFixture.message,
+        partnerOpensTogether: .round(DeveloperTopicRoundFixture.round(for: .fresh)))
+    }
     static let callBubbleTogetherMemory = DeveloperScenario(
       "call-bubble-together-memory", "Call · Robin opens a memory during a voice call",
       "Robin opened a memory from Together while the voice bubble is over Us, and a tap opens the same memory",
