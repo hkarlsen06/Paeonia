@@ -63,6 +63,7 @@ Profile, partner nickname, notifications, location, sounds, accessibility, subsc
 
 - App lock: `Features/AppLock/`.
 - Privacy and safety, including "Download my data": `Features/PrivacySafety/`.
+- Report a problem: `Features/Settings/ProblemReports/`. The developer answers in Admin (`Features/Admin/Cases/`).
 - Admin: `Features/Admin/`.
 
 ## Before the tabs

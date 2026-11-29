@@ -1,6 +1,6 @@
 # Data protection impact assessment
 
-GDPR Art. 35. Version 1 was written on 18 November 2026, before launch. Version 2, 21 November 2026, adds the measures from the privacy review that day. Version 3, 22 November 2026, adds the weather where the partner is, the partner's battery and the widget photo. Version 4, 25 November 2026, moves the weather lookup from the phone to the server. Version 5, the same day, shows the partner when the person was last in the app.
+GDPR Art. 35. Version 1 was written on 18 November 2026, before launch. Version 2, 21 November 2026, adds the measures from the privacy review that day. Version 3, 22 November 2026, adds the weather where the partner is, the partner's battery and the widget photo. Version 4, 25 November 2026, moves the weather lookup from the phone to the server. Version 5, the same day, shows the partner when the person was last in the app, and lets a person report a problem to the developer from the app.
 
 The controller is Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norway, contact@paeonia.no. He runs Paeonia as a private person. Paeonia has no data protection officer. Art. 37 asks for one only where sensitive data is processed on a large scale, and Paeonia has no users yet.
 
@@ -19,7 +19,7 @@ Paeonia does no profiling, makes no automated decisions, shows no advertising, a
 
 Paeonia is an iOS app for two people in a relationship. One invites the other with a code, and the two get a private space. There are no public profiles, no search for other people and no content that anyone outside the pair can see.
 
-It processes the account, what the couple shares (answers, messages, photos, videos, voice messages, memories, letters, drawings, game moves), the latest location of each partner who turned sharing on, call history with a short technical report, asks to talk and planned calls, whether a person shows as busy to their partner, whether a partner has the app open and when they last left it, purchases, usage statistics after the person says yes, and reports and blocks. The purpose is to let the two people keep in touch, and the data is used for nothing else.
+It processes the account, what the couple shares (answers, messages, photos, videos, voice messages, memories, letters, drawings, game moves), the latest location of each partner who turned sharing on, call history with a short technical report, asks to talk and planned calls, whether a person shows as busy to their partner, whether a partner has the app open and when they last left it, purchases, usage statistics after the person says yes, reports and blocks, and the problem reports a person sends to the developer. The purpose is to let the two people keep in touch, and the data is used for nothing else.
 
 The database and the application run on a virtual server rented from one.com, in a data centre in Leipzig. Files are in Cloudflare R2 buckets in the EU jurisdiction (`backend/docs/hosted-deployment.md`, "Hosted deployment"). Clerk handles sign-in and keeps identity data in the USA. PostHog stores usage statistics in Frankfurt. Live drawing and call setup pass through a Cloudflare Worker that stores nothing. Apple delivers pushes. The controller is the only operator.
 
@@ -62,6 +62,12 @@ A person meets nobody in Paeonia except the one they invited. There are no ads, 
 ### Calls and safety records
 
 Calls are never recorded. The connection report holds no content and no location, and is deleted after 30 days (`backend/convex/calls.ts`, `backend/convex/retention.ts`). Reports and blocks rest on Paeonia's legitimate interest in a safe service, and are kept three years after a case closes so that a repeated pattern can be seen (`prune_kept_records` in `backend/convex/retention.ts`).
+
+### Problem reports
+
+A person can tell the developer about a bug from More (`backend/convex/problemReports.ts`). This is support, so it rests on the agreement with the person. The report holds what they write, any screenshots they choose, and what the app adds about the phone and the app: versions, phone model, language, region, time zone, a few display and accessibility settings, and whether notifications are allowed. It adds nothing from the relationship. The phone removes place, time and camera details from a screenshot before upload (`CleanPhotoJPEG`).
+
+A screenshot can show the partner's messages or photos, so it can carry the partner's data to the operator. The person chooses each screenshot, and the screen says what else the report holds. Only the operator reads a report, through the admin area, and a screenshot only through a signed link that expires after 15 minutes. A report and its screenshots go a year after the operator closes it, and at once with the account. The person gets them in "Download my data". The partner's data in a screenshot is limited to what the person chose to show the operator, so the risk is low.
 
 ## Risks to people and the measures built
 

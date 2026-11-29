@@ -1,6 +1,6 @@
 # Record of processing activities
 
-GDPR Art. 30(1). Version 3, 22 November 2026, adds the widget photo, the partner's battery and the weather where they are. Version 4, 25 November 2026, has the server look the weather up. Version 5, the same day, adds when the person last left the app.
+GDPR Art. 30(1). Version 3, 22 November 2026, adds the widget photo, the partner's battery and the weather where they are. Version 4, 25 November 2026, has the server look the weather up. Version 5, the same day, adds when the person last left the app, and problem reports sent from the app (row 16).
 
 - **Controller.** Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norway, a private person. Email contact@paeonia.no.
 - **Data protection officer and EU representative.** None. Neither is required.
@@ -29,6 +29,7 @@ Legal bases refer to GDPR Art. 6(1). "Leipzig" means the virtual server rented f
 | 13 | Security and operations | A stored answer per write to stop it running twice, rate limit counters, background job records (the workpool components), server logs with IP addresses, backups of the whole database and files | (f) legitimate interest in a service that is reliable and hard to misuse | one.com hosts the server, with dogado GmbH and Envia TEL GmbH in Germany as its sub-processors. Cloudflare holds the off-site backup in R2, EU. | None | Stored answers: 30 days. Server logs: 30 days. Backups: 14 nights on the server, 3 days off site, 48 hourly copies on the server. Copies of the database made for a runtime upgrade: 14 days. Files and search index pieces the app deleted: removed from R2 about 3 days later by the nightly backup. |
 | 14 | Support and privacy email | People who write to contact@paeonia.no or support@paeonia.no: address, name, what they wrote | (b) contract, or (c) for a privacy request | The mail provider, iCloud Mail by Apple | Apple may store the mail outside the EEA. See open points. | Deleted 12 months after the conversation ended. Mail that is a privacy request follows row 12. |
 | 15 | The website paeonia.no | Visitors: IP address and request data. No cookies, no analytics. | (f) legitimate interest in serving the site and keeping it secure | Cloudflare Pages | Cloudflare serves from its nearest site. Data Privacy Framework and standard contractual clauses. | Cloudflare's own log period |
+| 16 | Problem reports | What the person writes about a bug, the screenshots they choose to add (the phone removes place, time and camera details first), what the app adds about the phone and the app (app and iOS version, phone model, language, region, time zone, text size, dark mode, VoiceOver, Reduce Motion, Low Power Mode, whether notifications are allowed), the status the operator sets and the operator's reply | (b) contract, as support | The operator only. A push tells the person that a reply came, without the reply. | None | A year after the operator closes the report as solved or skipped, and at once when the account is deleted. An open report waits in the operator's inbox. |
 
 ## Security measures in general terms
 
@@ -69,3 +70,4 @@ Tables that hold no personal data are the question catalog (`questions`, `questi
 | 11 | `content_reports`, `content_report_targets`, `report_snapshots`, `report_snapshot_assets`, `moderation_actions`, `pair_safety_warning_flags`, `relationship_blocks`, `admin_audit_log` |
 | 12 | `privacy_requests`, `privacy_request_events`, `account_deletion_jobs`, `data_exports`, `data_export_parts`, `data_export_chunks` |
 | 13 | `client_operations`, and the job records of the `pushWorkpool` and `backgroundWorkpool` components and the rate limiter component |
+| 16 | `problem_reports`, `problem_report_screenshots`, and the screenshot files in `media_assets` |

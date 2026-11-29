@@ -66,7 +66,7 @@ Each needs a real device.
 
 There is no external beta. Internal TestFlight builds go straight to App Review once these pass.
 
-- [ ] Feedback collection path exists.
+- [x] Feedback collection path exists. Report a problem in More sends a report with screenshots and phone details, and the reply shows there (`Features/Settings/ProblemReports/`). Open reports wait in Admin and in `admin:operator_inbox`.
 - [ ] Crash reports are monitored.
 
 ## After launch
