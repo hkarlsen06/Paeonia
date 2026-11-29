@@ -2,12 +2,11 @@ import SwiftUI
 
 /// The Home card on a broken streak's free save day: both partners doing one small
 /// thing today brings it back. It goes away at the end of the save day, when the
-/// streak pill turns to the restore offer, or when this person closes it. Tapping it
+/// streak pill turns to the restore offer, or when this person swipes it away. Tapping it
 /// opens the streak sheet.
 struct HomeStreakSaveCard: View {
     let streak: StreakPillState
     var onTap: (() -> Void)?
-    var onDismiss: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var now = Date.now
@@ -36,35 +35,14 @@ struct HomeStreakSaveCard: View {
 
     private func card(count: Int) -> some View {
         PaeoniaCard {
-            HStack(alignment: .top, spacing: 0) {
-                Button {
-                    onTap?()
-                } label: {
-                    message(count: count)
-                }
-                .buttonStyle(.plain)
-                closeButton
+            Button {
+                onTap?()
+            } label: {
+                message(count: count)
             }
+            .buttonStyle(.plain)
             .narrowsToHomeTiles(.trailing)
         }
-    }
-
-    /// A bare cross whose tap square reaches into the card's padding, so the text keeps
-    /// most of the width and the cross ends on the chevrons' line. Outside the card's
-    /// button, so VoiceOver reaches it on its own.
-    private var closeButton: some View {
-        Button(action: onDismiss) {
-            Image(systemName: "xmark")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, -PaeoniaSpacing.space12)
-        .padding(.trailing, -PaeoniaSpacing.space16)
-        .accessibilityLabel(Text(.commonClose))
-        .accessibilityIdentifier("home.streakSave.close")
     }
 
     private func message(count: Int) -> some View {

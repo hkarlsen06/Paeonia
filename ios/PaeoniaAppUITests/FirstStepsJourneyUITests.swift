@@ -1,7 +1,7 @@
 import XCTest
 
 /// Home's "Things to try together" card after the first day, run through the real root in
-/// the paired local flow. A row opens its feature, and the close button hides the card.
+/// the paired local flow. A row opens its feature, and a swipe toward the trailing edge hides the card.
 final class FirstStepsJourneyUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -9,7 +9,7 @@ final class FirstStepsJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    func testARowOpensItsTabAndClosingHidesTheCard() throws {
+    func testARowOpensItsTabAndASwipeHidesTheCard() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
         app.launchArguments += ["-paeonia-scenario-first-memory"]
@@ -32,11 +32,11 @@ final class FirstStepsJourneyUITests: XCTestCase {
         XCTAssertTrue(memoriesTab.waitForSelection(timeout: 5))
 
         usTab.tap()
-        let close = app.buttons["home.firstSteps.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
-        scrollUntilHittable(close, in: app)
-        close.tap()
+        XCTAssertTrue(memoryRow.waitForExistence(timeout: 5))
+        scrollUntilHittable(memoryRow, in: app)
+        memoryRow.swipeRight()
         XCTAssertTrue(memoryRow.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(memoriesTab.isSelected, "the swipe never also taps the row under it")
     }
 
     @MainActor

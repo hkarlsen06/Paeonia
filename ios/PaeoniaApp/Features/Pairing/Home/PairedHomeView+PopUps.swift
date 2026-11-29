@@ -49,7 +49,7 @@ extension PairedHomeView {
         case .visit:
             switch visits?.homeCard(at: visitNow, streak: dailyChallengeStreak) {
             case .prompt, .visit, .together: true
-            case .hidden, .movedPrompt, nil: false
+            case .hidden, .movedPrompt, .movedVisit, nil: false
             }
         case .waitingVisitMemory:
             hasWaitingVisitMemory

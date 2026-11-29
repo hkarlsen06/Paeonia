@@ -25,6 +25,8 @@ final class VisitsViewModel {
     /// The day the "When do you meet next?" card goes back to the top after the person moved it
     /// under the other cards.
     private(set) var promptReturnDay: LockScreenCalendarDate?
+    /// The visit whose countdown the person moved under the other cards.
+    private(set) var movedVisitID: UUID?
 
     @ObservationIgnored private let cache: any VisitsCaching
     @ObservationIgnored private let pendingOperationStore: any PendingSyncOperationPersisting
@@ -67,6 +69,7 @@ final class VisitsViewModel {
             listRefusals = []
             hasLoaded = false
             promptReturnDay = nil
+            movedVisitID = nil
             // Text typed by the person who was signed in before.
             if self.ownerUserID != nil { itemDraft = "" }
         }
@@ -116,6 +119,7 @@ final class VisitsViewModel {
         pending = writes
         state = server.applying(writes)
         promptReturnDay = local.promptReturnDay
+        movedVisitID = local.movedVisitID
         hasLoaded = true
         if isActive { show(local.refusals) }
     }
@@ -126,7 +130,8 @@ final class VisitsViewModel {
             visits: state,
             on: LockScreenCalendarDate(containing: now, in: calendar),
             restsTogether: streak.resolved(at: now).restsWhileTogether,
-            promptReturnDay: promptReturnDay
+            promptReturnDay: promptReturnDay,
+            movedVisitID: movedVisitID
         )
     }
 
@@ -137,6 +142,12 @@ final class VisitsViewModel {
         let returnDay = LockScreenCalendarDate(containing: returnDate, in: calendar)
         promptReturnDay = returnDay
         await cache.setPromptReturnDay(returnDay, ownerUserID: ownerUserID)
+    }
+
+    func moveVisitDown(id: UUID) async {
+        guard let ownerUserID else { return }
+        movedVisitID = id
+        await cache.setMovedVisitID(id, ownerUserID: ownerUserID)
     }
 
     /// Plans a visit with `newID` when `id` is nil, otherwise edits that one. An edit sends

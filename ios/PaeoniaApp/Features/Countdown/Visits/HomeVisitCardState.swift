@@ -11,6 +11,9 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
     case movedPrompt
     /// The next visit, which has not started yet.
     case visit(Visit)
+    /// The same visit after the person moved it under the other cards. It stays there until
+    /// the visit starts.
+    case movedVisit(Visit)
     /// The partners are together today. During a visit, `until` is the last day of the visits
     /// in a row that hold today, overlapping or back to back, where the server's together run
     /// ends too, and `place` is the place of the latest one that has started. When only their
@@ -22,7 +25,8 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
         visits: CoupleVisits,
         on today: LockScreenCalendarDate,
         restsTogether: Bool,
-        promptReturnDay: LockScreenCalendarDate?
+        promptReturnDay: LockScreenCalendarDate?,
+        movedVisitID: UUID?
     ) {
         let dated = visits.visits.compactMap(DatedVisit.init)
         let holding = dated.filter { $0.start <= today && today <= $0.end }
@@ -34,9 +38,17 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
         } else if restsTogether {
             self = .together(until: nil, place: nil)
         } else if let next = visits.currentOrNext(on: today) {
-            self = .visit(next)
+            self = next.id == movedVisitID ? .movedVisit(next) : .visit(next)
         } else {
             self = promptReturnDay.map { today < $0 } == true ? .movedPrompt : .prompt
+        }
+    }
+
+    /// Whether the card sits under the other cards.
+    var isMovedDown: Bool {
+        switch self {
+        case .movedPrompt, .movedVisit: true
+        case .hidden, .prompt, .visit, .together: false
         }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 /// How far across the Us tab's tile pictures reach: from the calendar's left edge to the
 /// drawing's right edge, in `HomeTileExtent.space`. On the map layout the envelope and the
 /// words of today's question narrow to it, and so does the envelope row of a waiting letter.
-/// In the other cards, above the tiles or under them, only the trailing chevron or cross moves
+/// In the other cards, above the tiles or under them, only the trailing chevron moves
 /// in to the drawing's edge. Their round icons and avatars keep the card's padding, so they sit
 /// concentric with its corners.
 nonisolated struct HomeTileExtent: Equatable {
@@ -30,6 +30,8 @@ enum HomeTileExtentKey: PreferenceKey {
 extension EnvironmentValues {
     /// Set on the map layout's cards. Nil elsewhere, where nothing narrows to the tiles.
     @Entry var homeTileExtent: HomeTileExtent?
+    /// A finger has moved this card sideways, or it is still settling (`homeCardSwipesAway`).
+    @Entry var homeCardIsSwiped = false
 }
 
 extension View {
@@ -71,10 +73,12 @@ private struct HomeTileExtentSharing: ViewModifier {
 private struct HomeTileNarrowing: ViewModifier {
     let edges: HorizontalEdge.Set
     @Environment(\.homeTileExtent) private var extent
+    @Environment(\.homeCardIsSwiped) private var isSwiped
     /// The width this view is offered, in `HomeTileExtent.space`. The frame takes exactly
     /// that width, so content that can't narrow as far as the tiles overflows it instead of
     /// moving it. A measured frame that moved would change the insets, and those would
-    /// move it again on every frame.
+    /// move it again on every frame. A swiped card keeps the frame it had before the swipe,
+    /// or it would narrow by however far it moved.
     @State private var frame: CGRect?
 
     func body(content: Content) -> some View {
@@ -84,7 +88,7 @@ private struct HomeTileNarrowing: ViewModifier {
             .padding(.trailing, edges.contains(.trailing) ? insets.trailing : 0)
             .frame(minWidth: 0, maxWidth: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HomeTileExtent.space)) } action: {
-                frame = $0
+                if !isSwiped { frame = $0 }
             }
     }
 }

@@ -3,8 +3,9 @@ import SwiftUI
 /// The Us tab card about the next time the partners meet. While they are together it says until
 /// when, or that they are together today when only their phones showed it, and that the streak
 /// rests on the days it does. With a visit planned it counts the days and names the place and
-/// dates. Without one it asks when they meet next, and the person can move the question under
-/// the other cards for 30 days. Each is a short row that opens the visit screen with the shared list.
+/// dates. Without one it asks when they meet next. The person can swipe the countdown under the
+/// other cards until the visit starts, and the question for 30 days. Each is a short row that
+/// opens the visit screen with the shared list.
 ///
 /// Home works out `card` (`visitClock`), so the page's change animation covers the card appearing.
 struct HomeVisitCard: View {
@@ -33,45 +34,45 @@ struct HomeVisitCard: View {
 
     @ViewBuilder
     private var content: some View {
-        if isBelow {
-            if card == .movedPrompt {
-                promptRow(canMoveDown: false)
-                    .transition(.opacity)
+        if card.isMovedDown == isBelow {
+            switch card {
+            case .hidden:
+                EmptyView()
+            case .prompt:
+                promptRow
+                    .homeCardSwipesAway(.homeVisitPromptMoveDown) { await visits.movePromptDown() }
+            case .movedPrompt:
+                promptRow
+            case let .visit(visit):
+                countdown(visit)
+                    .homeCardSwipesAway(.homeVisitPromptMoveDown) { await visits.moveVisitDown(id: visit.id) }
+            case let .movedVisit(visit):
+                countdown(visit)
+            case let .together(until, place):
+                cardButton {
+                    visitCard(
+                        headline: until.map { Visit.togetherUntilTitle($0) }
+                            ?? String(localized: .homeVisitTogetherToday),
+                        details: [
+                            place?.nameAndCity,
+                            streak.resolved(at: now).restsWhileTogether
+                                ? String(localized: .streakTogetherResting) : nil,
+                        ]
+                    )
+                }
             }
-        } else {
-            topCard(card)
         }
     }
 
-    @ViewBuilder
-    private func topCard(_ card: HomeVisitCardState) -> some View {
-        let today = LockScreenCalendarDate(containing: now, in: .current)
-        switch card {
-        case .hidden, .movedPrompt:
-            EmptyView()
-        case let .visit(visit):
-            let phase = visit.phase(on: today)
-            let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
-            cardButton {
-                visitCard(
-                    headline: phase.headline ?? "",
-                    count: daysToGo,
-                    details: [visit.place?.nameAndCity, visit.dateRangeText()]
-                )
-            }
-        case let .together(until, place):
-            cardButton {
-                visitCard(
-                    headline: until.map { Visit.togetherUntilTitle($0) } ?? String(localized: .homeVisitTogetherToday),
-                    details: [
-                        place?.nameAndCity,
-                        streak.resolved(at: now).restsWhileTogether ? String(localized: .streakTogetherResting) : nil,
-                    ]
-                )
-            }
-        case .prompt:
-            promptRow(canMoveDown: true)
-                .transition(.opacity)
+    private func countdown(_ visit: Visit) -> some View {
+        let phase = visit.phase(on: LockScreenCalendarDate(containing: now, in: .current))
+        let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
+        return cardButton {
+            visitCard(
+                headline: phase.headline ?? "",
+                count: daysToGo,
+                details: [visit.place?.nameAndCity, visit.dateRangeText()]
+            )
         }
     }
 
@@ -131,45 +132,25 @@ struct HomeVisitCard: View {
     }
 
     /// As tall as a locked answer row, so the cards under it stay on the first screen.
-    private func promptRow(canMoveDown: Bool) -> some View {
+    private var promptRow: some View {
         PaeoniaCard(padding: PaeoniaSpacing.space12) {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                Button { isDetailPresented = true } label: {
-                    HStack(spacing: PaeoniaSpacing.space12) {
-                        icon
-                        Text(.homeVisitPromptTitle)
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        chevron
-                    }
-                    .paeoniaTapTarget()
+            Button { isDetailPresented = true } label: {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    icon
+                    Text(.homeVisitPromptTitle)
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    chevron
                 }
-                .buttonStyle(.paeoniaPressableRow)
-                .accessibilityIdentifier("home.visit.prompt")
-
-                if canMoveDown { moveDownButton }
+                .paeoniaTapTarget()
             }
+            .buttonStyle(.paeoniaPressableRow)
+            .accessibilityIdentifier("home.visit.prompt")
             .narrowsToHomeTiles(.trailing)
         }
-    }
-
-    private var moveDownButton: some View {
-        Button {
-            Task { await visits.movePromptDown() }
-        } label: {
-            Image(systemName: "xmark")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(width: PaeoniaSpacing.compactButtonHeight)
-                .paeoniaTapTarget()
-        }
-        .buttonStyle(.plain)
-        // The cross, not its tap square, ends on the chevrons' line.
-        .padding(.trailing, -PaeoniaSpacing.space16)
-        .accessibilityLabel(Text(.homeVisitPromptMoveDown))
-        .accessibilityIdentifier("home.visit.moveDown")
+        .transition(.opacity)
     }
 }
 

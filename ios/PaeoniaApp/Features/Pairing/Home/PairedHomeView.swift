@@ -351,7 +351,7 @@ extension PairedHomeView {
                 laterRecapCard
                 writeMailRow
                 lookBackCard
-                movedVisitPrompt
+                movedVisitCard
             }
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         }
@@ -400,7 +400,7 @@ extension PairedHomeView {
                 laterRecapCard
                 writeMailRow
                 lookBackCard
-                movedVisitPrompt
+                movedVisitCard
             }
         }
         .frame(maxWidth: .infinity)
@@ -464,7 +464,7 @@ private struct HomeCardChangeAnimations: ViewModifier {
     let milestoneIsLoading: Bool
     let relationshipStartedOn: String?
     /// The visit card shows nothing until the cache is read, then a short question or a tall
-    /// countdown. The question moves to the bottom when the person taps its X.
+    /// countdown. Either moves to the bottom when the person swipes it away.
     let visitCard: HomeVisitCardState?
     /// Nil until the mail is read. Then the letters that wait, or the row that offers to write one.
     let waitingLetters: Int?

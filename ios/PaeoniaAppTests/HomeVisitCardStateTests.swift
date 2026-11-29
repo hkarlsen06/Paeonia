@@ -22,7 +22,8 @@ struct HomeVisitCardStateTests {
             visits: CoupleVisits(visits: visits),
             on: today,
             restsTogether: restsTogether,
-            promptReturnDay: nil
+            promptReturnDay: nil,
+            movedVisitID: nil
         )
     }
 

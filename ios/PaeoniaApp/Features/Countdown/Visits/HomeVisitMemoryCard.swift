@@ -4,7 +4,7 @@ import SwiftUI
 /// visit's dates and asks for photos from it (`VisitMemoryPrompt`). Before anyone made a memory
 /// of the visit it opens the new-memory form with the visit's first day and place filled in.
 /// After that it opens that memory's edit form, where the person adds their photos. The
-/// person can hide it, which hides it on all their phones and not on the partner's.
+/// person can swipe it away, which hides it on all their phones and not on the partner's.
 struct HomeVisitMemoryCard: View {
     let visits: VisitsViewModel
     let memories: MemoriesViewModel
@@ -50,14 +50,12 @@ struct HomeVisitMemoryCard: View {
     private var content: some View {
         if let prompt = Self.prompt(visits: visits, memories: memories, viewerID: viewerID, waiting: waiting, at: now) {
             PaeoniaCard(padding: PaeoniaSpacing.space12) {
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    Button { open(prompt) } label: { label(for: prompt) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("home.visitMemory.card")
-                    hideButton(visitID: prompt.visit.id)
-                }
-                .narrowsToHomeTiles(.trailing)
+                Button { open(prompt) } label: { label(for: prompt) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home.visitMemory.card")
+                    .narrowsToHomeTiles(.trailing)
             }
+            .homeCardSwipesAway(.homeVisitMemoryHide) { await visits.dismissMemoryPrompt(visitID: prompt.visit.id) }
             .transition(.opacity)
         }
     }
@@ -102,23 +100,6 @@ struct HomeVisitMemoryCard: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-
-    private func hideButton(visitID: UUID) -> some View {
-        Button {
-            Task { await visits.dismissMemoryPrompt(visitID: visitID) }
-        } label: {
-            Image(systemName: "xmark")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The cross, not its tap square, ends on the chevrons' line.
-        .padding(.trailing, -PaeoniaSpacing.space16)
-        .accessibilityLabel(Text(.homeVisitMemoryHide))
-        .accessibilityIdentifier("home.visitMemory.hide")
     }
 
     private func open(_ prompt: VisitMemoryPrompt) {

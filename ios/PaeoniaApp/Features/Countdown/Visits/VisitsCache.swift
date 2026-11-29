@@ -2,8 +2,9 @@ import Foundation
 
 /// The couple's visits and list as the server last sent them, for one signed-in person, so
 /// the Us tab card and the visit screen show them offline and right after launch. It also
-/// keeps this person's refused writes until they dismiss the message about them, and the day
-/// the "When do you meet next?" card comes back after they hid it.
+/// keeps this person's refused writes until they dismiss the message about them, the day the
+/// "When do you meet next?" card comes back after they moved it down, and the visit whose
+/// countdown they moved down.
 protocol VisitsCaching: Actor {
     func state(ownerUserID: UUID) -> VisitsLocalState
     func store(_ state: VisitsLocalState, ownerUserID: UUID)
@@ -17,6 +18,7 @@ nonisolated struct VisitsLocalState: Codable, Equatable, Sendable {
     /// Writes the server refused for good, until the person dismisses the message about them.
     var refusals: [VisitsRefusal] = []
     var promptReturnDay: LockScreenCalendarDate?
+    var movedVisitID: UUID?
     /// Rows the live feed dropped, newest last, so a write confirmed after a partner deleted
     /// the row doesn't bring it back. Only a write in flight needs them, so few are kept.
     var removedByFeed: [UUID] = []
@@ -58,6 +60,10 @@ extension VisitsCaching {
 
     func setPromptReturnDay(_ day: LockScreenCalendarDate, ownerUserID: UUID) {
         update(ownerUserID) { $0.promptReturnDay = day }
+    }
+
+    func setMovedVisitID(_ id: UUID, ownerUserID: UUID) {
+        update(ownerUserID) { $0.movedVisitID = id }
     }
 
     private func update(_ ownerUserID: UUID, _ change: (inout VisitsLocalState) -> Void) {

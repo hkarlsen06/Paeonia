@@ -3,7 +3,7 @@ import SwiftUI
 /// The cards `body` lays out.
 extension PairedHomeView {
     /// The notices above the cards: access ending (`AccessNotice`), and a broken
-    /// streak's free save day. Each stays closed once this person closes it.
+    /// streak's free save day. Each stays away once this person swipes it away.
     @ViewBuilder
     var notices: some View {
         accessNoticeCard
@@ -13,20 +13,20 @@ extension PairedHomeView {
     @ViewBuilder
     var accessNoticeCard: some View {
         if let accessNotice = shownAccessNotice {
-            HomeAccessNoticeCard(notice: accessNotice) {
-                dismissedAccessNoticeID = accessNotice.id
-            }
-            .transition(.opacity)
+            HomeAccessNoticeCard(notice: accessNotice)
+                .homeCardSwipesAway(.commonClose) { dismissedAccessNoticeID = accessNotice.id }
+                .transition(.opacity)
         }
     }
 
     @ViewBuilder
     var streakSaveCard: some View {
         if let saveDeadline = shownStreakSaveDeadline {
-            HomeStreakSaveCard(streak: dailyChallengeStreak, onTap: onTapStreak) {
-                dismissedStreakSaveDeadline = saveDeadline.timeIntervalSince1970
-            }
-            .transition(.opacity)
+            HomeStreakSaveCard(streak: dailyChallengeStreak, onTap: onTapStreak)
+                .homeCardSwipesAway(.commonClose) {
+                    dismissedStreakSaveDeadline = saveDeadline.timeIntervalSince1970
+                }
+                .transition(.opacity)
         }
     }
 
@@ -157,9 +157,9 @@ extension PairedHomeView {
         }
     }
 
-    /// The question of when the partners meet next, after the person moved it to the bottom.
+    /// The visit question or countdown, after the person swiped it to the bottom.
     @ViewBuilder
-    var movedVisitPrompt: some View {
+    var movedVisitCard: some View {
         if let visits {
             HomeVisitCard(
                 visits: visits, card: visits.homeCard(at: visitNow, streak: dailyChallengeStreak), now: visitNow,
@@ -220,9 +220,9 @@ extension PairedHomeView {
                 partnerName: partnerName,
                 isCovered: isCovered,
                 onOpen: onOpenFirstStep,
-                onClose: onCloseFirstSteps,
                 onFinished: onCloseFirstSteps
             )
+            .homeCardSwipesAway(.homeFirstStepsClose) { onCloseFirstSteps() }
             // The card is tall, so on the map layout it pushes the tiles down instead of
             // taking the map's height.
             .homeMapPushesDown()

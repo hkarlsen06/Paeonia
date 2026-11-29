@@ -23,7 +23,7 @@ extension EnvironmentValues {
 /// The Home card after the first day with a few things to try together. Each row opens
 /// its feature and ticks itself off once the thing is done. Once every row is done and
 /// the person sees the card, the list clears, a big check lands with the petal shower,
-/// and the card closes itself (`playFinish`). The person can also close it at any time.
+/// and the card closes itself (`playFinish`). The person can also swipe it away at any time.
 /// When the first day's ending closes, the card scrolls into view and its edge lights up
 /// for a moment (`playSpotlight`).
 struct HomeFirstStepsCard: View {
@@ -32,7 +32,6 @@ struct HomeFirstStepsCard: View {
     /// A sheet that Home presents covers the card (`HomeIsCoveredKey`).
     var isCovered = false
     var onOpen: (HomeFirstStep) -> Void = { _ in }
-    var onClose: () -> Void = {}
     /// The finish moment is over, or the card left while it played. Closes the card for good.
     var onFinished: () -> Void = {}
 
@@ -255,34 +254,19 @@ struct HomeFirstStepsCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(.homeFirstStepsTitle)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                Text(.homeFirstStepsProgress(steps.doneCount, steps.totalCount))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .contentTransition(.numericText())
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
-            Spacer(minLength: 0)
-
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .background(.paeoniaSurfaceSecondary, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.paeoniaPressableCard)
-            .accessibilityLabel(Text(.homeFirstStepsClose))
-            .accessibilityIdentifier("home.firstSteps.close")
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(.homeFirstStepsTitle)
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+            Text(.homeFirstStepsProgress(steps.doneCount, steps.totalCount))
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .contentTransition(.numericText())
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ step: HomeFirstStep) -> some View {

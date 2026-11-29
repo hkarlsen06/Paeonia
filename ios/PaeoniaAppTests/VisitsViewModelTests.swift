@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// Covers when the person hears about a write the server refused for good, and when the hidden
-/// "When do you meet next?" card comes back.
+/// Covers when the person hears about a write the server refused for good, and when a visit
+/// card the person swiped to the bottom comes back.
 @MainActor
 struct VisitsViewModelTests {
     private let owner = UUID()
@@ -173,5 +173,27 @@ struct VisitsViewModelTests {
         #expect(visits.homeCard(at: returnNoon, streak: .hidden, calendar: oslo) == .prompt)
         let returnDay = await cache.state(ownerUserID: owner).promptReturnDay
         #expect(returnDay == LockScreenCalendarDate(year: 2_026, month: 11, day: 9))
+    }
+
+    @Test func aMovedCountdownStaysAtTheBottomAcrossLaunchesUntilTheVisitStarts() async throws {
+        let bergen = Visit(id: UUID(), startDate: "2026-12-03", endDate: "2026-12-05", place: nil)
+        let oslo = Visit(id: UUID(), startDate: "2027-01-10", endDate: "2027-01-12", place: nil)
+        let cache = InMemoryVisitsCache()
+        await cache.save(CoupleVisits(visits: [bergen, oslo]), ownerUserID: owner)
+        let noon = try #require(ISO8601DateFormatter().date(from: "2026-11-20T11:00:00Z"))
+        let visits = model(cache)
+        await visits.configure(ownerUserID: owner)
+
+        await visits.moveVisitDown(id: bergen.id)
+
+        let relaunched = model(cache)
+        await relaunched.configure(ownerUserID: owner)
+        #expect(relaunched.homeCard(at: noon, streak: .hidden) == .movedVisit(bergen))
+        let firstDay = try #require(ISO8601DateFormatter().date(from: "2026-12-03T11:00:00Z"))
+        #expect(relaunched.homeCard(at: firstDay, streak: .hidden) == .together(
+            until: LockScreenCalendarDate(year: 2_026, month: 12, day: 5), place: nil
+        ))
+        let afterBergen = try #require(ISO8601DateFormatter().date(from: "2026-12-10T11:00:00Z"))
+        #expect(relaunched.homeCard(at: afterBergen, streak: .hidden) == .visit(oslo))
     }
 }
