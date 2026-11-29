@@ -182,8 +182,8 @@ struct MainTabView: View {
     @State var pendingCallDeepLink: CallDeepLink?
     /// Until when a notification tap waits for the sheets it closed to leave the screen.
     @State var modalsLeaveBy: ContinuousClock.Instant?
-    /// The streak milestone moment, shown once per milestone on this phone, or again
-    /// from the streak badge for the rest of that streak day.
+    /// The streak moment: once per counted day on this phone, with a milestone or a free
+    /// save in its own words. The streak badge replays a milestone for the rest of that day.
     @State var streakMilestone: StreakMilestoneMoment?
     /// The Questions-tab single-question partner-answer flow. The tapped question drives
     /// presentation and is the card the cover zooms out of.

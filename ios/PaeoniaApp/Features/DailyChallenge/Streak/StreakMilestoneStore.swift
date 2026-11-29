@@ -1,12 +1,14 @@
 import CryptoKit
 import Foundation
 
-/// Remembers which streak milestones, and which free save of a broken streak, this
-/// phone has celebrated for one user, so each one shows once. The key holds a hash of the user ID, so UserDefaults does
-/// not store the account ID in plain text. The rules live in `StreakMilestoneTracker`.
+/// Remembers which streak milestones, which free save of a broken streak, and which
+/// counted day this phone has celebrated for one user, so each one shows once. The key
+/// holds a hash of the user ID, so UserDefaults does not store the account ID in plain
+/// text. The rules live in `StreakMilestoneTracker`.
 nonisolated struct StreakMilestoneStore {
     private static let keyPrefix = "paeonia.streak.shownMilestones.v1."
     private static let saveKeyPrefix = "paeonia.streak.celebratedSave.v1."
+    private static let dayKeyPrefix = "paeonia.streak.celebratedDay.v1."
 
     private let defaults: UserDefaults
 
@@ -34,6 +36,15 @@ nonisolated struct StreakMilestoneStore {
         guard defaults.string(forKey: saveKey) != day else { return false }
         defaults.set(day, forKey: saveKey)
         markRestored(upTo: count, userID: userID)
+        return true
+    }
+
+    /// True the first time this phone claims the couple day `day` (`yyyy-MM-dd`) on which
+    /// the streak counted. Callers claim it only when they are about to show a moment.
+    func claimDay(_ day: String, userID: UUID) -> Bool {
+        let dayKey = key(prefix: Self.dayKeyPrefix, userID: userID)
+        guard defaults.string(forKey: dayKey) != day else { return false }
+        defaults.set(day, forKey: dayKey)
         return true
     }
 

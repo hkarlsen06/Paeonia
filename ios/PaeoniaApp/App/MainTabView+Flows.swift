@@ -141,62 +141,6 @@ extension MainTabView {
             : AnyHashable(question.id)
     }
 
-    /// The milestone moment sheet, and the check that opens it.
-    private func presentingStreakMilestones(on content: some View) -> some View {
-        content
-            .sheet(item: $streakMilestone) { moment in
-                StreakMilestoneView(days: moment.days, isSave: moment.isSave, onClose: { streakMilestone = nil })
-                    .analyticsScreen("streak_milestone")
-                    .presentationDetents([.large])
-                    .presentationBackground(.paeoniaSurfacePrimary)
-            }
-            // Checks again whenever the count changes and whenever the screen is free,
-            // so a milestone reached while another sheet was open still shows after it.
-            .onChange(of: streakMilestoneCheck, initial: true) {
-                celebrateStreakMilestoneIfDue()
-            }
-    }
-
-    private var streakMilestoneStore: StreakMilestoneStore { StreakMilestoneStore() }
-
-    private var streakMilestoneCheck: StreakMilestoneCheck {
-        StreakMilestoneCheck(
-            count: dailyChallengeViewModel.streak.currentCount,
-            savedOn: dailyChallengeViewModel.streak.savedOn,
-            userID: identity.currentUserID,
-            isScreenBusy: scenePhase != .active
-                || !launchIntroComplete
-                || isModalOpen
-        )
-    }
-
-    /// Shows the moment a free save brought the streak back, or the milestone moment
-    /// when the streak reaches a milestone, if this phone has not celebrated it. Waits
-    /// while the app is in the background, the launch intro is playing, or another flow
-    /// or sheet is open. The answer flow claims both itself on its completion screen.
-    private func celebrateStreakMilestoneIfDue() {
-        let check = streakMilestoneCheck
-        let streak = dailyChallengeViewModel.streak
-        guard !check.isScreenBusy, !streak.isRestorable else { return }
-        if let saveDay = streak.freshSaveDay, claimStreakSave(saveDay, streak.currentCount) {
-            streakMilestone = StreakMilestoneMoment(days: streak.currentCount, isSave: true)
-            return
-        }
-        guard let days = claimStreakMilestone(check.count) else { return }
-        streakMilestone = StreakMilestoneMoment(days: days)
-    }
-
-    private func claimStreakMilestone(_ count: Int) -> Int? {
-        guard let userID = identity.currentUserID else { return nil }
-        return streakMilestoneStore.claim(count: count, userID: userID)
-    }
-
-    /// Claims the moment for the free save made on `day`, which brought the streak to `count`.
-    private func claimStreakSave(_ day: String, _ count: Int) -> Bool {
-        guard let userID = identity.currentUserID else { return false }
-        return streakMilestoneStore.claimSave(on: day, count: count, userID: userID)
-    }
-
     /// Keep full-screen cover insertion in the same transaction as the native zoom.
     /// Without an explicit transaction, SwiftUI can briefly draw the destination at its
     /// final full-screen size before the zoom animator takes over.
@@ -218,8 +162,7 @@ extension MainTabView {
     }
 
     /// Builds a streak-restore purchase view model bound to the current streak and
-    /// signed-in user. Shared by the badge-opened restore sheet and the answer flow's
-    /// completion screen, so a restore refreshes the streak whichever path bought it.
+    /// signed-in user, for the restore sheet the streak badge opens.
     private func makeStreakRestoreViewModel() -> StreakRestoreViewModel {
         let dailyChallengeViewModel = dailyChallengeViewModel
         return StreakRestoreViewModel(

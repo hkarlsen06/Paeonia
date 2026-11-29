@@ -53714,6 +53714,24 @@
         }
       }
     },
+    "streakDay.title" : {
+      "comment" : "Title of the full-screen streak moment shown once a day, after both partners did something for the streak today. The flame above it shows the streak's day count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both checked in today"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere har begge vært med i dag"
+          }
+        }
+      }
+    },
     "streakDetail.done" : {
       "comment" : "Button that closes the informative streak sheet",
       "extractionState" : "manual",

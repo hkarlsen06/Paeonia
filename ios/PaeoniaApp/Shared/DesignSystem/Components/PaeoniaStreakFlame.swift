@@ -6,10 +6,8 @@ import SwiftUI
 /// moment for keeping a streak alive.
 ///
 /// The component is purely presentational. Pass the streak `count` and it plays
-/// the count-up on appear. It is deliberately reusable: the answer-flow
-/// completion screen uses it as a hero now, and a calmer `playsCelebration:
-/// false` form is ready for a static surface (e.g. the Us tab streak label,
-/// `home.streak.label`) when that lands.
+/// the count-up on appear. The streak moment and the streak sheet use it as a
+/// hero, and `playsCelebration: false` draws it still.
 ///
 /// Everything is time-driven and deterministic (no external animation state), so
 /// it renders the same every play and stays smooth. Once the celebration has

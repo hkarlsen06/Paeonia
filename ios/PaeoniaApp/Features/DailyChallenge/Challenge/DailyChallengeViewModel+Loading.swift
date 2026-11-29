@@ -56,14 +56,12 @@ extension DailyChallengeViewModel {
     }
 
     /// Refreshes the couple's streak from the server. Best-effort: on failure the
-    /// last known value is kept so the celebration still shows something real
-    /// (the completion screen predicts today's increment on top of it).
+    /// last known value is kept.
     func refreshStreak() async {
         do {
             streak = try await service.loadStreak()
             hasLoadedStreak = true
         } catch {
-            // Keep the last known streak; the completion screen falls back gracefully.
             if !error.isCancellation {
                 logFailure("Loading the couple streak failed", error)
             }

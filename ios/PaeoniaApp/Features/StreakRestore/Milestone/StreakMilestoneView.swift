@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// The once-per-milestone celebration: the flame fills and counts up to the
-/// milestone, then a title and a short line for it. Shown as a sheet the first
-/// time the app is in front after the couple reaches it, and again from the streak
-/// pill for the rest of that streak day. The daily questions completion screen
-/// shows the same moment in place when finishing them reaches the milestone.
-/// The free save of a broken streak (`isSave`) is the same moment with its own words.
+/// The streak moment: the flame fills and counts up to the streak, then a title.
+/// Shown as a sheet once per counted day, the first time the screen is free after
+/// both partners have shown up. A milestone or a free save of a broken streak is the
+/// same moment with its own words, and the streak pill replays a milestone for the
+/// rest of that streak day.
 struct StreakMilestoneView: View {
     let days: Int
-    var isSave = false
+    var kind = StreakMilestoneMoment.Kind.milestone
     var onClose: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,12 +27,12 @@ struct StreakMilestoneView: View {
                 flame
 
                 VStack(spacing: PaeoniaSpacing.space8) {
-                    if !isSave {
+                    if kind == .milestone {
                         Text(.streakMilestoneEyebrow)
                             .paeoniaEyebrowStyle(foreground: Color.paeoniaInkGold)
                     }
 
-                    Text(isSave ? .streakSavedEyebrow : StreakMilestoneCopy.title(days: days))
+                    Text(title)
                         .font(PaeoniaTypography.heroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                 }
@@ -76,6 +75,14 @@ struct StreakMilestoneView: View {
         }
     }
 
+    private var title: LocalizedStringResource {
+        switch kind {
+        case .day: .streakDayTitle
+        case .milestone: StreakMilestoneCopy.title(days: days)
+        case .save: .streakSavedEyebrow
+        }
+    }
+
     private func close() {
         PaeoniaHaptics.celebrationContinued()
         onClose()
@@ -92,17 +99,26 @@ struct StreakMilestoneView: View {
     }
 }
 
-/// A milestone moment to present, or the moment a free save brought the streak back.
+/// A streak moment to present.
 struct StreakMilestoneMoment: Identifiable, Equatable {
+    enum Kind: String {
+        /// Both partners showed up today, so the streak counted.
+        case day
+        case milestone
+        /// A free save brought a broken streak back.
+        case save
+    }
+
     let days: Int
-    var isSave = false
-    var id: String { "\(isSave ? "save" : "milestone")-\(days)" }
+    var kind = Kind.milestone
+    var id: String { "\(kind.rawValue)-\(days)" }
 }
 
 /// What decides whether the milestone moment can show right now.
 struct StreakMilestoneCheck: Equatable {
     let count: Int
     let savedOn: String?
+    let countedToday: String?
     let userID: UUID?
     let isScreenBusy: Bool
 }
@@ -131,6 +147,11 @@ enum StreakMilestoneCopy {
 #if DEBUG
 #Preview("One week") {
     StreakMilestoneView(days: 7)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Day") {
+    StreakMilestoneView(days: 12, kind: .day)
         .preferredColorScheme(.dark)
 }
 #endif

@@ -77,7 +77,7 @@
       case .streakSaveDay:
         StreakDetailView(streak: Self.brokenStreak(saveEndsIn: 6 * 3_600, userContributedToday: true), people: people)
       case .streakSaved:
-        StreakMilestoneView(days: 19, isSave: true)
+        StreakMilestoneView(days: 19, kind: .save)
       case .streakBroken:
         // The second day after the missed one: the save day ended 18 hours ago.
         restoreView(for: Self.brokenStreak(saveEndsIn: -18 * 3_600))

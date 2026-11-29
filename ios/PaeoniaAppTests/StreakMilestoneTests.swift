@@ -66,4 +66,17 @@ struct StreakMilestoneTests {
         // A later save is a new moment.
         #expect(store.claimSave(on: "2026-11-02", count: 4, userID: user))
     }
+
+    @Test func eachCountedDayIsCelebratedOncePerUser() throws {
+        let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = StreakMilestoneStore(defaults: defaults)
+        let user = UUID()
+
+        #expect(store.claimDay("2026-11-28", userID: user))
+        #expect(!store.claimDay("2026-11-28", userID: user))
+        #expect(store.claimDay("2026-11-28", userID: UUID()))
+        #expect(store.claimDay("2026-11-29", userID: user))
+    }
 }
