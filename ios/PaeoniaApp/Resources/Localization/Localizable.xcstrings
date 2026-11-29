@@ -56482,6 +56482,24 @@
         }
       }
     },
+    "topics.round.status.notHereYet" : {
+      "comment" : "Shown on the partner's face-down card in a live topic round while the partner has not opened the round yet, because they are somewhere else in the app or out of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not here yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke her ennå"
+          }
+        }
+      }
+    },
     "topics.round.status.thinking" : {
       "comment" : "Shown on the partner's face-down card in a live topic round while the partner has not answered yet.",
       "extractionState" : "manual",

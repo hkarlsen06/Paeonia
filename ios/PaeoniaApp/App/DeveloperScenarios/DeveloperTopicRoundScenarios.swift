@@ -6,8 +6,8 @@
   /// with an in-memory topics backend and send queue.
   nonisolated extension DeveloperScenario {
     static let topicRounds: [DeveloperScenario] = [
-      topicRoundPicker, topicRoundAnswering, topicRoundLockedIn, topicRoundReveal, topicRoundMatch,
-      topicRoundText, topicRoundFinished,
+      topicRoundPicker, topicRoundAnswering, topicRoundLockedIn, topicRoundPartnerAbsent, topicRoundReveal,
+      topicRoundMatch, topicRoundText, topicRoundFinished,
     ]
 
     static let topicRoundPicker = DeveloperScenario(
@@ -30,6 +30,11 @@
       "topic-round-locked-in", "Topics · live round, locked in",
       "You locked in and Robin is still thinking", .questions
     ) { _ in DeveloperTopicRoundScreenHost(stage: .lockedIn) }
+
+    static let topicRoundPartnerAbsent = DeveloperScenario(
+      "topic-round-partner-absent", "Topics · live round, Robin not here yet",
+      "Nobody answered, and Robin is on the Us tab, so Robin's card says Not here yet", .questions
+    ) { _ in DeveloperTopicRoundScreenHost(stage: .fresh, partner: .at(.tab(.us))) }
 
     static let topicRoundReveal = DeveloperScenario(
       "topic-round-reveal", "Topics · live round, cards turning over",
@@ -57,16 +62,21 @@
   private struct DeveloperTopicRoundScreenHost: View {
     let stage: DeveloperTopicRoundFixture.Stage
     @State private var setup: DeveloperTopicRoundSetup
+    /// Where Robin is. Nil gives the screen no presence, as when it does not know.
+    @State private var presence: PartnerPresenceModel?
 
-    init(stage: DeveloperTopicRoundFixture.Stage) {
+    init(stage: DeveloperTopicRoundFixture.Stage, partner: PartnerState? = nil) {
       self.stage = stage
       _setup = State(initialValue: DeveloperTopicRoundSetup(stage: stage))
+      _presence = State(initialValue: partner.map { DeveloperPresenceFixture.model(partner: $0) })
     }
 
     var body: some View {
       TopicRoundScreen(model: setup.model, onClose: {}, onPickAnotherTopic: {})
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
+        .environment(presence)
         .task { await setup.load() }
+        .task { await presence?.run(coupleID: DeveloperScenarioFixture.coupleID) }
     }
   }
 

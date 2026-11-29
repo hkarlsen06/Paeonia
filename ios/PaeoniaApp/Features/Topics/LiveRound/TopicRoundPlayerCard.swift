@@ -1,13 +1,16 @@
 import SwiftUI
 
 /// One partner in a round: their face and name over a card. Face down the card says where they are,
-/// such as "Thinking…" or "Locked in". Both cards turn over together once both answers can be read,
-/// around the vertical axis, or with a cross-fade under Reduce Motion.
+/// such as "Thinking…" or "Locked in", and a partner who has not come to the round yet shows gray, as
+/// the partner's avatar does while they are away. Both cards turn over together once both answers can
+/// be read, around the vertical axis, or with a cross-fade under Reduce Motion.
 struct TopicRoundPlayerCard: View {
     let person: DailyChallengeParticipants.Option?
     let name: String
     let status: LocalizedStringResource
     let isLockedIn: Bool
+    /// The person has not opened the round yet.
+    var isAbsent = false
     /// The answer, once the cards turn over.
     let answer: String?
     var tone: Tone = .plain
@@ -37,6 +40,9 @@ struct TopicRoundPlayerCard: View {
                 size: avatarSize,
                 isCurrentUser: person?.isCurrentUser ?? false
             )
+            .grayscale(isAbsent ? 1 : 0)
+            .opacity(isAbsent ? 0.6 : 1)
+            .animation(PaeoniaMotion.stateChange, value: isAbsent)
             .accessibilityHidden(true)
             Text(verbatim: name)
                 .font(PaeoniaTypography.bodyEmphasis)
@@ -65,9 +71,13 @@ struct TopicRoundPlayerCard: View {
         }
     }
 
+    private var symbol: String {
+        if isLockedIn { "lock.fill" } else if isAbsent { "hourglass" } else { "ellipsis" }
+    }
+
     private var back: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: isLockedIn ? "lock.fill" : "ellipsis")
+            Image(systemName: symbol)
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(isLockedIn ? Color.paeoniaAccentPrimary : .paeoniaTextTertiary)
                 .contentTransition(.symbolEffect(.replace))

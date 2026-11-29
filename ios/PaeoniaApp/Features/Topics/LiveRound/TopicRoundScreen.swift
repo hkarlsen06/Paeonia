@@ -11,6 +11,7 @@ struct TopicRoundScreen: View {
 
     @FocusState private var isComposerFocused: Bool
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -113,6 +114,8 @@ struct TopicRoundScreen: View {
     private func players(_ question: DailyChallengeQuestion) -> some View {
         let participants = model.participants
         let tone: TopicRoundPlayerCard.Tone = model.phase == .revealed(.same) ? .match : .plain
+        let partnerStatus = TopicRoundPartnerStatus(
+            hasAnswered: question.hasPartnerAnswer, partner: presence?.partner, topicKey: model.topicKey)
         return HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
             TopicRoundPlayerCard(
                 person: participants.currentUserID.flatMap(participants.option(for:)),
@@ -126,8 +129,9 @@ struct TopicRoundScreen: View {
             TopicRoundPlayerCard(
                 person: participants.partnerUserID.flatMap(participants.option(for:)),
                 name: participants.partnerName,
-                status: question.hasPartnerAnswer ? .topicsRoundStatusLockedIn : .topicsRoundStatusThinking,
-                isLockedIn: question.hasPartnerAnswer,
+                status: partnerStatus.text,
+                isLockedIn: partnerStatus == .lockedIn,
+                isAbsent: partnerStatus == .notHereYet,
                 answer: model.partnerAnswer,
                 tone: tone
             )
