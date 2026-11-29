@@ -12,8 +12,10 @@ struct PresencePillLayer: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
-    /// How far the tab has been dragged up or down along its edge.
-    @State private var tabDragHeight: CGFloat = 0
+    /// How far the tab has been dragged along its edge, and in from it.
+    @State private var tabPull = CGSize.zero
+    /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
+    @State private var pillWidth: CGFloat = 0
     /// A sheet under the avatar holds unsaved work, so nothing here may close it.
     @State private var coversHoldUnsavedWork = false
 
@@ -39,9 +41,10 @@ struct PresencePillLayer: View {
                 if let status = model.status {
                     if case let .tucked(edge, pending) = model.mode {
                         tab(edge: edge, hasWaitingNotice: pending != nil || !model.unreadChats.isEmpty, in: placement)
-                    } else {
-                        pill(status, in: placement)
                     }
+                    // Tucked away, the avatar waits just past its edge, so it slides out of and
+                    // back into the side of the screen, and comes out with a pull on the tab.
+                    pill(status, in: placement)
                 }
             }
         }
@@ -111,8 +114,31 @@ struct PresencePillLayer: View {
         }
         // The window passes every touch outside this frame to the app underneath.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillWidth = $0 }
         .placed(at: spot, rowHeight: rowHeight, in: placement)
         .offset(dragOffset)
+        .offset(tuckOffset(in: placement))
+        .allowsHitTesting(!isTucked)
+        .accessibilityHidden(isTucked)
+    }
+
+    private var isTucked: Bool {
+        if case .tucked = model.mode { true } else { false }
+    }
+
+    /// Tucked away, the avatar sits just past its edge, shadow and all, and follows the tab along
+    /// the edge. A pull in from the edge brings it out with the finger.
+    private func tuckOffset(in placement: CallBubblePlacement) -> CGSize {
+        guard case let .tucked(edge, _) = model.mode else { return .zero }
+        let face = PresenceAvatar.outerSize
+        let row = placement.center(of: overlay.spot, bubble: face)
+        let gap = edge == .leading ? row.x - face.width / 2 : placement.size.width - row.x - face.width / 2
+        // Before the first layout reports the width, the face alone is the narrowest it can be.
+        let hidden = gap + max(pillWidth, face.width) + PaeoniaSpacing.space16
+        let inward = edge == .leading ? tabPull.width : -tabPull.width
+        let out = hidden - min(max(inward, 0), hidden)
+        let alongEdge = tabPull.height == 0 ? 0 : tabY(edge: edge, in: placement) - row.y
+        return CGSize(width: edge == .leading ? -out : out, height: alongEdge)
     }
 
     /// Where the partner is, while it is not where this person is. A tap goes there, unless a sheet
@@ -210,33 +236,46 @@ struct PresencePillLayer: View {
 
     // MARK: - Tucked away
 
+    /// Where the tab sits along its edge: at the avatar's height, or where the finger has it.
+    private func tabY(edge: HorizontalEdge, in placement: CallBubblePlacement) -> CGFloat {
+        let y = placement.center(of: overlay.spot, bubble: PresenceAvatar.outerSize).y
+        return placement.center(
+            of: CallBubbleSpot(edge: edge, height: .center(y + tabPull.height)), bubble: PresenceAvatar.outerSize).y
+    }
+
     private func tab(edge: HorizontalEdge, hasWaitingNotice: Bool, in placement: CallBubblePlacement) -> some View {
         let width = PresenceTab.size.width
         let y = placement.center(of: overlay.spot, bubble: PresenceAvatar.outerSize).y
-        let shownY = placement.center(
-            of: CallBubbleSpot(edge: edge, height: .center(y + tabDragHeight)), bubble: PresenceAvatar.outerSize).y
+        let x = edge == .leading ? width / 2 : placement.size.width - width / 2
+        let pastEdge = (width + PaeoniaSpacing.space16) * (edge == .leading ? -1 : 1)
         return PresenceTab(edge: edge, partnerName: partnerName, hasWaitingNotice: hasWaitingNotice)
             .onTapGesture { model.untuck() }
             .accessibilityAddTraits(.isButton)
             .gesture(tabDrag(edge: edge, fromY: y, in: placement))
             .accessibilityAction { model.untuck() }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.tabFrame = $0 }
-            .position(x: edge == .leading ? width / 2 : placement.size.width - width / 2, y: shownY)
-            .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
+            .position(x: x, y: tabY(edge: edge, in: placement))
+            // It slides out of the edge once the avatar has gone past it.
+            .transition(.asymmetric(
+                insertion: .offset(x: pastEdge).animation(motion.delay(0.15)),
+                removal: .offset(x: pastEdge)
+            ))
     }
 
     /// The tab slides up and down its edge with the finger and stays where it is dropped. A pull in
-    /// from the edge brings the avatar out there.
+    /// from the edge brings the avatar out with the finger, and it stays out when let go far enough
+    /// in or thrown in.
     private func tabDrag(edge: HorizontalEdge, fromY y: CGFloat, in placement: CallBubblePlacement) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .onChanged { tabDragHeight = $0.translation.height }
+            .onChanged { tabPull = $0.translation }
             .onEnded { value in
-                let inward = edge == .leading ? value.translation.width : -value.translation.width
+                let thrown = value.predictedEndTranslation.width
+                let inward = edge == .leading ? thrown : -thrown
                 let dropped = placement.settledHeight(y + value.translation.height, bubble: PresenceAvatar.outerSize)
                 withAnimation(motion) {
                     overlay.spot = CallBubbleSpot(edge: edge, height: dropped)
                     if inward > PresenceTab.size.width * 1.5 { model.untuck() }
-                    tabDragHeight = 0
+                    tabPull = .zero
                 }
             }
     }
