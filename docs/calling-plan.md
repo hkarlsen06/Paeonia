@@ -76,6 +76,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - A hot phone or Low Power Mode lowers the video, and capture too, at `serious` and again at `critical`. iOS lowers FaceTime at `serious`, and Apple asks apps to stop the camera at `critical` ([WWDC19 422](https://developer.apple.com/videos/play/wwdc2019/422/)). At `critical`, or at 20% battery unplugged, the call offers to turn the camera off.
 - Starting video lifts WebRTC's bandwidth estimate to the video's limit. A phone that sent only voice sat at 300 kbps and sent a share at 286x200 for most of a minute.
 - Every camera interruption reason counts as paused, not off, because developers see iPad-only reasons on iPhones too.
+- Camera frames are turned by how the phone is held. WebRTC turns them by the app's own orientation, which stays portrait on an iPhone, so a phone on its side showed the person sideways. On screen the hold is iOS's, so Portrait Orientation Lock keeps the phone upright, as on the call screen. The developer chose that over gravity (2026-11-29), because a person lying on their side would show sideways. In the background, where iOS stops reporting the hold, the accelerometer stands in. Core Motion delivers there while the call keeps the app awake (Apple DTS, [forum 841001](https://developer.apple.com/forums/thread/841001)).
 - A stalled video blurs after 1 second, or 3 times the recent frame gap up to 3 seconds. WebRTC's freeze counter threshold would blur every short hitch.
 - A connection is weak after three bad 2-second samples and fine after five good ones, so a blip never shows. A CPU-limited encoder never counts as a weak connection. Each phone judges its own sending, because a phone can't tell its upload from the partner's download.
 - LiveKit's `captureDevices()` lists only single wide lenses, so `CallCamera` finds the combined back camera itself, which lets zoom reach 0.5x.
@@ -89,6 +90,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - ScreenCaptureKit captures inside the app with the system's picker. There is no broadcast extension. iOS 27, Paeonia's minimum, deprecates `RPSystemBroadcastPickerView`, and the extension's 50 MB limit and frame socket go away. ScreenCaptureKit needs no entitlement on iOS. Apple's sample's `com.apple.developer.screen-recording` makes provisioning fail.
 - The `screen-capture` background mode keeps a share running outside the app. Without it the stream stops with error -3824. The App Review notes must say it sends the person's screen to their partner after they pick it (guideline 2.5.4). If App Store Connect rejects it as an invalid value, as it did until August 2026, file feedback.
 - The share is a third media section from the first offer, so starting or stopping never renegotiates.
+- A share is turned by how the sharer holds the phone, because ScreenCaptureKit left a turned iPhone's screen unturned (2026-11-29). An app that stays portrait on a phone held sideways then shows turned. The viewer gets no button to turn it back until phone tests show such misses (the developer, 2026-11-29).
 - The screen goes through a plain video source, not WebRTC's screen-sharing mode, and degrades with `maintainFramerate`. Screen-sharing mode caps the quantizer and drops frames. Paeonia's first share arrived at 1 to 5 frames a second, and the probe measured 10 direct and 4 on TURN. The screen gets priority over the camera in a share.
 - The H.265 encoder's per-frame bit cap reaches LiveKit's private `_compressionSession`. It silently does nothing if LiveKit renames that field. Don't set `ExpectedFrameRate`, which made VideoToolbox drop frames.
 - A still screen resends its last frame every second, so a lost frame gets repaired.
@@ -173,6 +175,7 @@ None of these has run:
 - Locked ringing, AirPods and car routes, Wi-Fi changes, an alarm or Siri mid-call, Reset Media Services, and the side button with the call on the receiver ([forum 852594](https://developer.apple.com/forums/thread/852594)).
 - Voice and video messages right after an unanswered call, and "Reply to Robin?" after a Lock Screen decline.
 - A share with banners, a password field and Netflix on screen.
+- A turned phone with the camera on and during a share, in the app and in another app, with Portrait Orientation Lock on and off.
 - Sleep mode overnight: screen, silence, timer, power, level thresholds, an alarm, and a night with cameras on.
 
 ## Open questions
@@ -181,5 +184,5 @@ None of these has run:
 - Whether the partner hears game sounds through the echo canceller.
 - Whether score, call, chat and "•••" fit every game toolbar on the smallest iPhone.
 - Whether notification banners show in a shared screen.
-- Whether ScreenCaptureKit marks a turned phone's frames with `SCStreamFrameInfo.videoOrientation`.
+- Whether ScreenCaptureKit ever marks a turned phone's frames with `SCStreamFrameInfo.videoOrientation`. `CallStats` logs what it marks.
 - How a video call turns on the foldable iPhone Duo. The simulator turns the whole call a quarter turn. A council on 2026-11-18 chose to change nothing until a real Duo shows it. The candidate fix is `AVCaptureDevice.RotationCoordinator`'s angles. `CallCamera` also doesn't know the Duo's inner and outer ultra wide camera types (iOS 27.1).

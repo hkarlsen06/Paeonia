@@ -1,5 +1,6 @@
 import AVFoundation
 @preconcurrency import LiveKitWebRTC
+import Synchronization
 
 /// The phone's camera for a video call. Frames go to the call's video source.
 final class CallCamera {
@@ -23,6 +24,8 @@ final class CallCamera {
     var capturesSmall = false
 
     private let capturer: LKRTCCameraVideoCapturer
+    /// The capturer holds its delegate weakly.
+    private let frames: CallCameraFrames
     private var isCapturing = false
     private var isInterrupted = false
     /// The running camera, so its frame rate can change without a restart.
@@ -36,7 +39,8 @@ final class CallCamera {
     private var observers: [any NSObjectProtocol] = []
 
     init(source: LKRTCVideoSource) {
-        capturer = LKRTCCameraVideoCapturer(delegate: source)
+        frames = CallCameraFrames(source: source)
+        capturer = LKRTCCameraVideoCapturer(delegate: frames)
         let session = capturer.captureSession
         // Keeps the camera sending while the partner's video plays in Picture in Picture.
         if session.isMultitaskingCameraAccessSupported {
@@ -69,6 +73,8 @@ final class CallCamera {
         guard case let (device, format)? = Self.camera(front: front, small: capturesSmall) else { return }
         stop()
         isCapturing = true
+        CallHoldSensor.shared.setUsed(true, by: .camera)
+        frames.isFront.store(front, ordering: .relaxed)
         self.device = device
         startedSmall = capturesSmall
         backCamera = front ? nil : device
@@ -115,6 +121,7 @@ final class CallCamera {
         setInterrupted(false)
         guard isCapturing else { return }
         isCapturing = false
+        CallHoldSensor.shared.setUsed(false, by: .camera)
         capturer.stopCapture()
     }
 
@@ -273,5 +280,22 @@ nonisolated struct CallCameraEffects: Equatable, Sendable {
             // True when reactions are on and the format supports them.
             reactions: device.canPerformReactionEffects
         )
+    }
+}
+
+/// Hands the camera's frames to the call's video source, turned the way the phone is held
+/// (`CallHold`).
+private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, @unchecked Sendable {
+    let isFront = Atomic(true)
+    private let source: LKRTCVideoSource
+
+    init(source: LKRTCVideoSource) {
+        self.source = source
+    }
+
+    func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
+        let rotation = CallHoldSensor.hold.cameraRotation(front: isFront.load(ordering: .relaxed))
+        source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
+            buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
     }
 }

@@ -3,6 +3,7 @@
 #if canImport(ScreenCaptureKit)
 import CoreMedia
 import ImageIO
+import os
 import ScreenCaptureKit
 import Synchronization
 
@@ -25,9 +26,18 @@ final class CallScreenCapture {
         case picking
         case starting(SCStream)
         case sharing(SCStream)
+
+        var hasStream: Bool {
+            switch self {
+            case .idle, .picking: false
+            case .starting, .sharing: true
+            }
+        }
     }
 
-    private var phase = Phase.idle
+    private var phase = Phase.idle {
+        didSet { CallHoldSensor.shared.setUsed(phase.hasStream, by: .screen) }
+    }
     private let frames: CallScreenFrames
 
     init(source: LKRTCVideoSource) {
@@ -230,9 +240,28 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         else {
             return nil
         }
-        let orientation = (attachments[.videoOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init)
-        return (LKRTCCVPixelBuffer(pixelBuffer: pixelBuffer), rotation(for: orientation ?? .up))
+        let picture = LKRTCCVPixelBuffer(pixelBuffer: pixelBuffer)
+        let marked = attachments[.videoOrientation] as? UInt32
+        noteMarkedOrientation(marked)
+        if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
+            return (picture, rotation(for: orientation))
+        }
+        // ScreenCaptureKit left a turned iPhone's screen unturned (2026-11-29), so the way the
+        // phone is held stands in. A frame already in the screen's turned shape needs no turn.
+        let isUpright = CVPixelBufferGetHeight(pixelBuffer) > CVPixelBufferGetWidth(pixelBuffer)
+        return (picture, isUpright ? CallHoldSensor.screenHold.screenRotation : ._0)
     }
+
+    /// Logs each change in the orientation ScreenCaptureKit marks, -1 for none, under `CallStats`,
+    /// to learn whether it ever marks a turned screen.
+    private static func noteMarkedOrientation(_ marked: UInt32?) {
+        let value = marked.map(Int.init) ?? -1
+        guard markedOrientation.exchange(value, ordering: .relaxed) != value else { return }
+        log.info("Screen frames marked orientation \(value, privacy: .public)")
+    }
+
+    private static let markedOrientation = Atomic(Int.min)
+    private static let log = Logger(subsystem: "no.paeonia.app", category: "CallStats")
 
     /// The turns LiveKit applies to ReplayKit's frames, which carry the same orientation values.
     private static func rotation(for orientation: CGImagePropertyOrientation) -> LKRTCVideoRotation {
