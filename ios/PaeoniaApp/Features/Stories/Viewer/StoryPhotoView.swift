@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// A story photo at full size. One close to the screen's shape fills it, and any other fits
-/// over a blurred copy of itself (`StoryMediaFit`). Uses the memory photo download and
+/// over a blurred copy of itself (`MediaFit`). Uses the memory photo download and
 /// cache, since a story photo is stored the same way. A failed photo retries on tap.
 struct StoryPhotoView: View {
     let mediaAssetID: UUID
@@ -31,7 +31,7 @@ struct StoryPhotoView: View {
                     .overlay {
                         Image(uiImage: image)
                             .resizable()
-                            .aspectRatio(contentMode: StoryMediaFit.fills(image.size, in: frameSize) ? .fill : .fit)
+                            .aspectRatio(contentMode: MediaFit.fills(image.size, in: frameSize) ? .fill : .fit)
                     }
                     .clipped()
                     .allowsHitTesting(false)

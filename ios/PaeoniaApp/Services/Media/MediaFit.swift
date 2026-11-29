@@ -1,10 +1,10 @@
 import CoreGraphics
 
-/// Whether a story's photo or video fills the screen or fits whole inside it. One close to
-/// the screen's shape, such as a phone camera's 9:16, fills it and loses a little at its
-/// edges, so no blurred strip shows above and below it. One of another shape, such as a
-/// landscape photo, fits whole.
-nonisolated enum StoryMediaFit {
+/// Whether a photo or video fills its frame or fits whole inside it, as a story and a
+/// memory's photos show. One close to the frame's shape, such as a phone camera's 9:16 in
+/// a tall frame, fills it and loses a little at its edges, so no blurred strip shows around
+/// it. One of another shape, such as a landscape photo, fits whole.
+nonisolated enum MediaFit {
     /// Filling may cut off at most this share of the media's width or height.
     static let maxCrop: CGFloat = 0.25
 

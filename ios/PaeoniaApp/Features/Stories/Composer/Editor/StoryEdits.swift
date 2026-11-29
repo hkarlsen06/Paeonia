@@ -93,7 +93,7 @@ struct StoryTextItem: Identifiable, Equatable {
     /// About 18 points on a phone, close to the caption size other story apps start at.
     static let defaultSize: CGFloat = 0.045
     /// Lines wrap at this share of the frame's width. A frame that fills the screen loses at
-    /// most a quarter of its width (`StoryMediaFit`), so centered words stay on screen.
+    /// most a quarter of its width (`MediaFit`), so centered words stay on screen.
     static let maxWidth: CGFloat = 0.75
 
     var isBlank: Bool {
@@ -191,7 +191,7 @@ enum StoryEditorMode: Equatable {
 }
 
 /// Where the editor shows the media on a screen. The frame fills the screen or fits inside it,
-/// as the viewer shows a story (`StoryMediaFit`).
+/// as the viewer shows a story (`MediaFit`).
 nonisolated struct StoryEditorLayout: Equatable {
     static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
 
@@ -200,12 +200,12 @@ nonisolated struct StoryEditorLayout: Equatable {
     /// The kept part on screen.
     let frame: CGRect
 
-    /// `mayFill` lets media close to the screen's shape fill it (`StoryMediaFit`), as the
+    /// `mayFill` lets media close to the screen's shape fill it (`MediaFit`), as the
     /// story viewer shows it. Otherwise the whole kept part shows.
     init(sourceSize: CGSize, crop: CGRect?, screen: CGSize, mayFill: Bool) {
         let kept = crop ?? Self.whole
         let frameSize = CGSize(width: sourceSize.width * kept.width, height: sourceSize.height * kept.height)
-        frame = mayFill && StoryMediaFit.fills(frameSize, in: screen)
+        frame = mayFill && MediaFit.fills(frameSize, in: screen)
             ? Self.filled(frameSize, in: CGRect(origin: .zero, size: screen))
             : Self.fitted(frameSize, in: CGRect(origin: .zero, size: screen))
         let width = frame.width / kept.width

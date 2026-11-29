@@ -20,7 +20,7 @@ final class StoryVideoPlayback {
 
     let player = AVPlayer()
     private(set) var phase = Phase.idle
-    /// The ready video's picture size, for `StoryMediaFit`.
+    /// The ready video's picture size, for `MediaFit`.
     private(set) var videoSize = CGSize.zero
 
     @ObservationIgnored private var wantsPlaying = false
@@ -172,7 +172,7 @@ final class StoryVideoPlayback {
     }
 }
 
-/// A video story filling or fitted to the screen (`StoryMediaFit`), or the loading state
+/// A video story filling or fitted to the screen (`MediaFit`), or the loading state
 /// until its first frame can show. A failed video retries on tap.
 struct StoryVideoView: View {
     let playback: StoryVideoPlayback
@@ -183,7 +183,7 @@ struct StoryVideoView: View {
     @State private var frameSize = CGSize.zero
 
     private var gravity: AVLayerVideoGravity {
-        StoryMediaFit.fills(playback.videoSize, in: frameSize) ? .resizeAspectFill : .resizeAspect
+        MediaFit.fills(playback.videoSize, in: frameSize) ? .resizeAspectFill : .resizeAspect
     }
 
     var body: some View {

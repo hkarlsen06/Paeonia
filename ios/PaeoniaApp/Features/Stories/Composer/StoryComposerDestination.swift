@@ -10,7 +10,7 @@ protocol StoryComposerDestination: AnyObject {
     /// The line above Share, or nil when there is nothing to explain.
     func explainer(partnerName: String) -> LocalizedStringResource?
     func shareLabel(partnerName: String) -> LocalizedStringResource
-    /// True when the viewer lets media close to the screen's shape fill it (`StoryMediaFit`).
+    /// True when the viewer lets media close to the screen's shape fill it (`MediaFit`).
     /// The editor then shows it the same way, so it never shows more than the partner sees.
     var mediaMayFill: Bool { get }
     /// The question before the photo or video is thrown away.
