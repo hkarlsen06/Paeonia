@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The videos of the call screen (`CallStage`). The big one fills the stage, or for the partner's
-/// shared screen fits beside the previews until the call screen asks for it full (`CallSharedScreenMode`).
+/// shared screen fits beside the previews until the call screen asks for it full (`CallSharedScreenMode`),
+/// when only the partner's camera stays over it.
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
@@ -48,13 +49,14 @@ struct CallStageView: View {
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
             turn: turn, sharedScreen: sharedScreen)
-        // They stay in place while hidden, because each video keeps its one view.
-        let hidesPreviews = stage.main == .partnerScreen && sharedScreen == .full
+        // A hidden preview keeps a place, because each video keeps its one view.
+        let isOverScreen = stage.main == .partnerScreen
         ZStack {
             ForEach(stage.sources, id: \.self) { source in
                 if let tile = layout.tiles[source] {
                     let isMain = source == stage.main
-                    self.tile(source, at: tile, isMain: isMain, isHidden: !isMain && hidesPreviews)
+                    let isHidden = !isMain && isOverScreen && sharedScreen.hides(source)
+                    self.tile(source, at: tile, isMain: isMain, isHidden: isHidden)
                 }
             }
         }

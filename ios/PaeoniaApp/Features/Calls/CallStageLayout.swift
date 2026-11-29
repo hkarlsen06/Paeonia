@@ -22,10 +22,16 @@ nonisolated struct CallPreviewCorner: Equatable, Sendable {
 
 /// How the partner's shared screen shows while it is the big video. Fitted, it keeps its shape in the
 /// room the controls and the previews leave, so nothing covers it. Full, it fills the safe area, and
-/// the previews fade out.
+/// the person's own preview fades out, while the partner's camera stays in the corner over it, as in
+/// FaceTime.
 nonisolated enum CallSharedScreenMode: Equatable, Sendable {
     case fitted
     case full
+
+    /// Whether `preview` fades out over a big shared screen.
+    func hides(_ preview: CallVideoSource) -> Bool {
+        self == .full && preview == .local
+    }
 }
 
 /// Where each video of the call screen shows. A camera fills the whole stage, or shows whole when its
@@ -79,17 +85,25 @@ nonisolated struct CallStageLayout {
         }
 
         var tiles: [CallVideoSource: Tile] = [:]
-        let sizes = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
+        // Over a full shared screen the shown previews stack from the corner, and a hidden one waits
+        // after them.
+        let previews = stage.main == .partnerScreen
+            ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
+            : stage.previews
+        let sizes = previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
         var plan = Plan(arrangement: .column, scale: Self.columnScale(sizes, height: room.height), screenBox: room)
         if stage.main == .partnerScreen {
             // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its
             // edges went under the status bar and out of sight.
             let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
-            let plans = [Arrangement.column, .row].compactMap {
-                Self.plan($0, beside: sizes, in: room, corner: corner, screen: ratio)
+            // Over a full screen the previews sit as they do over a camera.
+            if sharedScreen == .fitted {
+                let plans = [Arrangement.column, .row].compactMap {
+                    Self.plan($0, beside: sizes, in: room, corner: corner, screen: ratio)
+                }
+                // On a tie the column wins, the way the previews sit over a camera.
+                plan = plans.max { Self.area(ratio, in: $0.screenBox) < Self.area(ratio, in: $1.screenBox) } ?? plan
             }
-            // On a tie the column wins, the way the previews sit over a camera.
-            plan = plans.max { Self.area(ratio, in: $0.screenBox) < Self.area(ratio, in: $1.screenBox) } ?? plan
             let box = sharedScreen == .full ? Self.inset(seen, by: turn.asSeen(safeArea)) : plan.screenBox
             let size = Self.fit(ratio, in: box.size)
             // In the box's own middle, a screen narrower than a wide room sat off to one side, such as
@@ -102,7 +116,7 @@ nonisolated struct CallStageLayout {
             tiles[main] = Tile(center: middle, size: Self.camera(ratio, on: seen))
         }
         let scaled = sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) }
-        for (source, rect) in zip(stage.previews, Self.place(scaled, as: plan.arrangement, in: room, corner: corner)) {
+        for (source, rect) in zip(previews, Self.place(scaled, as: plan.arrangement, in: room, corner: corner)) {
             tiles[source] = Tile(center: onScreen(CGPoint(x: rect.midX, y: rect.midY)), size: rect.size)
         }
         self.tiles = tiles

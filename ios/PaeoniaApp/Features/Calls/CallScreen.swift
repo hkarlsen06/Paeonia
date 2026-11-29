@@ -12,10 +12,10 @@ import SwiftUI
 /// the app's banners are under the call. Where the partner is shows as a pill (`CallPlacePill`), under
 /// the name, or in a video call under those notices, where it stays while the controls hide. During
 /// video the controls fade out after a few seconds without a touch, so nothing covers the video, and a
-/// tap brings them back. The partner's shared screen is the
-/// exception. While it is the big video the controls stay until a tap, which hides them and the previews
-/// and lets the screen fill the display (`CallSharedScreenMode`). With the back camera on, a zoom slider
-/// sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`).
+/// tap brings them back. The partner's shared screen is the exception. While it is the big video the
+/// controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
+/// display, with the partner's camera still in the corner (`CallSharedScreenMode`). With the back camera
+/// on, a zoom slider sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`).
 /// A pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills
 /// the screen flips it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone
 /// held on its side turns the videos and the symbols the way it is held, while the screen stays upright
@@ -121,8 +121,10 @@ struct CallScreen: View {
             CallScreenBackground(isMoving: !hasMainVideo)
             CallScreenStage(
                 engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
-                // Over a shared screen the previews stay at their fitted places while they fade out.
-                makesRoomForControls: showsHUD || reduceMotion || isPartnerScreenMain,
+                // Over a camera under Reduce Motion the previews stay put while the controls fade. Over a
+                // shared screen the stage fades instead (`changeStage`), so the partner's camera moves
+                // into the corner the controls leave.
+                makesRoomForControls: showsHUD || (reduceMotion && !isPartnerScreenMain),
                 controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,

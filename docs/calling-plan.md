@@ -94,6 +94,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - A still screen resends its last frame every second, so a lost frame gets repaired.
 - One partner shares at a time, and a new share takes over, as in FaceTime. Share turn numbers decide races inside the relay's delay, and equal turns go to the caller.
 - Sharing shows everything, nicknames included. The picker says the whole screen is shared. The shared screen also contains the partner's own video, because iOS can't exclude a window. The developer turned down showing a photo instead (2026-11-16).
+- A tap on the partner's shared screen hides the controls and the person's own preview and fills the display with it. The partner's camera stays in the corner over it, as in FaceTime, so their face never leaves while they show something (2026-11-29).
 - A share sends the shared apps' sound too, mixed with the microphone, and still sends it while the person is muted.
 - Streaming apps probably show black. Paeonia offers no way to watch them together. A synced countdown was dropped on 2026-11-23, because Paeonia can't control another app's player, so the two drift apart. Watching together comes back only as video Paeonia plays itself.
 

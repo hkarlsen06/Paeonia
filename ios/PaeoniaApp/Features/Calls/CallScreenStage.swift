@@ -8,7 +8,7 @@ struct CallScreenStage: View {
     let stage: CallStage
     let partnerName: String
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
-    /// hidden over a camera, the previews move into it.
+    /// hidden, the previews move into it.
     let makesRoomForControls: Bool
     /// From the bottom of the safe area to the top of the controls' stack.
     let controlsHeight: CGFloat
