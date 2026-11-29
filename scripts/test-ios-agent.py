@@ -432,7 +432,8 @@ raise SystemExit(m["xcodebuild"](sys.argv[1:] or ["build"], {str(self.fake)!r}, 
                          [("archive", "running"), ("build-for-testing", "waiting"), ("clean", "waiting")])
         self.assertEqual(document["simulators"][0], {"name": "Shared iPhone", "holder": "Tidex/feature", "kind": "session", "minutes": 2})
         self.assertEqual(document["simulators"][1], {"name": "Shared iPhone 2", "holder": None})
-        self.assertEqual(document["simulators"][3], {"name": "Shared iPad", "holder": None})
+        self.assertEqual(document["simulators"][2], {"name": "Shared iPad", "holder": None})
+        self.assertNotIn("Shared iPhone 3", [simulator["name"] for simulator in document["simulators"]])
         self.assertEqual(document["simulator_waiters"],
                          [{"label": "Paeonia/fix", "wants": ["Shared iPhone", "Shared iPhone 2"], "minutes": 3},
                           {"label": "Paeonia/ipad", "wants": ["Shared iPad"], "minutes": 1}])

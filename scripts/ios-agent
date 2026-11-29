@@ -834,7 +834,7 @@ def status(queue_root=None, lock_root=None, library=None):
               for name, tickets in queues.items() if tickets != [] or name == "build"}
     lock_root = Path(lock_root or os.environ.get("AGENT_SIMULATOR_LOCK_ROOT", "/tmp/agent-locks"))
     simulators = []
-    for name, unused, slot in SIMULATORS:
+    for name, unused, slot in SIMULATORS[:simulator_count()] + SIMULATORS[IPHONES:]:
         simulator = {"name": name, "holder": None}
         try:
             worktree, pid, used = (lock_root / slot / "owner").read_text().strip().split("|")
