@@ -5,7 +5,7 @@ import SwiftUI
 /// same glass toward the middle of the screen, and the face stays where it was at the `faceEdge` end.
 /// A notice that wraps makes the glass taller than the face, toward the middle of the screen, and the
 /// face stays in its row at the `faceRow` end.
-/// The glass's frame is the ring pill's background (`CallMorphPart.background`), so a call grows out of it.
+/// The glass is the ring pill's background (`CallMorphPart.background`), so a call grows out of it.
 struct PresenceIsland<Content: View, Face: View>: View {
     let faceEdge: HorizontalEdge
     /// `.bottom` when the glass grows up from the face's row, and `.top` when it grows down.
@@ -28,10 +28,11 @@ struct PresenceIsland<Content: View, Face: View>: View {
             }
             if faceEdge == .trailing { face }
         }
-        // The face is the glass's content, so the two move as one. As a separate background, the
-        // glass came apart from the face during a fling.
-        .glassEffect(.regular.interactive(), in: Self.glass)
-        .background { Color.clear.callMorph(.background) }
+        .background {
+            Color.clear
+                .glassEffect(.regular.interactive(), in: Self.glass)
+                .callMorph(.background)
+        }
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
     }
 
