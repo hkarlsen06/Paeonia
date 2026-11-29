@@ -83,8 +83,9 @@ nonisolated enum CallHold: UInt8, Sendable {
 
 /// Follows how the phone is held while the camera, a share or the full call screen runs. On screen
 /// it follows iOS's own orientation, so Portrait Orientation Lock keeps the call upright. When
-/// gravity holds the phone another way for a second, the call screen offers to turn (`offer`), and
-/// after a tap the call follows gravity until the phone is back the way iOS has it. In the
+/// gravity holds the phone another way for a second, the call screen offers to turn (`choice`).
+/// After a tap the call follows gravity until the phone is back the way iOS has it, and the same
+/// button turns it back, which offers the turn again. In the
 /// background, where iOS stops reporting its orientation, gravity decides. Core Motion keeps
 /// delivering there while the call keeps the app awake.
 @Observable
@@ -111,8 +112,8 @@ final class CallHoldSensor {
     /// How far the full call screen turns its videos and symbols from the way the screen is drawn.
     /// An iPad turns its own screen, so only the difference to it counts there.
     private(set) var turn = CallTurn.none
-    /// The turn a tap on the call screen's turn button would give, while it shows.
-    private(set) var offer: CallTurn?
+    /// The call screen's turn button, while it shows.
+    private(set) var choice: CallTurnChoice?
 
     private nonisolated static let state = State()
     @ObservationIgnored private var users: Set<User> = []
@@ -138,11 +139,13 @@ final class CallHoldSensor {
         update()
     }
 
-    /// The call follows gravity until the phone is back the way iOS has it.
-    func followGravity() {
-        guard offer != nil else { return }
-        isFollowingGravity = true
+    /// The call follows gravity until the phone is back the way iOS has it, or follows iOS again.
+    /// Either way the button stays for a new while, to undo the tap.
+    func toggleTurn() {
+        guard choice != nil else { return }
+        isFollowingGravity.toggle()
         update()
+        showChoice(after: .zero)
     }
 
     private func start() {
@@ -226,23 +229,33 @@ final class CallHoldSensor {
     /// another way than iOS for a second, and takes the offer back after a few seconds. It comes
     /// again only after the phone was back the way iOS has it.
     private func updateOffer(isInBackground: Bool) {
+        // Once offered, the offer stays while gravity's steadier hold agrees, so a tilt doesn't end it.
+        let held = offered != nil && gravity.hold == offered ? offered : gravity.clearHold
         var wanted: CallHold?
-        if users.contains(.callScreen), !isInBackground, !isFollowingGravity,
-           let clear = gravity.clearHold, clear != systemHold, clear != .upsideDown, systemHold != .upsideDown {
-            wanted = clear
+        if users.contains(.callScreen), !isInBackground,
+           let held, held != systemHold, held != .upsideDown, systemHold != .upsideDown {
+            wanted = held
         }
         guard wanted != offered else { return }
         offered = wanted
+        if wanted == nil {
+            offerTask?.cancel()
+            choice = nil
+        } else {
+            showChoice(after: .seconds(1))
+        }
+    }
+
+    private func showChoice(after delay: Duration) {
         offerTask?.cancel()
-        offer = nil
-        guard let wanted else { return }
+        if delay > .zero { choice = nil }
         offerTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            self?.offer = Self.turn(for: wanted)
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, let offered else { return }
+            choice = CallTurnChoice(turn: Self.turn(for: offered), turnsBack: isFollowingGravity)
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
-            self?.offer = nil
+            choice = nil
         }
     }
 

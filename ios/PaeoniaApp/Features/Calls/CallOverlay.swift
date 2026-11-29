@@ -375,7 +375,7 @@ private struct CallOverlayRoot: View {
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn,
-                turnOffer: CallHoldSensor.shared.offer, acceptTurn: CallHoldSensor.shared.followGravity,
+                turnChoice: CallHoldSensor.shared.choice, toggleTurn: CallHoldSensor.shared.toggleTurn,
                 followUp: model.followUp, callAgain: { model.callAgain(with: starter) },
                 declineWithReply: model.declineWithReply,
                 setWritingReply: model.setWritingReply)

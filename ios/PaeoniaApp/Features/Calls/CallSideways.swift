@@ -80,26 +80,38 @@ private struct CallTurnedModifier: ViewModifier {
     }
 }
 
-/// Offers to turn the call while Portrait Orientation Lock keeps it upright on a phone held another
-/// way (`CallHoldSensor.offer`). It sits above the controls at the edge that is the bottom the way
-/// the phone is held, and stands upright that way.
+/// The call screen's turn button while Portrait Orientation Lock keeps the call upright on a phone
+/// held another way (`CallHoldSensor.choice`).
+nonisolated struct CallTurnChoice: Equatable, Sendable {
+    /// How the call turns to follow the phone, and how the button stands upright.
+    let turn: CallTurn
+    /// The call follows the phone, and a tap turns it back.
+    var turnsBack = false
+}
+
+/// Turns the call, or turns it back. It sits above the controls at the edge that is the bottom the
+/// way the phone is held, and stands upright that way. It stays in one place either way, so a
+/// second tap undoes the first.
 struct CallTurnButton: View {
-    let offer: CallTurn
+    let choice: CallTurnChoice
     let controlsHeight: CGFloat
-    let accept: () -> Void
+    let toggle: () -> Void
 
     var body: some View {
-        Button(action: accept) {
-            Image(systemName: "rectangle.portrait.rotate")
+        Button(action: toggle) {
+            Image(systemName: choice.turnsBack ? "arrow.uturn.backward" : "rectangle.portrait.rotate")
                 .font(.system(size: 17, weight: .semibold))
-                .rotationEffect(offer.angle)
+                .contentTransition(.symbolEffect(.replace))
+                .rotationEffect(choice.turn.angle)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-        .accessibilityLabel(Text(.callsTurnWithPhone))
+        .accessibilityLabel(Text(choice.turnsBack ? .callsTurnBack : .callsTurnWithPhone))
         .accessibilityIdentifier("calls.turnWithPhone")
         .transition(.scale(scale: 0.6).combined(with: .opacity))
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .padding(.bottom, controlsHeight + PaeoniaSpacing.space24 + PaeoniaSpacing.space16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: offer == .right ? .bottomLeading : .bottomTrailing)
+        .frame(
+            maxWidth: .infinity, maxHeight: .infinity,
+            alignment: choice.turn == .right ? .bottomLeading : .bottomTrailing)
     }
 }

@@ -9019,6 +9019,24 @@
         }
       }
     },
+    "calls.turnBack" : {
+      "comment" : "VoiceOver label of the button that shows for a few seconds on the call screen right after the person turned the call to match a phone held on its side under Portrait Orientation Lock. A tap turns the videos and the buttons back upright.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn back"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snu tilbake"
+          }
+        }
+      }
+    },
     "calls.turnWithPhone" : {
       "comment" : "VoiceOver label of the button that shows for a few seconds on the call screen when Portrait Orientation Lock is on and the phone is held on its side. A tap turns the videos and the buttons to match how the phone is held.",
       "extractionState" : "manual",
