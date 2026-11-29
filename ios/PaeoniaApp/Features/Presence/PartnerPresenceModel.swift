@@ -83,6 +83,9 @@ final class PartnerPresenceModel {
     /// The chats with a message from the partner this person has not read, newest first, which the
     /// avatar counts once its notice has gone. `MainTabView` keeps it current.
     var unreadChats: [ThreadChatSubject] = []
+    /// The games where it is this person's turn, which Picture in Picture says while the partner is in
+    /// one of them. `MainTabView` keeps it current.
+    var yourTurnGames: Set<GameKind> = []
     /// Names a topic by key, or nil for a private one. `MainTabView` sets it.
     @ObservationIgnored var nameTopic: (String) -> String? = { _ in nil }
     /// Grows each time the partner opens "Just us" while this person is here, so its edge can
@@ -200,7 +203,7 @@ final class PartnerPresenceModel {
     /// What Picture in Picture says about the partner. It shows only with the app in the background,
     /// where no chat is on screen, so typing in any chat counts.
     var pictureInPicture: CallPictureInPicturePresence {
-        CallPictureInPicturePresence(partner: partner, together: callTogether)
+        CallPictureInPicturePresence(partner: partner, together: callTogether, yourTurnGames: yourTurnGames)
     }
 
     /// What Message opens: the chat with the partner's newest unread message, or else

@@ -17,23 +17,36 @@
       "call-picture-in-picture", "Call · Picture in Picture over Robin's video",
       "Windows of the smallest and a middle size say where Robin is, then close to a picture of it in the "
         + "corner, also while Robin is out of Paeonia. They open again every 6 seconds, for screenshots of both. "
-        + "The middle windows show the badges for Robin's photo and screenshot",
+        + "Robin waiting in Mind Meld for your turn stays open. The middle windows show the badges for Robin's "
+        + "photo and screenshot. The windows are as round as an iPhone's",
       .calls
     ) { _ in DeveloperCallPictureInPictureGrid() }
   }
 
   private struct DeveloperCallPictureInPictureGrid: View {
-    private static let partners: [PartnerState] = [
-      .away(since: nil), .at(.call), .at(.game(.mindMeld)),
+    private struct Window {
+      var partner: PartnerState
+      var yourTurn = false
+      var capture: CallPhotoNotice?
+    }
+
+    private static let small: [Window] = [
+      Window(partner: .away(since: nil)), Window(partner: .at(.call)), Window(partner: .at(.game(.mindMeld))),
+    ]
+    private static let middle: [Window] = [
+      Window(partner: .away(since: nil), capture: .partnerCaptured(.photo)),
+      Window(partner: .at(.call), capture: .partnerCaptured(.screenshot)),
+    ]
+    private static let turns: [Window] = [
+      Window(partner: .at(.game(.mindMeld)), yourTurn: true), Window(partner: .at(.game(.ludo)), yourTurn: true),
     ]
 
     var body: some View {
       TimelineView(.periodic(from: .now, by: 6)) { context in
         VStack(spacing: PaeoniaSpacing.space16) {
-          row(Self.partners, width: 106)
-          row(
-            Array(Self.partners.prefix(2)), width: 160,
-            captures: [.partnerCaptured(.photo), .partnerCaptured(.screenshot)])
+          row(Self.small, width: 106)
+          row(Self.middle, width: 160)
+          row(Self.turns, width: 106)
         }
         .id(context.date)
       }
@@ -41,24 +54,24 @@
       .background(Color.black)
     }
 
-    private func row(
-      _ partners: [PartnerState], width: CGFloat, captures: [CallPhotoNotice] = []
-    ) -> some View {
+    private func row(_ windows: [Window], width: CGFloat) -> some View {
       HStack(spacing: PaeoniaSpacing.space8) {
-        ForEach(partners.indices, id: \.self) { index in
-          window(partners[index], capture: captures.indices.contains(index) ? captures[index] : nil)
+        ForEach(windows.indices, id: \.self) { index in
+          window(windows[index])
             .frame(width: width, height: width * 16 / 9)
         }
       }
     }
 
-    private func window(_ partner: PartnerState, capture: CallPhotoNotice?) -> some View {
+    private func window(_ window: Window) -> some View {
       var overlay = CallPictureInPictureOverlay()
-      overlay.follow(CallPictureInPicturePresence(partner: partner))
-      overlay.showCapture(capture)
+      overlay.follow(CallPictureInPicturePresence(
+        partner: window.partner, yourTurnGames: window.yourTurn ? Set(GameKind.allCases) : []))
+      overlay.showCapture(window.capture)
+      // As round as the smallest window on an iPhone.
       return LinearGradient(colors: [.gray, .brown], startPoint: .top, endPoint: .bottom)
         .overlay { overlay }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 28))
     }
   }
 #endif

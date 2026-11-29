@@ -38,7 +38,7 @@ extension MainTabView {
     /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
     /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
     func runningPresence(on content: some View) -> some View {
-        content
+        followingYourTurns(on: content)
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
@@ -79,6 +79,16 @@ extension MainTabView {
                 else { return }
                 presenceModel.gameNeedsYou(news.kind, news.need)
             }
+    }
+
+    /// Tells the model the games where it is this person's turn. Picture in Picture reads them with the
+    /// app in the background, where no view's change runs, so it follows the games and not a view.
+    private func followingYourTurns(on content: some View) -> some View {
+        content.task {
+            for await kinds in Observations({ [gamesViewModel] in gamesViewModel.yourTurnKinds }) {
+                presenceModel.yourTurnGames = kinds
+            }
+        }
     }
 
     /// A short trip to Control Center or a system alert keeps this person here. Leaving for the

@@ -1,14 +1,22 @@
 import SwiftUI
 
 /// What Picture in Picture says about the partner: where they are in the app or that they are in
-/// another app, the chat they type in, and what they last opened from Together during the call.
-/// Nil fields say nothing.
+/// another app, the chat they type in, what they last opened from Together during the call, and
+/// that it is this person's turn in the game they are in. Nil fields say nothing.
 nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
     var partner: PartnerState?
     var together: CallTogetherNotice?
+    /// The games where it is this person's turn.
+    var yourTurnGames: Set<GameKind> = []
 
     var place: AppPlace? { partner?.presence?.place }
     var typing: ThreadChatSubject? { partner?.presence?.typing }
+
+    /// The game the partner is in, while it is this person's turn there.
+    var yourTurn: GameKind? {
+        guard case let .game(kind) = place, yourTurnGames.contains(kind) else { return nil }
+        return kind
+    }
 
     var isAway: Bool {
         if case .away = partner { true } else { false }
@@ -19,7 +27,8 @@ nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
 /// while they show no video, with a camera-off symbol in a call with video, and what it says about
 /// the partner. Over the photo the words sit under it. Over a video the place, or that the partner is in
 /// another app, is a small picture in the corner that opens to say them, and closes again
-/// (`CallPictureInPicturePlace`). A photo the partner takes, or a screenshot of this person's shared
+/// (`CallPictureInPicturePlace`). While the partner waits in a game for this person's turn, it says
+/// so and stays open. A photo the partner takes, or a screenshot of this person's shared
 /// screen, flashes the window white and shows a badge in the top corner while the call's notice lasts.
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
@@ -42,7 +51,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
                 .overlay(alignment: .topTrailing) {
                     if let capture {
                         captureBadge(capture, scale: badgeScale)
-                            .padding(PaeoniaSpacing.space4 * badgeScale)
+                            .padding(Self.cornerInset(badgeScale))
                             .transition(.opacity)
                     }
                 }
@@ -62,11 +71,11 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     .background { background }
             } else if let caption {
                 CallPictureInPicturePlace(
-                    caption: caption, staysOpen: presence.typing != nil, place: presence.place,
+                    caption: caption, staysOpen: presence.typing != nil || presence.yourTurn != nil,
+                    place: presence.place,
                     isAway: presence.isAway, badgeScale: badgeScale
                 )
-                // Clear of the window's round corner.
-                .padding(PaeoniaSpacing.space4 * badgeScale)
+                .padding(Self.cornerInset(badgeScale))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -90,10 +99,19 @@ struct CallPictureInPictureOverlay: View, Equatable {
         if capture != nil { flashes += 1 }
     }
 
+    /// How far a badge keeps from the window's edges, so it stays inside the round corner. On an
+    /// iPhone the corner of the smallest window is about 28 points round, which a 4-point inset let
+    /// the badge cross. 8 points clears a corner up to about 39 points round.
+    static func cornerInset(_ badgeScale: CGFloat) -> CGFloat {
+        PaeoniaSpacing.space8 * badgeScale
+    }
+
     /// The newest of what the partner does, which the window says instead of the place: typing for
-    /// as long as it lasts, or what they opened from Together until they move.
+    /// as long as it lasts, that it is this person's turn in the game the partner waits in, or what
+    /// they opened from Together until they move.
     var callout: PresenceCallout? {
         if let chat = presence.typing { return .typing(chat) }
+        if let kind = presence.yourTurn { return .game(kind, .yourTurn) }
         return saysTogether ? presence.together.map(PresenceCallout.together) : nil
     }
 
@@ -187,7 +205,7 @@ private struct CallPictureInPicturePlace: View {
                 ViewThatFits(in: .horizontal) {
                     words(withPicture: true, shrinks: false)
                     words(withPicture: false, shrinks: false)
-                    words(withPicture: true, shrinks: true)
+                    words(withPicture: false, shrinks: true)
                 }
                 .transition(.opacity)
             } else {

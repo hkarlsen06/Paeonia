@@ -429,7 +429,7 @@ extension GamesViewModel {
     }
 
     /// The games waiting for this person that they have not put aside.
-    private var yourTurnKinds: Set<GameKind> {
+    var yourTurnKinds: Set<GameKind> {
         Set(games.filter(\.isYourTurn).map(\.kind)).subtracting(hiddenKinds)
     }
 
