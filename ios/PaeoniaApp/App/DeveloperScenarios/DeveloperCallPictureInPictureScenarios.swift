@@ -5,8 +5,8 @@
   nonisolated extension DeveloperScenario {
     static let callPictureInPicture = DeveloperScenario(
       "call-picture-in-picture", "Call · Picture in Picture over Robin's video",
-      "Windows of the smallest and a middle size say where Robin is for four seconds, then keep a picture of "
-        + "it in the corner, also while Robin is out of Paeonia",
+      "Windows of the smallest and a middle size say where Robin is, then close to a picture of it in the "
+        + "corner, also while Robin is out of Paeonia. They open again every 6 seconds, for screenshots of both",
       .calls
     ) { _ in DeveloperCallPictureInPictureGrid() }
   }
@@ -17,9 +17,12 @@
     ]
 
     var body: some View {
-      VStack(spacing: PaeoniaSpacing.space16) {
-        row(Self.partners, width: 106)
-        row(Array(Self.partners.prefix(2)), width: 160)
+      TimelineView(.periodic(from: .now, by: 6)) { context in
+        VStack(spacing: PaeoniaSpacing.space16) {
+          row(Self.partners, width: 106)
+          row(Array(Self.partners.prefix(2)), width: 160)
+        }
+        .id(context.date)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Color.black)

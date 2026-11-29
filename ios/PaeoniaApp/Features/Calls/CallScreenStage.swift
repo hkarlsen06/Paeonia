@@ -10,7 +10,7 @@ struct CallScreenStage: View {
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
     /// hidden, the previews move into it.
     let makesRoomForControls: Bool
-    /// From the bottom of the safe area to the top of the controls' stack, or of the pill over it.
+    /// From the bottom of the safe area to the top of the controls' stack.
     let controlsHeight: CGFloat
     /// The window's safe area, measured outside the stage.
     let safeArea: EdgeInsets
@@ -21,6 +21,9 @@ struct CallScreenStage: View {
     let bringForward: (CallVideoSource) -> Void
     let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
+    /// The pill that says where the partner is, which the stage holds beside a fitted shared screen.
+    let placePill: PresencePlacePill.Content?
+    let openPlace: (AppPlace) -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -28,7 +31,8 @@ struct CallScreenStage: View {
                 engine: engine, session: session, stage: stage, partnerName: partnerName,
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
-                toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch)
+                toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
+                placePill: placePill, openPlace: openPlace)
         }
         .ignoresSafeArea()
     }

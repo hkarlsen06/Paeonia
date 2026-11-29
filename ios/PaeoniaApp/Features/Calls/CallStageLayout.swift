@@ -68,13 +68,28 @@ nonisolated struct CallStageLayout {
     /// Previews never shrink below this, to fit beside each other or to give a shared screen room.
     private static let smallestScale: CGFloat = 0.6
 
+    /// Where the pill that says where the partner is goes while the stage holds it, on screen.
+    struct PillSlot: Equatable {
+        var center: CGPoint
+        /// The pill wraps its words to fit.
+        var maxWidth: CGFloat
+    }
+
     let tiles: [CallVideoSource: Tile]
+    let pill: PillSlot?
+
+    /// The stage holds the pill beside a fitted shared screen, where the previews leave room, because
+    /// above the controls it covered the screen. Turned, the call screen keeps it above the controls.
+    static func holdsPill(_ stage: CallStage, sharedScreen: CallSharedScreenMode, turn: CallTurn) -> Bool {
+        stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none
+    }
 
     /// `frame` is where the videos show on screen, `margins` the room around the previews and a fitted
-    /// shared screen inside it, and `safeArea` the screen's own edges inside it, all on screen.
+    /// shared screen inside it, and `safeArea` the screen's own edges inside it, all on screen. `pill` is
+    /// the size of the pill the stage holds (`holdsPill`).
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
-        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode
+        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, pill pillSize: CGSize? = nil
     ) {
         let seen = turn.asSeen(frame.size)
         let room = Self.inset(seen, by: turn.asSeen(margins))
@@ -85,41 +100,122 @@ nonisolated struct CallStageLayout {
         }
 
         var tiles: [CallVideoSource: Tile] = [:]
+        var pill: PillSlot?
         // Over a full shared screen the shown previews stack from the corner, and a hidden one waits
         // after them.
         let previews = stage.main == .partnerScreen
             ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
             : stage.previews
         let sizes = previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
-        var plan = Plan(arrangement: .column, scale: Self.columnScale(sizes, height: room.height), screenBox: room)
+        // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its edges
+        // went under the status bar and out of sight.
+        let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
+        // Over a full screen the previews sit as they do over a camera.
+        let fitsScreen = stage.main == .partnerScreen && sharedScreen == .fitted
+        let plan = Self.plan(sizes, in: room, corner: corner, screen: fitsScreen ? ratio : nil)
+        let rects = Self.place(
+            sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) },
+            as: plan.arrangement, in: room, corner: corner)
         if stage.main == .partnerScreen {
-            // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its
-            // edges went under the status bar and out of sight.
-            let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
-            // Over a full screen the previews sit as they do over a camera.
-            if sharedScreen == .fitted {
-                let plans = [Arrangement.column, .row].compactMap {
-                    Self.plan($0, beside: sizes, in: room, corner: corner, screen: ratio)
-                }
-                // On a tie the column wins, the way the previews sit over a camera.
-                plan = plans.max { Self.area(ratio, in: $0.screenBox) < Self.area(ratio, in: $1.screenBox) } ?? plan
-            }
-            let box = sharedScreen == .full ? Self.inset(seen, by: turn.asSeen(safeArea)) : plan.screenBox
-            let size = Self.fit(ratio, in: box.size)
+            let bounds = Self.inset(seen, by: turn.asSeen(safeArea))
+            let box = sharedScreen == .full ? bounds : plan.screenBox
             // In the box's own middle, a screen narrower than a wide room sat off to one side, such as
             // on an iPad, so it keeps as near the room's middle as the previews let it.
             let around = sharedScreen == .full ? box : room
-            let center = Self.center(of: size, in: box, nearest: CGPoint(x: around.midX, y: around.midY))
-            tiles[.partnerScreen] = Tile(center: onScreen(center), size: size)
+            let fitted = Self.screen(
+                ratio, in: box, nearest: CGPoint(x: around.midX, y: around.midY), pill: pillSize,
+                pillRoom: PillRoom(previews: rects, arrangement: plan.arrangement, room: room, bounds: bounds,
+                                   corner: corner))
+            tiles[.partnerScreen] = Tile(
+                center: onScreen(CGPoint(x: fitted.frame.midX, y: fitted.frame.midY)), size: fitted.frame.size)
+            pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else if let main = stage.main {
             let ratio = main == .local ? session.localVideoAspectRatio : session.partnerVideoAspectRatio
             tiles[main] = Tile(center: middle, size: Self.camera(ratio, on: seen))
         }
-        let scaled = sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) }
-        for (source, rect) in zip(previews, Self.place(scaled, as: plan.arrangement, in: room, corner: corner)) {
+        for (source, rect) in zip(previews, rects) {
             tiles[source] = Tile(center: onScreen(CGPoint(x: rect.midX, y: rect.midY)), size: rect.size)
         }
         self.tiles = tiles
+        self.pill = pill
+    }
+
+    /// How previews of `sizes` sit in `room`: in a column as over a camera, or beside a fitted shared
+    /// screen of shape `screen` in the arrangement that lets it show larger.
+    private static func plan(
+        _ sizes: [CGSize], in room: CGRect, corner: CallPreviewCorner, screen ratio: CGFloat?
+    ) -> Plan {
+        let column = Plan(arrangement: .column, scale: columnScale(sizes, height: room.height), screenBox: room)
+        guard let ratio else { return column }
+        let plans = [Arrangement.column, .row].compactMap {
+            plan($0, beside: sizes, in: room, corner: corner, screen: ratio)
+        }
+        // On a tie the column wins, the way the previews sit over a camera.
+        return plans.max { area(ratio, in: $0.screenBox) < area(ratio, in: $1.screenBox) } ?? column
+    }
+
+    /// A shared screen of shape `ratio` in `box`, as near `point` as the box lets it, and the slot of a
+    /// pill of size `pill` beside it in `pillRoom`. When the previews leave no room, the screen makes
+    /// room under it, such as in a voice call. All as the person sees them.
+    private static func screen(
+        _ ratio: CGFloat, in box: CGRect, nearest point: CGPoint, pill: CGSize?, pillRoom: PillRoom
+    ) -> (frame: CGRect, pill: PillSlot?) {
+        func fitted(in box: CGRect) -> CGRect {
+            let size = fit(ratio, in: box.size)
+            let center = center(of: size, in: box, nearest: point)
+            return CGRect(
+                x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        }
+        let screen = fitted(in: box)
+        guard let pill else { return (screen, nil) }
+        if let slot = pillRoom.slot(for: pill, beside: screen) { return (screen, slot) }
+        var shorter = box
+        shorter.size.height = max(0, box.height - pill.height)
+        let shrunk = fitted(in: shorter)
+        return (shrunk, PillSlot(
+            center: CGPoint(x: shrunk.midX, y: shorter.maxY + pill.height / 2), maxWidth: shorter.width))
+    }
+
+    /// Where the pill can go after the previews beside a fitted shared screen, as the person sees it.
+    private struct PillRoom {
+        /// The narrowest a pill wraps to, about a short word a line.
+        static let narrowest: CGFloat = 64
+
+        let previews: [CGRect]
+        let arrangement: Arrangement
+        let room: CGRect
+        /// The screen's safe area.
+        let bounds: CGRect
+        let corner: CallPreviewCorner
+
+        /// After the last preview, toward the middle, clear of `screen`. Under a column the pill may reach
+        /// past the column's edges into the gap beside the screen and the screen's margin, and wraps to
+        /// fit. Nil when the previews leave no room.
+        func slot(for pill: CGSize, beside screen: CGRect) -> PillSlot? {
+            guard let last = previews.last else { return nil }
+            let stack = previews.reduce(last) { $0.union($1) }
+            let leading = corner.horizontal == .leading
+            let gap = CallStageLayout.previewGap
+            switch arrangement {
+            case .column:
+                let half = pill.height / 2
+                let y = corner.vertical == .top ? last.maxY + gap + half : last.minY - gap - half
+                let lower = leading ? bounds.minX + gap : screen.maxX + gap
+                let upper = leading ? screen.minX - gap : bounds.maxX - gap
+                let span = upper - lower
+                guard y - half >= room.minY, y + half <= room.maxY, span >= Self.narrowest else { return nil }
+                let width = min(pill.width, span)
+                let x = min(max(stack.midX, lower + width / 2), upper - width / 2)
+                return PillSlot(center: CGPoint(x: x, y: y), maxWidth: span)
+            case .row:
+                let edge = leading ? last.maxX + gap : last.minX - gap
+                let span = leading ? room.maxX - edge : edge - room.minX
+                guard span >= Self.narrowest else { return nil }
+                let width = min(pill.width, span)
+                return PillSlot(
+                    center: CGPoint(x: leading ? edge + width / 2 : edge - width / 2, y: stack.midY), maxWidth: span)
+            }
+        }
     }
 
     /// `size` less `insets`, from its top left corner.

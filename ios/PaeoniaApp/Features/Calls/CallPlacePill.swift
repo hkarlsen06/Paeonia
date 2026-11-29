@@ -7,9 +7,10 @@ struct CallPlacePill: View {
     let content: PresencePlacePill.Content
     let open: (AppPlace) -> Void
     var scale: CGFloat = 1
+    var wraps = false
 
     var body: some View {
-        PresencePlacePill(content: content, open: action, scale: scale)
+        PresencePlacePill(content: content, open: action, scale: scale, wraps: wraps)
     }
 
     private var action: (() -> Void)? {
@@ -36,24 +37,17 @@ nonisolated struct CallPlacePillPlacement: Equatable {
     /// The row over the call's buttons holds only the flip button, at its end.
     let besideFlip: Bool
 
-    /// Above the controls, or level with a lone flip button, or in the controls' room while they hide.
+    /// Above the controls, or level with a lone flip button. While they hide, at the bottom of the safe
+    /// area, where its tap margin leaves the capsule a small margin.
     var pillBottom: CGFloat {
-        guard controlsShow else { return bottomHeight }
+        guard controlsShow else { return bottomHeight + CallScreen.bottomPadding }
         return (besideFlip ? bottomHeight - controlsRowHeight : 0) - PaeoniaSpacing.space16
     }
 
+    /// Above the controls, and above the pill when it sits there.
     var noticesBottom: CGFloat {
         let bottom = controlsShow ? -PaeoniaSpacing.space16 : bottomHeight
-        return min(bottom, clearance ?? bottom)
-    }
-
-    /// How far above the controls' room the pill reaches, which a fitted shared screen keeps clear of.
-    var rise: CGFloat {
-        max(0, -PaeoniaSpacing.space16 - (clearance ?? 0))
-    }
-
-    /// The line over the pill that the notices and a fitted shared screen keep above.
-    private var clearance: CGFloat? {
-        pillHeight.map { pillBottom - $0 - PaeoniaSpacing.space8 }
+        guard let pillHeight else { return bottom }
+        return min(bottom, pillBottom - pillHeight - PaeoniaSpacing.space8)
     }
 }

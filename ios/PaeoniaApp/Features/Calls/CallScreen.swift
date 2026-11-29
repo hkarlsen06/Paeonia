@@ -86,6 +86,9 @@ struct CallScreen: View {
     /// The box for a message of the person's own to decline with is up.
     @State private var isWritingReply = false
 
+    /// Between the controls and the bottom of the safe area.
+    static let bottomPadding = PaeoniaSpacing.space24
+
     /// How far a drag goes before letting go shrinks the screen.
     private static let minimizeDistance: CGFloat = 120
 
@@ -130,10 +133,11 @@ struct CallScreen: View {
                 // shared screen the stage fades instead (`changeStage`), so the partner's camera moves
                 // into the corner the controls leave.
                 makesRoomForControls: showsHUD || (reduceMotion && !isPartnerScreenMain),
-                controlsHeight: (bottomHeight ?? 0) + pillPlacement.rise, safeArea: safeArea, turn: turn,
-                corner: $previewCorner, sharedScreen: sharedScreen,
+                controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
+                sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
-                bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged)
+                bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
+                placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
             .opacity(stageOpacity)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
@@ -235,7 +239,7 @@ struct CallScreen: View {
         }
         // The top bar spans the screen, so on an iPad it lines up with the previews in its corners.
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-        .padding(.bottom, PaeoniaSpacing.space24)
+        .padding(.bottom, Self.bottomPadding)
     }
 
     private var topBar: some View {
@@ -309,7 +313,8 @@ struct CallScreen: View {
     /// controls are hidden it moves down into their room, like the previews, and back up when they
     /// show again. In a video call the pill that says where the partner is sits under the notices, in
     /// the middle, where no preview goes, and it stays while the controls hide. Beside the flip button
-    /// alone, it sits at the flip button's height rather than above it.
+    /// alone, it sits at the flip button's height rather than above it, and beside a fitted shared screen
+    /// the stage holds it after the previews.
     private var noticesView: some View {
         let placement = pillPlacement
         return ZStack {
@@ -319,7 +324,7 @@ struct CallScreen: View {
                 openTogether: openTogether, dismissTogether: dismissTogether)
                 .frame(height: 0, alignment: .bottom)
                 .offset(y: placement.noticesBottom)
-            if hasMainVideo, let placePill {
+            if let placePill = hudPlacePill {
                 CallPlacePill(content: placePill, open: openPlace)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placePillHeight = $0 }
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
@@ -329,9 +334,15 @@ struct CallScreen: View {
         }
     }
 
+    /// The pill above the controls in a video call, unless the stage holds it beside a fitted shared screen.
+    private var hudPlacePill: PresencePlacePill.Content? {
+        let stageHoldsIt = CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
+        return hasMainVideo && !stageHoldsIt ? placePill : nil
+    }
+
     private var pillPlacement: CallPlacePillPlacement {
         CallPlacePillPlacement(
-            pillHeight: hasMainVideo && placePill != nil ? placePillHeight : nil,
+            pillHeight: hudPlacePill == nil ? nil : placePillHeight,
             controlsShow: showsHUD || reduceMotion, bottomHeight: bottomHeight ?? 0,
             controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.main == .local)
     }

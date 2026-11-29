@@ -17,6 +17,8 @@ struct PresencePlacePill: View {
     var open: (() -> Void)?
     /// How much bigger than under the floating picture it draws, for a bigger face.
     var scale: CGFloat = 1
+    /// The words wrap to a second line where the pill gets less width than they need.
+    var wraps = false
 
     /// The clear room above and below the capsule that makes its tap target 44 points tall, the
     /// smallest Apple's guidelines allow.
@@ -45,15 +47,19 @@ struct PresencePlacePill: View {
             Text(verbatim: title)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
-                .fixedSize()
+                .multilineTextAlignment(.center)
+                .lineLimit(wraps ? 2 : 1)
+                .fixedSize(horizontal: !wraps, vertical: true)
+                // The inset one line gets from the pill's height, so wrapped words keep it too.
+                .padding(.vertical, (PaeoniaSpacing.space4 + PaeoniaSpacing.space2) * scale)
         }
         // An icon has no backing of its own, so it needs room from the capsule's round end too, less
         // than words because a symbol's frame already has some.
         .padding(.leading, (hasIcon ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) * scale)
         .padding(.trailing, PaeoniaSpacing.space12 * scale)
         .frame(minHeight: Self.height * scale)
-        .glassEffect(.regular.interactive(), in: Capsule())
+        // As round as a one-line capsule, so a wrapped pill keeps its ends.
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height * scale / 2))
         .frame(minHeight: Self.height + 2 * Self.tapMargin)
         .contentShape(.rect)
     }

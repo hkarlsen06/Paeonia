@@ -45,7 +45,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     isAway: presence.isAway, badgeScale: badgeScale
                 )
                 // Clear of the window's round corner.
-                .padding(PaeoniaSpacing.space8 * badgeScale)
+                .padding(PaeoniaSpacing.space4 * badgeScale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
@@ -138,44 +138,66 @@ private struct CallPictureInPicturePlace: View {
         place != nil || isAway
     }
 
+    /// Every badge is this tall, open or closed, and as wide while closed.
+    private var side: CGFloat { 24 * badgeScale }
+
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
+        Group {
             if isOpen {
-                // The window can be narrower than a game's name, so the words keep a small size
-                // whatever the window's, and wrap to a second line before they shrink.
-                Text(caption)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, PaeoniaSpacing.space8)
-                    .padding(.trailing, hasPicture ? 0 : PaeoniaSpacing.space8)
-                    .padding(.vertical, PaeoniaSpacing.space2)
-                    .transition(.opacity)
-            }
-            if let place {
-                PresencePlaceIcon(place: place, side: 20 * badgeScale)
-                    .padding(PaeoniaSpacing.space2 * badgeScale)
-            } else if isAway {
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 11 * badgeScale, weight: .semibold))
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .frame(width: 20 * badgeScale, height: 20 * badgeScale)
-                    .padding(PaeoniaSpacing.space2 * badgeScale)
-                    .accessibilityHidden(true)
+                // The window can be narrower than a game's name, so the words drop the picture before
+                // they shrink, and never grow a second line.
+                ViewThatFits(in: .horizontal) {
+                    words(withPicture: true, shrinks: false)
+                    words(withPicture: false, shrinks: false)
+                    words(withPicture: true, shrinks: true)
+                }
+                .transition(.opacity)
+            } else {
+                picture
             }
         }
+        .frame(height: side)
         // A game's picture reads on any video, so it needs the backing only while the words show.
-        .background(
-            .paeoniaSurfacePrimary.opacity(isOpen || !isGame ? 1 : 0),
-            in: RoundedRectangle(cornerRadius: 12 * badgeScale))
+        .background(.paeoniaSurfacePrimary.opacity(isOpen || !isGame ? 1 : 0), in: Capsule())
         .task(id: caption) {
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
             guard !staysOpen else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = false }
+        }
+    }
+
+    private func words(withPicture: Bool, shrinks: Bool) -> some View {
+        HStack(spacing: PaeoniaSpacing.space4 * badgeScale) {
+            Text(caption)
+                .font(.system(size: 11 * badgeScale, weight: .semibold))
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(shrinks ? 0.7 : 1)
+                .fixedSize(horizontal: !shrinks, vertical: false)
+                .padding(.leading, PaeoniaSpacing.space8 * badgeScale)
+            if withPicture {
+                // As far from the round end as the words are from the other.
+                picture.padding(.trailing, PaeoniaSpacing.space4 * badgeScale)
+            }
+        }
+        .padding(.trailing, withPicture && hasPicture ? 0 : PaeoniaSpacing.space8 * badgeScale)
+    }
+
+    /// Closed, the badge is a circle round it, and a game's square picture is smaller to keep clear of
+    /// the edge.
+    @ViewBuilder
+    private var picture: some View {
+        if let place {
+            PresencePlaceIcon(place: place, side: (isGame ? 16 : 20) * badgeScale)
+                .frame(width: side, height: side)
+        } else if isAway {
+            Image(systemName: "arrow.up.forward.app")
+                .font(.system(size: 11 * badgeScale, weight: .semibold))
+                .foregroundStyle(.paeoniaTextPrimary)
+                .frame(width: side, height: side)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -7,7 +7,9 @@ import SwiftUI
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
 /// through every swap, so a paused partner's last frame stays on screen. The person's own preview wears
-/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera.
+/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera. Beside a
+/// fitted shared screen the pill that says where the partner is sits after the previews
+/// (`CallStageLayout.holdsPill`).
 struct CallStageView: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -31,9 +33,12 @@ struct CallStageView: View {
     let zoom: CameraZoom?
     /// A pinch on the person's own camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
+    let placePill: PresencePlacePill.Content?
+    let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
+    @State private var pillSize = CGSize.zero
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
@@ -46,9 +51,10 @@ struct CallStageView: View {
     private static let phoneScreenCornerShare: CGFloat = 0.14
 
     var body: some View {
+        let holdsPill = placePill != nil && CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen)
+            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
         // A hidden preview keeps a place, because each video keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
@@ -58,6 +64,16 @@ struct CallStageView: View {
                     let isHidden = !isMain && isOverScreen && sharedScreen.hides(source)
                     self.tile(source, at: tile, isMain: isMain, isHidden: isHidden)
                 }
+            }
+            if let placePill, let slot = layout.pill {
+                CallPlacePill(content: placePill, open: openPlace, wraps: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: slot.maxWidth)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { pillSize = $0 }
+                    .position(slot.center)
+                    .zIndex(2)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
