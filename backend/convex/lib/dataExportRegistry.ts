@@ -237,8 +237,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   admin_audit_log: own("target_user_id", "by_target_user_id_created_at", {
     group: "account",
     about: {
-      en: "Times we blocked or unblocked your account, or marked a report or request you sent as handled. Kept for three years.",
-      nb: "Ganger vi sperret eller åpnet kontoen din igjen, eller markerte en rapport eller forespørsel du sendte som behandlet. Beholdes i tre år.",
+      en: "Times we blocked or unblocked your account, marked a report or request you sent as handled, or answered or changed the status of a problem you reported. Kept for three years.",
+      nb: "Ganger vi sperret eller åpnet kontoen din igjen, markerte en rapport eller forespørsel du sendte som behandlet, eller svarte på eller endret status for et problem du rapporterte. Beholdes i tre år.",
     },
     hide: ["admin_user_id", "operator_identifier"],
   }),
@@ -715,6 +715,20 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "Hva som skjedde med hver av forespørslene, steg for steg.",
     },
   }),
+  problem_reports: own("user_id", "by_user_id_created_at", {
+    group: "safety",
+    about: {
+      en: "Problems you reported to us from the app, with what the app added about your phone and the app (such as the app version, iOS version, phone model and language), the status we set and our reply. Kept for a year after we close a report.",
+      nb: "Problemene du rapporterte til oss fra appen, med det appen la til om telefonen og appen (som appversjon, iOS-versjon, telefonmodell og språk), statusen vi satte og svaret vårt. Beholdes i ett år etter at vi lukker en rapport.",
+    },
+  }),
+  problem_report_screenshots: child("problem_reports", "id", "report_id", "by_report_id_sort_order", {
+    group: "safety",
+    about: {
+      en: "Which screenshots you attached to each problem report. The screenshots are in the files folder.",
+      nb: "Hvilke skjermbilder du la ved hver problemrapport. Skjermbildene ligger i mappen files.",
+    },
+  }),
   content_reports: own("reporter_user_id", "by_reporter_user_id_created_at", {
     group: "safety",
     about: {
@@ -962,6 +976,7 @@ const MEDIA_FOLDERS: Record<string, string> = {
   story_photo: "story-media",
   letter_image: "letter-images",
   widget_photo: "widget-photos",
+  problem_report_screenshot: "problem-report-screenshots",
   guess_my_spot_photo: "guess-my-spot-photos",
 };
 

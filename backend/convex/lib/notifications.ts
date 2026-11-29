@@ -53,6 +53,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   // Tells an admin that a report or a correction request waits. It names neither the people nor
   // what was reported (lib/adminAlerts.ts).
   admin_case_opened: ["type", "case_kind"],
+  // The developer replied to a problem report this person sent (lib/problemReports.ts). Never the reply.
+  problem_report_replied: ["type", "route", "deeplink", "report_id"],
   // A notice an operator sends to every account (`admin:operator_send_breach_notice`). Its title
   // and body are the operator's own words, stored on the row and never in the payload.
   breach_notice: ["type"],

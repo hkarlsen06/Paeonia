@@ -203,6 +203,7 @@ const NOTIFICATION_CATEGORY: Record<
   subscription_ending: "account",
   subscription_running: "account",
   admin_case_opened: "account",
+  problem_report_replied: "account",
   breach_notice: "account",
   question_time_reminder: "reminder",
   date_reminder: "reminder",

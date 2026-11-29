@@ -347,6 +347,37 @@ describe("prune_kept_records", () => {
     expect(await left()).toEqual({ grants: [lifetime.id], log: 0 });
   });
 
+  test("deletes a problem report and its screenshot link a year after it closed, and keeps an open one", async () => {
+    vi.useFakeTimers();
+    const t = newTest();
+    const at = "2026-10-10T12:00:00.000Z";
+    const diagnostics = {
+      app_version: "1.0", app_build: "1", os_version: "27.0", device_model: "iPhone17,1", app_language: "en",
+      locale: "en_NO", time_zone: "Europe/Oslo", text_size: "large", appearance: "light" as const,
+      voice_over: false, reduce_motion: false, low_power_mode: false, notifications: "allowed",
+    };
+    const report = (status: "investigating" | "solved", closedAt?: string) => ({
+      id: newUuid(), user_id: newUuid(), message: "It froze", diagnostics, status, closed_at: closedAt,
+      created_at: "2026-01-01T00:00:00.000Z", updated_at: at,
+    });
+    const open = report("investigating");
+    const solved = report("solved", at);
+    await t.run(async (ctx) => {
+      for (const row of [open, solved]) await ctx.db.insert("problem_reports", row);
+      await ctx.db.insert("problem_report_screenshots", { report_id: solved.id, media_asset_id: newUuid(), sort_order: 0, created_at: at });
+    });
+    const left = () =>
+      t.run(async (ctx) => ({
+        reports: (await ctx.db.query("problem_reports").collect()).map((row) => row.id),
+        screenshots: (await ctx.db.query("problem_report_screenshots").collect()).length,
+      }));
+
+    await prune(t, "2027-10-10T11:59:59.000Z");
+    expect(await left()).toEqual({ reports: [open.id, solved.id], screenshots: 1 });
+    await prune(t, "2027-10-10T12:00:01.000Z");
+    expect(await left()).toEqual({ reports: [open.id], screenshots: 0 });
+  });
+
   test("deletes a used, replaced or expired invite 30 days after its expiry time, with its code", async () => {
     vi.useFakeTimers();
     const t = newTest();

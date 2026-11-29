@@ -35,6 +35,7 @@ export const mediaBucket = literals(
   "widget-drawings",
   "game-drawings",
   "report-snapshots",
+  "problem-reports",
 );
 export const mediaType = literals("image", "video", "voice", "drawing_payload", "report_snapshot");
 export const memberStatus = literals(
@@ -98,6 +99,7 @@ export const notificationKind = literals(
   "subscription_ending",
   "subscription_running",
   "admin_case_opened",
+  "problem_report_replied",
   "breach_notice",
   "memory_created",
   "story_posted",
@@ -277,4 +279,32 @@ export const callQualityReport = v.object({
   encoder_resets: v.optional(v.number()),
   encoder_failed_frames: v.optional(v.number()),
   encoder_dropped_frames: v.optional(v.number()),
+});
+
+/** Where a problem report stands. `submitted` and `investigating` wait for the developer. */
+export const problemReportStatus = literals("submitted", "investigating", "solved", "skipped");
+
+/**
+ * What the app adds to a problem report about the phone and the app, so the developer can
+ * reproduce it. Nothing here is about the relationship or anything the person wrote.
+ */
+export const problemReportDiagnostics = v.object({
+  app_version: v.string(),
+  app_build: v.string(),
+  os_version: v.string(),
+  /** The hardware identifier, such as `iPhone17,1`. */
+  device_model: v.string(),
+  /** The language the app shows, such as `nb`. */
+  app_language: v.string(),
+  /** The phone's region and language setting, such as `nb_NO`. */
+  locale: v.string(),
+  time_zone: v.string(),
+  /** The Dynamic Type size, such as `large` or `accessibility2`. */
+  text_size: v.string(),
+  appearance: literals("light", "dark"),
+  voice_over: v.boolean(),
+  reduce_motion: v.boolean(),
+  low_power_mode: v.boolean(),
+  /** Whether the app may show notifications: `allowed`, `denied`, `not_asked`, `provisional` or `ephemeral`. */
+  notifications: v.string(),
 });

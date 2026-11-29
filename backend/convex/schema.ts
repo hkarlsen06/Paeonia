@@ -19,6 +19,8 @@ import {
   memberStatus,
   moderationStatus,
   notificationKind,
+  problemReportDiagnostics,
+  problemReportStatus,
   reactionTargetKind,
   relationshipEndReason,
   relationshipStatus,
@@ -121,14 +123,20 @@ export default defineSchema({
   // FK: admin_user_id, target_user_id -> users (kept after a user is deleted).
   admin_audit_log: defineTable({
     id: uuid,
-    action: literals("user_banned", "user_unbanned", "report_closed", "correction_request_closed"),
+    action: literals(
+      "user_banned",
+      "user_unbanned",
+      "report_closed",
+      "correction_request_closed",
+      "problem_report_updated",
+    ),
     // Missing for an operator command run with `npx convex run`.
     admin_user_id: optUuid,
     operator_identifier: optString,
     // The banned or unbanned person. For a closed case, the person who sent the report or the
     // request, never the person it is about, because the target can export this row.
     target_user_id: uuid,
-    // The report or privacy request a closing entry is about.
+    // The report, privacy request or problem report a case entry is about.
     case_id: optUuid,
     reason: optString,
     created_at: ts,
@@ -1279,6 +1287,7 @@ export default defineSchema({
       "letter",
       "widget_photo",
       "report_snapshot",
+      "problem_report",
     ),
     reserved_parent_id: uuid,
     reserved_by_client_operation_id: uuid,
@@ -1300,6 +1309,7 @@ export default defineSchema({
       "letter_image",
       "widget_photo",
       "report_snapshot",
+      "problem_report_screenshot",
     ),
     expected_media_type: mediaType,
     expected_bucket: mediaBucket,
@@ -1541,6 +1551,43 @@ export default defineSchema({
     .index("by_request_kind_status_requested_at", ["request_kind", "status", "requested_at"])
     .index("by_closed_at", ["closed_at"])
     .index("by_user_id_requested_at", ["user_id", "requested_at"]),
+
+  // A problem someone told the developer about from More, with what the app adds about the phone
+  // (lib/problemReports.ts). The developer answers with a status and a reply the person reads in the
+  // app. Deleted with the account, and a year after it closed (`retention.ts`).
+  // FK: user_id -> users cascade.
+  problem_reports: defineTable({
+    id: uuid,
+    user_id: uuid,
+    message: v.string(),
+    diagnostics: problemReportDiagnostics,
+    status: problemReportStatus,
+    reply: optString,
+    replied_at: optTs,
+    // Set with each reply: false until the person opens their reports, which the More tab counts.
+    reply_seen: v.optional(v.boolean()),
+    // When the status became solved or skipped. The year the report is kept counts from here.
+    closed_at: optTs,
+    created_at: ts,
+    updated_at: ts,
+  })
+    .index("by_uuid", ["id"])
+    .index("by_user_id_created_at", ["user_id", "created_at"])
+    .index("by_user_id_reply_seen", ["user_id", "reply_seen"])
+    .index("by_status_created_at", ["status", "created_at"])
+    .index("by_closed_at", ["closed_at"]),
+
+  // The screenshots attached to a problem report, in the order they were picked.
+  // FK: report_id -> problem_reports cascade; media_asset_id -> media_assets, queued for deletion
+  // when its link goes.
+  problem_report_screenshots: defineTable({
+    report_id: uuid,
+    media_asset_id: uuid,
+    sort_order: v.number(),
+    created_at: ts,
+  })
+    .index("by_report_id_sort_order", ["report_id", "sort_order"])
+    .index("by_media_asset_id", ["media_asset_id"]),
 
   // FK: user_id -> users cascade; profile_photo_asset_id -> media_assets set null;
   // provider_profile_photo_asset_id -> media_assets restrict

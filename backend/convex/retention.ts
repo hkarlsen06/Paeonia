@@ -5,6 +5,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { getByUuid } from "./lib/db";
 import { optionalTimestampArg } from "./lib/ids";
+import { deleteProblemReport } from "./lib/problemReports";
 import { removeOfflineRooms } from "./lib/presence";
 import { deleteCoupleRecords, deletePairingInvite, pairIsHeld } from "./lib/relationshipRecords";
 import { addDaysToDate, addDaysToInstant, localDateOf, nowIso, startOfLocalDay } from "./lib/time";
@@ -149,6 +150,8 @@ export const delete_user_client_operations = internalMutation({
 //   request stay three years after the case closed. A finished account deletion is such a
 //   request, and its job and the `users` row the account left go with it. The admin log stays
 //   three years too.
+// - A problem report and its screenshots stay a year after the developer marked it solved or
+//   skipped. One that is still open waits in `admin:operator_inbox`.
 // - A purchase record stays three years after the end of the year of the purchase. Apple is the
 //   seller, so the rows are no bookkeeping record of ours. They are kept to answer a claim about a
 //   purchase (GDPR Art. 6(1)(f)), and foreldelsesloven § 2 gives such a claim three years.
@@ -166,6 +169,7 @@ export const delete_user_client_operations = internalMutation({
 const CASE_RETENTION_YEARS = 3;
 const PURCHASE_RETENTION_YEARS = 3;
 const GRANT_RETENTION_YEARS = 1;
+const PROBLEM_REPORT_RETENTION_YEARS = 1;
 const RECORD_PAGE_SIZE = 100;
 /** A pair costs up to a few dozen database calls when its couples go, so its pages are smaller. */
 const PAIR_PAGE_SIZE = 25;
@@ -266,6 +270,16 @@ async function pruneClosedPrivacyRequests(ctx: MutationCtx, now: string, page: P
     for (const event of events) await ctx.db.delete(event._id);
     await ctx.db.delete(request._id);
   }
+  return result;
+}
+
+async function pruneClosedProblemReports(ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> {
+  const result = await ctx.db
+    .query("problem_reports")
+    .withIndex("by_closed_at", (q) =>
+      q.gt("closed_at", "").lt("closed_at", yearsBefore(now, PROBLEM_REPORT_RETENTION_YEARS)))
+    .paginate(page);
+  for (const report of result.page) await deleteProblemReport(ctx, report);
   return result;
 }
 
@@ -432,6 +446,7 @@ export async function pruneOfflinePresence(ctx: MutationCtx, now: string, page: 
 const RECORD_STEPS = [
   pruneClosedReports,
   pruneClosedPrivacyRequests,
+  pruneClosedProblemReports,
   pruneOldPurchases("storekit_transactions", "purchased_at"),
   pruneOldPurchases("storekit_transactions", "created_at"),
   pruneOldPurchases("streak_restorations", "purchased_at"),

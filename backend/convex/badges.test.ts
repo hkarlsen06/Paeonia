@@ -53,7 +53,7 @@ describe("get_badges", () => {
   test("is zero for someone without a couple", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
-    expect(await user.as.query(api.badges.get_badges, {})).toEqual({ questions: 0, games: 0, us: 0, icon: 0 });
+    expect(await user.as.query(api.badges.get_badges, {})).toEqual({ questions: 0, games: 0, us: 0, more: 0, icon: 0 });
   });
 
   test.each([
@@ -128,6 +128,7 @@ describe("get_badges", () => {
       questions: 1,
       games: 0,
       us: 0,
+      more: 0,
       icon: 1,
     });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
@@ -211,6 +212,7 @@ describe("get_badges", () => {
       questions: 1,
       games: 0,
       us: 0,
+      more: 0,
       icon: 1,
     });
     await couple.first.as.mutation(api.chatPresence.mark_thread_read, {

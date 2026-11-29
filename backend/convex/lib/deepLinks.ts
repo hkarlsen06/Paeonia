@@ -25,3 +25,6 @@ export function recapDeepLink(anniversaryDate: string): string {
 
 /** Opens the couple chat, the one chat a couple has that is not about anything in particular. */
 export const coupleChatDeepLink = "paeonia://chat";
+
+/** Opens Report a problem in More, where the person's reports and the developer's replies are. */
+export const problemReportsDeepLink = "paeonia://settings/problem-reports";

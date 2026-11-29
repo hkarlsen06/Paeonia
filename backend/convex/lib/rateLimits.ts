@@ -56,6 +56,9 @@ const LIMITS = {
   // Putting a photo on the partner's widget, or taking it off. Each send pushes the partner's widget,
   // and WidgetKit gives a phone a small daily push budget.
   widgetPhoto: { kind: "token bucket", rate: 30, period: HOUR, capacity: 30 },
+  // Problem reports from More. Each one alerts the admins and waits in their inbox. Someone
+  // reporting a run of bugs in one sitting stays under it.
+  problemReport: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },
   // One upload URL from `create_pending_media_upload`, replays included, because a URL takes files
   // of any size until it runs out, and an unused upload stays in storage for hours. A chat message
   // holds 4 files and a memory 5 per partner, so 300 covers a long offline backlog.

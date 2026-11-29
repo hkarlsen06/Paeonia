@@ -8,10 +8,19 @@ import { fetchClerkEmailAddresses } from "./lib/accountDeletionProviders";
 import { isAdminUser } from "./lib/admins";
 import { getCurrentUserId } from "./lib/auth";
 import { banUser, unbanUser } from "./lib/bans";
-import { getByUuid, withTouch } from "./lib/db";
+import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
+import { signMediaUrl } from "./lib/mediaLinks";
+import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { insertNotificationOutbox, listActiveUserDevices, notificationLocaleLanguage } from "./lib/notifications";
+import {
+  MAX_PROBLEM_REPORT_REPLY_LENGTH,
+  OPEN_PROBLEM_REPORT_STATUSES,
+  type ProblemReportDecision,
+  problemReportScreenshots,
+  queueProblemReportReplyPush,
+} from "./lib/problemReports";
 import { nowIso } from "./lib/time";
 
 // The admin area. `lib/admins.ts` says who is an admin. Every function here checks it on
@@ -394,6 +403,133 @@ export const close_correction_request = mutation({
   },
 });
 
+/**
+ * The problem reports that wait for the developer, the one that has waited longest first, at most
+ * 100: what the person wrote, what the app added about their phone, and any reply so far.
+ */
+export const list_open_problem_reports = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const reports: Doc<"problem_reports">[] = [];
+    for (const status of OPEN_PROBLEM_REPORT_STATUSES) {
+      reports.push(
+        ...(await ctx.db
+          .query("problem_reports")
+          .withIndex("by_status_created_at", (q) => q.eq("status", status))
+          .take(OPEN_CASE_LIMIT)),
+      );
+    }
+    reports.sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    return await Promise.all(
+      reports.slice(0, OPEN_CASE_LIMIT).map(async (report) => ({
+        id: report.id,
+        status: report.status,
+        message: report.message,
+        diagnostics: report.diagnostics,
+        reply: report.reply ?? null,
+        user_id: report.user_id,
+        user_display_name: await displayName(ctx, report.user_id),
+        screenshot_count: (await problemReportScreenshots(ctx, report.id)).length,
+        created_at: report.created_at,
+      })),
+    );
+  },
+});
+
+/** How long a screenshot link from `get_problem_report_screenshots` works. */
+const SCREENSHOT_LINK_SECONDS = 900;
+
+/**
+ * Links to a problem report's screenshots, in the order the person attached them, valid for 15
+ * minutes. The person chose to send them to the developer, so only admins read them.
+ */
+export const get_problem_report_screenshots = mutation({
+  args: { p_report_id: v.string() },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const report = await getByUuid(ctx, "problem_reports", uuidArg(args.p_report_id));
+    if (!report) return fail("P0002", "problem report not found");
+    const expiresAtSeconds = Math.floor(Date.now() / 1000) + SCREENSHOT_LINK_SECONDS;
+    const links = [];
+    for (const screenshot of await problemReportScreenshots(ctx, report.id)) {
+      const asset = await getByUuid(ctx, "media_assets", screenshot.media_asset_id);
+      if (!asset || !asset.storage_id || !isUsableMediaAsset(asset)) continue;
+      links.push({
+        media_asset_id: asset.id,
+        signed_url: await signMediaUrl(asset.id, expiresAtSeconds),
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+      });
+    }
+    return links;
+  },
+});
+
+const problemReportDecision = v.union(v.literal("investigating"), v.literal("solved"), v.literal("skipped"));
+
+/**
+ * Sets a problem report's status, adds a reply, or both, for the admin screen and the operator
+ * command alike. A new reply sends the person a push, and More shows a badge until they read it.
+ * Solved and skipped close the report, which starts the year it is kept. Returns false when
+ * nothing changed.
+ */
+async function updateProblemReport(
+  ctx: MutationCtx,
+  report: Doc<"problem_reports">,
+  change: { status?: ProblemReportDecision; reply?: string | null },
+  updatedBy: { adminUserId: string } | { operatorIdentifier: string },
+): Promise<boolean> {
+  const reply = change.reply?.trim() || undefined;
+  if (change.status === undefined && reply === undefined) return fail("23514", "give a status or a reply");
+  if (reply !== undefined && Array.from(reply).length > MAX_PROBLEM_REPORT_REPLY_LENGTH) {
+    return fail("23514", "problem report reply is too long");
+  }
+  const newStatus = change.status !== undefined && change.status !== report.status ? change.status : undefined;
+  const newReply = reply !== undefined && reply !== report.reply ? reply : undefined;
+  if (newStatus === undefined && newReply === undefined) return false;
+
+  const now = nowIso();
+  const patch: Partial<Doc<"problem_reports">> = {};
+  if (newStatus !== undefined) {
+    patch.status = newStatus;
+    patch.closed_at = newStatus === "investigating" ? undefined : now;
+  }
+  if (newReply !== undefined) {
+    patch.reply = newReply;
+    patch.replied_at = now;
+    patch.reply_seen = false;
+  }
+  await ctx.db.patch(report._id, withUpdatedAt(patch));
+  if (newReply !== undefined) await queueProblemReportReplyPush(ctx, { ...report, ...patch });
+  await writeAudit(ctx, {
+    action: "problem_report_updated",
+    ...updatedBy,
+    targetUserId: report.user_id,
+    caseId: report.id,
+  });
+  return true;
+}
+
+/**
+ * Sets a problem report's status to investigating, solved or skipped, adds a reply the person reads
+ * in the app, or both. Returns `{ changed: false }` when the report already had them.
+ */
+export const update_problem_report = mutation({
+  args: {
+    p_report_id: v.string(),
+    p_status: v.optional(v.union(v.null(), problemReportDecision)),
+    p_reply: v.optional(v.union(v.null(), v.string())),
+  },
+  handler: async (ctx, args) => {
+    const adminUserId = await requireAdmin(ctx);
+    const report = await getByUuid(ctx, "problem_reports", uuidArg(args.p_report_id));
+    if (!report) return fail("P0002", "problem report not found");
+    const change = { status: args.p_status ?? undefined, reply: args.p_reply };
+    return { changed: await updateProblemReport(ctx, report, change, { adminUserId }) };
+  },
+});
+
 // ---- Operator commands (`npx convex run`) ----
 
 /** Bans a user from the command line, with the same rules as the admin screen. */
@@ -445,14 +581,15 @@ function waitingSummary(waiting: { count: number; first: string[]; last: string[
 
 /**
  * What waits for the operator and nothing in the app will finish by itself: reports nobody
- * resolved, correction requests nobody answered, and account deletions and PostHog deletes that
- * ran out of tries.
+ * resolved, correction requests nobody answered, problem reports not yet solved or skipped, and
+ * account deletions and PostHog deletes that ran out of tries.
  * Each part holds a count, when its oldest and newest item arrived, and a few ids to act on.
  * The watchdog on the server asks every few minutes and emails when an answer changes. A count
  * stops at the limit, and `newest` still moves with every new item.
  *
  * To clear an item: `moderation:apply_report_moderation_action` (`dismiss` when a report needs no
- * action), `admin:operator_resolve_correction_request`, `accountDeletion:retry_account_deletion_job`,
+ * action), `admin:operator_resolve_correction_request`, `admin:operator_update_problem_report`
+ * (`solved` or `skipped`), `accountDeletion:retry_account_deletion_job`,
  * `analytics:retry_analytics_deletions`.
  */
 export const operator_inbox = internalQuery({
@@ -484,6 +621,14 @@ export const operator_inbox = internalQuery({
       add(corrections, rows, rows[0]?.requested_at, (await waiting().order("desc").first())?.requested_at);
     }
 
+    const problems = empty();
+    for (const status of OPEN_PROBLEM_REPORT_STATUSES) {
+      const waiting = () =>
+        ctx.db.query("problem_reports").withIndex("by_status_created_at", (q) => q.eq("status", status));
+      const rows = await waiting().take(INBOX_LIMIT);
+      add(problems, rows, rows[0]?.created_at, (await waiting().order("desc").first())?.created_at);
+    }
+
     const deletions = empty();
     const stuck = () =>
       ctx.db.query("account_deletion_jobs").withIndex("by_status_updated_at", (q) => q.eq("status", "attention_required"));
@@ -504,9 +649,33 @@ export const operator_inbox = internalQuery({
     return {
       reports: waitingSummary(reports),
       correction_requests: waitingSummary(corrections),
+      problem_reports: waitingSummary(problems),
       account_deletions: waitingSummary(deletions),
       analytics_deletions: waitingSummary(analytics),
     };
+  },
+});
+
+/**
+ * Sets a problem report's status or replies to it from the command line, with the same rules as the
+ * admin screen. `p_reply` is what the person reads in the app, so write it for them. Returns false
+ * when nothing changed.
+ */
+export const operator_update_problem_report = internalMutation({
+  args: {
+    p_report_id: v.string(),
+    p_status: v.optional(problemReportDecision),
+    p_reply: v.optional(v.string()),
+    p_operator: v.string(),
+  },
+  handler: async (ctx, args): Promise<boolean> => {
+    const operator = args.p_operator.trim();
+    if (operator === "") fail("23514", "operator identifier is required");
+    const report = await getByUuid(ctx, "problem_reports", uuidArg(args.p_report_id));
+    if (!report) return fail("P0002", "problem report not found");
+    return await updateProblemReport(ctx, report, { status: args.p_status, reply: args.p_reply }, {
+      operatorIdentifier: operator,
+    });
   },
 });
 

@@ -18,7 +18,7 @@ import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { addDaysToInstant, nowIso } from "./lib/time";
-import { signMediaUrl } from "./media";
+import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
 

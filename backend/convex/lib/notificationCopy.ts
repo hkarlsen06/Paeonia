@@ -455,6 +455,8 @@ export function notificationAlertBody(
     }
     case "admin_case_opened":
       return nb ? "Åpne Admin i Mer-fanen for å gå gjennom den." : "Open Admin in the More tab to review it.";
+    case "problem_report_replied":
+      return nb ? "Trykk for å lese det." : "Tap to read it.";
     default:
       return null;
   }
@@ -631,10 +633,15 @@ export async function notificationAlertTitle(
       return nb ? "Betalingen din gikk ikke gjennom" : "Your payment didn't go through";
     case "subscription_running":
       return nb ? "Abonnementet ditt er aktivt" : "Your subscription is running";
+    case "problem_report_replied":
+      return nb ? "Du har fått svar på rapporten din" : "Your report has a reply";
     case "admin_case_opened":
       // Paeonia's own voice, to an admin. Never who filed it, about whom, or what it says.
       if (payload.case_kind === "correction_request") {
         return nb ? "En ny forespørsel om retting venter" : "A new correction request is waiting";
+      }
+      if (payload.case_kind === "problem_report") {
+        return nb ? "En ny problemrapport venter" : "A new problem report is waiting";
       }
       return nb ? "En ny rapport venter" : "A new report is waiting";
     case "subscription_ending": {

@@ -81,6 +81,12 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .first();
   if (widgetPhoto !== null) return true;
 
+  const screenshot = await ctx.db
+    .query("problem_report_screenshots")
+    .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
+    .first();
+  if (screenshot !== null) return true;
+
   const letters = await ctx.db
     .query("letters")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))

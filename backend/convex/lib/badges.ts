@@ -10,9 +10,10 @@ import { addMs, nowIso } from "./time";
 import { topicsWaitingQuestionIds } from "./topics";
 import { pushStatus } from "./pushStatus";
 
-// The app icon counts outstanding conversations, games, unseen partner stories and unopened letters.
-// A question with both an unopened answer and unread messages counts once.
-// Reminders, streaks and the trial notice never count. Notification preferences filter the icon.
+// The app icon counts outstanding conversations, games, unseen partner stories, unopened letters and
+// replies to problem reports the person has not read. A question with both an unopened answer and
+// unread messages counts once. Reminders, streaks and the trial notice never count. Notification
+// preferences filter the icon, except for replies, which have no switch.
 // The server sends the number as `aps.badge`: in every alert, and in a badge-only push
 // (`queueBadgeUpdate`) when something was read on another phone.
 //
@@ -35,11 +36,13 @@ export type BadgeCounts = {
   games: number;
   /** The partner's stories still on the Us tab that this person has not opened, and their delivered unopened letters. */
   us: number;
+  /** Replies to this person's problem reports that they have not read, shown on More. */
+  more: number;
   /** The tabs' items of the kinds whose alerts are on in Notifications. */
   icon: number;
 };
 
-const NO_BADGES: BadgeCounts = { questions: 0, games: 0, us: 0, icon: 0 };
+const NO_BADGES: BadgeCounts = { questions: 0, games: 0, us: 0, more: 0, icon: 0 };
 
 /** What waits for `userId`. All zero without an entitled couple. */
 export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: string = nowIso()): Promise<BadgeCounts> {
@@ -53,6 +56,7 @@ export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: st
   const stories = await unseenStories(ctx, coupleId, userId, now);
   const letters = await unopenedLetters(ctx, coupleId, userId);
   const games = await gamesWaitingFor(ctx, coupleId, userId);
+  const replies = await unreadProblemReportReplies(ctx, userId);
   const preference = await ctx.db
     .query("notification_preferences")
     .withIndex("by_user_id", (q) => q.eq("user_id", userId))
@@ -68,12 +72,14 @@ export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: st
   const icon = iconConversations.size +
     (allows("story_posted") ? stories : 0) +
     (allows("letter_arrived") ? letters : 0) +
-    (allows("game_turn_ready") ? games : 0);
+    (allows("game_turn_ready") ? games : 0) +
+    replies;
   return {
     // The Questions tab lists every chat: a question's, a memory's and a story's.
     questions: new Set([...chats, ...answers]).size,
     games,
     us: stories + letters,
+    more: replies,
     icon,
   };
 }
@@ -154,6 +160,18 @@ async function unopenedLetters(ctx: ReaderCtx, coupleId: string, userId: string)
       q.eq("couple_id", coupleId).eq("recipient_user_id", userId).eq("deleted_at", undefined).eq("state", "delivered"))
     .take(MAX_WAITING_LETTERS);
   return letters.filter((letter) => letter.moderation_status === "visible").length;
+}
+
+/** The most unread replies the icon counts. A person has a handful of reports at most. */
+const MAX_UNREAD_REPLIES = 99;
+
+/** Replies to this person's problem reports that they have not read since (`problemReports.ts`). */
+async function unreadProblemReportReplies(ctx: ReaderCtx, userId: string): Promise<number> {
+  const reports = await ctx.db
+    .query("problem_reports")
+    .withIndex("by_user_id_reply_seen", (q) => q.eq("user_id", userId).eq("reply_seen", false))
+    .take(MAX_UNREAD_REPLIES);
+  return reports.length;
 }
 
 /**

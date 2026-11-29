@@ -10,6 +10,7 @@ import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
+import { signMediaUrl } from "./lib/mediaLinks";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { isJsonObject } from "./lib/json";
@@ -53,22 +54,6 @@ export const update_accessibility_text = mutation({
   args: updateMediaAlternativeArgs,
   handler: async (ctx, args) => updateMediaAlternative(ctx, await requireUserId(ctx), args),
 });
-
-// --- Signed download URLs ---------------------------------------------------
-
-function mediaUrlSecret(): string {
-  const secret = process.env.PAEONIA_MEDIA_URL_SECRET;
-  if (!secret) throw new Error("PAEONIA_MEDIA_URL_SECRET is not set");
-  return secret;
-}
-
-/** `GET /media` link for an asset, valid until `expiresAtSeconds` (unix time). */
-export async function signMediaUrl(assetId: string, expiresAtSeconds: number): Promise<string> {
-  const site = process.env.CONVEX_SITE_URL;
-  if (!site) throw new Error("CONVEX_SITE_URL is not set");
-  const sig = await hmacSha256Hex(mediaUrlSecret(), `${assetId}.${expiresAtSeconds}`);
-  return `${site.replace(/\/+$/, "")}/media?asset=${assetId}&exp=${expiresAtSeconds}&sig=${sig}`;
-}
 
 // --- Upload reservation -----------------------------------------------------
 
@@ -156,6 +141,14 @@ export const create_pending_media_upload = mutation({
           }
           bucket = "profile-photos";
           storagePath = `${userId}/${assetId}.${extension}`;
+        } else if (purpose === "problem_report_screenshot") {
+          // A screenshot for a problem report (problemReports.ts). The report id is the client's, and
+          // `send_problem_report` names the screenshots. Anyone signed in can report a problem.
+          if (kind !== "problem_report" || mediaType !== "image" || coupleArg !== undefined) {
+            fail("23514", "problem report screenshot upload contract is invalid");
+          }
+          bucket = "problem-reports";
+          storagePath = `${userId}/${parentId}/${assetId}.${extension}`;
         } else if (["memory_photo", "voice_note", "daily_answer_media", "thread_media"].includes(purpose)) {
           if (coupleArg === undefined) fail("23514", "relationship media requires a couple id");
           if (!(await canAccessCoupleContent(ctx, userId, coupleArg))) {
