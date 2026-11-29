@@ -152,8 +152,13 @@ final class PartnerPresenceModel {
         self.now = now
     }
 
+    /// The app has finished opening: its intro has ended and the link it opened with, if any, has
+    /// opened what it leads to. Until then the avatar waits, so it never shows and then goes to its
+    /// tab for a cover that link opens. `MainTabView` sets it.
+    var hasLaunched = true
+
     /// The partner shows as their avatar, here or away, while no call is up.
-    var isShown: Bool { status != nil }
+    var isShown: Bool { hasLaunched && status != nil }
 
     /// How the avatar is drawn.
     var mode: PresencePillMode { pill.mode }

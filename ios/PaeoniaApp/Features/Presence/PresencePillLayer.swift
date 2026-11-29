@@ -53,6 +53,12 @@ struct PresencePillLayer: View {
         .animation(motion, value: model.unreadChats.count)
         // A chat's composer comes on screen, or the keyboard lifts it, and the avatar moves above it.
         .animation(motion, value: overlay.controlsTop)
+        // Over a cover, the avatar first shows as its tab, without going there.
+        .onAppear {
+            var appearing = Transaction()
+            appearing.disablesAnimations = true
+            withTransaction(appearing) { lookAtCovers() }
+        }
         .task { await followCovers() }
         // The window's layer stays the same, so VoiceOver hears of a new notice only from here.
         .onChange(of: model.mode.shownNotice) { _, notice in
@@ -66,15 +72,19 @@ struct PresencePillLayer: View {
     private func followCovers() async {
         defer { model.coversClosed() }
         while !Task.isCancelled {
-            if PaeoniaAppWindow.isCovered {
-                model.coverOpened(tuckingAt: overlay.spot.edge)
-            } else {
-                model.coversClosed()
-            }
-            let holdsUnsavedWork = AppCovers.holdUnsavedWork
-            if holdsUnsavedWork != coversHoldUnsavedWork { coversHoldUnsavedWork = holdsUnsavedWork }
+            lookAtCovers()
             try? await Task.sleep(for: .milliseconds(250))
         }
+    }
+
+    private func lookAtCovers() {
+        if PaeoniaAppWindow.isCovered {
+            model.coverOpened(tuckingAt: overlay.spot.edge)
+        } else {
+            model.coversClosed()
+        }
+        let holdsUnsavedWork = AppCovers.holdUnsavedWork
+        if holdsUnsavedWork != coversHoldUnsavedWork { coversHoldUnsavedWork = holdsUnsavedWork }
     }
 
     // MARK: - The avatar, its notice and its toolbar

@@ -182,6 +182,8 @@ struct MainTabView: View {
     @State var pendingCallDeepLink: CallDeepLink?
     /// Until when a notification tap waits for the sheets it closed to leave the screen.
     @State var modalsLeaveBy: ContinuousClock.Instant?
+    /// The link the app opened with, or none, has opened what it leads to.
+    @State var launchLinkOpened = false
     /// The streak moment: once per counted day on this phone, with a milestone or a free
     /// save in its own words. The streak badge replays a milestone for the rest of that day.
     @State var streakMilestone: StreakMilestoneMoment?
@@ -483,6 +485,7 @@ struct MainTabView: View {
         }
         .task(id: deepLink.wrappedValue) {
             await handleDeepLink(deepLink.wrappedValue)
+            if !Task.isCancelled { launchLinkOpened = true }
         }
     }
 

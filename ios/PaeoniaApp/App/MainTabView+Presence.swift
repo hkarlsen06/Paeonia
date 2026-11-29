@@ -48,6 +48,9 @@ extension MainTabView {
             }
             .task(id: presenceRunKey) { await runPresence(presenceRunKey) }
             .onChange(of: isHere, initial: true) { _, isHere in presenceModel.isHere = isHere }
+            .onChange(of: launchIntroComplete && launchLinkOpened, initial: true) { _, hasLaunched in
+                presenceModel.hasLaunched = hasLaunched
+            }
             .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }
             .onChange(of: partnerLastInAppAt, initial: true) { _, date in presenceModel.lastInAppAt = date }
