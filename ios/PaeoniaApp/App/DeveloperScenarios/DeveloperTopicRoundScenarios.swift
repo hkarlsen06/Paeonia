@@ -7,7 +7,7 @@
   nonisolated extension DeveloperScenario {
     static let topicRounds: [DeveloperScenario] = [
       topicRoundPicker, topicRoundAnswering, topicRoundLockedIn, topicRoundPartnerAbsent, topicRoundReveal,
-      topicRoundMatch, topicRoundText, topicRoundFinished,
+      topicRoundMatch, topicRoundSplit, topicRoundText, topicRoundFinished,
     ]
 
     static let topicRoundPicker = DeveloperScenario(
@@ -46,6 +46,11 @@
       "topic-round-match", "Topics · live round, same answer",
       "Both cards turned over on the same pick, with the match count", .questions
     ) { _ in DeveloperTopicRoundScreenHost(stage: .match) }
+
+    static let topicRoundSplit = DeveloperScenario(
+      "topic-round-split", "Topics · live round, different answers",
+      "Both cards turned over on different picks, with no headline", .questions
+    ) { _ in DeveloperTopicRoundScreenHost(stage: .split) }
 
     static let topicRoundText = DeveloperScenario(
       "topic-round-text", "Topics · live round, words",
@@ -128,6 +133,8 @@
       case reveal
       /// Both picked "By the sea".
       case match
+      /// You picked "By the sea" and Robin "In the mountains".
+      case split
       /// Both wrote an answer to the words question.
       case text
       /// Every question a round asks in Travel and places has both answers.
@@ -180,7 +187,7 @@
 
     nonisolated static func round(for stage: Stage) -> TopicRound {
       switch stage {
-      case .fresh, .answering, .lockedIn, .reveal, .match: TopicRound(topicKey: travel, questionID: pick.id)
+      case .fresh, .answering, .lockedIn, .reveal, .match, .split: TopicRound(topicKey: travel, questionID: pick.id)
       case .text, .finished: TopicRound(topicKey: travel, questionID: words.id)
       }
     }
@@ -235,6 +242,9 @@
       case .lockedIn, .reveal:
         [(pick, Answers(own: .option(.first))), (person, Answers()), (words, Answers()), (voice, Answers())]
       case .match: [(pick, samePick), (person, Answers()), (words, Answers()), (voice, Answers())]
+      case .split:
+        [(pick, Answers(own: .option(.first), partner: .option(.second), revealed: true)), (person, Answers()),
+         (words, Answers()), (voice, Answers())]
       case .text, .finished: [(pick, samePick), (person, lostFirst), (words, wrote), (voice, Answers())]
       }
     }

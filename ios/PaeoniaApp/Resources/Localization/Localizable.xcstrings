@@ -56482,24 +56482,6 @@
         }
       }
     },
-    "topics.round.reveal.split" : {
-      "comment" : "Headline when the partners picked different options in a live topic round. %1$@ is the option this person picked, %2$@ is the partner's name, %3$@ is the option the partner picked.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You picked %1$@ and %2$@ picked %3$@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du valgte %1$@, og %2$@ valgte %3$@"
-          }
-        }
-      }
-    },
     "topics.round.status.lockedIn" : {
       "comment" : "Shown on a face-down card in a live topic round once that person has answered. The answer shows when both have answered.",
       "extractionState" : "manual",

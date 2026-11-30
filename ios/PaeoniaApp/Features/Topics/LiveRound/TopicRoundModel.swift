@@ -195,10 +195,11 @@ final class TopicRoundModel: Identifiable {
         phase.isRevealed ? answer(question?.partnerAnswerDetail) : nil
     }
 
-    /// The line over the turned cards for a pick. Words get none.
+    /// The line under the turned cards when it says more than the cards: the same pick, or two people
+    /// who each picked themselves or each other. Two different options and words get none.
     var revealHeadline: String? {
         guard let question, case let .revealed(match) = phase,
-              let own = question.ownAnswerDetail, let partner = question.partnerAnswerDetail
+              let own = question.ownAnswerDetail, question.partnerAnswerDetail != nil
         else { return nil }
         switch match {
         case .same:
@@ -206,14 +207,9 @@ final class TopicRoundModel: Identifiable {
         case .none:
             return nil
         case .different:
-            if own.selectedUserID != nil {
-                // Two different picks of two people: each picked themselves, or each picked the other.
-                return String(localized: own.selectedUserID == participants.currentUserID
-                    ? .topicsRoundRevealBothThemselves : .topicsRoundRevealEachOther)
-            }
-            return String(localized: .topicsRoundRevealSplit(
-                answer(own) ?? "", participants.partnerName, answer(partner) ?? ""
-            ))
+            guard own.selectedUserID != nil else { return nil }
+            return String(localized: own.selectedUserID == participants.currentUserID
+                ? .topicsRoundRevealBothThemselves : .topicsRoundRevealEachOther)
         }
     }
 
