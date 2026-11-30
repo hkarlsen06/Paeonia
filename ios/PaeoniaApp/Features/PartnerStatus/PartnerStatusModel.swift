@@ -9,7 +9,9 @@ import Observation
 final class PartnerStatusModel {
     /// The last reading. It stays while the subscription is down, because each value carries the
     /// time it was read and the views hide one that is too old. Whether the partner is in the app
-    /// carries no such time, so it is cleared until the next reading (`forgetPartnerPresence`).
+    /// carries no such time. It stays as the app comes back to the front, so the line under the
+    /// partner's portrait doesn't blink and move the avatars, and the first reading corrects it.
+    /// A failed reading clears it (`forgetPartnerPresence`).
     private(set) var reading: PartnerStatusReading?
     /// "Share my battery", as the switch shows it. It moves at once and goes back if the save fails.
     private(set) var sharesBattery = true
@@ -75,7 +77,6 @@ final class PartnerStatusModel {
             reading = nil
             lastFreshStatusRequest = nil
         }
-        forgetPartnerPresence()
         // A Focus that changed while the app was closed may not have reached the server.
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
@@ -84,9 +85,10 @@ final class PartnerStatusModel {
         defer { freshStatus.cancel() }
         let keepFresh = Task { await keepFreshWhilePartnerInApp() }
         defer { keepFresh.cancel() }
+        // The last run set the usual cadence as it ended, so a partner still in the app counts as new.
+        var wasPartnerInApp = false
         for await next in gateway.readings() {
             guard !Task.isCancelled else { return }
-            let wasPartnerInApp = isPartnerInApp
             if let next {
                 reading = next
                 if next.weather != nil, !hasSavedWeatherMark {
@@ -98,7 +100,10 @@ final class PartnerStatusModel {
             } else {
                 forgetPartnerPresence()
             }
-            if isPartnerInApp != wasPartnerInApp { partnerInAppChanged() }
+            if isPartnerInApp != wasPartnerInApp {
+                wasPartnerInApp = isPartnerInApp
+                partnerInAppChanged()
+            }
         }
     }
 
