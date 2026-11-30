@@ -116,6 +116,13 @@ struct CallScreen: View {
             stage: stage, session: session, corner: previewCorner, turn: turn, screen: screenSize)
     }
 
+    /// Over a camera under Reduce Motion the previews and the pill stay put while the controls fade. Over a
+    /// shared screen the stage fades instead (`changeStage`), so the partner's camera moves into the corner
+    /// the controls leave.
+    private var makesRoomForControls: Bool {
+        showsHUD || (reduceMotion && !isPartnerScreenMain)
+    }
+
     private var hasMainVideo: Bool {
         stage.main != nil
     }
@@ -137,10 +144,7 @@ struct CallScreen: View {
             CallScreenBackground(isMoving: !hasMainVideo)
             CallScreenStage(
                 engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
-                // Over a camera under Reduce Motion the previews stay put while the controls fade. Over a
-                // shared screen the stage fades instead (`changeStage`), so the partner's camera moves
-                // into the corner the controls leave.
-                makesRoomForControls: showsHUD || (reduceMotion && !isPartnerScreenMain),
+                makesRoomForControls: makesRoomForControls,
                 controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
@@ -352,7 +356,7 @@ struct CallScreen: View {
     private var pillPlacement: CallPlacePillPlacement {
         CallPlacePillPlacement(
             pillHeight: hudPlacePill == nil ? nil : placePillHeight,
-            controlsShow: showsHUD || reduceMotion, bottomHeight: bottomHeight ?? 0,
+            makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
             controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.main == .local)
     }
 

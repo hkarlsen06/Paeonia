@@ -61,11 +61,10 @@ struct CallStageView: View {
                 }
             }
             if let placePill, let slot = layout.pill {
+                // Measured inside the width it gets, so a wrapped pill reports all its lines.
                 CallPlacePill(content: placePill, open: openPlace, wraps: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: slot.maxWidth)
-                    .fixedSize(horizontal: true, vertical: false)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { pillSize = $0 }
+                    .frame(maxWidth: slot.maxWidth)
                     .position(slot.center)
                     .zIndex(2)
                     .transition(.opacity)

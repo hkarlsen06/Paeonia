@@ -17,14 +17,16 @@ struct PresencePlacePill: View {
     var open: (() -> Void)?
     /// How much bigger than under the floating picture it draws, for a bigger face.
     var scale: CGFloat = 1
-    /// The words wrap to a second line where the pill gets less width than they need.
+    /// Where the pill gets less width than its words need, the icon keeps the first line and the rest
+    /// wraps under it.
     var wraps = false
 
-    /// The clear room above and below the capsule that makes its tap target 44 points tall, the
-    /// smallest Apple's guidelines allow.
-    static let tapMargin: CGFloat = 8
+    /// The clear room above and below the capsule that makes a one-line pill's tap target 44 points tall,
+    /// the smallest Apple's guidelines allow. Every pill has exactly this much, so whatever lines one up
+    /// lines up its capsule.
+    nonisolated static let tapMargin: CGFloat = 8
     /// The capsule's height under the floating picture.
-    static let height: CGFloat = 28
+    nonisolated static let height: CGFloat = 28
 
     var body: some View {
         Group {
@@ -41,27 +43,68 @@ struct PresencePlacePill: View {
     }
 
     private var label: some View {
-        HStack(spacing: PaeoniaSpacing.space4 * scale) {
-            icon
-            // A place's name is short, so the pill always fits it whole, also while its width animates.
-            Text(verbatim: title)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .lineLimit(wraps ? 2 : 1)
-                .fixedSize(horizontal: !wraps, vertical: true)
-                // The inset one line gets from the pill's height, so wrapped words keep it too.
-                .padding(.vertical, (PaeoniaSpacing.space4 + PaeoniaSpacing.space2) * scale)
+        lines
+            // The inset one line gets from the pill's height, so wrapped words keep it too.
+            .padding(.vertical, (PaeoniaSpacing.space4 + PaeoniaSpacing.space2) * scale)
+            // An icon has no backing of its own, so it needs room from the capsule's round end too, less
+            // than words because a symbol's frame already has some.
+            .padding(.leading, (hasIcon ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) * scale)
+            .padding(.trailing, PaeoniaSpacing.space12 * scale)
+            .frame(minHeight: Self.height * scale)
+            // As round as a one-line capsule, so a wrapped pill keeps its ends.
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height * scale / 2))
+            .padding(.vertical, Self.tapMargin)
+            .contentShape(.rect)
+    }
+
+    /// One line, or where it wraps, as many words as fit beside the icon and the rest under them. One
+    /// `Text` would wrap under the icon's column and leave the room beside the icon for one short word.
+    @ViewBuilder
+    private var lines: some View {
+        if wraps {
+            let parts = title.split(separator: " ").map(String.init)
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: parts.count, through: hasIcon ? 0 : 1, by: -1)), id: \.self) { count in
+                    VStack(spacing: 0) {
+                        firstLine(parts.prefix(count).joined(separator: " "))
+                        if count < parts.count {
+                            words(parts.dropFirst(count).joined(separator: " "))
+                                .fixedSize(horizontal: false, vertical: true)
+                                // So the split is judged by its first line alone, and the rest wraps.
+                                .frame(idealWidth: 0)
+                        }
+                    }
+                    // Wrapped, it takes all the width it gets, so its edges line up with what sets that width.
+                    .frame(maxWidth: count < parts.count ? .infinity : nil)
+                }
+            }
+        } else {
+            firstLine(title)
         }
-        // An icon has no backing of its own, so it needs room from the capsule's round end too, less
-        // than words because a symbol's frame already has some.
-        .padding(.leading, (hasIcon ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) * scale)
-        .padding(.trailing, PaeoniaSpacing.space12 * scale)
-        .frame(minHeight: Self.height * scale)
-        // As round as a one-line capsule, so a wrapped pill keeps its ends.
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height * scale / 2))
-        .frame(minHeight: Self.height + 2 * Self.tapMargin)
-        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private func firstLine(_ text: String) -> some View {
+        if text.isEmpty {
+            icon
+        } else {
+            HStack(spacing: PaeoniaSpacing.space4 * scale) {
+                // Taller than a line of words, so it takes no height of its own and every line stays as
+                // tall as the next.
+                if hasIcon {
+                    icon.frame(height: 0)
+                }
+                // A place's name is short, so one line fits it whole, also while the pill's width animates.
+                words(text).fixedSize()
+            }
+        }
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
     }
 
     private var title: String {

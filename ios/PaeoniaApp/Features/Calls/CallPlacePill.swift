@@ -29,24 +29,26 @@ extension CallPlacePill {
 nonisolated struct CallPlacePillPlacement: Equatable {
     /// Nil while no pill shows over the video.
     let pillHeight: CGFloat?
-    /// False while the controls hide and the pill moves down into their room.
-    let controlsShow: Bool
+    /// False while the controls hide and the previews and the pill move down into their room.
+    let makesRoomForControls: Bool
     let bottomHeight: CGFloat
     /// The call's row of buttons, the bottom of `bottomHeight`.
     let controlsRowHeight: CGFloat
     /// The row over the call's buttons holds only the flip button, at its end.
     let besideFlip: Bool
 
-    /// Above the controls, or level with a lone flip button. While they hide, at the bottom of the safe
-    /// area, where its tap margin leaves the capsule a small margin.
+    /// Level with a lone flip button. Otherwise the capsule's bottom sits where the previews' room ends,
+    /// so it lines up with a preview in a bottom corner, and its tap margin hangs below.
     var pillBottom: CGFloat {
-        guard controlsShow else { return bottomHeight + CallScreen.bottomPadding }
-        return (besideFlip ? bottomHeight - controlsRowHeight : 0) - PaeoniaSpacing.space16
+        if makesRoomForControls, besideFlip { return bottomHeight - controlsRowHeight - PaeoniaSpacing.space16 }
+        let room = CallStageLayout.margins(
+            safeArea: EdgeInsets(), controlsHeight: makesRoomForControls ? bottomHeight : nil)
+        return bottomHeight + CallScreen.bottomPadding - room.bottom + PresencePlacePill.tapMargin
     }
 
     /// Above the controls, and above the pill when it sits there.
     var noticesBottom: CGFloat {
-        let bottom = controlsShow ? -PaeoniaSpacing.space16 : bottomHeight
+        let bottom = makesRoomForControls ? -PaeoniaSpacing.space16 : bottomHeight
         guard let pillHeight else { return bottom }
         return min(bottom, pillBottom - pillHeight - PaeoniaSpacing.space8)
     }

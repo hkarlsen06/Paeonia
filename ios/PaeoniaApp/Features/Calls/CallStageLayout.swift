@@ -85,12 +85,13 @@ nonisolated struct CallStageLayout {
     }
 
     /// The room the previews and a fitted shared screen leave around `safeArea`, on screen. With
-    /// `controlsHeight`, the height from the bottom of the safe area to the top of the controls' stack,
-    /// they leave room for the chevron's row and the controls. With nil, as while the controls are hidden,
-    /// they leave none.
+    /// `controlsHeight`, the height of the controls' stack, which sits `CallScreen.bottomPadding` above the
+    /// bottom of the safe area, they leave room for the chevron's row and the controls. With nil, as while
+    /// the controls are hidden, they leave none. The pill above the controls sits on the bottom edge too
+    /// (`CallPlacePillPlacement`).
     static func margins(safeArea insets: EdgeInsets, controlsHeight: CGFloat?) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
-        let controls = controlsHeight.map { $0 + PaeoniaSpacing.space24 + PaeoniaSpacing.space16 }
+        let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
         return EdgeInsets(
             top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
             leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding,
@@ -143,8 +144,7 @@ nonisolated struct CallStageLayout {
             let around = sharedScreen == .full ? box : room
             let fitted = Self.screen(
                 ratio, in: box, nearest: CGPoint(x: around.midX, y: around.midY), pill: pillSize,
-                pillRoom: PillRoom(previews: rects, arrangement: plan.arrangement, room: room, bounds: bounds,
-                                   corner: corner))
+                pillRoom: PillRoom(previews: rects, arrangement: plan.arrangement, room: room, corner: corner))
             tiles[.partnerScreen] = Tile(
                 center: onScreen(CGPoint(x: fitted.frame.midX, y: fitted.frame.midY)), size: fitted.frame.size)
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
@@ -187,12 +187,14 @@ nonisolated struct CallStageLayout {
         }
         let screen = fitted(in: box)
         guard let pill else { return (screen, nil) }
-        if let slot = pillRoom.slot(for: pill, beside: screen) { return (screen, slot) }
+        if let slot = pillRoom.slot(for: pill) { return (screen, slot) }
+        // The capsule's bottom on the box's, and its tap margin as the gap above it.
+        let margin = PresencePlacePill.tapMargin
         var shorter = box
-        shorter.size.height = max(0, box.height - pill.height)
+        shorter.size.height = max(0, box.height - pill.height + margin)
         let shrunk = fitted(in: shorter)
         return (shrunk, PillSlot(
-            center: CGPoint(x: shrunk.midX, y: shorter.maxY + pill.height / 2), maxWidth: shorter.width))
+            center: CGPoint(x: shrunk.midX, y: box.maxY - pill.height / 2 + margin), maxWidth: shorter.width))
     }
 
     /// Where the pill can go after the previews beside a fitted shared screen, as the person sees it.
@@ -203,14 +205,12 @@ nonisolated struct CallStageLayout {
         let previews: [CGRect]
         let arrangement: Arrangement
         let room: CGRect
-        /// The screen's safe area.
-        let bounds: CGRect
         let corner: CallPreviewCorner
 
-        /// After the last preview, toward the middle, clear of `screen`. Under a column the pill may reach
-        /// past the column's edges into the gap beside the screen and the screen's margin, and wraps to
-        /// fit. Nil when the previews leave no room.
-        func slot(for pill: CGSize, beside screen: CGRect) -> PillSlot? {
+        /// After the last preview, toward the middle. Under a column the pill keeps inside the column's
+        /// edges and wraps to fit, and its capsule sits a preview's gap from the last one. Nil when the
+        /// previews leave no room.
+        func slot(for pill: CGSize) -> PillSlot? {
             guard let last = previews.last else { return nil }
             let stack = previews.reduce(last) { $0.union($1) }
             let leading = corner.horizontal == .leading
@@ -218,14 +218,10 @@ nonisolated struct CallStageLayout {
             switch arrangement {
             case .column:
                 let half = pill.height / 2
-                let y = corner.vertical == .top ? last.maxY + gap + half : last.minY - gap - half
-                let lower = leading ? bounds.minX + gap : screen.maxX + gap
-                let upper = leading ? screen.minX - gap : bounds.maxX - gap
-                let span = upper - lower
-                guard y - half >= room.minY, y + half <= room.maxY, span >= Self.narrowest else { return nil }
-                let width = min(pill.width, span)
-                let x = min(max(stack.midX, lower + width / 2), upper - width / 2)
-                return PillSlot(center: CGPoint(x: x, y: y), maxWidth: span)
+                let away = gap + half - PresencePlacePill.tapMargin
+                let y = corner.vertical == .top ? last.maxY + away : last.minY - away
+                guard y - half >= room.minY, y + half <= room.maxY, stack.width >= Self.narrowest else { return nil }
+                return PillSlot(center: CGPoint(x: stack.midX, y: y), maxWidth: stack.width)
             case .row:
                 let edge = leading ? last.maxX + gap : last.minX - gap
                 let span = leading ? room.maxX - edge : edge - room.minX
