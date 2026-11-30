@@ -217,9 +217,16 @@ private struct CallOverlayHost: ViewModifier {
             }
     }
 
-    /// Gives the partner's shared screen the big spot, and says whether "Just us" can open.
+    /// Gives the partner's shared screen the big spot, says whether "Just us" can open, and tells the
+    /// partner's phone how big their camera shows here. That goes on in the background too, where no
+    /// view draws, so it hears the model and not a view's change.
     private func followingTheCall(_ content: Content) -> some View {
         content
+            .task {
+                for await size in Observations({ [model] in model.partnerCameraShown }) {
+                    center.engine.setPartnerCameraShown(size)
+                }
+            }
             // The partner shares their screen to show it, so it fills the call screen.
             .onChange(of: center.session?.isPartnerSharingScreen == true) { _, isSharing in
                 guard isSharing else { return }

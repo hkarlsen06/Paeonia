@@ -349,7 +349,7 @@ extension CallMediaProbe {
             if tuned {
                 CallCodecs.limitVideo(
                     caller.videoSender,
-                    to: CallVideoLimits(heat: phase.heat, besideScreen: true)
+                    to: CallVideoLimits(heat: phase.heat, shown: .small)
                 )
                 let screenLimits = CallVideoLimits.screen(heat: phase.heat)
                 CallCodecs.limitScreen(caller.screenSender, to: screenLimits)
@@ -553,7 +553,7 @@ struct ScreenPhase {
 
     /// One frame a second over the camera's limit beside the screen, for the stats' rounding.
     var cameraMax: Double {
-        Double(CallVideoLimits(heat: heat, besideScreen: true).maxFramesPerSecond + 1)
+        Double(CallVideoLimits(heat: heat, shown: .small).maxFramesPerSecond + 1)
     }
 
     static let all = [

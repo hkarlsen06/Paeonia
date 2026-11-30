@@ -146,6 +146,11 @@ extension CallEngine: CallEngineActions {
         pictureInPicture.setPresence(presence)
     }
 
+    func setPartnerCameraShown(_ size: CallShownSize) {
+        partnerCameraShown = size
+        run?.media?.setPartnerCameraShown(size)
+    }
+
     /// Asks the system to do something to the call, so its call UI stays in step. The system
     /// hands the request back to `handle(_:)`. `ifRefused` runs when the system has no such call.
     private func requestSystem(

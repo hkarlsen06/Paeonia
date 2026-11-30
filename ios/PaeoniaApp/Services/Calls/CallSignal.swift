@@ -33,6 +33,8 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case sleep(CallSleepWire)
         /// Whether the sender's person seems to sleep, with the sender's own counter (`CallSleep`).
         case rest(CallRest, counter: Int)
+        /// How big the sender shows this phone's camera, or would once it turns on.
+        case shown(CallShownSize)
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -97,6 +99,7 @@ nonisolated extension CallSignal: Codable {
         case version
         case rest
         case counter
+        case size
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -132,6 +135,7 @@ nonisolated extension CallSignal: Codable {
         case "together": message = try .together(Self.decodeTogether(from: container))
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
         case "rest": message = try Self.decodeRest(from: container)
+        case "shown": message = try .shown(container.decode(CallShownSize.self, forKey: .size))
         case "restart": message = .restart
         default:
             guard let capture = CallCapture(rawValue: type) else {
@@ -142,7 +146,7 @@ nonisolated extension CallSignal: Codable {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(callID, forKey: .callID)
@@ -181,6 +185,9 @@ nonisolated extension CallSignal: Codable {
             try Self.encode(wire, to: &container)
         case let .rest(rest, counter):
             try Self.encode(rest, counter: counter, to: &container)
+        case let .shown(size):
+            try container.encode("shown", forKey: .type)
+            try container.encode(size, forKey: .size)
         case .restart:
             try container.encode("restart", forKey: .type)
         }
@@ -279,6 +286,9 @@ nonisolated extension CallSignal {
         return try .rest(rest, counter: container.decode(Int.self, forKey: .counter))
     }
 }
+
+/// A `shown` message: `{"type": "shown", "size": "small"}`, or `"large"`.
+nonisolated extension CallShownSize: Codable {}
 
 /// Sent as `"off"`, `"on"` or `"paused"`.
 nonisolated extension CallCameraState: Codable {

@@ -240,6 +240,8 @@
     }
 
     func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
+
+    func setPartnerCameraShown(_: CallShownSize) {}
   }
 
   /// Puts a local flow's call center in the environment. Without one, a call center from outside

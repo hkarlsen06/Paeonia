@@ -30,6 +30,11 @@ nonisolated struct CallStageOrder: Equatable {
         return CallStage(main: first, previews: Array(shown.dropFirst()))
     }
 
+    /// The partner's camera fills the screen, or would once they turn it on.
+    func showsPartnerBig(in session: CallSession) -> Bool {
+        order.first { $0 == .partner || Self.isShown($0, in: session) } == .partner
+    }
+
     private static func ringsOutAsVideo(_ session: CallSession) -> Bool {
         session.isVideo && session.direction == .outgoing && session.phase == .ringing
     }

@@ -7,7 +7,7 @@ final class CallCamera {
     /// Sharp full screen on the partner's iPad. Through TURN, on a hot phone and on a weak
     /// connection, WebRTC sends it smaller (`CallVideoLimits`).
     private static let targetPixels = 1_920 * 1_080
-    /// The partner shows the camera small beside a shared screen, and dimmed in sleep mode.
+    /// For a camera the partner shows small (`CallShownSize`), and dimmed in sleep mode.
     private static let smallPixels = 640 * 480
 
     /// True when iOS stops the running camera for now, such as when the app leaves the screen
@@ -19,8 +19,8 @@ final class CallCamera {
     /// The effects iOS draws on the camera, read once it starts and again before it stops.
     var onEffects: ((CallCameraEffects) -> Void)?
     /// Captures about 640x480 instead of 1080p, in the same shape, so the viewfinder and the
-    /// partner's picture keep theirs. The call asks for it beside a shared screen and in sleep
-    /// mode. A running camera takes a change at its next start.
+    /// partner's picture keep theirs. The call asks for it while the partner shows the camera
+    /// small and in sleep mode. A running camera takes a change at its next start.
     var capturesSmall = false
 
     private let capturer: LKRTCCameraVideoCapturer
@@ -36,7 +36,7 @@ final class CallCamera {
     private var backZoom = 1.0
     private var torchObservation: NSKeyValueObservation?
     private var startedSmall = false
-    /// Lowered while the phone is hot, beside a shared screen and in sleep mode (`CallVideoLimits`).
+    /// Lowered while the phone is hot, shown small and in sleep mode (`CallVideoLimits`).
     private var maxFramesPerSecond = 30
     private var observers: [any NSObjectProtocol] = []
 

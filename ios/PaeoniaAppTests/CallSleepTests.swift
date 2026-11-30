@@ -185,6 +185,20 @@ struct CallTogetherSignalTests {
     }
 }
 
+struct CallShownSignalTests {
+    @Test func shownSizesSurviveTheRelayAndAnUnknownSizeIsRefused() throws {
+        let callID = UUID()
+        for size in [CallShownSize.large, .small] {
+            let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: .shown(size)))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .shown(size))
+        }
+        for fields in [#","size":"huge""#, ""] {
+            let data = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"shown"\#(fields)}"#.utf8)
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: data) }
+        }
+    }
+}
+
 struct CallQuietTests {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
     private let quietLevel = CallQuiet.loudLevel - 20

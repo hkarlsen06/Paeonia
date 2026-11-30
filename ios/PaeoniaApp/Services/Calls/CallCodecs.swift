@@ -146,24 +146,32 @@ nonisolated enum CallHeat: Equatable, Sendable {
     }
 }
 
-/// The most one video sender may send. The camera and the shared screen each have a table for the
-/// phone's heat, the same on every path: TURN costs more than a direct path, and the call spends
-/// it for the picture (2026-11-17). Sleep mode has one limit for the camera. These are the only
-/// place the limits live.
+/// How big a phone shows the partner's camera (`CallOverlayModel.partnerCameraShown`). The camera's
+/// phone captures and sends less for a small one.
+nonisolated enum CallShownSize: String, Equatable, Sendable {
+    case large
+    case small
+}
+
+/// The most one video sender may send. The camera has a table for the phone's heat at each size the
+/// partner shows it, and the shared screen has one, the same on every path: TURN costs more than a
+/// direct path, and the call spends it for the picture (2026-11-17). Sleep mode has one limit for
+/// the camera. These are the only place the limits live.
 nonisolated struct CallVideoLimits: Equatable, Sendable {
     var maxBitsPerSecond: Int
     /// How much WebRTC shrinks the picture before it encodes it. The camera captures 1080p, or
-    /// about 640x480 beside a shared screen and in sleep mode (`CallCamera`), and the screen about
-    /// 1280x720's pixel count (`CallScreenCapture`).
+    /// about 640x480 while the partner shows it small and in sleep mode (`CallCamera`), and the
+    /// screen about 1280x720's pixel count (`CallScreenCapture`).
     var scaleDown: Double
     /// Also the camera's capture rate, because capturing costs heat too, and the most frames a
     /// second the shared screen hands WebRTC.
     var maxFramesPerSecond: Int
 
-    /// The camera's limits. Beside a shared screen it takes `besideScreen(for:)`'s, because the
-    /// screen comes first in a share and the partner shows the camera small.
-    init(heat: CallHeat = .normal, besideScreen: Bool = false) {
-        self = besideScreen ? Self.besideScreen(for: heat) : Self.limits(for: heat)
+    init(heat: CallHeat = .normal, shown: CallShownSize = .large) {
+        self = switch shown {
+        case .large: Self.large(for: heat)
+        case .small: Self.small(for: heat)
+        }
     }
 
     private init(_ maxBitsPerSecond: Int, _ scaleDown: Double, _ maxFramesPerSecond: Int) {
@@ -172,11 +180,12 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
         self.maxFramesPerSecond = maxFramesPerSecond
     }
 
-    /// The camera sends 1080p at up to 4 Mbps, which looks sharp full screen on an iPad, and
-    /// replaces WebRTC's own limit, which would hold 1080p at 2.5 Mbps and 320x180 at 600 kbps. A
-    /// warm phone sends 720p at 24 frames a second, a third of the pixels each second that 1080p
-    /// at 30 takes, and a hot one 540p at 15, an eighth. Both still show a face well on a phone.
-    private static func limits(for heat: CallHeat) -> CallVideoLimits {
+    /// The camera the partner shows large sends 1080p at up to 4 Mbps, which looks sharp full
+    /// screen on an iPad, and replaces WebRTC's own limit, which would hold 1080p at 2.5 Mbps and
+    /// 320x180 at 600 kbps. A warm phone sends 720p at 24 frames a second, a third of the pixels
+    /// each second that 1080p at 30 takes, and a hot one 540p at 15, an eighth. Both still show a
+    /// face well on a phone.
+    private static func large(for heat: CallHeat) -> CallVideoLimits {
         switch heat {
         case .normal: CallVideoLimits(4_000_000, 1, 30)
         case .warm: CallVideoLimits(1_500_000, 1.5, 24)
@@ -184,10 +193,11 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
         }
     }
 
-    /// The camera beside a shared screen, which captures about 640x480 (`CallCamera`). It sends
-    /// 15 frames a second, and a warm or hot phone lowers it before the screen: 10 frames a second
-    /// and 400 kbps when warm, and half its size at 150 kbps when hot.
-    private static func besideScreen(for heat: CallHeat) -> CallVideoLimits {
+    /// The camera the partner shows small, which captures about 640x480 (`CallCamera`), more than a
+    /// 104 by 152 point preview shows even on an iPhone's 3x screen. It sends 15 frames a second,
+    /// and a warm or hot phone lowers it before a shared screen beside it: 10 frames a second and
+    /// 400 kbps when warm, and half its size at 150 kbps when hot.
+    private static func small(for heat: CallHeat) -> CallVideoLimits {
         switch heat {
         case .normal: CallVideoLimits(1_500_000, 1, 15)
         case .warm: CallVideoLimits(400_000, 1, 10)
@@ -195,13 +205,13 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
         }
     }
 
-    /// The camera in sleep mode, which captures small as it does beside a shared screen
+    /// The camera in sleep mode, which captures small as it does when the partner shows it small
     /// (`CallCamera`), about 640x360, and sends half of that, about 320x180, at 20 frames a second
     /// and up to 150 kbps. The partner sees it dimmed under black, where a soft picture that moves
     /// smoothly looks better than a sharp one that jumps. That is the same pixels each second as
     /// 640x360 at 5, a fifty-fourth of 1080p at 30's and a seventh of a hot phone's 540p at 15, so a
     /// night with the camera on stays under every limit heat sets, and heat changes nothing in it.
-    /// 150 kbps is what the camera gets beside a screen on a hot phone, and the least the call
+    /// 150 kbps is what a camera shown small gets on a hot phone, and the least the call
     /// counts as a working video (`CallConnectionHealth`). Eight hours of it are about half a
     /// gigabyte.
     static let sleep = CallVideoLimits(150_000, 2, 20)

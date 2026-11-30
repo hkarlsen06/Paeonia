@@ -74,6 +74,9 @@ protocol CallEngineActions: AnyObject {
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView
     /// Where the partner is in the app and what they do there, which Picture in Picture shows.
     func setPictureInPicturePresence(_ presence: CallPictureInPicturePresence)
+    /// How big this phone shows the partner's camera, or would once they turn it on. Their phone
+    /// captures and sends less while it is small.
+    func setPartnerCameraShown(_ size: CallShownSize)
 }
 
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from
