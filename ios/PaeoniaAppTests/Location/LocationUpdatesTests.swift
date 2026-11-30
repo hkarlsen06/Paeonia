@@ -58,6 +58,13 @@ struct LocationUpdatePlanTests {
         #expect(plan(sharingEnabled: false).sessionGoal == nil)
         #expect(plan(hasIdentity: false).sessionGoal == nil)
     }
+
+    /// A session brings up iOS's location question by itself, so a fresh sign-in to an
+    /// account that shares would ask before the primer could explain why.
+    @Test func noSessionBeforeIOSHasAsked() {
+        #expect(plan(authorization: .notDetermined).sessionGoal == nil)
+        #expect(plan(authorization: .notDetermined, prefersUpdatesWhileClosed: false).sessionGoal == nil)
+    }
 }
 
 @MainActor
