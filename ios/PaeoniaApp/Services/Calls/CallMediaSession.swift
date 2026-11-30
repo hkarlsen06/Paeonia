@@ -180,8 +180,8 @@ final class CallMediaSession {
         observer.session = self
         cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
         cameras.onLensesChange = { [weak self] in self?.reportCameras() }
+        CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
         isTurned = CallHoldSensor.shared.isHeldSideways
-        CallHoldSensor.shared.onSidewaysChange = { [weak self] in self?.turnedChanged($0) }
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
@@ -236,7 +236,7 @@ final class CallMediaSession {
     func close() {
         // Off before the share ends, so the share's end does not start the cameras again.
         choice.isOn = false
-        CallHoldSensor.shared.onSidewaysChange = nil
+        CallHoldSensor.shared.stopFollowing()
         cameras.close()
         camerasShrink?.cancel()
         screen.close()

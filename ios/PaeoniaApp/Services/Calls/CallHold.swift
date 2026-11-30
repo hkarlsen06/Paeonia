@@ -87,7 +87,7 @@ nonisolated enum CallHold: UInt8, Sendable {
     }
 }
 
-/// Follows how the phone is held while the camera, a share or the full call screen runs. On screen
+/// Follows how the phone is held while a call's media session, the camera, a share or the call screen runs. On screen
 /// it follows iOS's own orientation, so Portrait Orientation Lock keeps the call upright. When
 /// gravity holds the phone another way for a second, the call screen offers to turn (`choice`).
 /// After a tap the call follows gravity until the phone is back the way iOS has it, and the same
@@ -99,6 +99,9 @@ final class CallHoldSensor {
     static let shared = CallHoldSensor()
 
     enum User {
+        /// The call's media session, for as long as it lives, so the partner is told the real hold even
+        /// with no camera, share or call screen running, such as in a receive-only call or a minimized one.
+        case session
         case camera
         case screen
         case callScreen
@@ -120,7 +123,7 @@ final class CallHoldSensor {
     private(set) var turn = CallTurn.none
     /// The call screen's turn button, while it shows.
     private(set) var choice: CallTurnChoice?
-    /// Whether the phone is held on its side while the camera or the call screen uses the sensor. It
+    /// Whether the phone is held on its side while anything uses the sensor. It
     /// follows the hold, which iOS settles and gravity smooths with a 15 degree margin, so a brief
     /// tilt never changes it.
     private(set) var isHeldSideways = false
@@ -150,6 +153,17 @@ final class CallHoldSensor {
             if isUsed { start() } else { stop() }
         }
         update()
+    }
+
+    /// Tells `onChange` each change to `isHeldSideways` and keeps the sensor running until `stopFollowing`.
+    func follow(_ onChange: @escaping (Bool) -> Void) {
+        onSidewaysChange = onChange
+        setUsed(true, by: .session)
+    }
+
+    func stopFollowing() {
+        onSidewaysChange = nil
+        setUsed(false, by: .session)
     }
 
     /// The call follows gravity until the phone is back the way iOS has it, or follows iOS again.
