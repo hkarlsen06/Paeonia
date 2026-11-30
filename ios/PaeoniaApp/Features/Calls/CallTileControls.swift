@@ -13,6 +13,10 @@ struct CallTileControls: View {
     /// (`CallStageLayout.VideoTile.overhang`), which these keep out of, so they stay clear of the home
     /// indicator, the rounded corners and the call's buttons.
     let overhang: EdgeInsets
+    /// How far in the call's buttons start their row above (`CallControls.circleInset`), so on an
+    /// upright phone flip lines up with the flashlight button over the call's buttons. A phone on its
+    /// side lines flip up with the chevron instead, so it has none.
+    var leadingAlignment: CGFloat = 0
     let setZoom: (Double) -> Void
     let flip: () -> Void
 
@@ -46,12 +50,11 @@ struct CallTileControls: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(EdgeInsets(
-            top: Self.edge(overhang.top), leading: Self.edge(overhang.leading),
+            top: Self.edge(overhang.top), leading: Self.edge(overhang.leading) + leadingAlignment,
             bottom: Self.edge(overhang.bottom), trailing: Self.edge(overhang.trailing)))
     }
 
-    /// The call's buttons sit their own overhang from the screen's edge, and no nearer the picture's
-    /// than a margin.
+    /// The inset from the picture's edge: how far it reaches past the call's buttons, and at least a margin.
     private static func edge(_ overhang: CGFloat) -> CGFloat {
         max(overhang, PaeoniaSpacing.space8)
     }

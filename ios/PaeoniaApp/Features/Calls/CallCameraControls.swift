@@ -12,8 +12,9 @@ struct CallCameraControls: View {
     let stage: CallStage
     let onZoomEditingChanged: (Bool) -> Void
 
-    /// Every button in the row, and the slider's capsule, are this tall, so they share one center line.
-    static let buttonSize: CGFloat = 48
+    /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron
+    /// and the flip button and slider in the picture above, so they share one center line and one size.
+    static let buttonSize = PaeoniaSpacing.compactButtonHeight
 
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }

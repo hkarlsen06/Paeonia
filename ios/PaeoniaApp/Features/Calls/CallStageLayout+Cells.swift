@@ -52,8 +52,12 @@ nonisolated extension CallStageLayout {
             + parts.filter { $0.source != main }
     }
 
-    /// The corner the inset takes, on the side away from the previews while any are in a corner.
-    static func insetEdge(_ stage: CallStage, corner: CallPreviewCorner) -> HorizontalEdge {
+    /// The corner the inset takes, on the side away from the previews while any are in a corner, and on
+    /// a phone on its side away from the top bar.
+    static func insetEdge(_ stage: CallStage, corner: CallPreviewCorner, held: CallTurn) -> HorizontalEdge {
+        // The call's top bar is the left edge of the person's tile when the phone's top is to the left,
+        // and the right edge when it is to the right.
+        if held.isSideways { return held == .left ? .trailing : .leading }
         guard !stage.previews.isEmpty else { return .leading }
         return corner.horizontal == .leading ? .trailing : .leading
     }
@@ -62,6 +66,9 @@ nonisolated extension CallStageLayout {
     /// leave (`CallStageLayout.margins`), and how a point of it lands on the screen.
     struct Seen {
         let room: CGRect
+        /// Where the call's top bar starts along the edge that is the top to the person, which on a phone on
+        /// its side is the first button of the column.
+        let headerTop: CGFloat
         let onScreen: (CGPoint) -> CGPoint
 
         /// How far `frame` reaches past the room on each side.
@@ -80,7 +87,8 @@ nonisolated extension CallStageLayout {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
             let cells = session.arrangement(of: region.source).cells(
-                in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room
+                in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
+                turnedTop: sideways ? seen.headerTop : nil
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))

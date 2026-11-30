@@ -10,7 +10,10 @@ The row is the chevron (calls.minimize, only when it sits on the row's line, as 
 the flip button and the zoom slider (or, in a single-camera call, the flashlight button and the slider
 above the call's buttons). Their centers across the row must agree within 1 pt. With --squares, each of
 the two main tiles must be 1.00 +- 0.03 wide over high with the same area to 3 percent. The small
-camera (calls.video.local.other) must be at least 16 pt from each top button. Exits 1 when one fails.
+camera (calls.video.local.other) must be at least 16 pt from each top button. On a phone on its side it
+must also sit in the tile's corner away from the top bar, level with the first top button, as far in from
+the tile's side edge as the bottom row is from its edge. Upright, flip and the flashlight button share a
+leading edge and a size. Exits 1 when one fails.
 """
 import json
 import sys
@@ -32,6 +35,33 @@ def gap(a, b):
     dx = max(b["x"] - (a["x"] + a["width"]), a["x"] - (b["x"] + b["width"]), 0)
     dy = max(b["y"] - (a["y"] + a["height"]), a["y"] - (b["y"] + b["height"]), 0)
     return (dx * dx + dy * dy) ** 0.5
+
+
+def vertical_row(f):
+    """The row runs down the screen's left edge, as on a phone on its side: flip and zoom share an x."""
+    flip, zoom = f.get("calls.flip"), f.get("calls.zoom")
+    return bool(flip and zoom and abs(center(flip, True) - center(zoom, True)) < 1.0
+                and abs(center(flip, False) - center(zoom, False)) > 1.0)
+
+
+def check_turned_inset(f, inset, check):
+    """On a phone on its side the inset sits in the tile's corner away from the call's top bar, level with
+    the bar's first button, as far in from the tile's edge as the bottom row. The chevron is at the
+    as-seen bottom, so its side of the screen says which way the phone is turned."""
+    tile, flip = f["calls.video.local"], f["calls.flip"]
+    buttons = [f[k] for k in TOP_BUTTONS[1:] if k in f]
+    if not buttons:
+        return
+    top_is_right = f["calls.minimize"]["x"] < tile["x"] + tile["width"] / 2
+    header_top = max(b["x"] + b["width"] for b in buttons) if top_is_right else min(b["x"] for b in buttons)
+    inset_top = inset["x"] + inset["width"] if top_is_right else inset["x"]
+    check(abs(inset_top - header_top) <= 1.0,
+          f"inset's top line {inset_top:.1f} is level with the header buttons' top {header_top:.1f}")
+    row_inset = flip["x"] - tile["x"]
+    gap_before, gap_after = inset["y"] - tile["y"], tile["y"] + tile["height"] - (inset["y"] + inset["height"])
+    away = gap_after if top_is_right else gap_before
+    check(abs(away - row_inset) <= 1.0,
+          f"inset is {away:.1f} pt from the tile's edge away from the top bar, the bottom row {row_inset:.1f}")
 
 
 def main():
@@ -72,7 +102,16 @@ def main():
                   f"single-camera row centers (y) {centers[0]:.1f}, {centers[1]:.1f} agree within 1 pt")
             sizes = [f["calls.flashlight"]["height"], zoom["height"]]
             check(abs(sizes[0] - sizes[1]) <= 1.0, f"single-camera row heights {sizes[0]:.1f}, {sizes[1]:.1f}")
+        torch = f.get("calls.flashlight")
+        if flip and torch and "calls.video.local.other" in f and not vertical_row(f):
+            # Upright: the flip button over the flashlight button, one leading edge and one size.
+            check(abs(flip["x"] - torch["x"]) <= 1.0,
+                  f"flip leads at {flip['x']:.1f}, flashlight at {torch['x']:.1f}, within 1 pt")
+            check(abs(flip["width"] - torch["width"]) <= 1.0 and abs(flip["height"] - torch["height"]) <= 1.0,
+                  f"flip is {flip['width']:.1f}x{flip['height']:.1f}, flashlight {torch['width']:.1f}x{torch['height']:.1f}")
         inset = f.get("calls.video.local.other")
+        if inset and vertical_row(f):
+            check_turned_inset(f, inset, check)
         if inset:
             for key in TOP_BUTTONS:
                 if key in f:

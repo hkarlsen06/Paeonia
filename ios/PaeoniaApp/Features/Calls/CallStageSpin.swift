@@ -4,10 +4,28 @@ import SwiftUI
 nonisolated struct CallStageCameras: Equatable, Sendable {
     var local: CallCameraSending
     var partner: CallCameraSending
+    /// Each camera picture's shape as its latest frame has it, nil before its first.
+    var localShapes: CallByLane<CGFloat?>
+    var partnerShapes: CallByLane<CGFloat?>
 
     init(_ session: CallSession) {
         local = session.localCameras.sending
         partner = session.partnerCameras
+        localShapes = session.localAspectRatios
+        partnerShapes = session.partnerPictures.map(\.aspectRatio)
+    }
+
+    /// Whether a picture changes shape, such as to a square while a phone turns. Under Reduce Motion
+    /// the stage fades through it, where otherwise the pictures grow into the new shape.
+    func changesShape(to new: Self, reducesMotion: Bool) -> Bool {
+        reducesMotion && (Self.differ(localShapes, new.localShapes) || Self.differ(partnerShapes, new.partnerShapes))
+    }
+
+    private static func differ(_ old: CallByLane<CGFloat?>, _ new: CallByLane<CGFloat?>) -> Bool {
+        CallCameraLane.allCases.contains { lane in
+            guard let before = old[lane], let after = new[lane] else { return false }
+            return abs(before - after) > 0.01
+        }
     }
 
     /// Whether `new` opens or closes this person's own second picture, which the spin covers. Under Reduce
@@ -31,7 +49,8 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
 /// stage keeps drawing the cameras as they were while the tile turns away, and draws the new
 /// arrangement as it comes round, so the tile lands on a live picture and the change happens out of sight.
 /// Under Reduce Motion the stage fades out and back in around the change instead (`CallScreen.changeStage`),
-/// for the partner's second picture too, which otherwise opens from a line (`CallTileArrangement.cells`).
+/// for the partner's second picture too, which otherwise opens from a line (`CallTileArrangement.cells`),
+/// and for a picture that changes shape.
 @MainActor
 @Observable
 final class CallStageSpin {
@@ -66,6 +85,12 @@ final class CallStageSpin {
         var shown = session
         if drawn.changesOwn(to: new, reducesMotion: reducesMotion) { shown.localCameras.sending = drawn.local }
         if drawn.changesPartner(to: new, reducesMotion: reducesMotion) { shown.partnerCameras = drawn.partner }
+        if drawn.changesShape(to: new, reducesMotion: reducesMotion) {
+            shown.localAspectRatios = drawn.localShapes
+            for lane in CallCameraLane.allCases {
+                shown.partnerPictures[lane].aspectRatio = drawn.partnerShapes[lane]
+            }
+        }
         return shown
     }
 
@@ -107,6 +132,7 @@ final class CallStageSpin {
         guard let drawn, let latest else { return false }
         return drawn.changesOwn(to: latest, reducesMotion: reducesMotion)
             || drawn.changesPartner(to: latest, reducesMotion: reducesMotion)
+            || drawn.changesShape(to: latest, reducesMotion: reducesMotion)
     }
 
     /// Draws the latest cameras now, unless that opens or closes a picture, which has its own motion.

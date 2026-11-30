@@ -199,7 +199,11 @@ func runs(_ image: Bitmap, in box: Box, horizontal: Bool, minimum: Int, threshol
 /// The small picture in a top corner of `tile`: a top and a bottom edge of the same extent, with
 /// a side edge at each end, starting in the tile's top half.
 func inset(_ image: Bitmap, in tile: Box) -> Box? {
-    let threshold = 28
+    // A dark picture over a dark sky has a weak edge, so a softer threshold tries again.
+    insetBox(image, in: tile, threshold: 28) ?? insetBox(image, in: tile, threshold: 14)
+}
+
+private func insetBox(_ image: Bitmap, in tile: Box, threshold: Int) -> Box? {
     let horizontal = runs(image, in: tile, horizontal: true, minimum: tile.w / 12, threshold: threshold)
         .filter { $0.length < tile.w * 2 / 3 }
     let vertical = runs(image, in: tile, horizontal: false, minimum: tile.h / 25, threshold: threshold)
@@ -331,8 +335,14 @@ for file in files {
         for (index, tile) in largest.enumerated() { check("tile \(index + 1) ratio", tile.0.ratio, 0.97...1.03) }
         let areas = largest.map { Double($0.0.w * $0.0.h) }
         check("tile area share of the larger", areas.min().map { $0 / (areas.max() ?? 1) } ?? 0, 0.97...1.0)
-        if let small = largest.compactMap(\.1).first {
+        if let (tile, small) = largest.compactMap({ tile, small in small.map { (tile, $0) } }).first {
             check(expect == "own-squares" ? "inset ratio" : "own preview ratio", small.ratio, 0.95...1.05)
+            if expect == "own-squares" {
+                // In a top corner of its tile: close to the top edge and to one side.
+                let side = min(small.x - tile.x, tile.maxX - small.maxX)
+                check("inset's gap to the tile's top over the tile's height", Double(small.y - tile.y) / Double(tile.h), 0...0.12)
+                check("inset's gap to the nearer side over the tile's width", Double(side) / Double(tile.w), 0...0.12)
+            }
         } else {
             print("  FAIL small picture: not found")
             failed = true

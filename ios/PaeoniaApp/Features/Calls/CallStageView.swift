@@ -156,10 +156,16 @@ struct CallStageView: View {
 
     private func flip() { engine.flipCamera() }
 
+    /// The width of the row of call buttons, which the camera controls above it line up with.
+    private var controlsRowWidth: CGFloat {
+        min(frame.width - 2 * PaeoniaSpacing.screenHorizontalPadding, PaeoniaSpacing.focusedContentWidth)
+    }
+
     /// The zoom is the back camera's, so it shows only on the picture of that camera.
     private func tileControls(of video: CallStageVideo, overhang: EdgeInsets) -> some View {
         CallTileControls(
             zoom: session.lens(of: video) == .back ? zoom : nil, overhang: overhang,
+            leadingAlignment: turn.isSideways ? 0 : CallControls.circleInset(rowWidth: controlsRowWidth),
             setZoom: engine.setBackCameraZoom, flip: flip)
     }
 

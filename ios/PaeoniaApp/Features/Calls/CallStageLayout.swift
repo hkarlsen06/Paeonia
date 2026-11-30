@@ -118,13 +118,13 @@ nonisolated struct CallStageLayout {
         corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, held: CallTurn? = nil,
         pill pillSize: CGSize? = nil, mainFills: Bool = false
     ) {
+        let held = held ?? turn
         let seen = turn.asSeen(frame.size)
         let safe = Self.inset(seen, by: turn.asSeen(safeArea))
         let room = Self.inset(seen, by: turn.asSeen(margins))
-        let middle = CGPoint(x: frame.midX, y: frame.midY)
         func onScreen(_ point: CGPoint) -> CGPoint {
             let turned = turn.onScreen(CGPoint(x: point.x - seen.width / 2, y: point.y - seen.height / 2))
-            return CGPoint(x: middle.x + turned.x, y: middle.y + turned.y)
+            return CGPoint(x: frame.midX + turned.x, y: frame.midY + turned.y)
         }
 
         var regions: [Region] = []
@@ -134,14 +134,13 @@ nonisolated struct CallStageLayout {
         let previews = stage.main == .partnerScreen
             ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
             : stage.previews
-        let sideways = (held ?? turn).isSideways
-        let sizes = previews.map { $0.previewSize(in: session, sideways: sideways) }
+        let sizes = previews.map { $0.previewSize(in: session, sideways: held.isSideways) }
         // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its edges
         // went under the status bar and out of sight.
         let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
         // Over a full screen the previews sit as they do over a camera.
         let fitsScreen = stage.main == .partnerScreen && sharedScreen == .fitted
-        let previewRoom = Self.previewRoom(stage, session: session, seen: seen, room: room, sideways: sideways)
+        let previewRoom = Self.previewRoom(stage, session: session, seen: seen, room: room, sideways: held.isSideways)
         let plan = Self.plan(sizes, in: previewRoom, corner: corner, screen: fitsScreen ? ratio : nil)
         let rects = Self.place(
             sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) },
@@ -157,12 +156,13 @@ nonisolated struct CallStageLayout {
             regions = [Region(source: .partnerScreen, rect: fitted.frame, role: .fill)]
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else {
-            regions = Self.mainRegions(stage, session: session, seen: seen, held: held ?? turn, mainFills: mainFills)
+            regions = Self.mainRegions(stage, session: session, seen: seen, held: held, mainFills: mainFills)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(
-            regions, session: session, sideways: sideways, insetEdge: Self.insetEdge(stage, corner: corner),
-            seen: Seen(room: room, onScreen: onScreen))
+            regions, session: session, sideways: held.isSideways,
+            insetEdge: Self.insetEdge(stage, corner: corner, held: held),
+            seen: Seen(room: room, headerTop: safe.minY + PaeoniaSpacing.screenHorizontalPadding, onScreen: onScreen))
         self.tiles = placed.tiles
         self.videos = placed.videos
         self.pill = pill
