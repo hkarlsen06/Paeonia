@@ -84,8 +84,6 @@ struct PurchaseSettingsView: View {
             case let .loaded(details):
                 detailRows(details)
             }
-        } header: {
-            Text(.settingsPurchasesDetailsHeader)
         } footer: {
             // Apple only lets the person who pays manage the subscription, so the
             // partner who is covered gets pointed at them instead.

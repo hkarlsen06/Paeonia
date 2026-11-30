@@ -48520,24 +48520,6 @@
         }
       }
     },
-    "settings.purchases.details.header" : {
-      "comment" : "Section header on the Subscription screen above what Paeonia has saved about the subscription.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your subscription"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonnementet ditt"
-          }
-        }
-      }
-    },
     "settings.purchases.details.paidBy" : {
       "comment" : "Row label for which partner pays for the subscription.",
       "extractionState" : "manual",
