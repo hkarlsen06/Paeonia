@@ -47,7 +47,6 @@ extension StoryViewer {
         }
         guard !isClosing else { return }
         isClosing = true
-        isReplyFocused = false
         withAnimation(flightMotion) {
             isOpen = false
             dragOffset = 0

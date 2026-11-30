@@ -70,6 +70,8 @@ struct StoryViewer: View {
     /// The replies to the story on screen, and whether their chat is open over the story.
     @State var replies: StoryReplies
     @State var isShowingReplies = false
+    /// The chat was opened from the reply field, so its composer takes focus once it is on screen.
+    @State var focusesComposerOnOpen = false
     /// A push about a reply opens the replies once, not each time the person comes back to the story.
     @State var didOpenRequestedReplies = false
     /// The chat came up with the story, as from its row in Chats, so closing it leaves the story too.
@@ -87,7 +89,6 @@ struct StoryViewer: View {
     /// The latest safe area, keyboard or not. It becomes `safeFrame` once nothing keeps the old
     /// one (`keepsSafeFrame`), or at once when the window changes size, which a keyboard never does.
     @State private var measuredFrame = CGRect.zero
-    @FocusState var isReplyFocused: Bool
     @Environment(\.threadChatContext) var chatContext
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
@@ -135,8 +136,8 @@ struct StoryViewer: View {
     /// A finger is on the story, the delete question or the share screen is open, or the
     /// delete is on its way, or the story is growing or closing. A video pauses too.
     private var isPaused: Bool {
-        touchStart != nil || isConfirmingDelete || isDeleting || shareable != nil || isReplyFocused || isShowingReplies
-            || isReadingDescription || replies.hasUnsentReply || isGrowing || isClosing
+        touchStart != nil || isConfirmingDelete || isDeleting || shareable != nil || isShowingReplies
+            || isReadingDescription || isGrowing || isClosing
     }
 
     /// A touch held at least this long is a hold, not a tap, so letting go doesn't move on.
@@ -274,9 +275,8 @@ struct StoryViewer: View {
     // MARK: - Layout
 
     /// The story fills the screen, under the status bar and the reply field. Its size comes
-    /// from the whole screen and the safe area without a keyboard, so neither the reply's
-    /// keyboard nor the chat's moves it. The reply field rides up with the keyboard over the
-    /// story, and fades out while the chat is open.
+    /// from the whole screen and the safe area without a keyboard, so the chat's keyboard
+    /// doesn't move it. The reply field fades out while the chat is open.
     private func page(for story: Story) -> some View {
         ZStack {
             card(for: story)
@@ -298,10 +298,10 @@ struct StoryViewer: View {
     }
 
     /// The safe area may change in ways the card must not follow. A keyboard comes up while
-    /// someone writes a reply or in the chat. The cover's slide away moves the viewer off
+    /// someone writes in the chat. The cover's slide away moves the viewer off
     /// screen at once, which would push the bars and their shade off the card.
     private var keepsSafeFrame: Bool {
-        isReplyFocused || panelChat != nil || isClosing
+        panelChat != nil || isClosing
     }
 
     /// Where the story is on screen: all of it. The chat shrinks it into a card.
@@ -336,11 +336,6 @@ struct StoryViewer: View {
             .id(story.id)
             overlay(for: story)
                 .opacity(chromeOpacity)
-            // The story dims while the person writes a reply over it.
-            Color.black
-                .opacity(isReplyFocused ? 0.5 : 0)
-                .animation(PaeoniaMotion.stateChange, value: isReplyFocused)
-                .allowsHitTesting(false)
         }
         .background(.white.opacity(0.06))
         .clipShape(.rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
@@ -446,7 +441,7 @@ struct StoryViewer: View {
             .padding(.leading, PaeoniaSpacing.space4)
             Spacer(minLength: 0)
             if hasConversation(for: story) {
-                StoryRepliesButton(isUnread: hasUnreadReply(for: story), action: openReplies)
+                StoryRepliesButton(isUnread: hasUnreadReply(for: story)) { openReplies() }
             }
             if let onAddStory, content.mode == .home {
                 StoryViewerIconButton(systemImage: "plus", label: .storiesHomeAddAccessibility) {
@@ -503,11 +498,6 @@ struct StoryViewer: View {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
         if opensChat(value, ended: true) {
             openReplies()
-            return
-        }
-        // A tap while the keyboard is up puts it away instead of moving on.
-        if isReplyFocused {
-            isReplyFocused = false
             return
         }
         let moved = hypot(value.translation.width, value.translation.height)
@@ -615,7 +605,7 @@ private extension StoryViewer {
             return
         }
         try? await Task.sleep(for: .seconds(Self.holdDuration))
-        guard !Task.isCancelled, dragOffset == 0, !isReplyFocused else { return }
+        guard !Task.isCancelled, dragOffset == 0 else { return }
         setHolding(true)
     }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Replying to a story and reading the replies. Both go through the story's chat
+/// Replying to a story and reading the replies. Both happen in the story's chat
 /// (`StoryReplies`), the same chat view and send queue as a memory's comments.
 ///
 /// On an upright iPhone the chat opens as a panel under the story, the way a game's chat
@@ -15,14 +15,10 @@ extension StoryViewer {
     func replyBar(for story: Story) -> some View {
         StoryReplyBar(
             partnerName: people.partnerName,
-            replies: replies,
-            isFocused: $isReplyFocused,
-            hasConversation: hasConversation(for: story),
             hasUnreadReply: hasUnreadReply(for: story),
-            onSend: { Task { await sendReply() } },
-            onOpenReplies: openReplies
+            isEnabled: replies.chat != nil,
+            action: { openReplies(writing: true) }
         )
-        .animation(PaeoniaMotion.stateChange, value: replies.justSent)
     }
 
     /// Someone has written in this story's chat.
@@ -45,23 +41,19 @@ extension StoryViewer {
         }
     }
 
-    func sendReply() async {
-        if await replies.send() {
-            isReplyFocused = false
-            PaeoniaHaptics.selection()
-        } else if let notice = replies.chat?.notice {
-            bannerCenter.show(
-                .error(title: String(localized: notice.title), message: String(localized: notice.message))
-            )
-            replies.chat?.dismissNotice()
-        }
-    }
-
-    func openReplies() {
+    /// Opens the chat of the story on screen. `writing` puts the cursor in its composer as it opens.
+    func openReplies(writing: Bool = false) {
         guard replies.chat != nil, !isShowingReplies else { return }
-        isReplyFocused = false
+        focusesComposerOnOpen = writing
         repliesOpenedWithStory = false
         isShowingReplies = true
+    }
+
+    /// The chat is on screen now, so its composer can take the focus it was opened for.
+    private func focusComposerIfAsked(_ chat: ThreadChatViewModel) {
+        guard focusesComposerOnOpen else { return }
+        focusesComposerOnOpen = false
+        DispatchQueue.main.async { chat.composerFocusRequest += 1 }
     }
 
     /// The close button, a swipe right and VoiceOver's escape go back to where the person was
@@ -84,6 +76,7 @@ extension StoryViewer {
                 onOpenHeader: { isShowingReplies = false },
                 onClose: closeReplies
             )
+            .onAppear { focusComposerIfAsked(chat) }
             .analyticsScreen("story_replies")
         }
     }
@@ -116,6 +109,7 @@ extension StoryViewer {
                 ChatPanelSurface(viewModel: panelChat, dragDown: { isShowingReplies = false }, close: closeReplies)
                     .frame(height: panelHeight)
                     .modifier(PanelSlide(offset: isPanelRaised ? 0 : panelHeight))
+                    .onAppear { focusComposerIfAsked(panelChat) }
                     .analyticsScreen("story_replies")
             }
             .ignoresSafeArea()
@@ -139,7 +133,6 @@ extension StoryViewer {
             isShowingReplies = false
             return
         }
-        isReplyFocused = false
         storyShrink = panelShrink
         panelChat = chat
         DispatchQueue.main.async {

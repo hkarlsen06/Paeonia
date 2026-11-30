@@ -52844,42 +52844,6 @@
         }
       }
     },
-    "stories.viewer.reply.send" : {
-      "comment" : "VoiceOver label of the send button under a story",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send reply"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send svar"
-          }
-        }
-      }
-    },
-    "stories.viewer.reply.sent" : {
-      "comment" : "Short note that replaces the message field under a story after the user sent a reply",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reply sent"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Svar sendt"
-          }
-        }
-      }
-    },
     "stories.viewer.resume" : {
       "comment" : "Resumes automatic story advancement after a pause.",
       "extractionState" : "manual",
