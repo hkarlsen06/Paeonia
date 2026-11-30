@@ -4,13 +4,13 @@ import UIKit
 
 /// Keeps the call going in system Picture in Picture when the app goes to the background: the
 /// partner's video, both of their cameras together while they send both, or their shared screen
-/// while they share it. While their phone has paused the
-/// camera, the camera's last frame shows blurred with a pause symbol. While the partner shows no
-/// video, the window shows their photo, as FaceTime does, so a voice call has a window too and a
-/// camera the partner turns on shows at once. iOS lets an iPhone's camera run outside the app only
-/// while the app is in Picture in Picture. Every content wears the partner's place badge, the way
-/// the bubble does, and says in words where they are, that they type, or what they opened from
-/// Together. Inside the app the floating bubble shows the call instead.
+/// while they share it. While their phone has paused the camera, the camera's last frame shows
+/// blurred with a pause symbol. While the partner shows no video, the window shows their photo, as
+/// FaceTime does, so a voice call has a window too and a camera the partner turns on shows at once.
+/// iOS lets an iPhone's camera run outside the app only while the app is in Picture in Picture.
+/// Every content wears the partner's place badge, the way the bubble does, and says in words where
+/// they are, that they type, or what they opened from Together. Inside the app the floating bubble
+/// shows the call instead.
 final class CallPictureInPicture {
     /// What the window shows.
     enum Content: Equatable {

@@ -141,10 +141,6 @@ nonisolated struct CallByRole<Value> {
             }
         }
     }
-
-    func map<T>(_ transform: (Value) -> T) -> CallByRole<T> {
-        CallByRole<T>(cameras: cameras.map(transform), screen: transform(screen))
-    }
 }
 
 nonisolated extension CallByRole: Equatable where Value: Equatable {}
