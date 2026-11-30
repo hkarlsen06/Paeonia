@@ -1,6 +1,6 @@
 // Runs a call between two WebRTC connections in one Mac process, with the app's real
 // CallCodecs.swift, CallStatsLog.swift, CallVideoRole.swift and CallVoiceLevel.swift, and checks
-// how the call compresses its media.
+// how the call compresses its media, with one camera and with both.
 // Run it through scripts/call-media-probe, which finds the pinned LiveKitWebRTC build.
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
@@ -43,19 +43,14 @@ enum CallMediaProbe {
         let screenPhases = await shareScreen(caller, tuned: tuned, microphone)
         let limits = encoders.h265Encoders.allObjects.compactMap(\.appliedLimits)
         let afterVoice = await shareAfterVoice(factory: factory, tuned: tuned, microphone)
+        let both = await bothCameras(factory: factory, tuned: tuned)
 
-        let offer = caller.connection.localDescription?.sdp ?? ""
-        let answer = partner.connection.localDescription?.sdp ?? ""
-        say("Offer:\n" + mediaLines(offer))
-        say("Answer:\n" + mediaLines(answer))
-        let checks = [
-            Check("the offer asks for Opus DTX (usedtx=1)", .tuning, holds: opusAsksForDTX(offer)),
-            Check("the answer asks for Opus DTX (usedtx=1)", .tuning, holds: opusAsksForDTX(answer)),
-        ]
+        let checks = descriptionChecks(caller, partner)
             + peers.flatMap { checks($0, call[$0.name] ?? []) }
             + voiceChecks(voice)
             + screenChecks(caller, shownBy: partner, screenPhases)
             + afterVoiceChecks(afterVoice)
+            + bothCamerasChecks(both)
             + [encoderLimitsCheck(limits)]
         let passed = report(checks, tuned: tuned)
         caller.connection.close()
@@ -144,6 +139,18 @@ enum CallMediaProbe {
         if !connected {
             fail("the two connections never connected")
         }
+    }
+
+    /// What the offer and the answer ask for.
+    static func descriptionChecks(_ caller: Peer, _ partner: Peer) -> [Check] {
+        let offer = caller.connection.localDescription?.sdp ?? ""
+        let answer = partner.connection.localDescription?.sdp ?? ""
+        say("Offer:\n" + mediaLines(offer))
+        say("Answer:\n" + mediaLines(answer))
+        return [
+            Check("the offer asks for Opus DTX (usedtx=1)", .tuning, holds: opusAsksForDTX(offer)),
+            Check("the answer asks for Opus DTX (usedtx=1)", .tuning, holds: opusAsksForDTX(answer)),
+        ]
     }
 
     static func checks(_ peer: Peer, _ samples: [Timed]) -> [Check] {
@@ -488,6 +495,212 @@ extension CallMediaProbe {
     }
 }
 
+/// Both cameras, as `CallCameraMedia` runs them: the caller's first camera lane sends alone, then
+/// its second lane starts beside it and stops again. Each lane sends its own noise, the second
+/// brighter, so the partner can tell which arrived on which lane.
+extension CallMediaProbe {
+    static let aloneSeconds = 3.0
+    static let bothSeconds = 8.0
+    /// The first lane's longest wait between two frames at the partner while the second starts and
+    /// stops. Under the 444 ms a capturer's start froze the other camera in the spike on 2026-11-30,
+    /// so a second lane that stalled the first that way fails.
+    static let longestGap = 0.3
+
+    static func bothCameras(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> BothCameras {
+        say("Starting a new call whose caller sends its first camera alone for \(Int(aloneSeconds)) s, then both "
+            + "cameras as squares for \(Int(bothSeconds)) s, then the first alone again for \(Int(aloneSeconds)) s.")
+        let caller = Peer(name: "both-caller", factory: factory, tuned: tuned)
+        let partner = Peer(name: "both-partner", factory: factory, tuned: tuned)
+        let source = factory.videoSource()
+        let secondCamera = NoiseCamera(source: source, brightness: 112)
+        let secondTrack = factory.videoTrack(with: source, trackId: "camera-second")
+        defer {
+            secondCamera.stop()
+            caller.connection.close()
+            partner.connection.close()
+        }
+        await connect(caller, partner, factory: tuned ? factory : nil)
+        let senders: CallByLane<LKRTCRtpSender> = CallByLane { caller.sender(of: .camera($0)) }
+        let alone = CallVideoLimits(heat: .normal, besideScreen: false)
+        limitCameras(senders, to: alone, tuned: tuned)
+        _ = await recordLanes(caller, for: aloneSeconds)
+
+        partner.partnerVideo.watchGaps()
+        let started = ProcessInfo.processInfo.systemUptime
+        senders.second.track = secondTrack
+        limitCameras(senders, to: .eachOfBothCameras, tuned: tuned)
+        caller.camera.setCrops(true)
+        secondCamera.setCrops(true)
+        secondCamera.start()
+        let both = await recordLanes(caller, for: bothSeconds)
+
+        let stopped = ProcessInfo.processInfo.systemUptime
+        senders.second.track = nil
+        caller.camera.setCrops(false)
+        limitCameras(senders, to: alone, tuned: tuned)
+        _ = await recordLanes(caller, for: aloneSeconds)
+        let gap = partner.partnerVideo.longestGapWatched()
+        return BothCameras(
+            sent: both,
+            shown: CallByLane(first: partner.partnerVideo, second: partner.partnerSecondCamera),
+            firstLaneGap: gap.seconds,
+            firstLaneGapEnd: gap.end < stopped ? (gap.end - started, "started") : (gap.end - stopped, "stopped")
+        )
+    }
+
+    static func say(_ run: BothCameras, _ lanes: CallByLane<LaneRun>) {
+        for lane in CallCameraLane.allCases {
+            let shown = run.shown[lane].snapshot()
+            let luma = run.shown[lane].meanLuma().map { String(format: "%.0f", $0) } ?? "-"
+            say("both cameras, \(lane) lane: \(lanes[lane].summary); the partner showed \(shown.frames) frames, "
+                + "last \(shown.size), brightness \(luma)")
+        }
+        let (after, event) = run.firstLaneGapEnd
+        say("both cameras: the first lane's longest gap at the partner was \(Int(run.firstLaneGap * 1_000)) ms, "
+            + String(format: "ending %.2f s after the second lane %@", after, event))
+    }
+
+    /// Limits both camera lanes the way `CallCameraMedia.apply` does.
+    static func limitCameras(_ senders: CallByLane<LKRTCRtpSender>, to limits: CallVideoLimits, tuned: Bool) {
+        guard tuned else { return }
+        for lane in CallCameraLane.allCases {
+            CallCodecs.limitVideo(senders[lane], to: limits)
+        }
+    }
+
+    static func recordLanes(_ peer: Peer, for seconds: Double) async -> [LaneSample] {
+        var samples: [LaneSample] = []
+        let start = ContinuousClock.now
+        while ContinuousClock.now - start < .seconds(seconds) {
+            samples.append(await LaneSample.read(peer.connection))
+            try? await Task.sleep(for: sampleInterval)
+        }
+        return samples
+    }
+
+    static func bothCamerasChecks(_ run: BothCameras) -> [Check] {
+        let lanes: CallByLane<LaneRun> = CallByLane { LaneRun(run.sent, $0) }
+        say(run, lanes)
+        let shows = { (counter: FrameCounter, isBright: Bool) in
+            counter.snapshot().frames > 100 && counter.meanLuma().map { ($0 >= 124) == isBright } == true
+        }
+        let both = [lanes.first, lanes.second]
+        let cap = Double(CallVideoLimits.eachOfBothCameras.maxBitsPerSecond)
+        return [
+            Check(
+                "both camera lanes arrive at the partner on their own roles: over 100 frames each, the first lane's "
+                    + "dark noise on the first and the second lane's bright noise on the second",
+                .always,
+                holds: shows(run.shown.first, false) && shows(run.shown.second, true)
+            ),
+            Check(
+                "each camera lane sends a square while both send (CallCameraCrop)",
+                .always,
+                holds: both.allSatisfy(\.isSquare)
+            ),
+            Check(
+                "each camera lane sends over 20 fps while both send",
+                .always,
+                holds: both.allSatisfy { $0.typicalRate > 20 }
+            ),
+            Check(
+                "each camera lane's encoder target stays at or under \(Int(cap / 1_000)) kbps while both send",
+                .tuning,
+                holds: both.allSatisfy { $0.target > 0 && $0.target <= cap }
+            ),
+            Check(
+                "the first lane's pictures keep coming while the second starts and stops: no gap over "
+                    + "\(Int(longestGap * 1_000)) ms at the partner",
+                .always,
+                holds: run.firstLaneGap > 0 && run.firstLaneGap <= longestGap
+            ),
+        ]
+    }
+}
+
+struct BothCameras {
+    /// What each lane sent while both sent.
+    let sent: [LaneSample]
+    let shown: CallByLane<FrameCounter>
+    let firstLaneGap: Double
+    /// How long after the second lane started or stopped the first lane's longest gap ended.
+    let firstLaneGapEnd: (seconds: Double, after: String)
+}
+
+/// What each camera lane sent, from one read of the stats.
+nonisolated struct LaneSample: Sendable {
+    struct Sent: Sendable {
+        var bytes = 0
+        var framesPerSecond: Double?
+        var width: Int?
+        var height: Int?
+        var target: Double?
+        var limitation: String?
+    }
+
+    let seconds: Double
+    let lanes: CallByLane<Sent>
+
+    static func read(_ connection: LKRTCPeerConnection) async -> LaneSample {
+        let roles = CallVideoSections(connection.transceivers)?.roleByMid ?? [:]
+        return await withCheckedContinuation { continuation in
+            connection.statistics { report in
+                var lanes = CallByLane(repeating: Sent())
+                for stat in report.statistics.values where stat.type == "outbound-rtp" {
+                    guard case let .camera(lane) = roles[stat.values["mid"] as? String ?? ""] else { continue }
+                    let number = { (key: String) in (stat.values[key] as? NSNumber)?.doubleValue }
+                    lanes[lane] = Sent(
+                        bytes: Int(number("bytesSent") ?? 0),
+                        framesPerSecond: number("framesPerSecond"),
+                        width: number("frameWidth").map { Int($0) },
+                        height: number("frameHeight").map { Int($0) },
+                        target: number("targetBitrate"),
+                        limitation: stat.values["qualityLimitationReason"] as? String
+                    )
+                }
+                continuation.resume(returning: LaneSample(seconds: report.timestamp_us / 1_000_000, lanes: lanes))
+            }
+        }
+    }
+}
+
+/// One lane's sending while both cameras sent, from 2 s in, once the encoders follow the limits.
+struct LaneRun {
+    let typicalRate: Double
+    let target: Double
+    let peak: Double
+    let sizes: Set<String>
+    let isSquare: Bool
+    let limitations: Set<String>
+
+    init(_ samples: [LaneSample], _ lane: CallCameraLane) {
+        let settled = samples.filter { $0.seconds - (samples.first?.seconds ?? 0) >= 2 }.map { $0.lanes[lane] }
+
+        let rates = settled.compactMap(\.framesPerSecond).sorted()
+        typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
+        target = settled.compactMap(\.target).max() ?? 0
+        let start = samples.first?.seconds ?? 0
+        let timed = samples.filter { $0.seconds - start >= 2 }
+            .map { (seconds: $0.seconds, bytes: $0.lanes[lane].bytes) }
+        var peak = 0.0
+        for (index, earlier) in timed.enumerated() {
+            guard let later = timed[index...].first(where: { $0.seconds - earlier.seconds >= 2 }) else { break }
+            peak = max(peak, Double(later.bytes - earlier.bytes) * 8 / (later.seconds - earlier.seconds))
+        }
+        self.peak = peak
+        let shapes = settled.compactMap { sent in sent.width.flatMap { width in sent.height.map { (width, $0) } } }
+        sizes = Set(shapes.map { "\($0)x\($1)" })
+        isSquare = !shapes.isEmpty && shapes.allSatisfy { $0 == $1 }
+        limitations = Set(settled.compactMap(\.limitation))
+    }
+
+    var summary: String {
+        "\(Int(typicalRate)) fps typical, highest encoder target \(Int(target / 1_000)) kbps, peak sent "
+            + "\(Int(peak / 1_000)) kbps over 2 s, frames \(sizes.sorted().joined(separator: ", ")), limited by "
+            + (limitations.isEmpty ? "-" : limitations.sorted().joined(separator: ", "))
+    }
+}
+
 struct AfterVoice {
     let voice: Double?
     let lifted: Double?
@@ -710,8 +923,9 @@ final class Peer {
     let screenTrack: LKRTCVideoTrack
     let screen: ScreenSource
     let partnerVideo = FrameCounter()
+    let partnerSecondCamera = FrameCounter()
     let partnerScreen = FrameCounter()
-    private let camera: NoiseCamera
+    let camera: NoiseCamera
     private var partnerTracks: [LKRTCVideoTrack] = []
 
     init(name: String, factory: LKRTCPeerConnectionFactory, tuned: Bool) {
@@ -758,7 +972,7 @@ final class Peer {
         sender(of: .screen)
     }
 
-    private func sender(of role: CallVideoRole) -> LKRTCRtpSender {
+    func sender(of role: CallVideoRole) -> LKRTCRtpSender {
         guard let transceiver = CallVideoSections(connection.transceivers)?.transceivers[role] else {
             CallMediaProbe.fail("\(name) has no \(role) video section")
         }
@@ -769,10 +983,12 @@ final class Peer {
     func watchPartnerVideo() {
         guard let sections = CallVideoSections(connection.transceivers),
               let camera = sections.transceivers[.camera(.first)]?.receiver.track as? LKRTCVideoTrack,
+              let secondCamera = sections.transceivers[.camera(.second)]?.receiver.track as? LKRTCVideoTrack,
               let screen = sections.transceivers[.screen]?.receiver.track as? LKRTCVideoTrack
         else { CallMediaProbe.fail("\(name) does not receive the table's videos") }
-        partnerTracks = [camera, screen]
+        partnerTracks = [camera, secondCamera, screen]
         camera.add(partnerVideo)
+        secondCamera.add(partnerSecondCamera)
         screen.add(partnerScreen)
     }
 }
@@ -781,24 +997,72 @@ nonisolated final class FrameCounter: NSObject, LKRTCVideoRenderer, @unchecked S
     private let lock = NSLock()
     private var frames = 0
     private var size = "-"
+    private var lastArrival: Double?
+    /// Nil until `watchGaps()`.
+    private var longestGap: Double?
+    private var longestGapEnd = 0.0
+    private var lumaTotal = 0.0
+    private var lumaReads = 0
 
     func setSize(_ size: CGSize) {}
 
     func renderFrame(_ frame: LKRTCVideoFrame?) {
         guard let frame else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let luma = lock.withLock { frames % 15 == 0 } ? Self.middleLuma(of: frame) : nil
         lock.withLock {
             frames += 1
             size = "\(frame.width)x\(frame.height)"
+            if let lastArrival, let longestGap, now - lastArrival > longestGap {
+                self.longestGap = now - lastArrival
+                longestGapEnd = now
+            }
+            lastArrival = now
+            if let luma {
+                lumaTotal += luma
+                lumaReads += 1
+            }
         }
     }
 
     func snapshot() -> (frames: Int, size: String) {
         lock.withLock { (frames, size) }
     }
+
+    func watchGaps() {
+        lock.withLock { longestGap = 0 }
+    }
+
+    /// The longest wait between two frames since `watchGaps()`, in seconds, and the system uptime
+    /// at its end.
+    func longestGapWatched() -> (seconds: Double, end: Double) {
+        lock.withLock { (longestGap ?? 0, longestGapEnd) }
+    }
+
+    /// How bright the middle of every 15th frame is on average, from 0 to 255, or nil before a frame.
+    func meanLuma() -> Double? {
+        lock.withLock { lumaReads == 0 ? nil : lumaTotal / Double(lumaReads) }
+    }
+
+    private static func middleLuma(of frame: LKRTCVideoFrame) -> Double {
+        let picture = frame.buffer.toI420()
+        let side = min(64, Int(picture.width), Int(picture.height))
+        let left = (Int(picture.width) - side) / 2
+        let top = (Int(picture.height) - side) / 2
+        var total = 0
+        for row in top..<(top + side) {
+            let line = picture.dataY + row * Int(picture.strideY) + left
+            for column in 0..<side {
+                total += Int(line[column])
+            }
+        }
+        return Double(total) / Double(max(side * side, 1))
+    }
 }
 
-/// 1920x1080 frames at 30 fps, as CallCamera captures, of a noise picture that pans, with fresh
-/// grain on top, so the encoder always wants more bits than the cap allows.
+/// 1920x1080 frames at 30 fps, as `CallCameras` captures, of a noise picture that pans, with fresh
+/// grain on top, so the encoder always wants more bits than the cap allows. While both cameras send,
+/// each sends its centered square (`CallCameraCrop`).
 nonisolated final class NoiseCamera: @unchecked Sendable {
     static let width = 1_920
     static let height = 1_080
@@ -812,9 +1076,14 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
     /// Twice the frame in each direction, so a frame-sized window can pan across it.
     private let picture: [UInt8]
     private var frameNumber = 0
+    /// Added to every pixel, so the partner can tell two cameras apart.
+    private let brightness: UInt8
+    /// Only touched on `queue`.
+    private var crops = false
 
-    init(source: LKRTCVideoSource) {
+    init(source: LKRTCVideoSource, brightness: UInt8 = 0) {
         self.source = source
+        self.brightness = brightness
         capturer = LKRTCVideoCapturer(delegate: source)
         let attributes: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
@@ -840,6 +1109,14 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
         self.timer = timer
     }
 
+    func stop() {
+        timer?.cancel()
+    }
+
+    func setCrops(_ crops: Bool) {
+        queue.async { self.crops = crops }
+    }
+
     private func sendFrame() {
         guard let pool else { return }
         var buffer: CVPixelBuffer?
@@ -856,15 +1133,16 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
                 let from = (top + row) * 2 * Self.width + left
                 for column in 0..<Self.width {
                     let grain = UInt8(truncatingIfNeeded: random.next()) % 9
-                    luma[row * lumaRow + column] = picture[from + column] / 2 &+ grain
+                    luma[row * lumaRow + column] = brightness &+ picture[from + column] / 2 &+ grain
                 }
             }
             let chromaBytes = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) * CVPixelBufferGetHeightOfPlane(buffer, 1)
             memset(chroma, 128, chromaBytes)
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
+        let pixels = LKRTCCVPixelBuffer(pixelBuffer: buffer)
         let frame = LKRTCVideoFrame(
-            buffer: LKRTCCVPixelBuffer(pixelBuffer: buffer),
+            buffer: crops ? CallCameraCrop.square(pixels) : pixels,
             rotation: ._0,
             timeStampNs: Int64(CMClockGetTime(CMClockGetHostTimeClock()).seconds * 1_000_000_000)
         )
