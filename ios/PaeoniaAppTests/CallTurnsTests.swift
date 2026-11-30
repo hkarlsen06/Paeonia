@@ -89,8 +89,15 @@ struct CallBothCamerasTakeoverTests {
         var choice = CallCameraChoice(isOn: true)
         let isCaller: Bool
         var sent: [Int?] = []
+        /// Heat, a share or sleep mode holds both cameras back (`CallBothCamerasBlock`).
+        var isBlocked = false
 
-        var sendsBoth: Bool { choice.mode.isBoth }
+        var sendsBoth: Bool { choice.mode.isBoth && !isBlocked }
+
+        mutating func setBlocked(_ isBlocked: Bool) {
+            self.isBlocked = isBlocked
+            claim()
+        }
 
         mutating func flip() {
             choice.flip()
@@ -99,7 +106,7 @@ struct CallBothCamerasTakeoverTests {
 
         mutating func hear(_ turn: Int?) {
             turns.partnerChanged(to: turn)
-            if turns.ownGivesWay(isCaller: isCaller) {
+            if turns.partnerTakesOver(isCaller: isCaller) {
                 choice.giveUpBoth()
                 claim()
             }
@@ -185,6 +192,22 @@ struct CallBothCamerasTakeoverTests {
         call.deliver()
         #expect(call.caller.sendsBoth)
         #expect(call.called.choice.mode == .single(.front))
+    }
+
+    @Test func aPhoneHeldBackByHeatGivesWayAndDoesNotTakeOverWhenItCools() {
+        var call = Call()
+        call.caller.flip()
+        call.deliver()
+        call.caller.setBlocked(true)
+        call.deliver()
+
+        call.called.flip()
+        call.deliver()
+        call.caller.setBlocked(false)
+        call.deliver()
+        #expect(call.caller.choice.mode == .single(.front))
+        #expect(call.called.sendsBoth)
+        #expect(call.senders == 1)
     }
 
     @Test func aPartnerThatSendsOneCameraChangesNothing() {

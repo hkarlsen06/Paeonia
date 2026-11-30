@@ -36,6 +36,13 @@ nonisolated struct CallTurns: Equatable, Sendable {
         latest = max(latest, turn ?? 0)
     }
 
+    /// True when the partner runs and this phone's wish to run, whether it runs now or waits for a
+    /// block to lift, yields to theirs. A wish that waits holds no turn, so the partner's newer start
+    /// cancels it, and the end of the block can't take over again without the person asking.
+    func partnerTakesOver(isCaller: Bool) -> Bool {
+        partners != nil && (own == nil || ownGivesWay(isCaller: isCaller))
+    }
+
     /// True when both run and the partner's should run instead of this phone's.
     func ownGivesWay(isCaller: Bool) -> Bool {
         guard let own, let partners else { return false }

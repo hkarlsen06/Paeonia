@@ -363,7 +363,7 @@ final class CallMediaSession {
         case let .bothCameras(turn):
             guard !isHeld else { return }
             bothTurns.partnerChanged(to: turn)
-            if bothTurns.ownGivesWay(isCaller: role == .offerer) {
+            if bothTurns.partnerTakesOver(isCaller: role == .offerer) {
                 onBothCamerasTaken?()
             }
         case let .connection(isWeak):
