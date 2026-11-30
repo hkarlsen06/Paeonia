@@ -4,17 +4,24 @@ cannot see in pixels: the control row of this person's own camera, and the small
 the call's top buttons. Frames are in points, as the screen is drawn.
 
   scripts/scenario-record <id> --seconds 2 --then "$AD open no.paeonia.app && $AD snapshot -i --json > frames.json"
-  scripts/call-frames [--pair viewer:sender] [--turned] frames.json...
+  scripts/call-frames [--pair viewer:sender] [--turned] [--controls] [--hidden] [--same-flip] frames.json...
 
-Upright, the row above the call's buttons holds the flashlight button, the zoom slider and the flip
-button, each only when the camera has it. The ones present share one center line within 1 pt, the flip
-button and the flashlight button are one size, the gaps between neighbours are equal within 1 pt, and
-the flip button's trailing edge is the trailing edge of the circle of the call's last button (calls.end). On a phone on its side, flip and
-the zoom slider sit in the picture, on one line with the chevron (calls.minimize, when it sits on that
-line), and their centers agree within 1 pt. The small camera (calls.video.local.other)
-must be at least 16 pt from each top button, and upright it leads where the flashlight button does. On a
-phone on its side it must also sit in the tile's corner away from the top bar, level with the first top
-button, as far in from the tile's side edge as the bottom row is from its edge.
+Upright, the row above the call's buttons holds the flashlight button, the zoom slider and the flip button,
+each only when the camera has it, and the flip button is always there. The ones present share one center
+line within 1 pt, the flip button and the flashlight button are one size, the gaps between neighbours are
+equal within 1 pt, and the flip button's trailing edge is the trailing edge of the circle of the call's last
+button (calls.end). With --turned the row runs down the screen's side, along the edge that is the bottom to
+the person: flip, zoom and flashlight share one center line (x) within 1 pt. The small camera
+(calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the flashlight
+button does.
+
+--controls: no two controls overlap (the top bar's buttons, the name and timer, the camera row, the call's
+buttons, the pill and the small camera), and while both cameras run, "Here with you" lies inside the
+partner's picture.
+--hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
+lists accessibility-hidden controls too, so the rest of the hidden state is read from the screenshot.
+--same-flip: the flip button is at one frame, within 1 pt, in every file given. Pass the files of one
+orientation, one per camera state.
 
 With --pair viewer:sender (each upright or turned, such as turned:upright), two pictures share the screen as FaceTime
 splits it (`CallTileArrangement.line`). --turned says the frames are of a phone on its side, drawn upright to the
@@ -28,7 +35,12 @@ when one fails.
 import json
 import sys
 
-TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.sleep", "calls.shareScreen")
+TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.more")
+# What takes a tap or says something, and so must not be covered or cover another.
+CONTROLS = TOP_BUTTONS + (
+    "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
+    "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.video.local.other")
+
 CLEARANCE = 16.0
 # The circle of a call button (CallControlButton.size), centered in the button's column.
 CALL_BUTTON_CIRCLE = 60.0
@@ -115,41 +127,48 @@ def gap(a, b):
     return (dx * dx + dy * dy) ** 0.5
 
 
-def vertical_row(f):
-    """The row runs down the screen's left edge, as on a phone on its side: flip and zoom share an x."""
-    flip, zoom = f.get("calls.flip"), f.get("calls.zoom")
-    return bool(flip and zoom and abs(center(flip, True) - center(zoom, True)) < 1.0
-                and abs(center(flip, False) - center(zoom, False)) > 1.0)
+def overlap(a, b):
+    w = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
+    h = min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"])
+    return w, h
 
 
-def check_turned_inset(f, inset, check):
-    """On a phone on its side the inset sits in the tile's corner away from the call's top bar, level with
-    the bar's first button, as far in from the tile's edge as the bottom row. The chevron is at the
-    as-seen bottom, so its side of the screen says which way the phone is turned."""
-    tile, flip = f["calls.video.local"], f["calls.flip"]
-    buttons = [f[k] for k in TOP_BUTTONS[1:] if k in f]
-    if not buttons:
-        return
-    top_is_right = f["calls.minimize"]["x"] < tile["x"] + tile["width"] / 2
-    header_top = max(b["x"] + b["width"] for b in buttons) if top_is_right else min(b["x"] for b in buttons)
-    inset_top = inset["x"] + inset["width"] if top_is_right else inset["x"]
-    check(abs(inset_top - header_top) <= 1.0,
-          f"inset's top line {inset_top:.1f} is level with the header buttons' top {header_top:.1f}")
-    row_inset = flip["x"] - tile["x"]
-    gap_before, gap_after = inset["y"] - tile["y"], tile["y"] + tile["height"] - (inset["y"] + inset["height"])
-    away = gap_after if top_is_right else gap_before
-    check(abs(away - row_inset) <= 1.0,
-          f"inset is {away:.1f} pt from the tile's edge away from the top bar, the bottom row {row_inset:.1f}")
+def check_controls(f, check):
+    """No two controls overlap, and the pill is in the partner's picture while both cameras run."""
+    shown = [k for k in CONTROLS if k in f]
+    bad = []
+    for i, a in enumerate(shown):
+        for b in shown[i + 1:]:
+            w, h = overlap(f[a], f[b])
+            if w > 1.0 and h > 1.0:
+                bad.append(f"{a} and {b} by {w:.1f} x {h:.1f} pt")
+    check(not bad, f"no two of the {len(shown)} controls overlap" + (f", but {'; '.join(bad)}" if bad else ""))
+    both = "calls.video.local.other" in f or "calls.video.partner.other" in f
+    pill, partner = f.get("presence.pill"), f.get("calls.video.partner")
+    if both and pill and partner:
+        parts = [f[k] for k in ("calls.video.partner", "calls.video.partner.other") if k in f]
+        left, top = min(r["x"] for r in parts), min(r["y"] for r in parts)
+        right, bottom = max(r["x"] + r["width"] for r in parts), max(r["y"] + r["height"] for r in parts)
+        inside = (pill["x"] >= left - 1 and pill["y"] >= top - 1
+                  and pill["x"] + pill["width"] <= right + 1 and pill["y"] + pill["height"] <= bottom + 1)
+        check(inside, f"the pill at {pill['x']:.0f},{pill['y']:.0f} {pill['width']:.0f}x{pill['height']:.0f} "
+                      f"is inside the partner's picture {left:.0f},{top:.0f} to {right:.0f},{bottom:.0f}")
+
+
+def check_hidden(path, f, check):
+    """The app says the controls are hidden, and the photo button and the flip button are still on screen."""
+    marker = next((n for n in json.load(open(path))["data"]["nodes"] if n.get("identifier") == "calls.hud"), None)
+    check(marker is not None and marker.get("label") == "hidden", "the app says the controls are hidden")
+    for k in ("calls.flip", "calls.takePhoto"):
+        check(k in f, f"{k} shows while hidden")
 
 
 def check_upright_row(f, flip, zoom, torch, check):
     """The row above the call's buttons: flashlight, zoom slider, flip, on one center line, one size
     for the buttons, equal gaps, and flip ending where the call's buttons do."""
-    mute = f.get("calls.mute")
-    if flip and mute and (flip["height"] < 43 or not 0 < mute["y"] - (flip["y"] + flip["height"]) < 100):
-        flip = None  # the flip button on the person's own preview, not in the row
     row = [r for r in (torch, zoom, flip) if r]
-    if len(row) < 2 and not flip:
+    check(flip is not None, "the flip button is in the row")
+    if not flip:
         return
     centers = [center(r, False) for r in row]
     check(max(centers) - min(centers) <= 1.0,
@@ -176,6 +195,7 @@ def main():
         pair = args[args.index("--pair") + 1].split(":")
         args = [a for a in args if a != args[args.index("--pair") + 1]]
     turned = "--turned" in args
+    controls, hidden, same_flip = "--controls" in args, "--hidden" in args, "--same-flip" in args
     failed = False
 
     def check(ok, text):
@@ -183,22 +203,27 @@ def main():
         failed = failed or not ok
         print(f"  {'PASS' if ok else 'FAIL'} {text}")
 
-    for path in [a for a in args if not a.startswith("--")]:
+    paths = [a for a in args if not a.startswith("--")]
+    for path in paths:
         f = frames(path)
         print(path)
         if pair:
             check_pair(path, f, pair[0], pair[1], turned, check)
         flip, zoom, torch = f.get("calls.flip"), f.get("calls.zoom"), f.get("calls.flashlight")
         inset = f.get("calls.video.local.other")
-        if vertical_row(f):
-            row = [flip, zoom] + ([f["calls.minimize"]] if "calls.minimize" in f else [])
+        if controls:
+            check_controls(f, check)
+        if hidden:
+            check_hidden(path, f, check)
+        elif flip is None:
+            check(False, "the flip button is on screen")
+        elif turned:
+            row = [r for r in (torch, zoom, flip) if r]
             centers = [center(r, True) for r in row]
             check(max(centers) - min(centers) <= 1.0,
                   f"row centers (x) {', '.join(f'{c:.1f}' for c in centers)} agree within 1 pt")
-            sizes = [r["width"] for r in row]
-            check(max(sizes) - min(sizes) <= 1.0, f"row controls are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
-            if inset:
-                check_turned_inset(f, inset, check)
+            sizes = [r["width"] for r in row if r is not zoom]
+            check(max(sizes) - min(sizes) <= 1.0, f"row buttons are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
         else:
             check_upright_row(f, flip, zoom, torch, check)
             if inset and torch:
@@ -209,6 +234,13 @@ def main():
                 if key in f:
                     d = gap(inset, f[key])
                     check(d >= CLEARANCE, f"inset is {d:.1f} pt from {key}, wanted at least {CLEARANCE:.0f}")
+    if same_flip:
+        flips = {p: frames(p).get("calls.flip") for p in paths}
+        base = next((r for r in flips.values() if r), None)
+        for p, r in flips.items():
+            same = r is not None and base is not None and all(abs(r[k] - base[k]) <= 1.0 for k in r)
+            check(same, f"{p}: the flip button is at {r and (round(r['x'], 1), round(r['y'], 1))}, "
+                        f"the first one's {base and (round(base['x'], 1), round(base['y'], 1))}")
     sys.exit(1 if failed else 0)
 
 

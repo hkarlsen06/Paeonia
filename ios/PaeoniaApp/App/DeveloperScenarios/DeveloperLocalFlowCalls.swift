@@ -318,6 +318,7 @@
     private let partnerDoes: PresenceNotice?
     private let partnerOpensTogether: CallTogether?
     private let plansGateway: DeveloperCallPlansGateway
+    private let turn: CallTurn?
     @State private var topics: TopicsViewModel?
 
     init(
@@ -329,8 +330,10 @@
       partnerLeavesGame: Bool = false, partnerOpensGame: Bool = false, callToRejoin: CallToRejoin? = nil,
       partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
-      busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil
+      busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil,
+      turn: CallTurn? = nil
     ) {
+      self.turn = turn
       _topics = State(initialValue: topicRound.map(DeveloperTopicRoundFixture.topics))
       self.presentation = presentation
       self.partnerDoes = partnerDoes
@@ -397,6 +400,7 @@
       .environment(starter)
       .environment(\.callPlansGateway, plansGateway)
       .environment(\.callInitialPresentation, presentation)
+      .environment(\.callTurnOverride, turn)
       .task {
         guard let presence, let partnerDoes else { return }
         while !presence.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
