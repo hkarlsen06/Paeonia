@@ -81,6 +81,7 @@ final class CallStageSpin {
     private(set) var holdsOwn = false
 
     private static let turnAwayDuration = Duration.milliseconds(150)
+    private static let giveWay: TimeInterval = 0.08
     private static let turnAway = Animation.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.15)
     /// About 0.7 s with the turn away, as FaceTime's flip takes.
     private static let comeRound = Animation.spring(duration: 0.55, bounce: 0.14)
@@ -183,11 +184,14 @@ final class CallStageSpin {
     }
 
     /// Edge on, the stage takes the new arrangement with this person's pictures held at their tile, and the
-    /// partner's pictures start for their places. New pictures start edge on, and a turn that began in the
-    /// same step as them would show them face on, so the spring that brings them round waits a frame.
+    /// partner's pictures start for their places: a picture that grows over the place this person's tile
+    /// leaves runs ahead of it, and one that gives way to the tile as it grows waits a moment, so the stage
+    /// shows no gap between them. New pictures start edge on, and a turn that began in the same step as them
+    /// would show them face on, so the spring that brings them round waits a frame.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
-        withAnimation(Self.comeRound) {
+        let opens = target?.own.staged.sendsBoth == true
+        withAnimation(opens ? Self.comeRound.delay(Self.giveWay) : PaeoniaMotion.callOverlay) {
             drawn = target
             holdsOwn = true
         }
