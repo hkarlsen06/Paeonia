@@ -264,7 +264,8 @@ extension CallPhotoTests {
         var plan = CallCameraPlan.off
         plan.mode = .both(main: .back)
         session.localCameras = CallLocalCameras(
-            plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true))
+            plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true),
+            lenses: CallByLane(first: .front, second: .back))
         session.localAspectRatios = bothCameras
         session.partnerPictures.first.aspectRatio = CallStripShape.fallback
         session.shownCrops = CallShownCrops(local: CallByLane(repeating: true), partner: CallByLane(repeating: true))
