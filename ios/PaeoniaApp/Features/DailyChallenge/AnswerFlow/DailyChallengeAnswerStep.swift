@@ -164,16 +164,6 @@ struct DailyChallengeAnswerStep: View {
 
     private var composerContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            if !isKeyboardPresented {
-                Text(.dailyChallengeTextAnswerLabel)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(DailyAnswerComposerColors.composer.secondary)
-                    // The text field reads the same label.
-                    .accessibilityHidden(true)
-                    // The label leaves at once. While it fades it is drawn outside the shrinking
-                    // card, and the rising card carries it up over the question.
-                    .transition(.asymmetric(insertion: .dailyComposerFold, removal: .identity))
-            }
             if !question.usesCombinedCompose && question.composableAnswerKinds.count > 1 {
                 DailyAnswerKindPicker(
                     kinds: question.composableAnswerKinds,
