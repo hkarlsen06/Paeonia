@@ -12,6 +12,8 @@ struct CallScreenStage: View {
     let makesRoomForControls: Bool
     /// The height of the controls' stack (`CallStageLayout.margins`).
     let controlsHeight: CGFloat
+    /// The edge that is the top on a phone on its side holds something, so the previews keep out of it.
+    let makesRoomForTitle: Bool
     /// The window's safe area, measured outside the stage.
     let safeArea: EdgeInsets
     let turn: CallTurn
@@ -41,6 +43,8 @@ struct CallScreenStage: View {
     /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on
     /// screen.
     private func previewMargins(_ insets: EdgeInsets) -> EdgeInsets {
-        CallStageLayout.margins(safeArea: insets, controlsHeight: makesRoomForControls ? controlsHeight : nil)
+        CallStageLayout.margins(
+            safeArea: insets, controlsHeight: makesRoomForControls ? controlsHeight : nil,
+            titleTurn: makesRoomForTitle ? turn : .none)
     }
 }

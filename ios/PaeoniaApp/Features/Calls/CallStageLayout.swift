@@ -79,7 +79,7 @@ nonisolated struct CallStageLayout {
     let pill: PillSlot?
 
     /// The stage holds the pill beside a fitted shared screen, where the previews leave room, because
-    /// above the controls it covered the screen. Turned, the call screen keeps it above the controls.
+    /// above the controls it covered the screen. Turned, the call screen keeps it along the top edge.
     static func holdsPill(_ stage: CallStage, sharedScreen: CallSharedScreenMode, turn: CallTurn) -> Bool {
         stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none
     }
@@ -88,15 +88,19 @@ nonisolated struct CallStageLayout {
     /// `controlsHeight`, the height of the controls' stack, which sits `CallScreen.bottomPadding` above the
     /// bottom of the safe area, they leave room for the chevron's row and the controls. With nil, as while
     /// the controls are hidden, they leave none. The pill above the controls sits on the bottom edge too
-    /// (`CallPlacePillPlacement`).
-    static func margins(safeArea insets: EdgeInsets, controlsHeight: CGFloat?) -> EdgeInsets {
+    /// (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the row along the edge
+    /// that is the top to the person, which holds the partner's name and the pill (`CallScreen`).
+    static func margins(
+        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none
+    ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
+        let title = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
         return EdgeInsets(
             top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
-            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding,
+            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding + (titleTurn == .right ? title : 0),
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
-            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
+            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding + (titleTurn == .left ? title : 0)
         )
     }
 

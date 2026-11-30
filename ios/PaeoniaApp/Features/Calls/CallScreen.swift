@@ -16,8 +16,9 @@ import SwiftUI
 /// slider sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`). A
 /// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
 /// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
-/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`). Each photo of the call
-/// flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
+/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the partner's name,
+/// the call's status and the pill move to the edge that is the top to the person (`CallTurnedTitle`). Each photo of
+/// the call flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
 /// covers all of it while the call is under way (`CallSleepScreen`).
 struct CallScreen: View {
     let center: CallCenter
@@ -146,7 +147,8 @@ struct CallScreen: View {
             CallScreenStage(
                 engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
                 makesRoomForControls: makesRoomForControls,
-                controlsHeight: bottomHeight ?? 0, safeArea: safeArea, turn: turn, corner: $previewCorner,
+                controlsHeight: bottomHeight ?? 0, makesRoomForTitle: makesRoomForTitle, safeArea: safeArea,
+                turn: turn, corner: $previewCorner,
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
@@ -162,8 +164,11 @@ struct CallScreen: View {
             CallPhotoFlash(count: session.photoFlashes)
             hud
                 .environment(\.callTurn, turn)
-            if let choice = shownTurnChoice {
-                CallTurnButton(choice: choice, controlsHeight: bottomHeight ?? 0, toggle: toggleTurn)
+            if hasMainVideo, turn.isSideways {
+                CallTurnedTitle(
+                    turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
+                    placePill: placePill, openPlace: openPlace, turnChoice: shownTurnChoice, toggleTurn: toggleTurn
+                ) { videoTitle }
             }
             if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
                 CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
@@ -258,16 +263,16 @@ struct CallScreen: View {
 
     private var topBar: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
+            // It stays pointing down the screen on a phone on its side, because the call still shrinks that way.
             Button(action: shrink) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 17, weight: .semibold))
-                    .callTurned()
             }
             .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
             .accessibilityLabel(Text(.callsMinimize))
             .accessibilityIdentifier("calls.minimize")
 
-            if hasMainVideo {
+            if hasMainVideo, !turn.isSideways {
                 videoTitle
             }
             Spacer(minLength: 0)
@@ -338,20 +343,16 @@ struct CallScreen: View {
                 openTogether: openTogether, dismissTogether: dismissTogether)
                 .frame(height: 0, alignment: .bottom)
                 .offset(y: placement.noticesBottom)
-            if let placePill = hudPlacePill {
-                CallPlacePill(content: placePill, open: openPlace)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placePillHeight = $0 }
-                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
-                    .frame(height: 0, alignment: .bottom)
-                    .offset(y: placement.pillBottom)
-            }
+            pillRow
+                .frame(height: 0, alignment: .bottom)
+                .offset(y: placement.pillBottom)
         }
     }
 
     /// The pill above the controls in a video call, unless the stage holds it beside a fitted shared screen.
     private var hudPlacePill: PresencePlacePill.Content? {
         let stageHoldsIt = CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
-        return hasMainVideo && !stageHoldsIt ? placePill : nil
+        return hasMainVideo && !stageHoldsIt && !turn.isSideways ? placePill : nil
     }
 
     private var pillPlacement: CallPlacePillPlacement {
@@ -425,6 +426,52 @@ extension CallScreen {
         }
         .accessibilityElement(children: .combine)
         .transition(.opacity)
+    }
+
+    /// The pill in the middle, and the turn button at the end that turns into the top edge's end beside
+    /// the controls (`CallTurnedTitle`), so it stays put through a turn. A preview in that bottom corner, or
+    /// the flip button, sends it to the other end.
+    private var pillRow: some View {
+        ZStack {
+            if let placePill = hudPlacePill {
+                CallPlacePill(content: placePill, open: openPlace)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placePillHeight = $0 }
+                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: PresencePlacePill.height + 2 * PresencePlacePill.tapMargin)
+        .overlay(alignment: uprightTurnButtonEdge == .leading ? .leading : .trailing) {
+            if !turn.isSideways, let choice = shownTurnChoice {
+                CallTurnButton(choice: choice, toggle: toggleTurn)
+            }
+        }
+    }
+
+    private var uprightTurnButtonEdge: HorizontalEdge {
+        guard let choice = shownTurnChoice else { return .trailing }
+        let edge = CallTurnButton.edge(for: choice)
+        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && stage.main == .local
+        let previewThere = !stage.previews.isEmpty
+            && previewCorner == CallPreviewCorner(vertical: .bottom, horizontal: edge)
+        guard flipThere || previewThere else { return edge }
+        return edge == .leading ? .trailing : .leading
+    }
+
+    /// Where the turned top edge's row may run, on screen (`CallTurnedTitle`). It ends where the upright
+    /// pill's row is, so the turn button keeps its spot through a turn.
+    private var turnedTitleMargins: EdgeInsets {
+        let room = CallStageLayout.margins(
+            safeArea: safeArea, controlsHeight: makesRoomForControls ? bottomHeight ?? 0 : nil)
+        return EdgeInsets(
+            top: safeArea.top + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12,
+            leading: room.leading,
+            bottom: room.bottom - PresencePlacePill.tapMargin,
+            trailing: room.trailing)
+    }
+
+    /// While anything shows along the turned top edge.
+    private var makesRoomForTitle: Bool {
+        turn.isSideways && hasMainVideo && (makesRoomForControls || placePill != nil || shownTurnChoice != nil)
     }
 }
 

@@ -142,6 +142,12 @@
       "Robin shares and the locked phone is on its side, so a turn button shows above the buttons",
       phase: DeveloperCallFixture.active, pins: CallScreenPins(turnChoice: CallTurnChoice(turn: .left))
     ) { DeveloperCallFixture.partnerShares(&$0) }
+    static let callVideoTurnedBack = screen(
+      "call-video-turn-back", "Call · turned with the phone under Portrait Orientation Lock",
+      "After a tap on the turn button the call turns, and Turn back ends the row along the top edge",
+      phase: DeveloperCallFixture.active, turn: .left,
+      pins: CallScreenPins(turnChoice: CallTurnChoice(turn: .left, turnsBack: true))
+    ) { DeveloperCallFixture.bothCameras(&$0) }
 
     // MARK: Hearts
 
