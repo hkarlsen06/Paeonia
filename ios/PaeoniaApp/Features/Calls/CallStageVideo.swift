@@ -1,0 +1,107 @@
+import SwiftUI
+
+/// One picture the stage draws: a camera lane of this person's own or of the partner's, or the
+/// partner's screen. A picture keeps its one UIKit view for as long as it shows, through every
+/// change of arrangement, so it moves from one place to another and never starts over.
+nonisolated enum CallStageVideo: Hashable, Sendable {
+    case local(CallCameraLane)
+    case partner(CallCameraLane)
+    case partnerScreen
+
+    /// The stage's video that holds this picture.
+    var source: CallVideoSource {
+        switch self {
+        case .local: .local
+        case .partner: .partner
+        case .partnerScreen: .partnerScreen
+        }
+    }
+}
+
+/// How one video of the stage holds its pictures. The geometry that places them is `cells(in:)`,
+/// which the call screen uses and Picture in Picture and the photos will too.
+nonisolated enum CallTileArrangement: Equatable, Sendable {
+    /// One picture. A camera fills its tile, or shows whole when held the other way from the
+    /// screen (`CallStageLayout.camera`).
+    case whole(CallStageVideo)
+    /// The partner's two cameras, `first` above `second` while the stage is tall and before it
+    /// while it is wide, each whole. Every both-cameras picture is a square (`CallCameraCrop`).
+    case halves(first: CallStageVideo, second: CallStageVideo)
+    /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
+    case inset(main: CallStageVideo, inset: CallStageVideo)
+
+    /// Every picture, the main one first.
+    var videos: [CallStageVideo] {
+        switch self {
+        case let .whole(video): [video]
+        case let .halves(first, second): [first, second]
+        case let .inset(main, inset): [main, inset]
+        }
+    }
+
+    /// The picture that fills the tile, which the video's controls act on: a tap focuses it, a
+    /// pinch zooms it and the flip button sits on it.
+    var main: CallStageVideo {
+        switch self {
+        case let .whole(video), let .halves(video, _), let .inset(video, _): video
+        }
+    }
+
+    var isWhole: Bool {
+        if case .whole = self { true } else { false }
+    }
+
+    var isInset: Bool {
+        if case .inset = self { true } else { false }
+    }
+}
+
+nonisolated extension CallCameraSending {
+    var sendsBoth: Bool {
+        states.firstLane { $0 == .off } == nil
+    }
+}
+
+nonisolated extension CallSession {
+    func arrangement(of source: CallVideoSource) -> CallTileArrangement {
+        switch source {
+        case .local:
+            let cameras = localCameras.sending
+            guard cameras.sendsBoth else { return .whole(.local(cameras.main)) }
+            return .inset(main: .local(cameras.main), inset: .local(cameras.main.other))
+        case .partner:
+            let cameras = partnerCameras
+            guard cameras.sendsBoth else { return .whole(.partner(cameras.main)) }
+            return .halves(first: .partner(cameras.main), second: .partner(cameras.main.other))
+        case .partnerScreen:
+            return .whole(.partnerScreen)
+        }
+    }
+
+    /// This phone can run both cameras, so the call screen offers the button for it. While something
+    /// stops them for now, such as a share, the button shows and says why.
+    var offersBothCameras: Bool {
+        localCameras.plan.bothBlock != .unsupported
+    }
+
+    /// The width of `video` over its height as its frames stand upright, or nil before its first one.
+    func frameAspectRatio(of video: CallStageVideo) -> CGFloat? {
+        switch video {
+        case let .local(lane): localAspectRatios[lane]
+        case let .partner(lane): partnerPictures[lane].aspectRatio
+        case .partnerScreen: partnerScreenAspectRatio
+        }
+    }
+
+    /// The shape to lay `video` out in. Before its first frame it is the shape its camera sends in:
+    /// the crop's square while both cameras send (`CallCameraCrop`), one camera's capture shape
+    /// otherwise, which is wide while the phone is on its side. `sideways` says whether it is.
+    func layoutAspectRatio(of video: CallStageVideo, sideways: Bool) -> CGFloat {
+        if let known = frameAspectRatio(of: video) { return known }
+        return switch video {
+        case .local: localCameras.plan.mode?.isBoth == true ? CallCameraCrop.aspectRatio : sideways ? 16 / 9 : 9 / 16
+        case .partner: partnerCameras.sendsBoth ? CallCameraCrop.aspectRatio : 104 / 152
+        case .partnerScreen: CallVideoSource.phoneScreenAspectRatio
+        }
+    }
+}

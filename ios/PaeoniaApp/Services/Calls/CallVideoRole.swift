@@ -60,6 +60,15 @@ nonisolated extension CallByLane: Sendable where Value: Sendable {}
 /// band. The crop is a centered window in the buffer, which the encoder honors without a copy and
 /// the viewfinder copies out (`CallVideoFeed`), so it shows what the partner sees.
 nonisolated enum CallCameraCrop {
+    /// The width of what `square` leaves over its height, which a lane's picture has before its
+    /// first frame.
+    static let aspectRatio: CGFloat = 1
+
+    /// A picture of this shape comes from the crop, because no camera sends a square.
+    static func isSquare(_ aspectRatio: CGFloat) -> Bool {
+        abs(aspectRatio - Self.aspectRatio) < 0.01
+    }
+
     /// The centered square of a `width` by `height` frame, in even pixels, because a 4:2:0 buffer
     /// can't start or end on an odd one. A tap to focus maps through the same square.
     static func square(width: Int, height: Int) -> CGRect {

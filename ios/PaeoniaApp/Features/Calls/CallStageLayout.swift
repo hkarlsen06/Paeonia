@@ -75,7 +75,10 @@ nonisolated struct CallStageLayout {
         var maxWidth: CGFloat
     }
 
+    /// Each video's place, whatever pictures it holds.
     let tiles: [CallVideoSource: Tile]
+    /// Each picture's place, which the call screen draws.
+    let videos: [CallStageVideo: VideoTile]
     let pill: PillSlot?
 
     /// The stage holds the pill beside a fitted shared screen, where the previews leave room, because
@@ -122,7 +125,7 @@ nonisolated struct CallStageLayout {
             return CGPoint(x: middle.x + turned.x, y: middle.y + turned.y)
         }
 
-        var tiles: [CallVideoSource: Tile] = [:]
+        var regions: [Region] = []
         var pill: PillSlot?
         // Over a full shared screen the shown previews stack from the corner, and a hidden one waits
         // after them.
@@ -149,17 +152,17 @@ nonisolated struct CallStageLayout {
             let fitted = Self.screen(
                 ratio, in: box, nearest: CGPoint(x: around.midX, y: around.midY), pill: pillSize,
                 pillRoom: PillRoom(previews: rects, arrangement: plan.arrangement, room: room, corner: corner))
-            tiles[.partnerScreen] = Tile(
-                center: onScreen(CGPoint(x: fitted.frame.midX, y: fitted.frame.midY)), size: fitted.frame.size)
+            regions = [Region(source: .partnerScreen, rect: fitted.frame, role: .fill)]
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
-        } else if let main = stage.main {
-            let ratio = main == .local ? session.localMainAspectRatio : session.partnerMainPicture.aspectRatio
-            tiles[main] = Tile(center: middle, size: Self.camera(ratio, on: seen))
+        } else {
+            regions = Self.mainRegions(stage, session: session, seen: seen, sideways: sideways)
         }
-        for (source, rect) in zip(previews, rects) {
-            tiles[source] = Tile(center: onScreen(CGPoint(x: rect.midX, y: rect.midY)), size: rect.size)
-        }
-        self.tiles = tiles
+        regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
+        let placed = Self.place(
+            regions, session: session, sideways: sideways, insetEdge: Self.insetEdge(stage, corner: corner),
+            onScreen: onScreen)
+        self.tiles = placed.tiles
+        self.videos = placed.videos
         self.pill = pill
     }
 
@@ -317,8 +320,12 @@ nonisolated struct CallStageLayout {
     /// The big camera's size on a stage of size `stage`. It fills the stage, cropped at the edges, while
     /// its picture is held the same way as the screen. Held the other way, such as an upright phone's
     /// picture on an iPad on its side, filling showed only a band across the face, so it shows whole.
+    /// So does a square picture, which only both cameras send (`CallCameraCrop`), while the second
+    /// camera is still starting.
     static func camera(_ aspectRatio: CGFloat?, on stage: CGSize) -> CGSize {
-        guard let aspectRatio, (aspectRatio > 1) != (stage.width > stage.height) else { return stage }
+        guard let aspectRatio,
+              CallCameraCrop.isSquare(aspectRatio) || (aspectRatio > 1) != (stage.width > stage.height)
+        else { return stage }
         return fit(aspectRatio, in: stage)
     }
 
@@ -335,7 +342,7 @@ nonisolated struct CallStageLayout {
     }
 
     /// The largest size of the shape `aspectRatio` (width over height) that fits in `box`.
-    private static func fit(_ aspectRatio: CGFloat, in box: CGSize) -> CGSize {
+    static func fit(_ aspectRatio: CGFloat, in box: CGSize) -> CGSize {
         guard aspectRatio > 0, box.width > 0, box.height > 0 else { return box }
         return box.width / box.height > aspectRatio
             ? CGSize(width: box.height * aspectRatio, height: box.height)

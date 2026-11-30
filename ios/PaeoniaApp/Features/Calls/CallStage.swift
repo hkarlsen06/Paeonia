@@ -5,17 +5,37 @@ nonisolated struct CallStage: Equatable {
     /// The video that fills the screen. Nil while the partner has no video, when their face and name
     /// show instead.
     let main: CallVideoSource?
+    /// The video that shares the screen with `main`, half each, while this person sends both cameras
+    /// to a partner who shows one. Nil while `main` has the screen alone.
+    let second: CallVideoSource?
     /// The other videos, in the order they stack from the corner.
     let previews: [CallVideoSource]
 
-    /// Every video on screen, the one that fills it first.
+    init(main: CallVideoSource?, second: CallVideoSource? = nil, previews: [CallVideoSource]) {
+        self.main = main
+        self.second = second
+        self.previews = previews
+    }
+
+    /// Every video on screen, the ones that fill it first.
     var sources: [CallVideoSource] {
-        (main.map { [$0] } ?? []) + previews
+        (main.map { [$0] } ?? []) + (second.map { [$0] } ?? []) + previews
+    }
+
+    /// `source` fills the screen, alone or in halves. It takes no tap to swap and no drag.
+    func fills(_ source: CallVideoSource) -> Bool {
+        source == main || source == second
+    }
+
+    /// Every picture on screen, the ones of the videos that fill it first. Each has its own tile.
+    func videos(in session: CallSession) -> [CallStageVideo] {
+        sources.flatMap { session.arrangement(of: $0).videos }
     }
 }
 
 /// The order the person left the three videos in. The first one that is on fills the screen, and
 /// the rest stack as previews. A tap on a preview swaps it with the big one, so the two trade places.
+/// Each video holds its cameras (`CallTileArrangement`), so a video with two moves as one.
 nonisolated struct CallStageOrder: Equatable {
     private(set) var order: [CallVideoSource] = [.partnerScreen, .partner, .local]
 
@@ -23,6 +43,7 @@ nonisolated struct CallStageOrder: Equatable {
     /// your video call rings out, when it is the only picture there is. Once the partner answers,
     /// it goes back to a preview until their camera or screen can swap with it.
     func stage(for session: CallSession) -> CallStage {
+        if Self.splits(session) { return CallStage(main: .partner, second: .local, previews: []) }
         let shown = order.filter { Self.isShown($0, in: session) }
         guard let first = shown.first, first != .local || shown.count > 1 || Self.ringsOutAsVideo(session) else {
             return CallStage(main: nil, previews: shown)
@@ -33,6 +54,14 @@ nonisolated struct CallStageOrder: Equatable {
     /// The partner's camera fills the screen, or would once they turn it on.
     func showsPartnerBig(in session: CallSession) -> Bool {
         order.first { $0 == .partner || Self.isShown($0, in: session) } == .partner
+    }
+
+    /// This person's two cameras and the partner's one share the screen, the partner's above or
+    /// before, as in FaceTime. A shared screen or the partner's two cameras leave them as they were,
+    /// with the person's own cameras in a preview.
+    private static func splits(_ session: CallSession) -> Bool {
+        isShown(.local, in: session) && isShown(.partner, in: session) && !isShown(.partnerScreen, in: session)
+            && session.arrangement(of: .local).isInset && session.arrangement(of: .partner).isWhole
     }
 
     private static func ringsOutAsVideo(_ session: CallSession) -> Bool {
@@ -68,7 +97,7 @@ nonisolated extension CallVideoSource {
     static let previewArea: CGFloat = 104 * 152
     /// An upright phone's screen, the shape a shared screen takes until its first picture arrives.
     static let phoneScreenAspectRatio: CGFloat = 9 / 19.5
-    private static let previewRadius = PaeoniaRadius.radius20
+    static let previewRadius = PaeoniaRadius.radius20
     /// An iPhone's screen corners measured against its width, such as 55 pt on a 393 pt wide phone
     /// and 62 pt on a 440 pt one. iOS has no public value for it, and the partner's phone could be
     /// any of them, so the big shared screen rounds at this share of its width.
@@ -82,14 +111,11 @@ nonisolated extension CallVideoSource {
         return self == .partnerScreen ? width * Self.phoneScreenCornerShare : 0
     }
 
-    /// The preview's size, upright as the person holds the phone. Your own camera is wide while the
-    /// phone is on its side, because the camera then sends wide pictures.
+    /// The preview's size, upright as the person holds the phone, in the shape of its pictures. Your
+    /// own camera is wide while the phone is on its side, because the camera then sends wide pictures.
     func previewSize(in session: CallSession, sideways: Bool) -> CGSize {
-        let ratio: CGFloat = switch self {
-        // Until the first frame, the shape one camera alone captures in (`CallCameras`, 1080p).
-        case .local: session.localMainAspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
-        case .partner: session.partnerMainPicture.aspectRatio ?? 104 / 152
-        case .partnerScreen: session.partnerScreenAspectRatio ?? Self.phoneScreenAspectRatio
+        let ratio = session.arrangement(of: self).previewAspectRatio(sideways: sideways) {
+            session.layoutAspectRatio(of: $0, sideways: sideways)
         }
         return CGSize(width: (Self.previewArea * ratio).squareRoot(), height: (Self.previewArea / ratio).squareRoot())
     }
@@ -110,5 +136,21 @@ extension CallVideoSource {
         case .partner: "calls.video.partner"
         case .partnerScreen: "calls.video.partnerScreen"
         }
+    }
+}
+
+extension CallStageVideo {
+    /// `isMain` is the picture that fills its video's tile. The other one of two is the video's
+    /// other camera.
+    func accessibilityLabel(partnerName: String, isMain: Bool) -> Text {
+        switch self {
+        case .local: Text(isMain ? .callsYourCamera : .callsYourOtherCamera)
+        case .partner: Text(isMain ? .callsPartnerCamera(partnerName) : .callsPartnerOtherCamera(partnerName))
+        case .partnerScreen: source.accessibilityLabel(partnerName: partnerName)
+        }
+    }
+
+    func accessibilityIdentifier(isMain: Bool) -> String {
+        isMain ? source.accessibilityIdentifier : source.accessibilityIdentifier + ".other"
     }
 }

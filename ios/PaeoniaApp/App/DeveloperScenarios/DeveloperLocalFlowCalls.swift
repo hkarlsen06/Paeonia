@@ -146,19 +146,21 @@
     /// The partner turns their camera on and off with yours, so the call shows their video and the
     /// shutter.
     func setCameraOn(_ isOn: Bool) {
-      center?.session?.camera.isOn = isOn
-      center?.session?.partnerCameras = .oneCamera(isOn ? .on : .off)
-      center?.session?.partnerPictures.first.aspectRatio = isOn ? 9.0 / 16 : nil
+      center?.developerCameras {
+        $0.camera.isOn = isOn
+        $0.partnerCameras = .oneCamera(isOn ? .on : .off)
+        $0.partnerPictures.first.aspectRatio = isOn ? 9.0 / 16 : nil
+      }
       updateBackCamera()
     }
 
     func flipCamera() {
-      center?.session?.camera.mode = center?.session?.camera.mode.flipped ?? .single(.front)
+      center?.developerCameras { $0.camera.mode = $0.camera.mode.flipped }
       updateBackCamera()
     }
 
     func setBothCameras(_ isOn: Bool) {
-      center?.session?.camera.setBoth(isOn)
+      center?.developerCameras { $0.camera.setBoth(isOn) }
       updateBackCamera()
     }
 
@@ -239,6 +241,10 @@
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {
       stills.makeVideoView(source)
+    }
+
+    func makeVideoView(_ video: CallStageVideo) -> UIView {
+      stills.makeVideoView(video)
     }
 
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {
@@ -418,6 +424,15 @@
   }
 
   extension CallCenter {
+    /// A change to the person's camera choice, and what the phone then sends, as the developer engines
+    /// have no cameras to run.
+    func developerCameras(_ change: (inout CallSession) -> Void) {
+      guard var session else { return }
+      change(&session)
+      session.runDeveloperCameras()
+      self.session = session
+    }
+
     /// The zoom slider for the developer engines, which have no camera.
     func developerZoom(_ factor: Double) {
       guard let range = backCamera?.zoom?.range else { return }

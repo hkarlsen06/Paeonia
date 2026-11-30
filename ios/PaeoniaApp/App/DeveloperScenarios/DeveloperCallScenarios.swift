@@ -34,6 +34,7 @@
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callTogetherRound, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
+      callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
     ]
 
     // MARK: The call screen
@@ -596,9 +597,9 @@
     func end() {}
     func setMuted(_: Bool) {}
     func toggleSpeaker() {}
-    func setCameraOn(_ isOn: Bool) { center?.session?.camera.isOn = isOn }
-    func flipCamera() {}
-    func setBothCameras(_: Bool) {}
+    func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
+    func flipCamera() { center?.developerCameras { $0.camera.mode = $0.camera.mode.flipped } }
+    func setBothCameras(_ isOn: Bool) { center?.developerCameras { $0.camera.setBoth(isOn) } }
     func refreshCallContext() {}
     func holdEnded() {}
 
@@ -650,18 +651,12 @@
     }
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {
-      let photo: UUID? = switch source {
-      case .partner: DeveloperAvatarFixture.partnerPhoto
-      case .local: DeveloperAvatarFixture.ownPhoto
-      case .partnerScreen: nil
-      }
-      let wideScreen = (center?.session?.partnerScreenAspectRatio ?? 0) > 1
-      let image = photo.map { DeveloperAvatarFixture.photoData(for: $0).flatMap(UIImage.init(data:)) }
-        ?? DeveloperSharedScreen.image(wide: wideScreen)
-      let view = UIImageView(image: image)
-      view.contentMode = .scaleAspectFill
-      view.backgroundColor = .black
-      return view
+      let session = center?.session
+      return makeVideoView(session?.arrangement(of: source).main ?? .local(.first))
+    }
+
+    func makeVideoView(_ video: CallStageVideo) -> UIView {
+      DeveloperCallStills.view(for: video, in: center?.session)
     }
 
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {

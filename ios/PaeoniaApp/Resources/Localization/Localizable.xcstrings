@@ -5329,6 +5329,78 @@
         }
       }
     },
+    "calls.bothCameras" : {
+      "comment" : "VoiceOver label of the button on the call screen that turns the person's second camera on or off, so the front and the back camera both send. It sits beside the flip camera button during a video call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both cameras"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge kameraene"
+          }
+        }
+      }
+    },
+    "calls.bothCameras.heat" : {
+      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because the phone is warm or in Low Power Mode. Two cameras would use too much power, so only one camera sends.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not while your phone is warm or saving power."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke mens telefonen er varm eller sparer strøm."
+          }
+        }
+      }
+    },
+    "calls.bothCameras.sharingScreen" : {
+      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because the person shares their screen. Only one camera can send during a share.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not while you share your screen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke mens du deler skjermen."
+          }
+        }
+      }
+    },
+    "calls.bothCameras.sleepMode" : {
+      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because sleep mode is on. Only one camera can send in sleep mode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in sleep mode."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke i søvnmodus."
+          }
+        }
+      }
+    },
     "calls.bubble.accessibilityLabel" : {
       "comment" : "VoiceOver label of the small call bubble over the app. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -6981,6 +7053,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kameraet til %@ er satt på pause"
+          }
+        }
+      }
+    },
+    "calls.partnerOtherCamera" : {
+      "comment" : "VoiceOver label of the partner's second camera on the call screen while both their cameras send. The first camera is labeled '%@'s camera'. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s other camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det andre kameraet til %@"
           }
         }
       }
@@ -9285,6 +9375,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kameraet ditt"
+          }
+        }
+      }
+    },
+    "calls.yourOtherCamera" : {
+      "comment" : "VoiceOver label of the person's second camera on the call screen while both their cameras send. It is the small picture over the first camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det andre kameraet ditt"
           }
         }
       }

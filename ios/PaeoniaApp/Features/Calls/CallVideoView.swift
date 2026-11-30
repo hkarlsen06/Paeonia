@@ -7,16 +7,37 @@ struct CallVideoView: UIViewRepresentable {
     let source: CallVideoSource
 
     func makeUIView(context _: Context) -> UIView {
-        let view = engine.makeVideoView(source)
-        view.clipsToBounds = true
-        view.isUserInteractionEnabled = false
-        view.accessibilityElementsHidden = true
-        return view
+        Self.configured(engine.makeVideoView(source))
     }
 
     func updateUIView(_: UIView, context _: Context) {}
 
     /// Takes the offered size, never the video's own, so a large frame cannot widen the call screen.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UIView, context _: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    fileprivate static func configured(_ view: UIView) -> UIView {
+        view.clipsToBounds = true
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        return view
+    }
+}
+
+/// One picture of the call screen's stage from the call engine, which keeps the view current while
+/// the call runs. It shows the same camera lane or screen for as long as it is on screen, where
+/// `CallVideoView` follows the main lane.
+struct CallStageVideoView: UIViewRepresentable {
+    let engine: any CallEngineActions
+    let video: CallStageVideo
+
+    func makeUIView(context _: Context) -> UIView {
+        CallVideoView.configured(engine.makeVideoView(video))
+    }
+
+    func updateUIView(_: UIView, context _: Context) {}
+
     func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UIView, context _: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions()
     }

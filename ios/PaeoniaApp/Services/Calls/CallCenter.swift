@@ -70,8 +70,11 @@ protocol CallEngineActions: AnyObject {
     /// True once the ended call `callID` holds no audio any more, so a recorder may start. False
     /// when the system has not let go of the call's audio in time, or a newer call holds it.
     func releaseAudio(of callID: UUID) async -> Bool
-    /// A view that shows one side's video. The engine keeps it current while the call runs.
+    /// A view that shows one side's video, its main camera while it has two. The engine keeps it current
+    /// while the call runs, and it follows the main camera when that changes.
     func makeVideoView(_ source: CallVideoSource) -> UIView
+    /// A view that shows one picture of the call screen's stage, always the same camera lane or screen.
+    func makeVideoView(_ video: CallStageVideo) -> UIView
     /// A clear view to put behind the partner's photo, which Picture in Picture grows out of while
     /// the partner shows no video.
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView

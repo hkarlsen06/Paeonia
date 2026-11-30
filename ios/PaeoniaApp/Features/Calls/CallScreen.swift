@@ -308,8 +308,8 @@ struct CallScreen: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    if center.backCamera != nil || stage.main == .local {
-                        CallCameraControls(center: center, showsFlip: stage.main == .local) { isAdjustingZoom = $0 }
+                    if center.backCamera != nil || stage.fills(.local) {
+                        CallCameraControls(center: center, session: session, stage: stage) { isAdjustingZoom = $0 }
                             .transition(.opacity)
                     }
                     // swiftlint:disable:next accessibility_trait_for_button
@@ -359,7 +359,7 @@ struct CallScreen: View {
         CallPlacePillPlacement(
             pillHeight: hudPlacePill == nil ? nil : placePillHeight,
             makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
-            controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.main == .local)
+            controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.fills(.local))
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
@@ -451,7 +451,7 @@ extension CallScreen {
     private var uprightTurnButtonEdge: HorizontalEdge {
         guard let choice = shownTurnChoice else { return .trailing }
         let edge = CallTurnButton.edge(for: choice)
-        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && stage.main == .local
+        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && stage.fills(.local)
         let previewThere = !stage.previews.isEmpty
             && previewCorner == CallPreviewCorner(vertical: .bottom, horizontal: edge)
         guard flipThere || previewThere else { return edge }
@@ -521,8 +521,8 @@ extension CallScreen {
     /// The tap focused the person's own big camera there, and the controls stay meanwhile
     /// (`canToggleHUD`), so only a double-tap does more.
     private func cameraTapped(at location: CGPoint) {
-        guard doubleTap.isSecondTap(at: location), let action = doubleTapAction else { return }
-        action()
+        guard doubleTap.isSecondTap(at: location) else { return }
+        center.engine.flipCamera()
     }
 
     /// Sends a heart on the partner's video, and flips the person's own camera while it is the big
@@ -600,7 +600,7 @@ extension CallScreen {
     /// and while the person's own camera is the big video, when they most likely want the zoom, the
     /// flashlight or the flip button (the developer, 2026-11-30).
     private var canToggleHUD: Bool {
-        guard hasMainVideo, stage.main != .local, case .active = session.phase else { return false }
+        guard hasMainVideo, !stage.fills(.local), case .active = session.phase else { return false }
         return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
             && (!showsControls || isPartnerScreenMain)
     }

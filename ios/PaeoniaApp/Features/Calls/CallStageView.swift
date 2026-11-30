@@ -2,7 +2,9 @@ import SwiftUI
 
 /// The videos of the call screen (`CallStage`). The big one fills the stage, or for the partner's
 /// shared screen fits beside the previews until the call screen asks for it full (`CallSharedScreenMode`),
-/// when only the partner's camera stays over it.
+/// when only the partner's camera stays over it. While this person sends both cameras to a partner who
+/// sends one, the two videos share the screen in halves instead. A video of two cameras draws each in its
+/// own tile (`CallTileArrangement`).
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
@@ -53,14 +55,13 @@ struct CallStageView: View {
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
             turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
-        // A hidden preview keeps a place, because each video keeps its one view.
+        // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
-            ForEach(stage.sources, id: \.self) { source in
-                if let tile = layout.tiles[source] {
-                    let isMain = source == stage.main
-                    let isHidden = !isMain && isOverScreen && sharedScreen.hides(source)
-                    self.tile(source, at: tile, isMain: isMain, isHidden: isHidden)
+            ForEach(stage.videos(in: session), id: \.self) { video in
+                if let cell = layout.videos[video] {
+                    let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
+                    self.tile(video, at: cell, isHidden: isHidden)
                 }
             }
             if let placePill, let slot = layout.pill {
@@ -79,59 +80,56 @@ struct CallStageView: View {
     }
 
     /// One structure for the big video and a preview, so a swap moves the same view instead of
-    /// building a new one.
-    private func tile(
-        _ source: CallVideoSource, at tile: CallStageLayout.Tile, isMain: Bool, isHidden: Bool
-    ) -> some View {
-        let offset = isMain ? .zero : dragOffset
-        let swaps = isMain ? GestureMask.none : .all
-        let toggles = isMain && source == .partnerScreen ? toggleSharedScreen : nil
+    /// building a new one. The picture that fills its video's tile carries the video's controls.
+    private func tile(_ video: CallStageVideo, at cell: CallStageLayout.VideoTile, isHidden: Bool) -> some View {
+        let source = video.source
+        let isBig = stage.fills(source)
+        let isPrimary = session.arrangement(of: source).main == video
+        let offset = isBig ? .zero : dragOffset
+        let swaps = isBig ? GestureMask.none : .all
+        let toggles = stage.main == source && source == .partnerScreen ? toggleSharedScreen : nil
         // A preview, and the big shared screen while it can toggle, get the button trait below. The
-        // big video takes no tap of its own.
-        let pinches = source == .local && zoom != nil
+        // big video takes no tap of its own. The small picture over the big one swaps places with it.
+        let pinches = source == .local && isPrimary && zoom != nil
+        let swapsPictures = isBig && cell.isInset
         // swiftlint:disable:next accessibility_trait_for_button
-        return CallStageTile(engine: engine, source: source, session: session, partnerName: partnerName)
+        return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
             .overlay(alignment: .bottomTrailing) {
-                if source == .local, !isMain {
-                    CallFlipButton { engine.flipCamera() }
+                if source == .local, !isBig, isPrimary {
+                    CallFlipButton { flip() }
                         .transition(.opacity)
                 }
             }
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
-                engine: engine, isOn: isMain && source == .local, size: tile.size, onTap: onCameraTap))
+                engine: engine, isOn: isBig && source == .local && isPrimary, size: cell.size, onTap: onCameraTap))
             // The big video leaves its taps to the call screen, which hides and shows the controls.
             // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
+            .gesture(TapGesture().onEnded { flip() }, including: swapsPictures ? .all : .subviews)
             .gesture(drag, including: swaps)
             // Before the drag and the call screen's swipe down, which see only one finger.
             .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(source.accessibilityLabel(partnerName: partnerName))
-            .accessibilityValue(accessibilityValue(of: source))
-            .accessibilityAddTraits(isMain && toggles == nil ? [] : .isButton)
-            .accessibilityHint(accessibilityHint(isMain: isMain, toggles: toggles != nil))
-            .accessibilityAction {
-                if isMain { toggles?() } else { bringForward(source) }
-            }
-            .accessibilityActions {
-                if source == .local {
-                    Button { engine.flipCamera() } label: { Text(.callsFlipCamera) }
-                }
-            }
-            .accessibilityIdentifier(source.accessibilityIdentifier)
+            .modifier(CallStageTileAccessibility(
+                video: video, partnerName: partnerName, isPrimary: isPrimary, value: accessibilityValue(of: video),
+                hint: accessibilityHint(isMain: isBig, toggles: toggles != nil),
+                isButton: !isBig || toggles != nil || swapsPictures,
+                onActivate: { if !isBig { bringForward(source) } else if swapsPictures { flip() } else { toggles?() } },
+                onFlip: { flip() }))
             .modifier(CallTilePlacement(
-                center: CGPoint(x: tile.center.x + offset.width, y: tile.center.y + offset.height),
-                size: tile.size, degrees: turn.angle.degrees,
-                cornerRadius: source.cornerRadius(isMain: isMain, width: tile.size.width), isOutlined: !isMain))
+                center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
+                size: cell.size, degrees: turn.angle.degrees, cornerRadius: cell.cornerRadius,
+                isOutlined: !isBig || cell.isInset))
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden)
             .accessibilityHidden(isHidden)
-            .zIndex(isMain ? 0 : 1)
+            .zIndex(isBig ? 0 : 1)
             // A scale here would grow the whole stage around its middle, so a tile only fades.
             .transition(.opacity)
     }
+
+    private func flip() { engine.flipCamera() }
 
     private func accessibilityHint(isMain: Bool, toggles: Bool) -> Text {
         if !isMain { return Text(.callsPreviewHint) }
@@ -143,9 +141,10 @@ struct CallStageView: View {
     }
 
     /// What VoiceOver says about the partner's video or screen while it waits for frames.
-    private func accessibilityValue(of source: CallVideoSource) -> Text {
-        switch source {
-        case .partner: CallPartnerVideoCover.accessibilityValue(of: session, partnerName: partnerName)
+    private func accessibilityValue(of video: CallStageVideo) -> Text {
+        switch video {
+        case let .partner(lane):
+            CallPartnerVideoCover.accessibilityValue(of: session, lane: lane, partnerName: partnerName)
         case .partnerScreen: CallPartnerScreenCover.accessibilityValue(of: session, partnerName: partnerName)
         case .local: Text(verbatim: "")
         }
@@ -219,6 +218,35 @@ private struct CallCameraFocus: ViewModifier {
     }
 }
 
+/// What VoiceOver hears of one picture: its name, what it shows while it waits for frames, and the
+/// one thing a tap on it does.
+private struct CallStageTileAccessibility: ViewModifier {
+    let video: CallStageVideo
+    let partnerName: String
+    let isPrimary: Bool
+    let value: Text
+    let hint: Text
+    let isButton: Bool
+    let onActivate: () -> Void
+    let onFlip: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(video.accessibilityLabel(partnerName: partnerName, isMain: isPrimary))
+            .accessibilityValue(value)
+            .accessibilityAddTraits(isButton ? .isButton : [])
+            .accessibilityHint(hint)
+            .accessibilityAction { onActivate() }
+            .accessibilityActions {
+                if video.source == .local {
+                    Button(action: onFlip) { Text(.callsFlipCamera) }
+                }
+            }
+            .accessibilityIdentifier(video.accessibilityIdentifier(isMain: isPrimary))
+    }
+}
+
 /// Shows where a tap focused the person's own camera, as the Camera app does. It settles in from
 /// a little larger, and `CallCameraFocus` fades it out after a second.
 private struct CallFocusRing: View {
@@ -246,15 +274,15 @@ private struct CallFocusRing: View {
 /// spinner until its first picture too.
 private struct CallStageTile: View {
     let engine: any CallEngineActions
-    let source: CallVideoSource
+    let video: CallStageVideo
     let session: CallSession
     let partnerName: String
 
     var body: some View {
-        CallVideoView(engine: engine, source: source)
+        CallStageVideoView(engine: engine, video: video)
             .overlay {
-                switch source {
-                case .partner: CallPartnerVideoCover(session: session, partnerName: partnerName)
+                switch video {
+                case let .partner(lane): CallPartnerVideoCover(session: session, lane: lane, partnerName: partnerName)
                 case .partnerScreen: CallPartnerScreenCover(session: session)
                 case .local: EmptyView()
                 }
@@ -266,11 +294,21 @@ private struct CallStageTile: View {
 /// they had frozen. A paused camera says so, and a stall shows a spinner until frames come again.
 struct CallPartnerVideoCover: View {
     let session: CallSession
+    /// The camera lane it covers. Nil is the main one, which the small windows show.
+    var lane: CallCameraLane?
     let partnerName: String
+
+    private var camera: CallCameraState {
+        session.partnerCameras.states[lane ?? session.partnerCameras.main]
+    }
+
+    private var picture: CallPicture {
+        session.partnerPictures[lane ?? session.partnerCameras.main]
+    }
 
     var body: some View {
         ZStack {
-            if session.partnerMainCamera == .paused {
+            if camera == .paused {
                 cover {
                     VStack(spacing: PaeoniaSpacing.space8) {
                         Image(systemName: "pause.fill")
@@ -284,18 +322,19 @@ struct CallPartnerVideoCover: View {
                     .foregroundStyle(.white)
                     .padding(PaeoniaSpacing.space8)
                 }
-            } else if session.partnerMainPicture.isStalled, session.partnerMainCamera == .on {
+            } else if picture.isStalled, camera == .on {
                 cover { ProgressView().tint(.white) }
             }
         }
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.partnerMainCamera)
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.partnerMainPicture.isStalled)
+        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: camera)
+        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: picture.isStalled)
     }
 
     /// What VoiceOver says about the partner's video while it has stopped.
-    static func accessibilityValue(of session: CallSession, partnerName: String) -> Text {
-        if session.partnerMainCamera == .paused { return Text(.callsPartnerCameraPaused(partnerName)) }
-        if session.partnerMainPicture.isStalled { return Text(.callsPartnerVideoStalled(partnerName)) }
+    static func accessibilityValue(of session: CallSession, lane: CallCameraLane? = nil, partnerName: String) -> Text {
+        let lane = lane ?? session.partnerCameras.main
+        if session.partnerCameras.states[lane] == .paused { return Text(.callsPartnerCameraPaused(partnerName)) }
+        if session.partnerPictures[lane].isStalled { return Text(.callsPartnerVideoStalled(partnerName)) }
         return Text(verbatim: "")
     }
 
