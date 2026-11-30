@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The partner's battery and weather as two drops of glass on the edge of their portrait on the
-/// Us tab: the battery icon at the upper corner and the temperature at the lower one, on the side
+/// The partner's battery and weather as two drops of glass hanging off the edge of their portrait on
+/// the Us tab: the battery icon at the upper corner and the temperature at the lower one, on the side
 /// away from your own avatar (`partnerStatusEdge`). While they show as busy, "Busy" takes the
 /// battery's corner. A tap on either opens what the partner has right now (`PartnerStatusSheet`), and
 /// so does a tap on the portrait while the partner has no story to open. No bubble shows while there
@@ -42,9 +42,8 @@ struct PartnerStatusBadge: View {
     }
 
     private func corners(_ summary: PartnerStatusSummary) -> some View {
-        // On the portrait's edge, 45 degrees above and below its middle.
+        // The portrait's edge, 45 degrees above and below its middle.
         let reach = diameter / 2 * 0.5.squareRoot()
-        let x = edge == .leading ? -reach : reach
         return ZStack {
             if opensFromPortrait {
                 Button(action: open) {
@@ -52,15 +51,15 @@ struct PartnerStatusBadge: View {
                 }
                 .buttonStyle(.plain)
             }
-            upper(summary)
-                .offset(x: x, y: -reach)
+            hung(at: CGPoint(x: reach, y: -reach)) { upper(summary) }
             if case let .current(temperature, _, _) = summary.weather {
-                bubbleButton {
-                    StatusBubble {
-                        Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+                hung(at: CGPoint(x: reach, y: reach)) {
+                    bubbleButton {
+                        StatusBubble {
+                            Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+                        }
                     }
                 }
-                .offset(x: x, y: reach)
             }
         }
         .frame(width: diameter, height: diameter)
@@ -88,6 +87,15 @@ struct PartnerStatusBadge: View {
                 }
             }
         }
+    }
+
+    /// A bubble with its inner end on the portrait's edge at `point`, from the middle on the outer
+    /// side, so only its rounded end crosses into the portrait, however wide the bubble is.
+    private func hung(at point: CGPoint, @ViewBuilder bubble: () -> some View) -> some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .overlay(alignment: edge == .leading ? .trailing : .leading, content: bubble)
+            .offset(x: edge == .leading ? -point.x : point.x, y: point.y)
     }
 
     private func bubbleButton(@ViewBuilder label: () -> some View) -> some View {
