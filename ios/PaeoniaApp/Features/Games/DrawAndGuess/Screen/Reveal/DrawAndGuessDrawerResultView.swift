@@ -167,9 +167,12 @@ struct DrawAndGuessDrawerResultView: View {
                 Text(.gamesDrawAndGuessResultSent(viewModel.partnerName))
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
-                Text(viewModel.sentStatus.line(partnerName: viewModel.partnerName))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                // The word's slots below say the partner is guessing.
+                if partnerGuess == nil {
+                    Text(viewModel.sentStatus.line(partnerName: viewModel.partnerName))
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
             }
             Spacer(minLength: 0)
         }
