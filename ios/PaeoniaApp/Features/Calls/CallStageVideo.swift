@@ -132,10 +132,11 @@ nonisolated extension CallSession {
     var ownMainRatio: CGFloat { CallCameraCrop.main.aspectRatio(sideways: isTurned) }
     var partnerMainRatio: CGFloat { CallCameraCrop.main.aspectRatio(sideways: partnerIsTurned) }
 
-    /// The main picture of the phone that sends both cameras: this person's while only they do, which a
-    /// lone partner camera shows beside, and otherwise the partner's.
+    /// The main picture of the phone whose two cameras the stage draws: this person's from the tap, as
+    /// the stage draws them (`shownLocalCameras`), which a lone partner camera shows beside, and
+    /// otherwise the partner's.
     var bothMainRatio: CGFloat {
-        !partnerCameras.sendsBoth && localCameras.sending.sendsBoth ? ownMainRatio : partnerMainRatio
+        shownLocalCameras.sendsBoth ? ownMainRatio : partnerMainRatio
     }
 
     /// The width of `video` over its height as its frames stand upright, or nil before its first one.

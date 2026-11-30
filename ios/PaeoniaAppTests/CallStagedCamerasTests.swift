@@ -40,6 +40,13 @@ struct CallStagedCamerasTests {
         #expect(!sending.own.isStarting(.second))
     }
 
+    @Test func theStripIsAskedNextToOwnMainPictureFromTheTap() {
+        var session = Self.flippedToBoth(backSends: false)
+        session.partnerIsTurned = true
+
+        #expect(session.bothMainRatio == 3.0 / 4, "the stage already draws this phone's pair, not the turned partner's")
+    }
+
     @Test func ownPicturesTakeThePlannedShapeBeforeTheirFramesHaveIt() {
         var session = Self.flippedToBoth(backSends: true)
         // The front camera's last frames are still the uncut 9:16 of the camera alone.
