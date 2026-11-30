@@ -66,6 +66,38 @@ struct CallStripShapeTests {
         #expect(CallTileArrangement.stripShape(onScreen: .zero) == CallStripShape.fallback)
     }
 
+    @Test func aTooNarrowStripIsLaidOutInTheShapeItIsAskedFor() {
+        let window = CGRect(x: 0, y: 0, width: 320, height: 1_180)
+        let frames = CallTileArrangement.line([.whole(3.0 / 4), .fill], in: window)
+        let strip = frames[1]
+
+        #expect(abs(strip.width / strip.height - CallStripShape.allowed.lowerBound) < 0.001)
+        #expect(strip.maxY <= window.maxY && strip.minX >= 0 && strip.maxX <= 320)
+        #expect(CallTileArrangement.stripShape(onScreen: window.size) == CallStripShape.allowed.lowerBound)
+    }
+
+    @Test func aStripWithinWhatCanBeCutTakesTheWholeRoomItIsLeft() {
+        let window = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let strip = CallTileArrangement.line([.whole(3.0 / 4), .fill], in: window)[1]
+
+        #expect(strip.width == 402 && strip.maxY == 874)
+    }
+
+    @Test func aPreviewKeepsBothPicturesWholeWhereAScreenFillsTheSecond() {
+        let arrangement = CallTileArrangement.split(main: .partner(.first), other: .partner(.second))
+        let ratios: [CallStageVideo: CGFloat] = [.partner(.first): 3.0 / 4, .partner(.second): 1.5]
+        let preview = CGRect(x: 0, y: 0, width: 86, height: 185)
+        let cells = arrangement.cells(
+            in: preview, role: .preview, insetEdge: .leading, fills: { _ in true }, ratio: { ratios[$0] ?? 1 })
+        let screen = arrangement.cells(
+            in: CGRect(x: 0, y: 0, width: 402, height: 874), role: .split, insetEdge: .leading,
+            fills: { _ in true }, ratio: { ratios[$0] ?? 1 })
+
+        #expect(abs(cells[1].frame.width / cells[1].frame.height - 1.5) < 0.001)
+        #expect(abs(cells[0].frame.width / cells[0].frame.height - 3.0 / 4) < 0.001)
+        #expect(abs(screen[1].frame.width / screen[1].frame.height - 1.5) > 0.01)
+    }
+
     @Test func aShapeIsSentToTheHundredthWithinWhatAPictureCanBeCutTo() {
         #expect(CallStripShape.sent(1.2237) == 1.22)
         #expect(CallStripShape.sent(0.1) == CallStripShape.allowed.lowerBound)
@@ -77,6 +109,7 @@ struct CallStripShapeTests {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.partnerCameras = CallCameraSending(
             states: CallByLane(first: .on, second: .off), main: .first, isCropped: isCropped)
+        session.shownCrops.partner = CallByLane(repeating: isCropped)
         session.localCameras.plan.usesSquares = squares
         let video = CallStageVideo.partner(.first)
 
@@ -128,5 +161,47 @@ struct CallDisplayCornerTests {
         let moved = CallDisplayCorner.radii(
             of: square.offsetBy(dx: 10, dy: 0), in: CGRect(x: 0, y: 0, width: 874, height: 402), display: 62, small: 16)
         #expect(moved.topLeading == 21 && moved.bottomLeading == 21)
+    }
+}
+
+struct CallCropFollowTests {
+    private static let cut = CGSize(width: 1_080, height: 1_440)
+    private static let whole = CGSize(width: 1_080, height: 1_920)
+
+    @Test func aChangeWithNoFrameShowingAppliesAtOnce() {
+        var follow = CallCropFollow()
+
+        #expect(follow.request(true, frameSize: .zero) == true)
+        #expect(follow.shown)
+    }
+
+    @Test func aChangeWaitsForTheFirstFrameOfAnotherShape() {
+        var follow = CallCropFollow()
+        _ = follow.request(true, frameSize: .zero)
+
+        #expect(follow.request(false, frameSize: Self.cut) == nil)
+        #expect(follow.shown)
+        #expect(follow.frameShown(size: Self.cut) == nil)
+        #expect(follow.frameShown(size: Self.whole) == false)
+        #expect(!follow.shown)
+    }
+
+    @Test func aWaitThatNeverSeesANewShapeIsGivenUp() {
+        var follow = CallCropFollow()
+        _ = follow.request(true, frameSize: .zero)
+        _ = follow.request(false, frameSize: Self.cut)
+
+        #expect(follow.giveUpWaiting() == false)
+        #expect(follow.giveUpWaiting() == nil)
+    }
+
+    @Test func aChangeBackBeforeItAppliesCancelsTheWait() {
+        var follow = CallCropFollow()
+        _ = follow.request(true, frameSize: .zero)
+        _ = follow.request(false, frameSize: Self.cut)
+        _ = follow.request(true, frameSize: Self.cut)
+
+        #expect(follow.frameShown(size: Self.whole) == nil)
+        #expect(follow.shown)
     }
 }

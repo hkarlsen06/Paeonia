@@ -101,8 +101,8 @@ nonisolated extension CallSession {
     /// person's cameras and the partner's signal says for theirs, whatever their size.
     func isCrop(_ video: CallStageVideo) -> Bool {
         switch video {
-        case .local: localCameras.plan.cropsPictures
-        case .partner: partnerCameras.isCropped
+        case let .local(lane): shownCrops.local[lane]
+        case let .partner(lane): shownCrops.partner[lane]
         case .partnerScreen: false
         }
     }

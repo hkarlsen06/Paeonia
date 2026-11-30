@@ -201,6 +201,7 @@
     /// phone's lone camera answers with its wide shape.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
       session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
+      session.shownCrops.partner = CallByLane(repeating: true)
       let usesSquares = session.localCameras.plan.usesSquares
       session.partnerPictures = CallByLane {
         CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(
@@ -232,6 +233,7 @@
     /// Robin's second camera stops, and the front camera on the first lane shows as it did.
     static func partnerSendsOneCamera(_ session: inout CallSession) {
       session.partnerCameras = .oneCamera(.on)
+      session.shownCrops.partner = CallByLane(repeating: false)
       session.partnerPictures = CallByLane { $0 == .first ? CallPicture(aspectRatio: 9.0 / 16) : CallPicture() }
       session.runDeveloperCameras()
     }
@@ -257,6 +259,7 @@
       localCameras = CallLocalCameras(
         plan: plan, sending: CallCameraSending(states: states, main: main),
         lenses: CallByLane { lane in lenses.first { Self.lane(of: $0) == lane } })
+      shownCrops.local = CallByLane(repeating: plan.cropsPictures)
       localAspectRatios = CallByLane { lane in
         guard states[lane] != .off, let lens = localCameras.lenses[lane] else { return nil }
         return plan.crop(of: lens)?.aspectRatio
@@ -267,6 +270,7 @@
         let shape = localCameras.sending.sendsBoth ? (plan.usesSquares ? CallCameraCrop.square : strip) : nil
         partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
         partnerCameras.isCropped = shape != nil
+        shownCrops.partner[partner] = shape != nil
       }
     }
 

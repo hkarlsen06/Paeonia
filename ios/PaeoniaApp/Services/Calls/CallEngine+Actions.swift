@@ -255,7 +255,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
         center.session?.partnerCameras = sending
         for lane in CallCameraLane.allCases {
-            partnerCameraFeeds.lanes[lane].isCrop = sending.isCropped
+            partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
             // A paused camera shows its own symbol instead of a blur.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
         }
@@ -305,7 +305,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
         center.session?.localCameras = cameras
         for lane in CallCameraLane.allCases {
-            localCameraFeeds.lanes[lane].isCrop = cameras.plan.cropsPictures
+            localCameraFeeds.lanes[lane].setCrop(cameras.plan.cropsPictures)
         }
         localCameraFeeds.setMainLane(cameras.sending.main)
     }

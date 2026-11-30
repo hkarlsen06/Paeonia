@@ -24,6 +24,10 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// The shape of the strip this screen shows the partner's second picture in, which the partner
     /// crops it to (`CallStripShape`).
     var stripShape = CallStripShape.fallback
+    /// Whether the frames of each of this person's camera lanes and each of the partner's that show are
+    /// cut to a shape the sender chose, as of the frame shown (`CallCropFollow`), which a view fills or
+    /// shows whole by. The partner's `partnerCameras.isCropped` and the plan say what comes next.
+    var shownCrops = CallShownCrops()
     /// The partner's cameras as their phone reports them.
     var partnerCameras = CallCameraSending.off
     /// The partner's lane the screens show. It follows their main lane once a frame of it shows
@@ -276,4 +280,9 @@ nonisolated enum CallCameraOffSuggestion: Equatable, Sendable {
     case lowBattery
     /// The phone is hot, and iOS will slow it down.
     case hot
+}
+
+nonisolated struct CallShownCrops: Equatable, Sendable {
+    var local = CallByLane(repeating: false)
+    var partner = CallByLane(repeating: false)
 }

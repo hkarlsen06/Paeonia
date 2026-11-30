@@ -164,7 +164,7 @@ struct CallPhotoTests {
         ) { session in
             Self.localSendsBothCameras(&session)
             session.partnerPictures.first.aspectRatio = aspectRatio
-            session.partnerCameras.isCropped = true
+            session.shownCrops.partner = CallByLane(repeating: true)
         }
         let lone = try #require(layout.tiles.first { $0.video == .partner(.first) })
 
@@ -255,6 +255,7 @@ extension CallPhotoTests {
         session.partnerCameras = CallCameraSending(
             states: CallByLane(repeating: .on), main: .second, isCropped: true)
         session.partnerPictures = bothCameras.map { CallPicture(aspectRatio: $0) }
+        session.shownCrops.partner = CallByLane(repeating: true)
     }
 
     /// This person sends both cameras, the one on the second lane main, and the partner's lone camera
@@ -266,7 +267,7 @@ extension CallPhotoTests {
             plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true))
         session.localAspectRatios = bothCameras
         session.partnerPictures.first.aspectRatio = CallStripShape.fallback
-        session.partnerCameras.isCropped = true
+        session.shownCrops = CallShownCrops(local: CallByLane(repeating: true), partner: CallByLane(repeating: true))
     }
 
     /// `configure` changes the call before the photo is laid out, such as to send both cameras.

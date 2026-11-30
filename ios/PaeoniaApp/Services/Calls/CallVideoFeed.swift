@@ -17,13 +17,12 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     private var poolFormat: OSType = 0
 
     @MainActor private var views: [WeakVideoView] = []
-    /// The pictures come from a crop the sender chose (`CallCameraPlan.cropsPictures`,
-    /// `CallCameraSending.isCropped`), so the views show each whole instead of filling their tile.
-    @MainActor var isCrop = false {
-        didSet {
-            for view in liveViews { view.showsWhole = isCrop }
-        }
-    }
+    /// The pictures on screen come from a crop the sender chose (`CallCameraPlan.cropsPictures`,
+    /// `CallCameraSending.isCropped`), so the views show each whole instead of filling their tile. A change
+    /// of intent shows with the first frame of the new shape (`CallCropFollow`), and `onCropShown` says it.
+    @MainActor private var cropFollow = CallCropFollow()
+    @MainActor var onCropShown: ((Bool) -> Void)?
+    @MainActor private var cropWait: Task<Void, Never>?
     @MainActor private var isMirrored = false {
         didSet {
             for view in liveViews { view.isMirrored = isMirrored }
@@ -97,11 +96,35 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return CGPoint(x: min(max(unturned.x, 0), 1), y: min(max(unturned.y, 0), 1))
     }
 
+    /// The sender cuts the frames to a shape (`isCrop`) or stops, from the frame it sends next.
+    @MainActor
+    func setCrop(_ isCrop: Bool) {
+        guard let shown = cropFollow.request(isCrop, frameSize: frameSize) else {
+            cropWait?.cancel()
+            cropWait = isCrop == cropFollow.shown ? nil : Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self else { return }
+                cropShown(cropFollow.giveUpWaiting())
+            }
+            return
+        }
+        cropShown(shown)
+    }
+
+    @MainActor
+    private func cropShown(_ isCrop: Bool?) {
+        guard let isCrop else { return }
+        cropWait?.cancel()
+        cropWait = nil
+        for view in liveViews { view.showsWhole = isCrop }
+        onCropShown?(isCrop)
+    }
+
     @MainActor
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
-        view.showsWhole = isCrop
+        view.showsWhole = cropFollow.shown
         if let latest {
             view.enqueue(latest.sample, rotation: latest.rotation)
         }
@@ -139,6 +162,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Empties every view, such as when a call ends.
     @MainActor
     func clear() {
+        cropWait?.cancel()
+        cropFollow = CallCropFollow()
         watchForStalls(false)
         forgetLatestFrame()
     }
@@ -227,6 +252,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             onFrameSize?(size)
         }
         latest = LatestFrame(sample: sample, rotation: rotation, size: size)
+        cropShown(cropFollow.frameShown(size: size))
         for view in liveViews {
             view.enqueue(sample, rotation: rotation)
         }
