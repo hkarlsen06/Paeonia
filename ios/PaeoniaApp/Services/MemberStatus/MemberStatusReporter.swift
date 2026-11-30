@@ -11,8 +11,41 @@ final class MemberStatusReporter {
     private var lastBattery: MemberStatusReportPolicy.SentBattery?
     private var isSendingBattery = false
     private var batteryObservers: [any NSObjectProtocol] = []
-    /// `PartnerStatusModel` sets it while the partner has the app open with this person.
-    var cadence: MemberStatusReportPolicy.Cadence = .usual
+    private var cadence: MemberStatusReportPolicy.Cadence = .usual
+    /// The server's answer to the last report. The minute reports wait while it is no, and any other
+    /// report, such as the one at launch, asks again.
+    private var sharesBattery = true
+    private var closeFollows: Set<CloseFollow> = []
+    private var minuteReports: Task<Void, Never>?
+
+    /// Why the partner follows this phone's battery closely.
+    enum CloseFollow: Hashable {
+        /// The partner has the app open with this person (`PartnerStatusModel`).
+        case partnerInApp
+        /// The two are on a call (`CallEngine`), which keeps the app running in the background too.
+        case call
+    }
+
+    /// While any reason holds, the phone sends its battery at once and then every minute, moved or
+    /// not, so the partner sees how old it is to the minute.
+    func follow(closely: Bool, because reason: CloseFollow) {
+        if closely {
+            closeFollows.insert(reason)
+        } else {
+            closeFollows.remove(reason)
+        }
+        cadence = closeFollows.isEmpty ? .usual : .followedClosely
+        if closeFollows.isEmpty {
+            minuteReports?.cancel()
+            minuteReports = nil
+        } else if minuteReports == nil {
+            minuteReports = Task {
+                repeat {
+                    if sharesBattery { await reportBattery() }
+                } while (try? await Task.sleep(for: .seconds(60))) != nil
+            }
+        }
+    }
 
     /// While the app is open, a change of level or charging is reported when the policy allows.
     func watchBattery() {
@@ -40,7 +73,7 @@ final class MemberStatusReporter {
             backgroundTask.end()
         }
         do {
-            let sharesBattery = try await gateway.reportBattery(report)
+            sharesBattery = try await gateway.reportBattery(report)
             lastBattery = MemberStatusReportPolicy.SentBattery(
                 level: report.level, isCharging: report.isCharging, at: report.readAt
             )

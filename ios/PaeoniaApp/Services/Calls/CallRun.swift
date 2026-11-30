@@ -84,7 +84,12 @@ final class CallRun {
         mediaStart = nil
         media?.close()
         media = nil
-        power?.stop()
+        if let power {
+            power.stop()
+            // Only a run that still watched the power ends the call's battery reports, so stopping
+            // an old run again cannot end those of the call that replaced it.
+            MemberStatusReporter.shared.follow(closely: false, because: .call)
+        }
         power = nil
         goodbye?.cancel()
         screenShareFailure?.cancel()

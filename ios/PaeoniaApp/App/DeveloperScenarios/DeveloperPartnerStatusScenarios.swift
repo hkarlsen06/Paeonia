@@ -73,7 +73,7 @@
     @MainActor
     static func model(_ reading: PartnerStatusReading) -> PartnerStatusModel {
       PartnerStatusModel(
-        gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in }, setBatteryCadence: { _ in },
+        gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in }, followBatteryClosely: { _ in },
         saveWeatherMark: {})
     }
   }

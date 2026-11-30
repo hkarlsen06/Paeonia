@@ -34,6 +34,8 @@ extension CallEngine {
         }
         run.power = power
         run.quality.notePower(power.state, at: .now)
+        // The partner follows the battery closely for the length of the call. `CallRun.stop` ends it.
+        MemberStatusReporter.shared.follow(closely: true, because: .call)
     }
 
     func updateCameraOffSuggestion(in run: CallRun) {
