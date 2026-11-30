@@ -162,7 +162,7 @@ nonisolated struct CallStageLayout {
         let placed = Self.place(
             regions, session: session, sideways: held.isSideways,
             insetEdge: Self.insetEdge(stage, corner: corner, held: held),
-            seen: Seen(room: room, headerTop: safe.minY + PaeoniaSpacing.screenHorizontalPadding, onScreen: onScreen))
+            seen: Seen(room: room, safe: safe, frameWidth: frame.width, held: held, onScreen: onScreen))
         self.tiles = placed.tiles
         self.videos = placed.videos
         self.pill = pill

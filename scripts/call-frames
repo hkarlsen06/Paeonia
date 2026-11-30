@@ -12,8 +12,8 @@ above the call's buttons). Their centers across the row must agree within 1 pt. 
 the two main tiles must be 1.00 +- 0.03 wide over high with the same area to 3 percent. The small
 camera (calls.video.local.other) must be at least 16 pt from each top button. On a phone on its side it
 must also sit in the tile's corner away from the top bar, level with the first top button, as far in from
-the tile's side edge as the bottom row is from its edge. Upright, flip and the flashlight button share a
-leading edge and a size. Exits 1 when one fails.
+the tile's side edge as the bottom row is from its edge. Upright, the inset, flip and the flashlight button share a
+leading edge, and flip and the flashlight button a size. Exits 1 when one fails.
 """
 import json
 import sys
@@ -110,6 +110,9 @@ def main():
             check(abs(flip["width"] - torch["width"]) <= 1.0 and abs(flip["height"] - torch["height"]) <= 1.0,
                   f"flip is {flip['width']:.1f}x{flip['height']:.1f}, flashlight {torch['width']:.1f}x{torch['height']:.1f}")
         inset = f.get("calls.video.local.other")
+        if inset and flip and not vertical_row(f):
+            check(abs(inset["x"] - flip["x"]) <= 1.0,
+                  f"inset leads at {inset['x']:.1f}, flip at {flip['x']:.1f}, within 1 pt")
         if inset and vertical_row(f):
             check_turned_inset(f, inset, check)
         if inset:

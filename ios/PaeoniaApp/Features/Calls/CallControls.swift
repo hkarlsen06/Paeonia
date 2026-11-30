@@ -14,7 +14,7 @@ struct CallControls: View {
 
     /// How far the outer buttons' circles sit in from the edges of a row `width` wide, which holds
     /// five buttons. A row above lines its edges up with theirs.
-    static func circleInset(rowWidth width: CGFloat) -> CGFloat {
+    nonisolated static func circleInset(rowWidth width: CGFloat) -> CGFloat {
         max(0, (width / 5 - CallControlButton.size) / 2)
     }
 
@@ -222,7 +222,7 @@ struct CallRoundButton: View {
 /// A round call button with its name under it. A switch that is on turns white. With the phone on
 /// its side the symbol turns upright, and the name, which has no room to turn, fades out.
 struct CallControlButton: View {
-    static let size: CGFloat = 60
+    nonisolated static let size: CGFloat = 60
 
     @Environment(\.callTurn) private var turn
 

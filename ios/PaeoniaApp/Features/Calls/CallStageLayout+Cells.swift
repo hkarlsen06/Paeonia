@@ -62,6 +62,15 @@ nonisolated extension CallStageLayout {
         return corner.horizontal == .leading ? .trailing : .leading
     }
 
+    /// How far in the call's buttons start their row above (`CallControls.circleInset`), so on an upright
+    /// phone the controls and the inset in a picture lead where the flashlight button does. A phone on its
+    /// side lines its controls up with the chevron instead, so it has none.
+    static func buttonsAlignment(frameWidth: CGFloat, turn: CallTurn) -> CGFloat {
+        guard !turn.isSideways else { return 0 }
+        let row = min(frameWidth - 2 * PaeoniaSpacing.screenHorizontalPadding, PaeoniaSpacing.focusedContentWidth)
+        return CallControls.circleInset(rowWidth: row)
+    }
+
     /// The screen as the person sees it: the room inside the safe area that the call's own controls
     /// leave (`CallStageLayout.margins`), and how a point of it lands on the screen.
     struct Seen {
@@ -69,7 +78,19 @@ nonisolated extension CallStageLayout {
         /// Where the call's top bar starts along the edge that is the top to the person, which on a phone on
         /// its side is the first button of the column.
         let headerTop: CGFloat
+        /// How far in the call's buttons start their row (`CallStageLayout.buttonsAlignment`).
+        let buttonsAlignment: CGFloat
         let onScreen: (CGPoint) -> CGPoint
+
+        /// `safe` is the screen's own edges inside it, as the person sees them, and `held` how the phone is held.
+        init(
+            room: CGRect, safe: CGRect, frameWidth: CGFloat, held: CallTurn, onScreen: @escaping (CGPoint) -> CGPoint
+        ) {
+            self.room = room
+            headerTop = safe.minY + PaeoniaSpacing.screenHorizontalPadding
+            buttonsAlignment = CallStageLayout.buttonsAlignment(frameWidth: frameWidth, turn: held)
+            self.onScreen = onScreen
+        }
 
         /// How far `frame` reaches past the room on each side.
         func overhang(of frame: CGRect) -> EdgeInsets {
@@ -88,7 +109,8 @@ nonisolated extension CallStageLayout {
         for region in regions {
             let cells = session.arrangement(of: region.source).cells(
                 in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
-                turnedTop: sideways ? seen.headerTop : nil
+                anchor: CallTileArrangement.InsetAnchor(
+                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment)
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))

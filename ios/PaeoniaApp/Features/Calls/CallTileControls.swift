@@ -54,9 +54,8 @@ struct CallTileControls: View {
             bottom: Self.edge(overhang.bottom), trailing: Self.edge(overhang.trailing)))
     }
 
-    /// The inset from the picture's edge: how far it reaches past the call's buttons, and at least a margin.
     private static func edge(_ overhang: CGFloat) -> CGFloat {
-        max(overhang, PaeoniaSpacing.space8)
+        CallTileArrangement.controlsInset(overhang: overhang)
     }
 
     private var flipButton: some View {

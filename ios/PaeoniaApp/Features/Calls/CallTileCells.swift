@@ -50,14 +50,27 @@ nonisolated extension CallTileArrangement {
     private static let insetMargin = PaeoniaSpacing.space24
     private static let insetRadiusShare: CGFloat = 0.2
 
+    /// Where the inset sits besides its corner: on a phone on its side where the call's top bar starts
+    /// (`turnedTop`), and upright how far in the call's buttons start their row (`leadingAlignment`).
+    struct InsetAnchor: Equatable, Sendable {
+        var turnedTop: CGFloat?
+        var leadingAlignment: CGFloat = 0
+    }
+
+    /// How far in from a picture's edge the controls in it sit, and the inset on its leading side: how far
+    /// the picture reaches past the call's buttons, and at least a margin. One value, so they share a column.
+    static func controlsInset(overhang: CGFloat) -> CGFloat {
+        max(overhang, PaeoniaSpacing.space8)
+    }
+
     /// Where each picture sits in `tile`. The inset takes the top corner at `insetEdge` of the part of
     /// its picture inside `room`, such as clear of the call screen's top bar. On a phone on its side the
-    /// call's top bar runs down the tile's outer edge, so with `turnedTop`, where the bar's first button
-    /// starts, the inset takes the corner away from it, level with that button and as far in from the
-    /// tile's edge as the controls along its bottom. `ratio` is the width of a picture over its height.
+    /// call's top bar runs down the tile's outer edge, so the inset takes the corner away from it, level
+    /// with the bar's first button and as far in from the tile's edge as the controls along its bottom.
+    /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
-        turnedTop: CGFloat? = nil, ratio: (CallStageVideo) -> CGFloat
+        anchor: InsetAnchor = InsetAnchor(), ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
@@ -74,7 +87,7 @@ nonisolated extension CallTileArrangement {
             let frame = CGRect(
                 x: tile.midX - size.width / 2, y: tile.midY - size.height / 2, width: size.width, height: size.height)
             var small = Self.insetCell(
-                inset, on: frame, clear: room, at: (insetEdge, turnedTop), ratio: ratio(inset))
+                inset, on: frame, clear: room, at: (insetEdge, anchor), ratio: ratio(inset))
             let trade = small.frame.width...max(small.frame.width, frame.width)
             small.trade = trade
             return [Cell(video: main, frame: frame, cornerRadius: shownWhole, trade: trade), small]
@@ -145,14 +158,16 @@ nonisolated extension CallTileArrangement {
 
     private static func insetCell(
         _ video: CallStageVideo, on main: CGRect, clear room: CGRect,
-        at place: (edge: HorizontalEdge, turnedTop: CGFloat?), ratio: CGFloat
+        at place: (edge: HorizontalEdge, anchor: InsetAnchor), ratio: CGFloat
     ) -> Cell {
-        let (edge, turnedTop) = place
+        let (edge, anchor) = place
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
-        if let turnedTop {
+        if let turnedTop = anchor.turnedTop {
             let inset = PaeoniaSpacing.screenHorizontalPadding
-            let x = edge == .leading ? main.minX + inset : main.maxX - inset - size.width
+            // Clear of the call's buttons, which a wide screen's picture reaches under.
+            let x = edge == .leading
+                ? max(main.minX, room.minX) + inset : min(main.maxX, room.maxX) - inset - size.width
             return Cell(
                 video: video, frame: CGRect(x: x, y: max(main.minY, turnedTop), width: size.width, height: size.height),
                 cornerRadius: size.width * insetRadiusShare, isInset: true)
@@ -161,7 +176,8 @@ nonisolated extension CallTileArrangement {
         // Clear of what covers the picture's edge, while enough of it is clear to hold the inset.
         let clear = main.intersection(room)
         let corner = clear.width >= size.width + 2 * margin && clear.height >= size.height + 2 * margin ? clear : main
-        let x = edge == .leading ? corner.minX + margin : corner.maxX - margin - size.width
+        let leading = main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX)) + anchor.leadingAlignment
+        let x = edge == .leading ? leading : corner.maxX - margin - size.width
         return Cell(
             video: video, frame: CGRect(x: x, y: corner.minY + margin, width: size.width, height: size.height),
             cornerRadius: size.width * insetRadiusShare, isInset: true)
