@@ -23,20 +23,19 @@ extension RootView {
     /// The routed surfaces crossfade into each other instead of swapping in one
     /// frame. The screens between sign-in and the paired app share one frame, so
     /// from profile setup through the paywall to pairing the background stays and
-    /// only the content changes. The drawing step before the paywall fills the screen,
-    /// as the drawing step before sign-in does, so it goes without the frame. A fade
-    /// only, so Reduce Motion needs no branch. Under the launch overlay the first screen
-    /// appears whole instead, so it is all there when the overlay fades.
+    /// only the content changes. The drawing step before the paywall fills the screen, so
+    /// its canvas sits over the frame (`InviterSetupDrawingStage`). A fade only, so Reduce
+    /// Motion needs no branch. Under the launch overlay the first screen appears whole
+    /// instead, so it is all there when the overlay fades.
     var routedRootContent: some View {
         ZStack {
-            if let framedScreen, framedScreen == .inviterSetup, inviterSetup.screen == .drawing {
-                framedContent(framedScreen)
-                    .transition(routeTransition)
-            } else if let framedScreen {
-                PaeoniaScreenFrame(progress: onboardingProgress(framedScreen)) {
-                    framedContent(framedScreen)
-                        .id(framedScreen)
-                        .transition(routeTransition)
+            if let framedScreen {
+                InviterSetupDrawingStage(model: inviterSetup, isActive: framedScreen == .inviterSetup) {
+                    PaeoniaScreenFrame(progress: onboardingProgress(framedScreen)) {
+                        framedContent(framedScreen)
+                            .id(framedScreen)
+                            .transition(routeTransition)
+                    }
                 }
                 .transition(routeTransition)
             } else {
@@ -47,7 +46,6 @@ extension RootView {
         .animation(PaeoniaMotion.meaningfulMoment, value: viewModel.state)
         // Saving or forgetting a partner's code swaps screens without a state change.
         .animation(PaeoniaMotion.meaningfulMoment, value: framedScreen)
-        .animation(PaeoniaMotion.meaningfulMoment, value: inviterSetup.screen == .drawing)
         .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()

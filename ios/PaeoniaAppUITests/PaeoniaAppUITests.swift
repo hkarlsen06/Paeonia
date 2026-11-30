@@ -97,7 +97,7 @@ final class PaeoniaAppUITests: XCTestCase {
         setUpTheProfileWithAPhoto(app)
 
         drawAndSend(app)
-        let landedContinue = app.buttons["Continue"].firstMatch
+        let landedContinue = app.buttons["inviterSetup.landed.continue"]
         XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
         landedContinue.tap()
 

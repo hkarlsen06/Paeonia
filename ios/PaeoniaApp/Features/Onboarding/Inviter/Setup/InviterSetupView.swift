@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The steps before the paywall for a new account without a partner, between profile
 /// setup and the paywall. Each step crossfades into the next. `InviterSetupModel`
-/// decides them. The drawing step fills the screen, so the root shows it outside the
-/// screen frame that the other steps sit in.
+/// decides them. The drawing step's canvas is not here. It fills the screen, so the root
+/// puts it over the frame (`InviterSetupDrawingStage`).
 struct InviterSetupView: View {
     let model: InviterSetupModel
     let welcomeFlow: WelcomeFlowModel
@@ -16,28 +16,21 @@ struct InviterSetupView: View {
         ZStack {
             switch model.screen {
             case .drawing:
-                if let drawingViewModel = model.drawingViewModel {
-                    FirstDrawingStep(drawingViewModel: drawingViewModel) {
-                        finish(.drawing)
-                    }
-                    .transition(.opacity)
-                }
-            case .widget:
-                if let drawing = model.drawing {
-                    SentDrawingStep(
-                        sent: .widgetNudge(drawing),
-                        purpose: .waitsForPartner,
-                        arrival: .landed,
-                        authorName: authorName,
-                        onLandedContinue: {},
-                        onFinish: { finish(.widget) }
-                    )
-                    .transition(.opacity)
-                }
+                EmptyView()
+            case let .sentDrawing(sent):
+                SentDrawingStep(
+                    sent: sent,
+                    purpose: .waitsForPartner,
+                    arrival: model.flight.arrival,
+                    authorName: authorName,
+                    onLandedContinue: { Task { await model.landedContinued() } },
+                    onFinish: { Task { await model.widgetNudgeFinished() } }
+                )
+                .transition(.opacity)
             case .question:
                 if let firstDay = model.firstDay {
                     InviterSetupQuestionStep(model: firstDay) {
-                        finish(.question)
+                        Task { await model.questionAnswered() }
                     }
                     .transition(.opacity)
                 }
@@ -48,7 +41,8 @@ struct InviterSetupView: View {
                     .transition(.opacity)
             }
         }
-        .animation(PaeoniaMotion.meaningfulMoment, value: model.screen)
+        // The drawing screen holds while the landed drawing goes in under it.
+        .animation(model.flight.coversSteps ? nil : PaeoniaMotion.meaningfulMoment, value: model.screen)
         .analyticsScreen("inviter_setup")
         .task(id: ownerUserID) {
             await model.start(
@@ -62,9 +56,38 @@ struct InviterSetupView: View {
             )
         }
     }
+}
 
-    private func finish(_ step: InviterSetupStep) {
-        Task { await model.finish(step) }
+/// The drawing step's canvas over `frame`, which is the root's `PaeoniaScreenFrame`. The
+/// canvas fills the screen, so it sits over the frame and its progress bar instead of in
+/// it, and the sent drawing flies from it into the Home Screen picture of
+/// `SentDrawingStep` in the frame. `isActive` false closes the canvas, for when the frame
+/// shows another screen. The frame stays one view from profile setup to the paywall, so
+/// its progress bar animates between them.
+struct InviterSetupDrawingStage<Frame: View>: View {
+    let model: InviterSetupModel
+    var isActive = true
+    @ViewBuilder let frame: () -> Frame
+
+    var body: some View {
+        DrawingFlightStage(flight: model.flight, isCanvasOpen: isCanvasOpen) {
+            frame()
+        } canvas: { _ in
+            if let drawingViewModel = model.drawingViewModel {
+                FirstDrawingCanvas(
+                    drawingViewModel: drawingViewModel,
+                    purpose: .waitsForPartner,
+                    flight: model.flight,
+                    onBack: nil,
+                    onSent: { picture in Task { await model.drawingSent(picture) } }
+                )
+            }
+        }
+        .animation(PaeoniaMotion.meaningfulMoment, value: isCanvasOpen)
+    }
+
+    private var isCanvasOpen: Bool {
+        isActive && model.isCanvasOpen
     }
 }
 

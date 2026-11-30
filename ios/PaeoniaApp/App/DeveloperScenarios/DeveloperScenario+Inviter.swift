@@ -53,29 +53,38 @@
   }
 
   /// The steps before the paywall with a local canvas and first day draft. The drawing
-  /// step fills the screen, as in the app. The widget step shows the drawing made in the
-  /// drawing step, or a sample when the scenario starts after it. The steps start over
-  /// once they finish.
+  /// step's canvas fills the screen over the frame, as in the app. The widget step shows
+  /// the drawing made in the drawing step, or a sample when the scenario starts after it.
+  /// The steps start over once they finish.
   private struct DeveloperInviterSetupScenarioView: View {
     let finished: Set<InviterSetupStep>
 
-    @State private var model: InviterSetupModel?
+    @State private var model: InviterSetupModel
     @State private var welcomeFlow: WelcomeFlowModel?
     @State private var run = 0
 
     private var ownerUserID: String { DeveloperScenarioFixture.currentUserID.uuidString }
 
+    init(finished: Set<InviterSetupStep>) {
+      self.finished = finished
+      var sampleDrawing: (@MainActor () async -> UIImage?)?
+      if finished.contains(.drawing) {
+        sampleDrawing = { UIImage(resource: .placeholderSketch) }
+      }
+      _model = State(
+        initialValue: InviterSetupModel(widgetConfigurations: DeveloperInviterNoWidgets(), loadDrawing: sampleDrawing)
+      )
+    }
+
     var body: some View {
-      if model?.screen == .drawing {
-        steps
-      } else {
+      InviterSetupDrawingStage(model: model) {
         PaeoniaScreenFrame(progress: progress) { steps }
       }
     }
 
     @ViewBuilder
     private var steps: some View {
-      if let model, let welcomeFlow, welcomeFlow.inviterSetupIsDue(for: ownerUserID) {
+      if let welcomeFlow, welcomeFlow.inviterSetupIsDue(for: ownerUserID) {
         InviterSetupView(
           model: model,
           welcomeFlow: welcomeFlow,
@@ -88,12 +97,12 @@
         Button { restart() } label: { Text(verbatim: "Start again") }
           .buttonStyle(PaeoniaSecondaryButtonStyle())
           .frame(maxHeight: .infinity)
-          .task { if model == nil { restart() } }
+          .task { if welcomeFlow == nil { restart() } }
       }
     }
 
     private var progress: Double? {
-      model.flatMap { OnboardingProgress.fraction(path: .starting, stage: $0.onboardingStage) }
+      OnboardingProgress.fraction(path: .starting, stage: model.onboardingStage)
     }
 
     private func restart() {
@@ -106,11 +115,7 @@
         widgetCanvas: DeveloperWidgetCanvasService(),
         widgetPendingUploads: pendingUploads
       )
-      var sampleDrawing: (@MainActor () async -> UIImage?)?
-      if finished.contains(.drawing) {
-        sampleDrawing = { UIImage(resource: .placeholderSketch) }
-      }
-      model = InviterSetupModel(widgetConfigurations: DeveloperInviterNoWidgets(), loadDrawing: sampleDrawing)
+      model.reset()
       run += 1
     }
   }

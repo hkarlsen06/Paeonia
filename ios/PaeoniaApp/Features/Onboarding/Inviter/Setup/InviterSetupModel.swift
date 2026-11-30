@@ -24,26 +24,56 @@ nonisolated struct InviterSetupProgress: Codable, Equatable, Sendable {
 }
 
 /// Runs the steps before the paywall for a new account without a partner: make the
-/// first drawing, add the widget with it on, then answer the first question. The
-/// partner unwraps the drawing and the answer when they join. A step that doesn't apply
-/// is passed over: a first drawing already waits (someone who made it before sign-in),
-/// the widget is on the Home Screen already or its drawing doesn't load, or the question
-/// is answered. The widget can wait until later, and the drawing and the question can't.
-/// When none is left, the welcome flow marks the steps finished and the root moves on to
-/// the paywall or the invite screen.
+/// first drawing, see it land on a Home Screen and add the widget with it on, then
+/// answer the first question. The partner unwraps the drawing and the answer when they
+/// join. A step that doesn't apply is passed over: a first drawing already waits
+/// (someone who made it before sign-in), the widget is on the Home Screen already or its
+/// drawing doesn't load, or the question is answered. The widget can wait until later,
+/// and the drawing and the question can't. When none is left, the welcome flow marks the
+/// steps finished and the root moves on to the paywall or the invite screen.
+///
+/// The drawing and the widget are one `SentDrawing` screen after the send, so the Home
+/// Screen stays while the how-to comes in around it. The widget's saved step is its
+/// how-to.
 @Observable
 final class InviterSetupModel {
-    private(set) var screen: InviterSetupStep?
-    /// The drawing screen, for the drawing step.
+    enum Screen: Equatable {
+        /// The drawing screen, over the root's frame. Nothing shows under it.
+        case drawing
+        /// The first drawing on the Home Screen picture: landed after a send, then the
+        /// widget how-to on the same screen. A resume after the send opens at the how-to.
+        case sentDrawing(SentDrawing)
+        case question
+
+        /// Steps known to follow this one, for the progress bar. The drawing is followed
+        /// by its landing, which shows only after a send with a picture.
+        fileprivate var stepsAfter: Int {
+            switch self {
+            case .drawing: 1
+            case let .sentDrawing(sent): sent.stepsAfter
+            case .question: 0
+            }
+        }
+    }
+
+    private(set) var screen: Screen?
+    /// Built when the drawing step shows and kept until `reset`, so the canvas can fade
+    /// out after the send.
     private(set) var drawingViewModel: WidgetDrawingViewModel?
-    /// The first drawing as the widget shows it, for the widget step.
-    private(set) var drawing: UIImage?
+    /// The sent drawing's flight from the canvas over the root's frame into the Home
+    /// Screen picture in it.
+    let flight = DrawingFlight()
     /// The first question, loaded as the steps start.
     private(set) var firstDay: InviterFirstDayModel?
     /// Steps shown so far, the one on screen included.
     private(set) var shownStepCount = 0
+    /// Persisted steps still to come. Observed, because the step count derives from it.
+    private var queue: [InviterSetupStep] = []
+
+    var isCanvasOpen: Bool { screen == .drawing }
+
     /// Steps shown so far plus the steps still to come.
-    private(set) var stepCount = 0
+    var stepCount: Int { shownStepCount + (screen?.stepsAfter ?? 0) + queue.count }
 
     /// Keeps the progress. Set by `start`.
     @ObservationIgnored private var welcomeFlow: WelcomeFlowModel?
@@ -53,7 +83,6 @@ final class InviterSetupModel {
     @ObservationIgnored private let loadTimeout: Duration
     @ObservationIgnored private var ownerUserID: String?
     @ObservationIgnored private var authorName: String?
-    @ObservationIgnored private var queue: [InviterSetupStep] = []
     /// A finished step is moving on, which can wait for the widget's drawing.
     @ObservationIgnored private var isAdvancing = false
 
@@ -111,7 +140,6 @@ final class InviterSetupModel {
             case .question: !firstDay.hasAnsweredQuestion
             }
         }
-        stepCount = queue.count
         await advance()
     }
 
@@ -119,10 +147,9 @@ final class InviterSetupModel {
     func reset() {
         screen = nil
         drawingViewModel = nil
-        drawing = nil
+        flight.reset()
         firstDay = nil
         shownStepCount = 0
-        stepCount = 0
         welcomeFlow = nil
         ownerUserID = nil
         authorName = nil
@@ -150,19 +177,70 @@ final class InviterSetupModel {
         }
     }
 
-    /// The step on screen is done. Saved, so it never shows again for this account.
-    func finish(_ step: InviterSetupStep) async {
-        guard screen == step, !isAdvancing else {
+    /// The drawing went out. `.drawing` is saved as finished first, so an app kill after
+    /// the send never asks to draw again. With a picture, the landing shows on the screen
+    /// the widget step then uses when it is due (its `.widget` leaves the queue). With
+    /// none, the next step comes. Does nothing off the drawing screen, so a second send
+    /// leaves the landing as it is. The picture path changes `screen` before its first
+    /// suspension.
+    func drawingSent(_ picture: UIImage?) async {
+        guard screen == .drawing, !isAdvancing else {
             return
         }
+        welcomeFlow?.finishInviterSetupStep(.drawing)
+        guard let picture else {
+            await moveOn()
+            return
+        }
+        let nudgeFollows = queue.first == .widget
+        if nudgeFollows {
+            queue.removeFirst()
+        }
+        show(.sentDrawing(.landed(picture, nudgeFollows: nudgeFollows)))
+    }
+
+    /// Continue on the landed drawing: the how-to on the same screen, or the next step.
+    func landedContinued() async {
+        guard case let .sentDrawing(sent) = screen, !isAdvancing else {
+            return
+        }
+        switch sent.continuation {
+        case nil:
+            return
+        case .moveOn:
+            await moveOn()
+        case let .nudge(next):
+            show(.sentDrawing(next))
+        }
+    }
+
+    /// Later, or Continue once the widget was found. Saves `.widget` as finished.
+    func widgetNudgeFinished() async {
+        guard case let .sentDrawing(sent) = screen, sent.stage == .widgetNudge, !isAdvancing else {
+            return
+        }
+        welcomeFlow?.finishInviterSetupStep(.widget)
+        await moveOn()
+    }
+
+    /// The first answer is saved. Saves `.question` as finished.
+    func questionAnswered() async {
+        guard screen == .question, !isAdvancing else {
+            return
+        }
+        welcomeFlow?.finishInviterSetupStep(.question)
+        await moveOn()
+    }
+
+    /// Moving on can wait for the widget's drawing, so a second call meanwhile does nothing.
+    private func moveOn() async {
         isAdvancing = true
-        welcomeFlow?.finishInviterSetupStep(step)
         await advance()
         isAdvancing = false
     }
 
-    /// Shows the next step. The widget step loads its drawing first and is passed over
-    /// when there is none.
+    /// Shows the next queued step. The widget step loads its drawing first and is passed
+    /// over when there is none.
     private func advance() async {
         let owner = ownerUserID
         while !queue.isEmpty {
@@ -170,32 +248,30 @@ final class InviterSetupModel {
             switch next {
             case .drawing:
                 guard let owner, let userID = UUID(uuidString: owner) else {
-                    stepCount -= 1
                     continue
                 }
                 drawingViewModel = welcomeFlow?.setupDrawingViewModel(ownerUserID: userID, authorName: authorName)
+                show(.drawing)
             case .widget:
                 let image = if let loadDrawing { await loadDrawing() } else { await welcomeFlow?.firstDrawingImage() }
                 guard isCurrent(owner) else {
                     return
                 }
                 guard let image else {
-                    stepCount -= 1
                     continue
                 }
-                drawing = image
+                show(.sentDrawing(.widgetNudge(image)))
             case .question:
-                break
+                show(.question)
             }
-            show(next)
             return
         }
         welcomeFlow?.finishInviterSetup()
     }
 
     /// The step before keeps its content until `start` or `reset`, so it can fade out.
-    private func show(_ step: InviterSetupStep) {
-        screen = step
+    private func show(_ next: Screen) {
+        screen = next
         shownStepCount += 1
     }
 
