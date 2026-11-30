@@ -2,10 +2,11 @@ import SwiftUI
 
 /// The call screen's videos (`CallStageView`) over the whole window, with room left for the
 /// chevron's row and the controls. The previews and a fitted shared screen keep out of that room.
+/// It draws the stage `order` gives, except while this person's cameras spin (`CallStageSpin`).
 struct CallScreenStage: View {
     let engine: any CallEngineActions
     let session: CallSession
-    let stage: CallStage
+    let order: CallStageOrder
     let partnerName: String
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
     /// hidden, the previews move into it.
@@ -24,20 +25,30 @@ struct CallScreenStage: View {
     let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
     let onCameraTap: (CGPoint) -> Void
+    /// Runs a change of the stage with a fade out and in, as `CallScreen` does under Reduce Motion.
+    let fade: (@escaping () -> Void) -> Void
     /// The pill that says where the partner is, which the stage holds beside a fitted shared screen.
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var spin = CallStageSpin()
+
     var body: some View {
+        let shown = spin.shown(session, reducesMotion: reduceMotion)
         GeometryReader { proxy in
             CallStageView(
-                engine: engine, session: session, stage: stage, partnerName: partnerName,
+                engine: engine, session: shown, stage: order.stage(for: shown), partnerName: partnerName,
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                onCameraTap: onCameraTap, placePill: placePill, openPlace: openPlace)
+                onCameraTap: onCameraTap, spinDegrees: spin.degrees, placePill: placePill, openPlace: openPlace)
         }
         .ignoresSafeArea()
+        .onChange(of: CallStageCameras(session), initial: true) {
+            spin.follow(session, reducesMotion: reduceMotion, fade: fade)
+        }
+        .onDisappear { spin.stop() }
     }
 
     /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on

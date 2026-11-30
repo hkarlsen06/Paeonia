@@ -38,6 +38,8 @@ struct CallStageView: View {
     let onPinch: (Bool) -> Void
     /// A tap on the person's own camera while it is the big video, where it landed on the video.
     let onCameraTap: (CGPoint) -> Void
+    /// How far the spin has turned the person's own cameras (`CallStageSpin`).
+    let spinDegrees: Double
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
@@ -61,7 +63,10 @@ struct CallStageView: View {
             ForEach(stage.videos(in: session), id: \.self) { video in
                 if let cell = layout.videos[video] {
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
-                    self.tile(video, at: cell, isHidden: isHidden)
+                    let spin = CallTileSpin(
+                        degrees: video.source == .local ? spinDegrees : 0, tile: layout.tiles[.local],
+                        in: frame.size, isSideways: turn.isSideways)
+                    self.tile(video, at: cell, spin: spin, isHidden: isHidden)
                 }
             }
             if let placePill, let slot = layout.pill {
@@ -83,7 +88,9 @@ struct CallStageView: View {
 
     /// One structure for the big video and a preview, so a swap moves the same view instead of
     /// building a new one. The picture that fills its video's tile carries the video's controls.
-    private func tile(_ video: CallStageVideo, at cell: CallStageLayout.VideoTile, isHidden: Bool) -> some View {
+    private func tile(
+        _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, spin: CallTileSpin, isHidden: Bool
+    ) -> some View {
         let source = video.source
         let isBig = stage.fills(source)
         let isPrimary = session.arrangement(of: source).main == video
@@ -123,15 +130,15 @@ struct CallStageView: View {
                 onFlip: { flip() }))
             // Outside the tile's one accessibility element, so VoiceOver reaches them.
             .overlay { if controlsInTile { tileControls } }
-            .modifier(CallTilePlacement(
-                center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
-                size: cell.size, degrees: turn.angle.degrees, cornerRadius: cell.cornerRadius,
-                isOutlined: !isBig || cell.isInset, layer: isBig ? 0 : 1, trade: cell.trade))
+            .modifier(CallTileMotion(
+                cell: cell, center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
+                degrees: turn.angle.degrees, isBig: isBig, spin: spin))
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden && !cell.isClosed)
             .accessibilityHidden(isHidden || cell.isClosed)
-            // A scale here would grow the whole stage around its middle, so a tile only fades.
-            .transition(.opacity)
+            // A scale here would grow the whole stage around its middle, so a tile only fades. Pictures
+            // that come round with the spin are there as it lands, not faded in.
+            .transition(spin.isTurning ? .identity : .opacity)
     }
 
     private func flip() { engine.flipCamera() }

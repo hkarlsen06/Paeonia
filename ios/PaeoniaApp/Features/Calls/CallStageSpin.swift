@@ -1,0 +1,177 @@
+import SwiftUI
+
+/// The cameras the stage draws, this person's own and the partner's.
+nonisolated struct CallStageCameras: Equatable, Sendable {
+    var local: CallCameraSending
+    var partner: CallCameraSending
+
+    init(_ session: CallSession) {
+        local = session.localCameras.sending
+        partner = session.partnerCameras
+    }
+
+    /// Whether `new` opens or closes this person's own second picture, which the spin covers. Under Reduce
+    /// Motion a swap of the main camera counts too, because its pictures would otherwise change place
+    /// with no fade.
+    func changesOwn(to new: Self, reducesMotion: Bool) -> Bool {
+        Self.differ(local, new.local, mainCounts: reducesMotion)
+    }
+
+    /// The same for the partner's, which opens and closes with a motion of its own unless Reduce Motion is on.
+    func changesPartner(to new: Self, reducesMotion: Bool) -> Bool {
+        reducesMotion && Self.differ(partner, new.partner, mainCounts: true)
+    }
+
+    private static func differ(_ old: CallCameraSending, _ new: CallCameraSending, mainCounts: Bool) -> Bool {
+        old.sendsBoth != new.sendsBoth || (mainCounts && old.sendsBoth && old.main != new.main)
+    }
+}
+
+/// Turns this person's own cameras round when both start or stop, as FaceTime flips its tile. The
+/// stage keeps drawing the cameras as they were while the tile turns away, and draws the new
+/// arrangement as it comes round, so the tile lands on a live picture and the change happens out of sight.
+/// Under Reduce Motion the stage fades out and back in around the change instead (`CallScreen.changeStage`),
+/// for the partner's second picture too, which otherwise opens from a line (`CallTileArrangement.cells`).
+@MainActor
+@Observable
+final class CallStageSpin {
+    /// How far round the tile is: 0 at rest, 90 when it is edge on, 360 when it has come round.
+    private(set) var degrees = 0.0
+
+    private static let turnAway = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.18)
+    private static let comeRound = Animation.spring(duration: 0.45, bounce: 0.2)
+
+    /// The cameras the stage drew last, which a change of arrangement does not reach until it is out of sight.
+    private var drawn: CallStageCameras?
+    private var latest: CallStageCameras?
+    private var isRunning = false
+    private var reducesMotion = false
+    private var fade: (@escaping () -> Void) -> Void = { $0() }
+    /// Tells a change's steps from an older one's.
+    private var serial = 0
+
+    /// `session` as the stage draws it.
+    func shown(_ session: CallSession, reducesMotion: Bool) -> CallSession {
+        guard let drawn else { return session }
+        let new = CallStageCameras(session)
+        var shown = session
+        if drawn.changesOwn(to: new, reducesMotion: reducesMotion) { shown.localCameras.sending = drawn.local }
+        if drawn.changesPartner(to: new, reducesMotion: reducesMotion) { shown.partnerCameras = drawn.partner }
+        return shown
+    }
+
+    /// Takes the session's cameras as they are now. `fade` runs a change out of sight under Reduce Motion.
+    func follow(
+        _ session: CallSession, reducesMotion: Bool, fade: @escaping (@escaping () -> Void) -> Void
+    ) {
+        self.reducesMotion = reducesMotion
+        self.fade = fade
+        latest = CallStageCameras(session)
+        if !isRunning { next() }
+    }
+
+    func stop() {
+        serial += 1
+        isRunning = false
+        degrees = 0
+        drawn = latest
+    }
+
+    private var changesArrangement: Bool {
+        guard let drawn, let latest else { return false }
+        return drawn.changesOwn(to: latest, reducesMotion: reducesMotion)
+            || drawn.changesPartner(to: latest, reducesMotion: reducesMotion)
+    }
+
+    /// Draws the latest cameras now, unless that opens or closes a picture, which has its own motion.
+    private func next() {
+        guard changesArrangement else {
+            drawn = latest
+            return
+        }
+        isRunning = true
+        serial += 1
+        let run = serial
+        guard !reducesMotion else {
+            fade { [weak self] in self?.settle(run) }
+            // The fade's completion never comes if the stage goes away meanwhile.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.settle(run)
+            }
+            return
+        }
+        withAnimation(Self.turnAway, completionCriteria: .logicallyComplete) {
+            degrees = 90
+        } completion: { [weak self] in
+            self?.comeRound(run)
+        }
+    }
+
+    /// New pictures start edge on, where the tile is, and a turn that began in the same step as them
+    /// would show them face on, so it waits a frame.
+    private func comeRound(_ run: Int) {
+        guard run == serial else { return }
+        withAnimation(PaeoniaMotion.callOverlay) { drawn = latest }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(20))
+            guard let self, run == serial else { return }
+            withAnimation(Self.comeRound, completionCriteria: .logicallyComplete) {
+                degrees = 360
+            } completion: { [weak self] in
+                self?.settle(run)
+            }
+        }
+    }
+
+    private func settle(_ run: Int) {
+        guard run == serial, isRunning else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            degrees = 0
+            drawn = latest
+        }
+        isRunning = false
+        next()
+    }
+}
+
+/// Turns a picture of this person's own cameras about the vertical axis of the stage as the person
+/// sees it, through the middle of their cameras' tile (`CallStageSpin`), with depth. Seen from behind,
+/// a picture is mirrored, so the turn past edge on shows the new picture the right way round, which
+/// reads as a coin spinning: the old picture turns away, and the new one comes round.
+struct CallTileSpin: ViewModifier, Animatable {
+    private static let perspective: CGFloat = 0.5
+
+    var degrees: Double
+    /// The middle of the cameras' tile, as a share of the stage.
+    let anchor: UnitPoint
+    /// A phone on its side turns the picture about the screen's horizontal axis, which is the person's vertical.
+    let isSideways: Bool
+
+    var animatableData: Double {
+        get { degrees }
+        set { degrees = newValue }
+    }
+
+    var isTurning: Bool { degrees != 0 }
+
+    init(degrees: Double, tile: CallStageLayout.Tile?, in stage: CGSize, isSideways: Bool) {
+        self.degrees = degrees
+        self.isSideways = isSideways
+        anchor = tile.map { UnitPoint(x: $0.center.x / max(1, stage.width), y: $0.center.y / max(1, stage.height)) }
+            ?? .center
+    }
+
+    /// `degrees` brought into the half turn either side of facing the person, where a picture is not mirrored.
+    private var facing: Double {
+        (degrees + 90).truncatingRemainder(dividingBy: 180) - 90
+    }
+
+    func body(content: Content) -> some View {
+        content.rotation3DEffect(
+            .degrees(facing), axis: isSideways ? (x: 1, y: 0, z: 0) : (x: 0, y: 1, z: 0), anchor: anchor,
+            perspective: Self.perspective)
+    }
+}

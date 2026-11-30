@@ -145,14 +145,14 @@ struct CallScreen: View {
             // A video covers it, so it stops drifting meanwhile.
             CallScreenBackground(isMoving: !hasMainVideo)
             CallScreenStage(
-                engine: center.engine, session: session, stage: stage, partnerName: participants.partnerName,
+                engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
                 makesRoomForControls: makesRoomForControls,
                 controlsHeight: bottomHeight ?? 0, makesRoomForTitle: makesRoomForTitle, safeArea: safeArea,
-                turn: turn, corner: $previewCorner,
-                sharedScreen: sharedScreen,
+                turn: turn, corner: $previewCorner, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped, placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
+                onCameraTap: cameraTapped, fade: { changeStage(PaeoniaMotion.stateChange, $0) },
+                placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
             .opacity(stageOpacity)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
