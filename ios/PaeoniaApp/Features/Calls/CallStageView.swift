@@ -3,7 +3,7 @@ import SwiftUI
 /// The videos of the call screen (`CallStage`). The big one fills the stage, or for the partner's
 /// shared screen fits beside the previews until the call screen asks for it full (`CallSharedScreenMode`),
 /// when only the partner's camera stays over it. While this person sends both cameras to a partner who
-/// sends one, the two videos share the screen in halves instead. A video of two cameras draws each in its
+/// sends one, the two videos share the screen instead. A video of two cameras draws each in its
 /// own tile (`CallTileArrangement`).
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
@@ -40,7 +40,7 @@ struct CallStageView: View {
     let onCameraTap: (CGPoint) -> Void
     /// How far the spin has turned the person's own cameras (`CallStageSpin`).
     let spinDegrees: Double
-    /// The partner's picture fills the stage behind this person's half while the half turns
+    /// The partner's picture fills the stage behind this person's cameras while they turn
     /// (`CallStageSpin.mainFillsStage`).
     let mainFills: Bool
     let placePill: PresencePlacePill.Content?
@@ -83,7 +83,7 @@ struct CallStageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The partner's picture opening into two halves, or closing again, takes longer than a swap.
+        // The partner's picture opening into their two cameras, or closing again, takes longer than a swap.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: session.partnerCameras.sendsBoth)
         .coordinateSpace(.named(Self.space))
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
@@ -104,7 +104,7 @@ struct CallStageView: View {
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
-        // Both cameras show their controls in the half they fill, where FaceTime has them.
+        // Both cameras show their controls in their own picture, where FaceTime has them.
         let controlsInTile = isBig && source == .local && isPrimary && session.arrangement(of: .local).isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
@@ -149,7 +149,7 @@ struct CallStageView: View {
     /// The zoom is the back camera's, so it shows only on the picture of that camera.
     private func tileControls(of video: CallStageVideo, overhang: EdgeInsets) -> some View {
         CallTileControls(
-            zoom: session.lens(of: video) == .back ? zoom : nil, isSideways: turn.isSideways, overhang: overhang,
+            zoom: session.lens(of: video) == .back ? zoom : nil, overhang: overhang,
             setZoom: engine.setBackCameraZoom, flip: flip)
     }
 
@@ -405,6 +405,8 @@ struct CallFlipButton: View {
     let flip: () -> Void
 
     private static let size: CGFloat = 32
+    /// With the larger target around the circle.
+    static let width = size + 2 * PaeoniaSpacing.space4
 
     var body: some View {
         Button(action: flip) {

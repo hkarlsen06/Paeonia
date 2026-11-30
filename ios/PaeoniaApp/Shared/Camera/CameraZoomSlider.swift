@@ -19,7 +19,7 @@ struct CameraZoomSlider: View {
                 // As wide as the widest value, so the slider never moves while the number changes.
                 Text(verbatim: CameraZoom.label(8.8))
                     .hidden()
-                    .overlay { Text(verbatim: CameraZoom.label(zoom.factor)).callTurned() }
+                    .overlay { Text(verbatim: CameraZoom.label(zoom.factor)).fixedSize().callTurned() }
                     .font(PaeoniaTypography.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .contentShape(Rectangle())

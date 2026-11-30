@@ -15,14 +15,7 @@ nonisolated struct CameraZoom: Equatable, Sendable {
         min(max(factor, range.lowerBound), range.upperBound)
     }
 
-    /// Where a tap on the zoom button goes: the next stop above the zoom, and after the last one the
-    /// widest the camera goes, as the Camera app's lens buttons cycle.
-    var nextStop: Double {
-        let lenses = [range.lowerBound] + stops
-        return lenses.first { $0 > factor + 0.05 } ?? range.lowerBound
-    }
-
-    /// `factor` as the zoom buttons and the slider write it, such as 0.5× and 2×.
+    /// `factor` as the slider writes it, such as 0.5× and 2×.
     static func label(_ factor: Double) -> String {
         factor.formatted(.number.precision(.fractionLength(0...1))) + "×"
     }
