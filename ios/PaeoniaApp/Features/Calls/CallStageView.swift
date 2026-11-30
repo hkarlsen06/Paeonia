@@ -9,7 +9,7 @@ import SwiftUI
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
 /// through every swap, so a paused partner's last frame stays on screen. The person's own preview wears
-/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera. A tap on
+/// the flip button (`CallFlipButton`), and a pinch on the picture of their back camera zooms it. A tap on
 /// their own camera while it is the big video focuses it there (`CallFocusRing`). Beside a
 /// fitted shared screen the pill that says where the partner is sits after the previews
 /// (`CallStageLayout.holdsPill`).
@@ -34,7 +34,7 @@ struct CallStageView: View {
     let bringForward: (CallVideoSource) -> Void
     /// The back camera's zoom while it sends. Nil while a pinch can't zoom.
     let zoom: CameraZoom?
-    /// A pinch on the person's own camera started (true) or ended (false).
+    /// A pinch on the picture of the person's back camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
     /// A tap on the person's own camera while it is the big video, where it landed on the video.
     let onCameraTap: (CGPoint) -> Void
@@ -90,7 +90,7 @@ struct CallStageView: View {
         let toggles = stage.main == source && source == .partnerScreen ? toggleSharedScreen : nil
         // A preview, and the big shared screen while it can toggle, get the button trait below. The
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
-        let pinches = source == .local && isPrimary && zoom != nil
+        let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
