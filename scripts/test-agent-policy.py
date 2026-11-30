@@ -49,8 +49,11 @@ with open(os.environ["POLICY_LOG"], "a") as stream:
     stream.write(json.dumps([pathlib.Path(sys.argv[0]).name, *args]) + "\\n")
 '''
     executable(tools / "git", common + '''
-if "--git-common-dir" in args:
+if "--git-common-dir" in args or "--absolute-git-dir" in args:
     print(os.environ["POLICY_ROOT"] + "/.git")
+elif "ls-files" in args and "--stage" in args:
+    sources = pathlib.Path(os.environ["POLICY_ROOT"], "sources")
+    print(sources.read_text() if sources.exists() else "")
 elif "--show-toplevel" in args:
     print(os.environ["POLICY_ROOT"])
 ''')
@@ -111,6 +114,12 @@ elif args[:2] == ["simctl", "uninstall"]:
     assert args[2].startswith(("sim", "Shared iPhone", "Shared iPad")), "physical data was uninstalled"
 elif args[:2] == ["simctl", "io"] and "screenshot" in args:
     pathlib.Path(args[-1]).write_bytes(b"mock screenshot")
+elif args[:2] == ["simctl", "get_app_container"]:
+    print(os.environ["POLICY_ROOT"] + "/container")
+elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
+    shown = pathlib.Path(os.environ["POLICY_ROOT"], "container/tmp/paeonia-scenario-shown")
+    shown.parent.mkdir(parents=True, exist_ok=True)
+    shown.write_text(args[args.index("-paeonia-scenario-shown") + 1])
 ''')
     executable(tools / "sleep", "#!/usr/bin/python3\nimport time\ntime.sleep(0.01)\n")
     base_env = {key: value for key, value in os.environ.items()
@@ -332,9 +341,24 @@ elif args[:2] == ["simctl", "io"] and "screenshot" in args:
         scratch = Path("/tmp/paeonia-scenario-" + hashlib.sha1(str(root).encode()).hexdigest()[:10])
         try:
             image = root / "scenario.png"
-            _, commands = run("scenario-screenshot", "example", "--wait", "0", "--out", str(image))
+            result, commands = run("scenario-screenshot", "example", "--wait", "0", "--out", str(image))
             assert image.read_bytes() == b"mock screenshot"
             assert not (root / "sim-locks/simulator").exists()
+            assert "installing " + root.name + "'s build from 0 s ago on Shared iPhone" in result.stderr, result.stderr
+            # --no-build reuses that build until the sources change.
+            _, commands = run("scenario-screenshot", "example", "--wait", "0", "--out", str(image), "--no-build")
+            assert not any("build" in command for command in builds(commands)) and any(command[2:3] == ["install"] for command in commands), commands
+            (root / "sources").write_text("100644 edited 0\tios/Example.swift")
+            result, commands = run("scenario-screenshot", "example", "--no-build", expected=1)
+            assert "Run without --no-build" in result.stderr and not any(command[2:3] == ["install"] for command in commands)
+            run("scenario-screenshot", "example", "--wait", "0", "--out", str(image))
+            run("scenario-screenshot", "example", "--wait", "0", "--out", str(image), "--no-build")
+            # A failed build may have replaced part of the app, so --no-build refuses it too.
+            run("scenario-screenshot", "example", expected=1, POLICY_BUILD_FAIL="1")
+            run("scenario-screenshot", "example", "--no-build", expected=1)
+            # The test wrapper's build serves --no-build as well.
+            run("xcode-test-agent.sh", "-destination", "platform=iOS Simulator,name=Shared iPhone")
+            run("scenario-screenshot", "example", "--wait", "0", "--out", str(image), "--no-build")
             # --ipad takes the iPad and turns it with the UI test, since the mock screenshot shows no orientation.
             _, commands = run("scenario-screenshot", "example", "--ipad", "--landscape", "--wait", "0", "--out", str(image))
             assert any("-only-testing:PaeoniaAppUITests/SimulatorOrientation/testTurn" in command

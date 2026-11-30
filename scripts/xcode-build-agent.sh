@@ -63,6 +63,7 @@ else
   ./scripts/generate-ios-build-number.sh >&2
 fi
 
+xa_build_starts "$CONFIGURATION" "$DESTINATION"
 set +e
 QUEUE_START="$(date +%s)"
 "${XA_XCODEBUILD[@]}" \
@@ -79,6 +80,7 @@ xa_start_heartbeat build
 wait "$XCODEBUILD_PID"
 EXIT_CODE=$?
 xa_stop_heartbeat
+xa_build_ends "$EXIT_CODE"
 [ "$EXIT_CODE" -eq 0 ] || xa_controller_messages "$LOG_FILE"
 COMPILE_START="$(xa_started "$QUEUE_START")"
 QUEUED=$((COMPILE_START - QUEUE_START))

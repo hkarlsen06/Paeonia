@@ -206,6 +206,7 @@ COMPILED=0
 TESTED=0
 SIMULATOR=""
 
+xa_build_starts "$CONFIGURATION" "$BUILD_DESTINATION"
 set +e
 QUEUE_START="$(date +%s)"
 "${XA_XCODEBUILD[@]}" \
@@ -220,6 +221,7 @@ wait "$XCODEBUILD_PID"
 EXIT_CODE=$?
 XCODEBUILD_PID=""
 xa_stop_heartbeat
+xa_build_ends "$EXIT_CODE"
 COMPILE_START="$(xa_started "$QUEUE_START")"
 QUEUED=$((COMPILE_START - QUEUE_START))
 COMPILED=$(($(date +%s) - COMPILE_START))

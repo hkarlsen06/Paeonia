@@ -122,11 +122,52 @@ XA_XCODEBUILD=("${XA_XCODEBUILD[@]}" EXCLUDED_ARCHS=x86_64)
 # the worktree root out of the compilation cache keys lets a fresh worktree
 # reuse what another one compiled. Package targets compile from inside the
 # worktree's Xcode project, so without the root every package job missed.
-XA_PREFIX_MAPPINGS="\$(OBJROOT)=/^obj \$(SYMROOT)=/^sym $(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)=/^wt"
+XA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+XA_PREFIX_MAPPINGS="\$(OBJROOT)=/^obj \$(SYMROOT)=/^sym $XA_ROOT=/^wt"
 XA_XCODEBUILD=("${XA_XCODEBUILD[@]}"
   SWIFT_ENABLE_PREFIX_MAPPING=YES SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES
   CLANG_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES
   "SWIFT_OTHER_PREFIX_MAPPINGS=$XA_PREFIX_MAPPINGS" "CLANG_OTHER_PREFIX_MAPPINGS=$XA_PREFIX_MAPPINGS")
+
+# A finished build notes which sources it compiled, so that
+# scripts/scenario-screenshot --no-build can refuse an app older than the
+# worktree's edits. xa_sources hashes what is staged, what is not and new
+# files under ios/, so a commit or a stash and pop keeps the hash.
+xa_sources() {
+  local untracked
+  untracked="$(git -C "$XA_ROOT" ls-files --others --exclude-standard -- ios)"
+  {
+    git -C "$XA_ROOT" ls-files --stage -- ios
+    git -C "$XA_ROOT" diff --binary -- ios
+    if [ -n "$untracked" ]; then
+      printf '%s\n' "$untracked"
+      printf '%s\n' "$untracked" | git -C "$XA_ROOT" hash-object --stdin-paths
+    fi
+  } | shasum | cut -d' ' -f1
+}
+
+# xa_build_note <configuration> <destination> prints where a build for that
+# destination notes its sources: the worktree's own git folder, one note per
+# build products folder, such as Debug-iphonesimulator.
+xa_build_note() {
+  local platform=iphoneos
+  case "$2" in *Simulator*) platform=iphonesimulator ;; esac
+  printf '%s/paeonia-builds/%s-%s\n' "$(git -C "$XA_ROOT" rev-parse --absolute-git-dir)" "$1" "$platform"
+}
+
+# Call xa_build_starts <configuration> <destination> before xcodebuild builds
+# and xa_build_ends <exit status> after. The sources are read before the build,
+# so an edit made while it runs makes the note out of date.
+xa_build_starts() {
+  XA_NOTE="$(xa_build_note "$1" "$2")"
+  XA_NOTED_SOURCES="$(xa_sources)"
+  mkdir -p "$(dirname "$XA_NOTE")"
+  rm -f "$XA_NOTE"
+}
+
+xa_build_ends() {
+  [ "$1" -ne 0 ] || printf '%s\n' "$XA_NOTED_SOURCES" >"$XA_NOTE"
+}
 
 # ios-agent keeps one line here for the xcodebuild it is running for us:
 # "queued<TAB>what it waits for", then "running<TAB>start time".

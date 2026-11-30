@@ -11,10 +11,11 @@
 # scripts/xcode-test-agent.sh use for this worktree, so a build by one of the
 # three serves the others. It then takes a simulator with scripts/lock,
 # installs the app, launches the scenario with its debug controls hidden, waits
-# --wait seconds (default 8, for map tiles and fade-ins) and then until two
-# screenshots a second apart match, saves the screenshot, uninstalls
-# the app and releases the simulator. It prints the PNG's path last. --no-build
-# reuses the last build, from this script or from either wrapper.
+# --wait seconds after the scenario opens (default 8, for map tiles and
+# fade-ins) and then until two screenshots a second apart match, saves the
+# screenshot, uninstalls the app and releases the simulator. It prints the PNG's
+# path last. --no-build reuses the last build, from this script or from either
+# wrapper, and stops when this worktree's sources under ios/ have changed since.
 # --language runs the app in another language, such as nb, without changing
 # the shared simulator's settings. --partner-name gives the partner in the Games
 # scenarios another name than Robin, such as a longer one. --ipad runs it on
@@ -43,8 +44,8 @@
 #
 # scenario-record records the screen instead. Without --then it records the
 # launch for 20 s, so an animation that plays when the scenario opens is in the
-# recording. With --then it launches the scenario, waits (--wait, and longer
-# while the app is still on its launch screen), then records while it runs the
+# recording. With --then it launches the scenario, waits --wait seconds after
+# the scenario opens, then records while it runs the
 # command, with SCENARIO_SIMULATOR set to the simulator's name, for example to
 # tap with agent-device, and for 6 s more. --then needs a simulator this
 # worktree already holds (scripts/lock acquire simulator), which is the one the
@@ -195,8 +196,8 @@ print(next((d["udid"] for devices in runtimes.values() for d in devices if d["na
 fi
 
 bundle_id=no.paeonia.app
-xcode_args=(-project "$root/ios/Paeonia.xcodeproj" -scheme App -configuration Debug
-  -destination 'generic/platform=iOS Simulator')
+destination='generic/platform=iOS Simulator'
+xcode_args=(-project "$root/ios/Paeonia.xcodeproj" -scheme App -configuration Debug -destination "$destination")
 if [[ $record == 1 ]]; then
   mkdir -p "$scratch" "$out"
 else
@@ -206,6 +207,7 @@ fi
 if [[ $build == 1 ]]; then
   log=$scratch/build.log
   "$root/scripts/generate-ios-build-number.sh" --if-missing >/dev/null
+  xa_build_starts Debug "$destination"
   "${XA_XCODEBUILD[@]}" -quiet "${xcode_args[@]}" build >"$log" 2>&1 &
   XCODEBUILD_PID=$!
   xa_start_heartbeat build
@@ -213,6 +215,7 @@ if [[ $build == 1 ]]; then
   wait "$XCODEBUILD_PID" || status=$?
   XCODEBUILD_PID=""
   xa_stop_heartbeat
+  xa_build_ends "$status"
   if [ "$status" -ne 0 ]; then
     xa_controller_messages "$log"
     grep -E "error:" "$log" >&2 || tail -20 "$log" >&2
@@ -223,6 +226,11 @@ fi
 app=$("${XA_XCODEBUILD[@]}" "${xcode_args[@]}" -showBuildSettings 2>/dev/null |
   awk -F' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)/PaeoniaApp.app
 [[ -d $app ]] || { echo "No build at $app. Run without --no-build." >&2; exit 1; }
+note=$(xa_build_note Debug "$destination")
+if [[ $build == 0 ]] && [[ ! -f $note || $(cat "$note") != "$(xa_sources)" ]]; then
+  echo "This worktree's last finished build is older than its sources under ios/, or its last build failed, so --no-build would show an older app. Run without --no-build." >&2
+  exit 1
+fi
 
 cd "$root"
 sim=$(scripts/lock acquire "$simulator")
@@ -259,27 +267,32 @@ pause() {
   wait $!
 }
 
-# A loaded Mac can hold the app on its launch screen for longer than --wait,
-# and a tap would then land on that screen or on the scenario while it loads.
-# The launch screen is still, so the scenario is up once a screenshot differs
-# from one taken early in the launch, and has loaded once two in a row match.
-# A scenario that never stops moving gets 5 s to load.
+# A busy Mac, or a simulator that just booted, can take longer than --wait to
+# open the app, and a screenshot would then catch the launch screen or a screen
+# the scenario covers a moment later. So the app writes the token it was
+# launched with once the scenario is up, and --wait counts from then. The
+# scenario has loaded once two screenshots a second apart match, and one that
+# never stops moving gets 5 s.
+shown_token=$$-$RANDOM
+launch_args+=(-paeonia-scenario-shown "$shown_token")
 wait_for_scenario() {
-  local early=$scratch/launch-screen.png current=$scratch/current-screen.png previous=$scratch/previous-screen.png
-  local polls=0 shown=0
+  local current=$scratch/current-screen.png previous=$scratch/previous-screen.png polls=0
   rm -f "$previous"
-  pause 3
-  xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$early" >/dev/null 2>&1
-  pause "$(awk -v w="$wait_seconds" 'BEGIN { print (w > 3 ? w - 3 : 0) }')"
-  while [ "$polls" -lt 30 ] && [ "$shown" -lt 5 ]; do
-    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1
-    if ! cmp -s "$early" "$current"; then
-      cmp -s "$previous" "$current" && return
-      shown=$((shown + 1))
+  until [[ $(cat "$shown_file" 2>/dev/null) == "$shown_token" ]]; do
+    if (( polls == 600 )); then
+      xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1 || true
+      echo "The app did not open $scenario on $sim within 2 minutes. It may have crashed. The screen: $current" >&2
+      exit 1
     fi
+    pause 0.2
+    polls=$((polls + 1))
+  done
+  pause "$wait_seconds"
+  for polls in 1 2 3 4 5; do
+    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1
+    cmp -s "$previous" "$current" && return
     cp "$current" "$previous"
     pause 1
-    polls=$((polls + 1))
   done
 }
 
@@ -310,7 +323,27 @@ turn_ipad() {
 [[ $simulator != "Shared iPad" ]] || turn_ipad
 [[ -z $fold ]] || "$root/scripts/sim-fold" "$sim" "$fold"
 
+# Says whose build goes on which simulator, and how fresh each is, since a
+# just-booted simulator on a busy Mac is slow to open the app.
+ago() {
+  if (( $1 < 90 )); then echo "$1 s"; else echo "$(( $1 / 60 )) min"; fi
+}
+installing="[scenario-screenshot] installing $(basename "$root")'s build"
+[[ ! -f $note ]] || installing+=" from $(ago $(( $(date +%s) - $(stat -f %m "$note") ))) ago"
+installing+=" on $sim"
+udid=$(xcrun simctl list devices | sed -nE "s/^ *$sim \(([0-9A-F-]{36})\).*/\1/p" | head -1 || true)
+booted=$(ps -Ao etime=,command= | awk -v udid="$udid" '
+  udid != "" && /launchd_sim/ && index($0, udid) && seconds == "" {
+    n = split($1, part, /[-:]/); seconds = part[n] + part[n - 1] * 60
+    if (n > 2) seconds += part[n - 2] * 3600
+    if (n > 3) seconds += part[n - 3] * 86400
+  }
+  END { print seconds }')
+[[ -z $booted ]] || installing+=", booted $(ago "$booted") ago"
+echo "$installing" >&2
 xcrun simctl install "$sim" "$app"
+shown_file=$(xcrun simctl get_app_container "$sim" "$bundle_id" data)/tmp/paeonia-scenario-shown
+rm -f "$shown_file"
 if [[ $record == 0 ]]; then
   launch
   wait_for_scenario

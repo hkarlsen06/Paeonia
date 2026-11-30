@@ -136,6 +136,15 @@
             scenarioControls
           }
         }
+        .task { Self.reportShown() }
+    }
+
+    /// `-paeonia-scenario-shown <token>` asks for the token in tmp/paeonia-scenario-shown once the scenario
+    /// is up, so scripts/scenario-screenshot counts its wait from then rather than from the launch, which a
+    /// busy Mac can stretch past it.
+    private static func reportShown() {
+      guard let token = UserDefaults.standard.string(forKey: "paeonia-scenario-shown") else { return }
+      try? Data(token.utf8).write(to: .temporaryDirectory.appending(path: "paeonia-scenario-shown"), options: .atomic)
     }
 
     private var scenarioControls: some View {
