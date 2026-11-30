@@ -44,6 +44,9 @@ final class CallStageSpin {
     /// The cameras the stage drew last, which a change of arrangement does not reach until it is out of sight.
     private var drawn: CallStageCameras?
     private var latest: CallStageCameras?
+    /// The cameras the running turn lands on. A change that comes meanwhile waits for the next turn, so
+    /// the stage never skips from what it reached to what is wanted now.
+    private var target: CallStageCameras?
     private var isRunning = false
     private var reducesMotion = false
     private var fade: (@escaping () -> Void) -> Void = { $0() }
@@ -90,6 +93,7 @@ final class CallStageSpin {
             return
         }
         isRunning = true
+        target = latest
         serial += 1
         let run = serial
         guard !reducesMotion else {
@@ -112,7 +116,7 @@ final class CallStageSpin {
     /// would show them face on, so it waits a frame.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
-        withAnimation(PaeoniaMotion.callOverlay) { drawn = latest }
+        withAnimation(PaeoniaMotion.callOverlay) { drawn = target }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(20))
             guard let self, run == serial else { return }
@@ -130,7 +134,7 @@ final class CallStageSpin {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             degrees = 0
-            drawn = latest
+            drawn = target
         }
         isRunning = false
         next()

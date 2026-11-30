@@ -71,8 +71,16 @@
   /// For a recording: Robin sends one camera and you start with your front camera. You turn both cameras on,
   /// swap which is main, turn them off and turn them on again, each a few seconds after the last.
   nonisolated extension DeveloperScenario {
+    private static let ownMotionTimeline = [
+      DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
+      DeveloperCallStep(after: .seconds(7)) { $0.camera.mode = $0.camera.mode.flipped },
+      DeveloperCallStep(after: .seconds(11)) { $0.camera.setBoth(false) },
+      DeveloperCallStep(after: .seconds(15)) { $0.camera.setBoth(true) },
+    ]
+
     private static func callDualOwnMotion(
-      _ id: String, _ title: String, _ detail: String, turn: CallTurn? = nil
+      _ id: String, _ title: String, _ detail: String, turn: CallTurn? = nil,
+      timeline: [DeveloperCallStep] = ownMotionTimeline
     ) -> DeveloperScenario {
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
@@ -82,12 +90,7 @@
             $0.runDeveloperCameras()
           },
           turn: turn,
-          timeline: [
-            DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
-            DeveloperCallStep(after: .seconds(7)) { $0.camera.mode = $0.camera.mode.flipped },
-            DeveloperCallStep(after: .seconds(11)) { $0.camera.setBoth(false) },
-            DeveloperCallStep(after: .seconds(15)) { $0.camera.setBoth(true) },
-          ])
+          timeline: timeline)
       }
     }
 
@@ -98,6 +101,14 @@
     static let callDualOwnSidewaysMotion = callDualOwnMotion(
       "call-dual-own-sideways-motion", "Call · you turn both cameras on and off on the phone's side",
       "The same as turning both cameras on and off, with the phone held with its top to the left", turn: .left)
+    static let callDualOwnQuickMotion = callDualOwnMotion(
+      "call-dual-own-quick-motion", "Call · you turn both cameras on and straight off again",
+      "You turn both cameras off while they are still turning on, so the stage turns back as soon as it has "
+        + "landed, with no jump",
+      timeline: [
+        DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
+        DeveloperCallStep(after: .seconds(3.4)) { $0.camera.setBoth(false) },
+      ])
     static let callDualPartnerMotion = DeveloperScenario(
       "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
       "Robin's picture opens into two halves and closes again, every few seconds", .calls

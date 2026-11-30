@@ -35,7 +35,8 @@
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
       callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
-      callDualOwnMotion, callDualOwnSidewaysMotion, callDualPartnerMotion, callOwnCameraPartnerPlays,
+      callDualOwnMotion, callDualOwnSidewaysMotion, callDualOwnQuickMotion, callDualPartnerMotion,
+      callOwnCameraPartnerPlays,
     ]
 
     // MARK: The call screen
