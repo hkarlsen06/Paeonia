@@ -14,6 +14,8 @@ struct OnboardingStepAction {
     /// Shows a spinner in place of the title and ignores taps.
     var isLoading = false
     var isEnabled = true
+    /// Lets a UI test find the button.
+    var identifier: String?
     let action: () -> Void
 }
 
@@ -35,6 +37,9 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     /// The id of a view in the content to scroll into sight, such as a picker that
     /// just opened under the fold. The scroll runs each time it changes to a new id.
     let scrollTarget: AnyHashable?
+    /// False leaves the art out of the entrance cascade, for art that something flies
+    /// into and so must not move. The step then fades the art in itself.
+    let artEnters: Bool
     private let art: Art
     private let content: Content
 
@@ -50,6 +55,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
         secondary: OnboardingStepAction? = nil,
         isReady: Bool = true,
         scrollTarget: AnyHashable? = nil,
+        artEnters: Bool = true,
         @ViewBuilder art: () -> Art,
         @ViewBuilder content: () -> Content
     ) {
@@ -60,6 +66,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
         self.secondary = secondary
         self.isReady = isReady
         self.scrollTarget = scrollTarget
+        self.artEnters = artEnters
         self.art = art()
         self.content = content()
     }
@@ -82,8 +89,12 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.sectionSpacing) {
                 if Art.self != EmptyView.self {
-                    art
-                        .screenEntrance(order: 1, isReady: isReady)
+                    if artEnters {
+                        art
+                            .screenEntrance(order: 1, isReady: isReady)
+                    } else {
+                        art
+                    }
                 }
 
                 header
@@ -150,6 +161,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: primary.isLoading))
                 .disabled(!primary.isEnabled)
+                .accessibilityIdentifier(primary.identifier ?? "")
                 .transition(buttonTransition)
             }
 

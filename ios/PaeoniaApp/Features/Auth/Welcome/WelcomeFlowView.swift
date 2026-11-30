@@ -56,6 +56,7 @@ struct WelcomeFlowView: View {
         } canvas: { isShown in
             FirstDrawingCanvas(
                 drawingViewModel: model.drawingViewModel(),
+                purpose: .waitsForPartner,
                 onBack: back,
                 isShown: isShown,
                 onLanded: carry,

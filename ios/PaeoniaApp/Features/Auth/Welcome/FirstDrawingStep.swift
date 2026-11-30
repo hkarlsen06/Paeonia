@@ -27,6 +27,7 @@ struct FirstDrawingStep: View {
 
             FirstDrawingCanvas(
                 drawingViewModel: drawingViewModel,
+                purpose: .waitsForPartner,
                 onBack: nil,
                 onLanded: { drawing, _ in landedDrawing = drawing },
                 onFinish: onFinish
@@ -71,6 +72,39 @@ private struct FadeOutThenRemove: ViewModifier {
     }
 }
 
+/// What the first drawing is for. It decides the empty canvas's hint, whether a drawing
+/// already saved offers Continue, and the Back button's identifier.
+enum FirstDrawingPurpose {
+    /// Before there is a partner. It is saved on this phone and comes back on the canvas,
+    /// so an unchanged saved drawing offers Continue.
+    case waitsForPartner
+    /// Back to the partner who drew first, after pairing. A canvas that loaded the
+    /// couple's last drawing would offer to continue with the partner's drawing, so
+    /// this one never offers Continue.
+    case drawsBack(partnerName: String)
+
+    fileprivate var hint: LocalizedStringResource {
+        switch self {
+        case .waitsForPartner: .firstDayDrawingHint
+        case let .drawsBack(partnerName): .onboardingFirstDayDrawBackHint(partnerName)
+        }
+    }
+
+    fileprivate var backIdentifier: String {
+        switch self {
+        case .waitsForPartner: "welcome.drawing.back"
+        case .drawsBack: "postPairing.drawing.back"
+        }
+    }
+
+    fileprivate var offersContinue: Bool {
+        switch self {
+        case .waitsForPartner: true
+        case .drawsBack: false
+        }
+    }
+}
+
 /// The drawing screen of the first drawing. A send saves the drawing on this phone,
 /// marked as the first drawing that waits, and hands over a picture of it with where
 /// the canvas is in the window, or calls `onFinish` when there is no picture to show.
@@ -79,6 +113,7 @@ private struct FadeOutThenRemove: ViewModifier {
 /// app kill. Send waits for a change, so Continue goes on with it as a send does.
 struct FirstDrawingCanvas: View {
     let drawingViewModel: WidgetDrawingViewModel
+    let purpose: FirstDrawingPurpose
     /// Nil hides Back.
     let onBack: (() -> Void)?
     /// False keeps the canvas and its tools low and out of sight, for a screen built
@@ -103,7 +138,7 @@ struct FirstDrawingCanvas: View {
                 // marks the drawing to go out from the invite screen.
                 showsShareButton: false,
                 showsSendStatus: false,
-                emptyCanvasHint: .firstDayDrawingHint,
+                emptyCanvasHint: purpose.hint,
                 isRisenIn: isShown,
                 onSentDrawing: drawingSaved,
                 onCanvasFrameChange: { canvasFrame = $0 }
@@ -125,7 +160,7 @@ struct FirstDrawingCanvas: View {
                     Image(systemName: "chevron.left")
                 }
                 .accessibilityLabel(Text(.onboardingStartDateBackButton))
-                .accessibilityIdentifier("welcome.drawing.back")
+                .accessibilityIdentifier(purpose.backIdentifier)
             }
         }
         if showsContinue {
@@ -140,7 +175,7 @@ struct FirstDrawingCanvas: View {
 
     /// The canvas holds the saved drawing, unchanged, and no send is under way.
     private var showsContinue: Bool {
-        !isSendingHere && drawingViewModel.delivery == .idle
+        purpose.offersContinue && !isSendingHere && drawingViewModel.delivery == .idle
             && drawingViewModel.canClear && !drawingViewModel.hasUnsavedEdits
     }
 
