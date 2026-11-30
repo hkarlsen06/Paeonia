@@ -7,6 +7,7 @@
   nonisolated extension DeveloperScenario {
     static let callDualCameras: [DeveloperScenario] = [
       callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
+      callDualOwnMotion, callDualOwnSidewaysMotion, callDualPartnerMotion,
     ]
 
     static let callDualOwn = screen(
@@ -58,11 +59,70 @@
     }
   }
 
+  /// For a recording: Robin sends one camera and you start with your front camera. You turn both cameras on,
+  /// swap which is main, turn them off and turn them on again, each a few seconds after the last.
+  nonisolated extension DeveloperScenario {
+    private static func callDualOwnMotion(
+      _ id: String, _ title: String, _ detail: String, turn: CallTurn? = nil
+    ) -> DeveloperScenario {
+      DeveloperScenario(id, title, detail, .calls) { _ in
+        DeveloperCallScreenHost(
+          session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+            DeveloperCallFixture.bothCameras(&$0)
+            $0.camera = CallCameraChoice(isOn: true, mode: .single(.front))
+            $0.runDeveloperCameras()
+          },
+          turn: turn,
+          timeline: [
+            DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
+            DeveloperCallStep(after: .seconds(7)) { $0.camera.mode = $0.camera.mode.flipped },
+            DeveloperCallStep(after: .seconds(11)) { $0.camera.setBoth(false) },
+            DeveloperCallStep(after: .seconds(15)) { $0.camera.setBoth(true) },
+          ])
+      }
+    }
+
+    static let callDualOwnMotion = callDualOwnMotion(
+      "call-dual-own-motion", "Call · you turn both cameras on and off",
+      "Your camera spins as the stage opens into Robin's half and yours, a tap on the small camera swaps the "
+        + "two, and both close and open again, every few seconds")
+    static let callDualOwnSidewaysMotion = callDualOwnMotion(
+      "call-dual-own-sideways-motion", "Call · you turn both cameras on and off on the phone's side",
+      "The same as turning both cameras on and off, with the phone held with its top to the left", turn: .left)
+    static let callDualPartnerMotion = DeveloperScenario(
+      "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
+      "Robin's picture opens into two halves and closes again, every few seconds", .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+        },
+        timeline: [
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
+          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
+        ])
+    }
+  }
+
+  /// A change to the call a recording makes `after` the call screen opens, as the person's own choice
+  /// or Robin's cameras would.
+  nonisolated struct DeveloperCallStep: Sendable {
+    let after: Duration
+    let change: @Sendable (inout CallSession) -> Void
+  }
+
   nonisolated extension DeveloperCallFixture {
     /// Robin sends both cameras, the back camera on the second lane as the main one.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
       session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
       session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: CallCameraCrop.aspectRatio))
+    }
+
+    /// Robin's second camera stops, and the front camera on the first lane shows as it did.
+    static func partnerSendsOneCamera(_ session: inout CallSession) {
+      session.partnerCameras = .oneCamera(.on)
+      session.partnerPictures = CallByLane { $0 == .first ? CallPicture(aspectRatio: 9.0 / 16) : CallPicture() }
     }
   }
 

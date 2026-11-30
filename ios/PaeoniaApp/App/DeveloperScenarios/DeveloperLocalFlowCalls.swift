@@ -431,6 +431,8 @@
       change(&session)
       session.runDeveloperCameras()
       self.session = session
+      let sendsBack = session.localCameras.plan.mode?.lenses.contains(.back) == true
+      backCamera = sendsBack ? backCamera ?? DeveloperCallFixture.backCamera : nil
     }
 
     /// The zoom slider for the developer engines, which have no camera.

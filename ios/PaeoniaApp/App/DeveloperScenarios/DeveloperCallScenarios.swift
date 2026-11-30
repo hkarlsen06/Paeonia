@@ -35,6 +35,7 @@
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
       callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
+      callDualOwnMotion, callDualOwnSidewaysMotion, callDualPartnerMotion,
     ]
 
     // MARK: The call screen
@@ -681,18 +682,21 @@
     private let pins: CallScreenPins
     private let partnerHearts: Bool
     private let followUp: CallFollowUpPreview?
+    private let timeline: [DeveloperCallStep]
 
     /// `pins` holds the heart over Robin or the Together sheet still, for a screenshot.
-    /// `partnerHearts` has Robin send a heart every 3 seconds, for a recording.
+    /// `partnerHearts` has Robin send a heart every 3 seconds, and `timeline` changes the call at the
+    /// moments it names, for a recording.
     init(
       session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
       turn: CallTurn? = nil, pins: CallScreenPins = CallScreenPins(), partnerHearts: Bool = false,
-      followUp: CallFollowUpPreview? = nil
+      followUp: CallFollowUpPreview? = nil, timeline: [DeveloperCallStep] = []
     ) {
       self.turn = turn
       self.pins = pins
       self.partnerHearts = partnerHearts
       self.followUp = followUp
+      self.timeline = timeline
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
@@ -719,6 +723,14 @@
             center.session?.heartPulses += 1
             center.session?.partnerHearts += 1
             CallHaptics.heart()
+          }
+        }
+        .task {
+          var elapsed = Duration.zero
+          for step in timeline {
+            try? await Task.sleep(for: step.after - elapsed)
+            elapsed = step.after
+            center.developerCameras(step.change)
           }
         }
         .environment(\.callFollowUpPreview, followUp)
