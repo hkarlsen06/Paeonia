@@ -93,14 +93,15 @@ struct WidgetDrawingCanvasHeader: View {
         }
     }
 
-    /// Whether the partner draws along or watches from their Us tab.
+    /// Whether the partner draws along or watches from their Us tab. The room says what their screen
+    /// does, and `PartnerPlace` whether they are still there, since the room hears of a leave later.
     private var livePresenceText: String? {
         switch viewModel.live?.partnerActivity {
-        case .drawing:
+        case .drawing where PartnerPlace.shared.isAt(.drawing, roomSays: true):
             String(localized: .widgetDrawingLiveTogether(partnerName))
-        case .watching:
+        case .watching where PartnerPlace.shared.isAt(.tab(.us), roomSays: true):
             String(localized: .widgetDrawingLiveWatching(partnerName))
-        case .away, .choosing, .result, .present, nil:
+        case .drawing, .watching, .away, .choosing, .result, .present, nil:
             // The widget canvas never meets the game-only roles.
             nil
         }

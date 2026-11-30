@@ -95,7 +95,7 @@ extension GuessMySpotViewModel {
     }
 
     var isPartnerHere: Bool {
-        PartnerGamePlace.shared.isHere(
+        PartnerPlace.shared.isHere(
             in: .guessMySpot,
             inGame: isPartnerInLiveRoom || overview?.presence(for: .guessMySpot)?.partnerPresent == true)
     }

@@ -165,7 +165,7 @@ struct HomeWidgetCard: View {
         }
         .task {
             if live == nil, let coupleID {
-                live = WidgetLiveDrawing(coupleID: coupleID, role: .watching)
+                live = WidgetLiveDrawing(coupleID: coupleID, spot: .place(.tab(.us)), role: .watching)
             }
             live?.start()
         }
@@ -220,7 +220,7 @@ struct HomeWidgetCard: View {
     /// itself already says what it is.
     @ViewBuilder
     private var header: some View {
-        if live?.partnerActivity == .drawing, let partnerName {
+        if isPartnerDrawing, let partnerName {
             headerTitle(Text(.homeWidgetPartnerDrawing(partnerName)))
         } else if let savedAt = model.content.savedAt {
             HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space4) {
@@ -244,6 +244,12 @@ struct HomeWidgetCard: View {
         }
     }
 
+    /// The room says the partner's canvas is drawing, and `PartnerPlace` that they are still on it, since
+    /// the room hears of a leave later.
+    private var isPartnerDrawing: Bool {
+        live?.partnerActivity == .drawing && PartnerPlace.shared.isAt(.drawing, roomSays: true)
+    }
+
     private func headerTitle(_ text: Text) -> some View {
         text
             .font(.footnote.weight(.semibold))
@@ -254,7 +260,7 @@ struct HomeWidgetCard: View {
 
     /// What the line under the drawing says, for VoiceOver.
     private var accessibilityStatus: String {
-        if live?.partnerActivity == .drawing, let partnerName {
+        if isPartnerDrawing, let partnerName {
             return String(localized: .homeWidgetPartnerDrawing(partnerName))
         }
         if let savedAt = model.content.savedAt {

@@ -67,12 +67,12 @@ extension StoryChainViewModel {
 
     // MARK: - Presence
 
-    /// The live room says what the partner's screen shows. `PartnerGamePlace` says whether they are in
+    /// The live room says what the partner's screen shows. `PartnerPlace` says whether they are in
     /// the game.
     func currentPartnerPresence() -> StoryChainPartnerPresence {
         let activity = live?.partnerActivity ?? .away
         let inGame = activity != .away || overviewPresence?.partnerPresent == true
-        guard PartnerGamePlace.shared.isHere(in: .storyChain, inGame: inGame) else { return .away }
+        guard PartnerPlace.shared.isHere(in: .storyChain, inGame: inGame) else { return .away }
         return switch activity {
         case .drawing: .writing
         case .watching: .reading

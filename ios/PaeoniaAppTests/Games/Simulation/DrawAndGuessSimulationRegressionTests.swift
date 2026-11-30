@@ -101,7 +101,7 @@ struct DrawAndGuessSimulationRegressionTests {
     /// was dropped, so the partner never saw the strokes restored from the draft.
     @Test func aCanvasAskedForBeforeItWasOnScreenGoesOutOnceItIs() {
         let connection = RecordingLiveConnection()
-        let live = WidgetLiveDrawing(connection: connection, role: .drawing)
+        let live = WidgetLiveDrawing(connection: connection, spot: .place(.game(.drawAndGuess)), role: .drawing)
         live.currentDrawing = { GameFixture.umbrella() }
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
         connection.onMessage?(WidgetLiveMessage(type: .hello, needsCanvas: true, from: "partner", role: "watching"))
@@ -120,7 +120,12 @@ struct DrawAndGuessSimulationRegressionTests {
     /// waits longer, for its bytes (`WidgetLiveSnapshotPacingTests`).
     @Test func aPartnerWhoKeepsAskingGetsAFewCanvasesAtOnceThenOneAtATime() async {
         let connection = RecordingLiveConnection()
-        let live = WidgetLiveDrawing(connection: connection, role: .drawing, snapshotInterval: 0.2)
+        let live = WidgetLiveDrawing(
+            connection: connection,
+            spot: .place(.game(.drawAndGuess)),
+            role: .drawing,
+            snapshotInterval: 0.2
+        )
         live.currentDrawing = { GameFixture.umbrella() }
         // The live drawing holds its canvas weakly, as the screen owns it.
         let canvas = PKCanvasView(frame: CGRect(x: 0, y: 0, width: 320, height: 320))

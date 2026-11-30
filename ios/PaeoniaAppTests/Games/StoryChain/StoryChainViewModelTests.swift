@@ -206,6 +206,7 @@ struct StoryChainTestEnvironment {
         )
         room = WidgetLiveDrawing(
             connection: connection,
+            spot: .place(.game(.storyChain)),
             role: .present,
             presence: WidgetLivePresence(countsLatestHelloOnly: true)
         )

@@ -237,7 +237,7 @@ extension PostPairingFlowModel {
             ownerUserID: context.currentUserID,
             coupleID: context.coupleID,
             authorName: authorName,
-            live: WidgetLiveDrawing(coupleID: context.coupleID)
+            live: WidgetLiveDrawing(coupleID: context.coupleID, spot: .anyPlace)
         )
     }
 

@@ -70,7 +70,12 @@ final class PartnerPresenceModel {
                 setCallNotice(nil)
             }
             if callCover == .none { callTogether = nil }
-            if (callCover == .fullScreen) != (oldValue == .fullScreen) { sendOwnPresence() }
+            if (callCover == .fullScreen) != (oldValue == .fullScreen) {
+                sendOwnPresence()
+                if isRunning, isHere, confirmedShowsPresence, viewer.isDrawing || memoryPhoto != nil {
+                    enqueueInApp(true)
+                }
+            }
             followTogether(isNews: isFollowingLive)
         }
     }
@@ -277,8 +282,10 @@ final class PartnerPresenceModel {
     private func enqueueInApp(_ isInApp: Bool) -> Task<Void, Never> {
         let previous = lastWrite
         let gateway = gateway
-        let isDrawing = isInApp && viewer.isDrawing
-        let memoryPhoto = isInApp ? self.memoryPhoto : nil
+        // The full call screen covers the drawing and the photo, so the server hears neither under it.
+        let isShowingScreen = isInApp && callCover != .fullScreen
+        let isDrawing = isShowingScreen && viewer.isDrawing
+        let memoryPhoto = isShowingScreen ? self.memoryPhoto : nil
         let write = Task {
             await previous?.value
             try? await gateway.setInApp(isInApp, isDrawing: isDrawing, memoryPhoto: memoryPhoto)
@@ -553,8 +560,11 @@ final class PartnerPresenceModel {
 
 extension PartnerPresenceModel {
     /// The photo the partner has on screen in memory `memoryID`. Nil while they look at no photo of it.
+    /// Nil while the partner's place, when this phone knows it, is not this memory, such as the call.
     func partnerPhoto(in memoryID: UUID) -> UUID? {
-        guard let photo = partner?.presence?.memoryPhoto, photo.memoryID == memoryID else { return nil }
+        guard let presence = partner?.presence, let photo = presence.memoryPhoto, photo.memoryID == memoryID,
+              presence.place.map({ $0 == .memory(memoryID) }) ?? true
+        else { return nil }
         return photo.mediaAssetID
     }
 

@@ -136,6 +136,7 @@ struct ThreadChatView: View {
             updateVisibility()
         }
         .onChange(of: scenePhase) { updateVisibility() }
+        .onChange(of: isUncovered) { updateVisibility() }
         // A question's chat can open up while it is on screen, when the partner answers.
         .onChange(of: viewModel.isChatAvailable) { updateVisibility() }
         .onChange(of: viewModel.presence.partnerIsTyping) { _, isTyping in
@@ -188,10 +189,16 @@ struct ThreadChatView: View {
         }
     }
 
+    /// The tabs hear that the chat is on screen even under the call's screen, because that is what makes
+    /// this person's place the chat. Its open room, typing and read receipts wait until the call is small.
     private func updateVisibility() {
         let active = isVisible && scenePhase == .active
-        viewModel.setScreenActive(active)
+        viewModel.setScreenActive(active && isUncovered)
         chatContext.chatVisibilityChanged?(viewModel.subject, active)
+    }
+
+    private var isUncovered: Bool {
+        PresenceFront.shared.state.shows(.anyPlace)
     }
 
     private var projection: ThreadChatProjection {

@@ -52,10 +52,14 @@ extension MainTabView {
                 presenceModel.hasLaunched = hasLaunched
             }
             .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
+            // Every presence this phone sends follows the place the partner sees, so none of them says
+            // this person is under the call's screen or behind another tab.
+            .onChange(of: presenceFront, initial: true) { _, front in PresenceFront.shared.update(front) }
+            .onDisappear { PresenceFront.shared.update(.unknown) }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }
             .onChange(of: partnerLastInAppAt, initial: true) { _, date in presenceModel.lastInAppAt = date }
             .onChange(of: presenceModel.partner, initial: true) { _, partner in
-                PartnerGamePlace.shared.update(partner)
+                PartnerPlace.shared.update(partner)
             }
             .onAppear {
                 presenceModel.nameTopic = { [topicsViewModel] key in
@@ -95,6 +99,10 @@ extension MainTabView {
     /// background takes them out of the room, and the partner sees them go.
     private var isHere: Bool {
         scenePhase != .background
+    }
+
+    private var presenceFront: PresenceFront.State {
+        isHere ? .at(presenceModel.ownPlace) : .away
     }
 
     /// During a call the model keeps following the partner with the app in the background, so

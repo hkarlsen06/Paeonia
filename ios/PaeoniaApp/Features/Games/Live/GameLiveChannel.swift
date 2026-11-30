@@ -48,6 +48,7 @@ enum GameLiveRoom {
                 coupleID: coupleID,
                 ticketProvider: GameLiveTicket.provider(for: kind)
             ),
+            spot: .place(.game(kind)),
             role: role,
             presence: WidgetLivePresence(countsLatestHelloOnly: true)
         )

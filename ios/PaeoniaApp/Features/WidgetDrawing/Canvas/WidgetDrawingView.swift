@@ -67,7 +67,7 @@ struct WidgetDrawingView: View {
                 ownerUserID: ownerUserID,
                 coupleID: coupleID,
                 authorName: authorName,
-                live: coupleID.map { WidgetLiveDrawing(coupleID: $0) }
+                live: coupleID.map { WidgetLiveDrawing(coupleID: $0, spot: .place(.drawing)) }
             )
         )
         self.historyViewModel = historyViewModel

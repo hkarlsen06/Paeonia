@@ -170,6 +170,7 @@
       let connection = ExquisiteCorpseDeveloperConnection(coupleID: coupleID, role: role, plan: plan)
       return WidgetLiveDrawing(
         connection: connection,
+        spot: .place(.game(.exquisiteCorpse)),
         role: .present,
         presence: WidgetLivePresence(countsLatestHelloOnly: true)
       )

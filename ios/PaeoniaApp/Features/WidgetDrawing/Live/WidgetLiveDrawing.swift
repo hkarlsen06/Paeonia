@@ -58,6 +58,9 @@ final class WidgetLiveDrawing {
     @ObservationIgnored private(set) var role: WidgetLivePresence.Role
     /// The socket. A game opens its `GameLiveChannel` on it.
     @ObservationIgnored let connection: WidgetLiveConnection
+    @ObservationIgnored private let spot: PresenceSpot
+    @ObservationIgnored private let front: PresenceFront
+    @ObservationIgnored private var frontClaim: PresenceClaim?
     @ObservationIgnored private var presence = WidgetLivePresence()
     @ObservationIgnored private var room = WidgetLiveRoom()
     @ObservationIgnored private var playback = WidgetLivePlayback()
@@ -92,15 +95,21 @@ final class WidgetLiveDrawing {
     /// stroke back as their own unsent one.
     @ObservationIgnored private var removedHereKeys: Set<String> = []
 
-    /// `snapshotInterval` paces the answers to the partner's requests for this whole canvas
+    /// `spot` is where the screen that owns this room sits. The socket stays open only while that spot
+    /// is in front (`PresenceFront`), because being in the room tells the partner this person is
+    /// there. `snapshotInterval` paces the answers to the partner's requests for this whole canvas
     /// (`WidgetLiveSnapshotPacing`).
     init(
         connection: WidgetLiveConnection,
+        spot: PresenceSpot,
         role: WidgetLivePresence.Role = .drawing,
         presence: WidgetLivePresence = WidgetLivePresence(),
-        snapshotInterval: TimeInterval = 2
+        snapshotInterval: TimeInterval = 2,
+        front: PresenceFront = .shared
     ) {
         self.connection = connection
+        self.spot = spot
+        self.front = front
         self.role = role
         self.presence = presence
         snapshotPacing = WidgetLiveSnapshotPacing(interval: snapshotInterval)
@@ -112,16 +121,30 @@ final class WidgetLiveDrawing {
         }
     }
 
-    convenience init(coupleID: UUID, role: WidgetLivePresence.Role = .drawing) {
-        self.init(connection: WidgetLiveConnection(coupleID: coupleID), role: role)
+    convenience init(coupleID: UUID, spot: PresenceSpot, role: WidgetLivePresence.Role = .drawing) {
+        self.init(connection: WidgetLiveConnection(coupleID: coupleID), spot: spot, role: role)
     }
 
+    /// Joins the room while this screen's spot is in front, and leaves it while it is not.
     func start(drawing: PKDrawing = PKDrawing()) {
         tracker.reset(to: drawing)
-        connection.start()
+        frontClaim?.cancel()
+        frontClaim = front.claim(spot) { [weak self] isInFront in
+            if isInFront {
+                self?.connection.start()
+            } else {
+                self?.disconnect()
+            }
+        }
     }
 
     func stop() {
+        frontClaim?.cancel()
+        frontClaim = nil
+        disconnect()
+    }
+
+    private func disconnect() {
         connection.stop()
         retryTask?.cancel()
         handleDisconnect()

@@ -183,6 +183,7 @@
       let connection = WidgetLiveConnection(coupleID: coupleID, ticketProvider: { _ in nil })
       let live = WidgetLiveDrawing(
         connection: connection,
+        spot: .place(.game(.mindMeld)),
         role: .present,
         presence: WidgetLivePresence(countsLatestHelloOnly: true)
       )

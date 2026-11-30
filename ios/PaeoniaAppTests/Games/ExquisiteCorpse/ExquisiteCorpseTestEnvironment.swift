@@ -173,6 +173,7 @@ final class ExquisiteCorpseTestEnvironment {
         )
         room = WidgetLiveDrawing(
             connection: connection,
+            spot: .place(.game(.exquisiteCorpse)),
             role: .present,
             presence: WidgetLivePresence(countsLatestHelloOnly: true)
         )

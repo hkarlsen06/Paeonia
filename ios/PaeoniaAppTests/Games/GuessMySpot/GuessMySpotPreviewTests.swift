@@ -28,7 +28,7 @@ struct GuessMySpotPreviewTests {
         let model = GuessMySpotViewModel(dependencies: dependencies, participants: DeveloperGamesFixture.participants)
         await model.reload()
         let connection = WidgetLiveConnection(coupleID: UUID(), ticketProvider: { _ in nil })
-        let room = WidgetLiveDrawing(connection: connection, role: .result)
+        let room = WidgetLiveDrawing(connection: connection, spot: .place(.game(.guessMySpot)), role: .result)
         model.attach(room)
         defer { room.stop() }
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))

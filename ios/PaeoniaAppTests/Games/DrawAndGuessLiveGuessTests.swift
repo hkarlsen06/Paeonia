@@ -122,7 +122,11 @@ struct DrawAndGuessLiveGuessTests {
         )
         let connection = GameDataRecordingConnection()
         let viewModel = GamesTestEnvironment(state: state)
-            .viewModel(live: WidgetLiveDrawing(connection: connection, role: .watching))
+            .viewModel(live: WidgetLiveDrawing(
+                connection: connection,
+                spot: .place(.game(.drawAndGuess)),
+                role: .watching
+            ))
         await viewModel.reload()
         _ = await waitUntil { viewModel.isReplayReady }
         return (viewModel, connection)
@@ -176,7 +180,11 @@ struct DrawAndGuessLiveGuessTests {
         )
         let connection = GameDataRecordingConnection()
         let viewModel = GamesTestEnvironment(state: state)
-            .viewModel(live: WidgetLiveDrawing(connection: connection, role: .drawing))
+            .viewModel(live: WidgetLiveDrawing(
+                connection: connection,
+                spot: .place(.game(.drawAndGuess)),
+                role: .drawing
+            ))
         await viewModel.reload()
         _ = await waitUntil { viewModel.finalDrawing != nil }
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
@@ -206,7 +214,11 @@ struct DrawAndGuessLiveGuessTests {
         )
         let connection = GameDataRecordingConnection()
         let viewModel = GamesTestEnvironment(state: state)
-            .viewModel(live: WidgetLiveDrawing(connection: connection, role: .drawing))
+            .viewModel(live: WidgetLiveDrawing(
+                connection: connection,
+                spot: .place(.game(.drawAndGuess)),
+                role: .drawing
+            ))
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
         connection.onMessage?(WidgetLiveMessage(type: .hello, from: "partner", role: "watching"))
         connection.receive(gameData: envelope(message()))

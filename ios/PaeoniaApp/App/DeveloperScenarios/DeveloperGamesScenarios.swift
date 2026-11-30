@@ -261,7 +261,7 @@
     /// it. No relay is involved: the partner's messages are fed in directly.
     private static func makeLive(for scenario: DeveloperScenario, coupleID: UUID) -> WidgetLiveDrawing? {
       let connection = DeveloperGameLiveConnection(coupleID: coupleID, ticketProvider: { _ in nil })
-      let live = WidgetLiveDrawing(connection: connection, role: .watching)
+      let live = WidgetLiveDrawing(connection: connection, spot: .place(.game(.drawAndGuess)), role: .watching)
       switch scenario {
       case .drawWatchingHints:
         showPartnerGuessScreen(in: live, letters: ["U", nil, nil, nil, nil, "L", nil, nil], hintedIndexes: [0, 5])

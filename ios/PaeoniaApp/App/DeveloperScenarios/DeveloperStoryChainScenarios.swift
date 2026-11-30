@@ -58,6 +58,7 @@
       let connection = DeveloperGameLiveConnection(coupleID: coupleID, ticketProvider: { _ in nil })
       let live = WidgetLiveDrawing(
         connection: connection,
+        spot: .place(.game(.storyChain)),
         role: .present,
         presence: WidgetLivePresence(countsLatestHelloOnly: true)
       )

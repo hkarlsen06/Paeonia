@@ -67,7 +67,7 @@ struct GuessMySpotContinuationTests {
             participants: DeveloperGamesFixture.participants
         )
         let connection = WidgetLiveConnection(coupleID: UUID(), ticketProvider: { _ in nil })
-        let room = WidgetLiveDrawing(connection: connection, role: .result)
+        let room = WidgetLiveDrawing(connection: connection, spot: .place(.game(.guessMySpot)), role: .result)
         viewModel.attach(room)
         var cues = 0
         viewModel.attentionCue = GameAttentionCue(player: .init(turn: { _ in cues += 1 }, step: { cues += 1 }))

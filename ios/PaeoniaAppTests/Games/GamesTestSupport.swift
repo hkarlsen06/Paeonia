@@ -397,7 +397,7 @@ struct GamesTestEnvironment {
 @MainActor
 func makeOfflineLiveRoom() -> (room: WidgetLiveDrawing, connection: WidgetLiveConnection) {
     let connection = WidgetLiveConnection(coupleID: DeveloperScenarioFixture.coupleID, ticketProvider: { _ in nil })
-    return (WidgetLiveDrawing(connection: connection, role: .watching), connection)
+    return (WidgetLiveDrawing(connection: connection, spot: .place(.game(.drawAndGuess)), role: .watching), connection)
 }
 
 /// Waits until `condition` holds, for work the view model starts in a task.

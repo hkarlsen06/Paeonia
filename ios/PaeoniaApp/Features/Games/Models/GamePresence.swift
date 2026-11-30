@@ -8,53 +8,6 @@ nonisolated enum GamePresence {
     static let heartbeatInterval: Duration = .seconds(30)
 }
 
-/// Whether the partner is in a game, for every game's presence line, its invite button and the
-/// sounds as the partner comes and goes. The app's presence room (`PartnerPresenceModel`) says within
-/// a second where the partner is, even when their phone dies, so it decides whenever it knows. Otherwise
-/// the game's own room and the server's heartbeat decide. `MainTabView` keeps it current.
-@MainActor @Observable
-final class PartnerGamePlace {
-    nonisolated enum Sighting: Equatable, Sendable {
-        /// Either partner hides their presence, or this phone has not heard where the partner is.
-        case unknown
-        /// In the game, or its chat over the board.
-        case inGame(GameKind)
-        /// Out of the app, or somewhere in it that is no game.
-        case elsewhere
-
-        init(_ partner: PartnerState?) {
-            switch partner {
-            case .away: self = .elsewhere
-            case let .here(presence):
-                guard let place = presence.place else { self = .unknown; return }
-                self = place.game.map(Sighting.inGame) ?? .elsewhere
-            case .hidden, nil: self = .unknown
-            }
-        }
-    }
-
-    static let shared = PartnerGamePlace()
-
-    private(set) var sighting = Sighting.unknown
-
-    /// Every open game reads its presence again when the partner's game changes.
-    func update(_ partner: PartnerState?) {
-        let next = Sighting(partner)
-        guard next != sighting else { return }
-        sighting = next
-        LocalStoreChanges.post(.games, ownerUserID: nil)
-    }
-
-    /// `inGame` is what the game's own room and heartbeat say.
-    func isHere(in kind: GameKind, inGame: Bool) -> Bool {
-        switch sighting {
-        case .unknown: inGame
-        case let .inGame(game): game == kind
-        case .elsewhere: false
-        }
-    }
-}
-
 /// The "Tell [Name] you want to play" button.
 nonisolated enum GameInviteState: Equatable, Sendable {
     /// The partner has the game open, so there is nobody to invite.

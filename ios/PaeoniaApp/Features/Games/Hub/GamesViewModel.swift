@@ -183,7 +183,7 @@ extension GamesViewModel {
         guard currentUserID == userID else { return }
         overview = document.overview
         hasLoaded = true
-        let newPartnerGameKinds = Self.partnerGames(in: overview)
+        let newPartnerGameKinds = Self.partnerGames(in: overview, sighting: PartnerPlace.shared.sighting)
             .filter { game($0) != nil }
         if partnerGameKinds != newPartnerGameKinds {
             partnerGameKinds = newPartnerGameKinds

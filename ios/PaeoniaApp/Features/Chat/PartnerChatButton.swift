@@ -17,8 +17,17 @@ struct PartnerChatButton: View {
         return context.summaries?.isUnread(subject) == true
     }
 
-    private var partnerIsTyping: Bool { presence?.partnerIsTyping == true }
-    private var partnerIsInChat: Bool { partnerIsTyping || presence?.partnerIsInChat == true }
+    /// The chat's rooms say what the partner does there, and `PartnerPlace` whether they are still in
+    /// it, since a room hears of a leave later.
+    private var partnerIsTyping: Bool { presence?.partnerIsTyping == true && isPartnerInThisChat }
+    private var partnerIsInChat: Bool {
+        (presence?.partnerIsTyping == true || presence?.partnerIsInChat == true) && isPartnerInThisChat
+    }
+
+    private var isPartnerInThisChat: Bool {
+        guard let subject else { return false }
+        return PartnerPlace.shared.isAt(.chat(subject), roomSays: true)
+    }
 
     var body: some View {
         // A plain button with its own drawing, because a toolbar keeps only a label's symbol name and

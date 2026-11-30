@@ -180,6 +180,7 @@ final class CorpseSimPhone {
         // The simulation has no clock, so a canvas another phone asks for goes out at once.
         return WidgetLiveDrawing(
             connection: socket,
+            spot: .place(.game(.exquisiteCorpse)),
             role: .present,
             presence: WidgetLivePresence(countsLatestHelloOnly: true),
             snapshotInterval: 0

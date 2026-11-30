@@ -143,7 +143,7 @@ struct DrawAndGuessPresenceTests {
 
     @Test func theDrawerKnowsThePartnerWatchesLiveOnlyAfterSendingThemTheWholeCanvas() {
         let connection = WidgetLiveConnection(coupleID: DeveloperScenarioFixture.coupleID, ticketProvider: { _ in nil })
-        let room = WidgetLiveDrawing(connection: connection, role: .drawing)
+        let room = WidgetLiveDrawing(connection: connection, spot: .place(.game(.drawAndGuess)), role: .drawing)
         let canvas = PKCanvasView()
         room.attach(to: canvas)
         room.currentDrawing = { GameFixture.umbrella() }

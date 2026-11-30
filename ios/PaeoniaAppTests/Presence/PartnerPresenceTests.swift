@@ -215,12 +215,12 @@ struct PartnerPresenceModelTests {
     }
 }
 
-/// Every game asks whether the partner is in it. The app's presence answers whenever it knows where
-/// they are, and the game's own room and heartbeat answer otherwise.
+/// Every screen asks whether the partner is in it. The app's presence answers whenever it knows where
+/// they are, and the screen's own room or heartbeat answers otherwise.
 @MainActor
-struct PartnerGamePlaceTests {
+struct PartnerPlaceTests {
     @Test func theAppsPresenceDecidesWheneverItKnowsWhereThePartnerIs() {
-        let place = PartnerGamePlace()
+        let place = PartnerPlace()
         #expect(place.isHere(in: .ludo, inGame: true))
 
         let ludoChat = GameChatSubject(coupleID: UUID(), kind: .ludo)
@@ -233,6 +233,14 @@ struct PartnerGamePlaceTests {
 
         place.update(.here(PartnerPresence(place: .tab(.games))))
         #expect(!place.isHere(in: .ludo, inGame: true))
+
+        place.update(.here(PartnerPresence(place: .call)))
+        #expect(!place.isAt(.tab(.us), roomSays: true))
+        place.update(.here(PartnerPresence(place: .tab(.us))))
+        #expect(place.isAt(.tab(.us), roomSays: false))
+        // The first day's drawing runs outside the tabs, where no app presence says the partner is here.
+        place.update(.away(since: nil))
+        #expect(place.isAt(.drawing, roomSays: true))
 
         place.update(.here(PartnerPresence(place: nil)))
         #expect(place.isHere(in: .ludo, inGame: true))

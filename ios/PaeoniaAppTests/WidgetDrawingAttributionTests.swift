@@ -17,7 +17,7 @@ struct WidgetDrawingAttributionTests {
         let connection = WidgetLiveConnection(coupleID: couple)
         var presence = WidgetLivePresence()
         presence.welcome(id: "me", peers: 1)
-        let live = WidgetLiveDrawing(connection: connection, presence: presence)
+        let live = WidgetLiveDrawing(connection: connection, spot: .place(.drawing), presence: presence)
         if partnerIsDrawing {
             connection.onMessage?(WidgetLiveMessage(type: .hello, from: "partner", role: "drawing"))
         }

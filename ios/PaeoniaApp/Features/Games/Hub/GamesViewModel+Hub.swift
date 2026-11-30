@@ -2,9 +2,18 @@ import Foundation
 
 /// The hub's order rules.
 extension GamesViewModel {
-    /// The games the partner has open, in the server's order.
-    nonisolated static func partnerGames(in overview: RemoteGamesOverview?) -> [GameKind] {
-        (overview?.presence ?? []).filter(\.partnerPresent).map(\.kind)
+    /// The game the partner has open. The app's presence decides whenever it knows where the partner
+    /// is, so a game they left under the call's screen or behind another tab does not count. Otherwise
+    /// the server's heartbeats decide, in the server's order.
+    nonisolated static func partnerGames(
+        in overview: RemoteGamesOverview?,
+        sighting: PartnerPlace.Sighting
+    ) -> [GameKind] {
+        switch sighting {
+        case .unknown: (overview?.presence ?? []).filter(\.partnerPresent).map(\.kind)
+        case .away: []
+        case let .at(place): place.game.map { [$0] } ?? []
+        }
     }
 
     /// When either partner last had each game open, for the games ever opened.

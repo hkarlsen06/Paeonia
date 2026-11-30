@@ -233,7 +233,7 @@ extension BoardGameViewModel {
     /// Whether the partner has this game open, and the invite button.
     func updatePresence() {
         let presence = overview?.presence(for: kind)
-        let isHere = PartnerGamePlace.shared.isHere(in: kind, inGame: presence?.partnerPresent == true)
+        let isHere = PartnerPlace.shared.isHere(in: kind, inGame: presence?.partnerPresent == true)
         partnerStatus = isHere ? .here : .away
         invite = GameInviteState.make(
             lastInviteAt: presence?.lastInviteAt,

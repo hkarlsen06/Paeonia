@@ -95,7 +95,7 @@ extension ConsensioViewModel {
     }
 
     var isPartnerHere: Bool {
-        PartnerGamePlace.shared.isHere(
+        PartnerPlace.shared.isHere(
             in: .consensio,
             inGame: isPartnerInLiveRoom || overview?.presence(for: .consensio)?.partnerPresent == true)
     }

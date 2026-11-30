@@ -21,6 +21,13 @@ A screen that can be the first surface after launch keeps the launch surface up 
 
 During a refresh, keep the last stable state on screen. Do not clear content, prices, trial, pairing, entitlement or invite state because a fetch started. Clearing an error banner does not make `isPresentationReady` false again.
 
+## Presence
+
+What this phone has in front is `PresenceFront`, and where the partner is, is `PartnerPlace`. The call's screen is a window above the app's, so a screen under it never disappears.
+
+- Anything that tells the partner a screen is open, such as a heartbeat, a relay room or an open room, claims the screen's spot from `PresenceFront` and runs only while that spot is in front. `GameScreenLoops` and `WidgetLiveDrawing` already do. A new place joins `AppPlace` and `MainTabView.presencePlace`.
+- A screen that says the partner is in a game, in the drawing or on Us asks `PartnerPlace`, never a room's or the server's flag alone.
+
 ## Swift concurrency gotchas
 
 - Pass a stored `@MainActor () async -> T` property to another view through a closure literal, as in `Row(load: { await load() })`. Passing it directly warns "converting non-Sendable function value", and adding `@Sendable` to both types does not stop it.

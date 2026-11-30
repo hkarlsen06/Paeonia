@@ -21,12 +21,12 @@ extension DrawAndGuessViewModel {
 
     // MARK: - Presence
 
-    /// The live room says what the partner's screen shows. `PartnerGamePlace` says whether they are in
+    /// The live room says what the partner's screen shows. `PartnerPlace` says whether they are in
     /// the game.
     func updatePresenceState() {
         let activity = live?.partnerActivity ?? .away
         let inGame = activity != .away || state?.partnerPresent == true
-        partnerPresence = if !PartnerGamePlace.shared.isHere(in: .drawAndGuess, inGame: inGame) {
+        partnerPresence = if !PartnerPlace.shared.isHere(in: .drawAndGuess, inGame: inGame) {
             .away
         } else {
             switch activity {
