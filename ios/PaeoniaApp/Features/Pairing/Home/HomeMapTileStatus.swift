@@ -8,7 +8,7 @@ nonisolated enum HomeMapTiles: Equatable, Sendable {
     case available
     /// The map stays visible while the phone has no connection.
     case offline
-    /// An endpoint check failed. The map card stays until a check succeeds.
+    /// An endpoint check failed. The map card, or Apple Maps on a wide iPad, stays until a check succeeds.
     case unavailable(retryAfter: Date)
 }
 
@@ -39,9 +39,9 @@ final class HomeMapTileStatus {
         if case .unavailable = tiles { false } else { true }
     }
 
-    /// The map card stands in for the map header only when OpenFreeMap can't draw a map
-    /// that is due. Without both places, the header shows the world faintly instead, and
-    /// that preview stays hidden until OpenFreeMap answers again.
+    /// The map card, or Apple Maps on a wide iPad, stands in for the map header only when
+    /// OpenFreeMap can't draw a map that is due. Without both places, the header shows the
+    /// world faintly instead, and that preview stays hidden until OpenFreeMap answers again.
     func showsMapHeader(for state: CoupleMapState) -> Bool {
         switch state {
         case .loading, .ready: showsMapHeader

@@ -21,7 +21,8 @@ struct PairedHomeView: View {
     let dailyChallengeStreak: StreakPillState
     let zoomNamespace: Namespace.ID?
     let locationMapState: CoupleMapState
-    /// Whether OpenFreeMap can draw the map header. While it can't, Home shows the map card.
+    /// Whether OpenFreeMap can draw the map header. While it can't, a wide iPad's map is Apple Maps,
+    /// and the phone shows the map card.
     let mapTiles: HomeMapTileStatus
     let onPromptCurrentLocation: () -> Void
     let onPauseLocationSharing: ((Date) -> Void)?
@@ -71,9 +72,7 @@ struct PairedHomeView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.homeIsCovered) private var tabsCoverHome
-    /// iPad landscape: the map fills the screen beside a column of cards. While the map
-    /// can't draw, three columns that the cards fill instead, with a square map card
-    /// (`HomeWideLayout`).
+    /// iPad landscape: the map fills the screen beside a column of cards.
     @State var isWideLayout = false
     /// A sheet from one of the cards is up (`HomeIsCoveredKey`).
     @State var isCovered = false
@@ -255,8 +254,9 @@ struct PairedHomeView: View {
 
 extension PairedHomeView {
     /// Compact windows use the map as Home's header while OpenFreeMap can draw it, and a wide
-    /// iPad fills the screen with it, beside a column of cards. Otherwise they show the map
-    /// card under the tiles, with the same mark and streak at the top, so only the cards change.
+    /// iPad fills the screen with the map, beside a column of cards, and has Apple Maps draw it
+    /// while OpenFreeMap can't. Otherwise they show the map card under the tiles, with the same
+    /// mark and streak at the top, so only the cards change.
     private var homeContent: some View {
         ZStack {
             if fitsMapLayout && (showsMapHeader || isSwitchingLayout) {
@@ -310,7 +310,9 @@ extension PairedHomeView {
         }
     }
 
-    private var wantsMapHeader: Bool { mapTiles.showsMapHeader(for: locationMapState) }
+    private var wantsMapHeader: Bool {
+        fitsMapLayout && !drawsOwnHeader || mapTiles.showsMapHeader(for: locationMapState)
+    }
 
     var usesMapHeader: Bool {
         fitsMapLayout && showsMapHeader
@@ -376,17 +378,15 @@ extension PairedHomeView {
     }
 
     private var classicCards: some View {
-        // One layout for phone and wide iPad keeps the cards' identity, so turning
-        // the iPad doesn't reset them or close the milestone sheet. The spacing
-        // matches the gap inside the milestone/drawing tile row so the cards read
-        // as one grid. The partner's game leads while they are in it, because it
+        // The spacing matches the gap inside the milestone/drawing tile row so the cards
+        // read as one grid. The partner's game leads while they are in it, because it
         // is the one card that can't wait. Then today's questions, and the tiles
         // sit above the map, so a milestone day's celebration plays on screen.
-        // The header with the partners' story avatars sits above every card, also on a wide iPad.
+        // The header with the partners' story avatars sits above every card.
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             homeHeader
             notices
-            cardsLayout {
+            VStack(spacing: PaeoniaSpacing.space16) {
                 partnerGameCard
                 dailyPromptCard
                     .matchedGeometryEffect(
@@ -416,9 +416,7 @@ extension PairedHomeView {
         // The header starts right under the status bar, where a navigation bar would
         // put the mark and the streak.
         .padding(.bottom, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth(
-            isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-        )
+        .paeoniaReadableWidth()
         .modifier(cardChangeAnimations)
     }
 

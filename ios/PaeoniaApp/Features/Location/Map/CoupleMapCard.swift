@@ -2,10 +2,9 @@ import MapKit
 import SwiftUI
 import UIKit
 
-/// The couple's map card on the Us tab in regular width (iPad). Compact width (iPhone) uses
-/// the MapLibre map in `HomeMapLayout`, falling back to this card if it cannot load.
-/// With a map to show it is a 2:1 tile, square
-/// on a wide iPad (`aspectRatio`). A dark-mode map fills the whole card, framed to show both
+/// The couple's map card on the Us tab, where `HomeMapLayout` doesn't draw the map: on the phone
+/// while OpenFreeMap can't draw, and in an iPad window too narrow for the column of cards.
+/// With a map to show it is a 2:1 tile. A dark-mode map fills the whole card, framed to show both
 /// partners with their avatars, with the live distance overlaid at the bottom. The map
 /// is rendered with `MKMapSnapshotter`, so the camera framing and pin placement are fully
 /// under our control. The snapshot carries Apple's map logo in its bottom-left corner, but
@@ -27,8 +26,6 @@ struct CoupleMapCard: View {
     var onPauseSharing: ((Date) -> Void)?
     /// Sends and receives hearts. Nil leaves the card without them (previews).
     var hearts: HeartsViewModel?
-    /// Width over height of the map and loading tiles. The empty states ignore it.
-    var aspectRatio: CGFloat = 2
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -273,7 +270,7 @@ struct CoupleMapCard: View {
     }
 
     private func mapTile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        mapTileSurface(content().aspectRatio(aspectRatio, contentMode: .fit))
+        mapTileSurface(content().aspectRatio(2, contentMode: .fit))
     }
 
     private func mapTileSurface<Content: View>(_ content: Content) -> some View {

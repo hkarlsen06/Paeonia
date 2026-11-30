@@ -126,8 +126,7 @@ extension PairedHomeView {
             state: locationMapState,
             onPromptCurrentLocation: onPromptCurrentLocation,
             onPauseSharing: onPauseLocationSharing,
-            hearts: hearts,
-            aspectRatio: isWideLayout ? 1 : 2
+            hearts: hearts
         )
     }
 
@@ -243,14 +242,6 @@ extension PairedHomeView {
             onOpenPartnerQuestion: onOpenPartnerQuestion
         )
         .zoomSource(DailyFlowZoom.us, in: zoomNamespace)
-    }
-
-    var cardsLayout: AnyLayout {
-        isWideLayout
-            ? AnyLayout(HomeWideLayout(
-                columns: dynamicTypeSize.isAccessibilitySize ? 2 : 3, spacing: PaeoniaSpacing.space16
-            ))
-            : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space16))
     }
 
     var currentName: String {

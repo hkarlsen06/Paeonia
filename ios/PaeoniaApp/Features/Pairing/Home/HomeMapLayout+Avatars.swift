@@ -16,14 +16,14 @@ extension HomeMapLayout {
 
     /// Follow the camera's current projection instead of animating to its destination.
     /// Without the intro, before the map's first frame, use the same math that places the map.
-    /// Offline, the map may never draw, so the avatars go to their places without it.
+    /// Offline, the map may never draw, so the avatars go to their places without it. Apple Maps
+    /// has no projection to read and no intro to wait for.
     func points(_ couple: HomeMapCouple?, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         guard let couple else { return waitingPoints(metrics) }
+        if drawsAppleMap { return framedPoints(couple, metrics) }
         guard let mapProjection, mapTiles.tiles != .offline || mapProjection.introProgress > 0 else {
             if !reduceMotion, mapTiles.tiles != .offline { return waitingPoints(metrics) }
-            let framing = framing(couple, metrics)
-            let raw = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
-            return fitted(separated(raw, isNear: couple.isNear), in: metrics)
+            return framedPoints(couple, metrics)
         }
         let raw = HomeMapAvatarPoints(own: mapProjection.own, partner: mapProjection.partner)
         guard mapProjection.introProgress < 1 else {
@@ -40,6 +40,12 @@ extension HomeMapLayout {
             ) { fitted(separated($0, isNear: couple.isNear), in: metrics) }
         }
         return introPoints(raw, couple, metrics, mapProjection)
+    }
+
+    private func framedPoints(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
+        let framing = framing(couple, metrics)
+        let raw = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
+        return fitted(separated(raw, isNear: couple.isNear), in: metrics)
     }
 
     func introPoints(
@@ -140,6 +146,7 @@ extension HomeMapLayout {
     /// appearing. The map fades in over the first half of the intro, from the preview's
     /// faintness when it showed the world.
     func mapOpacity(_ couple: HomeMapCouple?) -> Double {
+        guard !drawsAppleMap else { return 1 }
         guard couple != nil else { return mapTiles.tiles == .available ? Self.previewOpacity : 0 }
         guard !reduceMotion else { return 1 }
         let start = mapProjection?.introFromPreview ?? previewedMap ? Self.previewOpacity : 0
@@ -152,7 +159,7 @@ extension HomeMapLayout {
     /// Apart, the heart that sat between the avatars in the row stays between them as the
     /// map flies in from the world preview, and fades out over the start of the flight.
     var rowHeartFade: Double {
-        guard !reduceMotion, mapProjection?.introFromPreview ?? previewedMap else { return 0 }
+        guard !drawsAppleMap, !reduceMotion, mapProjection?.introFromPreview ?? previewedMap else { return 0 }
         return max(0, 1 - (mapProjection?.introProgress ?? 0) * 3)
     }
 

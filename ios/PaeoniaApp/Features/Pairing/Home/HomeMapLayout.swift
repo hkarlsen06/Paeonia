@@ -202,7 +202,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// from the layout, in the same pass that sizes the cards.
     func top(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
         ZStack(alignment: .top) {
-            if couple != nil || showsMapPreview {
+            if couple != nil || showsMapPreview && !drawsAppleMap {
                 mapBand(couple, screen)
             }
 
@@ -212,7 +212,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 heartLayer(couple, screen)
                     // Takes over from the row's heart in the same spot.
                     .transition(.identity)
-                showBothButton(couple, screen)
+                if !drawsAppleMap {
+                    showBothButton(couple, screen)
+                }
             }
         }
         .frame(
@@ -337,23 +339,7 @@ extension HomeMapLayout {
     private func mapBand(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
         HomeMapBand { bandHeight in
             let metrics = metrics(couple, screen, bandHeight: bandHeight)
-            HomeMapLibreView(
-                places: couple.map { places($0, metrics) },
-                avatarSize: avatarSize,
-                compass: compass,
-                introSpots: couple.flatMap { introSpots($0, metrics) },
-                // Home also mounts under the App Store's purchase sheet after a purchase.
-                // The intro waits until nothing covers the app, so the person sees it.
-                canStartIntro: launchContentRevealed && scenePhase == .active,
-                launchFlight: launchMapFlight,
-                explorer: explorer,
-                tiles: mapTiles,
-                onProjection: { [camera] projection in
-                    let projection = projection.offsetBy(screen.pageOffset)
-                    guard camera.projection != projection else { return }
-                    camera.projection = projection
-                }
-            )
+            map(couple, screen, metrics)
             // Always as tall as the map can get, so the map view never resizes while
             // the map grows or shrinks. Only the fade moves.
             .frame(width: screen.mapViewSize.width, height: screen.mapViewSize.height)
@@ -371,6 +357,38 @@ extension HomeMapLayout {
         }
     }
 
+    @ViewBuilder
+    private func map(_ couple: HomeMapCouple?, _ screen: HomeMapScreen, _ metrics: HomeMapMetrics) -> some View {
+        if drawsAppleMap {
+            if let couple {
+                HomeAppleMap(
+                    camera: .init(
+                        framing(couple, metrics), viewSize: screen.mapViewSize, area: screen.openMapInMapView
+                    ),
+                    margins: screen.openMapMargins
+                )
+            }
+        } else {
+            HomeMapLibreView(
+                places: couple.map { places($0, metrics) },
+                avatarSize: avatarSize,
+                compass: compass,
+                introSpots: couple.flatMap { introSpots($0, metrics) },
+                // Home also mounts under the App Store's purchase sheet after a purchase.
+                // The intro waits until nothing covers the app, so the person sees it.
+                canStartIntro: launchContentRevealed && scenePhase == .active,
+                launchFlight: launchMapFlight,
+                explorer: explorer,
+                tiles: mapTiles,
+                onProjection: { [camera] projection in
+                    let projection = projection.offsetBy(screen.pageOffset)
+                    guard camera.projection != projection else { return }
+                    camera.projection = projection
+                }
+            )
+        }
+    }
+
     private func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
         HomeMapLibreView.Places(
             current: couple.currentCoordinate,
@@ -384,15 +402,19 @@ extension HomeMapLayout {
         Group {
             // The faded map under the cards does nothing on a tap, but SwiftUI hands the
             // page's map gesture only touches that land on something. The areas over the map
-            // decide whether a drag or a pinch from here moves it.
-            Color.clear
-                .contentShape(Rectangle())
-                .accessibilityHidden(true)
+            // decide whether a drag or a pinch from here moves it. Apple Maps can't be moved,
+            // and this would cover its Legal link.
+            if !drawsAppleMap {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .accessibilityHidden(true)
+            }
 
             // A tap on the open map sends a heart, as on the map card. Only down to the
-            // cards, so a tap between two cards does nothing.
+            // cards, so a tap between two cards does nothing, and above Apple Maps' logo
+            // and Legal link.
             Color.clear
-                .frame(height: metrics.framedBottom)
+                .frame(height: metrics.framedBottom - (drawsAppleMap ? HomeAppleMap.attributionHeight : 0))
                 .contentShape(Rectangle())
                 .onTapGesture { sendHeart() }
                 .homeMapArea("map", explorer)
@@ -422,6 +444,10 @@ extension HomeMapLayout {
     var mapProjection: HomeMapProjection? { camera.projection }
 
     var reservesMapSpace: Bool { mapState == .loading || couple != nil }
+
+    /// Apple Maps fills the screen beside the column of cards while OpenFreeMap can't draw.
+    /// Nothing lies under the open map there, so Apple's logo and Legal link can sit on it.
+    var drawsAppleMap: Bool { cardsColumnWidth != nil && !mapTiles.showsMapHeader }
 
     /// Without both places, the world shows faintly behind the avatars as a hint of the map.
     /// Not once the relationship has ended, since no map will come.

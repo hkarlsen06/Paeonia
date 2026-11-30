@@ -53,7 +53,7 @@ extension HomeMapLayout {
     /// on the phone, and the partner's details do not cover it. The world preview shows only
     /// while the map answers (`mapOpacity`).
     func creditsMap(_ couple: HomeMapCouple?) -> Bool {
-        mapTiles.hasDrawn && !isShowingMapDetails
+        !drawsAppleMap && mapTiles.hasDrawn && !isShowingMapDetails
             && (couple != nil || showsMapPreview && mapTiles.tiles == .available)
     }
 }

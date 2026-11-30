@@ -7,7 +7,8 @@ nonisolated enum DeveloperHomeMapTiles: Sendable {
     case live
     /// The map reports a delay while its endpoints answer successfully.
     case slowRender
-    /// OpenFreeMap can't be reached while the phone is online, so Home falls back to the map card.
+    /// OpenFreeMap can't be reached while the phone is online, so Home falls back to the map card,
+    /// or to Apple Maps beside a wide iPad's cards.
     case outage
     /// The phone has no connection.
     case offline
@@ -53,7 +54,7 @@ nonisolated extension DeveloperScenario {
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .locationFirst, mapTiles: .slowRender) }
     static let homeMapOutage = DeveloperScenario(
       "home-map-outage", "Home map · OpenFreeMap down",
-      "The map can't load while online, so Home switches to the map card", .relationship
+      "The map can't load while online, so Home switches to the map card, or Apple Maps on a wide iPad", .relationship
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .locationFirst, mapTiles: .outage) }
     static let homeMapOffline = DeveloperScenario(
       "home-map-offline", "Home map · offline",
@@ -82,7 +83,7 @@ nonisolated extension DeveloperScenario {
     /// and switches to the map card once both places arrive.
     static let homeMapShareLocationOutage = DeveloperScenario(
       "home-map-share-location-outage", "Home map · start sharing, OpenFreeMap down",
-      "As home-map-share-location, but the map can't load, so the map card takes over", .relationship
+      "As home-map-share-location, but the map can't load, so the map card or Apple Maps takes over", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     /// Robin's game card leads the cards, then goes, so the cards under it move up.
     static let homePartnerLeavesGame = DeveloperScenario(
