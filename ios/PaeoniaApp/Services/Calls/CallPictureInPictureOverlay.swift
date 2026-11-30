@@ -26,7 +26,7 @@ nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
 /// What Picture in Picture draws over the video: the partner's photo on the call screen's colors
 /// while they show no video, with a camera-off symbol in a call with video, and what it says about
 /// the partner. Over the photo the words sit under it. Over a video the place, or that the partner is in
-/// another app, is a small picture in the corner that opens to say them, and closes again
+/// another app, is a small picture at the bottom in the middle that opens to say them, and closes again
 /// (`CallPictureInPicturePlace`). While the partner waits in a game for this person's turn, it says
 /// so and stays open. A photo the partner takes, or a screenshot of this person's shared
 /// screen, flashes the window white and shows a badge in the top corner while the call's notice lasts.
@@ -72,7 +72,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     place: presence.place, isAway: presence.isAway
                 )
                 .padding(inset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -183,7 +183,7 @@ private struct CallPictureInPictureCaption: Equatable {
 }
 
 /// The partner's place, or that they are in another app, as a small picture over their video, which opens
-/// toward the middle to say what the window says, such as "Mind Meld", as the avatar's notice does, and
+/// to both sides to say what the window says, such as "Mind Meld", as the avatar's notice does, and
 /// closes to the picture after a few seconds. It opens when Picture in Picture shows and each time the words
 /// change, and stays open while `staysOpen`, as the avatar does while the partner types.
 private struct CallPictureInPicturePlace: View {
@@ -207,25 +207,28 @@ private struct CallPictureInPicturePlace: View {
     private let side: CGFloat = 24
 
     var body: some View {
-        Group {
+        // The picture stays one view, open or closed, so it slides to the middle as the words fold away.
+        HStack(spacing: PaeoniaSpacing.space4) {
             if isOpen {
-                // The window can be narrower than the status or even a game's name, so the words drop
-                // the picture, then take the short words, before they shrink, and never grow a second line.
+                // The window can be narrower than the status, so the words take the short ones before
+                // they shrink, and never grow a second line.
                 ViewThatFits(in: .horizontal) {
-                    words(caption.full, withPicture: true)
-                    words(caption.full, withPicture: false)
-                    words(caption.short, withPicture: true)
-                    words(caption.short, withPicture: false)
-                    words(caption.short, withPicture: false, shrinks: true)
+                    words(caption.full)
+                    words(caption.short)
+                    words(caption.short, shrinks: true)
                 }
-                .transition(.opacity)
-            } else {
-                picture
+                .padding(.leading, PaeoniaSpacing.space8)
+                .padding(.trailing, hasPicture ? 0 : PaeoniaSpacing.space8)
+                .transition(Self.wordsTransition)
             }
+            // Open, as far from the round end as the words are from the other.
+            picture.padding(.trailing, isOpen && hasPicture ? PaeoniaSpacing.space4 : 0)
         }
         .frame(height: side)
         // A game's picture reads on any video, so it needs the backing only while the words show.
         .background(.paeoniaSurfacePrimary.opacity(isOpen || !isGame ? 1 : 0), in: Capsule())
+        // The words show and hide inside the capsule as it grows and shrinks.
+        .clipShape(Capsule())
         .task(id: caption) {
             withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
             guard !staysOpen else { return }
@@ -235,21 +238,19 @@ private struct CallPictureInPicturePlace: View {
         }
     }
 
-    private func words(_ text: String, withPicture: Bool, shrinks: Bool = false) -> some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
-            Text(text)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(shrinks ? 0.7 : 1)
-                .fixedSize(horizontal: !shrinks, vertical: false)
-                .padding(.leading, PaeoniaSpacing.space8)
-            if withPicture {
-                // As far from the round end as the words are from the other.
-                picture.padding(.trailing, PaeoniaSpacing.space4)
-            }
-        }
-        .padding(.trailing, withPicture && hasPicture ? 0 : PaeoniaSpacing.space8)
+    /// The words stay put while the picture slides past them, so they come in once the picture is
+    /// nearly there and go before it reaches them.
+    private static let wordsTransition = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.smooth.delay(0.15)),
+        removal: .opacity.animation(.easeOut(duration: 0.12)))
+
+    private func words(_ text: String, shrinks: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(shrinks ? 0.7 : 1)
+            .fixedSize(horizontal: !shrinks, vertical: false)
     }
 
     /// Closed, the badge is a circle round it, and a game's square picture is smaller to keep clear of

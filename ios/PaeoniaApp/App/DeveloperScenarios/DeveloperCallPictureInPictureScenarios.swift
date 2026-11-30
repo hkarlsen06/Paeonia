@@ -16,7 +16,7 @@
     static let callPictureInPicture = DeveloperScenario(
       "call-picture-in-picture", "Call · Picture in Picture over Robin's video",
       "Windows of the smallest and a middle size say where Robin is, then close to a picture of it in the "
-        + "corner, also while Robin is out of Paeonia. They open again every 6 seconds, for screenshots of both. "
+        + "middle, also while Robin is out of Paeonia. They open again every 6 seconds, for screenshots of both. "
         + "Robin waiting in Mind Meld for your turn stays open. The middle windows show the badges for Robin's "
         + "photo and screenshot. The windows are as round as an iPhone's",
       .calls
