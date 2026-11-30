@@ -92,7 +92,7 @@ LIBRARIES = {
     # none is limited, because limiting flattened the struck clicks. A click that can't reach the
     # target peaks at the ceiling instead, so it can never out-shout a payoff.
     "game": Library(RESOURCES / "GameSounds", ROOT / "ios/PaeoniaApp/Features/Games/Shared/Sound/GameSound.swift",
-                    "GameSound", 1, speaker_loudness, "dB", -20.0, -3.0, limiter=False),
+                    "GameSound", 1, speaker_loudness, "dB", -17.0, -3.0, limiter=False),
     # Call sounds play through the earpiece, AirPods or a car as often as the speaker, and each was
     # set by ear in LUFS. They are stereo with the same sound on both channels, because
     # `AVAudioPlayer` sends a mono file to the first output channel only, which on an iPhone held
