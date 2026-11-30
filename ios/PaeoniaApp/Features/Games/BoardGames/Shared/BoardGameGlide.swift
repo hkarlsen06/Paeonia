@@ -46,21 +46,3 @@ struct BoardGameGlide: ViewModifier {
             }
     }
 }
-
-/// Hands its content the space a board that bleeds fits in. It is animatable, so
-/// when that space changes, the content is laid out again on every frame of the
-/// animation. The board's view and its camera then follow the space smoothly
-/// instead of jumping to the end.
-struct BoardGameAnimatedSlot<Content: View>: View, Animatable {
-    var slot: CGRect
-    @ViewBuilder let content: (CGRect) -> Content
-
-    var animatableData: CGRect.AnimatableData {
-        get { slot.animatableData }
-        set { slot.animatableData = newValue }
-    }
-
-    var body: some View {
-        content(slot)
-    }
-}

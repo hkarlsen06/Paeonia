@@ -24,8 +24,8 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
     /// A game's own line in the status row, such as Ludo's "Roll again". While
     /// there is one, it shows instead of whose turn it is or "Another turn".
     var hint: LocalizedStringResource?
-    /// The board draws over the whole screen behind the rows and fits itself in the
-    /// free space between them, as Ludo's does. It reads `boardFitHeight` for that.
+    /// The board draws over the whole screen and the rows float over it, as Ludo's
+    /// does. It fits itself in a space the rows never change, read from `boardFitHeight`.
     var boardBleeds = false
     /// "Past games" of this game. The menu and the score open it.
     var history: GameHistoryLink?

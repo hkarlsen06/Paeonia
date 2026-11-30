@@ -21,13 +21,13 @@ extension EnvironmentValues {
 /// with `aspectRatio(_:contentMode: .fit)`.
 ///
 /// - A phone and a narrow window show one column that never scrolls. The board
-///   shrinks first when the screen is short. The rows keep to a readable width,
-///   and a board that bleeds draws over the whole screen behind the rows. It fits
-///   itself in the space between them, and its scene shows round them. The color
-///   circles and the stake sit under the column, above the bottom content. A board
-///   that bleeds fits as if they weren't there, so it keeps its size when they leave.
-///   The stake rises with the keyboard while the starter writes it. The keyboard covers
-///   the column instead of squeezing the board.
+///   shrinks first when the screen is short. The rows keep to a readable width.
+///   The stake sits under the column, above the bottom content, and rises with the
+///   keyboard while the starter writes it. The keyboard covers the column instead of
+///   squeezing the board.
+/// - A board that bleeds draws over the whole screen, and every row floats over its
+///   scene. The board fits in a space that only the screen decides, so its camera holds
+///   still while the rows, the color circles, the stake and a result come and go.
 /// - At accessibility text sizes the column scrolls, the board keeps its size and
 ///   the stake comes after the status row.
 /// - A wide window puts the board on the left and everything else in a column on
@@ -53,8 +53,6 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     @State private var wideBottomHeight: CGFloat = 0
     /// Where a board that bleeds fits, in the column's coordinates (`BoardGameGlide.space`).
     @State private var bleedSlotFrame: CGRect = .zero
-    /// The height of the color circles and the stake under the column.
-    @State private var bottomRowsHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -64,6 +62,8 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                 wide(size: proxy.size)
             } else if dynamicTypeSize.isAccessibilitySize {
                 scrolling
+            } else if boardBleeds {
+                bleeding
             } else {
                 fixed
             }
@@ -138,11 +138,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                 .paeoniaReadableWidth()
             // Takes the height that is left and centers the board and the status row in it.
             VStack(spacing: PaeoniaSpacing.space12) {
-                if boardBleeds {
-                    bleedSlot
-                } else {
-                    boardSlot
-                }
+                boardSlot
                 statusRow
                     .paeoniaReadableWidth()
                     // A result comes with the turn, and the row glides with the board.
@@ -155,41 +151,25 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         // Outside the bottom bar, which hides while the keyboard is up.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: PaeoniaSpacing.space4) {
-                colorRow
-                stakeRow
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                // The slot above glides by as much the other way, so the board keeps its fit.
-                withAnimation(bleedSlotFrame.height > 0 && !reduceMotion ? PaeoniaMotion.stateChange : nil) {
-                    bottomRowsHeight = height
-                }
-            }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-            .padding(.top, PaeoniaSpacing.space8)
-            .paeoniaReadableWidth()
-            // The board can be under it while the keyboard is up for the bet. A board that
-            // bleeds is covered there instead, and a fixed bet leaves it clear so a gliding
-            // board isn't cut off.
-            .background(boardBleeds || content.stake != .writable ? Color.clear : .paeoniaBackgroundSecondary)
-            .animation(PaeoniaMotion.stateChange, value: content.stake)
-            .animation(PaeoniaMotion.stateChange, value: content.colorChoice != nil)
-            .paeoniaBannerBottomEdge()
-            // The bet moves up with the board when the result panel comes. While the bet
-            // is written it rises with the keyboard instead, and a change of the bet
-            // animates itself.
-            .modifier(BoardGameGlide(
-                isEnabled: !boardBleeds && !reduceMotion && content.stake != .writable,
-                scales: false,
-                key: content.stake
-            ))
+            stakeRow
+                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.top, PaeoniaSpacing.space8)
+                .paeoniaReadableWidth()
+                // The board can be under it while the keyboard is up for the bet. A fixed
+                // bet leaves it clear so a gliding board isn't cut off.
+                .background(content.stake != .writable ? Color.clear : .paeoniaBackgroundSecondary)
+                .animation(PaeoniaMotion.stateChange, value: content.stake)
+                .paeoniaBannerBottomEdge()
+                // The bet moves up with the board when the result panel comes. While the bet
+                // is written it rises with the keyboard instead, and a change of the bet
+                // animates itself.
+                .modifier(BoardGameGlide(
+                    isEnabled: !reduceMotion && content.stake != .writable,
+                    scales: false,
+                    key: content.stake
+                ))
         }
         .paeoniaBottomBar { bottomBar }
-        .background {
-            if boardBleeds {
-                bleedingBoard
-            }
-        }
         .coordinateSpace(.named(BoardGameGlide.space))
     }
 
@@ -232,19 +212,14 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     private var bottomBar: some View {
         ZStack(alignment: .bottom) {
             // Holds the room of the away line, and of the invite under a board that
-            // bleeds, so the board stays put while they come and go. At accessibility
+            // bleeds, so the rows above stay put while they come and go. At accessibility
             // sizes the column scrolls instead.
             if !dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    if boardBleeds {
-                        GameInviteButton(invite: .sent(until: .now), partnerName: content.partner.name, send: {})
-                    }
-                    BoardGameAwayLine(partnerName: content.partner.name)
-                }
-                .hidden()
-                .accessibilityHidden(true)
+                heldBottomRoom
             }
             bottomStack
+                // The banner comes down to what shows, not to the room held for it.
+                .paeoniaBannerBottomEdge(isActive: boardBleeds)
         }
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space8)
@@ -255,56 +230,16 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         .background(dynamicTypeSize.isAccessibilitySize ? Color.paeoniaBackgroundSecondary : .clear)
     }
 
-    // MARK: Bleed
-
-    /// The space a board that bleeds fits in. It stays empty, so touches pass through
-    /// to the board behind it.
-    private var bleedSlot: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BoardGameGlide.space)) } action: { frame in
-                // The bottom bar grows past its held room when a result comes, and the
-                // board glides to its new space instead of jumping. The first layout and a
-                // turned screen snap.
-                let isSameColumn = frame.minX == bleedSlotFrame.minX && frame.width == bleedSlotFrame.width
-                if isSameColumn, bleedSlotFrame.height > 0, !reduceMotion {
-                    withAnimation(PaeoniaMotion.stateChange) { bleedSlotFrame = frame }
-                } else {
-                    bleedSlotFrame = frame
-                }
+    /// The invite and the away line, hidden, for the room they take.
+    private var heldBottomRoom: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            if boardBleeds {
+                GameInviteButton(invite: .sent(until: .now), partnerName: content.partner.name, send: {})
             }
-    }
-
-    /// The slot with the room of the color circles and the stake under it. They float
-    /// over the board, which keeps its size when they leave with the first move.
-    private var bleedFitFrame: CGRect {
-        var frame = bleedSlotFrame
-        if frame.height > 0 {
-            frame.size.height += bottomRowsHeight
+            BoardGameAwayLine(partnerName: content.partner.name)
         }
-        return frame
-    }
-
-    /// The board over the whole screen, behind the rows. It reaches as far above and
-    /// below the slot as the farther edge of the screen, so the slot stays in its middle
-    /// and the board fits there. Past the slot's top and bottom its scene shows behind the rows.
-    private var bleedingBoard: some View {
-        GeometryReader { proxy in
-            let screen = proxy.frame(in: .named(BoardGameGlide.space))
-            BoardGameAnimatedSlot(slot: bleedFitFrame.offsetBy(dx: -screen.minX, dy: -screen.minY)) { slot in
-                // ponytail: the view runs past the nearer screen edge and draws pixels nobody sees.
-                // Shift the camera's lens off center instead if that costs frames on an iPad.
-                let reach = max(slot.minY, screen.height - slot.maxY, 0)
-                let height = slot.height + reach * 2
-                if slot.height > 0 {
-                    board
-                        .environment(\.boardFitHeight, slot.height / height)
-                        .frame(width: screen.width, height: height)
-                        .position(x: screen.width / 2, y: slot.midY)
-                }
-            }
-        }
-        .ignoresSafeArea()
+        .hidden()
+        .accessibilityHidden(true)
     }
 
     // MARK: Wide
@@ -357,6 +292,93 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
 }
 
 extension BoardGameScreenLayout {
+    /// A board that bleeds, with the rows over its scene: the players at the top, and
+    /// the status row, the color circles and the stake over the bottom bar. The stake
+    /// rises with the keyboard while the starter writes it.
+    private var bleeding: some View {
+        VStack(spacing: 0) {
+            header
+                .paeoniaReadableWidth()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: PaeoniaSpacing.space12) {
+                statusRow
+                    .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.turn)
+                VStack(spacing: PaeoniaSpacing.space4) {
+                    colorRow
+                    stakeRow
+                }
+                .paeoniaBannerBottomEdge(isActive: content.colorChoice != nil || content.stake != .hidden)
+            }
+            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.top, PaeoniaSpacing.space8)
+            .paeoniaReadableWidth()
+            .animation(PaeoniaMotion.stateChange, value: content.stake)
+            .animation(PaeoniaMotion.stateChange, value: content.colorChoice != nil)
+        }
+        .paeoniaBottomBar(marksBannerEdge: false) { bottomBar }
+        .background {
+            bleedingBoard
+            bleedFit
+        }
+        .coordinateSpace(.named(BoardGameGlide.space))
+    }
+
+    /// Where a board that bleeds fits: under the players and above the status row and
+    /// the bottom bar's held room. Hidden stand-ins take the rows' room, so only the
+    /// screen's size and the text size move it, never a row that comes or goes.
+    private var bleedFit: some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            header
+                .paeoniaReadableWidth()
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BoardGameGlide.space)) } action: {
+                    bleedSlotFrame = $0
+                }
+            statusRow
+                .paeoniaReadableWidth()
+        }
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            heldBottomRoom
+                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space8)
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    /// The board over the whole screen, behind the rows. It reaches as far above and
+    /// below the slot as the farther edge of the screen, so the slot stays in its middle
+    /// and the board fits there. Past the slot's top and bottom its scene shows behind the rows.
+    private var bleedingBoard: some View {
+        GeometryReader { proxy in
+            let screen = proxy.frame(in: .named(BoardGameGlide.space))
+            let slot = bleedSlotFrame.offsetBy(dx: -screen.minX, dy: -screen.minY)
+            // ponytail: the view runs past the nearer screen edge and draws pixels nobody sees.
+            // Shift the camera's lens off center instead if that costs frames on an iPad.
+            let reach = max(slot.minY, screen.height - slot.maxY, 0)
+            let height = slot.height + reach * 2
+            if slot.height > 0 {
+                board
+                    .environment(\.boardFitHeight, slot.height / height)
+                    .frame(width: screen.width, height: height)
+                    .position(x: screen.width / 2, y: slot.midY)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: Bottom
+
     /// The bottom content, with the line that says the partner is away under it.
     fileprivate var bottomStack: some View {
         VStack(spacing: PaeoniaSpacing.space8) {

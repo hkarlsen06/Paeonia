@@ -77,11 +77,15 @@ extension View {
     ///
     /// Only for action bars. An input that belongs above the keyboard, like a chat
     /// composer, should use `safeAreaInset` directly.
+    ///
+    /// The bar's top is where the banner sits. A bar that holds room it doesn't always
+    /// fill passes `marksBannerEdge: false` and marks its real content instead.
     func paeoniaBottomBar<Bar: View>(
         spacing: CGFloat? = nil,
+        marksBannerEdge: Bool = true,
         @ViewBuilder bar: () -> Bar
     ) -> some View {
-        modifier(PaeoniaBottomBarModifier(spacing: spacing, bar: bar()))
+        modifier(PaeoniaBottomBarModifier(spacing: spacing, marksBannerEdge: marksBannerEdge, bar: bar()))
     }
 }
 
@@ -93,6 +97,7 @@ extension EnvironmentValues {
 
 private struct PaeoniaBottomBarModifier<Bar: View>: ViewModifier {
     let spacing: CGFloat?
+    let marksBannerEdge: Bool
     let bar: Bar
 
     @Environment(\.keyboardBelongsElsewhere) private var keyboardBelongsElsewhere
@@ -103,7 +108,7 @@ private struct PaeoniaBottomBarModifier<Bar: View>: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: spacing) {
                 if !isKeyboardDocked || keyboardBelongsElsewhere {
                     bar
-                        .paeoniaBannerBottomEdge()
+                        .paeoniaBannerBottomEdge(isActive: marksBannerEdge)
                 }
             }
             .onDockedKeyboardChange { isKeyboardDocked = $0 }
