@@ -8,6 +8,75 @@ nonisolated enum CallCameraLane: CaseIterable, Hashable, Sendable {
     case second
 }
 
+/// One value for each camera lane, so a fact about a lane is never a pair of fields or a lookup
+/// that can miss.
+nonisolated struct CallByLane<Value> {
+    var first: Value
+    var second: Value
+
+    init(first: Value, second: Value) {
+        self.first = first
+        self.second = second
+    }
+
+    init(repeating value: Value) {
+        self.init(first: value, second: value)
+    }
+
+    init(_ make: (CallCameraLane) -> Value) {
+        self.init(first: make(.first), second: make(.second))
+    }
+
+    subscript(lane: CallCameraLane) -> Value {
+        get {
+            switch lane {
+            case .first: first
+            case .second: second
+            }
+        }
+        set {
+            switch lane {
+            case .first: first = newValue
+            case .second: second = newValue
+            }
+        }
+    }
+
+    func map<T>(_ transform: (Value) -> T) -> CallByLane<T> {
+        CallByLane<T>(first: transform(first), second: transform(second))
+    }
+
+    /// The first lane, in `CallCameraLane.allCases` order, whose value passes.
+    func firstLane(where test: (Value) -> Bool) -> CallCameraLane? {
+        CallCameraLane.allCases.first { test(self[$0]) }
+    }
+}
+
+nonisolated extension CallByLane: Equatable where Value: Equatable {}
+nonisolated extension CallByLane: Sendable where Value: Sendable {}
+
+/// Both cameras send squares, so two pictures tile any screen, upright or turned, with the least
+/// band. The crop is a centered window in the buffer, which the encoder and the viewfinder honor,
+/// so no pixel is copied for it.
+nonisolated enum CallCameraCrop {
+    /// The centered square of `buffer`, in even pixels, because a 4:2:0 buffer can't start or end
+    /// on an odd one.
+    static func square(_ buffer: LKRTCCVPixelBuffer) -> LKRTCCVPixelBuffer {
+        let width = Int(buffer.cropWidth)
+        let height = Int(buffer.cropHeight)
+        let side = min(width, height) & ~1
+        return LKRTCCVPixelBuffer(
+            pixelBuffer: buffer.pixelBuffer,
+            adaptedWidth: Int32(side),
+            adaptedHeight: Int32(side),
+            cropWidth: Int32(side),
+            cropHeight: Int32(side),
+            cropX: buffer.cropX + Int32((width - side) / 2 & ~1),
+            cropY: buffer.cropY + Int32((height - side) / 2 & ~1)
+        )
+    }
+}
+
 /// One video stream of the call, the same on both phones.
 ///
 /// `allCases` is the order of the offer's video media sections after audio. Nothing else may list

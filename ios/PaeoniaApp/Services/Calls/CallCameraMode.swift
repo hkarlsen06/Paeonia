@@ -1,0 +1,189 @@
+import Foundation
+
+/// A camera on the phone.
+nonisolated enum CallCameraLens: Hashable, Sendable {
+    case front
+    case back
+
+    var other: Self {
+        self == .front ? .back : .front
+    }
+}
+
+/// Which cameras run while the camera is on. The main camera is the person's big picture and the
+/// one the partner's stage shows first.
+nonisolated enum CallCameraMode: Equatable, Sendable {
+    case single(CallCameraLens)
+    case both(main: CallCameraLens)
+
+    /// Both cameras start with the back one as main, as in FaceTime.
+    static let bothCameras = Self.both(main: .back)
+
+    var main: CallCameraLens {
+        switch self {
+        case let .single(lens), let .both(lens): lens
+        }
+    }
+
+    /// Main first.
+    var lenses: [CallCameraLens] {
+        switch self {
+        case let .single(lens): [lens]
+        case let .both(main): [main, main.other]
+        }
+    }
+
+    var isBoth: Bool {
+        if case .both = self { true } else { false }
+    }
+
+    /// The flip button: the other camera alone, or with both running the other one as main.
+    var flipped: Self {
+        switch self {
+        case let .single(lens): .single(lens.other)
+        case let .both(main): .both(main: main.other)
+        }
+    }
+}
+
+/// What the person asked for. The mode stays while the camera is off, and while the policy runs
+/// one camera of two, so both come back by themselves.
+nonisolated struct CallCameraChoice: Equatable, Sendable {
+    var isOn = false
+    var mode = CallCameraMode.single(.front)
+
+    /// Turning both off keeps the main camera.
+    mutating func setBoth(_ isOn: Bool) {
+        guard isOn != mode.isBoth else { return }
+        mode = isOn ? .bothCameras : .single(mode.main)
+    }
+}
+
+/// Why both cameras can't run now, in the order the policy checks.
+nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
+    /// The phone can't run two cameras at once (`CallCameras.canRunBoth`).
+    case unsupported
+    /// This person shares their screen.
+    case sharingScreen
+    case sleepMode
+    /// `CallHeat.warm` or hotter, which Low Power Mode also gives.
+    case heat
+}
+
+/// Everything besides the person's choice that decides what the cameras do.
+nonisolated struct CallCameraConditions: Equatable, Sendable {
+    var canRunBoth: Bool
+    var isSharingScreen: Bool
+    var isSleepModeOn: Bool
+    var heat: CallHeat
+}
+
+/// What the cameras do under the conditions (`CallCameraPolicy`). The limits come with it, so
+/// what each camera may send can't disagree with what runs.
+nonisolated struct CallCameraPlan: Equatable, Sendable {
+    /// Nil while the camera is off.
+    var mode: CallCameraMode?
+    /// Why both cameras can't run, or nil when they could. Set whatever the choice, so a control
+    /// can say why.
+    var bothBlock: CallBothCamerasBlock?
+    /// What each camera that runs may send.
+    var limits: CallVideoLimits
+    /// Each camera captures about 640x480 instead of 1080p, in the same shape, because the partner
+    /// shows it small beside a shared screen and dimmed in sleep mode.
+    var capturesSmall: Bool
+
+    static let off = CallCameraPlan(mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false)
+}
+
+nonisolated enum CallCameraPolicy {
+    /// A block narrows both cameras to the main one, so the big picture stays when the other one
+    /// stops.
+    static func plan(_ choice: CallCameraChoice, _ conditions: CallCameraConditions) -> CallCameraPlan {
+        let block: CallBothCamerasBlock? = if !conditions.canRunBoth {
+            .unsupported
+        } else if conditions.isSharingScreen {
+            .sharingScreen
+        } else if conditions.isSleepModeOn {
+            .sleepMode
+        } else if conditions.heat != .normal {
+            .heat
+        } else {
+            nil
+        }
+        let mode = choice.isOn ? (block == nil ? choice.mode : .single(choice.mode.main)) : nil
+        return CallCameraPlan(
+            mode: mode,
+            bothBlock: block,
+            limits: limits(of: mode, conditions),
+            capturesSmall: conditions.isSharingScreen || conditions.isSleepModeOn
+        )
+    }
+
+    /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
+    /// sleep mode, so the two meet only until the engine has turned it off.
+    private static func limits(of mode: CallCameraMode?, _ conditions: CallCameraConditions) -> CallVideoLimits {
+        if mode?.isBoth == true { return .eachOfBothCameras }
+        return conditions.isSleepModeOn
+            ? .sleep
+            : CallVideoLimits(heat: conditions.heat, besideScreen: conditions.isSharingScreen)
+    }
+}
+
+nonisolated extension CallByLane where Value == CallCameraLens? {
+    /// The lanes for `mode`. A lens already on a lane stays there, a new one takes the first free
+    /// lane, and one no longer in the mode leaves its lane. One camera that becomes the other takes
+    /// the lane the first had, so a flip stays one stream.
+    func assigning(_ mode: CallCameraMode?) -> Self {
+        let lenses = mode?.lenses ?? []
+        var lanes = map { lens in lens.flatMap { lenses.contains($0) ? $0 : nil } }
+        if case let .single(lens) = mode, lanes.firstLane(where: { $0 == lens }) == nil,
+           let occupied = firstLane(where: { $0 != nil }) {
+            lanes[occupied] = lens
+        }
+        for lens in lenses where lanes.firstLane(where: { $0 == lens }) == nil {
+            if let free = lanes.firstLane(where: { $0 == nil }) {
+                lanes[free] = lens
+            }
+        }
+        return lanes
+    }
+}
+
+/// One of this phone's camera lanes: the lens the plan puts on it, and the lens whose frames it
+/// carries. A lens sends from its first frame. Through a switch to another lens, the lane keeps
+/// the old one's frames until the new one's first, so it never stops sending.
+nonisolated struct CallOwnLane: Equatable, Sendable {
+    var planned: CallCameraLens?
+    var sending: CallCameraLens?
+}
+
+/// One phone's cameras as the partner hears them: what each lane sends, and the lane of the main
+/// camera, which the partner's stage shows. The relay's `camera` message.
+nonisolated struct CallCameraSending: Equatable, Sendable {
+    var states: CallByLane<CallCameraState>
+    var main: CallCameraLane
+
+    static let off = Self(states: CallByLane(repeating: .off), main: .first)
+
+    /// The main camera's lane once it sends. Until then a lane that sends stays main, so the
+    /// partner never switches to a stream with no picture yet. With nothing sending, the lane the
+    /// main camera starts on, which this phone's own stage shows while it waits.
+    init(lanes: CallByLane<CallOwnLane>, main: CallCameraLens?, isPaused: Bool) {
+        states = lanes.map { lane in
+            lane.sending == nil ? .off : isPaused ? .paused : .on
+        }
+        self.main = lanes.firstLane { $0.sending != nil && $0.sending == main }
+            ?? lanes.firstLane { $0.sending != nil }
+            ?? lanes.firstLane { $0.planned != nil && $0.planned == main }
+            ?? .first
+    }
+
+    init(states: CallByLane<CallCameraState>, main: CallCameraLane) {
+        self.states = states
+        self.main = main
+    }
+
+    var isOn: Bool {
+        states.firstLane { $0 != .off } != nil
+    }
+}

@@ -227,6 +227,11 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// gigabyte.
     static let sleep = CallVideoLimits(150_000, 2, 20)
 
+    /// Each camera while both send, a 1080x1080 square (`CallCameraCrop`), so the two together
+    /// send 3 Mbps, under one camera's 4. A first guess for a phone to measure. Both run only on a
+    /// cool phone with no share and no sleep mode (`CallCameraPolicy`), so this has no table.
+    static let eachOfBothCameras = CallVideoLimits(1_500_000, 1, 30)
+
     /// The shared screen comes first in a share. It sends up to 30 frames a second, so scrolling
     /// and moving between apps look smooth, at up to 4 Mbps, because at 2.5 Mbps an iPhone's busy
     /// screen dropped a third of its frames while 8.9 Mbps went unused. ScreenCaptureKit sends up
