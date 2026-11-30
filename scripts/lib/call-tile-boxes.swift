@@ -1,0 +1,291 @@
+// Finds the video tiles in a call screenshot for scripts/call-tile-boxes. The background is
+// the backdrop's colour that the seeds reach (the screenshot's edges unless --seed names
+// points), and every large patch it leaves is a tile. Inside a tile, the small picture in a
+// top corner is the rectangle that the strongest straight edges outline.
+import CoreGraphics
+import Foundation
+import ImageIO
+
+struct Box {
+    var x, y, w, h: Int
+    var ratio: Double { Double(w) / Double(h) }
+    var maxX: Int { x + w }
+    var maxY: Int { y + h }
+}
+
+struct Bitmap {
+    var width: Int
+    var height: Int
+    var pixels: [UInt8]
+
+    init(_ image: CGImage) {
+        width = image.width
+        height = image.height
+        pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let (w, h) = (width, height)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+    }
+
+    func colour(_ x: Int, _ y: Int) -> (Int, Int, Int) {
+        let i = (y * width + x) * 4
+        return (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+    }
+
+    /// Turned a quarter, so a screenshot of a stage turned the other way reads as the person sees it.
+    func turned(clockwise: Bool) -> Bitmap {
+        var out = self
+        out.width = height
+        out.height = width
+        for y in 0..<height {
+            for x in 0..<width {
+                let from = (y * width + x) * 4
+                let to = clockwise
+                    ? (x * out.width + (height - 1 - y)) * 4 : ((width - 1 - x) * out.width + y) * 4
+                for c in 0..<4 { out.pixels[to + c] = pixels[from + c] }
+            }
+        }
+        return out
+    }
+}
+
+func distance(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+    max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2))
+}
+
+/// The colours the stage's background can take: the call screen's plum mesh, or the black of a
+/// phone's screen between FaceTime's tiles.
+enum Backdrop: String {
+    case plum
+    case black
+
+    func contains(_ c: (Int, Int, Int)) -> Bool {
+        switch self {
+        case .plum: c.0 - c.1 >= 20 && c.2 - c.1 >= 10 && c.0 + 10 >= c.2
+        case .black: max(c.0, c.1, c.2) <= 40
+        }
+    }
+}
+
+/// The backdrop's area that `seeds` reach.
+func background(_ image: Bitmap, seeds: [(Int, Int)], backdrop: Backdrop) -> [Bool] {
+    var isBackground = [Bool](repeating: false, count: image.width * image.height)
+    var queue: [Int] = []
+    for (x, y) in seeds where x >= 0 && y >= 0 && x < image.width && y < image.height {
+        guard backdrop.contains(image.colour(x, y)) else { continue }
+        isBackground[y * image.width + x] = true
+        queue.append(y * image.width + x)
+    }
+    var head = 0
+    while head < queue.count {
+        let i = queue[head]
+        head += 1
+        let (x, y) = (i % image.width, i / image.width)
+        for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+            guard nx >= 0, ny >= 0, nx < image.width, ny < image.height else { continue }
+            let n = ny * image.width + nx
+            guard !isBackground[n], backdrop.contains(image.colour(nx, ny)) else { continue }
+            isBackground[n] = true
+            queue.append(n)
+        }
+    }
+    return isBackground
+}
+
+/// The boxes of the patches the background leaves, largest first. A box keeps only the rows and
+/// columns its patch fills at least a quarter of, so text that touches a tile, such as the status
+/// bar's, doesn't stretch it.
+func patches(_ image: Bitmap, background: [Bool], minimumShare: Double) -> [Box] {
+    var label = [Bool](repeating: false, count: background.count)
+    var boxes: [(Box, Int)] = []
+    for start in 0..<background.count where !background[start] && !label[start] {
+        var stack = [start]
+        label[start] = true
+        var rows = [Int](repeating: 0, count: image.height)
+        var columns = [Int](repeating: 0, count: image.width)
+        var count = 0
+        while let i = stack.popLast() {
+            let (x, y) = (i % image.width, i / image.width)
+            rows[y] += 1
+            columns[x] += 1
+            count += 1
+            for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                guard nx >= 0, ny >= 0, nx < image.width, ny < image.height else { continue }
+                let n = ny * image.width + nx
+                if !background[n] && !label[n] {
+                    label[n] = true
+                    stack.append(n)
+                }
+            }
+        }
+        guard Double(count) >= minimumShare * Double(background.count) else { continue }
+        func span(_ counts: [Int]) -> Range<Int> {
+            let full = (counts.max() ?? 0) / 4
+            let first = counts.firstIndex { $0 > full } ?? 0
+            let last = counts.lastIndex { $0 > full } ?? 0
+            return first..<(last + 1)
+        }
+        let (across, down) = (span(columns), span(rows))
+        boxes.append((Box(x: across.lowerBound, y: down.lowerBound, w: across.count, h: down.count), count))
+    }
+    return boxes.sorted { $0.1 > $1.1 }.map(\.0)
+}
+
+/// A straight run of edge pixels: along `start..<end` at `at`.
+struct Run {
+    let at: Int
+    let start: Int
+    let end: Int
+    var length: Int { end - start }
+}
+
+/// Runs of pixels where the colour jumps across the line, at least `minimum` long, allowing gaps
+/// of two pixels. `horizontal` looks for edges between rows.
+func runs(_ image: Bitmap, in box: Box, horizontal: Bool, minimum: Int, threshold: Int) -> [Run] {
+    var found: [Run] = []
+    let lines = horizontal ? (box.y + 1)..<(box.maxY - 1) : (box.x + 1)..<(box.maxX - 1)
+    let along = horizontal ? box.x..<box.maxX : box.y..<box.maxY
+    for line in lines {
+        var start: Int?
+        var last = -10
+        func close() {
+            if let s = start, last - s + 1 >= minimum { found.append(Run(at: line, start: s, end: last + 1)) }
+            start = nil
+        }
+        for position in along {
+            let jump = horizontal
+                ? distance(image.colour(position, line - 1), image.colour(position, line + 1))
+                : distance(image.colour(line - 1, position), image.colour(line + 1, position))
+            guard jump >= threshold else { continue }
+            if position - last > 3 { close() }
+            if start == nil { start = position }
+            last = position
+        }
+        close()
+    }
+    return found
+}
+
+/// The small picture in a top corner of `tile`: a top and a bottom edge of the same extent, with
+/// a side edge at each end, starting in the tile's top fifth.
+func inset(_ image: Bitmap, in tile: Box) -> Box? {
+    let threshold = 28
+    let horizontal = runs(image, in: tile, horizontal: true, minimum: tile.w / 12, threshold: threshold)
+        .filter { $0.length < tile.w * 2 / 3 }
+    let vertical = runs(image, in: tile, horizontal: false, minimum: tile.h / 25, threshold: threshold)
+        .filter { $0.length < tile.h * 2 / 3 }
+    let tops = horizontal.filter { $0.at < tile.y + tile.h / 5 }
+    var best: (Box, Int)?
+    for top in tops {
+        let tolerance = max(4, top.length / 15)
+        for bottom in horizontal where bottom.at > top.at + top.length / 4 && bottom.at < tile.y + tile.h * 3 / 5
+            && abs(bottom.start - top.start) <= tolerance && abs(bottom.end - top.end) <= tolerance {
+            let span = bottom.at - top.at
+            let reach = top.length / 3
+            func side(near x: Int, outward: Int) -> Run? {
+                vertical.filter { run in
+                    let offset = (run.at - x) * outward
+                    return offset >= -2 && offset <= reach && run.start >= top.at - 3 && run.end <= bottom.at + 3
+                        && run.length * 2 >= span
+                }.max { $0.length < $1.length }
+            }
+            guard let left = side(near: top.start, outward: -1), let right = side(near: top.end, outward: 1)
+            else { continue }
+            let box = Box(x: left.at, y: top.at, w: right.at - left.at, h: span)
+            guard box.w * box.h * 4 < tile.w * tile.h else { continue }
+            let score = top.length + bottom.length + left.length + right.length
+            if score > best?.1 ?? 0 { best = (box, score) }
+        }
+    }
+    return best?.0
+}
+
+// MARK: - Main
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+var seeds: [(Int, Int)] = []
+var turn: Bool?
+var expect: String?
+var backdrop = Backdrop.plum
+var region: Box?
+var files: [String] = []
+func number(_ text: String) -> [Int] { text.split(separator: ",").compactMap { Int($0) } }
+while !arguments.isEmpty {
+    let argument = arguments.removeFirst()
+    switch argument {
+    case "--seed":
+        let xy = number(arguments.removeFirst())
+        seeds.append((xy[0], xy[1]))
+    case "--region":
+        let r = number(arguments.removeFirst())
+        region = Box(x: r[0], y: r[1], w: r[2], h: r[3])
+    case "--turned": turn = arguments.removeFirst() == "cw"
+    case "--expect": expect = arguments.removeFirst()
+    case "--background": backdrop = Backdrop(rawValue: arguments.removeFirst()) ?? .plum
+    default: files.append(argument)
+    }
+}
+
+var failed = false
+func check(_ name: String, _ value: Double, _ range: ClosedRange<Double>) {
+    let ok = range.contains(value)
+    failed = failed || !ok
+    print(String(format: "  %@ %@: %.3f, wanted %.3f...%.3f", ok ? "PASS" : "FAIL", name, value,
+                 range.lowerBound, range.upperBound))
+}
+
+for file in files {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else {
+        print("\(file): can't read")
+        failed = true
+        continue
+    }
+    var bitmap = Bitmap(image)
+    if let region, let cropped = image.cropping(to: CGRect(x: region.x, y: region.y, width: region.w, height: region.h)) {
+        bitmap = Bitmap(cropped)
+    }
+    if let turn { bitmap = bitmap.turned(clockwise: turn) }
+    let edges = (0..<bitmap.width).flatMap { [($0, 2), ($0, bitmap.height - 3)] }
+        + (0..<bitmap.height).flatMap { [(2, $0), (bitmap.width - 3, $0)] }
+    let mask = background(bitmap, seeds: seeds.isEmpty ? edges : seeds, backdrop: backdrop)
+    let tiles = patches(bitmap, background: mask, minimumShare: 0.02)
+    print("\(file) (\(bitmap.width)x\(bitmap.height)\(turn.map { $0 ? ", turned clockwise" : ", turned anticlockwise" } ?? ""))")
+    var found: [(Box, Box?)] = []
+    for (index, tile) in tiles.enumerated() {
+        let small = inset(bitmap, in: tile)
+        found.append((tile, small))
+        print(String(
+            format: "  tile %d: x %d y %d %dx%d ratio %.3f, %.1f%% of the height, %.1f%% of the width",
+            index + 1, tile.x, tile.y, tile.w, tile.h, tile.ratio,
+            100 * Double(tile.h) / Double(bitmap.height), 100 * Double(tile.w) / Double(bitmap.width)))
+        if let small {
+            print(String(
+                format: "    inset: x %d y %d %dx%d ratio %.3f", small.x, small.y, small.w, small.h, small.ratio))
+        }
+    }
+    // The two largest in reading order as seen: top to bottom, then left to right.
+    let ordered = found.prefix(2).sorted { abs($0.0.y - $1.0.y) > 20 ? $0.0.y < $1.0.y : $0.0.x < $1.0.x }
+    switch expect {
+    case "own":
+        // This person's both cameras big, the partner in the strip before it.
+        guard let own = found.max(by: { $0.0.w * $0.0.h < $1.0.w * $1.0.h }) else { failed = true; continue }
+        check("own tile ratio", own.0.ratio, 0.73...0.77)
+        check("own tile share of the height", Double(own.0.h) / Double(bitmap.height), 0.58...0.68)
+        if let small = own.1 { check("inset ratio", small.ratio, 1.28...1.38) } else {
+            print("  FAIL inset: not found")
+            failed = true
+        }
+    case "partner":
+        guard ordered.count >= 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        check("main tile ratio", ordered[0].0.ratio, 0.73...0.77)
+        check("other tile ratio", ordered[1].0.ratio, 1.28...1.38)
+    default: break
+    }
+}
+exit(failed ? 1 : 0)

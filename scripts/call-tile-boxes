@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Measures the video tiles in call screenshots, such as scripts/scenario-screenshot's or a
+# reference picture, and prints each tile's box in pixels, its width over its height and its share
+# of the screen, with the small picture in a tile's top corner when one is there.
+#
+#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner] [--seed x,y]... [--region x,y,w,h] <png>...
+#
+# The background is the stage's plum (or --background black) that reaches the screenshot's edges, or each
+# --seed, such as a point between two tiles of a reference whose corners are not background.
+# --region measures only that part of the picture, such as the phone's screen in a photo of one.
+# --turned turns the picture a quarter clockwise (cw) or anticlockwise (ccw) first, so a stage
+# turned sideways reads as the person sees it.
+#
+# --expect checks FaceTime's proportions for both cameras and exits 1 when one misses:
+#   own      this person's tile 3:4 (0.75 +- 0.02) and 58 to 68 percent of the height, with a
+#            4:3 inset (1.33 +- 0.05)
+#   partner  the first of the two largest tiles 3:4 and the second 4:3, in reading order as seen
+set -euo pipefail
+
+root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
+build=$(mktemp -d "${TMPDIR:-/tmp}/call-tile-boxes.XXXXXX")
+trap 'rm -rf "$build"' EXIT
+swiftc -O -o "$build/call-tile-boxes" "$root/scripts/lib/call-tile-boxes.swift"
+"$build/call-tile-boxes" "$@"
