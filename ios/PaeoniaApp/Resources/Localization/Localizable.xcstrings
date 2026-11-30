@@ -26102,13 +26102,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check your signal and try again."
+            "value" : "Check your signal."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sjekk dekningen og prøv igjen."
+            "value" : "Sjekk dekningen."
           }
         }
       }
@@ -26163,24 +26163,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se hverandre på kartet."
-          }
-        }
-      }
-    },
-    "home.map.currentUnknown.title" : {
-      "comment" : "Title shown in the Us tab map tile when this user has not shared location yet.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share your location"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Del posisjonen din"
           }
         }
       }

@@ -47,7 +47,6 @@ struct CoupleMapCard: View {
         case .currentUnknown, .startingToShare:
             emptyCard(
                 MapEmptyState(
-                    title: .homeMapCurrentUnknownTitle,
                     message: .homeMapCurrentUnknownMessage,
                     systemImage: "location.slash.fill",
                     actionTitle: .homeMapCurrentUnknownButton,

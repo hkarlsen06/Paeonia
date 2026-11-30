@@ -9,7 +9,7 @@ import SwiftUI
 /// row read as "the two of you", so the icon is left out when the heart row shows.
 /// `CoupleMapCard` adds the rounded frame, stroke, and shadow around it.
 struct MapEmptyState: View {
-    let title: LocalizedStringResource
+    var title: LocalizedStringResource?
     var message: LocalizedStringResource?
     let systemImage: String
     var actionTitle: LocalizedStringResource?
@@ -67,9 +67,11 @@ struct MapEmptyState: View {
                     .transition(.opacity)
             }
 
-            Text(title)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
+            if let title {
+                Text(title)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+            }
 
             if let message {
                 Text(message)

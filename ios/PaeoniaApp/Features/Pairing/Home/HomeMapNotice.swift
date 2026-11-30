@@ -4,7 +4,7 @@ import SwiftUI
 struct HomeMapNotice {
     /// Which situation this is, so a "Not now" covers only this one.
     var id = ""
-    let title: LocalizedStringResource
+    let title: LocalizedStringResource?
     let message: LocalizedStringResource?
     let systemImage: String
     var actionTitle: LocalizedStringResource?
@@ -49,7 +49,7 @@ struct HomeMapNotice {
             return nil
         case .currentUnknown, .startingToShare:
             self.init(
-                title: .homeMapCurrentUnknownTitle,
+                title: nil,
                 message: .homeMapCurrentUnknownMessage,
                 systemImage: "location.slash.fill",
                 actionTitle: .homeMapCurrentUnknownButton,
@@ -115,7 +115,7 @@ struct HomeMapNotice {
     }
 
     private init(
-        title: LocalizedStringResource,
+        title: LocalizedStringResource?,
         message: LocalizedStringResource?,
         systemImage: String,
         actionTitle: LocalizedStringResource? = nil,
@@ -147,9 +147,11 @@ struct HomeMapNoticeView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .accessibilityHidden(true)
-            Text(notice.title)
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaTextPrimary)
+            if let title = notice.title {
+                Text(title)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+            }
             if let message = notice.message {
                 Text(message)
                     .font(PaeoniaTypography.caption)
