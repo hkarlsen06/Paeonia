@@ -6,7 +6,7 @@ import simd
 /// camera looks at a point on the board, the middle unless a pinch slid it. Yaw is
 /// free and turns with a two-finger twist. Pitch stays at its default. Zoom is a share
 /// of the default distance. Pure math, so the camera is testable.
-nonisolated struct LudoCameraPose: Equatable, Sendable {
+nonisolated struct LudoCameraPose: Equatable, Sendable, Codable {
     /// Radians around the vertical axis. 0 looks at the board from the front.
     var yaw = LudoCameraPose.defaultYaw
     /// Radians above the board.
@@ -34,6 +34,22 @@ nonisolated struct LudoCameraPose: Equatable, Sendable {
         pose.pan = simd_clamp(pan, SIMD2(repeating: -reach), SIMD2(repeating: reach))
         return pose
     }
+
+    /// The pose the person last left the camera at on this phone, so the board opens
+    /// the way they like it. The default view until they move it.
+    static var remembered: LudoCameraPose {
+        guard let data = UserDefaults.standard.data(forKey: rememberedKey),
+              let pose = try? JSONDecoder().decode(LudoCameraPose.self, from: data)
+        else { return .home }
+        return pose.clamped
+    }
+
+    func remember() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        UserDefaults.standard.set(data, forKey: Self.rememberedKey)
+    }
+
+    private static let rememberedKey = "paeonia.games.ludo.cameraPose"
 
     /// A pose part of the way to another one. Yaw takes the short way round.
     func blended(to other: LudoCameraPose, amount: Double) -> LudoCameraPose {

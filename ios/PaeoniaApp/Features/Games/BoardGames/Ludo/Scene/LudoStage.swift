@@ -63,8 +63,8 @@ final class LudoStage {
 
     /// How far the camera stands for the view's shape, nil until the shape is known.
     var fit: LudoCameraFit?
-    /// What the person's hands have done to the camera.
-    var pose = LudoCameraPose.home
+    /// What the person's hands have done to the camera. It starts where they left it.
+    var pose = LudoCameraPose.remembered
     /// The pose when two fingers went down. A pinch and a twist both start from it.
     var zoomStart: LudoCameraPose?
     /// The board point (x, z) under the fingers when the pinch began.

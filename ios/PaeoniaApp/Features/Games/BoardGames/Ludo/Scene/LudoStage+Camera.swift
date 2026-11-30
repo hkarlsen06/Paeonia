@@ -95,6 +95,7 @@ extension LudoStage {
     }
 
     private func notifyCameraSettled() {
+        pose.remember()
         if let rig { onCameraSettled?(rig) }
     }
 }
