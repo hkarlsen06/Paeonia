@@ -2,16 +2,17 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-/// Where each video goes in a photo of the call, and how a photo and every frame of its Live clip
+/// Where each picture goes in a photo of the call, and how a photo and every frame of its Live clip
 /// are drawn. A photo is the call screen's stage as the person arranged it, so which video is big,
-/// the previews' corner, and every video's place, shape and rounded corners carry over. The controls,
-/// the top bar and the place pill do not. Plum fills what the videos leave. Every photo has one shape,
-/// 9:16 while the person holds the phone upright and 16:9 while they hold it on its side, so the memory's
-/// photos match. The layout is `CallStageLayout` run again on that canvas, which keeps the photo and the
-/// screen on one layout calculation. `docs/calling-plan.md` has the decision.
+/// the previews' corner, and every picture's place, shape and rounded corners carry over, a video of
+/// two cameras as its halves or its inset. The controls, the top bar and the place pill do not. Plum
+/// fills what the videos leave. Every photo has one shape, 9:16 while the person holds the phone upright
+/// and 16:9 while they hold it on its side, so the memory's photos match. The layout is
+/// `CallStageLayout` run again on that canvas, which keeps the photo and the screen on one layout
+/// calculation. `docs/calling-plan.md` has the decision.
 nonisolated struct CallPhotoLayout: Equatable, Sendable {
     struct Tile: Equatable, Sendable {
-        let source: CallVideoSource
+        let video: CallStageVideo
         /// Measured from the canvas's top left, in points.
         let frame: CGRect
         let cornerRadius: CGFloat
@@ -22,7 +23,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     /// In drawing order, the big video first.
     let tiles: [Tile]
 
-    /// Nil while no video of the stage has a picture to take, or while `screen` is unknown. `screen` is
+    /// Nil while no picture of the stage has a frame to take, or while `screen` is unknown. `screen` is
     /// the call screen's size in points. The canvas is wide when the stage looks wide to the person,
     /// turned or on an iPad on its side, and its shorter side is the stage's, so the previews keep the
     /// size they have on screen.
@@ -37,14 +38,14 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
             margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
             corner: corner, turn: .none, sharedScreen: .fitted, isSideways: turn.isSideways)
-        let tiles = stage.sources.compactMap { source -> Tile? in
-            guard source.hasPicture(in: session), let tile = layout.tiles[source] else { return nil }
+        let tiles = stage.videos(in: session).compactMap { video -> Tile? in
+            guard video.hasPicture(in: session), let tile = layout.videos[video] else { return nil }
             return Tile(
-                source: source,
+                video: video,
                 frame: CGRect(
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
-                cornerRadius: source.cornerRadius(isMain: source == stage.main, width: tile.size.width))
+                cornerRadius: tile.cornerRadius)
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))
@@ -55,8 +56,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     /// they start level. The photo's canvas has no room for the controls, so its screen runs out of width
     /// first and sits in the middle of a taller room, and previews left at the room's edge stood above it.
     private static func lined(_ tiles: [Tile], upWith main: CallVideoSource?, corner: CallPreviewCorner) -> [Tile] {
-        guard main == .partnerScreen, let screen = tiles.first(where: { $0.source == .partnerScreen })?.frame,
-              let stack = tiles.filter({ $0.source != .partnerScreen }).map(\.frame)
+        guard main == .partnerScreen, let screen = tiles.first(where: { $0.video == .partnerScreen })?.frame,
+              let stack = tiles.filter({ $0.video != .partnerScreen }).map(\.frame)
                   .reduce(nil, { $0?.union($1) ?? $1 })
         else { return tiles }
         let isColumn = stack.maxX <= screen.minX || stack.minX >= screen.maxX
@@ -70,9 +71,9 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 : max(screen.maxX - stack.maxX, min(0, screen.minX - stack.minX)), height: 0)
         }
         return tiles.map { tile in
-            guard tile.source != .partnerScreen else { return tile }
+            guard tile.video != .partnerScreen else { return tile }
             return Tile(
-                source: tile.source, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
+                video: tile.video, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
                 cornerRadius: tile.cornerRadius)
         }
     }
@@ -84,12 +85,12 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
 
     /// The canvas drawn `pixelSize` big, with each tile's `images` filling its place, upright and
     /// mirrored the way the call screen shows them. A tile without an image stays plum.
-    func composited(_ images: [CallVideoSource: CIImage], pixelSize: CGSize) -> CIImage {
+    func composited(_ images: [CallStageVideo: CIImage], pixelSize: CGSize) -> CIImage {
         let canvas = CGRect(origin: .zero, size: pixelSize)
         let scale = CGSize(width: pixelSize.width / size.width, height: pixelSize.height / size.height)
         var result = CIImage(color: CIColor(color: .paeoniaBackgroundPrimary)).cropped(to: canvas)
         for tile in tiles {
-            guard let image = images[tile.source], image.extent.width > 0, image.extent.height > 0 else { continue }
+            guard let image = images[tile.video], image.extent.width > 0, image.extent.height > 0 else { continue }
             // Core Image counts from the bottom left, and the layout from the top left.
             let rect = CGRect(
                 x: tile.frame.minX * scale.width, y: pixelSize.height - tile.frame.maxY * scale.height,
@@ -116,13 +117,13 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     }
 }
 
-nonisolated extension CallVideoSource {
-    /// This video has a picture to take. A camera that is on shows one at once, and the partner's
-    /// camera and screen show one once their first frame has given them a shape.
+nonisolated extension CallStageVideo {
+    /// This picture has a frame to take. A camera of this person's that is on shows one at once, and
+    /// the partner's cameras and screen show one once their first frame has given them a shape.
     func hasPicture(in session: CallSession) -> Bool {
         switch self {
         case .local: true
-        case .partner: session.partnerMainPicture.aspectRatio != nil
+        case let .partner(lane): session.partnerPictures[lane].aspectRatio != nil
         case .partnerScreen: session.partnerScreenAspectRatio != nil
         }
     }

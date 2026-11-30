@@ -15,7 +15,7 @@ extension CallEngine {
         case .active, .reconnecting: break
         case .ringing, .connecting, .ended: return
         }
-        let feeds = Dictionary(uniqueKeysWithValues: layout.tiles.map { ($0.source, feed(of: $0.source)) })
+        let feeds = Dictionary(uniqueKeysWithValues: layout.tiles.map { ($0.video, feed(of: $0.video)) })
         let images = feeds.compactMapValues { $0.snapshot() }
         guard !images.isEmpty, let keep = center?.keepPhoto else {
             photoNoticeChanged(.failed, in: run)
@@ -42,10 +42,10 @@ extension CallEngine {
         }
     }
 
-    private func feed(of source: CallVideoSource) -> CallVideoFeed {
-        switch source {
-        case .local: localCameraFeeds.main
-        case .partner: partnerCameraFeeds.main
+    private func feed(of video: CallStageVideo) -> CallVideoFeed {
+        switch video {
+        case let .local(lane): localCameraFeeds.lanes[lane]
+        case let .partner(lane): partnerCameraFeeds.lanes[lane]
         case .partnerScreen: partnerScreen
         }
     }
@@ -101,7 +101,7 @@ nonisolated struct CallPhoto: Sendable {
 
     /// Compressing takes a noticeable moment, so it runs off the main actor.
     @concurrent
-    static func make(layout: CallPhotoLayout, images: [CallVideoSource: CGImage], scale: CGFloat) async -> CallPhoto? {
+    static func make(layout: CallPhotoLayout, images: [CallStageVideo: CGImage], scale: CGFloat) async -> CallPhoto? {
         guard let image = image(layout: layout, images: images, scale: scale),
               let jpeg = ImageCompressor.compress(image)?.data, let thumbnail = thumbnail(of: image)
         else { return nil }
@@ -109,7 +109,7 @@ nonisolated struct CallPhoto: Sendable {
     }
 
     /// The photo itself, `scale` pixels to the point.
-    static func image(layout: CallPhotoLayout, images: [CallVideoSource: CGImage], scale: CGFloat) -> UIImage? {
+    static func image(layout: CallPhotoLayout, images: [CallStageVideo: CGImage], scale: CGFloat) -> UIImage? {
         let size = CGSize(width: (layout.size.width * scale).rounded(), height: (layout.size.height * scale).rounded())
         let canvas = layout.composited(images.mapValues { CIImage(cgImage: $0) }, pixelSize: size)
         let sRGB = CGColorSpace(name: CGColorSpace.sRGB)
@@ -127,18 +127,18 @@ nonisolated struct CallPhoto: Sendable {
     }
 }
 
-/// The frames of the moment around a shutter press, of each video in the photo's layout. The ones
+/// The frames of the moment around a shutter press, of each picture in the photo's layout. The ones
 /// before the shutter are held at once, so a call that ends or a camera that turns off meanwhile
 /// still leaves a clip, only shorter.
 @MainActor
 struct CallMomentRecording {
     private let shutter: TimeInterval
     private let layout: CallPhotoLayout
-    private let feeds: [CallVideoSource: CallVideoFeed]
-    private let before: [CallVideoSource: CallMotion.Side]
+    private let feeds: [CallStageVideo: CallVideoFeed]
+    private let before: [CallStageVideo: CallMotion.Side]
     private let soundBefore: CallSoundHistory.Piece?
 
-    init(layout: CallPhotoLayout, feeds: [CallVideoSource: CallVideoFeed]) {
+    init(layout: CallPhotoLayout, feeds: [CallStageVideo: CallVideoFeed]) {
         let shutter = ProcessInfo.processInfo.systemUptime
         self.shutter = shutter
         self.layout = layout
@@ -154,8 +154,8 @@ struct CallMomentRecording {
     func finish() async -> PreparedVideo? {
         try? await Task.sleep(for: .seconds(CallMotion.after + CallSoundHistory.latestArrival))
         let (start, end) = (shutter.nextUp, shutter + CallMotion.after)
-        let sides = feeds.compactMap { source, feed in
-            Self.joined(before[source], Self.side(of: feed, from: start, through: end)).map { (source, $0) }
+        let sides = feeds.compactMap { video, feed in
+            Self.joined(before[video], Self.side(of: feed, from: start, through: end)).map { (video, $0) }
         }
         let times = sides.flatMap { $0.1.frames.map(\.time) }
         guard let first = times.min(), let last = times.max() else { return nil }

@@ -209,16 +209,14 @@
 
     /// Saves the call's photo through the app's own `keepPhoto`, so the flow's memories get it as a
     /// real call's would. Robin's photo stands for their camera, Alex's for Alex's, and a day's plans for
-    /// Robin's screen. Its moving part slowly zooms in on the big video, written by `CallMotion`.
+    /// Robin's screen (`DeveloperCallStills`). Its moving part slowly zooms in on the big video, written
+    /// by `CallMotion`.
     func takePhoto(_ layout: CallPhotoLayout, scale: CGFloat) {
       guard let center, let session = center.session, let keep = center.keepPhoto else { return }
-      let wideScreen = (session.partnerScreenAspectRatio ?? 0) > 1
-      let pictures: [CallVideoSource: CGImage?] = [
-        .partner: Self.image(DeveloperAvatarFixture.partnerPhoto),
-        .local: Self.image(DeveloperAvatarFixture.ownPhoto),
-        .partnerScreen: DeveloperSharedScreen.image(wide: wideScreen)?.cgImage,
-      ]
-      let images = pictures.compactMapValues { $0 }
+      let pictures = layout.tiles.compactMap { tile in
+        DeveloperCallStills.image(for: tile.video, in: session)?.cgImage.map { (tile.video, $0) }
+      }
+      let images = Dictionary(uniqueKeysWithValues: pictures)
       guard !images.isEmpty else {
         center.session?.photoNotice = .failed
         return
@@ -233,10 +231,6 @@
         }
         center.session?.photoNotice = .taken(id: UUID(), thumbnail: photo.thumbnail, memoryID: memoryID)
       }
-    }
-
-    private static func image(_ mediaAssetID: UUID) -> CGImage? {
-      DeveloperAvatarFixture.photoData(for: mediaAssetID).flatMap(UIImage.init(data:))?.cgImage
     }
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {

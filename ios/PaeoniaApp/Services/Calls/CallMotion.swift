@@ -35,7 +35,7 @@ nonisolated enum CallMotion {
     /// that never answers, as the simulator's does while it records the screen, cannot hold up the
     /// photo. A clip that finishes later is deleted.
     static func make(
-        layout: CallPhotoLayout, sides: [CallVideoSource: Side], moment: ClosedRange<TimeInterval>,
+        layout: CallPhotoLayout, sides: [CallStageVideo: Side], moment: ClosedRange<TimeInterval>,
         sound: CallSoundHistory.Piece?, within limit: Duration
     ) async -> PreparedVideo? {
         await withCheckedContinuation { (continuation: CheckedContinuation<PreparedVideo?, Never>) in
@@ -73,7 +73,7 @@ nonisolated enum CallMotion {
     /// keeps moving without it.
     @concurrent
     static func make(
-        layout: CallPhotoLayout, sides: [CallVideoSource: Side], moment: ClosedRange<TimeInterval>,
+        layout: CallPhotoLayout, sides: [CallStageVideo: Side], moment: ClosedRange<TimeInterval>,
         sound: CallSoundHistory.Piece?
     ) async -> PreparedVideo? {
         guard !sides.isEmpty, moment.upperBound - moment.lowerBound >= shortest else { return nil }
@@ -127,7 +127,7 @@ nonisolated enum CallMotion {
     }
 
     private static func write(
-        layout: CallPhotoLayout, sides: [CallVideoSource: Side], timeline: Timeline, size: CGSize, to url: URL
+        layout: CallPhotoLayout, sides: [CallStageVideo: Side], timeline: Timeline, size: CGSize, to url: URL
     ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -172,7 +172,7 @@ nonisolated enum CallMotion {
     /// Returns the time of the last frame.
     private static func append(
         layout: CallPhotoLayout,
-        sides: [CallVideoSource: Side],
+        sides: [CallStageVideo: Side],
         timeline: Timeline,
         size: CGSize,
         to receiver: AVAssetWriterInput.PixelBufferReceiver

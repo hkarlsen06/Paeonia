@@ -177,6 +177,13 @@
   @MainActor
   enum DeveloperCallStills {
     static func view(for video: CallStageVideo, in session: CallSession?) -> UIView {
+      let view = UIImageView(image: image(for: video, in: session))
+      view.contentMode = .scaleAspectFill
+      view.backgroundColor = .black
+      return view
+    }
+
+    static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
       let isSquare = session.map { !$0.arrangement(of: video.source).isWhole } ?? false
       let image: UIImage? = switch video {
@@ -185,10 +192,7 @@
         picture(lane, person: DeveloperAvatarFixture.partnerPhoto, place: "scenario-memory-oslo-frogner")
       case .partnerScreen: DeveloperSharedScreen.image(wide: wideScreen)
       }
-      let view = UIImageView(image: isSquare ? image.map(square) : image)
-      view.contentMode = .scaleAspectFill
-      view.backgroundColor = .black
-      return view
+      return isSquare ? image.map(square) : image
     }
 
     private static func picture(_ lane: CallCameraLane, person: UUID, place: String) -> UIImage? {

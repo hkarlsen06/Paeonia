@@ -27,7 +27,7 @@ struct CallPhotoTests {
         let layout = try Self.layout(main: .partner, previews: [.local], arrangement: Arrangement(
             corner: .initial, isSideways: isSideways))
 
-        for shot in try await Self.shots(of: layout, [.partner: .red, .local: .blue]) {
+        for shot in try await Self.shots(of: layout, [.partner(.first): .red, .local(.first): .blue]) {
             let shape = CGFloat(shot.width) / CGFloat(shot.height)
             #expect(abs(shape - (isSideways ? 16 / 9 : 9 / 16)) < 0.01)
         }
@@ -36,25 +36,25 @@ struct CallPhotoTests {
     @Test(arguments: arrangements)
     func aFittedSharedScreenWithBothCamerasShowsEachWhereTheLayoutPutsIt(arrangement: Arrangement) async throws {
         let layout = try Self.layout(main: .partnerScreen, previews: [.partner, .local], arrangement: arrangement)
-        let colors: [CallVideoSource: UIColor] = [.partnerScreen: .green, .partner: .red, .local: .blue]
+        let colors: [CallStageVideo: UIColor] = [.partnerScreen: .green, .partner(.first): .red, .local(.first): .blue]
 
         for shot in try await Self.shots(of: layout, colors) {
-            for (source, color) in colors {
-                #expect(Self.shows(color, in: shot, at: Self.middle(of: source, in: layout)), "\(source)")
+            for (video, color) in colors {
+                #expect(Self.shows(color, in: shot, at: Self.middle(of: video, in: layout)), "\(video)")
             }
         }
-        for source in [CallVideoSource.partner, .local] {
-            let spot = Self.middle(of: source, in: layout)
-            #expect((spot.y < 0.5) == (arrangement.corner.vertical == .top), "\(source) vertical")
-            #expect((spot.x < 0.5) == (arrangement.corner.horizontal == .leading), "\(source) horizontal")
+        for video in [CallStageVideo.partner(.first), .local(.first)] {
+            let spot = Self.middle(of: video, in: layout)
+            #expect((spot.y < 0.5) == (arrangement.corner.vertical == .top), "\(video) vertical")
+            #expect((spot.x < 0.5) == (arrangement.corner.horizontal == .leading), "\(video) horizontal")
         }
     }
 
     @Test(arguments: arrangements)
     func thePreviewsStartLevelWithTheSharedScreen(arrangement: Arrangement) throws {
         let layout = try Self.layout(main: .partnerScreen, previews: [.partner, .local], arrangement: arrangement)
-        let screen = try #require(layout.tiles.first { $0.source == .partnerScreen }?.frame)
-        let stack = layout.tiles.filter { $0.source != .partnerScreen }.map(\.frame).reduce(CGRect.null) {
+        let screen = try #require(layout.tiles.first { $0.video == .partnerScreen }?.frame)
+        let stack = layout.tiles.filter { $0.video != .partnerScreen }.map(\.frame).reduce(CGRect.null) {
             $0.union($1)
         }
 
@@ -71,7 +71,9 @@ struct CallPhotoTests {
             main: .partnerScreen, previews: [.partner, .local], arrangement: Arrangement(corner: .initial))
         let spot = try #require(Self.spotNoVideoCovers(in: layout))
 
-        for shot in try await Self.shots(of: layout, [.partnerScreen: .green, .partner: .red, .local: .blue]) {
+        for shot in try await Self.shots(
+            of: layout, [.partnerScreen: .green, .partner(.first): .red, .local(.first): .blue]
+        ) {
             #expect(Self.shows(.paeoniaBackgroundPrimary, in: shot, at: spot))
         }
     }
@@ -81,10 +83,10 @@ struct CallPhotoTests {
         arrangement: Arrangement
     ) async throws {
         let layout = try Self.layout(main: .partner, previews: [.local], arrangement: arrangement)
-        let own = Self.middle(of: .local, in: layout)
+        let own = Self.middle(of: .local(.first), in: layout)
         let opposite = CGPoint(x: 1 - own.x, y: 1 - own.y)
 
-        for shot in try await Self.shots(of: layout, [.partner: .red, .local: .blue]) {
+        for shot in try await Self.shots(of: layout, [.partner(.first): .red, .local(.first): .blue]) {
             #expect(Self.shows(.blue, in: shot, at: own))
             #expect(Self.shows(.red, in: shot, at: opposite))
             #expect(Self.shows(.red, in: shot, at: CGPoint(x: 0.5, y: 0.5)))
@@ -96,11 +98,72 @@ struct CallPhotoTests {
         let layout = try Self.layout(
             main: .partner, previews: [], arrangement: Arrangement(corner: .initial), partnerAspectRatio: 16 / 9)
 
-        for shot in try await Self.shots(of: layout, [.partner: .red]) {
+        for shot in try await Self.shots(of: layout, [.partner(.first): .red]) {
             #expect(Self.shows(.red, in: shot, at: CGPoint(x: 0.5, y: 0.5)))
             #expect(Self.shows(.paeoniaBackgroundPrimary, in: shot, at: CGPoint(x: 0.5, y: 0.05)))
             #expect(Self.shows(.paeoniaBackgroundPrimary, in: shot, at: CGPoint(x: 0.5, y: 0.95)))
         }
+    }
+
+    @Test(arguments: [false, true])
+    func aPartnerWithBothCamerasShowsEachSquareWholeWithTheMainFirst(isSideways: Bool) async throws {
+        let layout = try Self.layout(
+            main: .partner, previews: [], arrangement: Arrangement(corner: .initial, isSideways: isSideways),
+            partnerAspectRatio: CallCameraCrop.aspectRatio, configure: Self.partnerSendsBothCameras)
+        let main = try #require(Self.frame(of: .partner(.second), in: layout))
+        let other = try #require(Self.frame(of: .partner(.first), in: layout))
+        let colors: [CallStageVideo: UIColor] = [.partner(.second): .red, .partner(.first): .green]
+
+        #expect(abs(main.width - main.height) < 0.5)
+        #expect(abs(other.width - other.height) < 0.5)
+        if isSideways {
+            #expect(main.maxX < other.minX)
+        } else {
+            #expect(main.maxY < other.minY)
+        }
+        let between = CGPoint(
+            x: (main.midX + other.midX) / 2 / layout.size.width, y: (main.midY + other.midY) / 2 / layout.size.height)
+        for shot in try await Self.shots(of: layout, colors) {
+            for (video, color) in colors {
+                #expect(Self.shows(color, in: shot, at: Self.middle(of: video, in: layout)), "\(video)")
+            }
+            #expect(Self.shows(.paeoniaBackgroundPrimary, in: shot, at: between), "the gap between the cameras")
+        }
+    }
+
+    @Test
+    func aSenderWithBothCamerasShowsTheMainWholeWithTheOtherSmallInItsCorner() async throws {
+        let layout = try Self.layout(
+            main: .partner, second: .local, previews: [], arrangement: Arrangement(corner: .initial),
+            configure: Self.localSendsBothCameras)
+        let main = try #require(Self.frame(of: .local(.second), in: layout))
+        let inset = try #require(Self.frame(of: .local(.first), in: layout))
+        let partner = try #require(Self.frame(of: .partner(.first), in: layout))
+        let colors: [CallStageVideo: UIColor] = [.partner(.first): .red, .local(.second): .green, .local(.first): .blue]
+
+        #expect(abs(main.width - main.height) < 0.5)
+        #expect(partner.maxY <= main.minY)
+        #expect(main.contains(inset))
+        #expect(inset.width < main.width / 2)
+        #expect(abs(inset.width - inset.height) < 0.5)
+        let clearOfInset = Self.share(of: main, in: layout, x: 0.75, y: 0.75)
+        for shot in try await Self.shots(of: layout, colors) {
+            #expect(Self.shows(.blue, in: shot, at: Self.middle(of: .local(.first), in: layout)))
+            #expect(Self.shows(.green, in: shot, at: clearOfInset))
+            #expect(Self.shows(.red, in: shot, at: Self.middle(of: .partner(.first), in: layout)))
+        }
+    }
+
+    @Test
+    func aCameraThatHasNoFrameYetIsLeftOutOfThePhoto() throws {
+        let layout = try Self.layout(
+            main: .partner, previews: [], arrangement: Arrangement(corner: .initial)
+        ) { session in
+            Self.partnerSendsBothCameras(&session)
+            session.partnerPictures.first.aspectRatio = nil
+        }
+
+        #expect(layout.tiles.map(\.video) == [.partner(.second)])
     }
 
     @Test
@@ -124,12 +187,28 @@ struct CallPhotoTests {
         #expect(abs(layout.size.width / layout.size.height - 16.0 / 9) < 0.001)
         #expect(layout.size.height == 834)
     }
+}
 
+extension CallPhotoTests {
     private static let screen = CGSize(width: 393, height: 852)
 
+    /// The partner sends both cameras as squares, the one on the second lane main.
+    private static func partnerSendsBothCameras(_ session: inout CallSession) {
+        session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: CallCameraCrop.aspectRatio))
+    }
+
+    /// This person sends both cameras as squares, the one on the second lane main.
+    private static func localSendsBothCameras(_ session: inout CallSession) {
+        session.localCameras = CallLocalCameras(
+            plan: .off, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second))
+        session.localAspectRatios = CallByLane(repeating: CallCameraCrop.aspectRatio)
+    }
+
+    /// `configure` changes the call before the photo is laid out, such as to send both cameras.
     private static func layout(
-        main: CallVideoSource, previews: [CallVideoSource], arrangement: Arrangement,
-        partnerAspectRatio: CGFloat? = nil
+        main: CallVideoSource, second: CallVideoSource? = nil, previews: [CallVideoSource], arrangement: Arrangement,
+        partnerAspectRatio: CGFloat? = nil, configure: (inout CallSession) -> Void = { _ in }
     ) throws -> CallPhotoLayout {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.camera.isOn = true
@@ -138,13 +217,15 @@ struct CallPhotoTests {
         session.partnerPictures.first.aspectRatio = partnerAspectRatio ?? (arrangement.isSideways ? 16 / 9 : 9 / 16)
         session.isPartnerSharingScreen = true
         session.partnerScreenAspectRatio = 9 / 19.5
+        configure(&session)
         return try #require(CallPhotoLayout(
-            stage: CallStage(main: main, previews: previews), session: session, corner: arrangement.corner,
+            stage: CallStage(main: main, second: second, previews: previews), session: session,
+            corner: arrangement.corner,
             turn: arrangement.isSideways ? .left : .none, screen: screen))
     }
 
     /// The still, then a frame from the middle of the clip, both from the same videos.
-    private static func shots(of layout: CallPhotoLayout, _ colors: [CallVideoSource: UIColor]) async throws
+    private static func shots(of layout: CallPhotoLayout, _ colors: [CallStageVideo: UIColor]) async throws
         -> [CGImage]
     {
         let still = try #require(CallPhoto.image(
@@ -165,10 +246,20 @@ struct CallPhotoTests {
         return [still, middle]
     }
 
-    /// The middle of `source`'s place, as a share of the photo's width and height from its top left.
-    private static func middle(of source: CallVideoSource, in layout: CallPhotoLayout) -> CGPoint {
-        let frame = layout.tiles.first { $0.source == source }?.frame ?? .zero
-        return CGPoint(x: frame.midX / layout.size.width, y: frame.midY / layout.size.height)
+    /// The middle of `video`'s place, as a share of the photo's width and height from its top left.
+    private static func middle(of video: CallStageVideo, in layout: CallPhotoLayout) -> CGPoint {
+        share(of: frame(of: video, in: layout) ?? .zero, in: layout, x: 0.5, y: 0.5)
+    }
+
+    private static func frame(of video: CallStageVideo, in layout: CallPhotoLayout) -> CGRect? {
+        layout.tiles.first { $0.video == video }?.frame
+    }
+
+    /// The point `x` and `y` of the way across `frame`, as a share of the photo.
+    private static func share(of frame: CGRect, in layout: CallPhotoLayout, x: CGFloat, y: CGFloat) -> CGPoint {
+        CGPoint(
+            x: (frame.minX + frame.width * x) / layout.size.width,
+            y: (frame.minY + frame.height * y) / layout.size.height)
     }
 
     /// A spot clear of every video, with room around it, or nil when the videos leave none.
