@@ -143,13 +143,14 @@ struct PostPairingFlowModelTests {
     private func makeModel(
         store: TestPairingCelebrationStore,
         loader: PostPairingFakeLoader,
+        widgetKinds: [String] = [],
         loadTimeout: Duration = .seconds(5),
         drawing: WidgetDrawingViewModel? = nil
     ) -> PostPairingFlowModel {
         PostPairingFlowModel(
             store: store,
             loader: loader,
-            widgetConfigurations: PostPairingNoWidgets(),
+            widgetConfigurations: PostPairingWidgets(kinds: widgetKinds),
             loadTimeout: loadTimeout,
             drawingViewModel: drawing
         )
@@ -161,6 +162,34 @@ struct PostPairingFlowModelTests {
             uploader: WidgetCanvasUploadSpy(),
             draftStore: InMemoryWidgetDrawingDraftStore()
         )
+    }
+
+    private let picture = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+
+    /// A model on the open gift with the drawing screen open, as after Draw back.
+    private func makeDrawingBack(
+        widgetKinds: [String] = []
+    ) async -> (PostPairingFlowModel, TestPairingCelebrationStore) {
+        let store = TestPairingCelebrationStore()
+        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
+        let model = makeModel(
+            store: store,
+            loader: PostPairingFakeLoader(gift: .ready(.sample)),
+            widgetKinds: widgetKinds,
+            drawing: makeDrawingScreen()
+        )
+        model.prepare(context)
+        await model.start()
+        model.giftOpened()
+        model.drawBack(authorName: "Alex")
+        return (model, store)
+    }
+
+    private func stage(of model: PostPairingFlowModel) -> PostPairingFlowModel.SentDrawing.Stage? {
+        guard case let .sentDrawing(sent) = model.screen else {
+            return nil
+        }
+        return sent.stage
     }
 
     @Test func joinedPartnerStartsWithTheGift() async {
@@ -222,27 +251,18 @@ struct PostPairingFlowModelTests {
         #expect(model.isFinished)
     }
 
-    /// Unwrap, draw back, add the widget, and the sequence ends, which opens today's
-    /// question. The gift never shows again after that.
+    /// Unwrap, draw back, see it land, add the widget, and the sequence ends, which opens
+    /// today's question. The gift never shows again after that.
     @Test func joinerSequenceEndsAfterTheWidget() async throws {
-        let store = TestPairingCelebrationStore()
-        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
-        let drawingScreen = makeDrawingScreen()
-        let model = makeModel(
-            store: store,
-            loader: PostPairingFakeLoader(gift: .ready(.sample)),
-            drawing: drawingScreen
-        )
-        model.prepare(context)
-        await model.start()
-        model.giftOpened()
-        model.drawBack(authorName: "Alex")
-        drawingScreen.updateDrawing(firstDayStroke())
-        #expect(await drawingScreen.save())
+        let (model, store) = await makeDrawingBack()
 
-        model.drawingSent()
-        await model.moveOnAfterDrawing()
-        #expect(model.screen == .widgetNudge)
+        model.drawingSent(picture)
+        #expect(stage(of: model) == .landed(next: .widgetNudge))
+        #expect(!model.isDrawing)
+        #expect(!model.isFinished)
+
+        model.landedContinued()
+        #expect(stage(of: model) == .widgetNudge)
         #expect(!model.isFinished)
         model.widgetNudgeFinished()
 
@@ -253,6 +273,43 @@ struct PostPairingFlowModelTests {
         await restarted.start()
         #expect(restarted.screen == nil)
         #expect(restarted.isFinished)
+    }
+
+    /// With the widget on the Home Screen, Continue on the landed drawing is the end.
+    @Test func withTheWidgetContinuingFromTheLandedDrawingEnds() async {
+        let (model, _) = await makeDrawingBack(widgetKinds: [PaeoniaAppGroup.widgetKind])
+
+        model.drawingSent(picture)
+        #expect(stage(of: model) == .landed(next: .end))
+        #expect(!model.isFinished)
+
+        model.landedContinued()
+
+        #expect(model.isFinished)
+    }
+
+    /// The landed drawing is a step of its own, and the bar knows from the start whether
+    /// the widget step follows.
+    @Test func progressCountsTheLandedDrawingBeforeTheNudge() async {
+        let (missing, _) = await makeDrawingBack()
+        #expect(missing.onboardingStage == .firstDay(finished: 0, total: 1))
+        missing.drawingSent(picture)
+        #expect(missing.onboardingStage == .firstDay(finished: 1, total: 3))
+        missing.landedContinued()
+        #expect(missing.onboardingStage == .firstDay(finished: 2, total: 3))
+
+        let (installed, _) = await makeDrawingBack(widgetKinds: [PaeoniaAppGroup.widgetKind])
+        installed.drawingSent(picture)
+        #expect(installed.onboardingStage == .firstDay(finished: 1, total: 2))
+    }
+
+    @Test func aSendWithoutAPictureEndsTheSequence() async throws {
+        let (model, store) = await makeDrawingBack()
+
+        model.drawingSent(nil)
+
+        #expect(model.isFinished)
+        #expect(try #require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
     }
 
     /// Someone who drew before joining already sent their drawing. The opened gift lets
@@ -313,41 +370,26 @@ struct PostPairingFlowModelTests {
 
         model.drawingClosed()
 
-        #expect(model.drawingViewModel == nil)
+        #expect(!model.isDrawing)
         #expect(model.screen == .gift)
         #expect(!model.isFinished)
         let progress = try #require(store.postPairingProgress(forCoupleID: context.coupleID))
         #expect(!progress.drewBack)
     }
 
-    /// The send is kept the moment it is confirmed, so going back before the next step
-    /// shows moves on as waiting on the drawing screen does, and only once.
-    @Test func goingBackRightAfterSendingMovesOnOnce() async throws {
-        let store = TestPairingCelebrationStore()
-        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
-        let drawingScreen = makeDrawingScreen()
-        let model = makeModel(
-            store: store,
-            loader: PostPairingFakeLoader(gift: .ready(.sample)),
-            drawing: drawingScreen
-        )
-        model.prepare(context)
-        await model.start()
-        model.giftOpened()
-        model.drawBack(authorName: "Alex")
-        drawingScreen.updateDrawing(firstDayStroke())
-        _ = await drawingScreen.save()
+    /// The send is kept the moment it is confirmed, and a second one, such as a send that
+    /// reports twice, leaves the landed drawing as it is.
+    @Test func aSecondSendShowsTheLandingOnce() async throws {
+        let (model, store) = await makeDrawingBack()
 
-        model.drawingSent()
-        model.drawingClosed()
+        model.drawingSent(picture)
+        let screen = model.screen
+        let progress = model.onboardingStage
+        model.drawingSent(picture)
+
         #expect(try #require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
-        await model.moveOnAfterDrawing()
-        await model.moveOnAfterDrawing()
-
-        #expect(model.drawingViewModel == nil)
-        #expect(model.screen == .widgetNudge)
-        #expect(model.nudgeDrawing != nil)
-        #expect(!model.isFinished)
+        #expect(model.screen == screen)
+        #expect(model.onboardingStage == progress)
     }
 }
 
@@ -395,7 +437,9 @@ private struct PostPairingFakeLoader: PostPairingDataLoading {
     }
 }
 
-private struct PostPairingNoWidgets: WidgetConfigurationProviding {
+private struct PostPairingWidgets: WidgetConfigurationProviding {
+    let kinds: [String]
+
     // swiftlint:disable:next async_without_await
-    func installedWidgetKinds() async throws -> [String] { [] }
+    func installedWidgetKinds() async throws -> [String] { kinds }
 }
