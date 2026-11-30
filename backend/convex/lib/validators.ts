@@ -1,4 +1,4 @@
-import { v, type GenericId, type VId, type VLiteral, type VUnion } from "convex/values";
+import { v, type GenericId, type VId, type VLiteral, type VUnion, type Validator } from "convex/values";
 import { REVIEW_DEMO_MEDIA_KEYS, type ReviewDemoMediaKey } from "./reviewDemoMedia";
 
 /** `v.union(v.literal(...))` with the literal types preserved. */
@@ -173,6 +173,44 @@ export const FAVORITE_KINDS = [
 ] as const;
 export const favoriteKind = literals(...FAVORITE_KINDS);
 
+const limitShares = v.object({ cpu: v.number(), bandwidth: v.number(), other: v.number(), none: v.number() });
+const sentVideo = v.object({
+  seconds: v.number(),
+  fps: v.optional(v.number()),
+  source_fps: v.optional(v.number()),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+  limits: v.optional(limitShares),
+  encode_ms: v.optional(v.number()),
+  qp: v.optional(v.number()),
+  key_frames_per_minute: v.optional(v.number()),
+  encoder: v.optional(v.string()),
+  power_efficient_encoder: v.optional(v.boolean()),
+});
+const receivedVideo = v.object({
+  seconds: v.number(),
+  fps: v.optional(v.number()),
+  frames_dropped: v.number(),
+  freezes: v.number(),
+  decode_ms: v.optional(v.number()),
+});
+/** One entry for each role of a call's video: the two camera lanes and the screen. */
+function byVideoRole<T extends Validator<any, "required", any>>(value: T) {
+  return v.object({
+    first_camera: v.optional(value),
+    second_camera: v.optional(value),
+    screen: v.optional(value),
+  });
+}
+const thermalSeconds = v.object({ nominal: v.number(), fair: v.number(), serious: v.number(), critical: v.number() });
+const microphoneMode = literals("standard", "wide_spectrum", "voice_isolation", "other");
+const cameraEffects = v.object({
+  portrait: v.boolean(),
+  center_stage: v.boolean(),
+  studio_light: v.boolean(),
+  reactions: v.boolean(),
+});
+
 /**
  * What one person's phone measured about a call's connection, sent once when the call ends on it
  * (`calls:report_call_quality`). Facts about the connection and the phone only: no content, no location, and no
@@ -189,23 +227,18 @@ export const favoriteKind = literals(...FAVORITE_KINDS);
  * `thermal_seconds` and the battery fields cover the call from its start on this phone; iOS gives
  * the battery in steps of 5%. The microphone modes are the person's pick and the one in use, and
  * `camera_effects_*` the newest camera's format support and running state of Portrait, Center
- * Stage, Studio Light and reactions. The `screen_` fields come only from a phone that shared its screen (sent, captured,
- * source, encode, qp, key frames, encoder, pixel format) or received the partner's (received,
- * dropped, freezes, decode). `*_fps` are medians of 2-second samples, `*_ms` the average time per
- * frame, `screen_qp` the average quantizer, and `*_limits` the percent of the sending time in which
- * each `qualityLimitationReason` held. `encoder_*` count the lines the camera's and the screen's
- * encoders logged about resets, failed frames and dropped frames during the call.
+ * Stage, Studio Light and reactions. `video_sent` and `video_received` hold one record for each video
+ * stream, under the stream's role: `first_camera` and `second_camera`, the two lanes a phone sends
+ * its cameras on (a lane carries whichever lens the phone puts on it), and `screen`. A stream that
+ * did not run has no entry. A sent stream has the seconds it sent and, from 2-second samples, its
+ * frame rate and picture size, encode time, quantizer, key frames, encoder and `limits`, the percent
+ * of the sending time in which each `qualityLimitationReason` held. A received stream has the seconds
+ * it arrived, its frame rate, dropped frames, freezes and decode time. `screen_captured_fps` and
+ * `screen_pixel_format` come from ScreenCaptureKit, on a phone that shared its screen. `*_fps` are
+ * medians, `*_ms` the average time per frame, and `qp` the average quantizer. `video_received_seconds`
+ * counts the seconds in which any of the partner's video arrived. `encoder_*` count the lines the
+ * video encoders logged about resets, failed frames and dropped frames during the call.
  */
-const limitShares = v.object({ cpu: v.number(), bandwidth: v.number(), other: v.number(), none: v.number() });
-const thermalSeconds = v.object({ nominal: v.number(), fair: v.number(), serious: v.number(), critical: v.number() });
-const microphoneMode = literals("standard", "wide_spectrum", "voice_isolation", "other");
-const cameraEffects = v.object({
-  portrait: v.boolean(),
-  center_stage: v.boolean(),
-  studio_light: v.boolean(),
-  reactions: v.boolean(),
-});
-
 export const callQualityReport = v.object({
   end_reason: literals(
     "hung_up",
@@ -242,7 +275,6 @@ export const callQualityReport = v.object({
   median_rtt_ms: v.optional(v.number()),
   audio_loss_percent: v.optional(v.number()),
   video_loss_percent: v.optional(v.number()),
-  video_sent_seconds: v.number(),
   video_received_seconds: v.number(),
   hottest_thermal_state: literals("nominal", "fair", "serious", "critical"),
   thermal_seconds: thermalSeconds,
@@ -256,26 +288,10 @@ export const callQualityReport = v.object({
   camera_effects_supported: v.optional(cameraEffects),
   camera_effects_active: v.optional(cameraEffects),
   app_build: v.string(),
-  video_sent_fps: v.optional(v.number()),
-  video_limits: v.optional(limitShares),
-  screen_sent_seconds: v.optional(v.number()),
+  video_sent: v.optional(byVideoRole(sentVideo)),
+  video_received: v.optional(byVideoRole(receivedVideo)),
   screen_captured_fps: v.optional(v.number()),
-  screen_sent_fps: v.optional(v.number()),
-  screen_source_fps: v.optional(v.number()),
-  screen_sent_width: v.optional(v.number()),
-  screen_sent_height: v.optional(v.number()),
-  screen_limits: v.optional(limitShares),
-  screen_encode_ms: v.optional(v.number()),
-  screen_qp: v.optional(v.number()),
-  screen_key_frames_per_minute: v.optional(v.number()),
-  screen_encoder: v.optional(v.string()),
-  screen_power_efficient_encoder: v.optional(v.boolean()),
   screen_pixel_format: v.optional(v.string()),
-  screen_received_seconds: v.optional(v.number()),
-  screen_received_fps: v.optional(v.number()),
-  screen_frames_dropped: v.optional(v.number()),
-  screen_freezes: v.optional(v.number()),
-  screen_decode_ms: v.optional(v.number()),
   encoder_resets: v.optional(v.number()),
   encoder_failed_frames: v.optional(v.number()),
   encoder_dropped_frames: v.optional(v.number()),

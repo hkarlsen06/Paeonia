@@ -13,18 +13,22 @@
 # keeps reports for 30 days. count defaults to 20, at most 200.
 #
 # Under a line, indented lines show how the video kept up, where the phone has
-# the numbers. "camera" is its sent frames per second and the percent of the
-# sending time in which WebRTC said the CPU, the bandwidth, something else or
-# nothing held the encoder back. "screen out" is this phone's shared screen:
-# seconds sent, then frames per second at each step (captured by
-# ScreenCaptureKit, into the encoder, sent), the sent size, the milliseconds the
-# encoder took per frame, the average quantizer (higher is coarser), key frames
-# per minute, the encoder and whether it is power efficient, the same limits and
-# the capture's pixel format. "screen in" is the partner's screen as it
-# arrived: seconds, frames per second, frames dropped, freezes and milliseconds
-# of decoding per frame. "encoder" counts the resets, failed frames and dropped
-# frames the camera's and the screen's encoders logged. Frame rates are medians
-# of each 2-second interval's frames, from WebRTC's frame counters.
+# the numbers, one "out" line for each video stream this phone sent and one "in"
+# line for each of the partner's it received. The streams are "first camera" and
+# "second camera", the two lanes a phone sends its cameras on, and "screen". An
+# "out" line is the seconds sent, then frames per second at each step (for the
+# screen, captured by ScreenCaptureKit, then into the encoder, then sent), the
+# sent size, the milliseconds the encoder took per frame, the average quantizer
+# (higher is coarser), key frames per minute, the encoder and whether it is power
+# efficient, and the percent of the sending time in which WebRTC said the CPU,
+# the bandwidth, something else or nothing held the encoder back. The screen's
+# line ends with the capture's pixel format. An "in" line is seconds, frames per
+# second, frames dropped, freezes and milliseconds of decoding per frame.
+# "encoder" counts the resets, failed frames and dropped frames the video
+# encoders logged. Frame rates are medians of each 2-second interval's frames,
+# from WebRTC's frame counters. The "video out/in" column counts the longer of
+# the cameras' seconds sent, and the seconds in which any of the partner's video
+# arrived.
 #
 # "first sound" is the milliseconds from the answer to each step: the system
 # turning the call's audio on, the microphone recording, the first audio packet
@@ -181,6 +185,29 @@ def limits(shares):
     return " ".join(f"{name} {shares[name]}%" for name in ("cpu", "bandwidth", "other", "none"))
 
 
+# The video roles of a call in the order its report lists them: each key has the backend's
+# `callQualityReport` entry of that name in `video_sent` and `video_received`.
+VIDEO_ROLES = (("first_camera", "first camera"), ("second_camera", "second camera"), ("screen", "screen"))
+
+
+def sent_line(name, sent, share=None):
+    """One video stream this phone sent. `share` is the report of a phone that shared its screen, for what
+    ScreenCaptureKit gave it."""
+    size = f'{sent["width"]}x{sent["height"]}' if "width" in sent and "height" in sent else "-"
+    efficient = {True: " (power efficient)", False: " (not power efficient)"}.get(sent.get("power_efficient_encoder"), "")
+    captured = f'captured {number(share.get("screen_captured_fps"))} > ' if share else ""
+    line = (
+        f'{name} out: {number(sent["seconds"], " s")}'
+        f', fps {captured}encoder {number(sent.get("source_fps"))} > sent {number(sent.get("fps"))} at {size}'
+        f', encode {number(sent.get("encode_ms"), " ms")}/frame, qp {number(sent.get("qp"))}'
+        f', {number(sent.get("key_frames_per_minute"))} key frames/min'
+        f', by {sent.get("encoder", "-")}{efficient}, limit {limits(sent.get("limits"))}'
+    )
+    if share:
+        line += f', format {share.get("screen_pixel_format", "-")}'
+    return line
+
+
 def flags(effects):
     if not effects:
         return "-"
@@ -216,26 +243,17 @@ def details(r):
         f', mic {r.get("microphone_mode_preferred", "-")}/{r.get("microphone_mode_active", "-")}'
         f', camera effects supported {flags(r.get("camera_effects_supported"))}, on {flags(r.get("camera_effects_active"))}'
     )
-    if "video_sent_fps" in r or "video_limits" in r:
-        lines.append(f'camera: {number(r.get("video_sent_fps"), " fps")}, limit {limits(r.get("video_limits"))}')
-    if "screen_sent_seconds" in r:
-        size = f'{r["screen_sent_width"]}x{r["screen_sent_height"]}' if "screen_sent_width" in r else "-"
-        efficient = {True: " (power efficient)", False: " (not power efficient)"}.get(r.get("screen_power_efficient_encoder"), "")
-        lines.append(
-            f'screen out: {number(r["screen_sent_seconds"], " s")}'
-            f', fps captured {number(r.get("screen_captured_fps"))} > encoder {number(r.get("screen_source_fps"))}'
-            f' > sent {number(r.get("screen_sent_fps"))} at {size}'
-            f', encode {number(r.get("screen_encode_ms"), " ms")}/frame, qp {number(r.get("screen_qp"))}'
-            f', {number(r.get("screen_key_frames_per_minute"))} key frames/min'
-            f', by {r.get("screen_encoder", "-")}{efficient}'
-            f', limit {limits(r.get("screen_limits"))}, format {r.get("screen_pixel_format", "-")}'
-        )
-    if "screen_received_seconds" in r:
-        lines.append(
-            f'screen in: {number(r["screen_received_seconds"], " s")}, {number(r.get("screen_received_fps"), " fps")}'
-            f', dropped {number(r.get("screen_frames_dropped"))}, freezes {number(r.get("screen_freezes"))}'
-            f', decode {number(r.get("screen_decode_ms"), " ms")}/frame'
-        )
+    for key, name in VIDEO_ROLES:
+        sent = r.get("video_sent", {}).get(key)
+        if sent:
+            lines.append(sent_line(name, sent, r if key == "screen" else None))
+        received = r.get("video_received", {}).get(key)
+        if received:
+            lines.append(
+                f'{name} in: {number(received["seconds"], " s")}, {number(received.get("fps"), " fps")}'
+                f', dropped {number(received["frames_dropped"])}, freezes {number(received["freezes"])}'
+                f', decode {number(received.get("decode_ms"), " ms")}/frame'
+            )
     if any(r.get(key) for key in ("encoder_resets", "encoder_failed_frames", "encoder_dropped_frames")):
         lines.append(
             f'encoder: {r.get("encoder_resets", 0)} resets, {r.get("encoder_failed_frames", 0)} failed frames'
@@ -259,7 +277,8 @@ for r in reports:
         f'{r["reconnects"]} ({number(r["reconnecting_seconds"], " s")})',
         number(r.get("median_rtt_ms"), " ms"),
         number(r.get("audio_loss_percent"), "%") + "/" + number(r.get("video_loss_percent"), "%"),
-        number(r["video_sent_seconds"], " s") + "/" + number(r["video_received_seconds"], " s"),
+        number(max((r.get("video_sent", {}).get(key) or {}).get("seconds", 0) for key in ("first_camera", "second_camera")), " s")
+        + "/" + number(r["video_received_seconds"], " s"),
         r["hottest_thermal_state"],
         r["app_build"],
     ))

@@ -457,23 +457,8 @@ const REPORT_LIMITS = {
   median_rtt_ms: 60_000,
   audio_loss_percent: 100,
   video_loss_percent: 100,
-  video_sent_seconds: 86_400,
   video_received_seconds: 86_400,
-  video_sent_fps: 1_000,
-  screen_sent_seconds: 86_400,
   screen_captured_fps: 1_000,
-  screen_sent_fps: 1_000,
-  screen_source_fps: 1_000,
-  screen_sent_width: 16_384,
-  screen_sent_height: 16_384,
-  screen_encode_ms: 60_000,
-  screen_qp: 255,
-  screen_key_frames_per_minute: 100_000,
-  screen_received_seconds: 86_400,
-  screen_received_fps: 1_000,
-  screen_frames_dropped: 100_000_000,
-  screen_freezes: 1_000_000,
-  screen_decode_ms: 60_000,
   encoder_resets: 100_000_000,
   encoder_failed_frames: 100_000_000,
   encoder_dropped_frames: 100_000_000,
@@ -483,7 +468,26 @@ const REPORT_LIMITS = {
   unplugged_seconds: 86_400,
 } as const;
 /** Objects whose numbers each have one limit. */
-const REPORT_OBJECT_LIMITS = { video_limits: 100, screen_limits: 100, thermal_seconds: 86_400 } as const;
+const REPORT_OBJECT_LIMITS = { thermal_seconds: 86_400 } as const;
+/** The largest value each number of one sent video stream may take, `limits` aside, which are shares. */
+const SENT_VIDEO_LIMITS = {
+  seconds: 86_400,
+  fps: 1_000,
+  source_fps: 1_000,
+  width: 16_384,
+  height: 16_384,
+  encode_ms: 60_000,
+  qp: 255,
+  key_frames_per_minute: 100_000,
+} as const;
+const MAX_LIMIT_SHARE = 100;
+const RECEIVED_VIDEO_LIMITS = {
+  seconds: 86_400,
+  fps: 1_000,
+  frames_dropped: 100_000_000,
+  freezes: 1_000_000,
+  decode_ms: 60_000,
+} as const;
 /** WebRTC's network types, each at most once. */
 const MAX_NETWORK_TYPES = 5;
 const MAX_APP_BUILD_LENGTH = 32;
@@ -515,6 +519,9 @@ export const report_call_quality = mutation({
     const report = args.p_report;
     const inRange = (value: number | undefined, max: number) =>
       value === undefined || (Number.isFinite(value) && value >= 0 && value <= max);
+    // The limits name numbers of the stream, which the types check.
+    const fitsLimits = <T extends object>(stream: T, limits: { readonly [K in keyof T]?: number }) =>
+      (Object.entries(limits) as [keyof T, number][]).every(([field, max]) => inRange(stream[field] as number | undefined, max));
     for (const [field, max] of Object.entries(REPORT_LIMITS)) {
       if (!inRange(report[field as keyof typeof REPORT_LIMITS], max)) return fail("22023", `${field} is out of range`);
     }
@@ -531,7 +538,16 @@ export const report_call_quality = mutation({
     if ((report.screen_pixel_format?.length ?? 0) > MAX_PIXEL_FORMAT_LENGTH) {
       return fail("22023", "screen_pixel_format is too long");
     }
-    if ((report.screen_encoder?.length ?? 0) > MAX_ENCODER_LENGTH) return fail("22023", "screen_encoder is too long");
+    for (const [role, stream] of Object.entries(report.video_sent ?? {})) {
+      const shares = Object.values(stream.limits ?? {});
+      if (!fitsLimits(stream, SENT_VIDEO_LIMITS) || !shares.every((share) => inRange(share, MAX_LIMIT_SHARE))) {
+        return fail("22023", `video_sent.${role} is out of range`);
+      }
+      if ((stream.encoder?.length ?? 0) > MAX_ENCODER_LENGTH) return fail("22023", `video_sent.${role}.encoder is too long`);
+    }
+    for (const [role, stream] of Object.entries(report.video_received ?? {})) {
+      if (!fitsLimits(stream, RECEIVED_VIDEO_LIMITS)) return fail("22023", `video_received.${role} is out of range`);
+    }
 
     const call = await reportedCall(ctx, callId);
     const couple = await findCurrentCouple(ctx, userId);

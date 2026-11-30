@@ -1017,7 +1017,6 @@ describe("quality reports", () => {
     median_rtt_ms: 48,
     audio_loss_percent: 0.4,
     video_loss_percent: 1.2,
-    video_sent_seconds: 30,
     video_received_seconds: 20,
     hottest_thermal_state: "fair" as const,
     thermal_seconds: { nominal: 20, fair: 10, serious: 0, critical: 0 },
@@ -1030,26 +1029,32 @@ describe("quality reports", () => {
     camera_effects_supported: { portrait: true, center_stage: false, studio_light: true, reactions: true },
     camera_effects_active: { portrait: false, center_stage: false, studio_light: false, reactions: true },
     app_build: "412",
-    video_sent_fps: 24,
-    video_limits: { cpu: 0, bandwidth: 10, other: 0, none: 90 },
-    screen_sent_seconds: 25,
+    video_sent: {
+      first_camera: {
+        seconds: 30,
+        fps: 24,
+        width: 1_080,
+        height: 1_080,
+        limits: { cpu: 0, bandwidth: 10, other: 0, none: 90 },
+      },
+      second_camera: { seconds: 28, fps: 29.5, width: 1_080, height: 1_080, encoder: "VideoToolbox" },
+      screen: {
+        seconds: 25,
+        fps: 3.5,
+        source_fps: 4,
+        width: 1_080,
+        height: 1_920,
+        limits: { cpu: 80, bandwidth: 0, other: 0, none: 20 },
+        encode_ms: 41.2,
+        qp: 34.5,
+        key_frames_per_minute: 2.4,
+        encoder: "VideoToolbox",
+        power_efficient_encoder: true,
+      },
+    },
+    video_received: { screen: { seconds: 12, fps: 2.5, frames_dropped: 40, freezes: 6, decode_ms: 3.1 } },
     screen_captured_fps: 58.5,
-    screen_source_fps: 4,
-    screen_sent_fps: 3.5,
-    screen_sent_width: 1_080,
-    screen_sent_height: 1_920,
-    screen_limits: { cpu: 80, bandwidth: 0, other: 0, none: 20 },
-    screen_encode_ms: 41.2,
-    screen_qp: 34.5,
-    screen_key_frames_per_minute: 2.4,
-    screen_encoder: "VideoToolbox",
-    screen_power_efficient_encoder: true,
     screen_pixel_format: "420f",
-    screen_received_seconds: 12,
-    screen_received_fps: 2.5,
-    screen_frames_dropped: 40,
-    screen_freezes: 6,
-    screen_decode_ms: 3.1,
     encoder_resets: 0,
     encoder_failed_frames: 2,
     encoder_dropped_frames: 15,
@@ -1076,6 +1081,18 @@ describe("quality reports", () => {
     expect(await reports(t)).toEqual([]);
   });
 
+  test("a report names each video stream by its role, so a camera on the second lane counts alone", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    await expect(reportCall(couple.first, callId, { video_sent: { third_camera: { seconds: 5 } } })).rejects.toThrow();
+    expect(await reports(t)).toEqual([]);
+
+    await reportCall(couple.first, callId, { video_sent: { second_camera: { seconds: 5, fps: 30 } }, video_received: undefined });
+    const [stored] = await reports(t);
+    expect(stored.video_sent).toEqual({ second_camera: { seconds: 5, fps: 30 } });
+    expect(stored.video_received).toBeUndefined();
+  });
+
   test("each person reports a call once, while it runs or after it ended, with numbers in range", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
@@ -1088,7 +1105,7 @@ describe("quality reports", () => {
     await reportCall(couple.second, callId, { app_build: "999" });
     expect(await reports(t)).toMatchObject([
       { call_id: callId, couple_id: couple.coupleId, user_id: couple.second.userId, role: "callee", path: "turn", app_build: "412" },
-      { call_id: callId, couple_id: couple.coupleId, user_id: couple.first.userId, role: "caller", path: "direct", screen_sent_fps: 3.5, screen_limits: { cpu: 80 }, screen_encoder: "VideoToolbox", encoder_dropped_frames: 15, answer_to_audio_played_ms: 520, network_types: ["cellular", "wifi"], thermal_seconds: { fair: 10 }, camera_effects_supported: { portrait: true } },
+      { call_id: callId, couple_id: couple.coupleId, user_id: couple.first.userId, role: "caller", path: "direct", video_sent: { second_camera: { fps: 29.5 }, screen: { fps: 3.5, limits: { cpu: 80 }, encoder: "VideoToolbox" } }, video_received: { screen: { freezes: 6 } }, encoder_dropped_frames: 15, answer_to_audio_played_ms: 520, network_types: ["cellular", "wifi"], thermal_seconds: { fair: 10 }, camera_effects_supported: { portrait: true } },
     ]);
 
     const missed = await call(couple);
@@ -1106,14 +1123,14 @@ describe("quality reports", () => {
       { audio_loss_percent: 101 },
       { reconnecting_seconds: Number.NaN },
       { app_build: "9".repeat(33) },
-      { screen_sent_fps: 1_001 },
-      { screen_frames_dropped: -1 },
-      { screen_limits: { cpu: 101, bandwidth: 0, other: 0, none: 0 } },
-      { video_limits: { cpu: 0, bandwidth: Number.POSITIVE_INFINITY, other: 0, none: 0 } },
+      { video_sent: { second_camera: { seconds: 28, fps: 1_001 } } },
+      { video_received: { first_camera: { seconds: 12, frames_dropped: -1, freezes: 0 } } },
+      { video_sent: { screen: { seconds: 25, limits: { cpu: 101, bandwidth: 0, other: 0, none: 0 } } } },
+      { video_sent: { first_camera: { seconds: 30, limits: { cpu: 0, bandwidth: Number.POSITIVE_INFINITY, other: 0, none: 0 } } } },
       { screen_pixel_format: "x".repeat(9) },
-      { screen_qp: 256 },
+      { video_sent: { screen: { seconds: 25, qp: 256 } } },
       { encoder_dropped_frames: -1 },
-      { screen_encoder: "x".repeat(65) },
+      { video_sent: { second_camera: { seconds: 28, encoder: "x".repeat(65) } } },
       { answer_to_audio_played_ms: -5 },
       { answer_to_recording_ms: 3_600_001 },
       { longest_reconnect_seconds: Number.NaN },
