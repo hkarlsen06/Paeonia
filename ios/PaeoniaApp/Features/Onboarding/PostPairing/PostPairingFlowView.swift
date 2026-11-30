@@ -127,14 +127,22 @@ struct PostPairingFlowView: View {
                 drawing: sent.image,
                 authorName: currentDisplayName,
                 placement: .standalone,
-                landing: sent.landing(
-                    arrival: flight.arrival,
-                    partnerName: partnerName,
-                    onContinue: model.landedContinued
-                ),
+                landing: landing(of: sent),
                 onFinish: { _ in model.widgetNudgeFinished() }
             )
         }
+    }
+
+    private func landing(of sent: SentDrawing) -> WidgetNudgeLanding? {
+        guard case let .landed(next) = sent.stage else {
+            return nil
+        }
+        return WidgetNudgeLanding(
+            arrival: flight.arrival,
+            title: .onboardingFirstDayDrawingLandedTitle(partnerName),
+            leadsToNudge: next == .widgetNudge,
+            onContinue: model.landedContinued
+        )
     }
 
     /// The drawing screen holds first, so the landed drawing goes in under it.

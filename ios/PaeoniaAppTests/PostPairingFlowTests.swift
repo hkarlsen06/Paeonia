@@ -185,7 +185,7 @@ struct PostPairingFlowModelTests {
         return (model, store)
     }
 
-    private func stage(of model: PostPairingFlowModel) -> PostPairingFlowModel.SentDrawing.Stage? {
+    private func stage(of model: PostPairingFlowModel) -> SentDrawing.Stage? {
         guard case let .sentDrawing(sent) = model.screen else {
             return nil
         }
@@ -280,7 +280,7 @@ struct PostPairingFlowModelTests {
         let (model, _) = await makeDrawingBack(widgetKinds: [PaeoniaAppGroup.widgetKind])
 
         model.drawingSent(picture)
-        #expect(stage(of: model) == .landed(next: .end))
+        #expect(stage(of: model) == .landed(next: .moveOn))
         #expect(!model.isFinished)
 
         model.landedContinued()

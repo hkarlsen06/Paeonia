@@ -57,42 +57,8 @@ final class PostPairingFlowModel {
         fileprivate var stepsAfter: Int {
             switch self {
             case .gift: 0
-            case let .sentDrawing(sent):
-                sent.stage == .landed(next: .widgetNudge) ? 1 : 0
+            case let .sentDrawing(sent): sent.stepsAfter
             }
-        }
-    }
-
-    struct SentDrawing: Equatable {
-        let image: UIImage
-        fileprivate(set) var stage: Stage
-
-        enum Stage: Equatable {
-            case landed(next: AfterLanding)
-            case widgetNudge
-        }
-
-        enum AfterLanding: Equatable {
-            /// The widget is on the Home Screen. Continue ends the sequence.
-            case end
-            case widgetNudge
-        }
-
-        /// The widget step's landing while landed, nil once the nudge shows.
-        func landing(
-            arrival: DrawingArrival,
-            partnerName: String,
-            onContinue: @escaping () -> Void
-        ) -> WidgetNudgeLanding? {
-            guard case let .landed(next) = stage else {
-                return nil
-            }
-            return WidgetNudgeLanding(
-                arrival: arrival,
-                title: .onboardingFirstDayDrawingLandedTitle(partnerName),
-                leadsToNudge: next == .widgetNudge,
-                onContinue: onContinue
-            )
         }
     }
 
@@ -101,7 +67,7 @@ final class PostPairingFlowModel {
     private(set) var shownStepCount = 0
     /// Steps shown so far plus the steps still to come. The landed drawing and the widget
     /// step join late, once a drawing went back.
-    private(set) var stepCount = 0
+    var stepCount: Int { shownStepCount + (screen?.stepsAfter ?? 0) }
     /// The partner's drawing, set once it has loaded.
     private(set) var gift: PostPairingGiftModel?
     /// The drawing screen, built on the first Draw back and kept until `reset`. A reopen
@@ -168,7 +134,6 @@ final class PostPairingFlowModel {
         context = nil
         screen = nil
         shownStepCount = 0
-        stepCount = 0
         gift = nil
         drawingViewModel = nil
         isDrawing = false
@@ -250,7 +215,6 @@ final class PostPairingFlowModel {
     private func show(_ next: Screen) {
         screen = next
         shownStepCount += 1
-        stepCount = shownStepCount + next.stepsAfter
     }
 
     /// Where the sequence is for the onboarding progress bar. The steps shown before
@@ -335,21 +299,21 @@ extension PostPairingFlowModel {
             finish()
             return
         }
-        let next: SentDrawing.AfterLanding = isWidgetInstalled == true ? .end : .widgetNudge
-        show(.sentDrawing(SentDrawing(image: picture, stage: .landed(next: next))))
+        show(.sentDrawing(.landed(picture, nudgeFollows: isWidgetInstalled != true)))
     }
 
     /// Continue on the landed drawing: the widget step, or the end of the sequence.
     func landedContinued() {
-        guard case var .sentDrawing(sent) = screen, case let .landed(next) = sent.stage else {
+        guard case let .sentDrawing(sent) = screen else {
             return
         }
-        switch next {
-        case .end:
+        switch sent.continuation {
+        case nil:
+            return
+        case .moveOn:
             finish()
-        case .widgetNudge:
-            sent.stage = .widgetNudge
-            show(.sentDrawing(sent))
+        case let .nudge(next):
+            show(.sentDrawing(next))
         }
     }
 
