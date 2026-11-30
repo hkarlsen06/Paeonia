@@ -166,7 +166,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
     let medianRoundTripMilliseconds: Double?
     let audioLossPercent: Double?
     let videoLossPercent: Double?
-    let videoSentSeconds: Double
+    /// The seconds in which any of the partner's video arrived.
     let videoReceivedSeconds: Double
     let hottestThermalState: Heat
     let thermalSeconds: ThermalSeconds
@@ -180,28 +180,13 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
     let cameraEffectsSupported: CallCameraEffects.Flags?
     let cameraEffectsActive: CallCameraEffects.Flags?
     let appBuild: String
-    /// The camera's and the shared screens' numbers are left out when that video did not run.
-    let videoSentFramesPerSecond: Double?
-    let videoLimits: Limits?
-    let screenSentSeconds: Double?
+    /// A stream that did not run is left out of the two records.
+    let videoSent: ByRole<SentVideo>?
+    let videoReceived: ByRole<ReceivedVideo>?
+    /// ScreenCaptureKit's side of this phone's share, which no stream stat has.
     let screenCapturedFramesPerSecond: Double?
-    let screenSentFramesPerSecond: Double?
-    let screenSourceFramesPerSecond: Double?
-    let screenSentWidth: Int?
-    let screenSentHeight: Int?
-    let screenLimits: Limits?
-    let screenEncodeMilliseconds: Double?
-    let screenQuantizer: Double?
-    let screenKeyFramesPerMinute: Double?
-    let screenEncoder: String?
-    let screenPowerEfficientEncoder: Bool?
     let screenPixelFormat: String?
-    let screenReceivedSeconds: Double?
-    let screenReceivedFramesPerSecond: Double?
-    let screenFramesDropped: Int?
-    let screenFreezes: Int?
-    let screenDecodeMilliseconds: Double?
-    /// The camera's and the screen's encoders together, for the whole call.
+    /// Every video encoder together, for the whole call.
     let encoderResets: Int?
     let encoderFailedFrames: Int?
     let encoderDroppedFrames: Int?
@@ -230,7 +215,6 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case medianRoundTripMilliseconds = "median_rtt_ms"
         case audioLossPercent = "audio_loss_percent"
         case videoLossPercent = "video_loss_percent"
-        case videoSentSeconds = "video_sent_seconds"
         case videoReceivedSeconds = "video_received_seconds"
         case hottestThermalState = "hottest_thermal_state"
         case thermalSeconds = "thermal_seconds"
@@ -244,28 +228,101 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case cameraEffectsSupported = "camera_effects_supported"
         case cameraEffectsActive = "camera_effects_active"
         case appBuild = "app_build"
-        case videoSentFramesPerSecond = "video_sent_fps"
-        case videoLimits = "video_limits"
-        case screenSentSeconds = "screen_sent_seconds"
+        case videoSent = "video_sent"
+        case videoReceived = "video_received"
         case screenCapturedFramesPerSecond = "screen_captured_fps"
-        case screenSentFramesPerSecond = "screen_sent_fps"
-        case screenSourceFramesPerSecond = "screen_source_fps"
-        case screenSentWidth = "screen_sent_width"
-        case screenSentHeight = "screen_sent_height"
-        case screenLimits = "screen_limits"
-        case screenEncodeMilliseconds = "screen_encode_ms"
-        case screenQuantizer = "screen_qp"
-        case screenKeyFramesPerMinute = "screen_key_frames_per_minute"
-        case screenEncoder = "screen_encoder"
-        case screenPowerEfficientEncoder = "screen_power_efficient_encoder"
         case screenPixelFormat = "screen_pixel_format"
-        case screenReceivedSeconds = "screen_received_seconds"
-        case screenReceivedFramesPerSecond = "screen_received_fps"
-        case screenFramesDropped = "screen_frames_dropped"
-        case screenFreezes = "screen_freezes"
-        case screenDecodeMilliseconds = "screen_decode_ms"
         case encoderResets = "encoder_resets"
         case encoderFailedFrames = "encoder_failed_frames"
         case encoderDroppedFrames = "encoder_dropped_frames"
+    }
+}
+
+nonisolated extension CallQualityReport {
+    /// One video stream this phone sent, in the intervals in which it sent. `fps` and `sourceFps` are
+    /// medians of 2-second samples of the frames the encoder sent and was given, `encodeMilliseconds`
+    /// the average time per frame and `quantizer` the average quantizer. `limits` are the percent of
+    /// the sending time in which each limit held.
+    struct SentVideo: Encodable, Equatable, Sendable {
+        let seconds: Double
+        let fps: Double?
+        let sourceFps: Double?
+        let width: Int?
+        let height: Int?
+        let limits: Limits?
+        let encodeMilliseconds: Double?
+        let quantizer: Double?
+        let keyFramesPerMinute: Double?
+        let encoder: String?
+        let powerEfficientEncoder: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case seconds
+            case fps
+            case sourceFps = "source_fps"
+            case width
+            case height
+            case limits
+            case encodeMilliseconds = "encode_ms"
+            case quantizer = "qp"
+            case keyFramesPerMinute = "key_frames_per_minute"
+            case encoder
+            case powerEfficientEncoder = "power_efficient_encoder"
+        }
+    }
+
+    /// One of the partner's video streams as this phone received it, in the intervals in which it arrived.
+    struct ReceivedVideo: Encodable, Equatable, Sendable {
+        let seconds: Double
+        let fps: Double?
+        let framesDropped: Int
+        let freezes: Int
+        let decodeMilliseconds: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case seconds
+            case fps
+            case framesDropped = "frames_dropped"
+            case freezes
+            case decodeMilliseconds = "decode_ms"
+        }
+    }
+
+    /// A value for each video role that has one, under the role's report key (`CallVideoRole.reportKey`).
+    struct ByRole<Value: Encodable & Equatable & Sendable>: Encodable, Equatable, Sendable {
+        let values: [CallVideoRole: Value]
+
+        /// Nil when no role has a value, which leaves the field out.
+        init?(_ value: (CallVideoRole) -> Value?) {
+            let values = Dictionary(uniqueKeysWithValues: CallVideoRole.allCases.compactMap { role in
+                value(role).map { (role, $0) }
+            })
+            guard !values.isEmpty else { return nil }
+            self.values = values
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Key.self)
+            for (role, value) in values {
+                try container.encode(value, forKey: Key(role))
+            }
+        }
+
+        private struct Key: CodingKey {
+            let stringValue: String
+            let intValue: Int? = nil
+
+            init(_ role: CallVideoRole) {
+                stringValue = role.reportKey
+            }
+
+            init?(stringValue: String) {
+                self.stringValue = stringValue
+            }
+
+            init?(intValue _: Int) {
+                nil
+            }
+        }
     }
 }

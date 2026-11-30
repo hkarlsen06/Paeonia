@@ -144,7 +144,7 @@ nonisolated struct CallStatsSample: Sendable {
         }
     }
 
-    /// One video stream this phone sends, the camera's or the screen's.
+    /// One video stream this phone sends: a camera lane's or the screen's.
     nonisolated struct SentVideo: Sendable {
         var sent = Outbound()
         var frameWidth: Int?
@@ -180,6 +180,12 @@ nonisolated struct CallStatsSample: Sendable {
         var isPowerEfficientEncoder: Bool?
         /// The seconds each `qualityLimitation` held since the stream began.
         var limitationSeconds: [String: Double] = [:]
+        /// Packets the partner's phone asked for again, so they were lost on the way.
+        var nacks = 0
+        var bytesResent = 0
+        /// How unevenly the stream's packets reach the partner's phone. WebRTC sends less when the
+        /// delay grows, even when nothing is lost.
+        var partnerJitterSeconds: Double?
     }
 
     /// How often the phone's video encoders reset, failed a frame or dropped one, since the call
@@ -190,8 +196,8 @@ nonisolated struct CallStatsSample: Sendable {
         var droppedFrames = 0
     }
 
-    /// The partner's shared screen as this phone receives it, since the call started.
-    nonisolated struct ReceivedScreen: Sendable {
+    /// One of the partner's video streams as this phone receives it, since the call started.
+    nonisolated struct ReceivedVideo: Sendable {
         var bytesReceived = 0
         var framesDropped = 0
         var freezes = 0
@@ -229,25 +235,18 @@ nonisolated struct CallStatsSample: Sendable {
     /// gives the level (`microphoneLevel(since:)`). Nil until the audio has a source.
     var microphoneEnergy: Double?
     var microphoneSeconds: Double?
-    var camera = SentVideo()
-    /// This phone's shared screen, which has its own video stream.
-    var screen = SentVideo()
+    /// The video this phone sends: a stream for each camera lane and for its shared screen.
+    var video = CallByRole(repeating: SentVideo())
     var screenCaptured = Captured()
     var encoderTrouble = EncoderTrouble()
-    /// Video packets the partner's phone asked for again, so they were lost on the way.
-    var videoNacks = 0
-    var videoBytesResent = 0
-    /// How unevenly the camera's packets reach the partner's phone. WebRTC sends less when the
-    /// delay grows, even when nothing is lost.
-    var partnerJitterSeconds: Double?
     var audioReceived = Inbound()
     var partnerAudio = ReceivedAudio()
-    /// The partner's camera, and their shared screen while they share it.
+    /// All of the partner's video together: their cameras, and their shared screen while they share it.
     var videoReceived = Inbound()
-    /// The partner's shared screen alone. It counts in `videoReceived` too.
-    var screenReceived = ReceivedScreen()
-    /// What the partner's phone reports it never got of what this phone sent, audio, camera and
-    /// screen together, from their receiver reports. It lags `packetsSent` by up to a report
+    /// Each of the partner's video streams. They count in `videoReceived` too.
+    var partnerVideo = CallByRole(repeating: ReceivedVideo())
+    /// What the partner's phone reports it never got of what this phone sent, audio and every video
+    /// stream together, from their receiver reports. It lags `packetsSent` by up to a report
     /// interval.
     var packetsLostAtPartner = 0
     var roundTripSeconds: Double?
@@ -302,9 +301,7 @@ nonisolated struct CallStatsSample: Sendable {
             case "outbound-rtp":
                 readSent(stat, in: stats, roles: roles)
             case "remote-inbound-rtp":
-                packetsLostAtPartner += Int(stat.number("packetsLost") ?? 0)
-                let isCamera = roles[stats[stat.string("localId") ?? ""]?.string("mid") ?? ""] == .camera(.first)
-                partnerJitterSeconds = isCamera ? stat.number("jitter") : partnerJitterSeconds
+                readPartnerReport(stat, in: stats, roles: roles)
             case "inbound-rtp":
                 readReceived(stat, roles: roles)
             case "media-source" where stat.string("kind") == "audio":
@@ -325,7 +322,18 @@ nonisolated struct CallStatsSample: Sendable {
         }
     }
 
-    /// Sorts one sent stream into the audio, the camera or the screen. The second camera's is left out.
+    /// The partner's receiver report on one stream this phone sent.
+    private mutating func readPartnerReport(
+        _ stat: LKRTCStatistics,
+        in stats: [String: LKRTCStatistics],
+        roles: Roles
+    ) {
+        packetsLostAtPartner += Int(stat.number("packetsLost") ?? 0)
+        guard let role = roles[stats[stat.string("localId") ?? ""]?.string("mid") ?? ""] else { return }
+        video[role].partnerJitterSeconds = stat.number("jitter")
+    }
+
+    /// Sorts one sent stream into the audio or the video of its role. A stream with no role is left out.
     private mutating func readSent(_ stat: LKRTCStatistics, in stats: [String: LKRTCStatistics], roles: Roles) {
         let sent = Outbound(
             codec: stats[stat.string("codecId") ?? ""]?.string("mimeType"),
@@ -337,7 +345,8 @@ nonisolated struct CallStatsSample: Sendable {
             audio = sent
             return
         }
-        let video = SentVideo(
+        guard let role = roles[stat.string("mid") ?? ""] else { return }
+        var stream = SentVideo(
             sent: sent,
             frameWidth: stat.number("frameWidth").map { Int($0) },
             frameHeight: stat.number("frameHeight").map { Int($0) },
@@ -352,21 +361,16 @@ nonisolated struct CallStatsSample: Sendable {
             encoderImplementation: stat.string("encoderImplementation"),
             isPowerEfficientEncoder: (stat.values["powerEfficientEncoder"] as? NSNumber)?.boolValue,
             limitationSeconds: (stat.values["qualityLimitationDurations"] as? [String: NSNumber])?
-                .mapValues(\.doubleValue) ?? [:]
+                .mapValues(\.doubleValue) ?? [:],
+            nacks: Int(stat.number("nackCount") ?? 0),
+            bytesResent: Int(stat.number("retransmittedBytesSent") ?? 0)
         )
-        switch roles[stat.string("mid") ?? ""] {
-        case .screen:
-            screen = video
-        case .camera(.first):
-            camera = video
-            videoNacks = Int(stat.number("nackCount") ?? 0)
-            videoBytesResent = Int(stat.number("retransmittedBytesSent") ?? 0)
-        case .camera(.second), nil:
-            break
-        }
+        // The partner's report on this stream may have come first in the loop.
+        stream.partnerJitterSeconds = video[role].partnerJitterSeconds
+        video[role] = stream
     }
 
-    /// Adds one received stream to the audio or the video, and keeps the partner's screen apart too.
+    /// Adds one received stream to the audio or the video, and keeps each of the partner's video streams apart too.
     private mutating func readReceived(_ stat: LKRTCStatistics, roles: Roles) {
         guard stat.string("kind") == "video" else {
             audioReceived.add(Inbound(stat))
@@ -374,8 +378,8 @@ nonisolated struct CallStatsSample: Sendable {
             return
         }
         videoReceived.add(Inbound(stat))
-        if roles[stat.string("mid") ?? ""] == .screen {
-            screenReceived = ReceivedScreen(stat)
+        if let role = roles[stat.string("mid") ?? ""] {
+            partnerVideo[role] = ReceivedVideo(stat)
         }
     }
 
@@ -398,86 +402,6 @@ nonisolated struct CallStatsSample: Sendable {
         guard elapsed > 0, sampled >= elapsed / 2, energy > earlierEnergy else { return nil }
         return 10 * log10((energy - earlierEnergy) / sampled)
     }
-
-    /// One log line with the rates since `previous`.
-    func line(since previous: CallStatsSample) -> String {
-        let elapsed = max(seconds - previous.seconds, 0.001)
-        let captured = Double(screenCaptured.frames - previous.screenCaptured.frames) / elapsed
-        return [
-            "audio \(show(audio.codec)) \(kbps(audio.bytesSent, previous.audio.bytesSent, elapsed)) kbps"
-                + " \(tenths(Double(audio.packetsSent - previous.audio.packetsSent) / elapsed)) packets/s"
-                + ", level \(whole(microphoneLevel(since: previous))) dBFS",
-            "video \(show(camera.sent.codec)) \(camera.line(since: previous.camera, elapsed: elapsed))"
-                + ", resent \(kbps(videoBytesResent, previous.videoBytesResent, elapsed)) kbps"
-                + " (\(videoNacks - previous.videoNacks) asked)"
-                + ", jitter at partner \(whole(partnerJitterSeconds.map { $0 * 1_000 })) ms",
-            "screen \(screen.line(since: previous.screen, elapsed: elapsed))"
-                + ", captured \(whole(captured)) fps \(show(screenCaptured.pixelFormat))",
-            "partner screen \(screenReceived.line(since: previous.screenReceived, elapsed: elapsed))",
-            "encoder resets \(encoderTrouble.resets - previous.encoderTrouble.resets)"
-                + " failed \(encoderTrouble.failedFrames - previous.encoderTrouble.failedFrames)"
-                + " dropped \(encoderTrouble.droppedFrames - previous.encoderTrouble.droppedFrames)",
-            "receive audio \(kbps(audioReceived.bytesReceived, previous.audioReceived.bytesReceived, elapsed)) kbps"
-                + " video \(kbps(videoReceived.bytesReceived, previous.videoReceived.bytesReceived, elapsed)) kbps",
-            "lost \(packetsLost - previous.packetsLost)",
-            "rtt \(whole(roundTripSeconds.map { $0 * 1_000 })) ms",
-            "available \(whole(availableOutgoingBitsPerSecond.map { $0 / 1_000 })) kbps",
-            "path \(show(localCandidateType))/\(show(remoteCandidateType))",
-        ].joined(separator: ", ")
-    }
-}
-
-private nonisolated extension CallStatsSample.SentVideo {
-    func line(since earlier: Self, elapsed: Double) -> String {
-        let frame = frameWidth.flatMap { width in frameHeight.map { "\(width)x\($0)" } }
-        let frames = framesEncoded - earlier.framesEncoded
-        let encode = CallStatsSample.millisecondsPerFrame(
-            seconds: encodeSeconds - earlier.encodeSeconds,
-            frames: frames
-        )
-        let quantizer = frames > 0 ? Double(qpSum - earlier.qpSum) / Double(frames) : nil
-        let encoder = show(encoderImplementation) + (isPowerEfficientEncoder == true ? " efficient" : "")
-        return "\(kbps(sent.bytesSent, earlier.sent.bytesSent, elapsed)) kbps"
-            + " (target \(whole(sent.targetBitsPerSecond.map { $0 / 1_000 })))"
-            + " \(show(frame)) \(rate(sourceFrames(since: earlier), elapsed)) fps in"
-            + " \(rate(framesEncoded(since: earlier), elapsed)) out"
-            + " encode \(whole(encode)) ms qp \(whole(quantizer)) key \(keyFramesEncoded - earlier.keyFramesEncoded)"
-            + " by \(encoder) limit \(show(qualityLimitation))"
-    }
-}
-
-private nonisolated extension CallStatsSample.ReceivedScreen {
-    func line(since earlier: Self, elapsed: Double) -> String {
-        let decode = CallStatsSample.millisecondsPerFrame(
-            seconds: decodeSeconds - earlier.decodeSeconds,
-            frames: framesDecoded - earlier.framesDecoded
-        )
-        return "\(kbps(bytesReceived, earlier.bytesReceived, elapsed)) kbps"
-            + " \(rate(framesDecoded - earlier.framesDecoded, elapsed)) fps"
-            + " decode \(whole(decode)) ms"
-            + ", dropped \(framesDropped - earlier.framesDropped) froze \(freezes - earlier.freezes)"
-    }
-}
-
-private nonisolated func kbps(_ bytes: Int, _ earlier: Int, _ elapsed: Double) -> Int {
-    Int((Double(bytes - earlier) * 8 / elapsed / 1_000).rounded())
-}
-
-private nonisolated func rate(_ frames: Int?, _ elapsed: Double) -> String {
-    guard let frames, elapsed > 0 else { return "-" }
-    return whole(Double(frames) / elapsed)
-}
-
-private nonisolated func show(_ value: (some Any)?) -> String {
-    value.map { "\($0)" } ?? "-"
-}
-
-private nonisolated func tenths(_ value: Double) -> String {
-    String(format: "%.1f", value)
-}
-
-private nonisolated func whole(_ value: Double?) -> String {
-    show(value.map { Int($0.rounded()) })
 }
 
 private nonisolated extension CallStatsSample.Inbound {
@@ -506,7 +430,7 @@ private nonisolated extension CallStatsSample.ReceivedAudio {
     }
 }
 
-private nonisolated extension CallStatsSample.ReceivedScreen {
+private nonisolated extension CallStatsSample.ReceivedVideo {
     init(_ stat: LKRTCStatistics) {
         bytesReceived = Int(stat.number("bytesReceived") ?? 0)
         framesDropped = Int(stat.number("framesDropped") ?? 0)

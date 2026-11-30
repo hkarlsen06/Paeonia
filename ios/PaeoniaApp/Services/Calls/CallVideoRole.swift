@@ -101,7 +101,54 @@ nonisolated enum CallVideoRole: Hashable, Sendable, CaseIterable {
     case screen
 
     static let allCases: [Self] = [.camera(.first), .screen, .camera(.second)]
+
+    /// The role's key in the quality report and in `scripts/call-reports`. The backend's
+    /// `callQualityReport` lists the same three.
+    var reportKey: String {
+        switch self {
+        case let .camera(lane): "\(lane.rawValue)_camera"
+        case .screen: "screen"
+        }
+    }
 }
+
+/// One value for each video role, so a fact about a stream is never a field of its own or a lookup
+/// that can miss.
+nonisolated struct CallByRole<Value> {
+    var cameras: CallByLane<Value>
+    var screen: Value
+
+    init(cameras: CallByLane<Value>, screen: Value) {
+        self.cameras = cameras
+        self.screen = screen
+    }
+
+    init(repeating value: Value) {
+        self.init(cameras: CallByLane(repeating: value), screen: value)
+    }
+
+    subscript(role: CallVideoRole) -> Value {
+        get {
+            switch role {
+            case let .camera(lane): cameras[lane]
+            case .screen: screen
+            }
+        }
+        set {
+            switch role {
+            case let .camera(lane): cameras[lane] = newValue
+            case .screen: screen = newValue
+            }
+        }
+    }
+
+    func map<T>(_ transform: (Value) -> T) -> CallByRole<T> {
+        CallByRole<T>(cameras: cameras.map(transform), screen: transform(screen))
+    }
+}
+
+nonisolated extension CallByRole: Equatable where Value: Equatable {}
+nonisolated extension CallByRole: Sendable where Value: Sendable {}
 
 /// The call's video transceivers by role, read from one connection. Built fresh wherever it is
 /// needed, so a replaced connection never leaves a stale copy.

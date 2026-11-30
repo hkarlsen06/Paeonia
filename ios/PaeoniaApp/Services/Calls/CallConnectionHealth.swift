@@ -9,7 +9,7 @@ import Foundation
 /// 250 kbps or more. Anything between is neither. The connection turns weak after 3 bad samples
 /// in a row, about 6 seconds, so a blip of a second or two never shows, and turns fine again only
 /// after 5 good samples in a row, about 10 seconds, so the warning does not flicker. The video is
-/// the camera's, or the shared screen's while it sends without the camera.
+/// the cameras', on either lane, or the shared screen's while it sends without a camera.
 nonisolated struct CallConnectionHealth {
     static let enterStreak = 3
     static let exitStreak = 5
@@ -69,7 +69,7 @@ nonisolated struct CallConnectionHealth {
     }
 
     private func grade(_ sample: CallStatsSample, since earliest: CallStatsSample, previous: CallStatsSample) -> Grade {
-        // The partner's receiver reports count the shared screen's losses too.
+        // The partner's receiver reports count every video stream's losses.
         let sent = Self.packetsSent(sample) - Self.packetsSent(earliest)
         let lost = max(sample.packetsLostAtPartner - earliest.packetsLostAtPartner, 0)
         let loss = sent >= Self.minPacketsForLoss ? Double(lost) / Double(sent) : nil
@@ -90,14 +90,17 @@ nonisolated struct CallConnectionHealth {
     }
 
     private static func packetsSent(_ sample: CallStatsSample) -> Int {
-        sample.audio.packetsSent + sample.camera.sent.packetsSent + sample.screen.sent.packetsSent
+        CallVideoRole.allCases.reduce(sample.audio.packetsSent) { $0 + sample.video[$1].sent.packetsSent }
     }
 
+    /// Some camera that sent since `previous` is limited by the bandwidth, or, while none sent, the
+    /// screen is.
     private static func isVideoShortOfBits(_ sample: CallStatsSample, previous: CallStatsSample) -> Bool {
-        if sample.camera.sent.bytesSent > previous.camera.sent.bytesSent {
-            return sample.camera.qualityLimitation == "bandwidth"
+        func isSending(_ role: CallVideoRole) -> Bool {
+            sample.video[role].sent.bytesSent > previous.video[role].sent.bytesSent
         }
-        return sample.screen.sent.bytesSent > previous.screen.sent.bytesSent
-            && sample.screen.qualityLimitation == "bandwidth"
+        let cameras = CallCameraLane.allCases.map(CallVideoRole.camera).filter(isSending)
+        return (cameras.isEmpty ? [.screen].filter(isSending) : cameras)
+            .contains { sample.video[$0].qualityLimitation == "bandwidth" }
     }
 }

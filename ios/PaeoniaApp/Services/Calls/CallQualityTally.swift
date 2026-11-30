@@ -26,12 +26,11 @@ nonisolated struct CallQualityTally: Sendable {
     /// Reset when the connection drops, so the gap is not counted as video.
     private var previous: CallStatsSample?
     private var latest: CallStatsSample?
-    private var camera = SentVideoTally()
-    private var screen = SentVideoTally()
+    private var videoSent = CallByRole(repeating: SentVideoTally())
     /// ScreenCaptureKit's pictures per second in each interval the screen sent.
     private var screenCapturedPerSecond: [Double] = []
     private var screenPixelFormat: String?
-    private var partnerScreen = ReceivedScreenTally()
+    private var videoReceived = CallByRole(repeating: ReceivedVideoTally())
     private var videoReceivedSeconds = 0.0
     private var hottest = ProcessInfo.ThermalState.nominal
     private var partnerAudio = CallReceivedAudioTally()
@@ -138,14 +137,16 @@ nonisolated struct CallQualityTally: Sendable {
         microphone = sample.microphone ?? microphone
         if let previous {
             let elapsed = max(sample.seconds - previous.seconds, 0)
-            camera.add(sample.camera, since: previous.camera, elapsed: elapsed)
-            if screen.add(sample.screen, since: previous.screen, elapsed: elapsed), elapsed > 0 {
-                screenCapturedPerSecond.append(
-                    Double(sample.screenCaptured.frames - previous.screenCaptured.frames) / elapsed
-                )
-                screenPixelFormat = sample.screenCaptured.pixelFormat ?? screenPixelFormat
+            for role in CallVideoRole.allCases {
+                let didSend = videoSent[role].add(sample.video[role], since: previous.video[role], elapsed: elapsed)
+                if didSend, role == .screen, elapsed > 0 {
+                    screenCapturedPerSecond.append(
+                        Double(sample.screenCaptured.frames - previous.screenCaptured.frames) / elapsed
+                    )
+                    screenPixelFormat = sample.screenCaptured.pixelFormat ?? screenPixelFormat
+                }
+                videoReceived[role].add(sample.partnerVideo[role], since: previous.partnerVideo[role], elapsed: elapsed)
             }
-            partnerScreen.add(sample.screenReceived, since: previous.screenReceived, elapsed: elapsed)
             if sample.videoReceived.bytesReceived > previous.videoReceived.bytesReceived {
                 videoReceivedSeconds += elapsed
             }
@@ -192,7 +193,6 @@ nonisolated struct CallQualityTally: Sendable {
             medianRoundTripMilliseconds: Self.median(roundTripSeconds).map { ($0 * 1_000).rounded() },
             audioLossPercent: latest?.audioReceived.lossPercent.map(Self.oneDecimal),
             videoLossPercent: latest?.videoReceived.lossPercent.map(Self.oneDecimal),
-            videoSentSeconds: camera.seconds.rounded(),
             videoReceivedSeconds: videoReceivedSeconds.rounded(),
             hottestThermalState: CallQualityReport.Heat(hottest),
             thermalSeconds: CallQualityReport.ThermalSeconds(power.secondsPerHeat),
@@ -206,26 +206,10 @@ nonisolated struct CallQualityTally: Sendable {
             cameraEffectsSupported: cameraEffects?.supported,
             cameraEffectsActive: cameraEffects?.active,
             appBuild: appBuild,
-            videoSentFramesPerSecond: Self.median(camera.framesPerSecond).map(Self.oneDecimal),
-            videoLimits: camera.limits,
-            screenSentSeconds: screen.seconds > 0 ? screen.seconds.rounded() : nil,
+            videoSent: CallQualityReport.ByRole { videoSent[$0].report },
+            videoReceived: CallQualityReport.ByRole { videoReceived[$0].report },
             screenCapturedFramesPerSecond: Self.median(screenCapturedPerSecond).map(Self.oneDecimal),
-            screenSentFramesPerSecond: Self.median(screen.framesPerSecond).map(Self.oneDecimal),
-            screenSourceFramesPerSecond: Self.median(screen.sourceFramesPerSecond).map(Self.oneDecimal),
-            screenSentWidth: Self.median(screen.widths).map { Int($0.rounded()) },
-            screenSentHeight: Self.median(screen.heights).map { Int($0.rounded()) },
-            screenLimits: screen.limits,
-            screenEncodeMilliseconds: screen.encodeMilliseconds.map(Self.oneDecimal),
-            screenQuantizer: screen.averageQuantizer.map(Self.oneDecimal),
-            screenKeyFramesPerMinute: screen.keyFramesPerMinute.map(Self.oneDecimal),
-            screenEncoder: screen.encoderImplementation,
-            screenPowerEfficientEncoder: screen.isPowerEfficientEncoder,
             screenPixelFormat: screenPixelFormat,
-            screenReceivedSeconds: partnerScreen.seconds > 0 ? partnerScreen.seconds.rounded() : nil,
-            screenReceivedFramesPerSecond: Self.median(partnerScreen.framesPerSecond).map(Self.oneDecimal),
-            screenFramesDropped: partnerScreen.seconds > 0 ? partnerScreen.framesDropped : nil,
-            screenFreezes: partnerScreen.seconds > 0 ? partnerScreen.freezes : nil,
-            screenDecodeMilliseconds: partnerScreen.decodeMilliseconds.map(Self.oneDecimal),
             encoderResets: latest?.encoderTrouble.resets,
             encoderFailedFrames: latest?.encoderTrouble.failedFrames,
             encoderDroppedFrames: latest?.encoderTrouble.droppedFrames
@@ -233,14 +217,14 @@ nonisolated struct CallQualityTally: Sendable {
     }
     // swiftlint:enable function_body_length
 
-    private static func median(_ values: [Double]) -> Double? {
+    fileprivate static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
         let middle = sorted.count / 2
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
-    private static func oneDecimal(_ value: Double) -> Double {
+    fileprivate static func oneDecimal(_ value: Double) -> Double {
         (value * 10).rounded() / 10
     }
 
@@ -290,6 +274,24 @@ private nonisolated struct SentVideoTally: Sendable {
         seconds > 0 ? Double(keyFramesEncoded) / seconds * 60 : nil
     }
 
+    /// Nil while the stream never sent.
+    var report: CallQualityReport.SentVideo? {
+        guard seconds > 0 else { return nil }
+        return CallQualityReport.SentVideo(
+            seconds: seconds.rounded(),
+            fps: CallQualityTally.median(framesPerSecond).map(CallQualityTally.oneDecimal),
+            sourceFps: CallQualityTally.median(sourceFramesPerSecond).map(CallQualityTally.oneDecimal),
+            width: CallQualityTally.median(widths).map { Int($0.rounded()) },
+            height: CallQualityTally.median(heights).map { Int($0.rounded()) },
+            limits: limits,
+            encodeMilliseconds: encodeMilliseconds.map(CallQualityTally.oneDecimal),
+            quantizer: averageQuantizer.map(CallQualityTally.oneDecimal),
+            keyFramesPerMinute: keyFramesPerMinute.map(CallQualityTally.oneDecimal),
+            encoder: encoderImplementation,
+            powerEfficientEncoder: isPowerEfficientEncoder
+        )
+    }
+
     /// Returns whether the stream sent since `before`.
     @discardableResult
     mutating func add(
@@ -329,8 +331,8 @@ private nonisolated struct SentVideoTally: Sendable {
     }
 }
 
-/// What this phone received of the partner's shared screen in the intervals in which it arrived.
-private nonisolated struct ReceivedScreenTally: Sendable {
+/// What this phone received of one of the partner's video streams in the intervals in which it arrived.
+private nonisolated struct ReceivedVideoTally: Sendable {
     var seconds = 0.0
     /// Each interval's decoded frames over its seconds.
     var framesPerSecond: [Double] = []
@@ -343,9 +345,21 @@ private nonisolated struct ReceivedScreenTally: Sendable {
         CallStatsSample.millisecondsPerFrame(seconds: decodeSeconds, frames: framesDecoded)
     }
 
+    /// Nil while the stream never arrived.
+    var report: CallQualityReport.ReceivedVideo? {
+        guard seconds > 0 else { return nil }
+        return CallQualityReport.ReceivedVideo(
+            seconds: seconds.rounded(),
+            fps: CallQualityTally.median(framesPerSecond).map(CallQualityTally.oneDecimal),
+            framesDropped: framesDropped,
+            freezes: freezes,
+            decodeMilliseconds: decodeMilliseconds.map(CallQualityTally.oneDecimal)
+        )
+    }
+
     mutating func add(
-        _ now: CallStatsSample.ReceivedScreen,
-        since before: CallStatsSample.ReceivedScreen,
+        _ now: CallStatsSample.ReceivedVideo,
+        since before: CallStatsSample.ReceivedVideo,
         elapsed: Double
     ) {
         guard now.bytesReceived > before.bytesReceived else { return }

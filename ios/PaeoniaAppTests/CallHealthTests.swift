@@ -10,9 +10,11 @@ struct CallConnectionHealthTests {
         var sent = 0
         var lost = 0
         var videoBytes = 0
-        /// A shared screen's packets in each sample, next to the voice's.
-        var screenPackets = 0
-        var screenSent = 0
+        /// Each video stream's packets in each sample, next to the voice's.
+        var packets = CallByRole(repeating: 0)
+        var videoSent = CallByRole(repeating: 0)
+        /// The lane the camera sends on.
+        var cameraLane = CallCameraLane.first
 
         /// Adds one sample where `lossShare` of the new packets never reached the partner.
         /// Returns whether the verdict changed.
@@ -20,28 +22,32 @@ struct CallConnectionHealthTests {
         mutating func add(
             lossShare: Double = 0,
             roundTrip: Double = 0.05,
-            packets: Int = 100,
+            packets audioPackets: Int = 100,
             videoLimitedTo available: Double? = nil,
             screenLimitedTo screenAvailable: Double? = nil
         ) -> Bool {
             seconds += 2
-            sent += packets
-            screenSent += screenPackets
-            lost += Int((Double(packets + screenPackets) * lossShare).rounded())
+            sent += audioPackets
             var sample = CallStatsSample(seconds: seconds)
+            var newPackets = audioPackets
+            for role in CallVideoRole.allCases {
+                videoSent[role] += packets[role]
+                newPackets += packets[role]
+                sample.video[role].sent.packetsSent = videoSent[role]
+            }
+            lost += Int((Double(newPackets) * lossShare).rounded())
             sample.audio.packetsSent = sent
-            sample.screen.sent.packetsSent = screenSent
             sample.packetsLostAtPartner = lost
             sample.roundTripSeconds = roundTrip
             if let available {
                 videoBytes += 10_000
-                sample.camera.sent.bytesSent = videoBytes
-                sample.camera.qualityLimitation = "bandwidth"
+                sample.video[.camera(cameraLane)].sent.bytesSent = videoBytes
+                sample.video[.camera(cameraLane)].qualityLimitation = "bandwidth"
                 sample.availableOutgoingBitsPerSecond = available
             }
             if let screenAvailable {
-                sample.screen.sent.bytesSent = screenSent * 1_000
-                sample.screen.qualityLimitation = "bandwidth"
+                sample.video[.screen].sent.bytesSent = videoSent[.screen] * 1_000
+                sample.video[.screen].qualityLimitation = "bandwidth"
                 sample.availableOutgoingBitsPerSecond = screenAvailable
             }
             return health.add(sample)
@@ -109,13 +115,30 @@ struct CallConnectionHealthTests {
     }
 
     @Test func aSharedScreensLossesCountAgainstItsOwnPackets() {
-        var feed = Feed(screenPackets: 400)
+        var feed = Feed()
+        feed.packets[.screen] = 400
         for _ in 0..<6 { feed.add(lossShare: 0.06) }
         #expect(!feed.health.isMineWeak)
     }
 
+    @Test func eachOfBothCamerasLossesCountAgainstItsOwnPackets() {
+        var feed = Feed()
+        feed.packets[.camera(.first)] = 200
+        feed.packets[.camera(.second)] = 200
+        for _ in 0..<6 { feed.add(lossShare: 0.06) }
+        #expect(!feed.health.isMineWeak)
+    }
+
+    @Test(arguments: CallCameraLane.allCases)
+    func aSqueezedCameraIsWeakOnEitherLane(lane: CallCameraLane) {
+        var feed = Feed(cameraLane: lane)
+        for _ in 0..<4 { feed.add(videoLimitedTo: 100_000) }
+        #expect(feed.health.isMineWeak)
+    }
+
     @Test func aSqueezedScreenIsWeakWhileItSendsWithoutTheCamera() {
-        var feed = Feed(screenPackets: 100)
+        var feed = Feed()
+        feed.packets[.screen] = 100
         for _ in 0..<4 { feed.add(screenLimitedTo: 100_000) }
         #expect(feed.health.isMineWeak)
     }

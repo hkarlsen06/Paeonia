@@ -141,11 +141,22 @@ extension CallEngine {
             """)
     }
 
-    /// Both cameras, and with `sample` the picture this phone's camera sends now.
+    /// Both phones' cameras, lane by lane, and with `sample` the picture each of this phone's lanes sends
+    /// now.
     private func cameraLine(sending sample: CallStatsSample? = nil) -> String {
         guard let session = center?.session else { return "camera unknown" }
-        let sent = session.camera.isOn ? sample?.camera.sentLine ?? "" : ""
-        return "camera \(session.camera.isOn ? "on" : "off")\(sent), partner's camera \(session.partnerMainCamera)"
+        let own = session.localCameras.sending.states
+        let sent = CallCameraLane.allCases.filter { own[$0] != .off }.map { lane in
+            let picture = session.camera.isOn ? sample?.video[.camera(lane)].sentLine : nil
+            return " \(lane.rawValue)\(picture ?? "")"
+        }
+        return "camera \(session.camera.isOn ? "on" : "off")\(sent.joined(separator: ",")), "
+            + "partner's camera \(Self.laneStates(session.partnerCameras.states))"
+    }
+
+    private static func laneStates(_ states: CallByLane<CallCameraState>) -> String {
+        let running = CallCameraLane.allCases.filter { states[$0] != .off }
+        return running.isEmpty ? "off" : running.map { "\($0.rawValue) \(states[$0])" }.joined(separator: ", ")
     }
 
     private func powerLine(of run: CallRun) -> String {

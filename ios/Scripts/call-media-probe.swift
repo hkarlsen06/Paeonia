@@ -157,14 +157,15 @@ enum CallMediaProbe {
         guard let last = samples.last?.sample else { fail("no stats from \(peer.name)") }
         let name = peer.name
         let audio = AudioTurns(samples)
-        let target = samples.compactMap(\.sample.camera.sent.targetBitsPerSecond).max() ?? 0
+        let first = last.video[.camera(.first)]
+        let target = samples.compactMap(\.sample.video[.camera(.first)].sent.targetBitsPerSecond).max() ?? 0
         let peak = (two: peakVideoBitsPerSecond(samples, over: 2), ten: peakVideoBitsPerSecond(samples, over: 10))
-        let widest = samples.compactMap(\.sample.camera.frameWidth).max() ?? 0
+        let widest = samples.compactMap(\.sample.video[.camera(.first)].frameWidth).max() ?? 0
         let shown = peer.partnerVideo.snapshot()
         say("\(name) audio: \(Int(audio.speech.packetsPerSecond)) packets/s and \(Int(audio.speech.bytesPerPacket)) "
             + "bytes a packet in speech, \(Int(audio.silence.packetsPerSecond)) packets/s in silence")
         let path = last.mediaPath.map { "\($0)" } ?? "unknown"
-        say("\(name) video on the \(path) path: \(last.camera.sent.codec ?? "-"), "
+        say("\(name) video on the \(path) path: \(first.sent.codec ?? "-"), "
             + "highest encoder target \(Int(target / 1_000)) kbps, peak sent \(Int(peak.two / 1_000)) kbps over 2 s "
             + "and \(Int(peak.ten / 1_000)) kbps over 10 s, widest frame \(widest); it showed \(shown.frames) "
             + "partner frames, last \(shown.size)")
@@ -182,7 +183,7 @@ enum CallMediaProbe {
                 .tuning,
                 holds: audio.silence.packetsPerSecond < 0.3 * audio.speech.packetsPerSecond
             ),
-            Check("\(name) sends video as video/H265", .tuning, holds: last.camera.sent.codec == "video/H265"),
+            Check("\(name) sends video as video/H265", .tuning, holds: first.sent.codec == "video/H265"),
             Check(
                 "\(name)'s video encoder target on the direct path goes over WebRTC's own 2.5 Mbps",
                 .tuning,
@@ -468,8 +469,8 @@ extension CallMediaProbe {
 
     static func afterVoiceChecks(_ run: AfterVoice?) -> [Check] {
         guard let run else { return [] }
-        let widths = run.share.compactMap(\.sample.screen.frameWidth)
-        let sent = peakBitsPerSecond(run.share, over: 1) { $0.screen.sent.bytesSent }
+        let widths = run.share.compactMap(\.sample.video[.screen].frameWidth)
+        let sent = peakBitsPerSecond(run.share, over: 1) { $0.video[.screen].sent.bytesSent }
         let start = min(CallCodecs.videoStartBitsPerSecond, CallVideoLimits.screen().maxBitsPerSecond)
         say("screen after voice alone: estimate \(Int((run.voice ?? 0) / 1_000)) kbps after voice, "
             + "\(Int((run.lifted ?? 0) / 1_000)) kbps after the lift; the screen then sent up to "
@@ -568,11 +569,11 @@ extension CallMediaProbe {
         }
     }
 
-    static func recordLanes(_ peer: Peer, for seconds: Double) async -> [LaneSample] {
-        var samples: [LaneSample] = []
+    static func recordLanes(_ peer: Peer, for seconds: Double) async -> [CallStatsSample] {
+        var samples: [CallStatsSample] = []
         let start = ContinuousClock.now
         while ContinuousClock.now - start < .seconds(seconds) {
-            samples.append(await LaneSample.read(peer.connection))
+            samples.append(await CallStatsSample.read(peer.connection))
             try? await Task.sleep(for: sampleInterval)
         }
         return samples
@@ -619,49 +620,12 @@ extension CallMediaProbe {
 }
 
 struct BothCameras {
-    /// What each lane sent while both sent.
-    let sent: [LaneSample]
+    /// The caller's stats while both lanes sent.
+    let sent: [CallStatsSample]
     let shown: CallByLane<FrameCounter>
     let firstLaneGap: Double
     /// How long after the second lane started or stopped the first lane's longest gap ended.
     let firstLaneGapEnd: (seconds: Double, after: String)
-}
-
-/// What each camera lane sent, from one read of the stats.
-nonisolated struct LaneSample: Sendable {
-    struct Sent: Sendable {
-        var bytes = 0
-        var framesPerSecond: Double?
-        var width: Int?
-        var height: Int?
-        var target: Double?
-        var limitation: String?
-    }
-
-    let seconds: Double
-    let lanes: CallByLane<Sent>
-
-    static func read(_ connection: LKRTCPeerConnection) async -> LaneSample {
-        let roles = CallVideoSections(connection.transceivers)?.roleByMid ?? [:]
-        return await withCheckedContinuation { continuation in
-            connection.statistics { report in
-                var lanes = CallByLane(repeating: Sent())
-                for stat in report.statistics.values where stat.type == "outbound-rtp" {
-                    guard case let .camera(lane) = roles[stat.values["mid"] as? String ?? ""] else { continue }
-                    let number = { (key: String) in (stat.values[key] as? NSNumber)?.doubleValue }
-                    lanes[lane] = Sent(
-                        bytes: Int(number("bytesSent") ?? 0),
-                        framesPerSecond: number("framesPerSecond"),
-                        width: number("frameWidth").map { Int($0) },
-                        height: number("frameHeight").map { Int($0) },
-                        target: number("targetBitrate"),
-                        limitation: stat.values["qualityLimitationReason"] as? String
-                    )
-                }
-                continuation.resume(returning: LaneSample(seconds: report.timestamp_us / 1_000_000, lanes: lanes))
-            }
-        }
-    }
 }
 
 /// One lane's sending while both cameras sent, from 2 s in, once the encoders follow the limits.
@@ -673,25 +637,27 @@ struct LaneRun {
     let isSquare: Bool
     let limitations: Set<String>
 
-    init(_ samples: [LaneSample], _ lane: CallCameraLane) {
-        let settled = samples.filter { $0.seconds - (samples.first?.seconds ?? 0) >= 2 }.map { $0.lanes[lane] }
-
-        let rates = settled.compactMap(\.framesPerSecond).sorted()
-        typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
-        target = settled.compactMap(\.target).max() ?? 0
+    init(_ samples: [CallStatsSample], _ lane: CallCameraLane) {
         let start = samples.first?.seconds ?? 0
-        let timed = samples.filter { $0.seconds - start >= 2 }
-            .map { (seconds: $0.seconds, bytes: $0.lanes[lane].bytes) }
+        let settled = samples.filter { $0.seconds - start >= 2 }
+        let sent = settled.map { $0.video[.camera(lane)] }
+
+        let rates = sent.compactMap(\.framesPerSecond).sorted()
+        typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
+        target = sent.compactMap(\.sent.targetBitsPerSecond).max() ?? 0
         var peak = 0.0
-        for (index, earlier) in timed.enumerated() {
-            guard let later = timed[index...].first(where: { $0.seconds - earlier.seconds >= 2 }) else { break }
-            peak = max(peak, Double(later.bytes - earlier.bytes) * 8 / (later.seconds - earlier.seconds))
+        for (index, earlier) in settled.enumerated() {
+            guard let later = settled[index...].first(where: { $0.seconds - earlier.seconds >= 2 }) else { break }
+            let bytes = later.video[.camera(lane)].sent.bytesSent - earlier.video[.camera(lane)].sent.bytesSent
+            peak = max(peak, Double(bytes) * 8 / (later.seconds - earlier.seconds))
         }
         self.peak = peak
-        let shapes = settled.compactMap { sent in sent.width.flatMap { width in sent.height.map { (width, $0) } } }
+        let shapes = sent.compactMap { stream in
+            stream.frameWidth.flatMap { width in stream.frameHeight.map { (width, $0) } }
+        }
         sizes = Set(shapes.map { "\($0)x\($1)" })
         isSquare = !shapes.isEmpty && shapes.allSatisfy { $0 == $1 }
-        limitations = Set(settled.compactMap(\.limitation))
+        limitations = Set(sent.compactMap(\.qualityLimitation))
     }
 
     var summary: String {
@@ -723,16 +689,19 @@ struct ScreenRun {
 
     init(_ samples: [Timed]) {
         let settled = samples.filter { $0.sample.seconds - (samples.first?.sample.seconds ?? 0) >= 2 }
-        let screens = settled.map(\.sample.screen)
+        let screens = settled.map { $0.sample.video[.screen] }
+        let cameras = settled.map { $0.sample.video[.camera(.first)] }
         let rates = screens.compactMap(\.framesPerSecond).sorted()
         codec = screens.last?.sent.codec
         screenTarget = screens.compactMap(\.sent.targetBitsPerSecond).max() ?? 0
-        cameraTarget = settled.compactMap(\.sample.camera.sent.targetBitsPerSecond).max() ?? 0
+        cameraTarget = cameras.compactMap(\.sent.targetBitsPerSecond).max() ?? 0
         widths = screens.compactMap(\.frameWidth)
         typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
         fastestRate = rates.last ?? 0
-        cameraRate = settled.compactMap(\.sample.camera.framesPerSecond).max() ?? 0
-        peakTogether = peakBitsPerSecond(settled, over: 5) { $0.camera.sent.bytesSent + $0.screen.sent.bytesSent }
+        cameraRate = cameras.compactMap(\.framesPerSecond).max() ?? 0
+        peakTogether = peakBitsPerSecond(settled, over: 5) {
+            $0.video[.camera(.first)].sent.bytesSent + $0.video[.screen].sent.bytesSent
+        }
         limitations = Set(screens.compactMap(\.qualityLimitation)).sorted()
     }
 
@@ -876,7 +845,7 @@ struct AudioTurns {
 }
 
 func peakVideoBitsPerSecond(_ samples: [Timed], over window: Double) -> Double {
-    peakBitsPerSecond(samples, over: window) { $0.camera.sent.bytesSent }
+    peakBitsPerSecond(samples, over: window) { $0.video[.camera(.first)].sent.bytesSent }
 }
 
 func peakBitsPerSecond(_ samples: [Timed], over window: Double, bytes: (CallStatsSample) -> Int) -> Double {

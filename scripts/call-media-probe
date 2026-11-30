@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks how calls compress their media: runs ios/Scripts/call-media-probe.swift, a call
 # between two WebRTC connections in one Mac process, against the app's real CallCodecs.swift,
-# CallStatsLog.swift, CallVideoRole.swift and CallVoiceLevel.swift and the pinned LiveKitWebRTC build.
+# CallStatsLog.swift, CallStatsSample+Line.swift, CallVideoRole.swift and CallVoiceLevel.swift and
+# the pinned LiveKitWebRTC build.
 # Takes about a minute and a half.
 #
 #   scripts/call-media-probe             checks the app's codec choices
@@ -57,6 +58,6 @@ xcrun swiftc -O \
   -enable-upcoming-feature MemberImportVisibility \
   -F "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$FRAMEWORKS" \
   -o "$BUILD_DIR/call-media-probe" \
-  "$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift"
+  "$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallStatsSample+Line.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift"
 
 "$BUILD_DIR/call-media-probe" "$@"
