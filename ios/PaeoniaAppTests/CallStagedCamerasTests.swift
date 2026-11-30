@@ -51,3 +51,26 @@ struct CallStagedCamerasTests {
         #expect(session.layoutAspectRatio(of: .local(.second), sideways: false) == 3.0 / 4)
     }
 }
+
+/// The camera that sends alone keeps its shape until the second one sends.
+struct CallCarriedOutPlanTests {
+    private static let both: CallCameraPlan = {
+        var plan = CallCameraPlan.off
+        plan.mode = .bothCameras
+        return plan
+    }()
+
+    @Test func theFrontCameraStaysUncutWhileTheBackOneStarts() {
+        let carried = Self.both.carriedOut(by: CallByLane(first: .front, second: nil))
+
+        #expect(carried.crop(of: .front) == nil)
+        #expect(!carried.cropsPictures)
+    }
+
+    @Test func bothCamerasTakeTheirCropsWithTheSecondOnesFirstFrame() {
+        let carried = Self.both.carriedOut(by: CallByLane(first: .front, second: .back))
+
+        #expect(carried == Self.both)
+        #expect(carried.cropsPictures)
+    }
+}

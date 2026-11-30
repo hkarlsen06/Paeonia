@@ -181,6 +181,7 @@
       DeveloperCallScreenHost(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
           DeveloperCallFixture.bothCameras(&$0)
+          $0.runDeveloperCameras()
         },
         timeline: [
           DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
