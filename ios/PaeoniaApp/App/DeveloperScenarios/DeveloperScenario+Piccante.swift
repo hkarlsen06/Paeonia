@@ -150,6 +150,9 @@
                     model.note = "A kiss when I see you."
                 }
                 if scenario == .piccanteBiting { model.selected = 6 }
+                if [.piccanteSniff, .piccanteSniffHot].contains(scenario) {
+                    model.sniffedAtBite = model.game?.bites.count
+                }
             }
         }
         private var compactWidth: CGFloat {

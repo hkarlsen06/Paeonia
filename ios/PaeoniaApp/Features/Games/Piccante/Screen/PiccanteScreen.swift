@@ -263,7 +263,7 @@ extension PiccanteScreen {
         if viewModel.isMyTurn && viewModel.heldTile == nil {
             PiccanteTurnButtons(viewModel: viewModel, game: game)
         }
-        if let sniff = game.mySniff {
+        if let sniff = viewModel.shownSniff {
             PiccanteSniffResultCard(sniff: sniff, partnerName: viewModel.partnerName)
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
         }

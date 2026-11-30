@@ -25,13 +25,7 @@ extension PiccanteViewModel {
         defer { isSaving = false }
         let operation = dependencies.operationProvider.makeOperation()
         if action == .sniff {
-            do {
-                let loaded = try await dependencies.piccanteGateway.sendPiccante(move, operation: operation)
-                await dependencies.piccanteCache.saveState(loaded, ownerUserID: userID)
-                PaeoniaHaptics.selection()
-                GameSound.piccanteSniff.play()
-                await reload()
-            } catch { notice = .piccanteSniffFailed(PaeoniaFailure(error)) }
+            await sniff(move, in: game, userID: userID, operation: operation)
             return
         }
         do {
@@ -52,6 +46,18 @@ extension PiccanteViewModel {
             LocalStoreChanges.post(.games, ownerUserID: userID)
             if let sync { Task { await sync() } }
         } catch { notice = .couldNotSaveMove }
+    }
+    private func sniff(
+        _ move: PiccanteMove, in game: RemotePiccanteGame, userID: UUID, operation: SyncClientOperation
+    ) async {
+        do {
+            let loaded = try await dependencies.piccanteGateway.sendPiccante(move, operation: operation)
+            await dependencies.piccanteCache.saveState(loaded, ownerUserID: userID)
+            sniffedAtBite = game.bites.count
+            PaeoniaHaptics.selection()
+            GameSound.piccanteSniff.play()
+            await reload()
+        } catch { notice = .piccanteSniffFailed(PaeoniaFailure(error)) }
     }
     func continueResult() async {
         guard let game else { return }

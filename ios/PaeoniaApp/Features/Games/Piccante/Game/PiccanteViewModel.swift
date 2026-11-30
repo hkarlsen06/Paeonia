@@ -15,6 +15,9 @@ final class PiccanteViewModel {
     var burnRevealed = false
     var burnShake = 0
     var heldTile: Int?
+    /// The bite count when this phone sniffed. The answer shows until the bite that ends that turn,
+    /// and the tile keeps its mark after.
+    var sniffedAtBite: Int?
     var partnerHere = false
     var invite: GameInviteState = .hidden
     var notice: GamesNotice?
@@ -51,6 +54,10 @@ final class PiccanteViewModel {
     var userID: UUID? { participants.currentUserID }
     var partnerName: String { participants.partnerName }
     var isMyTurn: Bool { game?.turnUserID == userID && userID != nil }
+    var shownSniff: PiccanteSniff? {
+        guard let game, let sniff = game.mySniff, heldTile == nil, sniffedAtBite == game.bites.count else { return nil }
+        return sniff
+    }
     var canAct: Bool {
         (game?.phase == .choosing || isMyTurn) && !isSaving && heldTile == nil && shownBites == game?.bites.count
     }

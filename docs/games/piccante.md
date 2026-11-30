@@ -9,6 +9,7 @@ Each partner hides one chili in a shared chocolate box. Partners take turns biti
 - Hiding can carry a one-line note about what the partner owes if they lose. Each person sees only the note their partner wrote: the loser reads the winner's note as the one that counts, and the winner reads the loser's as what they escaped. Without a note there is no note card.
 - Before the result, a phone shows only its own chili.
 - Once per game, on their turn, a player may sniff the chocolate they picked instead of biting it, unless it is their own chili. Only they learn the answer. The partner never learns a sniff happened. They see only the pick, like any other (2026-11-26, the developer's decision).
+- The sniff's answer card shows only until the bite that ends that turn. After that, the tile's private mark is the only trace, because a card that stayed all game was in the way (2026-11-30, the developer's call).
 - Hiding and every bite count toward the streak.
 - Either partner can start a rematch. The last non-starter is suggested to choose, but either may choose and become the starter. The last unseen result survives a rematch.
 
