@@ -40,15 +40,17 @@ struct CallStageView: View {
     let onCameraTap: (CGPoint) -> Void
     /// How far the spin has turned the person's own cameras (`CallStageSpin`).
     let spinDegrees: Double
-    /// The partner's picture fills the stage behind this person's cameras while they turn
-    /// (`CallStageSpin.mainFillsStage`).
-    let mainFills: Bool
+    /// The person's pictures sit where their tile was, laid out in the new arrangement
+    /// (`CallStageSpin.holdsOwn`).
+    let holdsOwn: Bool
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
     @State private var pillSize = CGSize.zero
+    /// Where the person's own cameras' tile was laid out last while their pictures were not held.
+    @State private var ownTile: CallStageLayout.Tile?
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
@@ -59,16 +61,22 @@ struct CallStageView: View {
         let holdsPill = placePill != nil && CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil, mainFills: mainFills)
+            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
+        let ownNow = layout.tiles[.local]
+        let held = holdsOwn ? ownTile : nil
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
             ForEach(stage.videos(in: session), id: \.self) { video in
-                if let cell = layout.videos[video] {
+                if let placed = layout.videos[video] {
+                    let isOwn = video.source == .local
+                    let cell = isOwn ? held.flatMap { from in
+                        ownNow.map { placed.moved(from: $0, to: from, sideways: turn.isSideways) }
+                    } ?? placed : placed
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
                     let spin = CallTileSpin(
-                        degrees: video.source == .local ? spinDegrees : 0, tile: layout.tiles[.local],
-                        in: frame.size, isSideways: turn.isSideways)
+                        degrees: isOwn ? spinDegrees : 0, around: (held ?? ownNow)?.center, in: frame.size,
+                        isSideways: turn.isSideways, isHeld: isOwn && held != nil)
                     self.tile(video, at: cell, spin: spin, isHidden: isHidden)
                 }
             }
@@ -88,6 +96,9 @@ struct CallStageView: View {
         // The pictures grow or shrink into a new shape as the frames of it arrive, such as when a phone turns.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: Self.frameShapes(session))
         .coordinateSpace(.named(Self.space))
+        .onChange(of: holdsOwn ? nil : ownNow, initial: true) { _, tile in
+            if let tile { ownTile = tile }
+        }
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
 

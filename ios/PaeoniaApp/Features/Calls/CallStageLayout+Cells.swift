@@ -20,6 +20,26 @@ nonisolated extension CallStageLayout {
         /// How far the picture reaches past the room that the screen's edges and the call's controls leave,
         /// on each side as the person sees it, so what sits in the picture keeps clear of them.
         var overhang: EdgeInsets
+
+        /// This picture's place in a tile at `from`, moved and scaled with the tile to `to`, such as while
+        /// this person's pictures hold where their tile was (`CallStageSpin.holdsOwn`). `sideways` says the
+        /// screen's axes are the person's turned a quarter.
+        func moved(from: Tile, to: Tile, sideways: Bool) -> Self {
+            let scale = (
+                x: to.size.width / max(1, from.size.width), y: to.size.height / max(1, from.size.height))
+            let onScreen = sideways ? (x: scale.y, y: scale.x) : scale
+            let radius = min(scale.x, scale.y)
+            var moved = self
+            moved.center = CGPoint(
+                x: to.center.x + (center.x - from.center.x) * onScreen.x,
+                y: to.center.y + (center.y - from.center.y) * onScreen.y)
+            moved.size = CGSize(width: size.width * scale.x, height: size.height * scale.y)
+            moved.cornerRadius = cornerRadius * radius
+            moved.corners = RectangleCornerRadii(
+                topLeading: corners.topLeading * radius, bottomLeading: corners.bottomLeading * radius,
+                bottomTrailing: corners.bottomTrailing * radius, topTrailing: corners.topTrailing * radius)
+            return moved
+        }
     }
 
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
@@ -34,11 +54,9 @@ nonisolated extension CallStageLayout {
     /// line (`CallTileArrangement.line`), the partner's camera first. On a phone on its side the call's
     /// controls take the end of the line that is the screen's bottom, so this person's cameras take the
     /// other end, where their own controls fit beside them: first when the phone's top is to the left
-    /// (`held`). With `mainFills`, the main one fills the screen behind this person's part, which still
-    /// shows.
-    static func mainRegions(  // swiftlint:disable:this function_parameter_count
-        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, mainFills: Bool,
-        fills: (CallStageVideo) -> Bool
+    /// (`held`).
+    static func mainRegions(
+        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, fills: (CallStageVideo) -> Bool
     ) -> [Region] {
         guard let main = stage.main else { return [] }
         let bounds = CGRect(origin: .zero, size: seen)
@@ -48,12 +66,9 @@ nonisolated extension CallStageLayout {
         let sources = held == .left && seen.width > seen.height ? [second, main] : [main, second]
         let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: held.isSideways) }
         let wants = sources.map { session.arrangement(of: $0).want(fills: fills, ratio: ratio) }
-        let parts = zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
+        return zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
             Region(source: source, rect: rect, role: .split)
         }
-        guard mainFills else { return parts }
-        return [Region(source: main, rect: fitted(main, session, in: bounds), role: .fill)]
-            + parts.filter { $0.source != main }
     }
 
     /// The corner the inset takes, on the side away from the previews while any are in a corner, and on

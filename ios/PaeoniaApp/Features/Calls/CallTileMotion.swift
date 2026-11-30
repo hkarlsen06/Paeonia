@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Puts a picture on the stage and moves it: its place (`CallTilePlacement`), and the turn of this
-/// person's own cameras while they spin (`CallStageSpin`). The picture jumps to its new place while the
-/// spin has it edge on, so nothing moves under it, and the turn itself keeps the stage's animation.
+/// person's own cameras while they spin (`CallStageSpin`). Edge on, the picture jumps to where its tile was,
+/// laid out in the new arrangement, and from there moves to its place with the spring that brings it round.
 /// While the partner's picture opens into their two cameras or closes again, the picture that shrinks waits for
 /// the one that grows to cover its place, so the stage's background never shows between them.
 struct CallTileMotion: ViewModifier {
@@ -33,7 +33,7 @@ struct CallTileMotion: ViewModifier {
             .transaction { transaction in
                 // A closed picture has nothing to show. Moved with the others, its line across one tile shape
                 // turned into a line across the other through a whole picture of its empty lane.
-                if spin.isTurning || cell.isClosed && wasClosed { transaction.animation = nil }
+                if spin.isHeld || cell.isClosed && wasClosed { transaction.animation = nil }
             }
             .modifier(spin)
             .onChange(of: cell.size, initial: true) { sizeBefore = cell.size }

@@ -62,26 +62,28 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     }
 }
 
-/// Turns this person's own cameras round when both start or stop, as FaceTime flips its tile. The
-/// stage keeps drawing the cameras as they were while the tile turns away, and draws the new
-/// arrangement as it comes round, so the tile lands on a live picture and the change happens out of sight.
-/// Under Reduce Motion the stage fades out and back in around the change instead (`CallScreen.changeStage`),
-/// for the partner's second picture too, which otherwise opens from a line (`CallTileArrangement.cells`),
-/// and for a picture that changes shape.
+/// Turns this person's own cameras round when the person asks for both or for the front one alone, as
+/// FaceTime flips its tile: one motion from the tap, with depth. The tile turns away showing the cameras
+/// as they were. Edge on, the stage takes the new arrangement, with this person's pictures held where
+/// their tile was (`holdsOwn`), and then one spring brings the tile round while it moves and grows into
+/// its new place and every other picture moves with it, so nothing changes place after it lands. A camera
+/// that is still starting lands under a cover until its first frame (`CallOwnCameraCover`). Under Reduce
+/// Motion the stage fades out and back in around the change instead (`CallScreen.changeStage`), for the
+/// partner's second picture too, which otherwise opens from a line (`CallTileArrangement.cells`), and for a
+/// picture that changes shape.
 @MainActor
 @Observable
 final class CallStageSpin {
     /// How far round the tile is: 0 at rest, 90 when it is edge on, 360 when it has come round.
     private(set) var degrees = 0.0
-    /// The partner's picture fills the stage behind this person's cameras while they turn away or
-    /// come round, so their place never shows the stage's background before the picture has grown
-    /// over it or the cameras have come back to it.
-    private(set) var mainFillsStage = false
+    /// This person's pictures sit where their tile was before the change, laid out in the new arrangement,
+    /// from the moment the tile is edge on until the spring that brings it round takes them to their places.
+    private(set) var holdsOwn = false
 
-    private static let turnAway = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.18)
-    private static let comeRound = Animation.spring(duration: 0.45, bounce: 0.2)
-    /// How long into the turn cameras that come round have their face to the person.
-    private static let faceOn = Duration.milliseconds(80)
+    private static let turnAwayDuration = Duration.milliseconds(150)
+    private static let turnAway = Animation.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.15)
+    /// About 0.7 s with the turn away, as FaceTime's flip takes.
+    private static let comeRound = Animation.spring(duration: 0.55, bounce: 0.14)
 
     /// The cameras the stage drew last, which a change of arrangement does not reach until it is out of sight.
     private var drawn: CallStageCameras?
@@ -129,7 +131,7 @@ final class CallStageSpin {
         serial += 1
         isRunning = false
         degrees = 0
-        mainFillsStage = false
+        holdsOwn = false
         drawn = latest
     }
 
@@ -141,7 +143,7 @@ final class CallStageSpin {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             degrees = 0
-            mainFillsStage = false
+            holdsOwn = false
         }
     }
 
@@ -171,42 +173,32 @@ final class CallStageSpin {
             }
             return
         }
-        // Cameras that turn away leave their place bare unless the partner's picture grows over it meanwhile.
-        if !opensOwn { withAnimation(PaeoniaMotion.callOverlay) { mainFillsStage = true } }
-        withAnimation(Self.turnAway, completionCriteria: .logicallyComplete) {
-            degrees = 90
-        } completion: { [weak self] in
+        withAnimation(Self.turnAway) { degrees = 90 }
+        // On the clock rather than the animation's completion, which comes frames late and left the tile
+        // edge on with nothing moving.
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.turnAwayDuration)
             self?.comeRound(run)
         }
     }
 
-    /// The running turn opens this person's cameras into two pictures, rather than closing them to one.
-    private var opensOwn: Bool {
-        target?.ownShown.sendsBoth == true
-    }
-
-    /// New pictures start edge on, where the tile is, and a turn that began in the same step as them
-    /// would show them face on, so it waits a frame. Cameras that open have the partner's picture behind
-    /// them until they are face on, and then the picture shrinks into its own place.
+    /// Edge on, the stage takes the new arrangement with this person's pictures held at their tile, and the
+    /// partner's pictures start for their places. New pictures start edge on, and a turn that began in the
+    /// same step as them would show them face on, so the spring that brings them round waits a frame.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
-        let opens = opensOwn
-        withAnimation(PaeoniaMotion.callOverlay) {
+        withAnimation(Self.comeRound) {
             drawn = target
-            mainFillsStage = opens
+            holdsOwn = true
         }
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(20))
+        DispatchQueue.main.async { [weak self] in
             guard let self, run == serial else { return }
             withAnimation(Self.comeRound, completionCriteria: .logicallyComplete) {
                 degrees = 360
+                holdsOwn = false
             } completion: { [weak self] in
                 self?.settle(run)
             }
-            guard opens else { return }
-            try? await Task.sleep(for: Self.faceOn)
-            guard run == serial else { return }
-            withAnimation(PaeoniaMotion.callOverlay) { mainFillsStage = false }
         }
     }
 
@@ -216,6 +208,7 @@ final class CallStageSpin {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             degrees = 0
+            holdsOwn = false
             drawn = target
         }
         isRunning = false
@@ -231,23 +224,28 @@ struct CallTileSpin: ViewModifier, Animatable {
     private static let perspective: CGFloat = 0.5
 
     var degrees: Double
-    /// The middle of the cameras' tile, as a share of the stage.
-    let anchor: UnitPoint
+    /// The middle of the cameras' tile, as a share of the stage, which moves with the tile.
+    var anchor: UnitPoint
     /// A phone on its side turns the picture about the screen's horizontal axis, which is the person's vertical.
     let isSideways: Bool
+    /// The picture sits where its tile was, laid out in the new arrangement (`CallStageSpin.holdsOwn`).
+    let isHeld: Bool
 
-    var animatableData: Double {
-        get { degrees }
-        set { degrees = newValue }
+    var animatableData: AnimatablePair<Double, UnitPoint.AnimatableData> {
+        get { AnimatablePair(degrees, anchor.animatableData) }
+        set {
+            degrees = newValue.first
+            anchor.animatableData = newValue.second
+        }
     }
 
     var isTurning: Bool { degrees != 0 }
 
-    init(degrees: Double, tile: CallStageLayout.Tile?, in stage: CGSize, isSideways: Bool) {
+    init(degrees: Double, around center: CGPoint?, in stage: CGSize, isSideways: Bool, isHeld: Bool) {
         self.degrees = degrees
         self.isSideways = isSideways
-        anchor = tile.map { UnitPoint(x: $0.center.x / max(1, stage.width), y: $0.center.y / max(1, stage.height)) }
-            ?? .center
+        self.isHeld = isHeld
+        anchor = center.map { UnitPoint(x: $0.x / max(1, stage.width), y: $0.y / max(1, stage.height)) } ?? .center
     }
 
     /// `degrees` brought into the half turn either side of facing the person, where a picture is not mirrored.
