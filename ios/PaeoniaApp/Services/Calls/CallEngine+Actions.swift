@@ -149,7 +149,7 @@ extension CallEngine: CallEngineActions {
             return localCameraFeeds.lanes[lane].makeView()
         case let .partner(lane):
             let view = partnerCameraFeeds.lanes[lane].makeView()
-            pictureInPicture.track(view)
+            pictureInPicture.track(view, lane: lane)
             return view
         case .partnerScreen:
             return makeVideoView(CallVideoSource.partnerScreen)
@@ -345,7 +345,7 @@ extension CallEngine: CallEngineActions {
             .screen
         } else if session.partnerMainCamera == .on
             || (session.partnerMainCamera == .paused && partnerCameraFeeds.main.hasFrame) {
-            .camera
+            .camera(session.arrangement(of: .partner))
         } else {
             .photo
         }

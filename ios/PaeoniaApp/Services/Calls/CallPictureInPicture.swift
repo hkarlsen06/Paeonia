@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 /// Keeps the call going in system Picture in Picture when the app goes to the background: the
-/// partner's video, or their shared screen while they share it. While their phone has paused the
+/// partner's video, both of their cameras together while they send both, or their shared screen
+/// while they share it. While their phone has paused the
 /// camera, the camera's last frame shows blurred with a pause symbol. While the partner shows no
 /// video, the window shows their photo, as FaceTime does, so a voice call has a window too and a
 /// camera the partner turns on shows at once. iOS lets an iPhone's camera run outside the app only
@@ -12,28 +13,41 @@ import UIKit
 /// Together. Inside the app the floating bubble shows the call instead.
 final class CallPictureInPicture {
     /// What the window shows.
-    enum Content {
-        case camera
+    enum Content: Equatable {
+        /// The partner's camera as the call screen arranges it: one picture, or both cameras while
+        /// they send both.
+        case camera(CallTileArrangement)
         case screen
         /// The partner's photo with a camera-off symbol.
         case photo
+
+        fileprivate var isCamera: Bool {
+            if case .camera = self { true } else { false }
+        }
+
+        fileprivate var showsBothCameras: Bool {
+            if case let .camera(arrangement) = self { !arrangement.isWhole } else { false }
+        }
     }
 
     private let contentController = AVPictureInPictureVideoCallViewController()
     private var controller: AVPictureInPictureController?
     /// The window's content. Showing another keeps the running Picture in Picture and its source,
     /// which a new source would end.
+    private let partner: CallCameraFeeds
     private let cameraView: UIView
+    private let camerasView: CallPartnerCamerasView
     private let screenView: UIView
     /// Over the video: the partner's photo while the window shows it, and their place badge.
     private let overlay = UIHostingController(rootView: CallPictureInPictureOverlay())
     /// Over the camera while it is paused. A UIKit view, because the window's content is UIKit.
     private let pauseCover = CallPictureInPicture.makePauseCover()
     private var isCameraPaused = false
-    private var shown = Content.camera
+    private var shown = Content.camera(.whole(.partner(.first)))
     /// The upright size of each one's latest frame.
     private var videoSizes: [CallVideoSource: CGSize] = [:]
-    /// Every view showing the partner's video or screen, such as the call screen's and the bubble's.
+    /// Every view showing the partner's video or screen, such as the call screen's and the bubble's,
+    /// with the lane of a view that shows only one.
     private var partnerViews: [WeakView] = []
     /// Every view behind the partner's photo, which Picture in Picture starts from while it shows
     /// the photo.
@@ -53,13 +67,16 @@ final class CallPictureInPicture {
     ) {
         let overlay = overlay
         restoreDelegate = RestoreDelegate(callout: { overlay.rootView.callout }, restored: restored)
+        self.partner = partner
         cameraView = partner.makeView()
+        camerasView = CallPartnerCamerasView(feeds: partner)
+        camerasView.isHidden = true
         screenView = partnerScreen.makeView()
         screenView.isHidden = true
         let overlayView: UIView = overlay.view
         overlayView.backgroundColor = .clear
         contentController.addChild(overlay)
-        for video in [cameraView, screenView, pauseCover, overlayView] {
+        for video in [cameraView, camerasView, screenView, pauseCover, overlayView] {
             video.translatesAutoresizingMaskIntoConstraints = false
             contentController.view.addSubview(video)
             NSLayoutConstraint.activate([
@@ -124,21 +141,29 @@ final class CallPictureInPicture {
         }
         guard content != shown else { return }
         shown = content
-        cameraView.isHidden = content != .camera
+        if case let .camera(arrangement) = content {
+            camerasView.show(arrangement)
+        }
+        cameraView.isHidden = !content.isCamera || content.showsBothCameras
+        camerasView.isHidden = !content.showsBothCameras
         screenView.isHidden = content != .screen
-        pauseCover.isHidden = !isCameraPaused || content != .camera
+        pauseCover.isHidden = !isCameraPaused || !content.isCamera
         contentController.preferredContentSize = contentSize
         update()
     }
 
     /// The shape of the video shown, or an upright phone's while the photo shows or before the
-    /// video's first frame. iOS never starts Picture in Picture with no size, which kept a camera
-    /// paused before its first frame from ever opening one (2026-11-30).
+    /// video's first frame. Both cameras make the tall shape of two squares, one above the other.
+    /// iOS never starts Picture in Picture with no size, which kept a camera paused before its
+    /// first frame from ever opening one (2026-11-30).
     private var contentSize: CGSize {
         switch shown {
-        case .camera: videoSizes[.partner] ?? Self.uprightPhone
-        case .screen: videoSizes[.partnerScreen] ?? Self.uprightPhone
-        case .photo: Self.uprightPhone
+        case let .camera(arrangement) where !arrangement.isWhole:
+            let ratio = arrangement.previewAspectRatio(sideways: false, ratio: CallPartnerCamerasView.ratio(of:))
+            return CGSize(width: Self.uprightPhone.width, height: Self.uprightPhone.width / ratio)
+        case .camera: return videoSizes[.partner] ?? Self.uprightPhone
+        case .screen: return videoSizes[.partnerScreen] ?? Self.uprightPhone
+        case .photo: return Self.uprightPhone
         }
     }
 
@@ -148,7 +173,7 @@ final class CallPictureInPicture {
     /// while the camera is what the window shows.
     func setCameraPaused(_ paused: Bool) {
         isCameraPaused = paused
-        pauseCover.isHidden = !paused || shown != .camera
+        pauseCover.isHidden = !paused || !shown.isCamera
     }
 
     /// A view behind the partner's photo on screen, with the photo it stands for.
@@ -195,9 +220,10 @@ final class CallPictureInPicture {
     }
 
     /// A new view showing the partner's video or screen. Its source follows the views on screen.
-    func track(_ view: any CallWindowWatching) {
+    /// `lane` is the camera lane a view shows for good, or nil for one that follows the main lane.
+    func track(_ view: any CallWindowWatching, lane: CallCameraLane? = nil) {
         partnerViews.removeAll { $0.view == nil }
-        partnerViews.append(WeakView(view: view))
+        partnerViews.append(WeakView(view: view, lane: lane))
         view.onWindowChange = { [weak self] in self?.update() }
     }
 
@@ -223,9 +249,7 @@ final class CallPictureInPicture {
             controller?.canStartPictureInPictureAutomaticallyFromInline = true
             return
         }
-        guard let visible = candidates.compactMap(\.view).filter(Self.isVisible).max(by: {
-            $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height
-        }) else {
+        guard let visible = largestVisibleView(in: candidates) else {
             sourceView = nil
             controller?.canStartPictureInPictureAutomaticallyFromInline = false
             return
@@ -245,6 +269,20 @@ final class CallPictureInPicture {
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
     }
 
+    /// The largest visible view. Of two the same size, such as the halves of both cameras, the one
+    /// that shows the main lane, so the source never moves from half to half.
+    private func largestVisibleView(in candidates: [WeakView]) -> UIView? {
+        let main = partner.mainLane
+        func rank(_ view: UIView, _ lane: CallCameraLane?) -> (CGFloat, Int) {
+            (view.bounds.width * view.bounds.height, (lane ?? main) == main ? 1 : 0)
+        }
+        return candidates
+            .compactMap { candidate in candidate.view.map { ($0, candidate.lane) } }
+            .filter { Self.isVisible($0.0) }
+            .max { rank($0.0, $0.1) < rank($1.0, $1.1) }?
+            .0
+    }
+
     /// In a shown window, not hidden or transparent anywhere up to it, and at least partly on it.
     private static func isVisible(_ view: UIView) -> Bool {
         guard let window = view.window, !view.bounds.isEmpty else { return false }
@@ -260,6 +298,7 @@ final class CallPictureInPicture {
 
     private struct WeakView {
         weak var view: UIView?
+        var lane: CallCameraLane?
     }
 
     /// Hears the person tap Picture in Picture's button back to the app, which a return through the
