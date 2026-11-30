@@ -2,14 +2,14 @@ import SwiftUI
 
 /// What a swipe does to an Us tab card. Neither deletes anything.
 enum HomeCardSwipe {
-    /// The card stays away.
-    case hide
+    /// The card goes away for good.
+    case close
     /// The card moves under the other cards.
     case moveDown
 
     var systemImage: String {
         switch self {
-        case .hide: "eye.slash"
+        case .close: "xmark"
         case .moveDown: "arrow.down.to.line"
         }
     }
@@ -21,7 +21,7 @@ extension View {
     /// `swipe`'s icon, and `name` says what it does to VoiceOver.
     func homeCardSwipesAway(
         _ name: LocalizedStringResource,
-        _ swipe: HomeCardSwipe = .hide,
+        _ swipe: HomeCardSwipe = .close,
         perform action: @escaping @MainActor () async -> Void
     ) -> some View {
         modifier(HomeCardSwipeAway(name: name, swipe: swipe, action: action))
