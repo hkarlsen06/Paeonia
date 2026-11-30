@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// The result of a finished game: who won, and the button for the next game. The
-/// score counts up in the players row above the board. The panel rises from the
-/// bottom when it appears. With Reduce Motion it shows at once.
+/// The result of a finished game: who won, the button for the next game, and a way
+/// back to the Games tab. The score counts up in the players row above the board.
+/// The panel rises from the bottom when it appears. With Reduce Motion it shows at once.
 struct BoardGameResultPanel: View {
     let content: BoardGameResultContent
     let partner: BoardGamePlayerInfo
     let onPrimary: () -> Void
+    let onLeave: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -29,15 +30,7 @@ struct BoardGameResultPanel: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isTitleFocused)
                 .accessibilityIdentifier("boardGames.result.title")
-            Button(action: onPrimary) {
-                GameContinueLabel(
-                    title: content.isMissedEnding ? .boardGamesResultContinue : .boardGamesResultPlayAgain,
-                    partnerName: partner.name,
-                    continuation: content.continuation
-                )
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .accessibilityIdentifier("boardGames.result.primary")
+            buttons
         }
         .frame(maxWidth: .infinity)
         .padding(PaeoniaSpacing.space20)
@@ -48,6 +41,32 @@ struct BoardGameResultPanel: View {
         .opacity(isRisen ? 1 : 0)
         .offset(y: isRisen ? 0 : Self.riseDistance)
         .task { appear() }
+    }
+
+    private var buttons: some View {
+        VStack(spacing: PaeoniaSpacing.space4) {
+            Button(action: onPrimary) {
+                GameContinueLabel(
+                    title: content.isMissedEnding ? .boardGamesResultContinue : .boardGamesResultPlayAgain,
+                    partnerName: partner.name,
+                    continuation: content.continuation
+                )
+            }
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .accessibilityIdentifier("boardGames.result.primary")
+            Button {
+                PaeoniaHaptics.selection()
+                onLeave()
+            } label: {
+                Label {
+                    Text(.boardGamesResultPlaySomethingElse)
+                } icon: {
+                    Image(systemName: "chevron.backward")
+                }
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .accessibilityIdentifier("boardGames.result.leave")
+        }
     }
 
     /// Reads the whole result once, moves VoiceOver to the title and rises.
@@ -68,7 +87,7 @@ private struct BoardGameResultPreview: View {
     let content: BoardGameResultContent
 
     var body: some View {
-        BoardGameResultPanel(content: content, partner: BoardGamePreviewData.partner, onPrimary: {})
+        BoardGameResultPanel(content: content, partner: BoardGamePreviewData.partner, onPrimary: {}, onLeave: {})
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(.paeoniaBackgroundSecondary)

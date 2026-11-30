@@ -384,7 +384,7 @@ private struct BoardGameLayoutPreview: View {
             board: { BoardGamePreviewData.board },
             bottom: {
                 if let result = shell.result {
-                    BoardGameResultPanel(content: result, partner: shell.partner, onPrimary: {})
+                    BoardGameResultPanel(content: result, partner: shell.partner, onPrimary: {}, onLeave: {})
                 }
             }
         )

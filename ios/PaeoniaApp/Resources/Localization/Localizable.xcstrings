@@ -4831,6 +4831,24 @@
         }
       }
     },
+    "boardGames.result.playSomethingElse" : {
+      "comment" : "Quiet button under Play again on a finished board game. Goes back to the Games tab to pick another game.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play something else"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill noe annet"
+          }
+        }
+      }
+    },
     "boardGames.result.title.draw" : {
       "comment" : "Result title when the game ended without a winner.",
       "extractionState" : "manual",

@@ -39,6 +39,7 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.dismiss) private var dismiss
     @State private var showsTutorial = false
 
     var body: some View {
@@ -165,6 +166,8 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
                 } else {
                     Task { await viewModel.rematch() }
                 }
+            } onLeave: {
+                dismiss()
             }
         } else if viewModel.sendState.isHeldOnPhone {
             BoardGameOfflineLine(isFailing: viewModel.sendState.isFailing) {
