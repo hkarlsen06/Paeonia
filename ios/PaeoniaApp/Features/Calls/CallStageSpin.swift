@@ -190,7 +190,7 @@ final class CallStageSpin {
     /// would show them face on, so the spring that brings them round waits a frame.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
-        let opens = target?.own.staged.sendsBoth == true
+        let opens = target?.ownShown.sendsBoth == true
         withAnimation(opens ? Self.comeRound.delay(Self.giveWay) : PaeoniaMotion.callOverlay) {
             drawn = target
             holdsOwn = true
