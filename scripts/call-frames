@@ -55,30 +55,39 @@ def screen_size(path):
     return max(r["x"] + r["width"] for r in rects), max(r["y"] + r["height"] for r in rects)
 
 
-def swapped(r):
+def as_seen(r):
+    """A tile of a phone on its side, as the person sees it: the screen's axes swapped, so the line the pictures
+    share, which runs down the screen, runs across."""
     return {"x": r["y"], "y": r["x"], "width": r["height"], "height": r["width"]}
 
 
 def check_pair(path, f, viewer, sender, turned, check):
     """Two pictures share the screen along its long side, as the person sees it."""
     width, height = screen_size(path)
-    own = "calls.video.partner.other" not in f
+    own = f.get("calls.video.partner.other", {"width": 0})["width"] < 1  # a closed tile is a line
     big, strip = (f["calls.video.local"], f["calls.video.partner"]) if own else (
         f["calls.video.partner"], f["calls.video.partner.other"])
+    small = f.get("calls.video.local.other") if own else f.get("calls.video.local")
     if turned:
-        width, height, big, strip = height, width, swapped(big), swapped(strip)
-    first, second = sorted((big, strip), key=lambda r: r["y"])
+        width, height, big, strip = height, width, as_seen(big), as_seen(strip)
+        small = small and as_seen(small)
+    along = "x" if turned else "y"
+    size = "width" if turned else "height"
+    across = "height" if turned else "width"
+    first, second = sorted((big, strip), key=lambda r: r[along])
     main_ratio = 4 / 3 if sender == "turned" else 3 / 4
     check(abs(big["width"] / big["height"] - main_ratio) <= 0.03,
           f"main tile ratio {big['width'] / big['height']:.3f}, the sender's own {main_ratio:.3f}")
-    check(abs(big["width"] - width) <= 0.5, f"main tile is {big['width']:.1f} across the screen's {width:.1f}")
-    gap_pt = second["y"] - (first["y"] + first["height"])
+    short = height if turned else width
+    long = width if turned else height
+    check(abs(big[across] - short) <= 0.5, f"main tile is {big[across]:.1f} across the screen's {short:.1f}")
+    gap_pt = second[along] - (first[along] + first[size])
     check(6 <= gap_pt <= 11, f"gap between the tiles is {gap_pt:.1f} pt")
-    before, after = first["y"], height - (second["y"] + second["height"])
+    before, after = first[along], long - (second[along] + second[size])
     if viewer == sender:
         check(abs(before) <= 0.5, f"first tile starts {before:.1f} pt from the screen's edge")
         check(abs(after) <= 0.5, f"second tile ends {after:.1f} pt from the screen's edge")
-        check(abs(strip["width"] - width) <= 0.5, f"other tile is {strip['width']:.1f} across the screen's {width:.1f}")
+        check(abs(strip[across] - short) <= 0.5, f"other tile is {strip[across]:.1f} across the screen's {short:.1f}")
     else:
         check(abs(strip["width"] / strip["height"] - 1) <= 0.03,
               f"other tile ratio {strip['width'] / strip['height']:.3f}, a square")
@@ -90,7 +99,6 @@ def check_pair(path, f, viewer, sender, turned, check):
     signalled, heard = logged
     ratio = strip["width"] / strip["height"]
     check(abs(ratio - signalled) <= 0.02, f"strip ratio {ratio:.3f}, this screen signalled {signalled:.2f}")
-    small = f.get("calls.video.local.other") if own else f.get("calls.video.local")
     if small:
         r = small["width"] / small["height"]
         check(abs(r - heard) <= 0.02,
