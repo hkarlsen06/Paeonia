@@ -186,13 +186,24 @@ struct CallCropFollowTests {
         #expect(!follow.shown)
     }
 
-    @Test func aWaitThatNeverSeesANewShapeIsGivenUp() {
+    @Test func aSmallerFrameOfTheOldShapeKeepsWaiting() {
         var follow = CallCropFollow()
         _ = follow.request(true, frameSize: .zero)
         _ = follow.request(false, frameSize: Self.cut)
 
-        #expect(follow.giveUpWaiting() == false)
-        #expect(follow.giveUpWaiting() == nil)
+        #expect(follow.frameShown(size: CGSize(width: 540, height: 720)) == nil)
+        #expect(follow.shown)
+    }
+
+    @Test func aWaitThatIsOverAppliesWithTheNextFrameNotTheOneShowing() {
+        var follow = CallCropFollow()
+        _ = follow.request(true, frameSize: .zero)
+        _ = follow.request(false, frameSize: Self.cut)
+
+        follow.waitIsOver()
+        #expect(follow.shown)
+        #expect(follow.frameShown(size: Self.cut) == false)
+        #expect(!follow.shown)
     }
 
     @Test func aChangeBackBeforeItAppliesCancelsTheWait() {

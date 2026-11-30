@@ -104,7 +104,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             cropWait = isCrop == cropFollow.shown ? nil : Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled, let self else { return }
-                cropShown(cropFollow.giveUpWaiting())
+                cropFollow.waitIsOver()
             }
             return
         }
