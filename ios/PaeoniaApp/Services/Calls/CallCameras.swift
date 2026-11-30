@@ -31,8 +31,6 @@ final class CallCameras {
     private struct Lane {
         var capture = CallLaneCapture.off
         var device: AVCaptureDevice?
-        /// Counts starts and resumes, so a late first frame or start of an earlier one is dropped.
-        var starts = 0
     }
 
     private let sources: CallByLane<LKRTCVideoSource>
@@ -150,11 +148,11 @@ final class CallCameras {
             return
         }
         let (capturer, frames) = CallCapturers.capturer(lane)
-        lanes[lane].starts += 1
-        let start = lanes[lane].starts
         lanes[lane].capture = .running(capture)
         lanes[lane].device = device
-        frames.bind(source: sources[lane], lens: capture.lens) { [weak self] start in self?.firstFrame(lane, start) }
+        let start = frames.bind(source: sources[lane], lens: capture.lens) { [weak self] generation in
+            self?.firstFrame(lane, generation)
+        }
         if capture.lens == .back, device.hasTorch {
             torchObservation = device.observe(\.isTorchActive, options: [.new]) { @Sendable [weak self] device, _ in
                 let isOn = device.isTorchActive
@@ -168,8 +166,7 @@ final class CallCameras {
             format: format,
             fps: Self.frameRate(plan.maxFramesPerSecond, in: format),
             completionHandler: { @Sendable [weak self] _ in
-                // Frames before the start's end can still come from the camera before it.
-                frames.awaitFirstFrame(start)
+                frames.wait { $0.startEnded(start) }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { self?.startEnded(lane, start) }
                 }
@@ -178,7 +175,9 @@ final class CallCameras {
     }
 
     private func startEnded(_ lane: CallCameraLane, _ start: Int) {
-        guard lanes[lane].starts == start, let device = lanes[lane].device else { return }
+        guard CallCapturers.made[lane]?.frames.wait({ $0.start }) == start, let device = lanes[lane].device else {
+            return
+        }
         // A tap before the switch left its point on the device.
         _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
         noteEffects(of: device, on: lane, isStarting: true)
@@ -193,8 +192,10 @@ final class CallCameras {
             setTorch(false)
             torchObservation = nil
         }
-        lanes[lane] = Lane(starts: lanes[lane].starts + 1)
-        CallCapturers.made[lane]?.capturer.stopCapture()
+        lanes[lane] = Lane()
+        guard let (capturer, frames) = CallCapturers.made[lane] else { return }
+        frames.wait { $0.stopped() }
+        capturer.stopCapture()
     }
 
     private func pause(_ lane: CallCameraLane) {
@@ -203,7 +204,7 @@ final class CallCameras {
             setTorch(false)
         }
         lanes[lane].capture = .paused(capture)
-        lanes[lane].starts += 1
+        CallCapturers.made[lane]?.frames.wait { $0.paused() }
         Self.connection(of: device)?.isEnabled = false
     }
 
@@ -212,13 +213,14 @@ final class CallCameras {
               let frames = CallCapturers.made[lane]?.frames
         else { return }
         lanes[lane].capture = .running(capture)
-        lanes[lane].starts += 1
-        frames.awaitFirstFrame(lanes[lane].starts)
+        frames.wait { $0.resumed() }
         Self.connection(of: device)?.isEnabled = true
     }
 
-    private func firstFrame(_ lane: CallCameraLane, _ start: Int) {
-        guard lanes[lane].starts == start, case let .running(capture) = lanes[lane].capture else { return }
+    private func firstFrame(_ lane: CallCameraLane, _ generation: Int) {
+        guard CallCapturers.made[lane]?.frames.wait({ $0.generation }) == generation,
+              case let .running(capture) = lanes[lane].capture
+        else { return }
         onStarted?(lane, capture.lens, capture.lens == .back ? startedBackCamera() : nil)
     }
 
@@ -444,39 +446,41 @@ private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDe
     private var source: LKRTCVideoSource?
     private var lens = CallCameraLens.front
     private var crops = false
-    /// The start whose first frame the capturer waits for, and who hears of it.
-    private var awaited: Int?
+    private var firstFrameWait = CallFirstFrameWait()
     private var onFirstFrame: (@MainActor @Sendable (Int) -> Void)?
 
+    /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
+    /// generation (`CallFirstFrameWait`).
     func bind(
         source: LKRTCVideoSource, lens: CallCameraLens, onFirstFrame: @escaping @MainActor @Sendable (Int) -> Void
-    ) {
+    ) -> Int {
         lock.withLock {
             self.source = source
             self.lens = lens
             self.onFirstFrame = onFirstFrame
-            awaited = nil
+            return firstFrameWait.started()
         }
+    }
+
+    func wait<Result>(_ body: (inout CallFirstFrameWait) -> Result) -> Result {
+        lock.withLock { body(&firstFrameWait) }
     }
 
     func setCrops(_ crops: Bool) {
         lock.withLock { self.crops = crops }
     }
 
-    func awaitFirstFrame(_ start: Int) {
-        lock.withLock { awaited = start }
-    }
-
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
         let (source, lens, crops, first) = lock.withLock {
-            defer { awaited = nil }
-            return (source, lens, crops, awaited.flatMap { start in onFirstFrame.map { ($0, start) } })
+            (source, lens, crops, firstFrameWait.frameArrived().flatMap { generation in
+                onFirstFrame.map { ($0, generation) }
+            })
         }
         guard let source else { return }
-        if let (report, start) = first {
+        if let (report, generation) = first {
             // Queued before the frame's own trip to the main thread, so the viewfinder knows the new
             // camera runs by the time it gets the frame.
-            DispatchQueue.main.async { MainActor.assumeIsolated { report(start) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
         let rotation = CallHoldSensor.hold.cameraRotation(lens)
         guard crops, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {

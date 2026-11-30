@@ -109,6 +109,56 @@ nonisolated enum CallCaptureSteps {
     }
 }
 
+/// Which start or resume of a lane's camera waits for its first frame. LiveKit ends a start on
+/// its own queue, often after the lane paused and resumed, so the newest start or resume decides
+/// and a start that ends late only says its frames now come from its own camera.
+nonisolated struct CallFirstFrameWait: Equatable, Sendable {
+    /// Goes up with every start, stop, pause and resume, so a first frame reported late is dropped.
+    private(set) var generation = 0
+    /// The capturer's start the lane runs on, from its start to its stop.
+    private(set) var start: Int?
+    /// Frames before the start ends can still come from the camera before it.
+    private var hasStartEnded = false
+    private var awaitsFrame = false
+
+    mutating func started() -> Int {
+        generation += 1
+        start = generation
+        hasStartEnded = false
+        awaitsFrame = true
+        return generation
+    }
+
+    mutating func startEnded(_ start: Int) {
+        if start == self.start {
+            hasStartEnded = true
+        }
+    }
+
+    mutating func stopped() {
+        generation += 1
+        start = nil
+        awaitsFrame = false
+    }
+
+    mutating func paused() {
+        generation += 1
+        awaitsFrame = false
+    }
+
+    mutating func resumed() {
+        generation += 1
+        awaitsFrame = true
+    }
+
+    /// The generation a frame is the first of, or nil when it is not a first frame.
+    mutating func frameArrived() -> Int? {
+        guard awaitsFrame, hasStartEnded else { return nil }
+        awaitsFrame = false
+        return generation
+    }
+}
+
 nonisolated extension CallCameraLane {
     var other: Self {
         self == .first ? .second : .first
