@@ -9,9 +9,9 @@ sheet for each stretch (segment-<n>.png), a slit-scan for each MOTION
 
 Two kinds of line fail the report, which then exits 3: BLACK, a black box that
 shows during a change and was black neither before it nor after it, such as a
-picture with no frame to show, and SETTLE, a change that starts within
-SETTLE_WINDOW of a motion's end, such as a layout that moves again after it
-had landed.
+picture with no frame to show, and SETTLE, a change other than a fade that
+starts within SETTLE_WINDOW of a motion's end, such as a layout that moves
+again after it had landed.
 
 Works on the real frame timestamps, because `simctl io recordVideo` writes a
 frame only when the screen changes.
@@ -62,6 +62,10 @@ BLACK_MIN_FILL = 0.75
 # in two steps. The HUD hides on its own timer, more than this after a change.
 SETTLE_WINDOW = 0.45
 SETTLE_MIN_AREA = 0.005
+# A fade moves each pixel one way, give or take H.264's noise.
+FADE_MIN_STEP = 16
+FADE_TOLERANCE = 6
+FADE_SHARE = 0.9
 BLACK = bytes(1 if value <= BLACK_LEVEL else 0 for value in range(256))
 
 MASK = bytes(0 if value < PIXEL_THRESHOLD else 1 for value in range(256))
@@ -394,13 +398,31 @@ def black_boxes(video: Video, frames: Frames, segments: Sequence[Segment]) -> Li
     return found
 
 
-def second_steps(segments: Sequence[Segment]) -> List[Tuple[int, int, float]]:
-    """Each change that starts within SETTLE_WINDOW of the end of a motion before it: (motion, change, pause)."""
+def is_fade(frames: Frames, item: Segment) -> bool:
+    """Whether nearly every pixel the segment leaves changed went from its old brightness to its new one without
+    turning back, as in a cross-fade, where a picture that moves or changes size carries its detail across pixels."""
+    first, last = frames.frame(item.first_frame), frames.frame(item.last_frame)
+    indexes = range(item.first_frame, item.last_frame + 1)
+    changed = [pixel for pixel in range(frames.size) if abs(first[pixel] - last[pixel]) >= FADE_MIN_STEP]
+    if not changed:
+        return False
+    steady = 0
+    for pixel in changed:
+        rising = last[pixel] > first[pixel]
+        values = [frames.frames[index * frames.size + pixel] for index in indexes]
+        back = max((earlier - later if rising else later - earlier) for earlier, later in zip(values, values[1:]))
+        steady += back <= FADE_TOLERANCE
+    return steady >= FADE_SHARE * len(changed)
+
+
+def second_steps(frames: Frames, segments: Sequence[Segment]) -> List[Tuple[int, int, float]]:
+    """Each change that starts within SETTLE_WINDOW of the end of a motion before it, other than a fade, such as a
+    picture's first frame fading in over its cover: (motion, change, pause)."""
     steps = []
     for number, (earlier, later) in enumerate(zip(segments, segments[1:]), 1):
         pause = later.start - earlier.end
         if isinstance(earlier.kind, Motion) and not later.follows_cut and pause <= SETTLE_WINDOW \
-                and later.area >= SETTLE_MIN_AREA:
+                and later.area >= SETTLE_MIN_AREA and not is_fade(frames, later):
             steps.append((number, number + 1, pause))
     return steps
 
@@ -580,7 +602,7 @@ def report(path: Path, out: Path, action: Optional[Tuple[float, float]]) -> List
         image_lines = draw(video, frames, segments, out, Path(scratch)) if segments else []
 
         blacks = black_boxes(video, frames, segments)
-        steps = second_steps(segments)
+        steps = second_steps(frames, segments)
 
     lines = [f"recorded {video.times[-1]:.1f} s, {len(video.times)} frames, {width}x{height}"]
     if ignored:
