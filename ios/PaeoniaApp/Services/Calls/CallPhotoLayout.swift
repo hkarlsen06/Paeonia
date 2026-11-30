@@ -22,20 +22,21 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     /// In drawing order, the big video first.
     let tiles: [Tile]
 
-    /// Nil while no video of the stage has a picture to take, or while `stageWidth` is unknown.
-    /// `stageWidth` is the call screen's width in points, which stays the width of the canvas upright
-    /// and becomes its height on its side, so the previews keep the size they have on screen.
-    init?(
-        stage: CallStage, session: CallSession, corner: CallPreviewCorner, isSideways: Bool, stageWidth: CGFloat
-    ) {
-        guard stageWidth > 0 else { return nil }
-        let size = isSideways
-            ? CGSize(width: stageWidth * 16 / 9, height: stageWidth)
-            : CGSize(width: stageWidth, height: stageWidth * 16 / 9)
+    /// Nil while no video of the stage has a picture to take, or while `screen` is unknown. `screen` is
+    /// the call screen's size in points. The canvas is wide when the stage looks wide to the person,
+    /// turned or on an iPad on its side, and its shorter side is the stage's, so the previews keep the
+    /// size they have on screen.
+    init?(stage: CallStage, session: CallSession, corner: CallPreviewCorner, turn: CallTurn, screen: CGSize) {
+        let seen = turn.asSeen(screen)
+        let shorter = min(seen.width, seen.height)
+        guard shorter > 0 else { return nil }
+        let size = seen.width > seen.height
+            ? CGSize(width: shorter * 16 / 9, height: shorter)
+            : CGSize(width: shorter, height: shorter * 16 / 9)
         let layout = CallStageLayout(
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
             margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
-            corner: corner, turn: .none, sharedScreen: .fitted, isSideways: isSideways)
+            corner: corner, turn: .none, sharedScreen: .fitted, isSideways: turn.isSideways)
         let tiles = stage.sources.compactMap { source -> Tile? in
             guard source.hasPicture(in: session), let tile = layout.tiles[source] else { return nil }
             return Tile(

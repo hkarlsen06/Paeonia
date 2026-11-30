@@ -79,8 +79,8 @@ struct CallScreen: View {
     @State private var isTogetherShown = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
-    /// The screen's width in points, which sizes a photo's canvas.
-    @State private var stageWidth: CGFloat = 0
+    /// The screen's size in points, which sizes a photo's canvas.
+    @State private var screenSize = CGSize.zero
     /// The turn the videos and symbols show, which follows `wantedTurn`.
     @State private var turn = CallTurn.none
     /// Under Reduce Motion the videos fade out and back in instead of moving (`changeStage`).
@@ -113,7 +113,7 @@ struct CallScreen: View {
     /// What the shutter takes: the stage as the person arranged it, in the shape the way they hold the phone gives.
     private var photoLayout: CallPhotoLayout? {
         CallPhotoLayout(
-            stage: stage, session: session, corner: previewCorner, isSideways: turn.isSideways, stageWidth: stageWidth)
+            stage: stage, session: session, corner: previewCorner, turn: turn, screen: screenSize)
     }
 
     private var hasMainVideo: Bool {
@@ -168,7 +168,7 @@ struct CallScreen: View {
         // Buttons and the callout win their own taps. While the controls are hidden they take
         // none, so the first tap only brings them back.
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { stageWidth = $0 })
+        .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { screenSize = $0 })
         .contentShape(.rect)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .callSleepScreen(

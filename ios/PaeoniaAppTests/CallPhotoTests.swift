@@ -93,11 +93,24 @@ struct CallPhotoTests {
         let session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
 
         #expect(CallPhotoLayout(
-            stage: CallStage(main: .partner, previews: []), session: session, corner: .initial, isSideways: false,
-            stageWidth: Self.stageWidth) == nil)
+            stage: CallStage(main: .partner, previews: []), session: session, corner: .initial, turn: .none,
+            screen: Self.screen) == nil)
     }
 
-    private static let stageWidth: CGFloat = 393
+    @Test
+    func aWideScreenThatIsNotTurnedTakesAWidePhoto() throws {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCamera = .on
+        session.partnerVideoAspectRatio = 16 / 9
+        let layout = try #require(CallPhotoLayout(
+            stage: CallStage(main: .partner, previews: []), session: session, corner: .initial, turn: .none,
+            screen: CGSize(width: 1194, height: 834)))
+
+        #expect(abs(layout.size.width / layout.size.height - 16.0 / 9) < 0.001)
+        #expect(layout.size.height == 834)
+    }
+
+    private static let screen = CGSize(width: 393, height: 852)
 
     private static func layout(
         main: CallVideoSource, previews: [CallVideoSource], arrangement: Arrangement,
@@ -112,7 +125,7 @@ struct CallPhotoTests {
         session.partnerScreenAspectRatio = 9 / 19.5
         return try #require(CallPhotoLayout(
             stage: CallStage(main: main, previews: previews), session: session, corner: arrangement.corner,
-            isSideways: arrangement.isSideways, stageWidth: stageWidth))
+            turn: arrangement.isSideways ? .left : .none, screen: screen))
     }
 
     /// The still, then a frame from the middle of the clip, both from the same videos.

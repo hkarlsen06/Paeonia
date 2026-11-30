@@ -118,7 +118,7 @@
     static func takenPhoto(of session: CallSession) -> CallPhotoNotice {
       let stage = CallStage(main: .partner, previews: [.local])
       let layout = CallPhotoLayout(
-        stage: stage, session: session, corner: .initial, isSideways: false, stageWidth: 393)
+        stage: stage, session: session, corner: .initial, turn: .none, screen: CGSize(width: 393, height: 852))
       return layout.map(takenPhoto) ?? .failed
     }
   }
