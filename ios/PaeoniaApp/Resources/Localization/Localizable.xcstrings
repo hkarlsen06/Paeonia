@@ -29187,24 +29187,6 @@
         }
       }
     },
-    "inviter.questions.row.subtitle" : {
-      "comment" : "Invite screen: line under 'Answer your first question' before it is answered",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for your partner"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Venter på partneren din"
-          }
-        }
-      }
-    },
     "inviter.questions.row.title" : {
       "comment" : "Invite screen: row that opens the first daily question to answer before the partner joins",
       "extractionState" : "manual",

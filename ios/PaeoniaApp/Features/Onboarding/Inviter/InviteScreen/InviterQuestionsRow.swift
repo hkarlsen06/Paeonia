@@ -23,7 +23,7 @@ struct InviterQuestionsRow: View {
     var body: some View {
         InviterFirstDayRow(
             title: .inviterQuestionsRowTitle,
-            subtitle: model.hasAnsweredQuestion ? .inviterQuestionsRowDone : .inviterQuestionsRowSubtitle,
+            subtitle: model.hasAnsweredQuestion ? .inviterQuestionsRowDone : nil,
             isDone: model.hasAnsweredQuestion,
             completion: model.completion,
             action: openQuestions

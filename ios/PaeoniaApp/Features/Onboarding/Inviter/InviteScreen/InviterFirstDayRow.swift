@@ -4,7 +4,7 @@ import SwiftUI
 /// pressable card. When it turns done the card pops and hearts rise from its trailing mark.
 struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
     let title: LocalizedStringResource
-    let subtitle: LocalizedStringResource
+    let subtitle: LocalizedStringResource?
     let isDone: Bool
     /// Set for the completion beat. A new id plays it again.
     let completion: InviterFirstDayModel.Completion?
@@ -39,10 +39,12 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
 
-                Text(subtitle)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .contentTransition(.opacity)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .contentTransition(.opacity)
+                }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
