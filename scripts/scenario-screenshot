@@ -43,8 +43,9 @@
 # ios/PaeoniaApp/App/DeveloperScenarios/DeveloperScenario+App.swift.
 #
 # scenario-record records the screen instead. Without --then it records the
-# launch for 20 s, so an animation that plays when the scenario opens is in the
-# recording. With --then it launches the scenario, waits --wait seconds after
+# launch and 20 s after the scenario opens, so an animation that plays when the
+# scenario opens is in the recording, and the report checks only what changed
+# after it opened, not the system's launch zoom. With --then it launches the scenario, waits --wait seconds after
 # the scenario opens, then records while it runs the
 # command, with SCENARIO_SIMULATOR set to the simulator's name, for example to
 # tap with agent-device, and for 6 s more. --then needs a simulator this
@@ -277,9 +278,8 @@ pause() {
 # never stops moving gets 5 s.
 shown_token=$$-$RANDOM
 launch_args+=(-paeonia-scenario-shown "$shown_token")
-wait_for_scenario() {
-  local current=$scratch/current-screen.png previous=$scratch/previous-screen.png polls=0
-  rm -f "$previous"
+wait_for_shown() {
+  local current=$scratch/current-screen.png polls=0
   until [[ $(cat "$shown_file" 2>/dev/null) == "$shown_token" ]]; do
     if (( polls == 600 )); then
       xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1 || true
@@ -289,6 +289,12 @@ wait_for_scenario() {
     pause 0.2
     polls=$((polls + 1))
   done
+}
+
+wait_for_scenario() {
+  local current=$scratch/current-screen.png previous=$scratch/previous-screen.png
+  rm -f "$previous"
+  wait_for_shown
   pause "$wait_seconds"
   for polls in 1 2 3 4 5; do
     xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1
@@ -408,6 +414,8 @@ if [ -n "$then_command" ]; then
 else
   start_recorder
   launch
+  wait_for_shown
+  action_args=(--opened "$(since "$(now)" "$recording_started")")
   pause "${record_seconds:-20}"
 fi
 stop_recorder

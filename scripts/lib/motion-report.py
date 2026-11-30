@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report what moved, cut or flashed in a screen recording.
 
-    scripts/lib/motion-report.py <video> --out <dir> [--action <start-seconds> <end-seconds>]
+    scripts/lib/motion-report.py <video> --out <dir> [--action <start-seconds> <end-seconds>] [--opened <seconds>]
 
 Prints one line per stretch of change, in time order, and writes a contact
 sheet for each stretch (segment-<n>.png), a slit-scan for each MOTION
@@ -11,7 +11,8 @@ Two kinds of line fail the report, which then exits 3: BLACK, a black box that
 shows during a change and was black neither before it nor after it, such as a
 picture with no frame to show, and SETTLE, a change other than a fade that
 starts within SETTLE_WINDOW of a motion's end, such as a layout that moves
-again after it had landed.
+again after it had landed. With --opened, a change that ends before the app
+opened its screen is the system's launch and fails nothing.
 
 Works on the real frame timestamps, because `simctl io recordVideo` writes a
 frame only when the screen changes.
@@ -54,8 +55,10 @@ SLIT_LENGTH = 1000
 SLIT_STEPS = 1000
 # A video view with no frame is pure black, which H.264 keeps within a few
 # levels. Photos and camera pictures have dark parts too, so a black box is a
-# solid patch, nearly a rectangle, that was black neither before nor after.
+# solid patch, nearly a rectangle, that was black neither before nor after, in
+# more than one frame: a dark camera picture that moves can cross a spot in one.
 BLACK_LEVEL = 6
+BLACK_MIN_FRAMES = 2
 BLACK_MIN_AREA = 0.0025
 BLACK_MIN_FILL = 0.75
 # The longest pause after a motion that still reads as the same change landing
@@ -390,7 +393,7 @@ def black_boxes(video: Video, frames: Frames, segments: Sequence[Segment]) -> Li
                     times.append(video.times[index])
                     if worst is None or count > worst[0]:
                         worst = (count, box)
-        if worst:
+        if worst and len(times) >= BLACK_MIN_FRAMES:
             count, box = worst
             full = Box(math.floor(box.x * scale_x), math.floor(box.y * scale_y),
                        math.ceil(box.width * scale_x), math.ceil(box.height * scale_y))
@@ -583,7 +586,7 @@ def draw(video: Video, frames: Frames, segments: Sequence[Segment], out: Path, s
     return lines
 
 
-def report(path: Path, out: Path, action: Optional[Tuple[float, float]]) -> List[str]:
+def report(path: Path, out: Path, action: Optional[Tuple[float, float]], opened: Optional[float] = None) -> List[str]:
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             raise ReportError(f"{tool} is not installed. Install it with: brew install ffmpeg")
@@ -601,8 +604,9 @@ def report(path: Path, out: Path, action: Optional[Tuple[float, float]]) -> List
         segments = segment(changes, frames, tick)
         image_lines = draw(video, frames, segments, out, Path(scratch)) if segments else []
 
-        blacks = black_boxes(video, frames, segments)
-        steps = second_steps(frames, segments)
+        launch = sum(1 for item in segments if opened is not None and item.end < opened)
+        blacks = [black for black in black_boxes(video, frames, segments) if black.segment > launch]
+        steps = [step for step in second_steps(frames, segments) if step[0] > launch]
 
     lines = [f"recorded {video.times[-1]:.1f} s, {len(video.times)} frames, {width}x{height}"]
     if ignored:
@@ -618,6 +622,8 @@ def report(path: Path, out: Path, action: Optional[Tuple[float, float]]) -> List
                                                     f"line {earlier} ended, so it landed in two steps"))
     if action:
         timeline.append((action[0], f"action ran from {action[0]:.2f} to {action[1]:.2f} s"))
+    if opened is not None:
+        timeline.append((opened, f"the scenario opened at {opened:.2f} s; changes before it are the launch"))
     if not segments:
         lines.append("nothing moved: no two frames differ by more than video noise")
     lines += [text for _, text in sorted(timeline, key=lambda entry: entry[0])]
@@ -632,9 +638,11 @@ def main() -> int:
     parser.add_argument("video", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--action", type=float, nargs=2, metavar=("START", "END"))
+    parser.add_argument("--opened", type=float, metavar="SECONDS")
     arguments = parser.parse_args()
     try:
-        lines = report(arguments.video, arguments.out, tuple(arguments.action) if arguments.action else None)
+        lines = report(arguments.video, arguments.out, tuple(arguments.action) if arguments.action else None,
+                       arguments.opened)
     except ReportError as error:
         print(f"motion-report: {error}", file=sys.stderr)
         return 1
