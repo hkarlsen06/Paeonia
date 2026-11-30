@@ -231,10 +231,11 @@ extension CallEngine: CallEngineActions {
         // The partner's shared screen is what a person wants to keep watching in another app. With
         // no video from the partner, their photo shows where they are in the app, keeps this
         // phone's camera running outside the app, and turns into their video when they turn their
-        // camera on.
+        // camera on. A camera paused before its first frame has nothing to show, so the photo
+        // shows instead.
         let content: CallPictureInPicture.Content = if session.isPartnerSharingScreen {
             .screen
-        } else if session.isPartnerCameraOn {
+        } else if session.partnerCamera == .on || (session.partnerCamera == .paused && partnerVideo.hasFrame) {
             .camera
         } else {
             .photo

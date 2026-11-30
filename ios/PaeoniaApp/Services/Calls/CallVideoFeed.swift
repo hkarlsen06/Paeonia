@@ -43,6 +43,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         history = historySide.map(CallFrameHistory.init(longerSide:))
     }
 
+    /// A frame has come since the feed last forgot its frames.
+    @MainActor var hasFrame: Bool { latest != nil }
+
     /// True while the views show the frames mirrored, as for a front camera.
     @MainActor var showsMirrored: Bool { isMirrored }
 

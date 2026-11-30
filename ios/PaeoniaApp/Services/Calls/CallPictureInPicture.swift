@@ -131,14 +131,18 @@ final class CallPictureInPicture {
         update()
     }
 
-    /// The shape of the video shown, or an upright phone's while the photo shows.
+    /// The shape of the video shown, or an upright phone's while the photo shows or before the
+    /// video's first frame. iOS never starts Picture in Picture with no size, which kept a camera
+    /// paused before its first frame from ever opening one (2026-11-30).
     private var contentSize: CGSize {
         switch shown {
-        case .camera: videoSizes[.partner] ?? .zero
-        case .screen: videoSizes[.partnerScreen] ?? .zero
-        case .photo: CGSize(width: 720, height: 1_280)
+        case .camera: videoSizes[.partner] ?? Self.uprightPhone
+        case .screen: videoSizes[.partnerScreen] ?? Self.uprightPhone
+        case .photo: Self.uprightPhone
         }
     }
+
+    private static let uprightPhone = CGSize(width: 720, height: 1_280)
 
     /// The partner's phone paused their camera, so its last frame shows blurred with a pause symbol
     /// while the camera is what the window shows.
