@@ -32,6 +32,8 @@ final class CallCamera {
     private var device: AVCaptureDevice?
     /// The back camera while it runs, so the call screen can zoom it.
     private var backCamera: AVCaptureDevice?
+    /// The back camera's zoom, which it takes again at each start, such as after the front camera.
+    private var backZoom = 1.0
     private var torchObservation: NSKeyValueObservation?
     private var startedSmall = false
     /// Lowered while the phone is hot, beside a shared screen and in sleep mode (`CallVideoLimits`).
@@ -64,7 +66,8 @@ final class CallCamera {
 
     /// Starts the front or back camera, or switches to it. `onStarted` runs on the main thread
     /// once frames come from that camera, with what the back camera can change: its zoom, which
-    /// starts at the main lens, and its flashlight, which starts off.
+    /// starts where the person last left it, and its flashlight, which starts off. Focus starts in
+    /// the middle.
     ///
     /// A switch stops the running camera first. The capturer removes only inputs for the camera
     /// it is starting, so starting over a running one leaves the old connection on the shared
@@ -96,6 +99,8 @@ final class CallCamera {
                         // After the capturer's start, which sets a zoom of its own.
                         onStarted(self?.startedBackCamera())
                         if let self, let device = self.device {
+                            // A tap before the switch left its point on the device.
+                            _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
                             self.noteEffects(of: device, isStarting: true)
                         }
                     }
@@ -155,7 +160,15 @@ final class CallCamera {
     /// Zooms the back camera to `factor`, kept inside its range. Returns the zoom it set, or nil
     /// when the back camera is not running or would not take it.
     func setZoom(_ factor: Double) -> Double? {
-        backCamera?.setZoom(factor)
+        guard let applied = backCamera?.setZoom(factor) else { return nil }
+        backZoom = applied
+        return applied
+    }
+
+    /// Focuses and exposes the running camera at `point`, from (0, 0) at the top left of its frame
+    /// to (1, 1), before the frame is turned. Returns false when the camera can do neither.
+    func focus(at point: CGPoint) -> Bool {
+        device?.focus(at: point) ?? false
     }
 
     /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
@@ -191,7 +204,7 @@ final class CallCamera {
 
     private func startedBackCamera() -> CallBackCamera? {
         guard let backCamera else { return nil }
-        let state = CallBackCamera(zoom: backCamera.zoomToMainLens(), isTorchOn: backCamera.hasTorch ? false : nil)
+        let state = CallBackCamera(zoom: backCamera.zoom(to: backZoom), isTorchOn: backCamera.hasTorch ? false : nil)
         return state == CallBackCamera() ? nil : state
     }
 
@@ -237,6 +250,26 @@ final class CallCamera {
     private static func pixels(_ format: AVCaptureDevice.Format) -> Int {
         let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
         return Int(dimensions.width) * Int(dimensions.height)
+    }
+}
+
+private nonisolated extension AVCaptureDevice {
+    /// Keeps focus and exposure on `point` as the scene changes, as they keep on the middle until a
+    /// tap. Returns false when the camera can move neither.
+    func focus(at point: CGPoint) -> Bool {
+        let focuses = isFocusPointOfInterestSupported && isFocusModeSupported(.continuousAutoFocus)
+        let exposes = isExposurePointOfInterestSupported && isExposureModeSupported(.continuousAutoExposure)
+        guard focuses || exposes, (try? lockForConfiguration()) != nil else { return false }
+        if focuses {
+            focusPointOfInterest = point
+            focusMode = .continuousAutoFocus
+        }
+        if exposes {
+            exposurePointOfInterest = point
+            exposureMode = .continuousAutoExposure
+        }
+        unlockForConfiguration()
+        return true
     }
 }
 

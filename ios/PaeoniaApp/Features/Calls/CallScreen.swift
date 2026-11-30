@@ -137,8 +137,9 @@ struct CallScreen: View {
     }
 
     var body: some View {
-        // The taps only hide and show the controls. VoiceOver and Switch Control reach the same toggle on
-        // the big shared screen, the only place where they hide the controls.
+        // The taps only hide and show the controls, except on the person's own big camera, where a tap
+        // focuses (`cameraTapped`). VoiceOver and Switch Control reach the same toggle on the big shared
+        // screen, the only place where they hide the controls.
         ZStack {
             // A video covers it, so it stops drifting meanwhile.
             CallScreenBackground(isMoving: !hasMainVideo)
@@ -149,7 +150,7 @@ struct CallScreen: View {
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
+                onCameraTap: cameraTapped, placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
             .opacity(stageOpacity)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
@@ -466,6 +467,19 @@ extension CallScreen {
     private func screenTapped(at location: CGPoint) {
         let isDouble = doubleTap.isSecondTap(at: location)
         toggleHUD()
+        guard isDouble, let action = doubleTapAction else { return }
+        action()
+    }
+
+    /// The tap focused the person's own big camera there, so it brings the controls back but never
+    /// hides them, which would take the zoom away mid-shot. They still hide when idle.
+    private func cameraTapped(at location: CGPoint) {
+        let isDouble = doubleTap.isSecondTap(at: location)
+        if isHUDHidden {
+            toggleHUD()
+        } else {
+            hudTouches += 1
+        }
         guard isDouble, let action = doubleTapAction else { return }
         action()
     }

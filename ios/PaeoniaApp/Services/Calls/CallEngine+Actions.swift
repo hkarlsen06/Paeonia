@@ -79,6 +79,11 @@ extension CallEngine: CallEngineActions {
         }
     }
 
+    func focusCamera(at point: CGPoint, in size: CGSize) -> Bool {
+        guard let framePoint = localVideo.framePoint(at: point, in: size) else { return false }
+        return run?.media?.focusCamera(at: framePoint) ?? false
+    }
+
     func setBackCameraTorch(_ isOn: Bool) {
         run?.media?.setBackCameraTorch(isOn)
     }

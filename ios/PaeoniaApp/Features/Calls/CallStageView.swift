@@ -7,7 +7,8 @@ import SwiftUI
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
 /// through every swap, so a paused partner's last frame stays on screen. The person's own preview wears
-/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera. Beside a
+/// the flip button (`CallFlipButton`), and a pinch on their own camera zooms the back camera. A tap on
+/// their own camera while it is the big video focuses it there (`CallFocusRing`). Beside a
 /// fitted shared screen the pill that says where the partner is sits after the previews
 /// (`CallStageLayout.holdsPill`).
 struct CallStageView: View {
@@ -33,6 +34,8 @@ struct CallStageView: View {
     let zoom: CameraZoom?
     /// A pinch on the person's own camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
+    /// A tap on the person's own camera while it is the big video, where it landed on the video.
+    let onCameraTap: (CGPoint) -> Void
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
@@ -96,7 +99,10 @@ struct CallStageView: View {
             }
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
+            .modifier(CallCameraFocus(
+                engine: engine, isOn: isMain && source == .local, size: tile.size, onTap: onCameraTap))
             // The big video leaves its taps to the call screen, which hides and shows the controls.
+            // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
             .gesture(drag, including: swaps)
             // Before the drag and the call screen's swipe down, which see only one finger.
@@ -167,6 +173,70 @@ struct CallStageView: View {
                     corner = CallStageLayout.corner(nearest: value.predictedEndLocation, in: frame, turn: turn)
                     dragOffset = .zero
                 }
+            }
+    }
+}
+
+/// Focuses the person's own camera where a tap lands while `isOn`, and shows the ring there for a
+/// second.
+private struct CallCameraFocus: ViewModifier {
+    let engine: any CallEngineActions
+    let isOn: Bool
+    /// The tile's size, which the tap's point is in.
+    let size: CGSize
+    let onTap: (CGPoint) -> Void
+
+    /// Each tap makes a new spot, so a tap on the same place shows the ring again.
+    private struct Spot {
+        let point: CGPoint
+        let id = UUID()
+    }
+
+    @State private var spot: Spot?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isOn, let spot {
+                    CallFocusRing()
+                        .position(spot.point)
+                        .id(spot.id)
+                        .transition(.opacity)
+                }
+            }
+            .gesture(SpatialTapGesture().onEnded { tapped(at: $0.location) }, including: isOn ? .all : .subviews)
+            .task(id: spot?.id) {
+                guard spot != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                withAnimation(PaeoniaMotion.stateChange) { spot = nil }
+            }
+    }
+
+    private func tapped(at point: CGPoint) {
+        if engine.focusCamera(at: point, in: size) {
+            spot = Spot(point: point)
+        }
+        onTap(point)
+    }
+}
+
+/// Shows where a tap focused the person's own camera, as the Camera app does. It settles in from
+/// a little larger, and `CallCameraFocus` fades it out after a second.
+private struct CallFocusRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isSettled = false
+
+    private static let size: CGFloat = 72
+
+    var body: some View {
+        Circle()
+            .strokeBorder(.white, lineWidth: 1.5)
+            .frame(width: Self.size, height: Self.size)
+            .scaleEffect(isSettled || reduceMotion ? 1 : 1.3)
+            .shadow(color: .black.opacity(0.3), radius: 4)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                withAnimation(PaeoniaMotion.cardReveal) { isSettled = true }
             }
     }
 }

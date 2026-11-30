@@ -17,10 +17,10 @@ nonisolated struct CameraZoom: Equatable, Sendable {
 }
 
 nonisolated extension AVCaptureDevice {
-    /// The camera's zoom at the main lens, or nil when it cannot zoom. Call it on the queue that
-    /// configures the camera.
-    func zoomToMainLens() -> CameraZoom? {
-        guard let range = zoomRange, let factor = setZoom(1) else { return nil }
+    /// Zooms to `factor`, kept inside the camera's range, and returns the zoom with its range and
+    /// stops, or nil when it cannot zoom. Call it on the queue that configures the camera.
+    func zoom(to factor: Double) -> CameraZoom? {
+        guard let range = zoomRange, let factor = setZoom(factor) else { return nil }
         return CameraZoom(range: range, stops: zoomStops(in: range), factor: factor)
     }
 

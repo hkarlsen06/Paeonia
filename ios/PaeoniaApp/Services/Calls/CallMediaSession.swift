@@ -716,6 +716,11 @@ extension CallMediaSession {
         camera.setZoom(factor)
     }
 
+    /// Focuses the running camera on `point` in its frame (`CallCamera.focus(at:)`).
+    func focusCamera(at point: CGPoint) -> Bool {
+        camera.focus(at: point)
+    }
+
     /// The local video keeps the old camera's last frame and mirroring until the new camera
     /// sends, so flipping never shows the old picture mirrored the new way.
     ///

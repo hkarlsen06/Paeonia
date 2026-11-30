@@ -49,6 +49,37 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// True while the views show the frames mirrored, as for a front camera.
     @MainActor var showsMirrored: Bool { isMirrored }
 
+    /// Where `point` in a view of `size` lands in the newest frame, from (0, 0) at the top left of
+    /// the frame before it is turned upright to (1, 1). Nil before a frame comes.
+    @MainActor
+    func framePoint(at point: CGPoint, in size: CGSize) -> CGPoint? {
+        guard let latest else { return nil }
+        return Self.framePoint(
+            at: point, in: size, upright: frameSize, rotation: latest.rotation, isMirrored: isMirrored)
+    }
+
+    /// The view fills its bounds with the upright frame and mirrors it after the turn
+    /// (`CallVideoLayerView`), so the point goes back through each step.
+    static func framePoint(
+        at point: CGPoint, in size: CGSize, upright frame: CGSize, rotation: LKRTCVideoRotation, isMirrored: Bool
+    ) -> CGPoint? {
+        guard size.width > 0, size.height > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let x = isMirrored ? size.width - point.x : point.x
+        let scale = max(size.width / frame.width, size.height / frame.height)
+        let upright = CGPoint(
+            x: ((x - size.width / 2) / scale + frame.width / 2) / frame.width,
+            y: ((point.y - size.height / 2) / scale + frame.height / 2) / frame.height
+        )
+        // `rotation` turns the frame clockwise to stand it upright.
+        let unturned = switch rotation {
+        case ._90: CGPoint(x: upright.y, y: 1 - upright.x)
+        case ._180: CGPoint(x: 1 - upright.x, y: 1 - upright.y)
+        case ._270: CGPoint(x: 1 - upright.y, y: upright.x)
+        default: upright
+        }
+        return CGPoint(x: min(max(unturned.x, 0), 1), y: min(max(unturned.y, 0), 1))
+    }
+
     @MainActor
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()

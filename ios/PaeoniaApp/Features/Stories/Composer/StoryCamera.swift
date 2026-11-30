@@ -272,7 +272,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         _ = applyTorch(false)
         guard replaceInput(with: newInput) else { return isConfigured }
         // After the session's commit, which picks the camera's format and with it the zoom range.
-        controls = Controls(hasTorch: newInput.device.hasTorch, zoom: newInput.device.zoomToMainLens())
+        controls = Controls(hasTorch: newInput.device.hasTorch, zoom: newInput.device.zoom(to: 1))
         isConfigured = true
         updateRotationCoordinator()
         return true

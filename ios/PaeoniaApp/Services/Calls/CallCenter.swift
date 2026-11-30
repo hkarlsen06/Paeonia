@@ -49,6 +49,9 @@ protocol CallEngineActions: AnyObject {
     func dismissCameraOffSuggestion()
     /// Zooms the back camera. `factor` counts the way `CameraZoom` does.
     func setBackCameraZoom(_ factor: Double)
+    /// Focuses the person's own camera where `point` lands on its video in a view of `size`.
+    /// Returns false when the camera can't.
+    @discardableResult func focusCamera(at point: CGPoint, in size: CGSize) -> Bool
     /// Turns the back camera's flashlight on or off. `CallCenter.backCamera` shows it once it does.
     func setBackCameraTorch(_ isOn: Bool)
     /// The partner's time zone for the night check, or nil when it is not known.

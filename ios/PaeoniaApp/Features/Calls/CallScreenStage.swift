@@ -21,6 +21,7 @@ struct CallScreenStage: View {
     let bringForward: (CallVideoSource) -> Void
     let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
+    let onCameraTap: (CGPoint) -> Void
     /// The pill that says where the partner is, which the stage holds beside a fitted shared screen.
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
@@ -32,7 +33,7 @@ struct CallScreenStage: View {
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                placePill: placePill, openPlace: openPlace)
+                onCameraTap: onCameraTap, placePill: placePill, openPlace: openPlace)
         }
         .ignoresSafeArea()
     }

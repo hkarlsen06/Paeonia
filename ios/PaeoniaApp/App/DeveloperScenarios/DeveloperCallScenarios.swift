@@ -623,6 +623,7 @@
     }
 
     func setBackCameraZoom(_ factor: Double) { center?.developerZoom(factor) }
+    func focusCamera(at _: CGPoint, in _: CGSize) -> Bool { true }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
     func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
     func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
