@@ -16,6 +16,15 @@ struct PresencePillLayer: View {
     @State private var tabHold: TabHold?
     /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
     @State private var pillWidth: CGFloat = 0
+    /// The avatar has come in from its edge. It waits past the edge until the layer first shows,
+    /// unless a call's bubble or ring turns into it.
+    @State private var hasEntered: Bool
+
+    init(overlay: CallOverlayModel) {
+        self.overlay = overlay
+        _hasEntered = State(initialValue: overlay.previousShownLayer != .hidden)
+    }
+
     private var model: PartnerPresenceModel { overlay.presence }
     private var partnerName: String { overlay.participants.partnerName }
     /// A sheet under the avatar holds unsaved work, so nothing here may close it. The avatar asks
@@ -49,6 +58,9 @@ struct PresencePillLayer: View {
                     pill(status, in: placement)
                 }
             }
+            // It comes in from its edge, or fades in without motion.
+            .offset(x: hasEntered || reduceMotion ? 0 : pastEdge(overlay.spot.edge, in: placement))
+            .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
         .animation(motion, value: model.mode)
         .animation(motion, value: model.status)
@@ -60,6 +72,7 @@ struct PresencePillLayer: View {
             var appearing = Transaction()
             appearing.disablesAnimations = true
             withTransaction(appearing) { lookAtCovers() }
+            if !hasEntered { withAnimation(motion) { hasEntered = true } }
         }
         .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillOpen)) { notification in
             guard PaeoniaAppWindow.cover(in: notification) != nil else { return }
@@ -296,13 +309,19 @@ private extension PresencePillLayer {
         if case let .carrying(translation) = tabHold {
             return carriedOffset(edge: edge, translation: translation, in: placement)
         }
+        let row = placement.center(of: overlay.spot, bubble: PresenceAvatar.outerSize)
+        let alongEdge = tabHold == nil ? 0 : tabY(edge: edge, in: placement) - row.y
+        return CGSize(width: pastEdge(edge, in: placement), height: alongEdge)
+    }
+
+    /// How far the avatar moves sideways to sit just past `edge`, shadow and all.
+    func pastEdge(_ edge: HorizontalEdge, in placement: CallBubblePlacement) -> CGFloat {
         let face = PresenceAvatar.outerSize
         let row = placement.center(of: overlay.spot, bubble: face)
         let gap = edge == .leading ? row.x - face.width / 2 : placement.size.width - row.x - face.width / 2
         // Before the first layout reports the width, the face alone is the narrowest it can be.
         let hidden = gap + max(pillWidth, face.width) + PaeoniaSpacing.space16
-        let alongEdge = tabHold == nil ? 0 : tabY(edge: edge, in: placement) - row.y
-        return CGSize(width: edge == .leading ? -hidden : hidden, height: alongEdge)
+        return edge == .leading ? -hidden : hidden
     }
 
     /// How far the avatar's face is from its spot while it hangs under the finger that took hold of
