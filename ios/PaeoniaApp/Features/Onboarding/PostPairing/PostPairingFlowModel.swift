@@ -12,7 +12,7 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 
 /// Runs the first day sequence between the pairing celebration and the tabs, for
 /// someone who joined with the partner's code: unwrap the drawing the partner made,
-/// draw one back, and add the widget when it is missing. Someone who already drew
+/// draw one back, see it land on a Home Screen, and add the widget when it is missing. Someone who already drew
 /// before joining has sent their drawing, so the gift offers Continue in place of the
 /// drawing back, and the sequence ends there. It always ends on today's
 /// question, which the root opens next and which must be answered. The person who
@@ -29,22 +29,86 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 final class PostPairingFlowModel {
     enum Screen: Equatable {
         case gift
-        /// For someone without the widget, after a drawing back.
-        case widgetNudge
+        /// The drawing that went back, on a picture of a Home Screen: where it landed, then,
+        /// for someone without the widget, how to add it. One screen, so the picture stays
+        /// while the nudge comes in around it.
+        case sentDrawing(SentDrawing)
+
+        /// The view's identity. A change of stage keeps the same view.
+        var viewID: String {
+            switch self {
+            case .gift: "gift"
+            case .sentDrawing: "sentDrawing"
+            }
+        }
+
+        var analyticsName: String {
+            switch self {
+            case .gift: "post_pairing_gift"
+            case let .sentDrawing(sent):
+                switch sent.stage {
+                case .landed: "post_pairing_drawingLanded"
+                case .widgetNudge: "post_pairing_widgetNudge"
+                }
+            }
+        }
+
+        /// Steps known to follow this one, for the progress bar.
+        fileprivate var stepsAfter: Int {
+            switch self {
+            case .gift: 0
+            case let .sentDrawing(sent):
+                sent.stage == .landed(next: .widgetNudge) ? 1 : 0
+            }
+        }
+    }
+
+    struct SentDrawing: Equatable {
+        let image: UIImage
+        fileprivate(set) var stage: Stage
+
+        enum Stage: Equatable {
+            case landed(next: AfterLanding)
+            case widgetNudge
+        }
+
+        enum AfterLanding: Equatable {
+            /// The widget is on the Home Screen. Continue ends the sequence.
+            case end
+            case widgetNudge
+        }
+
+        /// The widget step's landing while landed, nil once the nudge shows.
+        func landing(
+            arrival: DrawingArrival,
+            partnerName: String,
+            onContinue: @escaping () -> Void
+        ) -> WidgetNudgeLanding? {
+            guard case let .landed(next) = stage else {
+                return nil
+            }
+            return WidgetNudgeLanding(
+                arrival: arrival,
+                title: .onboardingFirstDayDrawingLandedTitle(partnerName),
+                leadsToNudge: next == .widgetNudge,
+                onContinue: onContinue
+            )
+        }
     }
 
     private(set) var screen: Screen?
     /// Steps shown so far, the one on screen included.
     private(set) var shownStepCount = 0
-    /// Steps shown so far plus the steps still to come. The widget step joins late,
-    /// once a drawing went back.
+    /// Steps shown so far plus the steps still to come. The landed drawing and the widget
+    /// step join late, once a drawing went back.
     private(set) var stepCount = 0
     /// The partner's drawing, set once it has loaded.
     private(set) var gift: PostPairingGiftModel?
-    /// The drawing screen opened from the gift, while it is open.
+    /// The drawing screen, built on the first Draw back and kept until `reset`. A reopen
+    /// continues the same drawing, and the screen can fade out after Back or a send.
     private(set) var drawingViewModel: WidgetDrawingViewModel?
-    /// The drawing this person sent back, for the widget nudge.
-    private(set) var nudgeDrawing: UIImage?
+    /// The drawing screen is open over the gift.
+    private(set) var isDrawing = false
     /// The partner's drawing did not load. The view shows the banner and clears it.
     private(set) var giftFailure: PaeoniaFailure?
     /// The sequence is over, and today's question opens next.
@@ -61,6 +125,10 @@ final class PostPairingFlowModel {
     @ObservationIgnored private var hasStarted = false
     /// The gift's load for the current context has settled.
     @ObservationIgnored private var isLoaded = false
+    /// Read with the gift while the celebration plays, so the landed drawing knows what
+    /// Continue leads to before it lands. Nil (not read in time) counts as missing, and the
+    /// nudge's own check then celebrates a widget that is there.
+    @ObservationIgnored private var isWidgetInstalled: Bool?
 
     init(
         store: any PairingCelebrationStoring,
@@ -103,24 +171,28 @@ final class PostPairingFlowModel {
         stepCount = 0
         gift = nil
         drawingViewModel = nil
-        nudgeDrawing = nil
+        isDrawing = false
         giftFailure = nil
         isFinished = false
         pendingGiftFailure = nil
         hasStarted = false
         isLoaded = false
+        isWidgetInstalled = nil
     }
 
     /// The celebration names the gift as soon as it is here. A gift opened before an
     /// app kill comes back open.
     private func loadGift(_ context: PostPairingContext) async {
+        async let installed = WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
         let giftLoad = await loader.partnerGift(
             partnerUserID: context.partnerUserID,
             currentUserID: context.currentUserID
         )
+        let isInstalled = await installed
         guard isCurrent(context) else {
             return
         }
+        isWidgetInstalled = isInstalled
         switch giftLoad {
         case .none:
             break
@@ -178,7 +250,7 @@ final class PostPairingFlowModel {
     private func show(_ next: Screen) {
         screen = next
         shownStepCount += 1
-        stepCount = shownStepCount
+        stepCount = shownStepCount + next.stepsAfter
     }
 
     /// Where the sequence is for the onboarding progress bar. The steps shown before
@@ -228,57 +300,57 @@ extension PostPairingFlowModel {
         finish()
     }
 
-    /// Opens the drawing screen.
+    /// Opens the drawing screen over the gift.
     func drawBack(authorName: String?) {
-        guard let context, drawingViewModel == nil else {
+        guard let context, screen == .gift, !isDrawing else {
             return
         }
-        drawingViewModel = injectedDrawingViewModel ?? WidgetDrawingViewModel(
-            ownerUserID: context.currentUserID,
-            coupleID: context.coupleID,
-            authorName: authorName,
-            live: WidgetLiveDrawing(coupleID: context.coupleID, spot: .anyPlace)
-        )
+        if drawingViewModel == nil {
+            drawingViewModel = injectedDrawingViewModel ?? WidgetDrawingViewModel(
+                ownerUserID: context.currentUserID,
+                coupleID: context.coupleID,
+                authorName: authorName,
+                live: WidgetLiveDrawing(coupleID: context.coupleID, spot: .anyPlace)
+            )
+        }
+        isDrawing = true
     }
 
-    /// The drawing went out, or is waiting for a connection. Saved at once, with its
-    /// picture for the widget nudge, so going back before the next step shows still
-    /// moves on (`moveOnAfterDrawing`).
-    func drawingSent() {
-        guard let sent = drawingViewModel else {
+    /// The drawing screen closed without a send. The gift stays under it.
+    func drawingClosed() {
+        isDrawing = false
+    }
+
+    /// The drawing went out, or is waiting for a connection. Saves that a drawing went
+    /// back at once, closes the drawing screen, and shows where it landed. With no
+    /// picture, the sequence ends. Only works from the gift with the screen open, so a
+    /// second call does nothing.
+    func drawingSent(_ picture: UIImage?) {
+        guard screen == .gift, isDrawing else {
             return
         }
         saveProgress { $0.drewBack = true }
-        nudgeDrawing = sent.widgetImage
-    }
-
-    /// After a drawing went back, shows the widget nudge with it unless the widget is
-    /// already on the Home Screen, and otherwise ends. Does nothing before that, so
-    /// closing the drawing screen without a send stays on the gift. The next step goes in
-    /// under the drawing screen first, so closing it lands there instead of passing the
-    /// gift on the way.
-    func moveOnAfterDrawing() async {
-        guard let context, screen == .gift, progress(for: context).drewBack else {
-            return
-        }
-        let isInstalled = await WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
-        guard isCurrent(context), screen == .gift, !isFinished else {
-            return
-        }
-        if nudgeDrawing != nil, !isInstalled {
-            show(.widgetNudge)
-        } else {
+        isDrawing = false
+        guard let picture else {
             finish()
+            return
         }
-        try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow))
-        if self.context == context {
-            drawingViewModel = nil
-        }
+        let next: SentDrawing.AfterLanding = isWidgetInstalled == true ? .end : .widgetNudge
+        show(.sentDrawing(SentDrawing(image: picture, stage: .landed(next: next))))
     }
 
-    /// The drawing screen closed. The gift stays under it until `moveOnAfterDrawing`.
-    func drawingClosed() {
-        drawingViewModel = nil
+    /// Continue on the landed drawing: the widget step, or the end of the sequence.
+    func landedContinued() {
+        guard case var .sentDrawing(sent) = screen, case let .landed(next) = sent.stage else {
+            return
+        }
+        switch next {
+        case .end:
+            finish()
+        case .widgetNudge:
+            sent.stage = .widgetNudge
+            show(.sentDrawing(sent))
+        }
     }
 
     /// The nudge stays on screen while the sequence fades out.

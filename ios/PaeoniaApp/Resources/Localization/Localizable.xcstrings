@@ -37343,6 +37343,24 @@
         }
       }
     },
+    "onboarding.firstDay.drawingLanded.title" : {
+      "comment" : "Title of the screen where the drawing the person who joined sent back to their partner has landed on a picture of a Home Screen, on the first day. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendt til %@"
+          }
+        }
+      }
+    },
     "onboarding.firstDay.gift.button" : {
       "comment" : "Last button of the pairing celebration when the partner made a drawing while waiting. %@ is the partner's name. Tapping it opens the drawing.",
       "extractionState" : "manual",

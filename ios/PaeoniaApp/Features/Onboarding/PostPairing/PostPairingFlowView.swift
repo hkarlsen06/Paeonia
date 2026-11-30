@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// The first day sequence after the pairing celebration, for someone who joined with
-/// the partner's code: unwrap what the partner made, draw one back, and add the widget
-/// when it is missing. Someone who drew before joining skips the drawing back and the
-/// widget. Each step crossfades into the next. The drawing back has no way past it,
-/// and the widget can wait until later. The onboarding progress bar stays
+/// the partner's code: unwrap what the partner made, draw one back, see it fly into the
+/// widget on a Home Screen, and add the widget when it is missing. Someone who drew
+/// before joining skips the drawing back and the widget. Each step crossfades into the
+/// next. The drawing back has no way past it, and the widget can wait until later. The
+/// drawing screen sits over the steps, so after a send it can stay while the drawing
+/// leaves it, and the landed drawing and the widget step are one screen, so the Home
+/// Screen stays while the how-to comes in around it. The onboarding progress bar stays
 /// above the steps and fills as each one passes. The root shows this in place of the
 /// tabs until `onFinish`, and then opens today's question in place. The steps fade out
 /// over the glow first, the background the question opens on, so the question seems
@@ -19,17 +22,16 @@ struct PostPairingFlowView: View {
     @State private var width: CGFloat = 0
     @State private var stackContentWidth: CGFloat = 0
     @State private var isLeaving = false
-
-    /// Long enough to see the drawing screen say it was sent.
-    private static let sentPause: Duration = .seconds(0.9)
+    @State private var flight = DrawingFlight()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        NavigationStack {
+        DrawingFlightStage(flight: flight, isCanvasOpen: model.isDrawing) {
             ZStack {
                 if let screen = model.screen {
                     screenView(screen)
-                        .analyticsScreen("post_pairing_\(screen)")
-                        .id(screen)
+                        .task(id: screen.analyticsName) { PaeoniaAnalytics.screen(screen.analyticsName) }
+                        .id(screen.viewID)
                         .transition(.opacity)
                 }
             }
@@ -46,20 +48,28 @@ struct PostPairingFlowView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                 stackContentWidth = width
             }
-            // A step that changes under the drawing screen swaps at once, so going
-            // back lands on it instead of watching the gift fade out.
-            .animation(model.drawingViewModel == nil ? PaeoniaMotion.meaningfulMoment : nil, value: model.screen)
-            .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: drawingPresented) { drawingScreen }
+            // The gift swaps for the landed drawing at once under the canvas, so it never
+            // shows through the canvas's fade.
+            .animation(flight.coversSteps ? nil : PaeoniaMotion.meaningfulMoment, value: model.screen)
+        } canvas: { _ in
+            if let drawingViewModel = model.drawingViewModel {
+                FirstDrawingCanvas(
+                    drawingViewModel: drawingViewModel,
+                    purpose: .drawsBack(partnerName: partnerName),
+                    onBack: { model.drawingClosed() },
+                    onLanded: drawingSent,
+                    onFinish: { model.drawingSent(nil) }
+                )
+            }
         }
+        .animation(PaeoniaMotion.meaningfulMoment, value: model.isDrawing)
         .opacity(isLeaving ? 0 : 1)
         .background { PaeoniaGlowBackground() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             self.width = width
         }
-        // The navigation stack sizes its content in a few passes after it appears. A
-        // step shown before the last one would animate from that small size, so the
-        // first step waits until the content is as wide as this view.
+        // A step shown before the content has its full width would animate from that
+        // small size, so the first step waits until the content is as wide as this view.
         .task(id: StartKey(coupleID: model.context?.coupleID, hasFullWidth: hasFullWidth)) {
             guard hasFullWidth else {
                 return
@@ -112,54 +122,25 @@ struct PostPairingFlowView: View {
                     onContinue: model.giftContinued
                 )
             }
-        case .widgetNudge:
-            if let image = model.nudgeDrawing {
-                WidgetNudgeStep(
-                    drawing: image,
-                    authorName: currentDisplayName,
-                    placement: .standalone,
-                    onFinish: { _ in model.widgetNudgeFinished() }
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var drawingScreen: some View {
-        if let drawingViewModel = model.drawingViewModel {
-            // Looks like the first drawing screen before sign-in (`FirstDrawingCanvas`).
-            WidgetDrawingView(
-                viewModel: drawingViewModel,
-                title: nil,
-                showsHistory: false,
-                showsShareButton: false,
-                showsSendStatus: false,
-                emptyCanvasHint: .onboardingFirstDayDrawBackHint(partnerName),
-                onSentDrawing: drawingSent
+        case let .sentDrawing(sent):
+            WidgetNudgeStep(
+                drawing: sent.image,
+                authorName: currentDisplayName,
+                placement: .standalone,
+                landing: sent.landing(
+                    arrival: flight.arrival,
+                    partnerName: partnerName,
+                    onContinue: model.landedContinued
+                ),
+                onFinish: { _ in model.widgetNudgeFinished() }
             )
         }
     }
 
-    /// Open while the drawing screen is. Going back without sending returns to the gift,
-    /// and going back after a send moves on at once.
-    private var drawingPresented: Binding<Bool> {
-        Binding(
-            get: { model.drawingViewModel != nil },
-            set: { isPresented in
-                if !isPresented {
-                    model.drawingClosed()
-                    Task { await model.moveOnAfterDrawing() }
-                }
-            }
-        )
-    }
-
-    private func drawingSent() {
-        model.drawingSent()
-        Task {
-            try? await Task.sleep(for: Self.sentPause)
-            await model.moveOnAfterDrawing()
-        }
+    /// The drawing screen holds first, so the landed drawing goes in under it.
+    private func drawingSent(_ picture: UIImage, from canvas: CGRect) {
+        flight.launch(picture, from: canvas, reduceMotion: reduceMotion)
+        model.drawingSent(picture)
     }
 
     private func showGiftFailure(_ failure: PaeoniaFailure) {

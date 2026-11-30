@@ -21,7 +21,8 @@
       homeAfterRestore, homeLaunchOneByOne,
       pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingJoinExpired, pairingInviteExpired,
       pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
-      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedDrewFirst, firstDayEnding,
+      pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedWidgetInstalled,
+      firstDayJoinedDrewFirst, firstDayEnding,
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
@@ -201,8 +202,12 @@
     )
     static let firstDayJoined = DeveloperScenario(
       "first-day-joined", "First day · joined partner",
-      "Celebration, then unwrap the gift, draw back and add the widget", .pairing
+      "Celebration, then unwrap the gift, draw back, watch it land and add the widget", .pairing
     ) { _ in DeveloperPostPairingScenarioView() }
+    static let firstDayJoinedWidgetInstalled = DeveloperScenario(
+      "first-day-joined-widget-installed", "First day · joined with the widget",
+      "Draw back and watch it land. The widget is already there, so Continue ends the sequence", .pairing
+    ) { _ in DeveloperPostPairingScenarioView(hasWidget: true) }
     static let firstDayJoinedDrewFirst = DeveloperScenario(
       "first-day-joined-drew-first", "First day · joined after drawing first",
       "The partner took the inviter's path by mistake, so the opened gift offers Continue", .pairing

@@ -4,16 +4,18 @@
   import UIKit
 
   /// The celebration and the first day sequence after it, with local data. Alex joined
-  /// with Robin's code: Alex unwraps Robin's heart, draws one back, and adds the widget.
+  /// with Robin's code: Alex unwraps Robin's heart, draws one back, sees it land, and adds
+  /// the widget, or with `hasWidget` already has it, so Continue ends the sequence.
   /// In the app, today's question opens next. With `drewBeforeJoining`, Alex took the
   /// inviter's path by mistake and drew first, so the gift starts open and offers Continue.
   @MainActor
   struct DeveloperPostPairingScenarioView: View {
     var drewBeforeJoining = false
+    var hasWidget = false
     @State private var run = 0
 
     var body: some View {
-      DeveloperPostPairingRun(drewBeforeJoining: drewBeforeJoining, onRestart: { run += 1 })
+      DeveloperPostPairingRun(drewBeforeJoining: drewBeforeJoining, hasWidget: hasWidget, onRestart: { run += 1 })
         .id(run)
     }
   }
@@ -57,7 +59,7 @@
       coupleID: UUID(uuidString: "abababab-0000-4000-8000-000000000002") ?? UUID()
     )
 
-    init(drewBeforeJoining: Bool, onRestart: @escaping () -> Void) {
+    init(drewBeforeJoining: Bool, hasWidget: Bool, onRestart: @escaping () -> Void) {
       self.onRestart = onRestart
       let store = DeveloperLocalFlowCelebrationStore()
       if drewBeforeJoining {
@@ -73,7 +75,7 @@
             gift: DeveloperPostPairingFixture.heart(),
             drewBeforeJoining: drewBeforeJoining
           ),
-          widgetConfigurations: DeveloperNoWidgetConfigurations(),
+          widgetConfigurations: DeveloperWidgetConfigurations(hasWidget: hasWidget),
           drawingViewModel: WidgetDrawingViewModel(
             authorName: "Alex",
             service: DeveloperWidgetCanvasService(),
@@ -162,10 +164,14 @@
     }
   }
 
-  /// No widgets installed, so the widget nudge follows a drawing back.
-  private struct DeveloperNoWidgetConfigurations: WidgetConfigurationProviding {
+  /// No widgets installed unless `hasWidget`, so the widget nudge follows a drawing back.
+  private struct DeveloperWidgetConfigurations: WidgetConfigurationProviding {
+    let hasWidget: Bool
+
     // swiftlint:disable:next async_without_await
-    func installedWidgetKinds() async throws -> [String] { [] }
+    func installedWidgetKinds() async throws -> [String] {
+      hasWidget ? [PaeoniaAppGroup.widgetKind] : []
+    }
   }
 
   enum DeveloperPostPairingFixture {
