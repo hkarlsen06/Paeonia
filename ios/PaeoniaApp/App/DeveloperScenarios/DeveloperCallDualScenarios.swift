@@ -248,7 +248,8 @@
     mutating func runDeveloperCameras() {
       let plan = CallCameraPolicy.plan(camera, CallCameraConditions(
         canRunBoth: localCameras.plan.bothBlock != .unsupported, isSharingScreen: isSharingScreen,
-        isSleepModeOn: sleep.isOn, heat: .normal, partnerSendsBoth: partnerCameras.sendsBoth,
+        isSleepModeOn: sleep.isOn, heat: .normal, shownByPartner: .large, shownHere: .small,
+        partnerSendsBoth: partnerCameras.sendsBoth,
         isTurned: localCameras.plan.usesSquares, partnerIsTurned: false,
         partnerStrip: DeveloperCallFixture.partnerStrip))
       let lenses = plan.mode?.lenses ?? []

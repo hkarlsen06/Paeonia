@@ -5,8 +5,8 @@ import Testing
 
 struct CallCameraPlanTests {
     private static let cool = CallCameraConditions(
-        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, partnerSendsBoth: false,
-        isTurned: false, partnerIsTurned: false)
+        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .large,
+        shownHere: .small, partnerSendsBoth: false, isTurned: false, partnerIsTurned: false)
 
     private static func plan(
         _ mode: CallCameraMode, isOn: Bool = true, _ change: (inout CallCameraConditions) -> Void = { _ in }
@@ -14,6 +14,38 @@ struct CallCameraPlanTests {
         var conditions = cool
         change(&conditions)
         return CallCameraPolicy.plan(CallCameraChoice(isOn: isOn, mode: mode), conditions)
+    }
+
+    @Test func theCamerasCaptureSmallWhileThePartnerShowsThemSmallAndThePersonDoesNotShowThemBig() {
+        #expect(!Self.plan(.single(.front)).capturesSmall, "a call starts large")
+        let shownSmall = Self.plan(.single(.front)) { $0.shownByPartner = .small }
+        #expect(shownSmall.capturesSmall)
+        #expect(shownSmall.limits == CallVideoLimits(heat: .normal, shown: .small))
+        let ownBig = Self.plan(.single(.front)) {
+            $0.shownByPartner = .small
+            $0.shownHere = .large
+        }
+        #expect(!ownBig.capturesSmall, "the person's own big picture stays sharp")
+        #expect(ownBig.limits == CallVideoLimits(heat: .normal, shown: .large))
+        let smallAnyway: [(inout CallCameraConditions) -> Void] = [
+            { $0.isSharingScreen = true }, { $0.isSleepModeOn = true },
+        ]
+        for change in smallAnyway {
+            #expect(Self.plan(.single(.front)) {
+                $0.shownHere = .large
+                change(&$0)
+            }.capturesSmall, "a share and sleep mode capture small however either phone shows the camera")
+        }
+    }
+
+    @Test func bothCamerasCaptureSmallTogetherAndKeepTheirCrops() {
+        let large = Self.plan(.both(main: .back))
+        let small = Self.plan(.both(main: .back)) { $0.shownByPartner = .small }
+        #expect(small.mode == .both(main: .back))
+        #expect(small.capturesSmall)
+        for lens in [CallCameraLens.front, .back] {
+            #expect(small.crop(of: lens) == large.crop(of: lens))
+        }
     }
 
     @Test func bothCamerasRunOnlyOnACoolPhoneThatCanWithNoShareAndNoSleepMode() {

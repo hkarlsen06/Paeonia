@@ -529,7 +529,7 @@ extension CallMediaProbe {
         }
         await connect(caller, partner, factory: tuned ? factory : nil)
         let senders: CallByLane<LKRTCRtpSender> = CallByLane { caller.sender(of: .camera($0)) }
-        let alone = CallVideoLimits(heat: .normal, besideScreen: false)
+        let alone = CallVideoLimits(heat: .normal, shown: .large)
         limitCameras(senders, to: alone, tuned: tuned)
         _ = await recordLanes(caller, for: aloneSeconds)
 

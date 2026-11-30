@@ -51,9 +51,15 @@ nonisolated struct CallStageOrder: Equatable {
         return CallStage(main: first, previews: Array(shown.dropFirst()))
     }
 
-    /// The partner's camera fills the screen, or would once they turn it on.
-    func showsPartnerBig(in session: CallSession) -> Bool {
-        order.first { $0 == .partner || Self.isShown($0, in: session) } == .partner
+    /// A camera is large while it fills the screen, alone or in halves, and the partner's also while
+    /// it would once they turn it on.
+    func camerasShown(in session: CallSession) -> CallCamerasShown {
+        let stage = stage(for: session)
+        let partnerWouldFill = order.first { $0 == .partner || Self.isShown($0, in: session) } == .partner
+        return CallCamerasShown(
+            partner: stage.fills(.partner) || partnerWouldFill ? .large : .small,
+            own: stage.fills(.local) ? .large : .small
+        )
     }
 
     /// This person's two cameras and the partner's one share the screen, the partner's above or

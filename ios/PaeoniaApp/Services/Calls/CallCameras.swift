@@ -8,7 +8,7 @@ final class CallCameras {
     /// Sharp full screen on the partner's iPad. Through TURN, on a hot phone and on a weak
     /// connection, WebRTC sends it smaller (`CallVideoLimits`).
     private static let targetPixels = 1_920 * 1_080
-    /// The partner shows the camera small beside a shared screen, and dimmed in sleep mode.
+    /// For a small capture (`CallCameraPlan.capturesSmall`).
     private static let smallPixels = 640 * 480
 
     static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported && pairedBackCamera() != nil
@@ -289,7 +289,7 @@ extension CallCameras {
     private static func camera(for capture: CallLensCapture) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         switch capture.setup {
         case .alone: camera(front: capture.lens == .front, small: capture.isSmall)
-        case .pair: pairedCamera(capture.lens)
+        case .pair: pairedCamera(capture.lens, small: capture.isSmall)
         }
     }
 
@@ -304,7 +304,7 @@ extension CallCameras {
         let candidates = front ? frontCameras : backCameras
         let other = front ? backCameras : frontCameras
         for device in candidates.isEmpty ? Array(other.prefix(1)) : candidates {
-            if let format = format(for: device, small: small) {
+            if let format = format(in: LKRTCCameraVideoCapturer.supportedFormats(for: device), small: small) {
                 return (device, format)
             }
         }
@@ -313,8 +313,7 @@ extension CallCameras {
 
     /// The format nearest 1080p, or for a small capture the one nearest 640x480 in that format's
     /// shape.
-    private static func format(for device: AVCaptureDevice, small: Bool) -> AVCaptureDevice.Format? {
-        let formats = LKRTCCameraVideoCapturer.supportedFormats(for: device)
+    private static func format(in formats: [AVCaptureDevice.Format], small: Bool) -> AVCaptureDevice.Format? {
         let full = nearest(targetPixels, in: formats)
         guard small, let full else { return full }
         let shape = CMVideoFormatDescriptionGetDimensions(full.formatDescription)
@@ -325,10 +324,13 @@ extension CallCameras {
         return nearest(smallPixels, in: sameShape)
     }
 
-    /// A camera of the pair, in the binned 8-bit multi-camera format nearest 1080p. On an iPhone
-    /// 18 Pro Max two binned 1080p cameras cost the session 1.224 of its pressure budget and
-    /// unbinned ones 2.379, and binned keeps the front camera's Center Stage and Portrait.
-    private static func pairedCamera(_ lens: CallCameraLens) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
+    /// A camera of the pair, in the binned 8-bit multi-camera format nearest 1080p, or for a small
+    /// capture nearest 640x480 in that shape. On an iPhone 18 Pro Max two binned 1080p cameras cost
+    /// the session 1.224 of its pressure budget and unbinned ones 2.379, and binned keeps the front
+    /// camera's Center Stage and Portrait.
+    private static func pairedCamera(
+        _ lens: CallCameraLens, small: Bool
+    ) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         guard let device = lens == .front ? frontCamera() : pairedBackCamera() else { return nil }
         let formats = device.formats.filter { format in
             format.isMultiCamSupported && format.isVideoBinned
@@ -336,7 +338,7 @@ extension CallCameras {
                 && [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
                 .contains(CMFormatDescriptionGetMediaSubType(format.formatDescription))
         }
-        return nearest(targetPixels, in: formats).map { (device, $0) }
+        return format(in: formats, small: small).map { (device, $0) }
     }
 
     private static func frontCamera() -> AVCaptureDevice? {

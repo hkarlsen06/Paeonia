@@ -79,11 +79,11 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var isSharingScreen: Bool
     var isSleepModeOn: Bool
     var heat: CallHeat
-    /// How big the partner's phone shows this phone's cameras, as it says (`CallSignal.Message.shown`).
-    /// Large until it has, so a call starts sharp.
-    var shownByPartner = CallShownSize.large
+    /// How big the partner's phone shows this phone's cameras, as it says (`CallSignal.Message.shown`),
+    /// once a change to small has lasted (`CallMediaSession.followShownByPartner`).
+    var shownByPartner: CallShownSize
     /// How big this phone shows its own cameras (`CallCamerasShown.own`).
-    var shownHere = CallShownSize.small
+    var shownHere: CallShownSize
     /// The partner's phone sends both cameras, so a lone camera here sends the partner's strip
     /// (`CallCameraCrop.strip`).
     var partnerSendsBoth: Bool
@@ -106,9 +106,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var bothBlock: CallBothCamerasBlock?
     /// What each camera that runs may send.
     var limits: CallVideoLimits
-    /// Each camera captures about 640x480 instead of 1080p, in the same shape: beside a shared
-    /// screen, in sleep mode, and while the partner shows the cameras small and this person doesn't
-    /// show their own big.
+    /// Each camera captures the format nearest 640x480 in its full size's shape, and the crop still
+    /// applies after: beside a shared screen, in sleep mode, and while the partner shows the cameras
+    /// small and this person doesn't show their own big.
     var capturesSmall: Bool
     var partnerSendsBoth: Bool
     /// Either phone is held on its side, so every picture of both cameras is a square.

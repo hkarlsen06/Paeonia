@@ -37,6 +37,41 @@ struct CallStageShapeTests {
     }
 }
 
+struct CallCamerasShownTests {
+    private static func session(partner: CallCameraSending, own: CallCameraMode?) -> CallSession {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = partner
+        if let own {
+            session.camera = CallCameraChoice(isOn: true, mode: own)
+            let lanes = CallByLane<CallCameraState> { $0 == .first || own.isBoth ? .on : .off }
+            session.localCameras.sending = CallCameraSending(states: lanes, main: .first)
+        }
+        return session
+    }
+
+    @Test func theCamerasThatFillTheScreenAreLargeAndAPreviewIsSmall() {
+        let order = CallStageOrder()
+        let oneEach = Self.session(partner: .oneCamera(.on), own: .single(.front))
+        #expect(order.camerasShown(in: oneEach) == CallCamerasShown(partner: .large, own: .small))
+        var swapped = order
+        swapped.bringForward(.local, in: oneEach)
+        #expect(swapped.camerasShown(in: oneEach) == CallCamerasShown(partner: .small, own: .large))
+    }
+
+    @Test func aSplitScreenShowsBothPhonesCamerasLarge() {
+        let split = Self.session(partner: .oneCamera(.on), own: .both(main: .back))
+        var order = CallStageOrder()
+        #expect(order.camerasShown(in: split) == CallCamerasShown(partner: .large, own: .large))
+        order.bringForward(.local, in: Self.session(partner: .oneCamera(.on), own: .single(.front)))
+        #expect(order.camerasShown(in: split) == CallCamerasShown(partner: .large, own: .large))
+    }
+
+    @Test func thePartnersCameraIsLargeBeforeItTurnsOnWhereItWouldFillTheScreen() {
+        let waiting = Self.session(partner: .off, own: .single(.front))
+        #expect(CallStageOrder().camerasShown(in: waiting).partner == .large)
+    }
+}
+
 @MainActor
 struct CallStripShapeTests {
     private static let phone = CGSize(width: 402, height: 874)
