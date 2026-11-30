@@ -5,9 +5,12 @@
 # and what to leave alone.
 #
 #   scripts/devices status                       which device is connected, and who holds it
-#   scripts/devices install [<device>...]        build this worktree for devices, then install
+#   scripts/devices install [--release-build] [<device>...]
+#                                                build this worktree for devices, then install
 #                                                and launch on the ones named, or on every
-#                                                connected one
+#                                                connected one. --release-build builds the
+#                                                optimized Release configuration, for measuring
+#                                                speed, heat or battery
 #   scripts/devices <device> <command...>        one agent-device command on that device
 #   scripts/devices logs <device> <start> [category]
 #                                                collect its system log since <start>
@@ -144,6 +147,11 @@ cmd_status() {
 }
 
 cmd_install() {
+  local configuration=Debug
+  if [[ "${1:-}" == --release-build ]]; then
+    configuration=Release
+    shift
+  fi
   local targets=("$@")
   if [[ $# -eq 0 ]]; then
     for device in "${DEVICES[@]}"; do
@@ -154,11 +162,12 @@ cmd_install() {
   for device in "${targets[@]}"; do
     require_connected "$device"
   done
-  XCODE_BUILD_AGENT_DESTINATION="generic/platform=iOS" "$ROOT/scripts/xcode-build-agent.sh" | tail -1
+  XCODE_BUILD_AGENT_CONFIGURATION="$configuration" XCODE_BUILD_AGENT_DESTINATION="generic/platform=iOS" \
+    "$ROOT/scripts/xcode-build-agent.sh" | tail -1
   local app=""
   for plist in "$HOME"/Library/Developer/Xcode/DerivedData/Paeonia-*/info.plist; do
     if [[ "$(/usr/libexec/PlistBuddy -c "Print WorkspacePath" "$plist" 2>/dev/null)" == "$ROOT/"* ]]; then
-      app="$(dirname "$plist")/Build/Products/Debug-iphoneos/PaeoniaApp.app"
+      app="$(dirname "$plist")/Build/Products/$configuration-iphoneos/PaeoniaApp.app"
     fi
   done
   [[ -d "$app" ]] || { echo "devices: found no device build for $ROOT" >&2; exit 1; }

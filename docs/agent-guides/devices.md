@@ -28,6 +28,8 @@ To share a screen with motion on it, press "Del skjermen din", screenshot, and t
 
 ## Measuring smoothness
 
+Measure speed, heat and battery on `scripts/devices install --release-build`. A Debug build runs the app's own code unoptimized, so it makes the app look costlier than it is.
+
 An `agent-device` recording on a device runs at 7.5 frames a second, too slow to show a hitch, so use Instruments. Find the app's process id with `xcrun devicectl device info processes --device <udid> | grep PaeoniaApp$`. Start `xcrun xctrace record --template 'Animation Hitches' --device <udid> --attach <pid> --time-limit 15s --output <scratch>/hitches.trace` in the background and drive the animation while it records. The trace finishes writing some time after the limit, so export it only once the command has ended: `xcrun xctrace export --input <trace> --xpath '/trace-toc/run[@number="1"]/data/table[@schema="hitches"]'`. No rows means no hitches. The `displayed-surfaces-per-second` table shows the animation drew, at about 55 to 60 a second. A trace is about 1 GB, so delete it afterwards.
 
 ## Logs and widgets
