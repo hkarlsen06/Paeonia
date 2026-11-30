@@ -7,8 +7,8 @@ import UIKit
 /// window never changes what it shows from.
 final class CallPartnerCamerasView: UIView {
     private let pictures: CallByLane<CallVideoLayerView>
-    private var arrangement = CallTileArrangement.split(
-        main: .partner(.first), other: .partner(.second), isSquare: false)
+    private var arrangement = CallTileArrangement.split(main: .partner(.first), other: .partner(.second))
+    private var shapes = CallByLane(repeating: CallCameraCrop.other.aspectRatio)
 
     init(feeds: CallCameraFeeds) {
         pictures = feeds.lanes.map { $0.makeView() }
@@ -24,21 +24,23 @@ final class CallPartnerCamerasView: UIView {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Each picture of both cameras has its crop's shape (`CallCameraCrop`).
-    static func ratio(of video: CallStageVideo, in arrangement: CallTileArrangement) -> CGFloat {
-        guard case let .split(main, _, isSquare) = arrangement else { return CallCameraCrop.other.aspectRatio }
-        return CallCameraCrop.ofBothCameras(isMain: video == main, usesSquares: isSquare).aspectRatio
+    /// The shape of `video`'s picture: the shape its frames arrive in (`CallSession.layoutAspectRatio`),
+    /// so a crop that changes, such as when a phone turns, changes the window with the frames.
+    static func ratio(of video: CallStageVideo, shapes: CallByLane<CGFloat>) -> CGFloat {
+        guard case let .partner(lane) = video else { return CallCameraCrop.other.aspectRatio }
+        return shapes[lane]
     }
 
-    func show(_ arrangement: CallTileArrangement) {
+    func show(_ arrangement: CallTileArrangement, shapes: CallByLane<CGFloat>) {
         self.arrangement = arrangement
+        self.shapes = shapes
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let cells = arrangement.cells(in: bounds, role: .preview, insetEdge: .leading) {
-            Self.ratio(of: $0, in: self.arrangement)
+            Self.ratio(of: $0, shapes: self.shapes)
         }
         for cell in cells {
             guard case let .partner(lane) = cell.video else { continue }

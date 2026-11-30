@@ -15,8 +15,8 @@ final class CallPictureInPicture {
     /// What the window shows.
     enum Content: Equatable {
         /// The partner's camera as the call screen arranges it: one picture, or both cameras while
-        /// they send both.
-        case camera(CallTileArrangement)
+        /// they send both, each in the shape the call screen shows it in (`shapes`).
+        case camera(CallTileArrangement, shapes: CallByLane<CGFloat>)
         case screen
         /// The partner's photo with a camera-off symbol.
         case photo
@@ -26,7 +26,7 @@ final class CallPictureInPicture {
         }
 
         fileprivate var showsBothCameras: Bool {
-            if case let .camera(arrangement) = self { !arrangement.isWhole } else { false }
+            if case let .camera(arrangement, _) = self { !arrangement.isWhole } else { false }
         }
     }
 
@@ -43,7 +43,7 @@ final class CallPictureInPicture {
     /// Over the camera while it is paused. A UIKit view, because the window's content is UIKit.
     private let pauseCover = CallPictureInPicture.makePauseCover()
     private var isCameraPaused = false
-    private var shown = Content.camera(.whole(.partner(.first)))
+    private var shown = Content.camera(.whole(.partner(.first)), shapes: CallByLane(repeating: 1))
     /// The upright size of each one's latest frame.
     private var videoSizes: [CallVideoSource: CGSize] = [:]
     /// Every view showing the partner's video or screen, such as the call screen's and the bubble's,
@@ -141,8 +141,8 @@ final class CallPictureInPicture {
         }
         guard content != shown else { return }
         shown = content
-        if case let .camera(arrangement) = content {
-            camerasView.show(arrangement)
+        if case let .camera(arrangement, shapes) = content {
+            camerasView.show(arrangement, shapes: shapes)
         }
         cameraView.isHidden = !content.isCamera || content.showsBothCameras
         camerasView.isHidden = !content.showsBothCameras
@@ -158,9 +158,9 @@ final class CallPictureInPicture {
     /// first frame from ever opening one (2026-11-30).
     private var contentSize: CGSize {
         switch shown {
-        case let .camera(arrangement) where !arrangement.isWhole:
+        case let .camera(arrangement, shapes) where !arrangement.isWhole:
             let ratio = arrangement.previewAspectRatio(sideways: false) {
-                CallPartnerCamerasView.ratio(of: $0, in: arrangement)
+                CallPartnerCamerasView.ratio(of: $0, shapes: shapes)
             }
             return CGSize(width: Self.uprightPhone.width, height: Self.uprightPhone.width / ratio)
         case .camera: return videoSizes[.partner] ?? Self.uprightPhone

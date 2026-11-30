@@ -249,7 +249,7 @@ nonisolated struct CallStageLayout {
         _ stage: CallStage, session: CallSession, seen: CGSize, room: CGRect, sideways: Bool
     ) -> CGRect {
         let arrangement = session.arrangement(of: .partner)
-        guard stage.main == .partner, stage.second == nil, case let .split(_, other, _) = arrangement else {
+        guard stage.main == .partner, stage.second == nil, case let .split(_, other) = arrangement else {
             return room
         }
         let cells = arrangement.cells(in: CGRect(origin: .zero, size: seen), role: .fill, insetEdge: .leading) {

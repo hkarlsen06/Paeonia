@@ -309,6 +309,7 @@ extension CallEngine: CallEngineActions {
             return
         }
         center?.session?.partnerPictures[lane].aspectRatio = ratio
+        updatePictureInPicture()
     }
 
     /// A lane of this phone's camera frames changed shape, such as when the person turns the phone.
@@ -345,7 +346,9 @@ extension CallEngine: CallEngineActions {
             .screen
         } else if session.partnerMainCamera == .on
             || (session.partnerMainCamera == .paused && partnerCameraFeeds.main.hasFrame) {
-            .camera(session.arrangement(of: .partner))
+            .camera(
+                session.arrangement(of: .partner),
+                shapes: CallByLane { session.layoutAspectRatio(of: .partner($0), sideways: false) })
         } else {
             .photo
         }
