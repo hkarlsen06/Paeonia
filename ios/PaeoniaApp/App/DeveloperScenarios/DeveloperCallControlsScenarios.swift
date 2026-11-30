@@ -29,8 +29,8 @@
               DeveloperCallFixture.partnerSendsBothCameras(&$0)
             } else {
               $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+              $0.runDeveloperCameras()
             }
-            if turn != nil { DeveloperCallFixture.usesSquares(true, &$0) }
           },
           backCamera: partnerSendsBoth ? nil : DeveloperCallFixture.backCamera, partnerAway: true, turn: turn)
       }

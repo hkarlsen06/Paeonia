@@ -32,7 +32,7 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
         partnerShapes = session.partnerPictures.map(\.aspectRatio)
     }
 
-    /// Whether a picture changes shape, such as to a square while a phone turns. Under Reduce Motion
+    /// Whether a picture changes shape, such as when a phone turns. Under Reduce Motion
     /// the stage fades through it, where otherwise the pictures grow into the new shape.
     func changesShape(to new: Self, reducesMotion: Bool) -> Bool {
         reducesMotion && (Self.differ(localShapes, new.localShapes) || Self.differ(partnerShapes, new.partnerShapes))
