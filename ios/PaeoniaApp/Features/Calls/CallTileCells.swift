@@ -21,6 +21,12 @@ nonisolated extension CallTileArrangement {
         let cornerRadius: CGFloat
         /// A small picture over another, which stands out with an edge.
         var isInset = false
+        /// A line across the tile with no picture to show yet, where a camera that is not sending
+        /// waits to open.
+        var isClosed = false
+        /// The widths of the small and the large picture of two that trade places, which each picture
+        /// passes through as it moves to the other's place.
+        var trade: ClosedRange<CGFloat>?
     }
 
     /// What a picture asks of its place along a line of them.
@@ -48,7 +54,8 @@ nonisolated extension CallTileArrangement {
         case let .whole(video):
             let radius = role == .half
                 ? Self.halfRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
-            return [Cell(video: video, frame: tile, cornerRadius: radius)]
+            let cell = Cell(video: video, frame: tile, cornerRadius: radius)
+            return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
         case let .halves(first, second):
             let frames = Self.line([.whole(ratio(first)), .whole(ratio(second))], in: tile)
             return zip([first, second], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
@@ -56,10 +63,10 @@ nonisolated extension CallTileArrangement {
             let size = CallStageLayout.fit(ratio(main), in: tile.size)
             let frame = CGRect(
                 x: tile.midX - size.width / 2, y: tile.midY - size.height / 2, width: size.width, height: size.height)
-            return [
-                Cell(video: main, frame: frame, cornerRadius: shownWhole),
-                Self.insetCell(inset, on: frame, edge: insetEdge, ratio: ratio(inset)),
-            ]
+            var small = Self.insetCell(inset, on: frame, edge: insetEdge, ratio: ratio(inset))
+            let trade = small.frame.width...max(small.frame.width, frame.width)
+            small.trade = trade
+            return [Cell(video: main, frame: frame, cornerRadius: shownWhole, trade: trade), small]
         }
     }
 
@@ -108,6 +115,16 @@ nonisolated extension CallTileArrangement {
             edge += length + gap
             return frame
         }
+    }
+
+    /// The tile of a picture that is not showing, a line across the middle of `tile` along its longer
+    /// side, which is where the halves meet.
+    private static func closed(_ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat) -> Cell {
+        let isColumn = tile.height >= tile.width
+        let line = isColumn
+            ? CGRect(x: tile.minX, y: tile.midY, width: tile.width, height: 0)
+            : CGRect(x: tile.midX, y: tile.minY, width: 0, height: tile.height)
+        return Cell(video: video, frame: line, cornerRadius: cornerRadius, isClosed: true)
     }
 
     private static func insetCell(

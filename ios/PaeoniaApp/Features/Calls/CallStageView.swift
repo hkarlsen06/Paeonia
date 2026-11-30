@@ -75,6 +75,8 @@ struct CallStageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The partner's picture opening into two halves, or closing again, takes longer than a swap.
+        .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: session.partnerCameras.sendsBoth)
         .coordinateSpace(.named(Self.space))
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
@@ -124,11 +126,10 @@ struct CallStageView: View {
             .modifier(CallTilePlacement(
                 center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 size: cell.size, degrees: turn.angle.degrees, cornerRadius: cell.cornerRadius,
-                isOutlined: !isBig || cell.isInset))
+                isOutlined: !isBig || cell.isInset, layer: isBig ? 0 : 1, trade: cell.trade))
             .opacity(isHidden ? 0 : 1)
-            .allowsHitTesting(!isHidden)
-            .accessibilityHidden(isHidden)
-            .zIndex(isBig ? 0 : 1)
+            .allowsHitTesting(!isHidden && !cell.isClosed)
+            .accessibilityHidden(isHidden || cell.isClosed)
             // A scale here would grow the whole stage around its middle, so a tile only fades.
             .transition(.opacity)
     }

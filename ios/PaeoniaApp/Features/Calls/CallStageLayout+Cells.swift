@@ -11,6 +11,9 @@ nonisolated extension CallStageLayout {
         var cornerRadius: CGFloat
         /// A small picture over another, which stands out with an edge.
         var isInset: Bool
+        /// A line with no picture to show (`CallTileArrangement.Cell.isClosed`).
+        var isClosed: Bool
+        var trade: ClosedRange<CGFloat>?
     }
 
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
@@ -58,7 +61,7 @@ nonisolated extension CallStageLayout {
             for cell in cells {
                 videos[cell.video] = VideoTile(
                     center: onScreen(CGPoint(x: cell.frame.midX, y: cell.frame.midY)), size: cell.frame.size,
-                    cornerRadius: cell.cornerRadius, isInset: cell.isInset)
+                    cornerRadius: cell.cornerRadius, isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade)
             }
         }
         return (tiles, videos)

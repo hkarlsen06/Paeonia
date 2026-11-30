@@ -54,6 +54,18 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     var isInset: Bool {
         if case .inset = self { true } else { false }
     }
+
+    /// The partner's other camera, while one picture shows. It keeps a closed tile beside it, so the
+    /// tile opens into its half as that camera starts and closes again as it stops, and no picture
+    /// has to appear from nothing.
+    var closedSibling: CallStageVideo? {
+        if case let .whole(.partner(lane)) = self { .partner(lane.other) } else { nil }
+    }
+
+    /// Every picture that has a tile, open or closed.
+    var tiles: [CallStageVideo] {
+        videos + (closedSibling.map { [$0] } ?? [])
+    }
 }
 
 nonisolated extension CallCameraSending {
