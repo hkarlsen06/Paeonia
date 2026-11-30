@@ -10,7 +10,7 @@ struct PartnerNicknameSettingsRow: View {
             Self.destination(editor: editor, partner: partner)
         } label: {
             SettingsMenuLabel(
-                .settingsPartnerNicknameRowTitle(nameForCopy),
+                .settingsPartnerNicknameRowTitle,
                 systemImage: "quote.bubble.fill",
                 value: partner?.nickname.map { Text(verbatim: $0) } ?? Text(.settingsPartnerNicknameRowEmpty)
             )
@@ -26,9 +26,5 @@ struct PartnerNicknameSettingsRow: View {
             savedNickname: partner?.nickname
         )
         .analyticsScreen("settings_partner_nickname")
-    }
-
-    private var nameForCopy: String {
-        partner?.accountName ?? String(localized: .pairingCelebrationPartnerName)
     }
 }

@@ -66,7 +66,7 @@ struct SettingsCoupleHeader: View {
                         tint: .paeoniaPartnerTwo, decoration: decorations.partner
                     ),
                     action: onOpenPartner,
-                    label: Text(.settingsPartnerNicknameRowTitle(partnerName)),
+                    label: Text(.settingsCoupleHeaderPartnerLabel(partnerName)),
                     identifier: "settings.coupleHeader.partner"
                 )
             }

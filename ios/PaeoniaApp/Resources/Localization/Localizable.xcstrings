@@ -46667,6 +46667,24 @@
         }
       }
     },
+    "settings.coupleHeader.partner.label" : {
+      "comment" : "VoiceOver label for the partner's photo at the top of the More tab. Tapping it opens the nickname screen. %@ is the partner's own name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nickname for %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kallenavn for %@"
+          }
+        }
+      }
+    },
     "settings.gameMark.title" : {
       "comment" : "Row in the More tab that opens the sheet where the person draws the small mark shown on their pieces in every board game.",
       "extractionState" : "manual",
@@ -47928,19 +47946,19 @@
       }
     },
     "settings.partnerNickname.row.title" : {
-      "comment" : "More tab row that opens the nickname screen. %@ is the partner's own name.",
+      "comment" : "More tab row that opens the nickname screen. The nickname itself shows as the row's value.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nickname for %@"
+            "value" : "Nickname"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kallenavn for %@"
+            "value" : "Kallenavn"
           }
         }
       }
