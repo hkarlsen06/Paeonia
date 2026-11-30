@@ -3,8 +3,8 @@
 # simulator, to check how a change looks. scripts/scenario-record records it
 # instead, to check how a change moves.
 #
-#   scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
-#   scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
+#   scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
+#   scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
 #
 # It builds the App scheme through the machine-wide build queue, into the
 # derived data folder that scripts/xcode-build-agent.sh and
@@ -18,7 +18,9 @@
 # wrapper, and stops when this worktree's sources under ios/ have changed since.
 # --language runs the app in another language, such as nb, without changing
 # the shared simulator's settings. --partner-name gives the partner in the Games
-# scenarios another name than Robin, such as a longer one. --ipad runs it on
+# scenarios another name than Robin, such as a longer one. --call-hud starts a call
+# scenario's controls shown or hidden and ignores an accessibility client, so a screenshot or
+# a frame check sees the hidden state. --ipad runs it on
 # the shared iPad (scripts/lock acquire "Shared iPad") instead of an iPhone,
 # and --landscape turns the iPad on its side first. simctl has no command for
 # that, and an iPad app can't turn its own window, so a UI test turns the
@@ -67,9 +69,9 @@ if [[ ${1:-} == --record ]]; then
 fi
 usage() {
   if [[ $record == 1 ]]; then
-    echo "usage: scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
+    echo "usage: scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
   else
-    echo "usage: scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
+    echo "usage: scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
   fi
   exit 64
 }
@@ -132,6 +134,7 @@ trap cleanup EXIT
 xa_install_signal_traps
 language_args=()
 partner_args=()
+hud_args=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --out) [[ $# -ge 2 ]] || usage; out=$2; shift 2 ;;
@@ -140,6 +143,7 @@ while [[ $# -gt 0 ]]; do
     --then) [[ $record == 1 && $# -ge 2 ]] || usage; then_command=$2; shift 2 ;;
     --language) [[ $# -ge 2 ]] || usage; language_args=(-AppleLanguages "($2)" -AppleLocale "$2"); shift 2 ;;
     --partner-name) [[ $# -ge 2 ]] || usage; partner_args=(-paeonia-scenario-partner-name "$2"); shift 2 ;;
+    --call-hud) [[ $# -ge 2 && $2 =~ ^(shown|hidden)$ ]] || usage; hud_args=(-paeonia-scenario-call-hud "$2"); shift 2 ;;
     --ipad) simulator="Shared iPad"; shift ;;
     --landscape) landscape=1; shift ;;
     --duo) simulator="Shared iPhone Duo"; fold=${fold:-open}; shift ;;
@@ -260,7 +264,7 @@ learned_swipe="<$(printf '%s' '{"peekCount":0,"hasSwiped":true,"buttonOpensAfter
 launch_args+=(-paeonia.games.chatSwipeLessons.v1 "$learned_swipe" -paeonia.chats.justUsSwipeLessons.v1 "$learned_swipe")
 launch() {
   xcrun simctl launch --terminate-running-process "$sim" "$bundle_id" \
-    "${launch_args[@]}" ${language_args[@]+"${language_args[@]}"} ${partner_args[@]+"${partner_args[@]}"} >/dev/null
+    "${launch_args[@]}" ${language_args[@]+"${language_args[@]}"} ${partner_args[@]+"${partner_args[@]}"} ${hud_args[@]+"${hud_args[@]}"} >/dev/null
 }
 
 # Bash runs a trap only once the foreground command ends, but it interrupts

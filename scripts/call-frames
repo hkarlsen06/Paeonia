@@ -19,7 +19,11 @@ button does.
 buttons, the pill and the small camera), and while both cameras run, "Here with you" lies inside the
 partner's picture.
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
-lists accessibility-hidden controls too, so the rest of the hidden state is read from the screenshot.
+lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
+is the phone held with its top to the left): the photo button within 3 pt of the display corner's concentric
+inset from the top and trailing edges, no flip button, the zoom slider 21 pt from the bottom edge, the pill
+centered above it, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
+is low, the inset 21 pt in its picture, and none of these overlapping.
 --same-flip: the flip button is at one frame, within 1 pt, in every file given. Pass the files of one
 orientation, one per camera state.
 
@@ -40,6 +44,9 @@ TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.more")
 CONTROLS = TOP_BUTTONS + (
     "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
     "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.video.local.other")
+
+# What stays on screen while the controls are hidden.
+KEPT = ("calls.takePhoto", "calls.zoom", "presence.pill", "calls.turnWithPhone", "calls.video.local.other")
 
 CLEARANCE = 16.0
 # The circle of a call button (CallControlButton.size), centered in the button's column.
@@ -155,12 +162,88 @@ def check_controls(f, check):
                       f"is inside the partner's picture {left:.0f},{top:.0f} to {right:.0f},{bottom:.0f}")
 
 
-def check_hidden(path, f, check):
-    """The app says the controls are hidden, and the photo button and the flip button are still on screen."""
+# Display corner radii by the phone's short and long side in points (CallDisplayCorner).
+DISPLAY_RADII = {(402, 874): 62, (440, 956): 62, (393, 852): 55, (430, 932): 55, (390, 844): 47.33}
+EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, the pill and the slider sit
+BUTTON = 44.0
+ROW_GAP = 16.0
+TOLERANCE = 3.0
+
+
+def seen_rect(r, width, turned):
+    """A rect as the person sees the screen. Turned is the phone held with its top to the left, so the screen's
+    right edge is the top and its bottom edge the right (CallTurn.left)."""
+    if not turned:
+        return dict(r)
+    return {"x": r["y"], "y": width - (r["x"] + r["width"]), "width": r["height"], "height": r["width"]}
+
+
+def check_hidden(path, f, check, turned):
+    """The app says the controls are hidden, and what stays has fallen to the corners and the bottom edge as seen:
+    the photo button in the top trailing corner, concentric with the display, no flip button, the zoom slider and
+    the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
+    picture's corner, and nothing overlapping."""
     marker = next((n for n in json.load(open(path))["data"]["nodes"] if n.get("identifier") == "calls.hud"), None)
     check(marker is not None and marker.get("label") == "hidden", "the app says the controls are hidden")
-    for k in ("calls.flip", "calls.takePhoto"):
-        check(k in f, f"{k} shows while hidden")
+    width, height = screen_size(path)
+    short, long = sorted((round(width), round(height)))
+    radius = DISPLAY_RADII.get((short, long), short * 0.14)
+    sw, sh = (height, width) if turned else (width, height)
+    seen = {k: seen_rect(r, width, turned) for k, r in f.items()}
+    check("calls.flip" not in f, "the flip button is gone while hidden")
+    inset = max(EDGE, radius - BUTTON / 2)
+    photo = seen.get("calls.takePhoto")
+    check(photo is not None, "calls.takePhoto shows while hidden")
+    if photo:
+        top, trailing = photo["y"], sw - (photo["x"] + photo["width"])
+        check(abs(top - inset) <= TOLERANCE and abs(trailing - inset) <= TOLERANCE,
+              f"photo button is {top:.1f} pt from the top and {trailing:.1f} from the trailing edge, the display "
+              f"corner's concentric {inset:.1f}")
+    zoom, pill = seen.get("calls.zoom"), seen.get("presence.pill")
+    floor = sh - EDGE
+    if zoom:
+        bottom = sh - (zoom["y"] + zoom["height"])
+        check(abs(bottom - EDGE) <= TOLERANCE, f"zoom slider is {bottom:.1f} pt from the bottom edge, wanted {EDGE:.0f}")
+        floor = zoom["y"] - ROW_GAP
+    if pill:
+        middle = pill["x"] + pill["width"] / 2
+        check(abs(middle - sw / 2) <= TOLERANCE, f"pill is centered at {middle:.1f}, the middle {sw / 2:.1f}")
+        low = pill["y"] + pill["height"]
+        check(abs(low - floor) <= 12, f"pill's bottom is at {low:.1f}, on the bottom edge's {floor:.1f}")
+    smalls = [k for k in ("calls.video.local", "calls.video.partner") if k in seen
+              and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh]
+    for k in smalls:
+        r = seen[k]
+        side = min(r["x"], sw - (r["x"] + r["width"]))
+        check(abs(side - EDGE) <= TOLERANCE, f"{k} is {side:.1f} pt from its side edge, wanted {EDGE:.0f}")
+        if r["y"] + r["height"] / 2 > sh / 2:
+            stop = floor
+            if pill and min(r["x"] + r["width"], pill["x"] + pill["width"]) - max(r["x"], pill["x"]) > -8:
+                stop = min(stop, pill["y"] - 8)
+            check(abs(r["y"] + r["height"] - stop) <= TOLERANCE,
+                  f"{k} ends at {r['y'] + r['height']:.1f}, in the bottom corner at {stop:.1f}")
+        else:
+            check(r["y"] <= inset + BUTTON + 8 + 20, f"{k} starts {r['y']:.1f} pt from the top, in the top corner")
+    small = seen.get("calls.video.local.other")
+    if small:
+        side = min(small["x"], sw - (small["x"] + small["width"]))
+        check(abs(side - EDGE) <= TOLERANCE, f"inset is {side:.1f} pt from its picture's side, wanted {EDGE:.0f}")
+        check(small["y"] <= inset + BUTTON + 8 + 20, f"inset starts {small['y']:.1f} pt from the top, in its corner")
+    # The tree lists the controls that fade out too, so only what stays is tested.
+    shown = [k for k in KEPT if k in f]
+    bad = []
+    for i, a in enumerate(shown):
+        for b in shown[i + 1:]:
+            w, h = overlap(f[a], f[b])
+            if w > 1.0 and h > 1.0:
+                bad.append(f"{a} and {b} by {w:.1f} x {h:.1f} pt")
+    check(not bad, f"no two of the {len(shown)} controls that stay overlap" + (f", but {'; '.join(bad)}" if bad else ""))
+    # A preview overlaps the pill or the slider only by the picture under it, so test the previews too.
+    for k in smalls:
+        for other in ("presence.pill", "calls.zoom", "calls.takePhoto"):
+            if other in f:
+                w, h = overlap(f[k], f[other])
+                check(not (w > 1.0 and h > 1.0), f"{k} keeps clear of {other}")
 
 
 def check_upright_row(f, flip, zoom, torch, check):
@@ -214,7 +297,7 @@ def main():
         if controls:
             check_controls(f, check)
         if hidden:
-            check_hidden(path, f, check)
+            check_hidden(path, f, check, turned)
         elif flip is None:
             check(False, "the flip button is on screen")
         elif turned:
