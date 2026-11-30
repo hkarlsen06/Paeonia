@@ -93,13 +93,16 @@ struct CallBubbleLayer: View {
         }
     }
 
-    /// Its tap target reaches over the bubble's edge, so the pill sits as close to the video as it
-    /// does to the partner's face and reads as the bubble's. Its round end sits inside the bubble's
+    /// On a video the pill sits across its edge, half on the picture, so the two read as one thing
+    /// rather than a video with a pill near it. The voice bubble's buttons reach its edge, so there
+    /// the pill hangs off it, its tap target over the edge. Its round end sits inside the bubble's
     /// round corner, sharing its middle, rather than at the screen's edge.
     private func pill(_ content: PresencePlacePill.Content, below: Bool) -> some View {
         let inset = max(0, CallBubble.cornerRadius(for: session) - PresencePlacePill.height / 2)
+        let onEdge = CallBubble.showsVideo(session)
+            ? PaeoniaSpacing.space8 + PresencePlacePill.height / 2 : 0
         return CallPlacePill(content: content, model: model)
-            .padding(below ? .top : .bottom, -PresencePlacePill.tapMargin)
+            .padding(below ? .top : .bottom, -(PresencePlacePill.tapMargin + onEdge))
             .padding(model.spot.isLeading ? .leading : .trailing, inset)
     }
 
