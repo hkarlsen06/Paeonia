@@ -27,6 +27,8 @@ struct TopicRoundScreen: View {
         .onChange(of: model.phase) { old, new in
             if new.isRevealed, !old.isRevealed { model.revealed() }
         }
+        // Also a question that was already turned over when the screen opened.
+        .onChange(of: model.revealedQuestionID, initial: true) { model.markRevealedSeen() }
         .onChange(of: model.dailyChallenge.notice) { _, notice in showBanner(for: notice) }
         .analyticsScreen("topic_round")
     }

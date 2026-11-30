@@ -72,6 +72,15 @@ extension DailyChallengeViewModel {
         question.hasNewPartnerAnswer(seen: seenPartnerAnswerIDs)
     }
 
+    /// The user saw the partner's answer outside its chat, turned over in a live round. It counts
+    /// as opening the chat: the question stops waiting here and in Topics, and the server hears
+    /// through `uploadSeenPartnerAnswers`, so it sends no "new answers" push about it.
+    func markPartnerAnswerSeen(_ question: DailyChallengeQuestion) {
+        guard let currentUserID, hasNewPartnerAnswer(question) else { return }
+        let chatService = chatService
+        Task { await chatService.markPartnerAnswerSeen(ownerUserID: currentUserID, instanceID: question.id) }
+    }
+
     /// Sends answers seen on this phone that the server doesn't know about yet. Runs
     /// whenever the questions or the seen list change, so one that failed offline is
     /// sent again once a live update arrives. The server keeps the first time it heard.

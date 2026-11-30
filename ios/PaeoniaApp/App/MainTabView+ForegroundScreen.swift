@@ -12,6 +12,8 @@ extension MainTabView {
         if let partnerAnswerQuestion {
             return .answering(instanceID: partnerAnswerQuestion.id, coupleDayID: partnerAnswerQuestion.coupleDayID)
         }
+        // The round turns the partner's answers over as they come, so "new answers" would only interrupt it.
+        if models.topicRounds.isPresenting { return .topics }
         guard !isModalOpen else { return .elsewhere }
         switch selection.wrappedValue {
         case .us where widgetDrawingPresented.wrappedValue:

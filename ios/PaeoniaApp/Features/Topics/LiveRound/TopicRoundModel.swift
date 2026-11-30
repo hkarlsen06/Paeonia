@@ -141,6 +141,17 @@ final class TopicRoundModel: Identifiable {
 
     // MARK: - Reveal
 
+    /// The question whose answers show turned over, nil while either is still answering.
+    var revealedQuestionID: UUID? {
+        phase.isRevealed ? question?.id : nil
+    }
+
+    /// Both answers are on screen, so the partner's counts as seen, as in its chat.
+    func markRevealedSeen() {
+        guard let question, phase.isRevealed else { return }
+        dailyChallenge.markPartnerAnswerSeen(question)
+    }
+
     /// The answers turned over on this screen. Counts a pick once per question, plays its sound and
     /// tap, and says the answers for VoiceOver.
     func revealed() {
