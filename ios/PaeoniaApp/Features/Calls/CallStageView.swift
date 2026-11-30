@@ -8,10 +8,10 @@ import SwiftUI
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
 /// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
-/// through every swap, so a paused partner's last frame stays on screen. The person's own preview wears
-/// the flip button (`CallFlipButton`), and a pinch on the picture of their back camera zooms it. A tap on
-/// their own camera while it is the big video focuses it there (`CallFocusRing`). Beside a
-/// fitted shared screen the pill that says where the partner is sits after the previews
+/// through every swap, so a paused partner's last frame stays on screen. A pinch on the picture of their
+/// back camera zooms it. A tap on their own camera while it is the big video focuses it there
+/// (`CallFocusRing`). Beside a fitted shared screen, and in the partner's picture while either phone sends
+/// both cameras, the pill that says where the partner is sits where the layout puts it
 /// (`CallStageLayout.holdsPill`).
 struct CallStageView: View {
     let engine: any CallEngineActions
@@ -36,8 +36,9 @@ struct CallStageView: View {
     let zoom: CameraZoom?
     /// A pinch on the picture of the person's back camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
-    /// A tap on the person's own camera while it is the big video, where it landed on the video.
-    let onCameraTap: (CGPoint) -> Void
+    /// A tap on the person's own camera while it is the big video, where it landed on the video, and
+    /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
+    let onCameraTap: (CGPoint, Bool) -> Void
     /// How far the spin has turned the person's own cameras (`CallStageSpin`).
     let spinDegrees: Double
     /// The person's pictures sit where their tile was, laid out in the new arrangement
@@ -58,7 +59,8 @@ struct CallStageView: View {
     static let space = "callStage"
 
     var body: some View {
-        let holdsPill = placePill != nil && CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
+        let holdsPill = placePill != nil
+            && CallStageLayout.holdsPill(stage, session: session, sharedScreen: sharedScreen, turn: turn)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
             turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
@@ -117,17 +119,8 @@ struct CallStageView: View {
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
-        // On a phone on its side both cameras show their controls in their own picture.
-        let controlsInTile = isBig && source == .local && isPrimary && turn.isSideways
-            && session.arrangement(of: .local).isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
-            .overlay(alignment: .bottomTrailing) {
-                if source == .local, !isBig, isPrimary {
-                    CallFlipButton(hint: session.flipHint) { flip() }
-                        .transition(.opacity)
-                }
-            }
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
@@ -145,8 +138,6 @@ struct CallStageView: View {
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
                 onFlip: { flip() }))
-            // Outside the tile's one accessibility element, so VoiceOver reaches them.
-            .overlay { if controlsInTile { tileControls(of: video, overhang: cell.overhang) } }
             .modifier(CallTileMotion(
                 cell: cell, center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 degrees: turn.angle.degrees, isBig: isBig, spin: spin, isSplit: session.partnerCameras.sendsBoth))
@@ -169,13 +160,6 @@ struct CallStageView: View {
     private func flip() { engine.flipCamera() }
 
     private func swap() { engine.swapCameras() }
-
-    /// The zoom is the back camera's, so it shows only on the picture of that camera.
-    private func tileControls(of video: CallStageVideo, overhang: EdgeInsets) -> some View {
-        CallTileControls(
-            zoom: session.lens(of: video) == .back ? zoom : nil, overhang: overhang,
-            flipHint: session.flipHint, setZoom: engine.setBackCameraZoom, flip: flip)
-    }
 
     private func accessibilityHint(isMain: Bool, toggles: Bool) -> Text {
         if !isMain { return Text(.callsPreviewHint) }
@@ -229,7 +213,7 @@ private struct CallCameraFocus: ViewModifier {
     let isOn: Bool
     /// The tile's size, which the tap's point is in.
     let size: CGSize
-    let onTap: (CGPoint) -> Void
+    let onTap: (CGPoint, Bool) -> Void
 
     /// Each tap makes a new spot, so a tap on the same place shows the ring again.
     private struct Spot {
@@ -257,10 +241,11 @@ private struct CallCameraFocus: ViewModifier {
     }
 
     private func tapped(at point: CGPoint) {
-        if engine.focusCamera(at: point, in: size) {
+        let focused = engine.focusCamera(at: point, in: size)
+        if focused {
             spot = Spot(point: point)
         }
-        onTap(point)
+        onTap(point, focused)
     }
 }
 
@@ -443,8 +428,8 @@ struct CallPartnerScreenCover: View {
     }
 }
 
-/// Switches between the front and the back camera. It sits on the person's own preview, where
-/// FaceTime has it, and turns with the preview.
+/// Switches between the front and the back camera, on the sleep screen. The call screen has it in the
+/// row above the call's buttons (`CallCameraControls`).
 struct CallFlipButton: View {
     let hint: LocalizedStringResource
     let flip: () -> Void

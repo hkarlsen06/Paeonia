@@ -10,6 +10,16 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     var sleepControlsShown = false
     /// The turn button, as if Portrait Orientation Lock held the call upright on a turned phone.
     var turnChoice: CallTurnChoice?
+    /// The call's controls as a script that checks frames needs them, which ignores an accessibility client
+    /// (`CallHUDPin`).
+    var hud: CallHUDPin?
+}
+
+/// How the call's controls start, for a script that reads the screen's frames through an accessibility client,
+/// which makes the app keep the controls up. A tap still hides and shows them.
+nonisolated enum CallHUDPin: String, Equatable, Sendable {
+    case shown
+    case hidden
 }
 
 extension EnvironmentValues {
@@ -52,6 +62,8 @@ struct CallHeartPulse: View {
                 }
             }
         }
+        // Turned with the rest of the screen, so the small hearts fly up to the person.
+        .callTurned()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: count) { old, new in

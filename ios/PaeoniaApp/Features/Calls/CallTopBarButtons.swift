@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Share your screen and Message, at the top right of the call screen while the call is under way.
-/// Message sits in the corner, as on the partner's avatar, and Share sits left of it, so the row of
-/// buttons at the bottom keeps room for five on the smallest phone. Share asks the system's picker,
-/// and the call shares only once the person picks there. While the share starts the button spins and
-/// takes no tap. While they share the button is white, and a tap stops it. While the partner shares,
-/// a new share takes over and the partner's stops (`CallTurns`), so VoiceOver says so. While the
-/// call shows a video, a shutter left of Share takes a photo of the stage as the person arranged it for
-/// a new memory (`CallPhotoLayout`). A moon left of Share turns on sleep mode for both phones
+/// The photo button and a ••• menu, at the top right of the call screen while the call is under way. The
+/// menu holds Share your screen, Sleep mode and Open Just us, so the bar stays calm and the call's buttons
+/// keep room for five on the smallest phone. While a video shows, the shutter left of ••• takes a photo of
+/// the stage as the person arranged it for a new memory (`CallPhotoLayout`), and stays when the rest hides.
+/// Share asks the system's picker, and the call shares only once the person picks there. While they share,
+/// the ••• button is white and Share says so, and a tap stops it. While the partner shares, a new share
+/// takes over and the partner's stops (`CallTurns`), so VoiceOver says so. Sleep mode darkens both phones
 /// (`CallSleepScreen`), which then covers this row.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
@@ -19,6 +18,8 @@ struct CallTopBarButtons: View {
     let photo: CallPhotoLayout?
     let canOpenChat: Bool
     let openChat: () -> Void
+    /// The ••• menu shows with the call's buttons. The photo button always shows.
+    let showsMenu: Bool
 
     @Environment(\.displayScale) private var displayScale
     @Namespace private var glassNamespace
@@ -28,63 +29,66 @@ struct CallTopBarButtons: View {
     }
 
     var body: some View {
-        // The shutter's glass grows out of the moon's when the first video comes on.
+        // The shutter's glass grows out of the menu's when the first video comes on.
         GlassEffectContainer {
-            buttons
+            HStack(spacing: PaeoniaSpacing.space8) {
+                if let photo {
+                    Button {
+                        engine.takePhoto(photo, scale: displayScale)
+                    } label: {
+                        Image(systemName: "camera.shutter.button")
+                            .font(.system(size: 17, weight: .semibold))
+                            .callTurned()
+                    }
+                    .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                    .accessibilityLabel(Text(.callsTakePhoto))
+                    .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
+                    .glassEffectID("photo", in: glassNamespace)
+                    .accessibilityIdentifier("calls.takePhoto")
+                }
+                // The menu doesn't fade like a button does, so it leaves, and the photo button keeps its place.
+                if showsMenu {
+                    moreMenu
+                        .transition(.opacity)
+                } else {
+                    Color.clear.frame(
+                        width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                }
+            }
         }
     }
 
-    private var buttons: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if let photo {
-                Button {
-                    engine.takePhoto(photo, scale: displayScale)
-                } label: {
-                    Image(systemName: "camera.shutter.button")
-                        .font(.system(size: 17, weight: .semibold))
-                        .callTurned()
-                }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .accessibilityLabel(Text(.callsTakePhoto))
-                .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
-                .glassEffectID("photo", in: glassNamespace)
-                .accessibilityIdentifier("calls.takePhoto")
+    private var moreMenu: some View {
+        Menu {
+            shareItem
+            Button {
+                engine.setSleepMode(true)
+            } label: {
+                Label(String(localized: .callsSleepTurnOn), systemImage: "moon.fill")
             }
-
-            sleepButton
-
-            shareButton
-
+            .accessibilityHint(Text(.callsSleepTurnOnHint))
+            .accessibilityIdentifier("calls.sleep")
             if canOpenChat {
                 Button(action: openChat) {
-                    Image(systemName: "bubble.left.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .callTurned()
+                    Label(String(localized: .callsOpenChat), systemImage: "bubble.left.fill")
                 }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .glassEffectID("chat", in: glassNamespace)
-                .accessibilityLabel(Text(.callsOpenChat))
                 .accessibilityIdentifier("calls.openChat")
             }
-        }
-    }
-
-    private var sleepButton: some View {
-        Button {
-            engine.setSleepMode(true)
         } label: {
-            Image(systemName: "moon.fill")
-                .font(.system(size: 16, weight: .semibold))
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(session.isSharingScreen ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
                 .callTurned()
+                .accessibilityLabel(Text(.callsMore))
         }
-        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-        .glassEffectID("sleep", in: glassNamespace)
-        .accessibilityLabel(Text(.callsSleepTurnOn))
-        .accessibilityHint(Text(.callsSleepTurnOnHint))
-        .accessibilityIdentifier("calls.sleep")
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(
+            face: PaeoniaSpacing.compactButtonHeight,
+            glass: session.isSharingScreen ? .regular.tint(.white) : .regular))
+        .glassEffectID("more", in: glassNamespace)
+        .accessibilityIdentifier("calls.more")
     }
 
-    private var shareButton: some View {
+    private var shareItem: some View {
         Button {
             switch session.screenShare {
             case .on: engine.stopScreenShare()
@@ -92,25 +96,9 @@ struct CallTopBarButtons: View {
             case .starting: break
             }
         } label: {
-            ZStack {
-                if session.screenShare == .starting {
-                    ProgressView()
-                        .tint(.paeoniaTextPrimary)
-                } else {
-                    Image(systemName: Self.shareSymbol)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(session.isSharingScreen
-                            ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
-                        .contentTransition(.symbolEffect(.replace))
-                        .callTurned()
-                }
-            }
+            Label(String(localized: shareLabel), systemImage: Self.shareSymbol)
         }
-        .buttonStyle(PaeoniaGlassCircleButtonStyle(
-            face: PaeoniaSpacing.compactButtonHeight,
-            glass: session.isSharingScreen ? .regular.tint(.white) : .regular))
-        .glassEffectID("share", in: glassNamespace)
-        .accessibilityLabel(Text(shareLabel))
+        .disabled(session.screenShare == .starting)
         .accessibilityHint(
             takesOverPartnersShare ? Text(.callsShareScreenPartnerSharingHint(partnerName)) : Text(verbatim: ""))
         .accessibilityIdentifier("calls.shareScreen")

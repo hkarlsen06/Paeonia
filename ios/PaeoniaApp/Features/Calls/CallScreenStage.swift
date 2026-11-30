@@ -13,8 +13,12 @@ struct CallScreenStage: View {
     let makesRoomForControls: Bool
     /// The height of the controls' stack (`CallStageLayout.margins`).
     let controlsHeight: CGFloat
-    /// The edge that is the top on a phone on its side holds something, so the previews keep out of it.
+    /// The edge that is the top on a phone on its side holds the top bar, so the previews keep out of it.
     let makesRoomForTitle: Bool
+    /// The edge that is the bottom on a phone on its side holds the person's camera row.
+    let makesRoomForRow: Bool
+    /// The top bar's photo button stays while the controls hide, so the previews keep out of its row.
+    let keepsTop: Bool
     /// The window's safe area, measured outside the stage.
     let safeArea: EdgeInsets
     let turn: CallTurn
@@ -24,7 +28,7 @@ struct CallScreenStage: View {
     let bringForward: (CallVideoSource) -> Void
     let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
-    let onCameraTap: (CGPoint) -> Void
+    let onCameraTap: (CGPoint, Bool) -> Void
     /// Runs a change of the stage with a fade out and in, as `CallScreen` does under Reduce Motion.
     let fade: (@escaping () -> Void) -> Void
     /// The pill that says where the partner is, which the stage holds beside a fitted shared screen.
@@ -68,6 +72,7 @@ struct CallScreenStage: View {
     private func previewMargins(_ insets: EdgeInsets) -> EdgeInsets {
         CallStageLayout.margins(
             safeArea: insets, controlsHeight: makesRoomForControls ? controlsHeight : nil,
-            titleTurn: makesRoomForTitle ? turn : .none)
+            titleTurn: makesRoomForTitle ? turn : .none, rowTurn: makesRoomForRow ? turn : .none,
+            keepsTop: keepsTop)
     }
 }

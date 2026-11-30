@@ -6715,6 +6715,24 @@
         }
       }
     },
+    "calls.more" : {
+      "comment" : "VoiceOver label of the ••• button at the top right of the call screen. It opens a menu with Share your screen, Sleep mode and Open Just us.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More options"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flere valg"
+          }
+        }
+      }
+    },
     "calls.night.askThen" : {
       "comment" : "Button in the night question that asks the partner to talk, with the alert at the next good time.",
       "extractionState" : "manual",

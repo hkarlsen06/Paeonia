@@ -94,8 +94,8 @@ nonisolated extension CallStageLayout {
     /// leave (`CallStageLayout.margins`), and how a point of it lands on the screen.
     struct Seen {
         let room: CGRect
-        /// Where the call's top bar starts along the edge that is the top to the person, which on a phone on
-        /// its side is the first button of the column.
+        /// Where the call's top bar ends along the edge that is the top to the person, which the turned inset
+        /// stays clear of.
         let headerTop: CGFloat
         /// How far in the call's buttons start their row (`CallStageLayout.buttonsAlignment`).
         let buttonsAlignment: CGFloat
@@ -104,15 +104,15 @@ nonisolated extension CallStageLayout {
         let screen: CGRect
         let displayRadius: CGFloat
 
-        /// `safe` is the screen's own edges inside it, as the person sees them, and `held` how the phone is held.
+        /// `held` is how the phone is held.
         init(
-            room: CGRect, safe: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
+            room: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
             onScreen: @escaping (CGPoint) -> CGPoint
         ) {
             self.room = room
             self.screen = screen
             self.displayRadius = displayRadius
-            headerTop = safe.minY + PaeoniaSpacing.screenHorizontalPadding
+            headerTop = room.minY
             buttonsAlignment = CallStageLayout.buttonsAlignment(frameWidth: frameWidth, turn: held)
             self.onScreen = onScreen
         }

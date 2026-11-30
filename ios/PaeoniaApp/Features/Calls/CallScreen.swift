@@ -10,14 +10,18 @@ import SwiftUI
 /// news show above the controls (`CallNotices`), because the partner's avatar and the app's banners are under the call.
 /// Where the partner is shows as a pill (`CallPlacePill`), under the name, or in a video call under those notices,
 /// where it stays while the controls hide. During video the controls fade out after a few seconds without a touch, so
-/// nothing covers the video, and a tap brings them back. The partner's shared screen is the exception. While it is the
+/// nothing covers the video, and a tap brings them back. A tap hides them at once too, and a second brings them back,
+/// except on the person's own back camera, where it focuses. The photo button and the person's camera row stay while
+/// the rest hides. While the person's own camera fills the screen alone, the controls never hide, because a tap
+/// there focuses. The partner's shared screen is the other exception to the wait. While it is the
 /// big video the controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
-/// display, with the partner's camera still in the corner (`CallSharedScreenMode`). With the back camera on, a zoom
-/// slider sits above them, and with the person's own camera as the big video, a flip button (`CallCameraControls`). A
+/// display, with the partner's camera still in the corner (`CallSharedScreenMode`). Over any video, the
+/// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera
+/// on, the flashlight and a zoom slider (`CallCameraControls`). A
 /// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
 /// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
-/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the partner's name,
-/// the call's status and the pill move to the edge that is the top to the person (`CallTurnedTitle`). Each photo of
+/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar and the
+/// camera row move to the edges that are the top and the bottom to the person (`CallTurnedHUD`). Each photo of
 /// the call flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
 /// covers all of it while the call is under way (`CallSleepScreen`).
 struct CallScreen: View {
@@ -61,7 +65,8 @@ struct CallScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.callScreenPins.turnChoice) private var pinnedTurnChoice
-    @AccessibilityPresentation(.controls) private var showsControls
+    @AccessibilityPresentation(.controls) private var systemShowsControls
+    @Environment(\.callScreenPins.hud) private var pinnedHUD
     @State private var dragOffset: CGFloat = 0
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
@@ -121,7 +126,22 @@ struct CallScreen: View {
     /// shared screen the stage fades instead (`changeStage`), so the partner's camera moves into the corner
     /// the controls leave.
     private var makesRoomForControls: Bool {
-        showsHUD || (reduceMotion && !isPartnerScreenMain)
+        showsHUD || hasCameraRow || (reduceMotion && !isPartnerScreenMain)
+    }
+
+    /// The person's own camera sends, so the row of its controls shows over every video, hidden or not.
+    private var hasCameraRow: Bool {
+        stage.sources.contains(.local)
+    }
+
+    private var hasPhotoButton: Bool {
+        isUnderWay && photoLayout != nil
+    }
+
+    /// A phone on its side lays the top bar and the camera row along the edges that are the top and the
+    /// bottom to the person (`CallTurnedHUD`).
+    private var isTurnedHUD: Bool {
+        hasMainVideo && turn.isSideways
     }
 
     private var hasMainVideo: Bool {
@@ -147,11 +167,12 @@ struct CallScreen: View {
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
                 makesRoomForControls: makesRoomForControls,
-                controlsHeight: bottomHeight ?? 0, makesRoomForTitle: makesRoomForTitle, safeArea: safeArea,
+                controlsHeight: bottomHeight ?? 0, makesRoomForTitle: isTurnedHUD,
+                makesRoomForRow: isTurnedHUD && hasCameraRow, keepsTop: hasPhotoButton, safeArea: safeArea,
                 turn: turn, corner: $previewCorner, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped, fade: { changeStage(PaeoniaMotion.stateChange, $0) },
+                onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) },
                 placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
             .opacity(stageOpacity)
             // A fitted shared screen leaves the bars nothing to darken.
@@ -160,15 +181,13 @@ struct CallScreen: View {
             }
             if hasMainVideo {
                 CallHeartPulse(count: session.heartPulses, size: 120)
+                    .environment(\.callTurn, turn)
             }
             CallPhotoFlash(count: session.photoFlashes)
             hud
                 .environment(\.callTurn, turn)
-            if hasMainVideo, turn.isSideways {
-                CallTurnedTitle(
-                    turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
-                    placePill: placePill, openPlace: openPlace, turnChoice: shownTurnChoice, toggleTurn: toggleTurn
-                ) { videoTitle }
+            if isTurnedHUD {
+                turnedHUD
             }
             if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
                 CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
@@ -207,6 +226,16 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
+        .onAppear { isHUDHidden = pinnedHUD == .hidden }
+        // agent-device lists accessibility-hidden controls too, so a script reads the state here (`CallHUDPin`).
+        .overlay(alignment: .topLeading) {
+            if pinnedHUD != nil {
+                Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("calls.hud")
+                    .accessibilityLabel(Text(verbatim: showsHUD ? "shown" : "hidden"))
+            }
+        }
         .callTogetherMenu(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
                            partnerName: participants.partnerName, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
@@ -225,11 +254,11 @@ struct CallScreen: View {
     /// Dark edges over the big video, so the name and the buttons stay readable.
     private var scrims: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 200)
+            LinearGradient(colors: [.black.opacity(CallScrim.top), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: CallScrim.topHeight)
             Spacer(minLength: 0)
-            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 260)
+            LinearGradient(colors: [.clear, .black.opacity(CallScrim.bottom)], startPoint: .top, endPoint: .bottom)
+                .frame(height: CallScrim.bottomHeight)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -237,7 +266,7 @@ struct CallScreen: View {
 
     private var hud: some View {
         VStack(spacing: 0) {
-            topBar.callHUD(isShown: showsHUD)
+            topBar
             if hasMainVideo {
                 Spacer(minLength: 0)
             } else {
@@ -261,33 +290,63 @@ struct CallScreen: View {
         .padding(.bottom, Self.bottomPadding)
     }
 
+    private var turnedHUD: some View {
+        CallTurnedHUD(
+            turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
+            placePill: stageHoldsPill ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
+            toggleTurn: toggleTurn
+        ) {
+            videoTitle
+        } buttons: {
+            topBarButtons
+        } row: {
+            if hasCameraRow { cameraRow }
+        }
+        .environment(\.callTurn, turn)
+    }
+
     private var topBar: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
-            // It stays pointing down the screen on a phone on its side, because the call still shrinks that way.
-            Button(action: shrink) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 17, weight: .semibold))
-            }
-            .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-            .accessibilityLabel(Text(.callsMinimize))
-            .accessibilityIdentifier("calls.minimize")
+            HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
+                // It stays pointing down the screen on a phone on its side, because the call still shrinks that way.
+                Button(action: shrink) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .accessibilityLabel(Text(.callsMinimize))
+                .accessibilityIdentifier("calls.minimize")
 
-            if hasMainVideo, !turn.isSideways {
-                videoTitle
+                if hasMainVideo, !turn.isSideways {
+                    videoTitle
+                }
             }
+            .callHUD(isShown: showsHUD)
             Spacer(minLength: 0)
-            if isUnderWay {
-                CallTopBarButtons(
-                    session: session, engine: center.engine, partnerName: participants.partnerName,
-                    photo: photoLayout, canOpenChat: canOpenChat,
-                    openChat: { openCallout(.place(.chat(.couple))) })
-                    .transition(.opacity)
+            if !isTurnedHUD {
+                topBarButtons
             }
         }
-        // Without it the chevron's accessibility frame spans the whole row once Share and Message
-        // sit in it, so VoiceOver outlines the row and a tap at the frame's middle misses.
+        // Without it the chevron's accessibility frame spans the whole row once the buttons sit in it,
+        // so VoiceOver outlines the row and a tap at the frame's middle misses.
         .accessibilityElement(children: .contain)
         .padding(.top, PaeoniaSpacing.space8)
+    }
+
+    @ViewBuilder
+    private var topBarButtons: some View {
+        if isUnderWay {
+            CallTopBarButtons(
+                session: session, engine: center.engine, partnerName: participants.partnerName,
+                photo: photoLayout, canOpenChat: canOpenChat,
+                openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD)
+                .transition(.opacity)
+        }
+    }
+
+    private var cameraRow: some View {
+        CallCameraControls(center: center, session: session, showsTorch: showsHUD) { isAdjustingZoom = $0 }
+            .transition(.opacity)
     }
 
     @ViewBuilder
@@ -308,16 +367,15 @@ struct CallScreen: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    if center.backCamera != nil || stage.fills(.local) {
-                        CallCameraControls(center: center, session: session, stage: stage) { isAdjustingZoom = $0 }
-                            .transition(.opacity)
+                    if hasCameraRow, !isTurnedHUD {
+                        cameraRow
                     }
                     // swiftlint:disable:next accessibility_trait_for_button
                     controls
                         .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsRowHeight = $0 }
+                        .callHUD(isShown: showsHUD)
                 }
-                .callHUD(isShown: showsHUD)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
             .overlay(alignment: .top) { noticesView }
@@ -332,8 +390,8 @@ struct CallScreen: View {
     /// controls are hidden it moves down into their room, like the previews, and back up when they
     /// show again. In a video call the pill that says where the partner is sits under the notices, in
     /// the middle, where no preview goes, and it stays while the controls hide. Beside the flip button
-    /// alone, it sits at the flip button's height rather than above it, and beside a fitted shared screen
-    /// the stage holds it after the previews.
+    /// alone, it sits at the flip button's height rather than above it. Beside a fitted shared screen, and
+    /// while either phone sends both cameras, the stage holds it.
     private var noticesView: some View {
         let placement = pillPlacement
         return ZStack {
@@ -351,8 +409,11 @@ struct CallScreen: View {
 
     /// The pill above the controls in a video call, unless the stage holds it beside a fitted shared screen.
     private var hudPlacePill: PresencePlacePill.Content? {
-        let stageHoldsIt = CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
-        return hasMainVideo && !stageHoldsIt && !turn.isSideways ? placePill : nil
+        hasMainVideo && !stageHoldsPill && !turn.isSideways ? placePill : nil
+    }
+
+    private var stageHoldsPill: Bool {
+        CallStageLayout.holdsPill(stage, session: session, sharedScreen: sharedScreen, turn: turn)
     }
 
     private var pillPlacement: CallPlacePillPlacement {
@@ -360,7 +421,7 @@ struct CallScreen: View {
             pillHeight: hudPlacePill == nil ? nil : placePillHeight,
             makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
             controlsRowHeight: controlsRowHeight,
-            besideFlip: center.backCamera == nil && stage.fills(.local))
+            besideFlip: center.backCamera == nil && hasCameraRow)
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
@@ -427,11 +488,12 @@ extension CallScreen {
                 font: PaeoniaTypography.caption)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("calls.title")
         .transition(.opacity)
     }
 
     /// The pill in the middle, and the turn button at the end that turns into the top edge's end beside
-    /// the controls (`CallTurnedTitle`), so it stays put through a turn. A preview in that bottom corner, or
+    /// the controls (`CallTurnedHUD`), so it stays put through a turn. A preview in that bottom corner, or
     /// the flip button, sends it to the other end.
     private var pillRow: some View {
         ZStack {
@@ -452,14 +514,14 @@ extension CallScreen {
     private var uprightTurnButtonEdge: HorizontalEdge {
         guard let choice = shownTurnChoice else { return .trailing }
         let edge = CallTurnButton.edge(for: choice)
-        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && stage.fills(.local)
+        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && hasCameraRow
         let previewThere = !stage.previews.isEmpty
             && previewCorner == CallPreviewCorner(vertical: .bottom, horizontal: edge)
         guard flipThere || previewThere else { return edge }
         return edge == .leading ? .trailing : .leading
     }
 
-    /// Where the turned top edge's row may run, on screen (`CallTurnedTitle`). It starts where the previews
+    /// Where the turned top edge's row may run, on screen (`CallTurnedHUD`). It starts where the previews
     /// do under the chevron's row, and ends where the upright pill's row is, so the turn button keeps its
     /// spot through a turn.
     private var turnedTitleMargins: EdgeInsets {
@@ -468,11 +530,6 @@ extension CallScreen {
         return EdgeInsets(
             top: shown.top, leading: room.leading, bottom: room.bottom - PresencePlacePill.tapMargin,
             trailing: room.trailing)
-    }
-
-    /// While anything shows along the turned top edge.
-    private var makesRoomForTitle: Bool {
-        turn.isSideways && hasMainVideo && (makesRoomForControls || placePill != nil || shownTurnChoice != nil)
     }
 }
 
@@ -519,10 +576,14 @@ extension CallScreen {
         action()
     }
 
-    /// The tap focused the person's own big camera there, and the controls stay meanwhile
-    /// (`canToggleHUD`), so only a double-tap does more.
-    private func cameraTapped(at location: CGPoint) {
-        guard doubleTap.isSecondTap(at: location) else { return }
+    /// A tap on the person's own big camera focuses it there, and the controls stay, so only a double-tap
+    /// does more. One the camera can't focus, such as the front camera's, is a tap anywhere else while
+    /// something else shares the screen. With the camera alone on the screen there is no anywhere else, so
+    /// the controls stay.
+    private func cameraTapped(at location: CGPoint, focused: Bool) {
+        let isDouble = doubleTap.isSecondTap(at: location)
+        if !focused, stage.second != nil { toggleHUD() }
+        guard isDouble else { return }
         center.engine.flipCamera()
     }
 
@@ -597,18 +658,30 @@ extension CallScreen {
 
     /// Whether a tap may hide the controls. Someone who uses VoiceOver, Switch Control or Extra
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how
-    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch,
-    /// and while the person's own camera is the big video, when they most likely want the zoom, the
-    /// flashlight or the flip button (the developer, 2026-11-30).
+    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch.
+    /// A tap hides them while the person's own camera is the big video too, as long as something else shares
+    /// the screen (`cameraTapped`). Alone it never hides them (the developer, 2026-11-30).
     private var canToggleHUD: Bool {
-        guard hasMainVideo, !stage.fills(.local), case .active = session.phase else { return false }
+        guard hasMainVideo, !isOwnCameraAlone, case .active = session.phase else { return false }
         return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
             && (!showsControls || isPartnerScreenMain)
     }
 
-    /// The wait never hides them over the partner's shared screen, which would then grow unasked.
+    /// The person's own camera fills the screen, alone or with another picture, which keeps its buttons
+    /// from hiding by themselves. They want the zoom, the flashlight or the flip button there.
+    /// A script's pin says to ignore an accessibility client (`CallHUDPin`).
+    private var showsControls: Bool {
+        pinnedHUD == nil && systemShowsControls
+    }
+
+    private var isOwnCameraAlone: Bool {
+        stage.fills(.local) && stage.second == nil
+    }
+
+    /// The wait never hides them over the partner's shared screen, which would then grow unasked, or
+    /// while the person's own camera is the big video.
     private var hidesHUDWhenIdle: Bool {
-        canToggleHUD && !showsControls && !isPartnerScreenMain
+        canToggleHUD && !showsControls && !isPartnerScreenMain && !stage.fills(.local)
     }
 
     private var showsHUD: Bool { !canToggleHUD || !isHUDHidden }

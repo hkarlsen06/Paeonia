@@ -117,16 +117,18 @@ struct CallTurnButton: View {
     }
 }
 
-/// On a phone on its side, the partner's name, the call's status and the pill run along the edge that
-/// is the top to the person, with a scrim of their own, and the previews keep out of it
-/// (`CallStageLayout.margins`). The turn button ends the row beside the controls, where it sat at the
-/// end of the upright pill's row.
-struct CallTurnedTitle<Title: View>: View {
+/// On a phone on its side, the top bar runs along the edge that is the top to the person, across both
+/// pictures: the partner's name, the call's status and the pill, then the photo button and the ••• menu.
+/// The person's camera row runs along the edge that is the bottom, in the order it has upright. The
+/// previews keep out of both (`CallStageLayout.margins`). The turn button ends the top bar beside the
+/// controls, where it sat at the end of the upright pill's row.
+struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     let turn: CallTurn
-    /// Where the row may run, on screen. It starts under the chevron's row and ends at the upright
-    /// pill's row.
+    /// Where the rows may run, on screen. They start under the chevron's row and end at the upright pill's
+    /// row.
     let margins: EdgeInsets
-    /// The name and the scrim hide with the controls. The pill and the turn button stay.
+    /// The name and the scrim hide with the controls. The pill, the turn button and what `buttons` and
+    /// `row` keep showing stay.
     let showsHUD: Bool
     let hasScrim: Bool
     let placePill: PresencePlacePill.Content?
@@ -135,6 +137,9 @@ struct CallTurnedTitle<Title: View>: View {
     let toggleTurn: () -> Void
     /// A name over a status line, which marks the gap between them (`VerticalAlignment.callTitleMiddle`).
     @ViewBuilder let title: Title
+    @ViewBuilder let buttons: Buttons
+    /// The person's camera controls, which `CallCameraControls` lays out. Empty without a camera.
+    @ViewBuilder let row: Row
 
     var body: some View {
         GeometryReader { proxy in
@@ -142,27 +147,21 @@ struct CallTurnedTitle<Title: View>: View {
             let insets = turn.asSeen(margins)
             ZStack(alignment: .top) {
                 if hasScrim {
-                    LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 160)
+                    LinearGradient(
+                        colors: [.black.opacity(CallScrim.top), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: CallScrim.topHeight)
                         .opacity(showsHUD ? 1 : 0)
                         .allowsHitTesting(false)
                 }
-                HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
-                    if turn == .right { button }
-                    title
-                        .opacity(showsHUD ? 1 : 0)
-                        .accessibilityHidden(!showsHUD)
-                    if let placePill {
-                        CallPlacePill(content: placePill, open: openPlace)
-                            .transition(.opacity)
-                    }
-                    Spacer(minLength: 0)
-                    if turn == .left { button }
-                }
-                .frame(
-                    height: PaeoniaSpacing.compactButtonHeight,
-                    alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
-                .padding(EdgeInsets(top: insets.top, leading: insets.leading, bottom: 0, trailing: insets.trailing))
+                topBar
+                    .frame(
+                        height: PaeoniaSpacing.compactButtonHeight,
+                        alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
+                    .padding(EdgeInsets(top: insets.top, leading: insets.leading, bottom: 0, trailing: insets.trailing))
+                row
+                    .padding(EdgeInsets(
+                        top: 0, leading: insets.leading, bottom: insets.bottom, trailing: insets.trailing))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .frame(width: seen.width, height: seen.height, alignment: .top)
             .rotationEffect(turn.angle)
@@ -171,12 +170,38 @@ struct CallTurnedTitle<Title: View>: View {
         .ignoresSafeArea()
     }
 
+    private var topBar: some View {
+        HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
+            if turn == .right { button }
+            title
+                .opacity(showsHUD ? 1 : 0)
+                .accessibilityHidden(!showsHUD)
+            if let placePill {
+                CallPlacePill(content: placePill, open: openPlace)
+                    .transition(.opacity)
+            }
+            Spacer(minLength: 0)
+            buttons
+            if turn == .left { button }
+        }
+    }
+
     @ViewBuilder
     private var button: some View {
         if let turnChoice {
             CallTurnButton(choice: turnChoice, rowTurn: turn, toggle: toggleTurn)
         }
     }
+}
+
+/// The dark edges over the big video, so the name and the buttons stay readable. FaceTime's controls sit
+/// over the picture with almost none, so these are only as dark as a bright picture needs for white
+/// symbols (measured 2026-11-30: from 0.55 at the top and 0.60 at the bottom before).
+nonisolated enum CallScrim {
+    static let top = 0.2
+    static let bottom = 0.25
+    static let topHeight: CGFloat = 150
+    static let bottomHeight: CGFloat = 220
 }
 
 extension VerticalAlignment {

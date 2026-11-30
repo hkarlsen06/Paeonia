@@ -716,6 +716,13 @@
       _deepLink = State(initialValue: readyToCall.map { CallDeepLink(video: $0.video) })
     }
 
+    /// `-paeonia-scenario-call-hud shown|hidden` starts the controls that way, whatever reads the screen.
+    private var launchedPins: CallScreenPins {
+      var pins = pins
+      pins.hud = UserDefaults.standard.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init)
+      return pins
+    }
+
     var body: some View {
       Color.paeoniaBackgroundPrimary
         .ignoresSafeArea()
@@ -725,7 +732,7 @@
           coupleID: DeveloperScenarioFixture.coupleID, deepLink: $deepLink)
         .environment(center)
         .environment(\.callTurnOverride, turn)
-        .environment(\.callScreenPins, pins)
+        .environment(\.callScreenPins, launchedPins)
         .task {
           guard partnerHearts else { return }
           while !Task.isCancelled {

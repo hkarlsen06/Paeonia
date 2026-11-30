@@ -1,27 +1,23 @@
 import SwiftUI
 
-/// Above the call's buttons: while the back camera sends, the flashlight button, then the zoom
-/// slider filling the space between, each only when the camera has it, and while the person's own
-/// camera is the big video, the flip button at the end, because it has no preview to sit on. A phone on
-/// its side puts the flip button and the zoom slider of both cameras in their picture instead
-/// (`CallTileControls`). The row starts at the mute button's left edge and ends at the end button's
-/// right edge.
+/// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight
+/// button and the zoom slider filling the space between, and always the flip button at the end, in every
+/// camera state, so it is never anywhere else. The flashlight hides with the call's buttons, and the
+/// slider and the flip button stay. A phone on its side runs the row along the edge that is the bottom to
+/// the person, with the same order (`CallTurnedHUD`). Upright it starts at the mute button's left edge and
+/// ends at the end button's right edge.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
-    let stage: CallStage
+    /// The flashlight shows with the call's buttons.
+    let showsTorch: Bool
     let onZoomEditingChanged: (Bool) -> Void
 
-    /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron
-    /// and the flip button and slider in the picture above, so they share one center line and one size.
+    /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron.
     static let buttonSize = PaeoniaSpacing.compactButtonHeight
 
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
-    private var showsFlip: Bool { stage.fills(.local) }
-    private var hasControlsInTile: Bool {
-        showsFlip && turn.isSideways && session.arrangement(of: .local).isInset
-    }
 
     @Environment(\.callTurn) private var turn
     @State private var width: CGFloat = 0
@@ -30,8 +26,11 @@ struct CallCameraControls: View {
         HStack(spacing: PaeoniaSpacing.space12) {
             if let isTorchOn = backCamera?.isTorchOn {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
+                    .opacity(showsTorch ? 1 : 0)
+                    .allowsHitTesting(showsTorch)
+                    .accessibilityHidden(!showsTorch)
             }
-            if let zoom = backCamera?.zoom, !hasControlsInTile {
+            if let zoom = backCamera?.zoom {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
                     onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
@@ -40,11 +39,9 @@ struct CallCameraControls: View {
             } else {
                 Spacer(minLength: 0)
             }
-            if showsFlip, !hasControlsInTile {
-                CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
-            }
+            CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
         }
-        .padding(.horizontal, CallControls.circleInset(rowWidth: width))
+        .padding(.horizontal, turn.isSideways ? 0 : CallControls.circleInset(rowWidth: width))
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }

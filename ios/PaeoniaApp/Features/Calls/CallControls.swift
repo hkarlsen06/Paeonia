@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// The row of round buttons at the bottom of the call screen in every call: mute, speaker (or the
-/// system's picker with AirPods or a car), camera, Together and end. Flip sits on the person's own
-/// preview (`CallFlipButton`).
+/// system's picker with AirPods or a car), camera, Together and end. The person's camera row, with flip,
+/// sits above it (`CallCameraControls`).
 struct CallControls: View {
     let session: CallSession
     let engine: any CallEngineActions

@@ -6,8 +6,8 @@ nonisolated struct CallPreviewCorner: Equatable, Sendable {
     var vertical: VerticalEdge
     var horizontal: HorizontalEdge
 
-    /// Top right, under the chevron's row.
-    static let initial = CallPreviewCorner(vertical: .top, horizontal: .trailing)
+    /// Bottom right, above the row of the person's camera controls, so it never covers the flip button.
+    static let initial = CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
 
     /// The corner that `point`, measured from the middle of what the person sees, is nearest.
     init(nearest point: CGPoint) {
@@ -82,9 +82,19 @@ nonisolated struct CallStageLayout {
     let pill: PillSlot?
 
     /// The stage holds the pill beside a fitted shared screen, where the previews leave room, because
-    /// above the controls it covered the screen. Turned, the call screen keeps it along the top edge.
-    static func holdsPill(_ stage: CallStage, sharedScreen: CallSharedScreenMode, turn: CallTurn) -> Bool {
-        stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none
+    /// above the controls it covered the screen. Turned, the call screen keeps it along the top edge there.
+    /// While either phone sends both cameras it sits in the partner's picture instead, upright and turned,
+    /// because the controls' rows leave no room for it above them.
+    static func holdsPill(
+        _ stage: CallStage, session: CallSession, sharedScreen: CallSharedScreenMode, turn: CallTurn
+    ) -> Bool {
+        holdsPillInPartnersTile(stage, session: session)
+            || (stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none)
+    }
+
+    private static func holdsPillInPartnersTile(_ stage: CallStage, session: CallSession) -> Bool {
+        stage.main == .partner
+            && (session.arrangement(of: .local).isInset || session.arrangement(of: .partner).isSplit)
     }
 
     /// The room the previews and a fitted shared screen leave around `safeArea`, on screen. With
@@ -92,18 +102,25 @@ nonisolated struct CallStageLayout {
     /// bottom of the safe area, they leave room for the chevron's row and the controls. With nil, as while
     /// the controls are hidden, they leave none. The pill above the controls sits on the bottom edge too
     /// (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the row along the edge
-    /// that is the top to the person, which holds the partner's name and the pill (`CallScreen`).
+    /// that is the top to the person, which holds the top bar (`CallScreen`), and as `rowTurn` the one along
+    /// the edge that is the bottom, which holds the person's camera controls. `keepsTop` is for a top bar
+    /// whose photo button stays while the rest hides.
     static func margins(
-        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none
+        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none,
+        rowTurn: CallTurn = .none, keepsTop: Bool = false
     ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
         let title = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
+        // The person's camera row runs along the edge that is the bottom to them.
+        let row = title
         return EdgeInsets(
-            top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
-            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding + (titleTurn == .right ? title : 0),
+            top: insets.top + (controlsHeight == nil && !keepsTop ? PaeoniaSpacing.space8 : topBar),
+            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
+                + (titleTurn == .right ? title : 0) + (rowTurn == .left ? row : 0),
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
-            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding + (titleTurn == .left ? title : 0)
+            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
+                + (titleTurn == .left ? title : 0) + (rowTurn == .right ? row : 0)
         )
     }
 
@@ -159,19 +176,36 @@ nonisolated struct CallStageLayout {
         } else {
             regions = Self.mainRegions(
                 stage, session: session, seen: seen, held: held, fills: fills)
+            pill = Self.partnersTilePill(
+                pillSize, stage: stage, session: session, regions: regions, room: room, onScreen: onScreen)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(
             regions, session: session, sideways: held.isSideways,
             insetEdge: Self.insetEdge(stage, corner: corner, held: held),
             seen: Seen(
-                room: room, safe: safe, screen: CGRect(origin: .zero, size: seen),
+                room: room, screen: CGRect(origin: .zero, size: seen),
                 displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
                 onScreen: onScreen),
             fills: fills)
         self.tiles = placed.tiles
         self.videos = placed.videos
         self.pill = pill
+    }
+
+    /// The pill at the top of the partner's picture, under the top bar, while the partner's tile holds it
+    /// (`holdsPill`).
+    private static func partnersTilePill(  // swiftlint:disable:this function_parameter_count
+        _ size: CGSize?, stage: CallStage, session: CallSession, regions: [Region], room: CGRect,
+        onScreen: (CGPoint) -> CGPoint
+    ) -> PillSlot? {
+        guard let size, holdsPillInPartnersTile(stage, session: session),
+              let tile = regions.first(where: { $0.source == .partner })?.rect
+        else { return nil }
+        let top = max(tile.minY, room.minY)
+        return PillSlot(
+            center: onScreen(CGPoint(x: tile.midX, y: top + size.height / 2)),
+            maxWidth: max(0, tile.width - 2 * PaeoniaSpacing.space16))
     }
 
     /// How previews of `sizes` sit in `room`: in a column as over a camera, or beside a fitted shared
