@@ -21,6 +21,17 @@ struct CallCameraSignalTests {
         }
     }
 
+    @Test func theBothMessageCarriesTheTurnOfTheStartOrNoneWhenItStopped() throws {
+        let callID = UUID()
+        for (fields, turn) in [(#","turn":3"#, Int?.some(3)), ("", nil)] {
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"both"\#(fields)}"#.utf8)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .bothCameras(turn: turn))
+            let data = try JSONEncoder().encode(
+                CallSignal(callID: callID, devicesVersion: 2, message: .bothCameras(turn: turn)))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .bothCameras(turn: turn))
+        }
+    }
+
     @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSideAndTheShapeOfItsStrip() throws {
         let callID = UUID()
         for isTurned in [false, true] {

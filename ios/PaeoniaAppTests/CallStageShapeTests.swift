@@ -155,6 +155,25 @@ struct CallStripShapeTests {
         #expect((want == .fill) == fills)
     }
 
+    @Test(arguments: [false, true])
+    func theStageNeverDrawsBothPhonesPairsAtOnce(partnerSendsBoth: Bool) {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.localCameras.sending = CallCameraSending(
+            states: CallByLane(repeating: .on), main: .second)
+        session.partnerCameras = partnerSendsBoth
+            ? CallCameraSending(states: CallByLane(repeating: .on), main: .first)
+            : .oneCamera(.on)
+
+        if partnerSendsBoth {
+            #expect(session.arrangement(of: .local) == .whole(.local(.second)))
+            #expect(session.arrangement(of: .partner).isSplit)
+            #expect(!session.shownLocalCameras.sendsBoth)
+        } else {
+            #expect(session.arrangement(of: .local) == .inset(main: .local(.second), inset: .local(.first)))
+            #expect(session.shownLocalCameras == session.localCameras.sending)
+        }
+    }
+
     @Test func anUncutPictureOfAnyShapeIsNotTakenForACut() {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.partnerCameras = .oneCamera(.on)

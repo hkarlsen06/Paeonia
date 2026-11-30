@@ -56,6 +56,14 @@ nonisolated struct CallCameraChoice: Equatable, Sendable {
         mode = mode.isBoth ? .single(.front) : .bothCameras
     }
 
+    /// The partner started sending both after this phone did, so only theirs runs (`CallTurns`). This
+    /// phone goes to the front camera alone, as a share that was taken over does, and does not come back
+    /// by itself when the partner stops. Nothing changes while one camera runs.
+    mutating func giveUpBoth() {
+        guard mode.isBoth else { return }
+        mode = .single(.front)
+    }
+
     /// A tap on the small camera: the two trade places. One camera has none to trade with.
     mutating func swapMain() {
         guard case let .both(main) = mode else { return }

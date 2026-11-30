@@ -35,6 +35,9 @@ final class CallMediaSession {
     /// What the partner's cameras send, as their phone says.
     var onPartnerCameras: ((CallCameraSending) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
+    /// The partner started sending both cameras after this phone did, so this phone's person goes back to
+    /// the front camera (`CallTurns`).
+    var onBothCamerasTaken: (() -> Void)?
     /// The partner took a photo of this person's video, or a screenshot of their shared screen.
     var onPartnerCapture: ((CallCapture) -> Void)?
     /// The partner sent a heart.
@@ -97,8 +100,9 @@ final class CallMediaSession {
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
-    /// Which phone's screen share runs when both start one.
-    private var shareTurns = CallShareTurns()
+    /// Which phone's screen share runs when both start one, and which phone's both cameras.
+    private var shareTurns = CallTurns()
+    private var bothTurns = CallTurns()
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
     /// appears. Sleep mode also sets the cameras' plan.
     private var sleep = CallSleep()
@@ -317,6 +321,7 @@ final class CallMediaSession {
         send(.camera(cameras.sending))
         sendHold()
         send(.screen(turn: shareTurns.own))
+        send(.bothCameras(turn: bothTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
     }
@@ -354,6 +359,12 @@ final class CallMediaSession {
             onPartnerScreen?(turn != nil)
             if shareTurns.ownGivesWay(isCaller: role == .offerer) {
                 screen.stop()
+            }
+        case let .bothCameras(turn):
+            guard !isHeld else { return }
+            bothTurns.partnerChanged(to: turn)
+            if bothTurns.ownGivesWay(isCaller: role == .offerer) {
+                onBothCamerasTaken?()
             }
         case let .connection(isWeak):
             guard !isHeld else { return }
@@ -663,6 +674,9 @@ extension CallMediaSession {
         }
         let previous = cameraPlan
         cameraPlan = plan
+        if bothTurns.ownRuns(plan.mode?.isBoth == true) {
+            send(.bothCameras(turn: bothTurns.own))
+        }
         cameras.apply(plan, choice: choice)
         screen.limit(to: screenLimits)
         guard plan != previous else { return }

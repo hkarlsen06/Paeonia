@@ -68,6 +68,13 @@ extension CallEngine: CallEngineActions {
         changeCamera(in: run) { $0.flip() }
     }
 
+    /// The partner started sending both cameras after this phone, so only theirs runs and this phone goes
+    /// back to its front camera, as a screen share that was taken over stops.
+    func bothCamerasTaken(in run: CallRun) {
+        guard run === self.run, !run.isFinished else { return }
+        changeCamera(in: run) { $0.giveUpBoth() }
+    }
+
     func setStripShape(_ ratio: CGFloat) {
         let shape = CallStripShape.sent(ratio)
         stripShape = shape

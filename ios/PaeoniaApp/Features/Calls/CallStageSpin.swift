@@ -9,7 +9,7 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     var partnerShapes: CallByLane<CGFloat?>
 
     init(_ session: CallSession) {
-        local = session.localCameras.sending
+        local = session.shownLocalCameras
         partner = session.partnerCameras
         localShapes = session.localAspectRatios
         partnerShapes = session.partnerPictures.map(\.aspectRatio)

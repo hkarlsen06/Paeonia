@@ -24,8 +24,12 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
-        /// (`CallShareTurns`), and nil when the share stopped.
+        /// (`CallTurns`), and nil when the share stopped.
         case screen(turn: Int?)
+        /// The sender started or stopped sending both cameras. `turn` is the running start's turn
+        /// (`CallTurns`), and nil when they stopped. Only one phone sends both, so the one with the lower
+        /// turn goes back to its front camera. Sent as `"type": "both", "turn": 3`.
+        case bothCameras(turn: Int?)
         /// The sender took a photo of this phone's video, or a screenshot while this phone's shared
         /// screen showed on theirs. The capture names the message's type.
         case capture(CallCapture)
@@ -142,6 +146,7 @@ nonisolated extension CallSignal: Codable {
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
             message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
+        case "both": message = try .bothCameras(turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "heart": message = .heart
         case "together": message = try .together(Self.decodeTogether(from: container))
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
@@ -185,6 +190,9 @@ nonisolated extension CallSignal: Codable {
             try container.encode(isWeak, forKey: .isWeak)
         case let .screen(turn):
             try container.encode("screen", forKey: .type)
+            try container.encodeIfPresent(turn, forKey: .turn)
+        case let .bothCameras(turn):
+            try container.encode("both", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
         case let .capture(capture):
             try container.encode(capture.rawValue, forKey: .type)

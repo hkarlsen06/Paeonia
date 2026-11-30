@@ -114,6 +114,20 @@ struct CallCameraPlanTests {
         #expect(choice.mode == .single(.front), "from both, whichever is main")
     }
 
+    @Test func givingUpBothGoesToTheFrontCameraAloneWhicheverIsMainAndChangesNothingElse() {
+        for main in [CallCameraLens.front, .back] {
+            var choice = CallCameraChoice(isOn: true, mode: .both(main: main))
+            choice.giveUpBoth()
+            #expect(choice == CallCameraChoice(isOn: true, mode: .single(.front)))
+        }
+        var off = CallCameraChoice(isOn: false, mode: .bothCameras)
+        off.giveUpBoth()
+        #expect(off == CallCameraChoice(isOn: false, mode: .single(.front)))
+        var front = CallCameraChoice(isOn: true)
+        front.giveUpBoth()
+        #expect(front == CallCameraChoice(isOn: true))
+    }
+
     @Test func aBlockOrAPhoneThatCantRunBothFlipsBetweenTheFrontAndTheBackCameraAlone() {
         for block: (inout CallCameraConditions) -> Void in [{ $0.canRunBoth = false }, { $0.isSharingScreen = true }] {
             var conditions = Self.cool
@@ -140,7 +154,6 @@ struct CallCameraPlanTests {
         #expect(Self.plan(.single(.front)).crop(of: .front) == nil)
         #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.crop(of: .front)
             == .strip(CallStripShape.fallback))
-        #expect(Self.plan(.both(main: .front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .main)
     }
 
     @Test(arguments: [(true, false), (false, true), (true, true)])

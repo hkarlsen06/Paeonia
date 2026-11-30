@@ -437,6 +437,10 @@ private extension CallEngine {
             guard let self, let run else { return }
             partnerCamerasChanged(sending, in: run)
         }
+        media.onBothCamerasTaken = { [weak self, weak run] in
+            guard let self, let run else { return }
+            bothCamerasTaken(in: run)
+        }
         media.onLocalCameras = { [weak self, weak run] cameras in
             guard let self, let run else { return }
             localCamerasChanged(cameras, in: run)

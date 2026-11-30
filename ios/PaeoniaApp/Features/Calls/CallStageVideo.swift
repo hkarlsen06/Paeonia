@@ -78,7 +78,7 @@ nonisolated extension CallSession {
     func arrangement(of source: CallVideoSource) -> CallTileArrangement {
         switch source {
         case .local:
-            let cameras = localCameras.sending
+            let cameras = shownLocalCameras
             guard cameras.sendsBoth else { return .whole(.local(cameras.main)) }
             return .inset(main: .local(cameras.main), inset: .local(cameras.main.other))
         case .partner:
@@ -88,6 +88,17 @@ nonisolated extension CallSession {
         case .partnerScreen:
             return .whole(.partnerScreen)
         }
+    }
+
+    /// This person's cameras as the stage draws them. Only one phone sends both (`CallTurns`), so for the
+    /// moment before this phone has given way to a partner who sends both, the stage draws the main camera
+    /// alone, and never two phones' pairs at once.
+    var shownLocalCameras: CallCameraSending {
+        var cameras = localCameras.sending
+        if partnerCameras.sendsBoth, cameras.sendsBoth {
+            cameras.states[cameras.main.other] = .off
+        }
+        return cameras
     }
 
     /// The lens whose frames `video` shows, which is the lane's whatever the stage draws as main. Nil
