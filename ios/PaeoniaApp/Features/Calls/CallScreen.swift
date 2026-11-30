@@ -138,8 +138,8 @@ struct CallScreen: View {
 
     var body: some View {
         // The taps only hide and show the controls, except on the person's own big camera, where a tap
-        // focuses (`cameraTapped`). VoiceOver and Switch Control reach the same toggle on the big shared
-        // screen, the only place where they hide the controls.
+        // focuses and the controls stay (`canToggleHUD`). VoiceOver and Switch Control reach the same
+        // toggle on the big shared screen, the only place where they hide the controls.
         ZStack {
             // A video covers it, so it stops drifting meanwhile.
             CallScreenBackground(isMoving: !hasMainVideo)
@@ -471,16 +471,10 @@ extension CallScreen {
         action()
     }
 
-    /// The tap focused the person's own big camera there, so it brings the controls back but never
-    /// hides them, which would take the zoom away mid-shot. They still hide when idle.
+    /// The tap focused the person's own big camera there, and the controls stay meanwhile
+    /// (`canToggleHUD`), so only a double-tap does more.
     private func cameraTapped(at location: CGPoint) {
-        let isDouble = doubleTap.isSecondTap(at: location)
-        if isHUDHidden {
-            toggleHUD()
-        } else {
-            hudTouches += 1
-        }
-        guard isDouble, let action = doubleTapAction else { return }
+        guard doubleTap.isSecondTap(at: location), let action = doubleTapAction else { return }
         action()
     }
 
@@ -555,9 +549,11 @@ extension CallScreen {
 
     /// Whether a tap may hide the controls. Someone who uses VoiceOver, Switch Control or Extra
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how
-    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch.
+    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch,
+    /// and while the person's own camera is the big video, when they most likely want the zoom, the
+    /// flashlight or the flip button (the developer, 2026-11-30).
     private var canToggleHUD: Bool {
-        guard hasMainVideo, case .active = session.phase else { return false }
+        guard hasMainVideo, stage.main != .local, case .active = session.phase else { return false }
         return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
             && (!showsControls || isPartnerScreenMain)
     }
