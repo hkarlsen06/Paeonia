@@ -107,13 +107,11 @@ final class CallCameras {
     func focus(_ lens: CallCameraLens, at point: CGPoint) -> Bool {
         guard let device = runningDevice(of: lens) else { return false }
         guard plan.setup == .pair else { return device.focus(at: point) }
-        // The frame is the centered square of what the camera captures (`CallCameraCrop`).
         let size = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
-        let (width, height) = (CGFloat(size.width), CGFloat(size.height))
-        let side = min(width, height)
+        let square = CallCameraCrop.square(width: Int(size.width), height: Int(size.height))
         return device.focus(at: CGPoint(
-            x: ((width - side) / 2 + point.x * side) / width,
-            y: ((height - side) / 2 + point.y * side) / height
+            x: (square.minX + point.x * square.width) / CGFloat(size.width),
+            y: (square.minY + point.y * square.height) / CGFloat(size.height)
         ))
     }
 

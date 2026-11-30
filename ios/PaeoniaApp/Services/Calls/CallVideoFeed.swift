@@ -14,6 +14,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Only touched on WebRTC's render thread.
     private var pool: CVPixelBufferPool?
     private var poolSize: (width: Int, height: Int) = (0, 0)
+    private var poolFormat: OSType = 0
 
     @MainActor private var views: [WeakVideoView] = []
     @MainActor private var isMirrored = false {
@@ -228,20 +229,28 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
     private func pixelBuffer(for frame: LKRTCVideoFrame) -> CVPixelBuffer? {
         if let buffer = frame.buffer as? LKRTCCVPixelBuffer {
-            return buffer.pixelBuffer
+            return buffer.requiresCropping() ? cropped(buffer) : buffer.pixelBuffer
         }
         // Software decoders (VP8, VP9, AV1) give planar I420 frames. The display layer takes NV12.
         return nv12Buffer(from: frame.buffer.toI420())
     }
 
+    /// The part of the camera's frame that it sends, such as each camera's square while both send
+    /// (`CallCameraCrop`), so the viewfinder and a photo show what the partner sees.
+    private func cropped(_ buffer: LKRTCCVPixelBuffer) -> CVPixelBuffer? {
+        let format = CVPixelBufferGetPixelFormatType(buffer.pixelBuffer)
+        guard let output = pooledBuffer(width: Int(buffer.cropWidth), height: Int(buffer.cropHeight), format: format),
+              buffer.cropAndScale(to: output, withTempBuffer: nil)
+        else { return nil }
+        return output
+    }
+
     private func nv12Buffer(from source: any LKRTCI420BufferProtocol) -> CVPixelBuffer? {
         let width = Int(source.width)
         let height = Int(source.height)
-        guard let pool = pool(width: width, height: height) else { return nil }
-        var output: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output) == kCVReturnSuccess, let output else {
-            return nil
-        }
+        guard let output = pooledBuffer(
+            width: width, height: height, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        else { return nil }
         CVPixelBufferLockBaseAddress(output, [])
         defer { CVPixelBufferUnlockBaseAddress(output, []) }
         guard let lumaBase = CVPixelBufferGetBaseAddressOfPlane(output, 0),
@@ -268,12 +277,19 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return output
     }
 
-    private func pool(width: Int, height: Int) -> CVPixelBufferPool? {
-        if let pool, poolSize == (width, height) {
+    private func pooledBuffer(width: Int, height: Int, format: OSType) -> CVPixelBuffer? {
+        guard let pool = pool(width: width, height: height, format: format) else { return nil }
+        var output: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output) == kCVReturnSuccess else { return nil }
+        return output
+    }
+
+    private func pool(width: Int, height: Int, format: OSType) -> CVPixelBufferPool? {
+        if let pool, poolSize == (width, height), poolFormat == format {
             return pool
         }
         let attributes: [CFString: Any] = [
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey: format,
             kCVPixelBufferWidthKey: width,
             kCVPixelBufferHeightKey: height,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
@@ -282,6 +298,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &created)
         pool = created
         poolSize = (width, height)
+        poolFormat = format
         return created
     }
 
