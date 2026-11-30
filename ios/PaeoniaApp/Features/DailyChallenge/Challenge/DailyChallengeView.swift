@@ -310,7 +310,7 @@ extension DailyChallengeScreen {
                 zoomNamespace: zoomNamespace,
                 isHighlighted: highlightedQuestionIDs.contains(question.id),
                 onAnswer: { onAnswerPartnerQuestion(question) },
-                lastMessagePreview: viewModel.conversationPreview(for: question),
+                preview: viewModel.conversationPreview(for: question),
                 activityDate: question.conversationActivityDate(
                     messageDate: viewModel.threadSummary(for: question.questionID)?.lastMessageAt
                 ),

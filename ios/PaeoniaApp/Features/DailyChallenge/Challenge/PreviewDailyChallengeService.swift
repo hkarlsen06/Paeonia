@@ -124,9 +124,11 @@ nonisolated func previewHistoryQuestion(
     ownText: String,
     partnerText: String,
     currentUserID: UUID = PreviewDailyChallengeService.userID,
-    partnerUserID: UUID = UUID()
+    partnerUserID: UUID = UUID(),
+    partnerAnswerDelay: TimeInterval = 0
 ) -> DailyChallengeQuestion {
     let answeredAt = Date()
+    let partnerAnsweredAt = answeredAt.addingTimeInterval(partnerAnswerDelay)
     let ownDetail = previewHistoryAnswerDetail(
         answerUserID: currentUserID,
         answeredAt: answeredAt,
@@ -135,7 +137,7 @@ nonisolated func previewHistoryQuestion(
     )
     let partnerDetail = previewHistoryAnswerDetail(
         answerUserID: partnerUserID,
-        answeredAt: answeredAt,
+        answeredAt: partnerAnsweredAt,
         isOwnAnswer: false,
         text: partnerText
     )
@@ -156,7 +158,7 @@ nonisolated func previewHistoryQuestion(
         shortPrompt: prompt,
         answerKinds: [.text],
         ownAnswer: DailyQuestionAnswerSummary(id: ownDetail.answerID, answeredAt: answeredAt),
-        partnerAnswer: DailyQuestionAnswerSummary(id: partnerDetail.answerID, answeredAt: answeredAt),
+        partnerAnswer: DailyQuestionAnswerSummary(id: partnerDetail.answerID, answeredAt: partnerAnsweredAt),
         canViewPartnerAnswer: true,
         ownAnswerDetail: ownDetail,
         partnerAnswerDetail: partnerDetail,

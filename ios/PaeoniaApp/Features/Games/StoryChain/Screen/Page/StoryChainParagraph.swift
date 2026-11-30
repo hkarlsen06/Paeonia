@@ -105,35 +105,12 @@ enum StoryChainParagraph {
         String(draft.map { $0.isNewline ? " " : $0 })
     }
 
-    /// The most pieces one interpolation joins. Formatting a string with about
-    /// 150 or more arguments overflows, and the whole paragraph then draws
-    /// nothing, so longer stories are joined in groups.
-    static let piecesPerJoin = 64
-
     /// The paragraph as one `Text`. SwiftUI joins the pieces through string
     /// interpolation, which keeps each piece's style and tag. Text addition
     /// (`+`) is deprecated.
     static func text(from segments: [StoryChainParagraphSegment]) -> Text {
         guard !segments.isEmpty else { return Text(verbatim: "") }
-        return joined(segments.map(\.styledText))
-    }
-
-    /// Joins texts in groups of at most `piecesPerJoin`, then joins the groups
-    /// the same way, so no single interpolation holds too many arguments.
-    static func joined(_ texts: [Text]) -> Text {
-        guard texts.count > piecesPerJoin else { return interpolated(texts) }
-        let groups = stride(from: 0, to: texts.count, by: piecesPerJoin).map { start in
-            interpolated(Array(texts[start..<min(start + piecesPerJoin, texts.count)]))
-        }
-        return joined(groups)
-    }
-
-    private static func interpolated(_ texts: [Text]) -> Text {
-        var interpolation = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: texts.count)
-        for text in texts {
-            interpolation.appendInterpolation(text)
-        }
-        return Text(LocalizedStringKey(stringInterpolation: interpolation))
+        return Text.joined(segments.map(\.styledText))
     }
 
     static func text(for content: StoryChainPageContent) -> Text {

@@ -50,16 +50,17 @@ extension DailyChallengeViewModel {
         threadSummariesByQuestionID[questionID]
     }
 
-    func conversationPreview(for question: DailyChallengeQuestion) -> String? {
+    func conversationPreview(for question: DailyChallengeQuestion) -> DailyRowPreview? {
+        let answerPreview = question.answerPreview(participants: participants, seen: seenPartnerAnswerIDs)
         if question.isChatAvailable, let summary = threadSummary(for: question.questionID),
            let preview = summary.lastMessagePreview,
            (summary.lastMessageAt ?? .distantPast) >= question.latestAnswerDate
-            || question.answerPreview(participants: participants) == nil {
+            || answerPreview == nil {
             let name = summary.lastMessageSenderUserID == participants.currentUserID
                 ? String(localized: .chatsCoupleChatYou) : participants.partnerName
-            return String(localized: .chatsCoupleChatPreview(name, preview))
+            return DailyRowPreview(sender: name, body: preview, isSealed: false)
         }
-        return question.answerPreview(participants: participants)
+        return answerPreview
     }
 
     func hasUnreadChat(for questionID: UUID) -> Bool {

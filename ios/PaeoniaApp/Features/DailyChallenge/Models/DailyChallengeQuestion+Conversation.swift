@@ -5,8 +5,9 @@ nonisolated extension DailyChallengeQuestion {
         max(latestAnswerDate, isChatAvailable ? messageDate ?? .distantPast : .distantPast)
     }
 
-    /// Partner content enters the list only after this round has been revealed.
-    func answerPreview(participants: DailyChallengeParticipants) -> String? {
+    /// Partner content enters the list only after this round has been revealed, and stays
+    /// sealed until the user has seen it (`seen`, as in `hasNewPartnerAnswer(seen:)`).
+    func answerPreview(participants: DailyChallengeParticipants, seen: Set<UUID>) -> DailyRowPreview? {
         let answers = [ownAnswerDetail, hasRevealedPartnerAnswer ? partnerAnswerDetail : nil]
             .compactMap { $0 }.filter(\.canViewAnswer)
         guard let answer = answers.max(by: { $0.answeredAt < $1.answeredAt }) else { return nil }
@@ -24,7 +25,9 @@ nonisolated extension DailyChallengeQuestion {
         } else {
             return nil
         }
-        let name = answer.isOwnAnswer ? String(localized: .chatsCoupleChatYou) : participants.partnerName
-        return String(localized: .chatsCoupleChatPreview(name, text))
+        let sender = answer.isOwnAnswer ? String(localized: .chatsCoupleChatYou) : participants.partnerName
+        return DailyRowPreview(
+            sender: sender, body: text, isSealed: !answer.isOwnAnswer && hasNewPartnerAnswer(seen: seen)
+        )
     }
 }

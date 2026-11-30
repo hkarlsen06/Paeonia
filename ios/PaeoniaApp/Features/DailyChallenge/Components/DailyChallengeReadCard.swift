@@ -27,7 +27,7 @@ struct DailyChallengeReadCard: View {
     var zoomNamespace: Namespace.ID?
     var isHighlighted = false
     var onAnswer: () -> Void = {}
-    var lastMessagePreview: String?
+    var preview: DailyRowPreview?
     var activityDate: Date?
     var hasUnreadChat = false
     /// The user can read the partner's answer and hasn't seen it yet.
@@ -226,12 +226,10 @@ struct DailyChallengeReadCard: View {
     /// The chat's newest message, else what the row says about the question.
     @ViewBuilder
     private var chatLine: some View {
-        if let preview = lastMessagePreview?.trimmedNonEmpty {
+        if let preview = visiblePreview {
             // Unread shows only as the bold message and the dot, so VoiceOver hears it in words.
-            Text(verbatim: preview)
-                .accessibilityLabel(Text(verbatim: isUnread
-                    ? "\(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))). \(preview)"
-                    : preview))
+            SealedAnswerText(preview: preview)
+                .accessibilityLabel(Text(verbatim: chatLineLabel(preview)))
         } else if let statusText {
             statusText
         }
@@ -239,11 +237,13 @@ struct DailyChallengeReadCard: View {
 
     @ViewBuilder
     private var previewText: some View {
-        if let preview = lastMessagePreview?.trimmedNonEmpty, !isAnswerable {
-            Text(verbatim: preview)
+        if let preview = visiblePreview, !isAnswerable {
+            SealedAnswerText(preview: preview)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                // The status beside it already says the partner answered.
+                .accessibilityHidden(preview.isSealed)
         }
     }
 
@@ -313,6 +313,17 @@ struct DailyChallengeReadCard: View {
 // MARK: - Status
 
 extension DailyChallengeReadCard {
+    fileprivate var visiblePreview: DailyRowPreview? {
+        preview?.body.trimmedNonEmpty == nil ? nil : preview
+    }
+
+    fileprivate func chatLineLabel(_ preview: DailyRowPreview) -> String {
+        let line = preview.isSealed
+            ? String(localized: .dailyChallengeRowNewPartnerAnswer(participants.partnerName)) : preview.text
+        guard isUnread else { return line }
+        return "\(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))). \(line)"
+    }
+
     /// What the row says about the question, in the order the cases can happen. Nothing once
     /// both answered and the chat's newest message already shows above.
     private var statusText: Text? {
@@ -331,7 +342,7 @@ extension DailyChallengeReadCard {
             return Text(.dailyChallengePartnerHidden(participants.partnerName))
         }
         if isNew { return Text(.dailyChallengeRowNewPartnerAnswer(participants.partnerName)) }
-        return lastMessagePreview?.trimmedNonEmpty == nil ? Text(.dailyChallengeRowBothAnswered) : nil
+        return visiblePreview == nil ? Text(.dailyChallengeRowBothAnswered) : nil
     }
 
     /// `statusText` in a word or two while the answers are still coming in or unseen. Nothing

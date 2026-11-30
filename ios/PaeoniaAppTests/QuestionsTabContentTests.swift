@@ -130,11 +130,44 @@ struct QuestionsTabContentTests {
             partnerAnswerDetail: revealed.partnerAnswerDetail, isCurrentDay: false
         )
         let participants = DailyChallengeParticipants(partnerDisplayName: "Robin")
-        let ownPreview = question.answerPreview(participants: participants)
-        #expect(ownPreview?.contains("My answer") == true)
-        #expect(ownPreview?.contains("Private answer") == false)
+        let ownPreview = question.answerPreview(participants: participants, seen: [])
+        #expect(ownPreview?.body == "My answer")
+        #expect(ownPreview?.isSealed == false)
         question.ownAnswer = nil
         question.ownAnswerDetail = nil
-        #expect(question.answerPreview(participants: participants) == nil)
+        #expect(question.answerPreview(participants: participants, seen: []) == nil)
+    }
+
+    @Test func aRevealedPartnerAnswerStaysSealedUntilItIsSeen() throws {
+        let revealed = previewHistoryQuestion(
+            localDate: "2026-06-27", prompt: "Question", ownText: "My answer", partnerText: "Private answer"
+        )
+        func question(own: Bool, partner: Bool) -> DailyChallengeQuestion {
+            DailyChallengeQuestion(
+                id: revealed.id, coupleDayID: revealed.coupleDayID, coupleID: revealed.coupleID,
+                localDate: revealed.localDate, effectiveLocalDate: revealed.effectiveLocalDate,
+                startsAt: revealed.startsAt, endsAt: revealed.endsAt, status: revealed.status,
+                questionID: revealed.questionID, questionVersionID: revealed.questionVersionID,
+                questionKey: revealed.questionKey, prompt: revealed.prompt, shortPrompt: revealed.shortPrompt,
+                answerKinds: revealed.answerKinds, ownAnswer: revealed.ownAnswer,
+                partnerAnswer: revealed.partnerAnswer, canViewPartnerAnswer: true,
+                ownAnswerDetail: own ? revealed.ownAnswerDetail : nil,
+                partnerAnswerDetail: partner ? revealed.partnerAnswerDetail : nil, isCurrentDay: true
+            )
+        }
+        let participants = DailyChallengeParticipants(partnerDisplayName: "Robin")
+        let partnerOnly = question(own: false, partner: true)
+
+        let unseen = try #require(partnerOnly.answerPreview(participants: participants, seen: []))
+        #expect(unseen.sender == "Robin")
+        #expect(unseen.body == "Private answer")
+        #expect(unseen.isSealed)
+
+        let seen = try #require(partnerOnly.answerPreview(participants: participants, seen: [partnerOnly.id]))
+        #expect(!seen.isSealed)
+
+        let own = try #require(question(own: true, partner: false).answerPreview(participants: participants, seen: []))
+        #expect(own.body == "My answer")
+        #expect(!own.isSealed)
     }
 }
