@@ -17,9 +17,9 @@ struct CameraZoomSlider: View {
         HStack(spacing: PaeoniaSpacing.space12) {
             Button { changeZoom(to: 1) } label: {
                 // As wide as the widest value, so the slider never moves while the number changes.
-                Text(verbatim: Self.label(8.8))
+                Text(verbatim: CameraZoom.label(8.8))
                     .hidden()
-                    .overlay { Text(verbatim: Self.label(zoom.factor)).callTurned() }
+                    .overlay { Text(verbatim: CameraZoom.label(zoom.factor)).callTurned() }
                     .font(PaeoniaTypography.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .contentShape(Rectangle())
@@ -33,7 +33,7 @@ struct CameraZoomSlider: View {
             )
             .tint(.white)
             .accessibilityLabel(Text(.cameraZoom))
-            .accessibilityValue(Text(verbatim: Self.label(zoom.factor)))
+            .accessibilityValue(Text(verbatim: CameraZoom.label(zoom.factor)))
             .accessibilityAction(named: Text(.cameraZoomReset)) { changeZoom(to: 1) }
             .accessibilityIdentifier(identifier)
         }
@@ -52,9 +52,5 @@ struct CameraZoomSlider: View {
             stopsReached += 1
         }
         setZoom(factor)
-    }
-
-    private static func label(_ factor: Double) -> String {
-        factor.formatted(.number.precision(.fractionLength(0...1))) + "×"
     }
 }

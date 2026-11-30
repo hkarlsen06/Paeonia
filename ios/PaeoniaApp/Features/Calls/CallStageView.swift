@@ -92,6 +92,8 @@ struct CallStageView: View {
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
+        // Both cameras show their controls in the half they fill, where FaceTime has them.
+        let controlsInTile = isBig && source == .local && isPrimary && session.arrangement(of: .local).isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
             .overlay(alignment: .bottomTrailing) {
@@ -117,6 +119,8 @@ struct CallStageView: View {
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { flip() } else { toggles?() } },
                 onFlip: { flip() }))
+            // Outside the tile's one accessibility element, so VoiceOver reaches them.
+            .overlay { if controlsInTile { tileControls } }
             .modifier(CallTilePlacement(
                 center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 size: cell.size, degrees: turn.angle.degrees, cornerRadius: cell.cornerRadius,
@@ -130,6 +134,13 @@ struct CallStageView: View {
     }
 
     private func flip() { engine.flipCamera() }
+
+    /// The zoom is the back camera's, so it shows only while that camera is the main picture.
+    private var tileControls: some View {
+        CallTileControls(
+            zoom: session.localCameras.plan.mode?.main == .back ? zoom : nil, isSideways: turn.isSideways,
+            setZoom: engine.setBackCameraZoom, flip: flip)
+    }
 
     private func accessibilityHint(isMain: Bool, toggles: Bool) -> Text {
         if !isMain { return Text(.callsPreviewHint) }

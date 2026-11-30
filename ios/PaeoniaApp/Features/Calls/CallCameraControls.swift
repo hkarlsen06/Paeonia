@@ -3,7 +3,9 @@ import SwiftUI
 /// Above the call's buttons: while the back camera sends, the flashlight button, then the zoom
 /// slider, each only when the camera has it, and while the person's own camera is the big video,
 /// the button for both cameras and the flip button at the end, because they have no preview to sit
-/// on. The row starts at the mute button's left edge and ends at the end button's right edge.
+/// on. While both cameras show in their half, the flip button and the zoom sit in that half instead
+/// (`CallTileControls`). The row starts at the mute button's left edge and ends at the end button's
+/// right edge.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
@@ -13,6 +15,7 @@ struct CallCameraControls: View {
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
     private var showsFlip: Bool { stage.fills(.local) }
+    private var hasControlsInTile: Bool { showsFlip && session.arrangement(of: .local).isInset }
 
     @State private var width: CGFloat = 0
 
@@ -21,7 +24,7 @@ struct CallCameraControls: View {
             if let isTorchOn = backCamera?.isTorchOn {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
             }
-            if let zoom = backCamera?.zoom {
+            if let zoom = backCamera?.zoom, !hasControlsInTile {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
                     onEditingChanged: onZoomEditingChanged
@@ -34,7 +37,9 @@ struct CallCameraControls: View {
                         engine.setBothCameras(!session.camera.mode.isBoth)
                     }
                 }
-                CallRowFlipButton { engine.flipCamera() }
+                if !hasControlsInTile {
+                    CallRowFlipButton { engine.flipCamera() }
+                }
             }
         }
         .padding(.horizontal, CallControls.circleInset(rowWidth: width))
