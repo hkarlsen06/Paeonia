@@ -133,6 +133,7 @@ struct CallTurnedTitle<Title: View>: View {
     let openPlace: (AppPlace) -> Void
     let turnChoice: CallTurnChoice?
     let toggleTurn: () -> Void
+    /// A name over a status line, which marks the gap between them (`VerticalAlignment.callTitleMiddle`).
     @ViewBuilder let title: Title
 
     var body: some View {
@@ -146,7 +147,7 @@ struct CallTurnedTitle<Title: View>: View {
                         .opacity(showsHUD ? 1 : 0)
                         .allowsHitTesting(false)
                 }
-                HStack(spacing: PaeoniaSpacing.space12) {
+                HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                     if turn == .right { button }
                     title
                         .opacity(showsHUD ? 1 : 0)
@@ -158,7 +159,9 @@ struct CallTurnedTitle<Title: View>: View {
                     Spacer(minLength: 0)
                     if turn == .left { button }
                 }
-                .frame(height: PaeoniaSpacing.compactButtonHeight)
+                .frame(
+                    height: PaeoniaSpacing.compactButtonHeight,
+                    alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
                 .padding(EdgeInsets(top: insets.top, leading: insets.leading, bottom: 0, trailing: insets.trailing))
             }
             .frame(width: seen.width, height: seen.height, alignment: .top)
@@ -172,6 +175,18 @@ struct CallTurnedTitle<Title: View>: View {
     private var button: some View {
         if let turnChoice {
             CallTurnButton(choice: turnChoice, rowTurn: turn, toggle: toggleTurn)
+        }
+    }
+}
+
+extension VerticalAlignment {
+    /// The middle of the turned top edge's row, which the pill, the turn button and the gap between the
+    /// partner's name and the call's status line up on. Anything else lines up by its own middle.
+    static let callTitleMiddle = VerticalAlignment(CallTitleMiddle.self)
+
+    private enum CallTitleMiddle: AlignmentID {
+        static func defaultValue(in dimensions: ViewDimensions) -> CGFloat {
+            dimensions[VerticalAlignment.center]
         }
     }
 }

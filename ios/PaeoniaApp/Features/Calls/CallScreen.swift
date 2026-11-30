@@ -420,6 +420,7 @@ extension CallScreen {
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
+                .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
             CallStatusLine(
                 phase: session.phase, direction: session.direction, isVideo: session.isVideo,
                 font: PaeoniaTypography.caption)
@@ -457,15 +458,14 @@ extension CallScreen {
         return edge == .leading ? .trailing : .leading
     }
 
-    /// Where the turned top edge's row may run, on screen (`CallTurnedTitle`). It ends where the upright
-    /// pill's row is, so the turn button keeps its spot through a turn.
+    /// Where the turned top edge's row may run, on screen (`CallTurnedTitle`). It starts where the previews
+    /// do under the chevron's row, and ends where the upright pill's row is, so the turn button keeps its
+    /// spot through a turn.
     private var turnedTitleMargins: EdgeInsets {
-        let room = CallStageLayout.margins(
-            safeArea: safeArea, controlsHeight: makesRoomForControls ? bottomHeight ?? 0 : nil)
+        let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: bottomHeight ?? 0)
+        let room = makesRoomForControls ? shown : CallStageLayout.margins(safeArea: safeArea, controlsHeight: nil)
         return EdgeInsets(
-            top: safeArea.top + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12,
-            leading: room.leading,
-            bottom: room.bottom - PresencePlacePill.tapMargin,
+            top: shown.top, leading: room.leading, bottom: room.bottom - PresencePlacePill.tapMargin,
             trailing: room.trailing)
     }
 
