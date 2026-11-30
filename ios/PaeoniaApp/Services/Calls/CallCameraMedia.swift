@@ -15,6 +15,10 @@ final class CallCameraMedia {
     private(set) var sending = CallCameraSending.off
     /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
     private(set) var lenses = CallByLane<CallCameraLens?>(repeating: nil)
+    /// The lens the plan puts on each lane (`CallLocalCameras.planned`).
+    var planned: CallByLane<CallCameraLens?> {
+        lanes.map(\.planned)
+    }
 
     private let tracks: CallByLane<LKRTCVideoTrack>
     private let cameras: CallCameras

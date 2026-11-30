@@ -424,10 +424,14 @@
     /// have no cameras to run.
     func developerCameras(_ change: (inout CallSession) -> Void) {
       guard var session else { return }
+      let before = session
       change(&session)
       session.runDeveloperCameras()
+      (engine as? DeveloperCallEngine)?.timing.hold(&session, before: before) { [weak self] in
+        self?.developerCameras { _ in }
+      }
       self.session = session
-      let sendsBack = session.localCameras.plan.mode?.lenses.contains(.back) == true
+      let sendsBack = session.localCameras.lenses.firstLane { $0 == .back } != nil
       backCamera = sendsBack ? backCamera ?? DeveloperCallFixture.backCamera : nil
     }
 

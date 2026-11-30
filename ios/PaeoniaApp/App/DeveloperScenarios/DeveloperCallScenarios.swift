@@ -37,7 +37,7 @@
       callDualOwn, callDualOwnSideways, callDualOwnSquares, callDualPartner, callDualPartnerSideways,
       callDualPartnerSquares, callDualBlockedSharing,
       callDualOwnTurnMotion, callDualPartnerTurnMotion, callDualOwnMotion, callDualOwnSidewaysMotion,
-      callDualOwnQuickMotion, callDualPartnerMotion,
+      callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion,
       callOwnCameraPartnerPlays,
     ]
 
@@ -589,6 +589,7 @@
   @MainActor
   final class DeveloperCallEngine: CallEngineActions {
     weak var center: CallCenter?
+    let timing = DeveloperCameraTiming()
 
     func startCall(video _: Bool, requestedHandle _: String?, isStillWanted _: @escaping @MainActor () -> Bool) {}
     func answer(withVideo _: Bool) {}
@@ -662,7 +663,7 @@
     }
 
     func makeVideoView(_ video: CallStageVideo) -> UIView {
-      DeveloperCallStills.view(for: video, in: center?.session)
+      DeveloperLaneView(video, center: center)
     }
 
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {

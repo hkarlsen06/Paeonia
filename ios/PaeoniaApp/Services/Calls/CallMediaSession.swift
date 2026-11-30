@@ -736,7 +736,8 @@ extension CallMediaSession {
     }
 
     private func reportCameras() {
-        onLocalCameras?(CallLocalCameras(plan: cameraPlan, sending: cameras.sending, lenses: cameras.lenses))
+        onLocalCameras?(CallLocalCameras(
+            plan: cameraPlan, sending: cameras.sending, lenses: cameras.lenses, planned: cameras.planned))
     }
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.

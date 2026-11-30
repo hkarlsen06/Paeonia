@@ -270,4 +270,6 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
     /// The lens whose frames each lane carries. A lane keeps the lens it had through a switch until
     /// the new one's first frame, so this can trail the plan, and a picture's lens is the lane's.
     var lenses = CallByLane<CallCameraLens?>(repeating: nil)
+    /// The lens the plan puts on each lane, which `lenses` reaches with the lens's first frame.
+    var planned = CallByLane<CallCameraLens?>(repeating: nil)
 }

@@ -125,6 +125,11 @@
     static let callDualOwnSidewaysMotion = callDualOwnMotion(
       "call-dual-own-sideways-motion", "Call · you flip to both cameras and back on the phone's side",
       "The same as flipping to both cameras and back, with the phone held with its top to the left", turn: .left)
+    static let callDualOwnFlip = callDualOwnMotion(
+      "call-dual-own-flip", "Call · you flip to both cameras by hand",
+      "Your front camera with Robin's one camera, waiting for a tap on flip, so a recording can time the spin "
+        + "from the tap",
+      timeline: [])
     static let callDualOwnQuickMotion = callDualOwnMotion(
       "call-dual-own-quick-motion", "Call · you flip to both cameras and straight back",
       "You flip back to the front camera while both are still turning on, so the stage turns back as soon as it has "
@@ -257,22 +262,27 @@
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off
       }
       let main = plan.mode.map { Self.lane(of: $0.main) } ?? .first
+      let laned = CallByLane<CallCameraLens?> { lane in lenses.first { Self.lane(of: $0) == lane } }
       localCameras = CallLocalCameras(
-        plan: plan, sending: CallCameraSending(states: states, main: main),
-        lenses: CallByLane { lane in lenses.first { Self.lane(of: $0) == lane } })
+        plan: plan, sending: CallCameraSending(states: states, main: main), lenses: laned, planned: laned)
       shownCrops.local = CallByLane(repeating: plan.cropsPictures)
       localAspectRatios = CallByLane { lane in
         guard states[lane] != .off, let lens = localCameras.lenses[lane] else { return nil }
         return plan.crop(of: lens)?.aspectRatio
       }
+      partnerAnswers(bothCameras: localCameras.sending.sendsBoth)
+    }
+
+    /// Robin's lone camera turns wide, or a square while either phone is turned, once Robin hears that
+    /// this phone sends `bothCameras`, and back to its own shape once it hears that it doesn't.
+    mutating func partnerAnswers(bothCameras: Bool) {
       let partner = partnerCameras.main
-      if partnerCameras.isOn, !partnerCameras.sendsBoth {
-        let strip = CallCameraCrop.strip(stripShape)
-        let shape = localCameras.sending.sendsBoth ? (plan.usesSquares ? CallCameraCrop.square : strip) : nil
-        partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
-        partnerCameras.isCropped = shape != nil
-        shownCrops.partner[partner] = shape != nil
-      }
+      guard partnerCameras.isOn, !partnerCameras.sendsBoth else { return }
+      let strip = CallCameraCrop.strip(stripShape)
+      let shape = bothCameras ? (localCameras.plan.usesSquares ? CallCameraCrop.square : strip) : nil
+      partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
+      partnerCameras.isCropped = shape != nil
+      shownCrops.partner[partner] = shape != nil
     }
 
     private static func lane(of lens: CallCameraLens) -> CallCameraLane {
@@ -285,13 +295,6 @@
   /// (`CallCameraCrop`) while it has one.
   @MainActor
   enum DeveloperCallStills {
-    static func view(for video: CallStageVideo, in session: CallSession?) -> UIView {
-      let view = UIImageView(image: image(for: video, in: session))
-      view.contentMode = .scaleAspectFill
-      view.backgroundColor = .black
-      return view
-    }
-
     static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
       let shape = session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
