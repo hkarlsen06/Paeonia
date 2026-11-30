@@ -89,9 +89,21 @@ struct GameTutorial {
 
     private static var piccantePages: [Page] {
         [
-            Page(image: .gameTutorialPiccanteHide, title: .piccanteTutorialHideTitle, message: .piccanteTutorialHideMessage),
-            Page(image: .gameTutorialPiccanteBite, title: .piccanteTutorialBiteTitle, message: .piccanteTutorialBiteMessage),
-            Page(image: .gameTutorialPiccanteSniff, title: .piccanteTutorialSniffTitle, message: .piccanteTutorialSniffMessage),
+            Page(
+                image: .gameTutorialPiccanteHide,
+                title: .piccanteTutorialHideTitle,
+                message: .piccanteTutorialHideMessage
+            ),
+            Page(
+                image: .gameTutorialPiccanteBite,
+                title: .piccanteTutorialBiteTitle,
+                message: .piccanteTutorialBiteMessage
+            ),
+            Page(
+                image: .gameTutorialPiccanteSniff,
+                title: .piccanteTutorialSniffTitle,
+                message: .piccanteTutorialSniffMessage
+            ),
         ]
     }
 

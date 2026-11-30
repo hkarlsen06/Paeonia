@@ -38,7 +38,8 @@ nonisolated enum GameConversationSource: Hashable, Sendable, Codable, Identifiab
             .storyChain(let id), .exquisiteCorpse(let id):
             id
         case .connectFour(let coupleID, let number), .dotsAndBoxes(let coupleID, let number),
-            .ultimateTicTacToe(let coupleID, let number), .ludo(let coupleID, let number), .piccante(let coupleID, let number):
+            .ultimateTicTacToe(let coupleID, let number), .ludo(let coupleID, let number),
+            .piccante(let coupleID, let number):
             Self.boardID(coupleID: coupleID, kind: kind, number: number)
         }
     }
@@ -98,7 +99,8 @@ nonisolated enum GameConversationSource: Hashable, Sendable, Codable, Identifiab
         case .drawAndGuess, .mindMeld, .consensio, .guessMySpot, .storyChain, .exquisiteCorpse:
             try container.encode(id, forKey: .id)
         case .connectFour(let coupleID, let number), .dotsAndBoxes(let coupleID, let number),
-            .ultimateTicTacToe(let coupleID, let number), .ludo(let coupleID, let number), .piccante(let coupleID, let number):
+            .ultimateTicTacToe(let coupleID, let number), .ludo(let coupleID, let number),
+            .piccante(let coupleID, let number):
             try container.encode(coupleID, forKey: .coupleID)
             try container.encode(number, forKey: .gameNumber)
         }

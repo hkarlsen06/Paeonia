@@ -45,7 +45,7 @@ struct AccessibilityPresentation: DynamicProperty {
 #if DEBUG
 extension EnvironmentValues {
     /// Only Paeonia's optional presentation reads this fixture. Native accessibility stays active.
-    @Entry var scenarioAssistiveTechnologyEnabled: Bool? = nil
+    @Entry var scenarioAssistiveTechnologyEnabled: Bool?
 }
 #endif
 

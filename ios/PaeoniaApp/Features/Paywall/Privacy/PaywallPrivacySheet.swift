@@ -200,7 +200,9 @@ struct PaywallPrivacySheet: View {
         }
     }
 
-    private func privateTopicsToggle(_ privateTopics: PaywallPrivateTopicsModel, name: String, isOn: Bool) -> some View {
+    private func privateTopicsToggle(
+        _ privateTopics: PaywallPrivateTopicsModel, name: String, isOn: Bool
+    ) -> some View {
         Toggle(isOn: Binding(
             get: { isOn },
             set: { isOn in

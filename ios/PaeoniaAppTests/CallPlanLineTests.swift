@@ -13,6 +13,7 @@ struct CallPlanLineTests {
 
     /// Tuesday 25 November 2026, 20:00 in Oslo.
     private var nextAt: Date {
+        // swiftlint:disable:next number_separator
         calendar.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 20)) ?? .now
     }
 

@@ -200,7 +200,8 @@ struct StoryEditorView: View {
     private var mediaView: some View {
         switch model.media {
         case let .photo(_, preview):
-            Image(uiImage: preview).resizable()
+            // The editor and the crop area label the photo for VoiceOver.
+            Image(uiImage: preview).resizable().accessibilityHidden(true)
         case .video:
             StoryPlayerLayerView(player: model.previewPlayer.player, videoGravity: .resizeAspect)
         case nil:

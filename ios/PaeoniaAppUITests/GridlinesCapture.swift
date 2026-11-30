@@ -22,7 +22,9 @@ final class GridlinesCapture: XCTestCase {
             let steps = scenario.split(separator: "@").map(String.init)
             let app = XCUIApplication()
             app.launchEnvironment["PAEONIA_SCENARIO"] = steps[0]
-            app.launchArguments = ["-paeonia-scenario-hide-controls", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            app.launchArguments = [
+                "-paeonia-scenario-hide-controls", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            ]
             app.launch()
             var screenshot = settledScreenshot()
             for label in steps.dropFirst() {

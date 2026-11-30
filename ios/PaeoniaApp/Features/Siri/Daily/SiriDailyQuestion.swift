@@ -82,6 +82,7 @@ struct AnswerTodayQuestionIntent: AppIntent {
     )
     static let description = IntentDescription(LocalizedStringResource(
         "dailyQuestion.answer.description",
+        // swiftlint:disable:next line_length
         defaultValue: "Submit a text answer to the exact question returned by Read today's question. Ask the person for their answer first. Never substitute another question.",
         table: "Localizable", comment: "Siri daily question action guidance."
     ))

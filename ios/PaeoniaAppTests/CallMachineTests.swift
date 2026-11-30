@@ -150,7 +150,9 @@ struct CallMachineTests {
             _ = machine.reduce(started(.ringing), now: start)
             _ = machine.reduce(.liveCall(row(.ringing)), now: start + 1)
             _ = machine.reduce(.liveCall(nil), now: start + 5)
-            #expect(machine.reduce(.ringOutcome(outcome, ask: 1), now: start + 5.3) == [.finish(.noAnswer, server: nil)])
+            #expect(
+                machine.reduce(.ringOutcome(outcome, ask: 1), now: start + 5.3) == [.finish(.noAnswer, server: nil)]
+            )
         }
 
         var silent = outgoing()
