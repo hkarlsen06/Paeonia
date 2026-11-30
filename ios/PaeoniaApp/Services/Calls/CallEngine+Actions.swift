@@ -209,25 +209,32 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
         center.session?.partnerCameras = sending
         for lane in CallCameraLane.allCases {
-            let feed = partnerCameraFeeds.lanes[lane]
             // A paused camera shows its own symbol instead of a blur.
-            feed.watchForStalls(sending.states[lane] == .on)
-            if sending.states[lane] == .off {
-                feed.forgetLatestFrame()
-            }
+            partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
         }
         // A lane that sends no frames, such as a paused one, has none to wait for.
         if sending.states[sending.main] == .on {
+            // The lane on screen keeps its last frame until the new main lane's first one replaces it.
+            forgetPartnerLanesOff(except: partnerCameraFeeds.mainLane)
             partnerCameraFeeds.setMainLaneAtItsNextFrame(sending.main) { [weak self] in
+                self?.forgetPartnerLanesOff(except: nil)
                 self?.partnerMainLaneShown(in: run)
             }
         } else {
+            forgetPartnerLanesOff(except: nil)
             partnerCameraFeeds.setMainLane(sending.main)
             partnerMainLaneShown(in: run)
         }
         updatePictureInPicture()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
+    }
+
+    private func forgetPartnerLanesOff(except shown: CallCameraLane?) {
+        guard let states = center?.session?.partnerCameras.states else { return }
+        for lane in CallCameraLane.allCases where lane != shown && states[lane] == .off {
+            partnerCameraFeeds.lanes[lane].forgetLatestFrame()
+        }
     }
 
     private func partnerMainLaneShown(in run: CallRun) {
