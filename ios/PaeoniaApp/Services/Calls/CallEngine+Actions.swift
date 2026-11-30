@@ -232,35 +232,16 @@ extension CallEngine: CallEngineActions {
         }
     }
 
-    /// A second camera opens the partner's picture into two, which waits for that camera's first
-    /// frame, so the picture that opens shows from the start (as `setMainLaneAtItsNextFrame` does
-    /// for the main lane). Everything else about their cameras takes effect at once.
+    /// The partner's `camera` message. The stage turns to it at once, and a lane that starts covers its
+    /// picture until its first frame (`CallSession.hearPartnerCameras`).
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
-        guard run === self.run, let shown = center?.session?.partnerCameras,
-              sending != (partnerCamerasPending ?? shown)
-        else { return }
-        partnerCamerasPending = nil
-        guard sending != shown else { return }
-        guard let opening = Self.openingLane(from: shown, to: sending) else {
-            return applyPartnerCameras(sending, in: run)
+        guard run === self.run, let center, let shown = center.session?.partnerCameras, shown != sending else { return }
+        if shown.sendsBoth != sending.sendsBoth {
+            for lane in CallCameraLane.allCases {
+                partnerCameraFeeds.lanes[lane].holdFrames(for: PaeoniaMotion.callTurnAwayDuration)
+            }
         }
-        partnerCamerasPending = sending
-        partnerCameraFeeds.afterNextFrame(of: opening) { [weak self] in
-            guard let self, partnerCamerasPending == sending else { return }
-            partnerCamerasPending = nil
-            applyPartnerCameras(sending, in: run)
-        }
-    }
-
-    /// The lane of a second camera that starts to send while one already shows.
-    private static func openingLane(from shown: CallCameraSending, to sending: CallCameraSending) -> CallCameraLane? {
-        guard shown.isOn else { return nil }
-        return CallCameraLane.allCases.first { shown.states[$0] == .off && sending.states[$0] == .on }
-    }
-
-    private func applyPartnerCameras(_ sending: CallCameraSending, in run: CallRun) {
-        guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
-        center.session?.partnerCameras = sending
+        center.session?.hearPartnerCameras(sending, showsFrame: partnerCameraFeeds.lanes.map(\.hasFrame))
         for lane in CallCameraLane.allCases {
             partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
             // A paused camera shows its own symbol instead of a blur.
@@ -285,8 +266,8 @@ extension CallEngine: CallEngineActions {
     }
 
     /// Empties the lanes that send nothing, so a camera that starts again later does not first show a
-    /// picture from before. A lane that stops keeps its last frame until the stage has closed its picture
-    /// (`PaeoniaMotion.callSplitDuration`), which would otherwise shrink to a line as a black tile.
+    /// picture from before. A lane that stops keeps its last frame until the stage has turned its picture
+    /// away or faded it (`PaeoniaMotion.callSplitDuration`), so it never shows as a black tile.
     private func forgetPartnerLanesOff(except shown: CallCameraLane?) {
         Task { [weak self] in
             try? await Task.sleep(for: PaeoniaMotion.callSplitDuration)
@@ -319,7 +300,13 @@ extension CallEngine: CallEngineActions {
 
     /// A lane of the partner's frames changed size, such as when they turn their phone. A new
     /// resolution in the same shape changes nothing on screen.
+    /// The first frame after a lane forgot its last one always reports its size, so a lane that starts
+    /// hears of its first frame here.
     func partnerVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
+        if center?.session?.partnerPictures[lane].isStarting == true {
+            center?.session?.partnerFrameShown(on: lane)
+            updatePictureInPicture()
+        }
         if lane == partnerCameraFeeds.mainLane {
             pictureInPicture.setVideoSize(size, of: .partner)
         }
@@ -351,6 +338,8 @@ extension CallEngine: CallEngineActions {
             pictureInPicture.setEnabled(false)
             return
         }
+        var shownCameras = session
+        shownCameras.partnerCameras = session.partnerCamerasShowingFrames
         let isTalking = switch session.phase {
         case .active, .reconnecting: true
         default: false
@@ -365,8 +354,8 @@ extension CallEngine: CallEngineActions {
         } else if session.partnerMainCamera == .on
             || (session.partnerMainCamera == .paused && partnerCameraFeeds.main.hasFrame) {
             .camera(
-                session.arrangement(of: .partner),
-                shapes: CallByLane { session.layoutAspectRatio(of: .partner($0), sideways: false) })
+                shownCameras.arrangement(of: .partner),
+                shapes: CallByLane { shownCameras.layoutAspectRatio(of: .partner($0), sideways: false) })
         } else {
             .photo
         }

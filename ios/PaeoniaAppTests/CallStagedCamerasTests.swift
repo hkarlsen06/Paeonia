@@ -81,3 +81,87 @@ struct CallCarriedOutPlanTests {
         #expect(carried.cropsPictures)
     }
 }
+
+/// The partner's stage turns on their `camera` message, and a camera of theirs that starts is covered until its
+/// first frame, whichever of the two comes first.
+@MainActor
+struct CallPartnerCamerasHeardTests {
+    private static let both = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
+
+    private static func oneCamera() -> CallSession {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.hearPartnerCameras(.oneCamera(.on), showsFrame: CallByLane(repeating: true))
+        return session
+    }
+
+    @Test func theTurnStartsOnTheMessageAndNotAgainAtTheFirstFrame() {
+        var session = Self.oneCamera()
+        let before = CallStageCameras(session)
+
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(first: true, second: false))
+        let heard = CallStageCameras(session)
+        session.partnerFrameShown(on: .second)
+
+        #expect(before.turning(to: heard) == [.partner])
+        #expect(heard.turning(to: CallStageCameras(session)).isEmpty)
+    }
+
+    @Test func aLaneThatStartsIsCoveredUntilItsFirstFrame() {
+        var session = Self.oneCamera()
+
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(first: true, second: false))
+
+        #expect(session.partnerPictures.second.isStarting)
+        #expect(!session.partnerPictures.first.isStarting)
+        #expect(session.partnerCamerasShowingFrames.states == CallCameraSending.oneCamera(.on).states)
+        #expect(session.partnerCamerasShowingFrames.main == .first)
+
+        session.partnerFrameShown(on: .second)
+
+        #expect(!session.partnerPictures.second.isStarting)
+        #expect(session.partnerCamerasShowingFrames == Self.both)
+    }
+
+    @Test func aFrameBeforeTheMessageShowsFromTheStart() {
+        var session = Self.oneCamera()
+        session.partnerFrameShown(on: .second)
+
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(repeating: true))
+
+        #expect(!session.partnerPictures.second.isStarting)
+    }
+
+    @Test func aRepeatedMessageKeepsTheCoverUntilTheFrame() {
+        var session = Self.oneCamera()
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(first: true, second: false))
+
+        var swapped = Self.both
+        swapped.main = .first
+        session.hearPartnerCameras(swapped, showsFrame: CallByLane(first: true, second: false))
+
+        #expect(session.partnerPictures.second.isStarting)
+    }
+
+    @Test func aStoppedLaneIsNotStarting() {
+        var session = Self.oneCamera()
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(first: true, second: false))
+
+        session.hearPartnerCameras(.oneCamera(.on), showsFrame: CallByLane(first: true, second: false))
+
+        #expect(!session.partnerPictures.second.isStarting)
+    }
+
+    @Test func onePhonesPairGivingWayToTheOthersTurnsBothInOneMotion() {
+        var session = Self.oneCamera()
+        var plan = CallCameraPlan.off
+        plan.mode = .bothCameras
+        session.localCameras = CallLocalCameras(
+            plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second),
+            lenses: CallByLane(first: .front, second: .back), planned: CallByLane(first: .front, second: .back))
+        let before = CallStageCameras(session)
+
+        session.hearPartnerCameras(Self.both, showsFrame: CallByLane(repeating: true))
+
+        #expect(before.turning(to: CallStageCameras(session)) == [.local, .partner])
+    }
+}

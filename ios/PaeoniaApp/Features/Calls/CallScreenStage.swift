@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The call screen's videos (`CallStageView`) over the whole window, with room left for the
 /// chevron's row and the controls. The previews and a fitted shared screen keep out of that room.
-/// It draws the stage `order` gives, except while this person's cameras spin (`CallStageSpin`).
+/// It draws the stage `order` gives, except while a video's cameras spin (`CallStageSpin`).
 struct CallScreenStage: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -46,7 +46,7 @@ struct CallScreenStage: View {
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                onCameraTap: onCameraTap, spinDegrees: spin.degrees, holdsOwn: spin.holdsOwn,
+                onCameraTap: onCameraTap, spinDegrees: spin.degrees, turning: spin.turning, holds: spin.holds,
                 placePill: placePill, openPlace: openPlace)
             // The whole display as the person sees it is what two pictures share, next to the main picture of
             // whichever phone sends both.

@@ -39,19 +39,19 @@ struct CallStageView: View {
     /// A tap on the person's own camera while it is the big video, where it landed on the video, and
     /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
     let onCameraTap: (CGPoint, Bool) -> Void
-    /// How far the spin has turned the person's own cameras (`CallStageSpin`).
+    /// How far the spin has turned the videos it turns (`CallStageSpin`).
     let spinDegrees: Double
-    /// The person's pictures sit where their tile was, laid out in the new arrangement
-    /// (`CallStageSpin.holdsOwn`).
-    let holdsOwn: Bool
+    let turning: Set<CallVideoSource>
+    /// The turning pictures sit where their tile was, laid out in the new arrangement (`CallStageSpin.holds`).
+    let holds: Bool
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
     @State private var pillSize = CGSize.zero
-    /// Where the person's own cameras' tile was laid out last while their pictures were not held.
-    @State private var ownTile: CallStageLayout.Tile?
+    /// Where each video's tile was laid out last while its pictures were not held.
+    @State private var tilesBefore: [CallVideoSource: CallStageLayout.Tile] = [:]
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
@@ -64,21 +64,21 @@ struct CallStageView: View {
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
             turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
-        let ownNow = layout.tiles[.local]
-        let held = holdsOwn ? ownTile : nil
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
             ForEach(stage.videos(in: session), id: \.self) { video in
                 if let placed = layout.videos[video] {
-                    let isOwn = video.source == .local
-                    let cell = isOwn ? held.flatMap { from in
-                        ownNow.map { placed.moved(from: $0, to: from, sideways: turn.isSideways) }
-                    } ?? placed : placed
+                    let turns = turning.contains(video.source)
+                    let now = layout.tiles[video.source]
+                    let held = turns && holds ? tilesBefore[video.source] : nil
+                    let cell = held.flatMap { from in
+                        now.map { placed.moved(from: $0, to: from, sideways: turn.isSideways) }
+                    } ?? placed
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
                     let spin = CallTileSpin(
-                        degrees: isOwn ? spinDegrees : 0, around: (held ?? ownNow)?.center, in: frame.size,
-                        isSideways: turn.isSideways, isHeld: isOwn && held != nil)
+                        degrees: turns ? spinDegrees : 0, around: (held ?? now)?.center, in: frame.size,
+                        isSideways: turn.isSideways, isHeld: held != nil)
                     self.tile(video, at: cell, spin: spin, isHidden: isHidden)
                 }
             }
@@ -99,8 +99,8 @@ struct CallStageView: View {
         // The pictures grow or shrink into a new shape as the frames of it arrive, such as when a phone turns.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: Self.frameShapes(session))
         .coordinateSpace(.named(Self.space))
-        .onChange(of: holdsOwn ? nil : ownNow, initial: true) { _, tile in
-            if let tile { ownTile = tile }
+        .onChange(of: holds ? nil : layout.tiles, initial: true) { _, tiles in
+            if let tiles { tilesBefore = tiles }
         }
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
@@ -314,17 +314,20 @@ private struct CallStageTile: View {
         CallStageVideoView(engine: engine, video: video)
             .overlay {
                 switch video {
-                case let .partner(lane): CallPartnerVideoCover(session: session, lane: lane, partnerName: partnerName)
+                case let .partner(lane):
+                    CallPartnerVideoCover(session: session, lane: lane, partnerName: partnerName)
+                    CallStartingCameraCover(isStarting: session.partnerPictures[lane].isStarting)
                 case .partnerScreen: CallPartnerScreenCover(session: session)
-                case let .local(lane): CallOwnCameraCover(isStarting: session.localCameras.isStarting(lane))
+                case let .local(lane): CallStartingCameraCover(isStarting: session.localCameras.isStarting(lane))
                 }
             }
     }
 }
 
-/// Covers a camera of this person's own while it starts, which takes a phone 0.5 to 2.3 s, so its picture
-/// never shows black or an old frame, and its first frame fades in.
-private struct CallOwnCameraCover: View {
+/// Covers a camera while it starts, this person's own or the partner's, which takes a phone 0.5 to 2.3 s, so
+/// its picture never shows black or an old frame, and its first frame fades in. The cover comes at once,
+/// because a picture that opens as it fades in would show black through it.
+private struct CallStartingCameraCover: View {
     let isStarting: Bool
 
     private static let fill = Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.2)
@@ -338,7 +341,7 @@ private struct CallOwnCameraCover: View {
                     .transition(.opacity)
             }
         }
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: isStarting)
+        .animation(isStarting ? nil : PaeoniaMotion.standardCurve(duration: 0.3), value: isStarting)
     }
 }
 

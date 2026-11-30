@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Puts a picture on the stage and moves it: its place (`CallTilePlacement`), and the turn of this
-/// person's own cameras while they spin (`CallStageSpin`). Edge on, the picture jumps to where its tile was,
-/// laid out in the new arrangement, and from there moves to its place with the spring that brings it round.
-/// While the partner's picture opens into their two cameras or closes again, the picture that shrinks waits for
-/// the one that grows to cover its place, so the stage's background never shows between them.
+/// Puts a picture on the stage and moves it: its place (`CallTilePlacement`), and the turn of a video's
+/// cameras while they spin (`CallStageSpin`). Edge on, the picture jumps to where its tile was, laid out in
+/// the new arrangement, and from there moves to its place with the spring that brings it round. While the
+/// partner's picture makes room for this person's turning tile or takes it back, the picture that shrinks
+/// waits for the one that grows to cover its place, so the stage's background never shows between them.
 struct CallTileMotion: ViewModifier {
     let cell: CallStageLayout.VideoTile
     /// Where the picture sits on screen, with any drag.

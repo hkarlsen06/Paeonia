@@ -60,9 +60,9 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
         if case .inset = self { true } else { false }
     }
 
-    /// The partner's other camera, while one picture shows. It keeps a closed tile beside it, so the
-    /// tile opens into its place as that camera starts and closes again as it stops, and no picture
-    /// has to appear from nothing.
+    /// The partner's other camera, while one picture shows. It keeps a closed tile beside it, so its view
+    /// is there before the camera starts, showing a frame that came before the partner's message, and the
+    /// turn opens it edge on (`CallStageSpin`) instead of making a picture from nothing.
     var closedSibling: CallStageVideo? {
         if case let .whole(.partner(lane)) = self { .partner(lane.other) } else { nil }
     }

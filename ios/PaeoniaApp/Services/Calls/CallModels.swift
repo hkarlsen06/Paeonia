@@ -271,6 +271,42 @@ nonisolated struct CallPicture: Equatable, Sendable {
     /// The lane sends, but no new frame has arrived for a moment, so the last one would stand
     /// still. The screens show it blurred instead.
     var isStalled = false
+    /// The lane turned on with no frame to show, and its first one has not come. On a phone it comes 0.5 to
+    /// 2.3 s after the `camera` message, so the stage covers the picture until then, as it covers this
+    /// person's own camera while it starts.
+    var isStarting = false
+}
+
+nonisolated extension CallSession {
+    /// The partner's `camera` message, which the stage turns to at once (`CallStageSpin`), so the turn
+    /// answers their flip. A lane that turns on with no frame on screen (`showsFrame`) starts, until
+    /// `partnerFrameShown`. A frame can come before the message, and then the lane shows it from the start.
+    mutating func hearPartnerCameras(_ sending: CallCameraSending, showsFrame: CallByLane<Bool>) {
+        for lane in CallCameraLane.allCases {
+            let isOn = sending.states[lane] == .on
+            let wasStarting = partnerPictures[lane].isStarting || partnerCameras.states[lane] == .off
+            partnerPictures[lane].isStarting = isOn && wasStarting && !showsFrame[lane]
+        }
+        partnerCameras = sending
+    }
+
+    /// A frame of the partner's `lane` shows here.
+    mutating func partnerFrameShown(on lane: CallCameraLane) {
+        partnerPictures[lane].isStarting = false
+    }
+
+    /// The partner's cameras without a lane that is still starting, as Picture in Picture shows them, so
+    /// a picture there opens only once it has something to show.
+    var partnerCamerasShowingFrames: CallCameraSending {
+        var cameras = partnerCameras
+        for lane in CallCameraLane.allCases where partnerPictures[lane].isStarting {
+            cameras.states[lane] = .off
+        }
+        if cameras.states[cameras.main] == .off, cameras.states[cameras.main.other] != .off {
+            cameras.main = cameras.main.other
+        }
+        return cameras
+    }
 }
 
 /// Whose end of the call has the weak connection.

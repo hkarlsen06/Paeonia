@@ -198,7 +198,7 @@ nonisolated extension CallTileArrangement {
     }
 
     /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
-    /// cameras meet, which it opens from, whichever of the two it becomes.
+    /// cameras meet, where it waits to open, whichever of the two it becomes.
     private static func closed(
         _ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat, mainRatio: CGFloat
     ) -> Cell {

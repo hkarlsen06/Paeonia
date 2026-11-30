@@ -31,6 +31,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// A camera is starting, so frames from the one before it wait out the switch instead of
     /// showing with the new camera's mirroring.
     @MainActor private var isWaitingForCamera = false
+    /// The newest frame while the views hold the one they show (`holdFrames`).
+    @MainActor private var heldFrame: LatestFrame?
+    @MainActor private var holds: Task<Void, Never>?
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
     @MainActor var onFrameSize: ((CGSize) -> Void)?
@@ -162,6 +165,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Empties every view, such as when a call ends.
     @MainActor
     func clear() {
+        holds?.cancel()
+        holds = nil
+        heldFrame = nil
         cropWait?.cancel()
         cropFollow = CallCropFollow()
         watchForStalls(false)
@@ -227,6 +233,23 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
+    /// The views keep the frame they show for `duration`, and then show the newest, as if it had just come.
+    /// The partner's pictures hold while their tile turns away (`CallStageSpin`), so frames cut to a new
+    /// shape for the arrangement it turns to land edge on, not on the picture as it starts to turn.
+    @MainActor
+    func holdFrames(for duration: Duration) {
+        holds?.cancel()
+        holds = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, let self else { return }
+            holds = nil
+            if let frame = heldFrame {
+                heldFrame = nil
+                show(frame.sample, rotation: frame.rotation, size: frame.size)
+            }
+        }
+    }
+
     /// Holds the picture still while the camera switches.
     @MainActor
     func cameraWillStart() {
@@ -243,6 +266,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     private func show(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, size: CGSize) {
         guard !isWaitingForCamera else { return }
+        guard holds == nil else {
+            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
+            return
+        }
         if stallWatch != nil {
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
@@ -350,43 +377,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
     private struct WeakVideoView {
         weak var view: CallVideoLayerView?
-    }
-}
-
-/// When a video's frames have stopped long enough that its last frame would stand still. A gap
-/// counts from 1 second, or from 3 times the usual gap between frames when the video is slow, up
-/// to 3 seconds, so video that runs at 1 or 2 frames a second on a weak connection is not
-/// called stalled between each frame. The freeze count in WebRTC's stats also starts from 3 times
-/// the average gap over the last 30 frames, with a floor of the average plus 150 ms, which suits a
-/// counter more than a blur on screen.
-nonisolated struct CallFrameGaps {
-    static let minStall: TimeInterval = 1
-    static let maxStall: TimeInterval = 3
-    static let averagedFrames = 30
-
-    private var lastFrame: TimeInterval?
-    private var intervals: [TimeInterval] = []
-
-    mutating func frameArrived(at time: TimeInterval) {
-        if let lastFrame {
-            intervals.append(time - lastFrame)
-            if intervals.count > Self.averagedFrames {
-                intervals.removeFirst()
-            }
-        }
-        lastFrame = time
-    }
-
-    /// Nothing is stalled before the first frame.
-    func isStalled(at time: TimeInterval) -> Bool {
-        guard let lastFrame else { return false }
-        return time - lastFrame >= threshold
-    }
-
-    private var threshold: TimeInterval {
-        guard !intervals.isEmpty else { return Self.minStall }
-        let average = intervals.reduce(0, +) / Double(intervals.count)
-        return min(max(3 * average, Self.minStall), Self.maxStall)
     }
 }
 

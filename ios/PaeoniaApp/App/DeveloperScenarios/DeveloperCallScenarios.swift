@@ -38,7 +38,7 @@
       callDualPartner, callDualPartnerSideways, callDualPartnerSenderTurned, callDualPartnerBothTurned,
       callDualBlockedSharing,
       callDualOwnTurnMotion, callDualPartnerTurnMotion, callDualOwnMotion, callDualOwnSidewaysMotion,
-      callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion,
+      callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion, callDualTakeoverMotion,
       callOwnCameraPartnerPlays,
       callDualOwnAway, callDualOwnSidewaysAway, callDualPartnerAway, callDualPartnerSidewaysAway,
     ]

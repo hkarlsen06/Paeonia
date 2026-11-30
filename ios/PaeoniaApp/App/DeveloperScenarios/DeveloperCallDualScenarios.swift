@@ -199,7 +199,9 @@
     }
     static let callDualPartnerMotion = DeveloperScenario(
       "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
-      "Robin's picture opens into their two cameras and closes again, every few seconds", .calls
+      "Robin's picture spins round into their two cameras and back again, every few seconds, and their back "
+        + "camera shows a spinner until its first frame comes",
+      .calls
     ) { _ in
       DeveloperCallScreenHost(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
@@ -210,6 +212,32 @@
           DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
           DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
           DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
+        ])
+    }
+  }
+
+  /// For a recording: you send both cameras, and Robin starts sending both after you, so your pair gives way
+  /// and Robin's opens in the same turn (`CallTurns`). Robin stops a few seconds later.
+  nonisolated extension DeveloperScenario {
+    static let callDualTakeoverMotion = DeveloperScenario(
+      "call-dual-takeover-motion", "Call · Robin starts both cameras while you send both",
+      "Your two cameras turn back into your front camera as Robin's picture spins round into their two, "
+        + "in one motion, and Robin's spins back a few seconds later",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+          $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+          $0.runDeveloperCameras()
+        },
+        backCamera: DeveloperCallFixture.backCamera,
+        timeline: [
+          DeveloperCallStep(after: .seconds(4)) {
+            $0.camera.giveUpBoth()
+            DeveloperCallFixture.partnerSendsBothCameras(&$0)
+          },
+          DeveloperCallStep(after: .seconds(10)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
         ])
     }
   }

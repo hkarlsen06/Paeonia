@@ -81,6 +81,10 @@ enum PaeoniaMotion {
     /// shows between them.
     static let callGiveWayDelay: TimeInterval = 0.3
 
+    /// A call video's cameras turning away until they are edge on, the first part of their spin
+    /// (`CallStageSpin`), where the stage takes the new arrangement.
+    static let callTurnAwayDuration = Duration.milliseconds(150)
+
     /// From the partner's picture opening into two halves, or closing again, until it has settled: the wait
     /// of the picture that gives way, and the spring until it rests, which runs past its duration.
     static let callSplitDuration = Duration.seconds(callGiveWayDelay + callOverlaySpring.settlingDuration)

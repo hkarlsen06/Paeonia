@@ -22,7 +22,7 @@ nonisolated extension CallStageLayout {
         var overhang: EdgeInsets
 
         /// This picture's place in a tile at `from`, moved and scaled with the tile to `to`, such as while
-        /// this person's pictures hold where their tile was (`CallStageSpin.holdsOwn`). `sideways` says the
+        /// a turning video's pictures hold where their tile was (`CallStageSpin.holds`). `sideways` says the
         /// screen's axes are the person's turned a quarter.
         func moved(from: Tile, to: Tile, sideways: Bool) -> Self {
             let scale = (

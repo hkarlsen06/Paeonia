@@ -101,9 +101,6 @@ final class CallEngine {
     /// How big this phone shows each camera (`setCamerasShown`). Small until the call's overlay
     /// says otherwise, because nothing shows a camera before it does.
     var camerasShown = CallCamerasShown.small
-    /// The partner's cameras as they reported them last, while a second one waits for its first frame
-    /// (`partnerCamerasChanged`).
-    var partnerCamerasPending: CallCameraSending?
     /// The strip this screen shows the partner's second picture in, kept to tell a media session made
     /// after the call screen said it.
     var stripShape = CallStripShape.fallback

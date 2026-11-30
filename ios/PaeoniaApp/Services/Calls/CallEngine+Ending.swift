@@ -125,7 +125,6 @@ extension CallEngine {
         sounds.stopAll()
         CallAudio.stopEngine()
         partnerCameraFeeds.clear()
-        partnerCamerasPending = nil
         localCameraFeeds.clear()
         partnerScreen.clear()
         CallSoundHistory.shared.clear()
