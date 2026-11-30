@@ -106,13 +106,11 @@
       phase: DeveloperCallFixture.active
     ) { $0.camera.isOn = true }
     static let callVideoBackCamera = screen(
-      "call-video-back-camera", "Call · back camera", "Your back camera on, with the flashlight and the zoom slider",
+      "call-video-back-camera", "Call · back camera",
+      "Your back camera alone, on a phone that can't send both, with the flashlight, the zoom slider and flip",
       phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
     ) {
-      $0.camera.isOn = true
-      $0.partnerCameras = .oneCamera(.on)
-      $0.partnerPictures.first.aspectRatio = 9.0 / 16
-      $0.camera.mode = .single(.back)
+      DeveloperCallFixture.backCameraAlone(&$0)
     }
     static let callReconnecting = screen(
       "call-reconnecting", "Call · reconnecting", "The connection dropped and the phones try again",
@@ -258,10 +256,7 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.camera.isOn = true
-          $0.partnerCameras = .oneCamera(.on)
-          $0.partnerPictures.first.aspectRatio = 9.0 / 16
-          $0.camera.mode = .single(.back)
+          DeveloperCallFixture.backCameraAlone(&$0)
         },
         backCamera: DeveloperCallFixture.backCamera, game: true, partnerMoves: true,
         partnerPlays: true)
@@ -602,8 +597,8 @@
     func setMuted(_: Bool) {}
     func toggleSpeaker() {}
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
-    func flipCamera() { center?.developerCameras { $0.camera.mode = $0.camera.mode.flipped } }
-    func setBothCameras(_ isOn: Bool) { center?.developerCameras { $0.camera.setBoth(isOn) } }
+    func flipCamera() { center?.developerCameras { $0.camera.flip() } }
+    func swapCameras() { center?.developerCameras { $0.camera.swapMain() } }
     func refreshCallContext() {}
     func holdEnded() {}
 

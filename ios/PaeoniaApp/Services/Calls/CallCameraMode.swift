@@ -35,26 +35,31 @@ nonisolated enum CallCameraMode: Equatable, Sendable {
     var isBoth: Bool {
         if case .both = self { true } else { false }
     }
-
-    /// The flip button: the other camera alone, or with both running the other one as main.
-    var flipped: Self {
-        switch self {
-        case let .single(lens): .single(lens.other)
-        case let .both(main): .both(main: main.other)
-        }
-    }
 }
 
 /// What the person asked for. The mode stays while the camera is off, and while the policy runs
-/// one camera of two, so both come back by themselves.
+/// one camera of two, so both come back by themselves. Back means both, as in FaceTime: the back
+/// camera is only ever asked for together with the front one, and only a block (`CallCameraPolicy`)
+/// narrows it to the back camera alone. So the choice is the front camera alone or both cameras.
 nonisolated struct CallCameraChoice: Equatable, Sendable {
     var isOn = false
-    var mode = CallCameraMode.single(.front)
+    private(set) var mode = CallCameraMode.single(.front)
 
-    /// Turning both off keeps the main camera.
-    mutating func setBoth(_ isOn: Bool) {
-        guard isOn != mode.isBoth else { return }
-        mode = isOn ? .bothCameras : .single(mode.main)
+    init(isOn: Bool = false, mode: CallCameraMode = .single(.front)) {
+        self.isOn = isOn
+        self.mode = mode == .single(.back) ? .bothCameras : mode
+    }
+
+    /// The flip button: from the front camera alone to both, with the back one as main, and from
+    /// both, whichever is main, back to the front camera alone.
+    mutating func flip() {
+        mode = mode.isBoth ? .single(.front) : .bothCameras
+    }
+
+    /// A tap on the small camera: the two trade places. One camera has none to trade with.
+    mutating func swapMain() {
+        guard case let .both(main) = mode else { return }
+        mode = .both(main: main.other)
     }
 }
 

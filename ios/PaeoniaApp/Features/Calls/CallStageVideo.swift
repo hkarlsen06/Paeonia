@@ -93,10 +93,13 @@ nonisolated extension CallSession {
         return localCameras.lenses[lane]
     }
 
-    /// This phone can run both cameras, so the call screen offers the button for it. While something
-    /// stops them for now, such as a share, the button shows and says why.
-    var offersBothCameras: Bool {
-        localCameras.plan.bothBlock != .unsupported
+    /// What the flip button does now, for VoiceOver: from the front camera to both, or to the back
+    /// camera alone while something stops both, and from the back camera back to the front one.
+    var flipHint: LocalizedStringResource {
+        switch localCameras.plan.mode {
+        case .single(.front), nil: localCameras.plan.bothBlock == nil ? .callsFlipCameraToBoth : .callsFlipCameraToBack
+        case .single(.back), .both: .callsFlipCameraToFront
+        }
     }
 
     /// The width of `video` over its height as its frames stand upright, or nil before its first one.

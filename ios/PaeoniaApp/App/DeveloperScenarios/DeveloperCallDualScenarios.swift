@@ -67,8 +67,8 @@
     }
     static let callOwnCameraPartnerPlays = DeveloperScenario(
       "call-own-camera-partner-plays", "Call · your camera fills the ringing call while Robin plays",
-      "Robin is in Four in a Row, and the pill that names the game sits above the both cameras and flip "
-        + "buttons instead of sharing their height",
+      "Robin is in Four in a Row, and the pill that names the game sits above the flip button "
+        + "instead of sharing its height",
       .calls
     ) { _ in
       DeveloperCallLocalFlow(
@@ -80,9 +80,9 @@
         partnerPlays: true)
     }
     static let callDualBlockedSharing = screen(
-      "call-dual-blocked-sharing", "Call · both cameras while you share your screen",
-      "You asked for both cameras and then shared your screen, so the back camera sends alone and the "
-        + "both cameras button above the call's buttons is lit and dimmed",
+      "call-dual-blocked-sharing", "Call · flipped to both cameras while you share your screen",
+      "You flipped to the back camera and then shared your screen, so the back camera sends alone, with "
+        + "the flashlight, the zoom slider and the flip button above the call's buttons",
       phase: .ringing, backCamera: DeveloperCallFixture.backCamera
     ) {
       $0.isVideo = true
@@ -92,14 +92,14 @@
     }
   }
 
-  /// For a recording: Robin sends one camera and you start with your front camera. You turn both cameras on,
-  /// swap which is main, turn them off and turn them on again, each a few seconds after the last.
+  /// For a recording: Robin sends one camera and you start with your front camera. You flip to both cameras,
+  /// swap which is main, flip back to the front camera and flip to both again, each a few seconds after the last.
   nonisolated extension DeveloperScenario {
     private static let ownMotionTimeline = [
-      DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
-      DeveloperCallStep(after: .seconds(7)) { $0.camera.mode = $0.camera.mode.flipped },
-      DeveloperCallStep(after: .seconds(11)) { $0.camera.setBoth(false) },
-      DeveloperCallStep(after: .seconds(15)) { $0.camera.setBoth(true) },
+      DeveloperCallStep(after: .seconds(3)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(7)) { $0.camera.swapMain() },
+      DeveloperCallStep(after: .seconds(11)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(15)) { $0.camera.flip() },
     ]
 
     private static func callDualOwnMotion(
@@ -119,19 +119,19 @@
     }
 
     static let callDualOwnMotion = callDualOwnMotion(
-      "call-dual-own-motion", "Call · you turn both cameras on and off",
-      "Your camera spins as the stage opens into Robin's picture and yours, a tap on the small camera swaps the "
-        + "two, and both close and open again, every few seconds")
+      "call-dual-own-motion", "Call · you flip to both cameras and back",
+      "Your camera spins as the flip button opens the stage into Robin's picture and yours, a tap on the small "
+        + "camera swaps the two, and flip closes it and opens it again, every few seconds")
     static let callDualOwnSidewaysMotion = callDualOwnMotion(
-      "call-dual-own-sideways-motion", "Call · you turn both cameras on and off on the phone's side",
-      "The same as turning both cameras on and off, with the phone held with its top to the left", turn: .left)
+      "call-dual-own-sideways-motion", "Call · you flip to both cameras and back on the phone's side",
+      "The same as flipping to both cameras and back, with the phone held with its top to the left", turn: .left)
     static let callDualOwnQuickMotion = callDualOwnMotion(
-      "call-dual-own-quick-motion", "Call · you turn both cameras on and straight off again",
-      "You turn both cameras off while they are still turning on, so the stage turns back as soon as it has "
+      "call-dual-own-quick-motion", "Call · you flip to both cameras and straight back",
+      "You flip back to the front camera while both are still turning on, so the stage turns back as soon as it has "
         + "landed, with no jump",
       timeline: [
-        DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
-        DeveloperCallStep(after: .seconds(3.4)) { $0.camera.setBoth(false) },
+        DeveloperCallStep(after: .seconds(3)) { $0.camera.flip() },
+        DeveloperCallStep(after: .seconds(3.4)) { $0.camera.flip() },
       ])
     static let callDualOwnTurnMotion = DeveloperScenario(
       "call-dual-own-turn-motion", "Call · you send both cameras and Robin turns their phone",
@@ -215,6 +215,15 @@
       }
     }
 
+    /// Your back camera sends alone, as on a phone that can't send both, with Robin's one camera.
+    static func backCameraAlone(_ session: inout CallSession) {
+      session.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+      session.partnerCameras = .oneCamera(.on)
+      session.partnerPictures.first.aspectRatio = 9.0 / 16
+      session.localCameras.plan.bothBlock = .unsupported
+      session.runDeveloperCameras()
+    }
+
     /// Robin's second camera stops, and the front camera on the first lane shows as it did.
     static func partnerSendsOneCamera(_ session: inout CallSession) {
       session.partnerCameras = .oneCamera(.on)
@@ -225,13 +234,15 @@
 
   nonisolated extension CallSession {
     /// What this phone's cameras do and send for the person's choice, under the share, sleep mode and
-    /// partner's cameras the session shows on a cool phone that can run both, as the media session
-    /// reports it. The front camera is on the first lane and the back camera on the second. Robin's
-    /// lone camera turns wide while this phone sends both, as their phone would.
+    /// partner's cameras the session shows on a cool phone that can run both (unless the plan says it
+    /// can't, which this keeps), as the media session reports it. The front camera is on the first lane
+    /// and the back camera on the second. Robin's lone camera turns wide while this phone sends both, as
+    /// their phone would.
     mutating func runDeveloperCameras() {
       let plan = CallCameraPolicy.plan(camera, CallCameraConditions(
-        canRunBoth: true, isSharingScreen: isSharingScreen, isSleepModeOn: sleep.isOn, heat: .normal,
-        partnerSendsBoth: partnerCameras.sendsBoth, isTurned: localCameras.plan.usesSquares, partnerIsTurned: false))
+        canRunBoth: localCameras.plan.bothBlock != .unsupported, isSharingScreen: isSharingScreen,
+        isSleepModeOn: sleep.isOn, heat: .normal, partnerSendsBoth: partnerCameras.sendsBoth,
+        isTurned: localCameras.plan.usesSquares, partnerIsTurned: false))
       let lenses = plan.mode?.lenses ?? []
       let states = CallByLane<CallCameraState> { lane in
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off

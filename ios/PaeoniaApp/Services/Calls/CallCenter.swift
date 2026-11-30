@@ -20,10 +20,11 @@ protocol CallEngineActions: AnyObject {
     /// the call screen shows the system route picker instead.
     func toggleSpeaker()
     func setCameraOn(_ isOn: Bool)
-    /// Switches the camera that runs alone, or with both running, which one is main.
+    /// The flip button: from the front camera to both cameras, and from both back to the front camera
+    /// (`CallCameraChoice.flip`). Both run only while `CallCameraPolicy` lets them.
     func flipCamera()
-    /// Runs both cameras, or the main one alone. Both run only while `CallCameraPolicy` lets them.
-    func setBothCameras(_ isOn: Bool)
+    /// With both cameras running, makes the small one the main one and the main one the small one.
+    func swapCameras()
     /// Shows the system's screen sharing picker. Sharing starts once the person chooses there, and
     /// `CallSession.screenShare` says how the start goes. Nothing else can start a share.
     func startScreenShare()

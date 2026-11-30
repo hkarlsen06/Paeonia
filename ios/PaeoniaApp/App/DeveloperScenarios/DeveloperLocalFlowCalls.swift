@@ -155,12 +155,12 @@
     }
 
     func flipCamera() {
-      center?.developerCameras { $0.camera.mode = $0.camera.mode.flipped }
+      center?.developerCameras { $0.camera.flip() }
       updateBackCamera()
     }
 
-    func setBothCameras(_ isOn: Bool) {
-      center?.developerCameras { $0.camera.setBoth(isOn) }
+    func swapCameras() {
+      center?.developerCameras { $0.camera.swapMain() }
       updateBackCamera()
     }
 

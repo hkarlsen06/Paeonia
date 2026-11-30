@@ -44,7 +44,7 @@ struct CallCameraPlanTests {
 
     @Test func bothCamerasComeBackWhenTheBlockLifts() {
         var choice = CallCameraChoice(isOn: true, mode: .single(.front))
-        choice.setBoth(true)
+        choice.flip()
         var conditions = Self.cool
         conditions.heat = .warm
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
@@ -59,15 +59,46 @@ struct CallCameraPlanTests {
         #expect(off.bothBlock == .unsupported)
     }
 
-    @Test func turningBothOffKeepsTheMainCamera() {
-        var choice = CallCameraChoice(isOn: true, mode: .both(main: .front))
-        choice.setBoth(false)
-        #expect(choice.mode == .single(.front))
+    @Test func theBackCameraIsNeverAskedForAlone() {
+        #expect(CallCameraChoice(isOn: true, mode: .single(.back)).mode == .both(main: .back))
+        for isOn in [true, false] {
+            let plan = Self.plan(.single(.back), isOn: isOn)
+            #expect(plan.mode == (isOn ? .both(main: .back) : nil))
+        }
     }
 
-    @Test func theFlipSwitchesTheCameraAloneOrWhichOfBothIsMain() {
-        #expect(CallCameraMode.single(.front).flipped == .single(.back))
-        #expect(CallCameraMode.both(main: .back).flipped == .both(main: .front))
+    @Test func theFlipGoesFromTheFrontCameraToBothAndFromBothBackToTheFrontCamera() {
+        var choice = CallCameraChoice(isOn: true)
+        choice.flip()
+        #expect(choice.mode == .both(main: .back))
+        choice.flip()
+        #expect(choice.mode == .single(.front))
+        choice.swapMain()
+        #expect(choice.mode == .single(.front), "one camera has none to trade places with")
+        choice.flip()
+        choice.swapMain()
+        #expect(choice.mode == .both(main: .front))
+        choice.flip()
+        #expect(choice.mode == .single(.front), "from both, whichever is main")
+    }
+
+    @Test func aBlockOrAPhoneThatCantRunBothFlipsBetweenTheFrontAndTheBackCameraAlone() {
+        for block: (inout CallCameraConditions) -> Void in [{ $0.canRunBoth = false }, { $0.isSharingScreen = true }] {
+            var conditions = Self.cool
+            block(&conditions)
+            var choice = CallCameraChoice(isOn: true)
+            #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.front))
+            choice.flip()
+            #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
+            choice.flip()
+            #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.front))
+        }
+    }
+
+    @Test func swappingTheCamerasKeepsBothRunningWithTheOtherOneMain() {
+        var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
+        choice.swapMain()
+        #expect(Self.plan(choice.mode).mode == .both(main: .front))
     }
 
     @Test func bothCamerasSendTheMainTallAndTheOtherWideAndALoneCameraWideOnlyForAPartnerWithBoth() {

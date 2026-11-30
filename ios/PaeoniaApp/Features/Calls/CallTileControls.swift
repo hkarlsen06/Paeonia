@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The flip button and the zoom slider inside the picture of this person's both cameras: flip in the
-/// bottom corner and the slider, the same one a lone back camera has above the call's buttons, in the
-/// bottom middle, where FaceTime has its zoom. Both are as tall as the call's own buttons
-/// (`PaeoniaSpacing.compactButtonHeight`) and sit the same distance from the picture's edge as those
-/// buttons sit from the screen's, so on a phone on its side the chevron, flip and slider share one center
-/// line along the edge.
+/// On a phone on its side, the flip button and the zoom slider inside the picture of this person's both
+/// cameras: flip in the bottom corner and the slider, the same one a lone back camera has, beside it. Both
+/// are as tall as the call's own buttons (`PaeoniaSpacing.compactButtonHeight`) and sit the same distance
+/// from the picture's edge as those buttons sit from the screen's, so the chevron, flip and slider share
+/// one center line along the edge. Upright, they are in the row above the call's buttons
+/// (`CallCameraControls`).
 struct CallTileControls: View {
     /// The back camera's zoom, while it is the main picture.
     let zoom: CameraZoom?
@@ -13,10 +13,7 @@ struct CallTileControls: View {
     /// (`CallStageLayout.VideoTile.overhang`), which these keep out of, so they stay clear of the home
     /// indicator, the rounded corners and the call's buttons.
     let overhang: EdgeInsets
-    /// How far in the call's buttons start their row above (`CallControls.circleInset`), so on an
-    /// upright phone flip lines up with the flashlight button over the call's buttons. A phone on its
-    /// side lines flip up with the chevron instead, so it has none.
-    var leadingAlignment: CGFloat = 0
+    let flipHint: LocalizedStringResource
     let setZoom: (Double) -> Void
     let flip: () -> Void
 
@@ -50,7 +47,7 @@ struct CallTileControls: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(EdgeInsets(
-            top: Self.edge(overhang.top), leading: Self.edge(overhang.leading) + leadingAlignment,
+            top: Self.edge(overhang.top), leading: Self.edge(overhang.leading),
             bottom: Self.edge(overhang.bottom), trailing: Self.edge(overhang.trailing)))
     }
 
@@ -59,7 +56,7 @@ struct CallTileControls: View {
     }
 
     private var flipButton: some View {
-        CallFlipButton(flip: flip, face: Self.height, margin: 0)
+        CallFlipButton(hint: flipHint, flip: flip, face: Self.height, margin: 0)
     }
 
     private func slider(_ zoom: CameraZoom) -> some View {

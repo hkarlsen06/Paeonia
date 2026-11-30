@@ -106,13 +106,14 @@ struct CallStageView: View {
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
-        // Both cameras show their controls in their own picture, where FaceTime has them.
-        let controlsInTile = isBig && source == .local && isPrimary && session.arrangement(of: .local).isInset
+        // On a phone on its side both cameras show their controls in their own picture.
+        let controlsInTile = isBig && source == .local && isPrimary && turn.isSideways
+            && session.arrangement(of: .local).isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
             .overlay(alignment: .bottomTrailing) {
                 if source == .local, !isBig, isPrimary {
-                    CallFlipButton { flip() }
+                    CallFlipButton(hint: session.flipHint) { flip() }
                         .transition(.opacity)
                 }
             }
@@ -123,7 +124,7 @@ struct CallStageView: View {
             // The big video leaves its taps to the call screen, which hides and shows the controls.
             // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
-            .gesture(TapGesture().onEnded { flip() }, including: swapsPictures ? .all : .subviews)
+            .gesture(TapGesture().onEnded { swap() }, including: swapsPictures ? .all : .subviews)
             .gesture(drag, including: swaps)
             // Before the drag and the call screen's swipe down, which see only one finger.
             .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
@@ -131,7 +132,7 @@ struct CallStageView: View {
                 video: video, partnerName: partnerName, isPrimary: isPrimary, value: accessibilityValue(of: video),
                 hint: accessibilityHint(isMain: isBig, toggles: toggles != nil),
                 isButton: !isBig || toggles != nil || swapsPictures,
-                onActivate: { if !isBig { bringForward(source) } else if swapsPictures { flip() } else { toggles?() } },
+                onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
                 onFlip: { flip() }))
             // Outside the tile's one accessibility element, so VoiceOver reaches them.
             .overlay { if controlsInTile { tileControls(of: video, overhang: cell.overhang) } }
@@ -156,12 +157,13 @@ struct CallStageView: View {
 
     private func flip() { engine.flipCamera() }
 
+    private func swap() { engine.swapCameras() }
+
     /// The zoom is the back camera's, so it shows only on the picture of that camera.
     private func tileControls(of video: CallStageVideo, overhang: EdgeInsets) -> some View {
         CallTileControls(
             zoom: session.lens(of: video) == .back ? zoom : nil, overhang: overhang,
-            leadingAlignment: CallStageLayout.buttonsAlignment(frameWidth: frame.width, turn: turn),
-            setZoom: engine.setBackCameraZoom, flip: flip)
+            flipHint: session.flipHint, setZoom: engine.setBackCameraZoom, flip: flip)
     }
 
     private func accessibilityHint(isMain: Bool, toggles: Bool) -> Text {
@@ -413,6 +415,7 @@ struct CallPartnerScreenCover: View {
 /// Switches between the front and the back camera. It sits on the person's own preview, where
 /// FaceTime has it, and turns with the preview.
 struct CallFlipButton: View {
+    let hint: LocalizedStringResource
     let flip: () -> Void
     /// The circle's size, and the target around it. A button in a row of controls is as tall as they
     /// are and has no margin, so its edges are the row's.
@@ -432,6 +435,7 @@ struct CallFlipButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.callsFlipCamera))
+        .accessibilityHint(Text(hint))
         .accessibilityIdentifier("calls.flip")
     }
 }

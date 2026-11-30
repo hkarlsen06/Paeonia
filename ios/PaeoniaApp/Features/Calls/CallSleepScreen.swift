@@ -211,7 +211,7 @@ struct CallSleepScreen: View {
         return CallVideoView(engine: engine, source: .local)
             .frame(width: size.width, height: size.height)
             .overlay(alignment: .bottomTrailing) {
-                CallFlipButton { engine.flipCamera() }
+                CallFlipButton(hint: session.flipHint) { engine.flipCamera() }
             }
             .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .simultaneousGesture(TapGesture().onEnded { touches += 1 })

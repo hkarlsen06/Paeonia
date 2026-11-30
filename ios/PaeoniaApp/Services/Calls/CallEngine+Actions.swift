@@ -65,12 +65,12 @@ extension CallEngine: CallEngineActions {
 
     func flipCamera() {
         guard let run, !run.isFinished else { return }
-        changeCamera(in: run) { $0.mode = $0.mode.flipped }
+        changeCamera(in: run) { $0.flip() }
     }
 
-    func setBothCameras(_ isOn: Bool) {
+    func swapCameras() {
         guard let run, !run.isFinished else { return }
-        changeCamera(in: run) { $0.setBoth(isOn) }
+        changeCamera(in: run) { $0.swapMain() }
     }
 
     private func changeCamera(in run: CallRun, _ change: (inout CallCameraChoice) -> Void) {

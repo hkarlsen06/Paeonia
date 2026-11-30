@@ -5329,78 +5329,6 @@
         }
       }
     },
-    "calls.bothCameras" : {
-      "comment" : "VoiceOver label of the button on the call screen that turns the person's second camera on or off, so the front and the back camera both send. It sits beside the flip camera button during a video call.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Both cameras"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Begge kameraene"
-          }
-        }
-      }
-    },
-    "calls.bothCameras.heat" : {
-      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because the phone is warm or in Low Power Mode. Two cameras would use too much power, so only one camera sends.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not while your phone is warm or saving power."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ikke mens telefonen er varm eller sparer strøm."
-          }
-        }
-      }
-    },
-    "calls.bothCameras.sharingScreen" : {
-      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because the person shares their screen. Only one camera can send during a share.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not while you share your screen."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ikke mens du deler skjermen."
-          }
-        }
-      }
-    },
-    "calls.bothCameras.sleepMode" : {
-      "comment" : "VoiceOver hint on the both cameras button while it is dimmed because sleep mode is on. Only one camera can send in sleep mode.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not in sleep mode."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ikke i søvnmodus."
-          }
-        }
-      }
-    },
     "calls.bubble.accessibilityLabel" : {
       "comment" : "VoiceOver label of the small call bubble over the app. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -6518,7 +6446,7 @@
       }
     },
     "calls.flipCamera" : {
-      "comment" : "Small round button on the person's own camera preview during a video call, and a VoiceOver action on their own camera. Switches between the front and the back camera.",
+      "comment" : "Round button above the call's buttons, or on the person's own camera preview, during a video call, and a VoiceOver action on their own camera. Flips between the front camera and the back camera with the front one.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -6531,6 +6459,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snu kameraet"
+          }
+        }
+      }
+    },
+    "calls.flipCamera.toBack" : {
+      "comment" : "VoiceOver hint on the flip camera button during a video call while the front camera sends alone and the phone can't send both cameras now, such as while the person shares their screen. Flipping sends the back camera alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switches to the back camera."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytter til bakkameraet."
+          }
+        }
+      }
+    },
+    "calls.flipCamera.toBoth" : {
+      "comment" : "VoiceOver hint on the flip camera button during a video call while the front camera sends alone. Flipping then sends both cameras, the back one as the big picture and the front one small.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends both cameras."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sender begge kameraene."
+          }
+        }
+      }
+    },
+    "calls.flipCamera.toFront" : {
+      "comment" : "VoiceOver hint on the flip camera button during a video call while the back camera sends, alone or with the front one. Flipping goes back to sending the front camera alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes back to the front camera."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Går tilbake til frontkameraet."
           }
         }
       }
