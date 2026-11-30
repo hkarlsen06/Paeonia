@@ -5,8 +5,9 @@ import UIKit
 
 /// Which location feeds should run right now. Kept pure so the rules are testable.
 nonisolated struct LocationUpdatePlan: Equatable, Sendable {
-    /// A live feed while the app is on screen.
-    let watchesWhileOpen: Bool
+    /// One position a minute while the app is on screen
+    /// (`RoutineLocationThrottle.openCheckInterval`).
+    let checksWhileOpen: Bool
     /// iOS's significant-change service, which wakes Paeonia after the phone
     /// moves a good distance (roughly 500 m or more), even when it is closed.
     let watchesWhileClosed: Bool
@@ -19,7 +20,7 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
         case always
     }
 
-    /// A pause stops the live feed while the app is open. The significant-change
+    /// A pause stops the checks while the app is open. The significant-change
     /// service keeps running, so iOS can still relaunch the app, but the uploader
     /// sends nothing until the pause ends. Sharing stays on, so a pause never
     /// clears the choice for updates while closed.
@@ -48,26 +49,27 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
             nil
         }
         return Self(
-            watchesWhileOpen: isAppActive && sharingEnabled == true && !isPaused && hasIdentity && isAuthorized,
+            checksWhileOpen: isAppActive && sharingEnabled == true && !isPaused && hasIdentity && isAuthorized,
             watchesWhileClosed: wantsClosedUpdates && authorization == .authorizedAlways,
             sessionGoal: sessionGoal
         )
     }
 }
 
-/// Owns the location feeds that run without a tap. While the app is open, a
-/// live feed reports moves of 25 m or more and hands them to the location view
-/// model, which sends each one through the outbox.
-/// When the person turns on updates while closed and allows Always, iOS wakes
-/// the app after bigger moves and `BackgroundLocationUploader` sends the
+/// Owns the location updates that run without a tap. While the app is open, the
+/// location view model looks up one position a minute and sends it through the
+/// outbox. The developer chose this over a continuous feed, which kept GPS on
+/// for as long as the app was open and cost a few percent of a CPU core during
+/// calls. When the person turns on updates while closed and allows Always, iOS
+/// wakes the app after bigger moves and `BackgroundLocationUploader` sends the
 /// position directly.
 ///
-/// A `CLServiceSession` backs each feed. iOS 18 and later only honor Always
+/// A `CLServiceSession` backs both. iOS 18 and later only honor Always
 /// access while the app holds one, and a session must be taken again at every
 /// launch, including a relaunch in the background, because Core Location waits
 /// only a few seconds for it. `resumeAfterLaunch` does that through `apply`.
 /// The app does not set `NSLocationRequireExplicitServiceSession`, so iOS also
-/// keeps its own implicit when-in-use session for the open-app feed.
+/// keeps its own implicit when-in-use session for the open-app checks.
 ///
 /// No `location` background mode is used. The significant-change service does
 /// not need one, and it is far lighter on battery than continuous updates.
@@ -93,14 +95,10 @@ final class LocationUpdateController: NSObject {
     @ObservationIgnored private var uploader: BackgroundLocationUploader?
     @ObservationIgnored private let deviceStateReporter = LocationDeviceStateReporter()
     @ObservationIgnored private var deliveryTask: Task<Void, Never>?
-    /// Set by the root view. Positions found while the app is open go here.
-    @ObservationIgnored var onLocationWhileOpen: ((LocationPoint) async -> Void)?
-    /// Set by the root view. Called every 30 seconds while the live feed runs. The feed
-    /// reports only moves, so without this a phone standing still sent nothing and the
-    /// partner saw its place grow old during a call. The view model sends once the last
-    /// sent place is a minute old (`RoutineLocationThrottle`).
-    @ObservationIgnored var onStillOpen: (() async -> Void)?
-    @ObservationIgnored private var stillOpenTask: Task<Void, Never>?
+    /// Set by the root view. Called as soon as the checks start, so the partner
+    /// never waits a minute for a fresh place, then once a minute while they run.
+    @ObservationIgnored var onCheckWhileOpen: (() async -> Void)?
+    @ObservationIgnored private var openCheckTask: Task<Void, Never>?
 
     private(set) var authorization: CLAuthorizationStatus
     /// The person's choice on this phone. It only takes effect with Always access.
@@ -123,13 +121,8 @@ final class LocationUpdateController: NSObject {
         prefersUpdatesWhileClosed = defaults.bool(forKey: Key.prefersUpdatesWhileClosed)
         super.init()
         manager.delegate = self
-        // The live feed only runs while the app is on screen, and the significant-change
-        // service ignores both settings.
+        // For the one position after a pause ends. The significant-change service ignores it.
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        manager.distanceFilter = RoutineLocationThrottle.minimumDistanceMeters
-        // People share while walking, driving and riding transit, so no single
-        // activity type fits better than the default.
-        manager.activityType = .other
         deviceStateReporter.currentState = { [unowned self] in currentDeviceState }
         deviceStateReporter.handleAnswer = { [unowned self] state, kept in
             takeServerAnswer(to: state, kept: kept)
@@ -265,17 +258,15 @@ final class LocationUpdateController: NSObject {
         if plan.sessionGoal != appliedPlan?.sessionGoal {
             applySessionGoal(plan.sessionGoal)
         }
-        if plan.watchesWhileOpen != appliedPlan?.watchesWhileOpen {
-            stillOpenTask?.cancel()
-            if plan.watchesWhileOpen {
-                manager.startUpdatingLocation()
-                stillOpenTask = Task { [weak self] in
-                    while (try? await Task.sleep(for: .seconds(30))) != nil {
-                        await self?.onStillOpen?()
-                    }
+        if plan.checksWhileOpen != appliedPlan?.checksWhileOpen {
+            openCheckTask?.cancel()
+            openCheckTask = nil
+            if plan.checksWhileOpen {
+                openCheckTask = Task { [weak self] in
+                    repeat {
+                        await self?.onCheckWhileOpen?()
+                    } while (try? await Task.sleep(for: .seconds(RoutineLocationThrottle.openCheckInterval))) != nil
                 }
-            } else {
-                manager.stopUpdatingLocation()
             }
         }
         if plan.watchesWhileClosed != appliedPlan?.watchesWhileClosed {
@@ -323,11 +314,10 @@ final class LocationUpdateController: NSObject {
 
     private func deliver(_ location: LocationPoint) async {
         defer { awaitingResumeFix = false }
-        if UIApplication.shared.applicationState == .active {
-            await onLocationWhileOpen?(location)
-            return
-        }
-        guard appliedPlan?.watchesWhileClosed == true else {
+        // An open app sends through its own checks.
+        guard UIApplication.shared.applicationState != .active,
+              appliedPlan?.watchesWhileClosed == true
+        else {
             return
         }
 
@@ -466,7 +456,7 @@ extension LocationUpdateController: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_: CLLocationManager, didFailWithError _: any Error) {
-        // A missed position is fine. The feeds keep running and report the next move.
+        // A missed position is fine. The next check or significant move sends again.
         Task { @MainActor in
             awaitingResumeFix = false
         }

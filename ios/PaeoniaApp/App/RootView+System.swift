@@ -334,7 +334,7 @@ extension RootView {
         let identity: LocationIdentity
         /// `nil` until the sharing choice has loaded.
         let sharingEnabled: Bool?
-        /// Sharing is on but paused. The live feed stops until the pause ends.
+        /// Sharing is on but paused. The checks while open stop until the pause ends.
         let isSharingPaused: Bool
         let isAppActive: Bool
     }
@@ -351,10 +351,7 @@ extension RootView {
     func locationUpdateInputsChanged(to inputs: LocationUpdateInputs) {
         guard allowsSystemIntegrations else { return }
         let controller = LocationUpdateController.shared
-        controller.onLocationWhileOpen = { [locationViewModel] location in
-            await locationViewModel.submitObservedLocation(location)
-        }
-        controller.onStillOpen = { [locationViewModel] in
+        controller.onCheckWhileOpen = { [locationViewModel] in
             await locationViewModel.refreshOwnLocationIfSharingEnabled(
                 source: .foregroundOpen,
                 mayPromptForAuthorization: false

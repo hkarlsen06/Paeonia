@@ -29,7 +29,7 @@ Auth uses Sign in with Apple, Google Sign-In and a 6-digit code sent by email fo
 - Onboarding delivers real value instead of explaining the app. Every step makes something the couple sees or that feeds a widget or ritual. The person who starts the couple makes things before their partner joins (start date, first drawing, first answer), and the joining partner unwraps them. Keep the joiner's path short and about their partner. A joiner with a code never sees the paywall. Do not add intro carousels or ask for the partner's location.
 - Prefer forgiving streak rules over punitive engagement mechanics.
 - Make timezone behavior explicit for couple-shared rituals.
-- Location keeps each partner's latest position only, never a history. It updates while the app is open, and while it is closed only for a person who opts in. The map appears only after both partners opt in, and an old position stays on it (`LocationDisplayRecency`).
+- Location keeps each partner's latest position only, never a history. It updates about once a minute while the app is open, never continuously, because a continuous feed kept GPS on the whole time (2026-11-30). While the app is closed it updates only for a person who opts in. The map appears only after both partners opt in, and an old position stays on it (`LocationDisplayRecency`).
 
 ## Unfinished features
 

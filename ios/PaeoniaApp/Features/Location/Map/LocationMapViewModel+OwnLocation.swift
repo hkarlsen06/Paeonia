@@ -45,33 +45,6 @@ extension LocationMapViewModel {
         }
     }
 
-    /// A position from the live feed while the app is open. The feed reports
-    /// moves the size `RoutineLocationThrottle` sends, so each one is sent and
-    /// moves your avatar.
-    func submitObservedLocation(_ location: LocationPoint) async {
-        refreshAuthorizationState()
-        guard sharingEnabled,
-              !isSharingPaused,
-              authorizationState == .authorized,
-              let currentUserID = identity.currentUserID,
-              let coupleID = identity.coupleID,
-              let operationID = beginOperation(.refresh)
-        else {
-            return
-        }
-
-        let operationIdentity = identity
-        defer { finishOperation(operationID) }
-        // A position that fails to save is fine to miss. The next move sends again.
-        try? await queueOwnLocationIfDue(
-            location,
-            source: .foregroundOpen,
-            ownerUserID: currentUserID,
-            coupleID: coupleID,
-            ensureCurrent: { [self] in try requireCurrent(operationID, identity: operationIdentity) }
-        )
-    }
-
     private func captureAndQueueOwnLocation(
         source: LocationSharingSource,
         ownerUserID: UUID,

@@ -1,24 +1,25 @@
 import CoreLocation
 import Foundation
 
-/// Decides whether a *routine* location update (the app coming to the
-/// foreground) is worth writing to the backend.
+/// Paces *routine* location updates: how often the open app looks up the
+/// phone's place, and whether a place it found is worth writing to the backend.
 ///
-/// Without this, every scene activation queued an
+/// Without the check, every scene activation queued an
 /// `update_latest_partner_location` write — which then kicked off a full
-/// local-change sync — even when the user hadn't moved. Only foreground-open
-/// refreshes are throttled: a manual pull-to-refresh or a settings toggle
-/// always writes, because the user explicitly asked for a fresh position.
+/// local-change sync — even when the user hadn't moved. Only routine updates
+/// are throttled: a manual pull-to-refresh or a settings toggle always writes,
+/// because the user explicitly asked for a fresh position.
 nonisolated enum RoutineLocationThrottle {
+    /// While the app is open, `LocationUpdateController` asks for one position this often.
+    static let openCheckInterval: TimeInterval = 60
     /// Send a routine update only once the new fix is at least this much newer than the
-    /// last sent one… While the app is open, `LocationUpdateController.onStillOpen` asks
-    /// for a fix more often than this, so the place your partner sees stays about a
-    /// minute old even when you stand still. Comparing fix times, not the clock, keeps a
-    /// cached fix that iOS hands back again from being sent again.
-    static let minimumInterval: TimeInterval = 60
-    /// …unless the device has moved at least this far since that fix. The live feed reports
-    /// moves of this size too, so while the app is open every move it reports is sent, and
-    /// both avatars move in small steps.
+    /// last sent one… It sits below `openCheckInterval`, so each minute's position is sent
+    /// even when it comes back a few seconds sooner after its check than the last one did.
+    /// Comparing fix times, not the clock, keeps a cached fix that iOS hands back again
+    /// from being sent again.
+    static let minimumInterval: TimeInterval = 45
+    /// …unless the device has moved at least this far since that fix, as when the app
+    /// opens again a little way down the road.
     static let minimumDistanceMeters: CLLocationDistance = 25
 
     static func shouldSend(

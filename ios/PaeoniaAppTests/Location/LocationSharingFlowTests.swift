@@ -206,9 +206,19 @@ private func flowUUID(_ rawValue: String) -> UUID {
 }
 
 extension LocationSharingFlowTests {
-    // MARK: - Live feed while open
+    // MARK: - Checks while open
 
-    @Test func liveFeedSendsAMoveButNotTheSameSpotAgain() async throws {
+    /// What `LocationUpdateController` does once a minute while the app is open.
+    private func checkWhileOpen(
+        _ viewModel: LocationMapViewModel,
+        _ capture: ControlledLocationCapture,
+        finding location: LocationPoint
+    ) async {
+        capture.immediateResult = .success(location)
+        await viewModel.refreshOwnLocationIfSharingEnabled(source: .foregroundOpen, mayPromptForAuthorization: false)
+    }
+
+    @Test func checkWhileOpenSendsAMoveButNotTheSameSpotAgain() async throws {
         let visibilityStore = InMemoryLocationVisibilityRepository()
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
         try await visibilityStore.setViewerSharingEnabled(
@@ -217,27 +227,33 @@ extension LocationSharingFlowTests {
             isEnabled: true,
             updatedAt: Date(timeIntervalSince1970: 100)
         )
+        let capture = ControlledLocationCapture(authorizationState: .authorized)
         let viewModel = makeViewModel(
             visibilityStore: visibilityStore,
             ownLocationStore: ownLocationStore,
-            capture: ControlledLocationCapture(authorizationState: .authorized)
+            capture: capture
         )
         await viewModel.configure(identity: identity)
         let start = Date()
         let stored = { try await ownLocationStore.load(ownerUserID: self.ownerUserID, coupleID: self.coupleID) }
 
-        await viewModel.submitObservedLocation(LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start))
+        let first = LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start)
+        await checkWhileOpen(viewModel, capture, finding: first)
         #expect(try await stored()?.location.latitude == 59.91)
 
         // About 10 m away a few seconds later: nothing new to send.
-        await viewModel.submitObservedLocation(
-            LocationPoint(latitude: 59.9101, longitude: 10.75, capturedAt: start.addingTimeInterval(5))
+        await checkWhileOpen(
+            viewModel,
+            capture,
+            finding: LocationPoint(latitude: 59.9101, longitude: 10.75, capturedAt: start.addingTimeInterval(5))
         )
         #expect(try await stored()?.location.latitude == 59.91)
 
         // About 4 km away: sent right away.
-        await viewModel.submitObservedLocation(
-            LocationPoint(latitude: 59.95, longitude: 10.75, capturedAt: start.addingTimeInterval(10))
+        await checkWhileOpen(
+            viewModel,
+            capture,
+            finding: LocationPoint(latitude: 59.95, longitude: 10.75, capturedAt: start.addingTimeInterval(10))
         )
         #expect(try await stored()?.location.latitude == 59.95)
         #expect(try await stored()?.pendingOperationID != nil)
@@ -245,7 +261,7 @@ extension LocationSharingFlowTests {
 
     /// The map used to show only the last sent place, so on a tram your own avatar
     /// stood still and then jumped 250 m at a time.
-    @Test func liveFeedSendsEachMoveAndMovesYourPlace() async throws {
+    @Test func checkWhileOpenSendsAMoveAndMovesYourPlace() async throws {
         let visibilityStore = InMemoryLocationVisibilityRepository()
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
         try await visibilityStore.save(LocationVisibilitySnapshot(
@@ -261,18 +277,20 @@ extension LocationSharingFlowTests {
             updatedAt: Date(),
             refreshedAt: Date()
         ))
+        let capture = ControlledLocationCapture(authorizationState: .authorized)
         let viewModel = makeViewModel(
             visibilityStore: visibilityStore,
             ownLocationStore: ownLocationStore,
-            capture: ControlledLocationCapture(authorizationState: .authorized)
+            capture: capture
         )
         await viewModel.configure(identity: identity)
         let start = Date()
-        await viewModel.submitObservedLocation(LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start))
+        let first = LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: start)
+        await checkWhileOpen(viewModel, capture, finding: first)
 
         // About 50 m on, a few seconds later, as on a tram.
         let moved = LocationPoint(latitude: 59.9105, longitude: 10.75, capturedAt: start.addingTimeInterval(5))
-        await viewModel.submitObservedLocation(moved)
+        await checkWhileOpen(viewModel, capture, finding: moved)
 
         let sent = try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
         #expect(sent?.location == moved)
@@ -283,15 +301,13 @@ extension LocationSharingFlowTests {
         #expect(current == moved)
     }
 
-    @Test func liveFeedSendsNothingWhileNotSharing() async throws {
+    @Test func checkWhileOpenSendsNothingWhileNotSharing() async throws {
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
-        let viewModel = makeViewModel(
-            ownLocationStore: ownLocationStore,
-            capture: ControlledLocationCapture(authorizationState: .authorized)
-        )
+        let capture = ControlledLocationCapture(authorizationState: .authorized)
+        let viewModel = makeViewModel(ownLocationStore: ownLocationStore, capture: capture)
         await viewModel.configure(identity: identity)
 
-        await viewModel.submitObservedLocation(sampleLocation)
+        await checkWhileOpen(viewModel, capture, finding: sampleLocation)
 
         #expect(try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID) == nil)
     }

@@ -183,8 +183,17 @@ struct RoutineLocationThrottleTests {
         #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: sameSpot))
     }
 
+    /// The open app asks once a minute, and a position can come back a few seconds sooner
+    /// after its check than the last one did. Held to a full minute, that check sent nothing
+    /// and the partner's view of a still phone waited two minutes.
+    @Test func sendsTheNextMinutesFixEvenWhenItCameBackSooner() {
+        let now = oslo.capturedAt.addingTimeInterval(52)
+        let sameSpot = LocationPoint(latitude: oslo.latitude, longitude: oslo.longitude, capturedAt: now)
+        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: sameSpot))
+    }
+
     /// iOS can hand back the same cached fix when the phone stands still. Judged by the
-    /// clock, it was sent again every 30 seconds with its old time.
+    /// clock, it was sent again at every check with its old time.
     @Test func skipsTheSameFixHandedBackAgain() {
         #expect(!RoutineLocationThrottle.shouldSend(lastSent: oslo, current: oslo))
     }

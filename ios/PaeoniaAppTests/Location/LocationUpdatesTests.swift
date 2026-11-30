@@ -20,13 +20,13 @@ struct LocationUpdatePlanTests {
         )
     }
 
-    @Test func openAppWatchesOnlyWhileSharingWithAccess() {
-        #expect(plan(authorization: .authorizedWhenInUse).watchesWhileOpen)
-        #expect(!plan(isAppActive: false).watchesWhileOpen)
-        #expect(!plan(sharingEnabled: false).watchesWhileOpen)
-        #expect(!plan(sharingEnabled: nil).watchesWhileOpen)
-        #expect(!plan(authorization: .denied).watchesWhileOpen)
-        #expect(!plan(hasIdentity: false).watchesWhileOpen)
+    @Test func openAppChecksOnlyWhileSharingWithAccess() {
+        #expect(plan(authorization: .authorizedWhenInUse).checksWhileOpen)
+        #expect(!plan(isAppActive: false).checksWhileOpen)
+        #expect(!plan(sharingEnabled: false).checksWhileOpen)
+        #expect(!plan(sharingEnabled: nil).checksWhileOpen)
+        #expect(!plan(authorization: .denied).checksWhileOpen)
+        #expect(!plan(hasIdentity: false).checksWhileOpen)
     }
 
     @Test func closedAppNeedsTheChoiceAndAlwaysAccess() {
