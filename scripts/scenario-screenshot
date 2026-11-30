@@ -52,7 +52,9 @@
 # tap tool is open on, and leaves it held. --seconds changes either length. It
 # then prints scripts/lib/motion-report.py's lines about what moved, cut or
 # flashed, and the output folder last. The folder holds recording.mp4, a
-# contact sheet and slit-scan per change, and report.txt.
+# contact sheet and slit-scan per change, and report.txt. It exits 3 when the
+# report fails: a black patch during a change, or a change that lands in two
+# steps.
 set -euo pipefail
 # shellcheck source=lib/paeonia-xcode.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
@@ -411,8 +413,11 @@ fi
 stop_recorder
 [[ -s $video ]] || { cat "$recorder_log" >&2; echo "The simulator wrote no video to $video." >&2; exit 1; }
 
-python3 "$root/scripts/lib/motion-report.py" "$video" --out "$out" ${action_args[@]+"${action_args[@]}"}
+report_status=0
+python3 "$root/scripts/lib/motion-report.py" "$video" --out "$out" ${action_args[@]+"${action_args[@]}"} ||
+  report_status=$?
 [ "$then_status" -eq 0 ] ||
   echo "The --then command failed with exit status $then_status, so the recording may not show the action." >&2
 echo "$out"
 [ "$then_status" -eq 0 ] || exit 1
+exit "$report_status"

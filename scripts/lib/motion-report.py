@@ -7,6 +7,12 @@ Prints one line per stretch of change, in time order, and writes a contact
 sheet for each stretch (segment-<n>.png), a slit-scan for each MOTION
 (segment-<n>-slit.png) and report.txt with the same lines to <dir>.
 
+Two kinds of line fail the report, which then exits 3: BLACK, a black box that
+shows during a change and was black neither before it nor after it, such as a
+picture with no frame to show, and SETTLE, a change that starts within
+SETTLE_WINDOW of a motion's end, such as a layout that moves again after it
+had landed.
+
 Works on the real frame timestamps, because `simctl io recordVideo` writes a
 frame only when the screen changes.
 """
@@ -46,6 +52,17 @@ SHEET_COLUMNS = 8
 SHEET_TILE_WIDTH = 240
 SLIT_LENGTH = 1000
 SLIT_STEPS = 1000
+# A video view with no frame is pure black, which H.264 keeps within a few
+# levels. Photos and camera pictures have dark parts too, so a black box is a
+# solid patch, nearly a rectangle, that was black neither before nor after.
+BLACK_LEVEL = 6
+BLACK_MIN_AREA = 0.0025
+BLACK_MIN_FILL = 0.75
+# The longest pause after a motion that still reads as the same change landing
+# in two steps. The HUD hides on its own timer, more than this after a change.
+SETTLE_WINDOW = 0.45
+SETTLE_MIN_AREA = 0.005
+BLACK = bytes(1 if value <= BLACK_LEVEL else 0 for value in range(256))
 
 MASK = bytes(0 if value < PIXEL_THRESHOLD else 1 for value in range(256))
 ABOVE_NOISE = bytes(max(0, value - NOISE_LEVEL) for value in range(256))
@@ -311,6 +328,83 @@ def segment(changes: Sequence[Change], frames: Frames, tick: float) -> List[Segm
     return segments
 
 
+@dataclass(frozen=True)
+class BlackBox:
+    start: float
+    end: float
+    area: float
+    box: Box
+    segment: int
+
+
+def black_bits(frames: Frames, index: int) -> int:
+    return int.from_bytes(frames.frame(index).translate(BLACK), "big")
+
+
+def solid_patches(mask: bytes, width: int) -> List[Tuple[int, Box]]:
+    """The connected patches of a mask with a byte of 1 for each pixel in it, each with its pixel count and box."""
+    pixels = set()
+    found = mask.find(1)
+    while found >= 0:
+        pixels.add(found)
+        found = mask.find(1, found + 1)
+    patches = []
+    while pixels:
+        seed = pixels.pop()
+        stack, members = [seed], [seed]
+        while stack:
+            pixel = stack.pop()
+            row, column = divmod(pixel, width)
+            for neighbour in ((pixel - width) if row else -1, (pixel + width), (pixel - 1) if column else -1,
+                              (pixel + 1) if column + 1 < width else -1):
+                if neighbour in pixels:
+                    pixels.remove(neighbour)
+                    stack.append(neighbour)
+                    members.append(neighbour)
+        rows = [m // width for m in members]
+        columns = [m % width for m in members]
+        box = Box(min(columns), min(rows), max(columns) - min(columns) + 1, max(rows) - min(rows) + 1)
+        patches.append((len(members), box))
+    return patches
+
+
+def black_boxes(video: Video, frames: Frames, segments: Sequence[Segment]) -> List[BlackBox]:
+    """Solid black patches that show during a segment and are black neither in the frame before it nor after it."""
+    found = []
+    minimum = BLACK_MIN_AREA * frames.size
+    scale_x, scale_y = video.width / frames.width, video.height / frames.height
+    for number, item in enumerate(segments, 1):
+        settled = black_bits(frames, item.first_frame) | black_bits(frames, item.last_frame)
+        worst: Optional[Tuple[int, Box]] = None
+        times = []
+        for index in range(item.first_frame + 1, item.last_frame):
+            new = (black_bits(frames, index) & ~settled).to_bytes(frames.size, "big")
+            if new.count(1) < minimum:
+                continue
+            for count, box in solid_patches(new, frames.width):
+                if count >= minimum and count >= BLACK_MIN_FILL * box.width * box.height:
+                    times.append(video.times[index])
+                    if worst is None or count > worst[0]:
+                        worst = (count, box)
+        if worst:
+            count, box = worst
+            full = Box(math.floor(box.x * scale_x), math.floor(box.y * scale_y),
+                       math.ceil(box.width * scale_x), math.ceil(box.height * scale_y))
+            found.append(BlackBox(min(times), max(times), count / frames.size, full, number))
+    return found
+
+
+def second_steps(segments: Sequence[Segment]) -> List[Tuple[int, int, float]]:
+    """Each change that starts within SETTLE_WINDOW of the end of a motion before it: (motion, change, pause)."""
+    steps = []
+    for number, (earlier, later) in enumerate(zip(segments, segments[1:]), 1):
+        pause = later.start - earlier.end
+        if isinstance(earlier.kind, Motion) and not later.follows_cut and pause <= SETTLE_WINDOW \
+                and later.area >= SETTLE_MIN_AREA:
+            steps.append((number, number + 1, pause))
+    return steps
+
+
 def percent(fraction: float) -> str:
     value = fraction * 100
     return f"{value:.0f}%" if value >= 1 else f"{value:.2g}%"
@@ -485,16 +579,29 @@ def report(path: Path, out: Path, action: Optional[Tuple[float, float]]) -> List
         segments = segment(changes, frames, tick)
         image_lines = draw(video, frames, segments, out, Path(scratch)) if segments else []
 
+        blacks = black_boxes(video, frames, segments)
+        steps = second_steps(segments)
+
     lines = [f"recorded {video.times[-1]:.1f} s, {len(video.times)} frames, {width}x{height}"]
     if ignored:
         lines.append(f"ignored {ignored} frame{'s' if ignored > 1 else ''} that changed less than "
                      f"{percent(NOISE_FLOOR)} of the screen, as video noise")
     timeline = [(item.start, describe(number, item, tick)) for number, item in enumerate(segments, 1)]
+    for black in blacks:
+        timeline.append((black.start, f"BLACK  {black.start:.2f}-{black.end:.2f} s  a solid black patch of up to "
+                                      f"{percent(black.area)} of the screen showed during line {black.segment}, "
+                                      f"{black.box}, black neither before nor after it"))
+    for earlier, later, pause in steps:
+        timeline.append((segments[later - 1].start, f"SETTLE  line {later} starts {ms(pause)} after the motion in "
+                                                    f"line {earlier} ended, so it landed in two steps"))
     if action:
         timeline.append((action[0], f"action ran from {action[0]:.2f} to {action[1]:.2f} s"))
     if not segments:
         lines.append("nothing moved: no two frames differ by more than video noise")
     lines += [text for _, text in sorted(timeline, key=lambda entry: entry[0])]
+    if blacks or steps:
+        lines.append(f"FAIL  {len(blacks)} black patch{'es' if len(blacks) != 1 else ''} and {len(steps)} "
+                     f"change{'s' if len(steps) != 1 else ''} in two steps")
     return lines + image_lines
 
 
@@ -512,7 +619,7 @@ def main() -> int:
     text = "\n".join(lines) + "\n"
     (arguments.out / "report.txt").write_text(text)
     sys.stdout.write(text)
-    return 0
+    return 3 if any(line.startswith("FAIL") for line in lines) else 0
 
 
 if __name__ == "__main__":
