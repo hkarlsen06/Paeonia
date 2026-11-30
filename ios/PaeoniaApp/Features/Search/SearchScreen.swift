@@ -189,12 +189,6 @@ struct SearchScreen: View {
                     .accessibilityIdentifier("search.retryStarred")
                 }
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-            } else {
-                PaeoniaEmptyStateView(
-                    title: .searchIdleTitle,
-                    systemImage: "magnifyingglass"
-                )
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             }
         case .searching where viewModel.results.isEmpty:
             ProgressView()

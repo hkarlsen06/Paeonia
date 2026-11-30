@@ -46073,24 +46073,6 @@
         }
       }
     },
-    "search.idle.title" : {
-      "comment" : "Title shown on the Search screen before anything is typed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Søk"
-          }
-        }
-      }
-    },
     "search.memory.untitled" : {
       "comment" : "Title for a memory result that has no title",
       "extractionState" : "manual",
