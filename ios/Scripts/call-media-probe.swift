@@ -1,5 +1,6 @@
 // Runs a call between two WebRTC connections in one Mac process, with the app's real
-// CallCodecs.swift, CallStatsLog.swift and CallVoiceLevel.swift, and checks how the call compresses its media.
+// CallCodecs.swift, CallStatsLog.swift, CallVideoRole.swift and CallVoiceLevel.swift, and checks
+// how the call compresses its media.
 // Run it through scripts/call-media-probe, which finds the pinned LiveKitWebRTC build.
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
@@ -125,20 +126,11 @@ enum CallMediaProbe {
         if let audio = caller.connection.addTransceiver(with: caller.audioTrack, init: transceiverInit) {
             configure(audio)
         }
-        if let video = caller.connection.addTransceiver(of: .video, init: transceiverInit) {
-            configure(video)
-            video.sender.track = callerCamera ? caller.videoTrack : nil
-        }
-        addScreenTransceiver(to: caller, tuned: factory != nil, configure: configure)
+        addVideoSections(to: caller, init: transceiverInit, tuned: factory != nil, camera: callerCamera, configure)
         do {
             try await caller.connection.setLocalDescription(dtx(caller.connection.offer(for: noConstraints)))
             try await partner.connection.setRemoteDescription(caller.gatheredDescription())
-            for (index, transceiver) in partner.connection.transceivers.enumerated() {
-                transceiver.setDirection(.sendRecv, error: nil)
-                configure(transceiver)
-                // Audio, then the camera. The screen's transceiver sends nothing until a share.
-                transceiver.sender.track = [partner.audioTrack, partner.videoTrack].dropFirst(index).first
-            }
+            attachTracks(to: partner, configure)
             try await partner.connection.setLocalDescription(dtx(partner.connection.answer(for: noConstraints)))
             try await caller.connection.setRemoteDescription(partner.gatheredDescription())
         } catch {
@@ -170,6 +162,7 @@ enum CallMediaProbe {
             + "and \(Int(peak.ten / 1_000)) kbps over 10 s, widest frame \(widest); it showed \(shown.frames) "
             + "partner frames, last \(shown.size)")
         return [
+            sectionCheck(peer),
             Check("\(name) finds the direct path", .always, holds: last.mediaPath == .direct),
             Check(
                 "\(name)'s audio packets in speech carry two Opus frames (RED): over 120 bytes, "
@@ -272,21 +265,70 @@ enum CallMediaProbe {
     }
 }
 
-/// The screen share: the caller shares a scrolling screen beside its camera.
+/// The call's video sections, by role.
 extension CallMediaProbe {
-    /// The third transceiver, which sends nothing until a share, as `CallMediaSession` adds it.
-    static func addScreenTransceiver(to caller: Peer, tuned: Bool, configure: (LKRTCRtpTransceiver) -> Void) {
-        let transceiverInit = LKRTCRtpTransceiverInit()
-        transceiverInit.direction = .sendRecv
-        guard let screen = caller.connection.addTransceiver(of: .video, init: transceiverInit) else {
-            fail("could not add the caller's screen transceiver")
+    /// The caller's first offer: the camera's section sends, the screen's waits for a share, and the
+    /// second camera's never sends.
+    static func addVideoSections(
+        to caller: Peer,
+        init transceiverInit: LKRTCRtpTransceiverInit,
+        tuned: Bool,
+        camera: Bool,
+        _ configure: (LKRTCRtpTransceiver) -> Void
+    ) {
+        guard let sections = CallVideoSections.add(to: caller.connection, init: transceiverInit) else {
+            fail("could not add the caller's video sections")
         }
-        configure(screen)
-        if tuned {
-            CallCodecs.limitScreen(screen.sender, to: .screen())
+        for (role, transceiver) in sections.transceivers {
+            configure(transceiver)
+            switch role {
+            case .camera(.first):
+                transceiver.sender.track = camera ? caller.videoTrack : nil
+            case .screen:
+                if tuned {
+                    CallCodecs.limitScreen(transceiver.sender, to: .screen())
+                }
+            case .camera(.second):
+                break
+            }
         }
     }
 
+    /// The answering phone's tracks, on the transceivers the offer made.
+    static func attachTracks(to partner: Peer, _ configure: (LKRTCRtpTransceiver) -> Void) {
+        guard let sections = CallVideoSections(partner.connection.transceivers) else {
+            fail("the partner's offer does not have the table's video sections")
+        }
+        for transceiver in partner.connection.transceivers {
+            transceiver.setDirection(.sendRecv, error: nil)
+            configure(transceiver)
+        }
+        partner.connection.transceivers.first { $0.mediaType == .audio }?.sender.track = partner.audioTrack
+        sections.transceivers[.camera(.first)]?.sender.track = partner.videoTrack
+    }
+
+    /// The call's SDP and `CallVideoSections` agree on one audio section, then three video ones in
+    /// the order of the table, whose roles are written out here so a changed table fails.
+    static func sectionCheck(_ peer: Peer) -> Check {
+        let lines = (peer.connection.localDescription?.sdp ?? "").components(separatedBy: "\r\n")
+        let kinds = lines.filter { $0.hasPrefix("m=") }.map { String($0.dropFirst(2).prefix { $0 != " " }) }
+        let mids = lines.filter { $0.hasPrefix("a=mid:") }.map { String($0.dropFirst(6)) }
+        let roles = CallVideoSections(peer.connection.transceivers)?.roleByMid ?? [:]
+        let videoRoles = mids.dropFirst().map { roles[$0] }
+        let shown = videoRoles.map { $0.map(String.init(describing:)) ?? "-" }.joined(separator: ", ")
+        say("\(peer.name) sections: \(kinds.joined(separator: ", ")), mids \(mids.joined(separator: ", ")), "
+            + "video roles \(shown)")
+        let expected: [CallVideoRole?] = [.camera(.first), .screen, .camera(.second)]
+        return Check(
+            "\(peer.name) has audio, then three video sections: first camera lane, screen, second camera lane",
+            .always,
+            holds: kinds == ["audio", "video", "video", "video"] && videoRoles == expected
+        )
+    }
+}
+
+/// The screen share: the caller shares a scrolling screen beside its camera.
+extension CallMediaProbe {
     /// Turns the caller's screen share on the way `CallMediaSession` does, and records the caller
     /// in each phase.
     static func shareScreen(
@@ -709,28 +751,29 @@ final class Peer {
     }
 
     var videoSender: LKRTCRtpSender {
-        videoSenders[0]
+        sender(of: .camera(.first))
     }
 
     var screenSender: LKRTCRtpSender {
-        videoSenders[1]
+        sender(of: .screen)
     }
 
-    /// The camera's, then the screen's, as `CallMediaSession` adds them.
-    private var videoSenders: [LKRTCRtpSender] {
-        let senders = connection.transceivers.filter { $0.mediaType == .video }.map(\.sender)
-        guard senders.count == 2 else { CallMediaProbe.fail("\(name) has \(senders.count) video senders, not 2") }
-        return senders
+    private func sender(of role: CallVideoRole) -> LKRTCRtpSender {
+        guard let transceiver = CallVideoSections(connection.transceivers)?.transceivers[role] else {
+            CallMediaProbe.fail("\(name) has no \(role) video section")
+        }
+        return transceiver.sender
     }
 
     /// Keeps the tracks, because a track removes its renderers when it is freed.
     func watchPartnerVideo() {
-        partnerTracks = connection.transceivers.compactMap { $0.receiver.track as? LKRTCVideoTrack }
-        guard partnerTracks.count == 2 else {
-            CallMediaProbe.fail("\(name) receives \(partnerTracks.count) videos, not 2")
-        }
-        partnerTracks[0].add(partnerVideo)
-        partnerTracks[1].add(partnerScreen)
+        guard let sections = CallVideoSections(connection.transceivers),
+              let camera = sections.transceivers[.camera(.first)]?.receiver.track as? LKRTCVideoTrack,
+              let screen = sections.transceivers[.screen]?.receiver.track as? LKRTCVideoTrack
+        else { CallMediaProbe.fail("\(name) does not receive the table's videos") }
+        partnerTracks = [camera, screen]
+        camera.add(partnerVideo)
+        screen.add(partnerScreen)
     }
 }
 

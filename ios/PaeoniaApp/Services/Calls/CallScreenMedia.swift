@@ -1,6 +1,6 @@
 @preconcurrency import LiveKitWebRTC
 
-/// The shared screens in a call's media, both on the third transceiver: this phone's screen,
+/// The shared screens in a call's media, both on the screen's transceiver: this phone's screen,
 /// which sends while the person shares it, and the partner's, which shows in `partnerFeed`. The
 /// partner's screen shows on the simulator too, where this phone cannot share.
 final class CallScreenMedia {

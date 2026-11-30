@@ -282,30 +282,31 @@ nonisolated struct CallStatsSample: Sendable {
         self.seconds = seconds
     }
 
+    /// The role of each section, by its mid (`CallVideoSections.roleByMid`).
+    typealias Roles = [String: CallVideoRole]
+
     static func read(_ peerConnection: LKRTCPeerConnection) async -> CallStatsSample {
-        // The screen's transceiver is the second video one (`CallMediaSession.addTransceivers`).
-        let screenMid = peerConnection.transceivers.filter { $0.mediaType == .video }.dropFirst().first?.mid
+        let roles = CallVideoSections(peerConnection.transceivers)?.roleByMid ?? [:]
         var sample = await withCheckedContinuation { continuation in
-            peerConnection.statistics { continuation.resume(returning: CallStatsSample($0, screenMid: screenMid)) }
+            peerConnection.statistics { continuation.resume(returning: CallStatsSample($0, roles: roles)) }
         }
         sample.connection = ObjectIdentifier(peerConnection)
         return sample
     }
 
-    init(_ report: LKRTCStatisticsReport, screenMid: String?) {
+    init(_ report: LKRTCStatisticsReport, roles: Roles) {
         let stats = report.statistics
         seconds = report.timestamp_us / 1_000_000
         for stat in stats.values {
             switch stat.type {
             case "outbound-rtp":
-                readSent(stat, in: stats, screenMid: screenMid)
+                readSent(stat, in: stats, roles: roles)
             case "remote-inbound-rtp":
                 packetsLostAtPartner += Int(stat.number("packetsLost") ?? 0)
-                let isCamera = stat.string("kind") == "video"
-                    && (screenMid == nil || stats[stat.string("localId") ?? ""]?.string("mid") != screenMid)
+                let isCamera = roles[stats[stat.string("localId") ?? ""]?.string("mid") ?? ""] == .camera(.first)
                 partnerJitterSeconds = isCamera ? stat.number("jitter") : partnerJitterSeconds
             case "inbound-rtp":
-                readReceived(stat, screenMid: screenMid)
+                readReceived(stat, roles: roles)
             case "media-source" where stat.string("kind") == "audio":
                 microphoneEnergy = stat.number("totalAudioEnergy")
                 microphoneSeconds = stat.number("totalSamplesDuration")
@@ -324,8 +325,8 @@ nonisolated struct CallStatsSample: Sendable {
         }
     }
 
-    /// Sorts one sent stream into the audio, the camera or the screen.
-    private mutating func readSent(_ stat: LKRTCStatistics, in stats: [String: LKRTCStatistics], screenMid: String?) {
+    /// Sorts one sent stream into the audio, the camera or the screen. The second camera's is left out.
+    private mutating func readSent(_ stat: LKRTCStatistics, in stats: [String: LKRTCStatistics], roles: Roles) {
         let sent = Outbound(
             codec: stats[stat.string("codecId") ?? ""]?.string("mimeType"),
             bytesSent: Int(stat.number("bytesSent") ?? 0),
@@ -353,24 +354,27 @@ nonisolated struct CallStatsSample: Sendable {
             limitationSeconds: (stat.values["qualityLimitationDurations"] as? [String: NSNumber])?
                 .mapValues(\.doubleValue) ?? [:]
         )
-        if let screenMid, stat.string("mid") == screenMid {
+        switch roles[stat.string("mid") ?? ""] {
+        case .screen:
             screen = video
-            return
+        case .camera(.first):
+            camera = video
+            videoNacks = Int(stat.number("nackCount") ?? 0)
+            videoBytesResent = Int(stat.number("retransmittedBytesSent") ?? 0)
+        case .camera(.second), nil:
+            break
         }
-        camera = video
-        videoNacks = Int(stat.number("nackCount") ?? 0)
-        videoBytesResent = Int(stat.number("retransmittedBytesSent") ?? 0)
     }
 
     /// Adds one received stream to the audio or the video, and keeps the partner's screen apart too.
-    private mutating func readReceived(_ stat: LKRTCStatistics, screenMid: String?) {
+    private mutating func readReceived(_ stat: LKRTCStatistics, roles: Roles) {
         guard stat.string("kind") == "video" else {
             audioReceived.add(Inbound(stat))
             partnerAudio.add(ReceivedAudio(stat))
             return
         }
         videoReceived.add(Inbound(stat))
-        if let screenMid, stat.string("mid") == screenMid {
+        if roles[stat.string("mid") ?? ""] == .screen {
             screenReceived = ReceivedScreen(stat)
         }
     }

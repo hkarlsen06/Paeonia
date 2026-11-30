@@ -490,9 +490,7 @@ extension CallMediaSession {
             guard (try? await peerConnection.setRemoteDescription(offer)) != nil else { return }
         }
         offerNumber = number
-        if videoTransceiver == nil {
-            attachAnswererTracks()
-        }
+        guard videoTransceiver != nil || attachAnswererTracks() else { return }
         await addPendingCandidates()
         if !isHeld {
             await sendAnswer()
@@ -530,8 +528,8 @@ extension CallMediaSession {
         audioTrack.isEnabled = !isMuted || (screen.isSharing && CallScreenAudio.shared.mutesMicrophoneAlone)
     }
 
-    /// The caller's first offer carries audio, the camera and the screen both ways. The camera's
-    /// transceiver comes before the screen's, which is how the answering phone tells them apart.
+    /// The caller's first offer carries audio and every video section of `CallVideoRole`, both
+    /// ways. The second camera's section exists from the start but has no track yet.
     private func addTransceivers() {
         let audioInit = LKRTCRtpTransceiverInit()
         audioInit.direction = .sendRecv
@@ -544,30 +542,39 @@ extension CallMediaSession {
         let videoInit = LKRTCRtpTransceiverInit()
         videoInit.direction = .sendRecv
         videoInit.streamIds = [Self.streamID]
-        guard let transceiver = peerConnection.addTransceiver(of: .video, init: videoInit) else { return }
-        CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
-        useVideoTransceiver(transceiver)
-
-        guard let screenTransceiver = peerConnection.addTransceiver(of: .video, init: videoInit) else { return }
-        CallCodecs.configure(screenTransceiver, factory: CallMediaFactory.shared)
-        screen.use(screenTransceiver, limits: screenLimits)
+        guard let sections = CallVideoSections.add(to: peerConnection, init: videoInit) else { return }
+        use(sections)
     }
 
     /// The answering phone uses the transceivers the offer created, so nothing needs a new offer.
-    private func attachAnswererTracks() {
+    /// Returns false for an offer whose video sections are not the table's.
+    private func attachAnswererTracks() -> Bool {
+        guard let sections = CallVideoSections(peerConnection.transceivers) else {
+            CallStatsLog.note("the offer's video sections are not the table's, so this phone refuses it")
+            return false
+        }
         for transceiver in peerConnection.transceivers {
             transceiver.setDirection(.sendRecv, error: nil)
             transceiver.sender.streamIds = [Self.streamID]
-            CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
-            switch transceiver.mediaType {
-            case .audio:
+            if transceiver.mediaType == .audio {
+                CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
                 transceiver.sender.track = audioTrack
                 remoteAudioTrack = transceiver.receiver.track as? LKRTCAudioTrack
-            case .video where videoTransceiver == nil:
+            }
+        }
+        use(sections)
+        return true
+    }
+
+    private func use(_ sections: CallVideoSections) {
+        for (role, transceiver) in sections.transceivers {
+            CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
+            switch role {
+            case .camera(.first):
                 useVideoTransceiver(transceiver)
-            case .video:
+            case .screen:
                 screen.use(transceiver, limits: screenLimits)
-            default:
+            case .camera(.second):
                 break
             }
         }
