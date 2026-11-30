@@ -273,6 +273,19 @@ private struct LudoBoardScene: View {
     }
 }
 
+/// Draws the scene at no more than 2 pixels a point. An iPhone's 3 shades 2.25 times the pixels,
+/// and during a video call the board was the GPU's biggest job on two phones that ran hot
+/// (2026-11-30).
+private final class LudoARView: ARView {
+    private static let maxScale: CGFloat = 2
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let screen = window?.screen else { return }
+        contentScaleFactor = min(screen.scale, Self.maxScale)
+    }
+}
+
 /// The 3D view. RealityKit's `ARView` in its non-AR mode, because it hands out the
 /// touches as plain UIKit gestures. The room round the board fills it to its edges.
 private struct LudoSceneView: UIViewRepresentable {
@@ -292,7 +305,7 @@ private struct LudoSceneView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
+        let view: ARView = LudoARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         let room = LudoSceneStyle.color(LudoSceneStyle.roomHex)
         view.backgroundColor = room
         view.environment.background = .color(room)

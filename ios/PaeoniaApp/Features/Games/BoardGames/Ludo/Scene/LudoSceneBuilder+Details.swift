@@ -77,7 +77,7 @@ extension LudoSceneBuilder {
         )
         var shadow = SpotLightComponent.Shadow()
         shadow.lightSize = LudoSceneStyle.lampSize
-        shadow.quality = .high
+        shadow.quality = .medium
         lamp.shadow = shadow
         lamp.look(at: .zero, from: LudoSceneStyle.lampPosition, relativeTo: nil)
         lamp.name = "ludoLamp"

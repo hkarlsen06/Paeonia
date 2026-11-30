@@ -9,6 +9,7 @@ Most couples already know it, and it is the one board game here built on luck, s
 ## Decisions
 
 - **A real 3D board in RealityKit**, built in code with no model files, so a pawn always lands exactly on its square. No SceneKit, which is deprecated (WWDC25), and no Metal. The surfaces and the room's light come from CC0 downloads through `ios/Scripts/ludo-surfaces.swift`.
+- **The board draws at 2 pixels a point at most, its lamp casts medium shadows, and the player chips are tinted cards, not glass** (2026-11-30). In a video call over the board both phones ran hot. The board was the GPU's biggest job, and the system blurred each glass chip again on every frame of it. The game's toolbar keeps its glass.
 - **The die flies by a small rigid-body simulation in Swift** (`LudoDiePhysics`), not RealityKit physics. The number is picked first, and the simulation tries slightly different spins until one lands on it. It is pure math, so both phones fly the same throw.
 - **Two pawns each**, half of classic Ludo, because async turns can take hours.
 - **The phone rolls the die.** The roll rides inside the move, so a move can be made offline like any board game move. A partner could cheat in theory, which the board games already accept between partners.

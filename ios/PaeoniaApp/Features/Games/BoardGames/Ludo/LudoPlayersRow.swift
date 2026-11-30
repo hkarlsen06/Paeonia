@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Ludo players. My avatar is on the leading side, my partner's on the trailing
-/// side. Whoever's turn it is, or whoever won, gets glass in their piece color, a
+/// side. Whoever's turn it is, or whoever won, gets a card in their piece color, a
 /// ring in that color round their avatar and a bold name. Once a game ends, each name has the player's wins
 /// under it, or the couple's games sit between the two. At accessibility text
 /// sizes the row stacks.
@@ -154,7 +154,7 @@ struct LudoPlayersRow: View {
     }
 
     /// "Your turn", "[Name]'s turn", "You won" or "[Name] won" for the active
-    /// player, so VoiceOver hears what the colored glass shows, then the wins once
+    /// player, so VoiceOver hears what the colored card shows, then the wins once
     /// the game ends.
     private func spokenTurn(isMe: Bool) -> Text {
         let turnLine = isActive(isMe: isMe) ? turn.spoken(partnerName: partnerName).map { String(localized: $0) } : nil
@@ -164,17 +164,17 @@ struct LudoPlayersRow: View {
 }
 
 private extension View {
-    /// Glass hugging the avatar and name. It keeps them readable where a board
-    /// runs under the row, as Ludo's does. Plum like a hub card's badge, and the
-    /// player's piece color for the active player, mixed with plum so white text
-    /// stays readable. The tint is light, so a scene under the row, such as Ludo's
-    /// warm room, shows through the glass.
+    /// A tinted card hugging the avatar and name. It keeps them readable where a
+    /// board runs under the row, as Ludo's does. Plum like a hub card's badge, and
+    /// the player's piece color for the active player, mixed with plum so white text
+    /// stays readable. No glass, because the system blurs glass again on every frame
+    /// of the 3D board under it, which kept phones in a video call hot (2026-11-30).
     func backdrop(color: Color, isActive: Bool) -> some View {
         let tint = isActive
             ? color.mix(with: .paeoniaBackgroundSecondary, by: 0.45)
             : .paeoniaBackgroundSecondary
-        return glassEffect(
-            .regular.tint(tint.opacity(0.45)),
+        return background(
+            tint.opacity(0.8),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
         )
     }
