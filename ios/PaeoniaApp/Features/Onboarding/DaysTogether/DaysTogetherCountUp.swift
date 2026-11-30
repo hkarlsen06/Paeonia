@@ -29,8 +29,9 @@ nonisolated struct DaysTogetherCountUp: Equatable {
         return Int((Self.ease(progress) * Double(days)).rounded(.down))
     }
 
-    /// When each tick plays, in seconds, with its strength from 0 to 1. The landing
-    /// itself is not a tick. It gets the payoff.
+    /// When each tick plays, in seconds, with its strength from 0 to 1. The strength
+    /// rises toward 1 at the landing, so the last tick meets the payoff's level. The
+    /// landing itself is not a tick. It gets the payoff.
     var ticks: [(time: TimeInterval, intensity: Double)] {
         let count = min(days, Self.maxTicks)
         guard count > 1 else {
@@ -38,7 +39,7 @@ nonisolated struct DaysTogetherCountUp: Equatable {
         }
         return (1..<count).map { index in
             let fraction = Double(index) / Double(count)
-            return (duration * Self.inverseEase(fraction), 0.3 + 0.5 * fraction)
+            return (duration * Self.inverseEase(fraction), 0.3 + 0.7 * fraction)
         }
     }
 
