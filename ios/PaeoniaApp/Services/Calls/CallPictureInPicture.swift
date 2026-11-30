@@ -269,12 +269,14 @@ final class CallPictureInPicture {
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
     }
 
-    /// The largest visible view. Of two the same size, such as the halves of both cameras, the one
-    /// that shows the main lane, so the source never moves from half to half.
+    /// The largest visible view. Of two the same size, such as the halves of both cameras, the
+    /// current source, so a swap of the main lane never makes a new controller, and else the one
+    /// that shows the main lane.
     private func largestVisibleView(in candidates: [WeakView]) -> UIView? {
         let main = partner.mainLane
         func rank(_ view: UIView, _ lane: CallCameraLane?) -> (CGFloat, Int) {
-            (view.bounds.width * view.bounds.height, (lane ?? main) == main ? 1 : 0)
+            let tieBreak = view === sourceView ? 2 : (lane ?? main) == main ? 1 : 0
+            return (view.bounds.width * view.bounds.height, tieBreak)
         }
         return candidates
             .compactMap { candidate in candidate.view.map { ($0, candidate.lane) } }
