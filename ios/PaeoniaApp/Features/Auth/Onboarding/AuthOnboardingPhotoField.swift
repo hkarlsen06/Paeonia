@@ -1,26 +1,28 @@
 import PhotosUI
 import SwiftUI
 
-/// Taps on Continue while profile setup still has no photo. Each tap replays the
-/// nudge on the photo, and any tap at all keeps the callout up until a photo is in.
+/// How profile setup points at a missing photo. Continue tried without one keeps
+/// the callout up until a photo is in. The Continue button also shakes the photo
+/// each time; the keyboard's Continue key only brings up the callout.
 struct AuthOnboardingPhotoNudge: Equatable {
-    private(set) var taps = 0
+    private(set) var showsCallout = false
+    private(set) var shakes = 0
 
-    /// Continue was tapped at least once without a photo.
-    var hasTapped: Bool {
-        taps > 0
+    mutating func point() {
+        showsCallout = true
     }
 
-    mutating func replay() {
-        taps += 1
+    mutating func shake() {
+        showsCallout = true
+        shakes += 1
     }
 }
 
 /// The photo picker on profile setup. Without a photo it is a dashed circle that asks
-/// for one. After Continue was tapped without a photo, the circle shakes, its ring
-/// warms to the accent color and glows twice, and a callout under it says why. The
-/// callout opens the picker too. Reduce Motion keeps the color change and fades the
-/// callout in, without the shake or the glow.
+/// for one. After Continue without a photo, its ring warms to the accent color and a
+/// callout under it says why. The Continue button also shakes the circle and makes it
+/// glow twice. The callout opens the picker too. Reduce Motion keeps the color change
+/// and fades the callout in, without the shake or the glow.
 struct AuthOnboardingPhotoField: View {
     @Binding var selection: PhotosPickerItem?
     let image: Image?
@@ -38,7 +40,7 @@ struct AuthOnboardingPhotoField: View {
     }
 
     private var showsCallout: Bool {
-        nudge.hasTapped && !hasPhoto
+        nudge.showsCallout && !hasPhoto
     }
 
     var body: some View {
@@ -78,7 +80,7 @@ struct AuthOnboardingPhotoField: View {
         .keyframeAnimator(
             initialValue: NudgeFrame(),
             // Reduce Motion never starts the keyframes.
-            trigger: reduceMotion ? 0 : nudge.taps
+            trigger: reduceMotion ? 0 : nudge.shakes
         ) { [reduceMotion] content, frame in
             content
                 .background {

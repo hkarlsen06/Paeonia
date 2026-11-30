@@ -4,10 +4,8 @@ import UIKit
 
 /// Profile setup right after the first sign-in: a photo and a name.
 ///
-/// The name is required. The photo is required for the person who starts the couple,
-/// because their partner sees it on the join screen, and optional for the person who
-/// joins with a code. A Google photo imported at sign-in shows in the avatar and counts
-/// as the photo. Continue sits at the bottom,
+/// The name and the photo are both required. A Google photo imported at sign-in shows
+/// in the avatar and counts as the photo. Continue sits at the bottom,
 /// with sign out and account deletion as quiet links under it. The keyboard covers them
 /// while the name is typed, and the keyboard's Continue key submits.
 ///
@@ -16,8 +14,6 @@ import UIKit
 /// since nothing is counted before then.
 struct AuthOnboardingView: View {
     let isWorking: Bool
-    /// False for someone who joins with a partner's code.
-    let isPhotoRequired: Bool
     /// The photo already on the account, such as the imported Google photo.
     let savedPhotoAssetID: UUID?
     let onCompleteOnboarding: (String, Data?) -> Void
@@ -35,8 +31,8 @@ struct AuthOnboardingView: View {
     /// The user tapped Continue. The spinner shows only while that save runs,
     /// not while a sign-out from the menu is running.
     @State private var hasSubmitted = false
-    /// Continue was tapped without a photo. The photo nudges and a callout under it
-    /// says why, until a photo is picked.
+    /// Continue was tried without a photo. A callout under the photo says why, until
+    /// a photo is picked.
     @State private var photoNudge = AuthOnboardingPhotoNudge()
     @FocusState private var isNameFocused: Bool
     @AccessibilityFocusState private var isPhotoFocused: Bool
@@ -48,13 +44,11 @@ struct AuthOnboardingView: View {
     init(
         session: AuthSession?,
         isWorking: Bool,
-        isPhotoRequired: Bool = true,
         onCompleteOnboarding: @escaping (String, Data?) -> Void,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () -> Void
     ) {
         self.isWorking = isWorking
-        self.isPhotoRequired = isPhotoRequired
         self.savedPhotoAssetID = session?.profilePhotoAssetID
         self.onCompleteOnboarding = onCompleteOnboarding
         self.onSignOut = onSignOut
@@ -164,14 +158,16 @@ struct AuthOnboardingView: View {
         .textInputAutocapitalization(.words)
         .autocorrectionDisabled()
         .submitLabel(.continue)
-        .onSubmit(complete)
+        .onSubmit { complete(isFromButton: false) }
         .disabled(isWorking)
         .paeoniaTextFieldChrome(isFocused: isNameFocused) { isNameFocused = true }
         .accessibilityIdentifier("auth.onboarding.displayName")
     }
 
     private var completeButton: some View {
-        Button(action: complete) {
+        Button {
+            complete(isFromButton: true)
+        } label: {
             Text(.authOnboardingCompleteButton)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving))
@@ -209,13 +205,13 @@ struct AuthOnboardingView: View {
             .contentShape(Rectangle())
     }
 
-    private func complete() {
-        // A photo still loading would be left behind when it is optional.
+    private func complete(isFromButton: Bool) {
+        // A photo still loading would be left behind for the Google photo.
         guard !isWorking, !isLoadingPhoto else {
             return
         }
-        guard hasPhoto || !isPhotoRequired, validatedName != nil else {
-            showMissingRequirements()
+        guard hasPhoto, validatedName != nil else {
+            showMissingRequirements(isFromButton: isFromButton)
             return
         }
 
@@ -224,16 +220,23 @@ struct AuthOnboardingView: View {
     }
 
     /// Points at what still blocks setup. A missing photo comes first: the keyboard
-    /// goes away, the photo nudges, a callout says why, and VoiceOver moves to the
-    /// photo. Only once there is a photo does a missing or too long name bring up the
-    /// keyboard, which would otherwise cover the callout.
-    private func showMissingRequirements() {
-        PaeoniaHaptics.validationError()
-        guard hasPhoto || !isPhotoRequired else {
+    /// goes away, a callout says why, and VoiceOver moves to the photo. Only once there
+    /// is a photo does a missing or too long name bring up the keyboard, which would
+    /// otherwise cover the callout. The keyboard's Continue key is pressed while typing
+    /// the name, so it gets the callout alone. The button also shakes and buzzes.
+    private func showMissingRequirements(isFromButton: Bool) {
+        if isFromButton {
+            PaeoniaHaptics.validationError()
+        }
+        guard hasPhoto else {
             isNameFocused = false
             // The content moves on this animation. The callout follows a beat later.
             withAnimation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal) {
-                photoNudge.replay()
+                if isFromButton {
+                    photoNudge.shake()
+                } else {
+                    photoNudge.point()
+                }
             }
             AccessibilityNotification.Announcement(
                 String(localized: .authOnboardingProfilePhotoRequired)

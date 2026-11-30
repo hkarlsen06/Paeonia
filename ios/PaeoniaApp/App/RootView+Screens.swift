@@ -150,7 +150,6 @@ extension RootView {
             AuthOnboardingView(
                 session: viewModel.currentSession,
                 isWorking: viewModel.isWorking,
-                isPhotoRequired: pendingJoinInvite == nil,
                 onCompleteOnboarding: completeOnboarding,
                 onSignOut: signOut,
                 onDeleteAccount: deleteAccount

@@ -75,8 +75,8 @@ export const complete_profile_onboarding = mutation({
       checkViolation("profiles", "profiles_time_zone_id_check");
     }
     const profile = await requireActiveProfile(ctx, userId);
-    // The photo is optional here. The app asks the person who starts a couple for one,
-    // because their partner sees it on the join screen.
+    // The photo is optional here. The app asks for one before it calls this, and an
+    // imported Google photo counts.
     const now = nowIso();
     const updated = await updateProfile(ctx, profile, {
       time_zone_id: args.p_time_zone_id,
