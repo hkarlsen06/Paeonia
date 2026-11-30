@@ -172,7 +172,7 @@ struct WelcomeSignInStep: View {
             // Sized to the space it gets, so its ideal height stays small enough for the
             // step to fit without scrolling.
             GeometryReader { proxy in
-                WidgetHomeScreenMock(drawing: drawing, hidesWidget: arrival < .landed)
+                WidgetHomeScreenMock(drawing: drawing, arrival: arrival)
                     .frame(maxWidth: Self.homeScreenMaxWidth, maxHeight: proxy.size.height)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
@@ -181,7 +181,6 @@ struct WelcomeSignInStep: View {
                 maxHeight: fillsHeight ? Self.homeScreenMaxWidth / WidgetHomeScreenMock.aspectRatio : nil
             )
             .frame(height: fillsHeight ? nil : 200)
-            .fadesInWithTheLanding(arrival)
         } else {
             WelcomeSignInPicture()
                 .frame(minHeight: fillsHeight ? 180 : nil)
@@ -192,7 +191,7 @@ struct WelcomeSignInStep: View {
 
     private var title: LocalizedStringResource {
         switch mode {
-        case .start: .welcomeDrawingLandedTitle
+        case .start: FirstDrawingPurpose.waitsForPartner.landedTitle
         case .joining: .welcomeSignInJoiningTitle
         case .returning: .welcomeSignInReturningTitle
         }

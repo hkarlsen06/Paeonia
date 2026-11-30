@@ -12,17 +12,18 @@ import UIKit
 /// `activeStep` follows the how-to list: the press ring shows on step 0, the icons
 /// jiggle like edit mode on steps 1 to 3, and the widget pops on step 4. Nil keeps it
 /// still, for Reduce Motion. `isAdded` stops the motion, pops the widget and puts a
-/// check on it. `hidesWidget` leaves the widget out while a picture of its drawing
-/// flies in, so nothing that looks like a second drawing shows under the picture. The
-/// drawing's place is `WidgetHomeScreenMockDrawingSlot`. Once it turns false, the
-/// drawing shows at once where the picture landed and the widget grows out of it,
-/// showing its name and time as its edge passes them.
+/// check on it. `arrival` is where a flying picture of the drawing is. Before `.settling`
+/// the Home Screen is hidden, and before `.landed` the widget is left out, so nothing
+/// that looks like a second drawing shows under the picture. The drawing's place is
+/// `WidgetHomeScreenMockDrawingSlot`. At `.landed` the drawing shows at once where the
+/// picture landed and the widget grows out of it, showing its name and time as its edge
+/// passes them.
 struct WidgetHomeScreenMock: View {
     let drawing: UIImage
     var authorName: String?
     var activeStep: Int?
     var isAdded = false
-    var hidesWidget = false
+    var arrival: DrawingArrival = .landed
 
     /// Width over height, close to a phone screen.
     static let aspectRatio: CGFloat = 0.56
@@ -32,6 +33,7 @@ struct WidgetHomeScreenMock: View {
     /// The drawing's square in the widget, where the widget grows from.
     @State private var drawingFrame: CGRect = .zero
 
+    private var hidesWidget: Bool { arrival < .landed }
     private var showsPress: Bool { !isAdded && activeStep == 0 }
     private var jiggles: Bool { !isAdded && (1...3).contains(activeStep ?? -1) }
 
@@ -57,6 +59,7 @@ struct WidgetHomeScreenMock: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.onboardingWidgetNudgeMockAccessibility))
         .accessibilityAddTraits(.isImage)
+        .fadesInWithTheLanding(arrival)
     }
 
     private func screen(metrics: Metrics, time: TimeInterval) -> some View {
@@ -355,3 +358,16 @@ private struct Metrics {
         .preferredColorScheme(.dark)
 }
 #endif
+
+private extension View {
+    /// Fades the Home Screen in once the flying drawing has nearly landed. Fades only,
+    /// because the flying picture aims at the drawing's place, and the Home Screen is
+    /// there well before the picture lands in it. Slow to start, unlike other entrances,
+    /// so it builds up behind the picture as the picture slows into its place. The eye is
+    /// on the picture.
+    func fadesInWithTheLanding(_ arrival: DrawingArrival) -> some View {
+        animation(PaeoniaMotion.standardCurve(duration: 0.45)) {
+            $0.opacity(arrival >= .settling ? 1 : 0)
+        }
+    }
+}

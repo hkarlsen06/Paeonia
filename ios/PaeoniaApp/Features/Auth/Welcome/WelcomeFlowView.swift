@@ -37,7 +37,6 @@ struct WelcomeFlowView: View {
     /// brought back the start date step that was still fading out, as it was: with its
     /// days count gone and no calendar.
     @State private var backCount = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         DrawingFlightStage(flight: flight, isCanvasOpen: isDrawingStep, isCanvasPrepared: isCanvasPrepared) {
@@ -57,10 +56,10 @@ struct WelcomeFlowView: View {
             FirstDrawingCanvas(
                 drawingViewModel: model.drawingViewModel(),
                 purpose: .waitsForPartner,
+                flight: flight,
                 onBack: back,
                 isShown: isShown,
-                onLanded: carry,
-                onFinish: model.finishDrawing
+                onSent: { _ in model.finishDrawing() }
             )
         }
         .animation(isDrawingStep ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
@@ -123,11 +122,6 @@ struct WelcomeFlowView: View {
     }
 
     private static let drawingFade = PaeoniaMotion.easeOut(duration: 0.7)
-
-    private func carry(_ drawing: UIImage, from canvas: CGRect) {
-        flight.launch(drawing, from: canvas, reduceMotion: reduceMotion)
-        model.finishDrawing()
-    }
 
     private func back() {
         switch model.step {

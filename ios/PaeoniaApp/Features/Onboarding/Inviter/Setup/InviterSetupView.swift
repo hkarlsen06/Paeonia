@@ -24,9 +24,14 @@ struct InviterSetupView: View {
                 }
             case .widget:
                 if let drawing = model.drawing {
-                    WidgetNudgeStep(drawing: drawing, authorName: authorName) { _ in
-                        finish(.widget)
-                    }
+                    SentDrawingStep(
+                        sent: .widgetNudge(drawing),
+                        purpose: .waitsForPartner,
+                        arrival: .landed,
+                        authorName: authorName,
+                        onLandedContinue: {},
+                        onFinish: { finish(.widget) }
+                    )
                     .transition(.opacity)
                 }
             case .question:

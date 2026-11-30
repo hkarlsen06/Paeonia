@@ -15,6 +15,7 @@ struct FirstDrawingStep: View {
     let onFinish: () -> Void
 
     @State private var landedDrawing: UIImage?
+    @State private var flight = DrawingFlight()
 
     var body: some View {
         ZStack {
@@ -28,9 +29,15 @@ struct FirstDrawingStep: View {
             FirstDrawingCanvas(
                 drawingViewModel: drawingViewModel,
                 purpose: .waitsForPartner,
+                flight: flight,
                 onBack: nil,
-                onLanded: { drawing, _ in landedDrawing = drawing },
-                onFinish: onFinish
+                onSent: { picture in
+                    if let picture {
+                        landedDrawing = picture
+                    } else {
+                        onFinish()
+                    }
+                }
             )
             .fadesOut(once: landedDrawing != nil)
         }
@@ -103,29 +110,48 @@ enum FirstDrawingPurpose {
         case .drawsBack: false
         }
     }
+
+    /// The title over the landed drawing.
+    var landedTitle: LocalizedStringResource {
+        switch self {
+        case .waitsForPartner: .welcomeDrawingLandedTitle
+        case let .drawsBack(partnerName): .onboardingFirstDayDrawingLandedTitle(partnerName)
+        }
+    }
+
+    /// The landed drawing's Continue.
+    var landedContinueIdentifier: String {
+        switch self {
+        case .waitsForPartner: "inviterSetup.landed.continue"
+        case .drawsBack: "postPairing.landed.continue"
+        }
+    }
 }
 
 /// The drawing screen of the first drawing. A send saves the drawing on this phone,
-/// marked as the first drawing that waits, and hands over a picture of it with where
-/// the canvas is in the window, or calls `onFinish` when there is no picture to show.
+/// marked as the first drawing that waits, launches `flight` from the canvas square
+/// with a picture of it (a crossfade only under Reduce Motion), and then calls `onSent`
+/// with the picture, or with nil when there is no picture to show and nothing flies.
+/// The flight starts first, so the owner can change the steps under the canvas, which
+/// still holds.
 ///
 /// A drawing sent before comes back on the canvas after going back from sign-in or an
 /// app kill. Send waits for a change, so Continue goes on with it as a send does.
 struct FirstDrawingCanvas: View {
     let drawingViewModel: WidgetDrawingViewModel
     let purpose: FirstDrawingPurpose
+    let flight: DrawingFlight
     /// Nil hides Back.
     let onBack: (() -> Void)?
     /// False keeps the canvas and its tools low and out of sight, for a screen built
     /// ahead of time. Turning it true rises them in.
     var isShown = true
-    /// The drawing as the widget shows it, and the canvas square in the window.
-    let onLanded: (UIImage, CGRect) -> Void
-    let onFinish: () -> Void
+    let onSent: (UIImage?) -> Void
 
     /// A send started on this screen, which moves on by itself once it is done.
     @State private var isSendingHere = false
     @State private var canvasFrame: CGRect = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -180,11 +206,12 @@ struct FirstDrawingCanvas: View {
     }
 
     private func drawingSaved() {
-        if let image = drawingViewModel.widgetImage {
-            onLanded(image, canvasFrame)
-        } else {
-            onFinish()
+        guard let image = drawingViewModel.widgetImage else {
+            onSent(nil)
+            return
         }
+        flight.launch(image, from: canvasFrame, reduceMotion: reduceMotion)
+        onSent(image)
     }
 }
 

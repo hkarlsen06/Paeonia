@@ -23,7 +23,6 @@ struct PostPairingFlowView: View {
     @State private var stackContentWidth: CGFloat = 0
     @State private var isLeaving = false
     @State private var flight = DrawingFlight()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         DrawingFlightStage(flight: flight, isCanvasOpen: model.isDrawing) {
@@ -56,9 +55,9 @@ struct PostPairingFlowView: View {
                 FirstDrawingCanvas(
                     drawingViewModel: drawingViewModel,
                     purpose: .drawsBack(partnerName: partnerName),
+                    flight: flight,
                     onBack: { model.drawingClosed() },
-                    onLanded: drawingSent,
-                    onFinish: { model.drawingSent(nil) }
+                    onSent: model.drawingSent
                 )
             }
         }
@@ -123,32 +122,16 @@ struct PostPairingFlowView: View {
                 )
             }
         case let .sentDrawing(sent):
-            WidgetNudgeStep(
-                drawing: sent.image,
+            SentDrawingStep(
+                sent: sent,
+                purpose: .drawsBack(partnerName: partnerName),
+                arrival: flight.arrival,
                 authorName: currentDisplayName,
                 placement: .standalone,
-                landing: landing(of: sent),
-                onFinish: { _ in model.widgetNudgeFinished() }
+                onLandedContinue: model.landedContinued,
+                onFinish: model.widgetNudgeFinished
             )
         }
-    }
-
-    private func landing(of sent: SentDrawing) -> WidgetNudgeLanding? {
-        guard case let .landed(next) = sent.stage else {
-            return nil
-        }
-        return WidgetNudgeLanding(
-            arrival: flight.arrival,
-            title: .onboardingFirstDayDrawingLandedTitle(partnerName),
-            leadsToNudge: next == .widgetNudge,
-            onContinue: model.landedContinued
-        )
-    }
-
-    /// The drawing screen holds first, so the landed drawing goes in under it.
-    private func drawingSent(_ picture: UIImage, from canvas: CGRect) {
-        flight.launch(picture, from: canvas, reduceMotion: reduceMotion)
-        model.drawingSent(picture)
     }
 
     private func showGiftFailure(_ failure: PaeoniaFailure) {

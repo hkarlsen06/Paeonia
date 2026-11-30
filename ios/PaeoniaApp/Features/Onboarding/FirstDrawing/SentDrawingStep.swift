@@ -1,36 +1,37 @@
 import SwiftUI
 import UIKit
 
-/// A sent drawing landing on the picture of the Home Screen before the nudge starts. The
-/// picture fades in once `arrival` is `.settling`, and the title and Continue come with
-/// it, so the picture the drawing flies to holds still.
-struct WidgetNudgeLanding {
+/// The landed stage's look, built from the step's `SentDrawing` and purpose.
+private struct SentDrawingLanding {
     let arrival: DrawingArrival
     let title: LocalizedStringResource
     /// The how-to follows Continue. Its room is kept, unseen, so the picture stays where
     /// it is when the how-to comes in.
     let leadsToNudge: Bool
+    let identifier: String
     let onContinue: () -> Void
 }
 
-/// Shown right after the person drew their first drawing. It shows the drawing on a
-/// picture of the Home Screen widget and walks them through adding the real one.
-///
-/// The step looks for the widget when it appears and each time the app comes back to
-/// the front. Once it finds it, the step celebrates and offers Continue. Before that
-/// the only choice is the quiet Later, which waits until the person has left the app
-/// once or the how-to has played through, so the first thing they see is how to add
-/// it, not a way past it. `onFinish` gets whether the
-/// widget was added. With a `landing`, the step opens on the drawing landing, and the
-/// parent turns `landing` to nil on the same view to start the nudge, so the picture
-/// stays. To skip the step for someone who already has the widget, check
-/// `WidgetNudgeModel.isWidgetInstalled()` first.
-struct WidgetNudgeStep: View {
-    let drawing: UIImage
+/// A sent first drawing on the picture of a Home Screen (`SentDrawing`). While landed,
+/// the picture fades in once `arrival` is `.settling`, with `purpose`'s title and
+/// Continue, so the picture the drawing flies to holds still. The how-to's room is
+/// kept, unseen, when it follows. At the how-to it looks for the widget when it appears
+/// and each time the app comes back to the front. Once it finds it, the step celebrates
+/// and offers Continue. Before that the only choice is the quiet Later, which waits
+/// until the person has left the app once or the how-to has played through, so the
+/// first thing they see is how to add it, not a way past it. The owner moves the same
+/// view from the landing to the how-to, so the picture stays. To skip the step for
+/// someone who already has the widget, check `WidgetNudgeModel.isWidgetInstalled()`
+/// first.
+struct SentDrawingStep: View {
+    let sent: SentDrawing
+    let purpose: FirstDrawingPurpose
+    let arrival: DrawingArrival
     let authorName: String?
     let placement: OnboardingStepPlacement
-    let landing: WidgetNudgeLanding?
-    let onFinish: (_ added: Bool) -> Void
+    let onLandedContinue: () -> Void
+    /// Later, or Continue once the widget was found.
+    let onFinish: () -> Void
 
     @State private var model: WidgetNudgeModel
     /// Fixed for the step's life, so the art keeps its place when the landing ends.
@@ -45,20 +46,38 @@ struct WidgetNudgeStep: View {
     private static let stepInterval: Duration = .seconds(2.4)
 
     init(
-        drawing: UIImage,
-        authorName: String? = nil,
+        sent: SentDrawing,
+        purpose: FirstDrawingPurpose,
+        arrival: DrawingArrival,
+        authorName: String?,
         placement: OnboardingStepPlacement = .screenFrame,
-        landing: WidgetNudgeLanding? = nil,
         model: WidgetNudgeModel = WidgetNudgeModel(),
-        onFinish: @escaping (_ added: Bool) -> Void
+        onLandedContinue: @escaping () -> Void,
+        onFinish: @escaping () -> Void
     ) {
-        self.drawing = drawing
+        self.sent = sent
+        self.purpose = purpose
+        self.arrival = arrival
         self.authorName = authorName
         self.placement = placement
-        self.landing = landing
+        self.onLandedContinue = onLandedContinue
         self.onFinish = onFinish
         _model = State(initialValue: model)
-        _opensWithLanding = State(initialValue: landing != nil)
+        _opensWithLanding = State(initialValue: sent.stage != .widgetNudge)
+    }
+
+    /// Set while the drawing is landed, nil once the how-to shows.
+    private var landing: SentDrawingLanding? {
+        guard case let .landed(next) = sent.stage else {
+            return nil
+        }
+        return SentDrawingLanding(
+            arrival: arrival,
+            title: purpose.landedTitle,
+            leadsToNudge: next == .widgetNudge,
+            identifier: purpose.landedContinueIdentifier,
+            onContinue: onLandedContinue
+        )
     }
 
     /// The nudge runs once the landing is over.
@@ -93,14 +112,13 @@ struct WidgetNudgeStep: View {
             artEnters: !opensWithLanding
         ) {
             WidgetHomeScreenMock(
-                drawing: drawing,
+                drawing: sent.image,
                 authorName: authorName,
                 activeStep: playsSteps ? activeStep : nil,
                 isAdded: model.isAdded,
-                hidesWidget: (landing?.arrival ?? .landed) < .landed
+                arrival: landing?.arrival ?? .landed
             )
             .frame(maxWidth: 230)
-            .fadesInWithTheLanding(landing?.arrival ?? .landed)
             .overlay {
                 if let bloomStart {
                     GamePetalBloom(start: bloomStart, seed: "onboarding.widgetAdded", origin: UnitPoint(x: 0.5, y: 0.4))
@@ -157,7 +175,7 @@ struct WidgetNudgeStep: View {
         if let landing {
             return OnboardingStepAction(
                 title: .onboardingWidgetNudgeContinueButton,
-                identifier: "postPairing.landed.continue",
+                identifier: landing.identifier,
                 action: landing.onContinue
             )
         }
@@ -201,7 +219,7 @@ struct WidgetNudgeStep: View {
         if added {
             PaeoniaHaptics.celebrationContinued()
         }
-        onFinish(added)
+        onFinish()
     }
 }
 
@@ -217,22 +235,28 @@ nonisolated private struct PreviewWidgetConfigurations: WidgetConfigurationProvi
 }
 
 #Preview("Waiting, then added") {
-    WidgetNudgeStep(
-        drawing: UIImage(resource: .placeholderSketch),
+    SentDrawingStep(
+        sent: .widgetNudge(UIImage(resource: .placeholderSketch)),
+        purpose: .waitsForPartner,
+        arrival: .landed,
         authorName: "Hjalmar",
         placement: .standalone,
         model: WidgetNudgeModel(configurations: PreviewWidgetConfigurations(), recheckDelay: .seconds(7)),
-        onFinish: { _ in }
+        onLandedContinue: {},
+        onFinish: {}
     )
     .preferredColorScheme(.dark)
 }
 
 #Preview("In the screen frame") {
     PaeoniaScreenFrame {
-        WidgetNudgeStep(
-            drawing: UIImage(resource: .placeholderSketch),
+        SentDrawingStep(
+            sent: .widgetNudge(UIImage(resource: .placeholderSketch)),
+            purpose: .waitsForPartner,
+            arrival: .landed,
             authorName: "Elena",
-            onFinish: { _ in }
+            onLandedContinue: {},
+            onFinish: {}
         )
     }
     .preferredColorScheme(.dark)

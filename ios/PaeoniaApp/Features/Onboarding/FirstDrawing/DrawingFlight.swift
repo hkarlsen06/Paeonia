@@ -197,19 +197,6 @@ struct DrawingFlightStage<Steps: View, Canvas: View>: View {
     }
 }
 
-extension View {
-    /// Fades the Home Screen in once the flying drawing has nearly landed. Fades only,
-    /// because the flying picture aims at the drawing's place, and the Home Screen is
-    /// there well before the picture lands in it. Slow to start, unlike other entrances,
-    /// so it builds up behind the picture as the picture slows into its place. The eye is
-    /// on the picture.
-    func fadesInWithTheLanding(_ arrival: DrawingArrival) -> some View {
-        animation(PaeoniaMotion.standardCurve(duration: 0.45)) {
-            $0.opacity(arrival >= .settling ? 1 : 0)
-        }
-    }
-}
-
 /// The picture of the drawing that flies from the canvas to the widget. It looks like
 /// the canvas where it starts, and like the widget's drawing where it lands.
 private struct FlyingDrawing: View {
