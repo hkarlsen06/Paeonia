@@ -44,6 +44,7 @@ enum CallMediaProbe {
         let limits = encoders.h265Encoders.allObjects.compactMap(\.appliedLimits)
         let afterVoice = await shareAfterVoice(factory: factory, tuned: tuned, microphone)
         let both = await bothCameras(factory: factory, tuned: tuned)
+        let takeover = await bothAtOnce(factory: factory, tuned: tuned)
 
         let checks = descriptionChecks(caller, partner)
             + peers.flatMap { checks($0, call[$0.name] ?? []) }
@@ -51,6 +52,7 @@ enum CallMediaProbe {
             + screenChecks(caller, shownBy: partner, screenPhases)
             + afterVoiceChecks(afterVoice)
             + bothCamerasChecks(both)
+            + bothAtOnceChecks(takeover)
             + [encoderLimitsCheck(limits)]
         let passed = report(checks, tuned: tuned)
         caller.connection.close()
@@ -633,6 +635,130 @@ extension CallMediaProbe {
             ),
         ]
     }
+}
+
+/// Both phones start both camera lanes at the same moment, which only one may keep (`CallTurns`). Each
+/// phone's turn crosses a link that takes `oneWay` each way, and the phone that hears a higher turn, or an
+/// equal one while it is not the caller, stops its second lane, as `CallMediaSession` does.
+extension CallMediaProbe {
+    static let oneWay = Duration.milliseconds(40)
+    static let settleSeconds = 1.5
+    static let afterSeconds = 2.0
+    /// What one round trip takes on that link, and what the check allows for the encoders and the
+    /// timers on top of it.
+    static let roundTripSeconds = 0.08
+    static let settleMargin = 0.15
+
+    final class TakeoverPhone {
+        let peer: Peer
+        let isCaller: Bool
+        let second: NoiseCamera
+        let track: LKRTCVideoTrack
+        var turns = CallTurns()
+        var stoppedBothAt: Double?
+        weak var other: TakeoverPhone?
+        var startedAt = ProcessInfo.processInfo.systemUptime
+
+        init(_ peer: Peer, isCaller: Bool, factory: LKRTCPeerConnectionFactory, brightness: UInt8) {
+            self.peer = peer
+            self.isCaller = isCaller
+            let source = factory.videoSource()
+            second = NoiseCamera(source: source, brightness: brightness)
+            track = factory.videoTrack(with: source, trackId: "camera-second")
+        }
+
+        var secondSender: LKRTCRtpSender { peer.sender(of: .camera(.second)) }
+
+        func startBoth(tuned: Bool) {
+            startedAt = ProcessInfo.processInfo.systemUptime
+            secondSender.track = track
+            CallMediaProbe.limitCameras(
+                CallByLane { peer.sender(of: .camera($0)) }, to: .eachOfBothCameras, tuned: tuned)
+            second.start()
+            _ = turns.ownRuns(true)
+            tell()
+        }
+
+        private func tell() {
+            let turn = turns.own
+            Task {
+                try? await Task.sleep(for: CallMediaProbe.oneWay)
+                other?.hear(turn)
+            }
+        }
+
+        private func hear(_ turn: Int?) {
+            turns.partnerChanged(to: turn)
+            guard turns.ownGivesWay(isCaller: isCaller), turns.own != nil else { return }
+            secondSender.track = nil
+            second.stop()
+            _ = turns.ownRuns(false)
+            stoppedBothAt = ProcessInfo.processInfo.systemUptime - startedAt
+            tell()
+        }
+    }
+
+    static func bothAtOnce(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> BothAtOnce {
+        say("Starting a new call whose two phones start both camera lanes at the same moment, over a link of "
+            + "\(Int(roundTripSeconds * 500)) ms each way.")
+        let callerPeer = Peer(name: "once-caller", factory: factory, tuned: tuned)
+        let calledPeer = Peer(name: "once-called", factory: factory, tuned: tuned)
+        let caller = TakeoverPhone(callerPeer, isCaller: true, factory: factory, brightness: 112)
+        let called = TakeoverPhone(calledPeer, isCaller: false, factory: factory, brightness: 112)
+        caller.other = called
+        called.other = caller
+        defer {
+            caller.second.stop()
+            called.second.stop()
+            callerPeer.connection.close()
+            calledPeer.connection.close()
+        }
+        await connect(callerPeer, calledPeer, factory: tuned ? factory : nil)
+        calledPeer.sender(of: .camera(.first)).track = calledPeer.videoTrack
+        caller.startBoth(tuned: tuned)
+        called.startBoth(tuned: tuned)
+        try? await Task.sleep(for: .seconds(settleSeconds))
+        let before = [await CallStatsSample.read(callerPeer.connection), await CallStatsSample.read(calledPeer.connection)]
+        try? await Task.sleep(for: .seconds(afterSeconds))
+        let after = [await CallStatsSample.read(callerPeer.connection), await CallStatsSample.read(calledPeer.connection)]
+        func sent(_ phone: Int, _ lane: CallCameraLane) -> Int {
+            after[phone].video[.camera(lane)].sent.bytesSent - before[phone].video[.camera(lane)].sent.bytesSent
+        }
+        return BothAtOnce(
+            secondLaneBytes: [sent(0, .second), sent(1, .second)],
+            firstLaneBytes: [sent(0, .first), sent(1, .first)],
+            stoppedAfter: [caller.stoppedBothAt, called.stoppedBothAt])
+    }
+
+    static func bothAtOnceChecks(_ run: BothAtOnce) -> [Check] {
+        let stopped = run.stoppedAfter.map { $0.map { String(format: "%.0f ms", $0 * 1_000) } ?? "-" }
+        say("both at once: second lane bytes in the last \(Int(afterSeconds)) s caller \(run.secondLaneBytes[0]), "
+            + "called \(run.secondLaneBytes[1]); first lane caller \(run.firstLaneBytes[0]), called "
+            + "\(run.firstLaneBytes[1]); second lane stopped after caller \(stopped[0]), called \(stopped[1])")
+        let settled = run.stoppedAfter[1].map { $0 <= roundTripSeconds + settleMargin } ?? false
+        return [
+            Check(
+                "both phones start both lanes at once and settle to one sender within a round trip: the caller "
+                    + "keeps both, the called phone's second lane stops, and the caller's never does",
+                .always,
+                holds: run.secondLaneBytes[0] > 50_000 && run.secondLaneBytes[1] == 0 && settled
+                    && run.stoppedAfter[0] == nil
+            ),
+            Check(
+                "neither phone cancels: both first lanes keep sending after the settle",
+                .always,
+                holds: run.firstLaneBytes.allSatisfy { $0 > 50_000 }
+            ),
+        ]
+    }
+}
+
+struct BothAtOnce {
+    /// Each phone's bytes sent on its second lane, then its first, after the settle: the caller's, the called phone's.
+    let secondLaneBytes: [Int]
+    let firstLaneBytes: [Int]
+    /// How long after the start each phone stopped its second lane, or nil when it did not.
+    let stoppedAfter: [Double?]
 }
 
 struct BothCameras {
