@@ -64,12 +64,16 @@ final class CallStageSpin {
     }
 
     /// Takes the session's cameras as they are now. `fade` runs a change out of sight under Reduce Motion.
+    /// A turn that is running when Reduce Motion goes on stops at once, and what it had left to change
+    /// fades in instead.
     func follow(
         _ session: CallSession, reducesMotion: Bool, fade: @escaping (@escaping () -> Void) -> Void
     ) {
+        let startsReducing = reducesMotion && !self.reducesMotion
         self.reducesMotion = reducesMotion
         self.fade = fade
         latest = CallStageCameras(session)
+        if isRunning, startsReducing { cancel() }
         if !isRunning { next() }
     }
 
@@ -78,6 +82,15 @@ final class CallStageSpin {
         isRunning = false
         degrees = 0
         drawn = latest
+    }
+
+    /// Lays the tile flat where it is and drops the turn's steps, which are out of date.
+    private func cancel() {
+        serial += 1
+        isRunning = false
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { degrees = 0 }
     }
 
     private var changesArrangement: Bool {

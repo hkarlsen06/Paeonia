@@ -48,6 +48,9 @@ struct CallScreenStage: View {
         .onChange(of: CallStageCameras(session), initial: true) {
             spin.follow(session, reducesMotion: reduceMotion, fade: fade)
         }
+        .onChange(of: reduceMotion) {
+            spin.follow(session, reducesMotion: reduceMotion, fade: fade)
+        }
         .onDisappear { spin.stop() }
     }
 
