@@ -290,6 +290,7 @@ final class CallEngine {
         watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
         media.setStripShape(stripShape)
+        center?.session?.isTurned = CallHoldSensor.shared.isHeldSideways
         return media
     }
 
@@ -436,6 +437,11 @@ private extension CallEngine {
         media.onPartnerCameras = { [weak self, weak run] sending in
             guard let self, let run else { return }
             partnerCamerasChanged(sending, in: run)
+        }
+        media.onHolds = { [weak self] isTurned, partnerIsTurned in
+            guard let self else { return }
+            center?.session?.isTurned = isTurned
+            center?.session?.partnerIsTurned = partnerIsTurned
         }
         media.onBothCamerasTaken = { [weak self, weak run] in
             guard let self, let run else { return }

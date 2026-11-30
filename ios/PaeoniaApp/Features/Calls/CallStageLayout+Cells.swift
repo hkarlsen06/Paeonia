@@ -138,7 +138,7 @@ nonisolated extension CallStageLayout {
                 in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment),
-                fills: fills
+                bothMain: session.partnerMainRatio, fills: fills
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))

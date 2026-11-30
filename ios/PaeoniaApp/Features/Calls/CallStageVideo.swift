@@ -24,10 +24,9 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// One picture. A camera fills its tile, or shows whole when held the other way from the
     /// screen (`CallStageLayout.camera`).
     case whole(CallStageVideo)
-    /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): the tall `main`
-    /// above `other`, which fills the rest of the screen, while the stage is tall and before it while
-    /// it is wide, as in FaceTime. While either phone is turned both are squares, side by side on a
-    /// wide stage and stacked on a tall one.
+    /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): `main` above `other`,
+    /// which fills the rest of the screen, while the stage is tall and before it while it is wide, as in
+    /// FaceTime (`CallTileArrangement.line`).
     case split(main: CallStageVideo, other: CallStageVideo)
     /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
     case inset(main: CallStageVideo, inset: CallStageVideo)
@@ -113,11 +112,10 @@ nonisolated extension CallSession {
     }
 
     /// Which pictures take all the room the others leave on a screen two pictures share: a picture cut to a
-    /// strip, and one that isn't cut at all, and not one cut to a square, which keeps its shape. A photo's
-    /// canvas is not the screen (`stripsFill` false), so its cut pictures keep theirs.
+    /// strip, and one that isn't cut at all. A photo's canvas is not the screen (`stripsFill` false), so its
+    /// cut pictures keep their shape.
     func fillsRoom(stripsFill: Bool) -> (CallStageVideo) -> Bool {
-        let usesSquares = localCameras.plan.usesSquares
-        return { video in stripsFill ? !(isCrop(video) && usesSquares) : !isCrop(video) }
+        { video in stripsFill || !self.isCrop(video) }
     }
 
     /// What the flip button does now, for VoiceOver: from the front camera to both, or to the back
@@ -127,6 +125,17 @@ nonisolated extension CallSession {
         case .single(.front), nil: localCameras.plan.bothBlock == nil ? .callsFlipCameraToBoth : .callsFlipCameraToBack
         case .single(.back), .both: .callsFlipCameraToFront
         }
+    }
+
+    /// The main picture of this person's cameras and of the partner's as each phone holds it, which is wide
+    /// while that phone is on its side (`CallCameraCrop.main`).
+    var ownMainRatio: CGFloat { CallCameraCrop.main.aspectRatio(sideways: isTurned) }
+    var partnerMainRatio: CGFloat { CallCameraCrop.main.aspectRatio(sideways: partnerIsTurned) }
+
+    /// The main picture of the phone that sends both cameras: this person's while only they do, which a
+    /// lone partner camera shows beside, and otherwise the partner's.
+    var bothMainRatio: CGFloat {
+        !partnerCameras.sendsBoth && localCameras.sending.sendsBoth ? ownMainRatio : partnerMainRatio
     }
 
     /// The width of `video` over its height as its frames stand upright, or nil before its first one.
@@ -148,11 +157,11 @@ nonisolated extension CallSession {
         if case let .local(lane) = video {
             let plan = localCameras.plan
             if let lens = localCameras.planned[lane] ?? localCameras.lenses[lane], let crop = plan.crop(of: lens) {
-                return crop.aspectRatio
+                return crop.aspectRatio(sideways: isTurned)
             }
             if let known = localAspectRatios[lane], !isCrop(video) { return known }
             let crop = plan.mode.flatMap { plan.crop(of: $0.main) }
-            return crop?.aspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
+            return crop?.aspectRatio(sideways: isTurned) ?? (sideways ? 16 / 9 : 9 / 16)
         }
         if let known = frameAspectRatio(of: video) { return known }
         switch video {
@@ -160,9 +169,8 @@ nonisolated extension CallSession {
             return sideways ? 16 / 9 : 9 / 16
         case let .partner(lane):
             guard partnerCameras.sendsBoth else { return 104 / 152 }
-            return CallCameraCrop.ofBothCameras(
-                isMain: lane == partnerCameras.main, usesSquares: localCameras.plan.usesSquares,
-                strip: stripShape).aspectRatio
+            return CallCameraCrop.ofBothCameras(isMain: lane == partnerCameras.main, strip: stripShape)
+                .aspectRatio(sideways: partnerIsTurned)
         case .partnerScreen:
             return CallVideoSource.phoneScreenAspectRatio
         }

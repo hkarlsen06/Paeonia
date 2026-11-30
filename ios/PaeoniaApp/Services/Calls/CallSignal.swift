@@ -17,9 +17,10 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// this phone shows, and whether the pictures are cut to a shape the sender's plan chose. Sent as
         /// `"first": "on", "second": "off", "main": "first", "cropped": false`.
         case camera(CallCameraSending)
-        /// Whether the sender holds their phone on its side, which makes every picture of both
-        /// cameras a square on both phones, and the shape of the strip the sender's screen shows the
-        /// receiver's second picture in (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
+        /// Whether the sender holds their phone on its side, which makes their main picture of both
+        /// cameras wide, so the receiver's screen splits itself around it (`CallTileArrangement.line`), and
+        /// the shape of the strip the sender's screen shows the receiver's second picture in
+        /// (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
         case hold(isTurned: Bool, strip: CGFloat)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)

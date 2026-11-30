@@ -95,10 +95,6 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     /// The partner's phone sends both cameras, so a lone camera here sends the partner's strip
     /// (`CallCameraCrop.strip`).
     var partnerSendsBoth: Bool
-    /// This phone is held on its side (`CallHold.isSideways`).
-    var isTurned: Bool
-    /// The partner's phone is held on its side, as it says (`CallSignal.Message.hold`).
-    var partnerIsTurned: Bool
     /// The strip the partner's screen shows this phone's second picture in, as it says
     /// (`CallSignal.Message.hold`), or the fallback until it has.
     var partnerStrip: CGFloat = CallStripShape.fallback
@@ -119,22 +115,18 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// small and this person doesn't show their own big.
     var capturesSmall: Bool
     var partnerSendsBoth: Bool
-    /// Either phone is held on its side, so every picture of both cameras is a square.
-    var usesSquares: Bool
     /// The strip the partner's screen has for this phone's second picture.
     var partnerStrip = CallStripShape.fallback
 
     static let off = CallCameraPlan(
-        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false,
-        usesSquares: false)
+        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
 
-    /// The shape `lens` sends in, or nil for the camera's own: the main of both cameras 3:4, the
-    /// other of them and a lone camera beside the partner's two the partner's strip, all of them
-    /// squares while either phone is turned.
+    /// The shape `lens` sends in, or nil for the camera's own: the main of both cameras its own 3:4 picture
+    /// as the phone is held, the other of them and a lone camera beside the partner's two the partner's strip.
     func crop(of lens: CallCameraLens) -> CallCameraCrop? {
         switch mode {
-        case let .both(main): .ofBothCameras(isMain: lens == main, usesSquares: usesSquares, strip: partnerStrip)
-        case .single: partnerSendsBoth ? (usesSquares ? .square : .strip(partnerStrip)) : nil
+        case let .both(main): .ofBothCameras(isMain: lens == main, strip: partnerStrip)
+        case .single: partnerSendsBoth ? .strip(partnerStrip) : nil
         case nil: nil
         }
     }
@@ -180,7 +172,6 @@ nonisolated enum CallCameraPolicy {
             limits: limits(of: mode, conditions),
             capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
             partnerSendsBoth: conditions.partnerSendsBoth,
-            usesSquares: conditions.isTurned || conditions.partnerIsTurned,
             partnerStrip: conditions.partnerStrip
         )
     }

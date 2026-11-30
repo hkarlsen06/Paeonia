@@ -47,7 +47,7 @@ struct CallStagedCamerasTests {
 
         let inset = session.layoutAspectRatio(of: .local(.first), sideways: false)
 
-        #expect(inset == session.localCameras.plan.crop(of: .front)?.aspectRatio)
+        #expect(inset == session.localCameras.plan.crop(of: .front)?.aspectRatio(sideways: false))
         #expect(session.layoutAspectRatio(of: .local(.second), sideways: false) == 3.0 / 4)
     }
 }

@@ -3,8 +3,9 @@
   import UIKit
 
   /// The call screen while a phone sends both cameras: this person's, with Robin's one camera, and
-  /// Robin's, with this person's one. Every camera then sends a tall 3:4 or a wide 4:3 picture
-  /// (`CallCameraCrop`), shown whole, or a square while either phone is turned.
+  /// Robin's, with this person's one. The main camera sends its 3:4 picture as its phone is held, tall or
+  /// wide, and the other picture fills the strip the viewer's screen leaves (`CallTileArrangement.line`), in
+  /// each of the four pairs of upright and turned phones.
   nonisolated extension DeveloperScenario {
     static let callDualOwn = screen(
       "call-dual-own", "Call · you send both cameras",
@@ -18,23 +19,33 @@
     }
     static let callDualOwnSideways = screen(
       "call-dual-own-sideways", "Call · you send both cameras on the phone's side",
-      "The phone is held with its top to the left, so your two cameras and Robin's sit side by side, yours "
-        + "first, away from the call's buttons",
+      "The phone is held with its top to the left, so Robin's strip and your back camera, wide, sit side by side, "
+        + "yours first, away from the call's buttons",
       phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera, turn: .left
     ) {
       DeveloperCallFixture.bothCameras(&$0)
       $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
-      DeveloperCallFixture.usesSquares(true, &$0)
+      $0.runDeveloperCameras()
     }
-    static let callDualOwnSquares = screen(
-      "call-dual-own-squares", "Call · you send both cameras and Robin holds their phone on its side",
-      "Your phone is upright and Robin's is on its side, so Robin's square and your two squares are "
-        + "stacked, your back camera's with the front camera small in its corner",
+    static let callDualOwnPartnerTurned = screen(
+      "call-dual-own-partner-turned", "Call · you send both cameras and Robin holds their phone on its side",
+      "Your phone is upright and Robin's is on its side, so Robin's picture and your back camera stack, "
+        + "Robin's the strip the room leaves",
       phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
     ) {
       DeveloperCallFixture.bothCameras(&$0)
       $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
-      DeveloperCallFixture.usesSquares(true, &$0)
+      DeveloperCallFixture.partnerIsTurned(true, &$0)
+    }
+    static let callDualOwnBothTurned = screen(
+      "call-dual-own-both-turned", "Call · you send both cameras and both phones are on their sides",
+      "Both phones are held on their sides, so Robin's strip and your wide back camera sit side by side, filling "
+        + "the screen",
+      phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera, turn: .left
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+      DeveloperCallFixture.partnerIsTurned(true, &$0)
     }
     static let callDualPartner = screen(
       "call-dual-partner", "Call · Robin sends both cameras",
@@ -47,22 +58,31 @@
     }
     static let callDualPartnerSideways = screen(
       "call-dual-partner-sideways", "Call · Robin sends both cameras and the phone is on its side",
-      "The phone is held with its top to the left, so Robin's two cameras sit side by side, the back camera "
-        + "first, each whole",
+      "The phone is held with its top to the left and Robin's is upright, so their tall back camera and "
+        + "their face, the strip the room leaves, sit side by side, centered",
       phase: DeveloperCallFixture.active, turn: .left
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      DeveloperCallFixture.usesSquares(true, &$0)
       DeveloperCallFixture.partnerSendsBothCameras(&$0)
     }
-    static let callDualPartnerSquares = screen(
-      "call-dual-partner-squares", "Call · Robin sends both cameras and holds their phone on its side",
-      "Your phone is upright and Robin's is on its side, so Robin's two cameras are squares stacked, "
-        + "with your square preview in the lower picture's corner",
+    static let callDualPartnerSenderTurned = screen(
+      "call-dual-partner-sender-turned", "Call · Robin sends both cameras and holds their phone on its side",
+      "Your phone is upright and Robin's is on its side, so their wide back camera is whole at full width "
+        + "and their face below it is at most a square, with your preview in its corner",
       phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      DeveloperCallFixture.usesSquares(true, &$0)
+      DeveloperCallFixture.partnerIsTurned(true, &$0)
+      DeveloperCallFixture.partnerSendsBothCameras(&$0)
+    }
+    static let callDualPartnerBothTurned = screen(
+      "call-dual-partner-both-turned", "Call · Robin sends both cameras and both phones are on their sides",
+      "Both phones are held on their sides, so Robin's wide back camera and their face sit side by side, "
+        + "filling the screen, with your preview in the face's corner",
+      phase: DeveloperCallFixture.active, turn: .left
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      DeveloperCallFixture.partnerIsTurned(true, &$0)
       DeveloperCallFixture.partnerSendsBothCameras(&$0)
     }
     static let callOwnCameraPartnerPlays = DeveloperScenario(
@@ -109,6 +129,7 @@
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
           session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+            $0.isTurned = turn?.isSideways == true
             DeveloperCallFixture.bothCameras(&$0)
             $0.camera = CallCameraChoice(isOn: true, mode: .single(.front))
             $0.runDeveloperCameras()
@@ -140,8 +161,8 @@
       ])
     static let callDualOwnTurnMotion = DeveloperScenario(
       "call-dual-own-turn-motion", "Call · you send both cameras and Robin turns their phone",
-      "Robin's phone goes on its side and back every few seconds, so the three pictures grow into squares, "
-        + "stacked on your upright screen, and return to the tall and wide shapes",
+      "Robin's phone goes on its side and back every few seconds, so Robin's strip and your back camera change "
+        + "shape on your upright screen",
       .calls
     ) { _ in
       DeveloperCallScreenHost(
@@ -152,15 +173,15 @@
         },
         backCamera: DeveloperCallFixture.backCamera,
         timeline: [
-          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.usesSquares(true, &$0) },
-          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.usesSquares(false, &$0) },
-          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.usesSquares(true, &$0) },
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerIsTurned(true, &$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerIsTurned(false, &$0) },
+          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.partnerIsTurned(true, &$0) },
         ])
     }
     static let callDualPartnerTurnMotion = DeveloperScenario(
       "call-dual-partner-turn-motion", "Call · Robin sends both cameras and turns their phone",
-      "Robin's phone goes on its side and back every few seconds, so their two cameras grow into squares and "
-        + "return to the tall and wide shapes",
+      "Robin's phone goes on its side and back every few seconds, so their back camera turns wide and the face "
+        + "below it takes what room is left",
       .calls
     ) { _ in
       DeveloperCallScreenHost(
@@ -169,9 +190,9 @@
           DeveloperCallFixture.partnerSendsBothCameras(&$0)
         },
         timeline: [
-          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.usesSquares(true, &$0) },
-          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.usesSquares(false, &$0) },
-          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.usesSquares(true, &$0) },
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerIsTurned(true, &$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerIsTurned(false, &$0) },
+          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.partnerIsTurned(true, &$0) },
         ])
     }
     static let callDualPartnerMotion = DeveloperScenario(
@@ -199,27 +220,30 @@
   }
 
   nonisolated extension DeveloperCallFixture {
-    /// The strip Robin's screen shows your second picture in, which differs from this screen's so a
-    /// check sees which of the two your picture follows.
-    static let partnerStrip: CGFloat = 1.5
+    /// Robin's screen, an iPhone as upright or on its side as Robin holds it. The strip it shows your second
+    /// picture in is what the stage's geometry gives it, beside the main picture of the phone that sends both.
+    static func partnerStrip(_ session: CallSession) -> CGFloat {
+      let phone = CGSize(width: 402, height: 874)
+      let seen = session.partnerIsTurned ? CGSize(width: phone.height, height: phone.width) : phone
+      return CallTileArrangement.stripShape(onScreen: seen, mainRatio: session.bothMainRatio)
+    }
 
     /// Robin sends both cameras, the back camera on the second lane as the main one, and this
-    /// phone's lone camera answers with its wide shape.
+    /// phone's lone camera answers with their strip.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
       session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
       session.shownCrops.partner = CallByLane(repeating: true)
-      let usesSquares = session.localCameras.plan.usesSquares
+      let (stripShape, partnerIsTurned) = (session.stripShape, session.partnerIsTurned)
       session.partnerPictures = CallByLane {
-        CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(
-          isMain: $0 == .second, usesSquares: usesSquares, strip: session.stripShape).aspectRatio)
+        CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(isMain: $0 == .second, strip: stripShape)
+          .aspectRatio(sideways: partnerIsTurned))
       }
       session.runDeveloperCameras()
     }
 
-    /// Either phone is held on its side, which the next `runDeveloperCameras` keeps, as the media
-    /// session would with the holds it hears.
-    static func usesSquares(_ usesSquares: Bool, _ session: inout CallSession) {
-      session.localCameras.plan.usesSquares = usesSquares
+    /// Robin holds their phone on its side or upright, as the media session would hear it.
+    static func partnerIsTurned(_ isTurned: Bool, _ session: inout CallSession) {
+      session.partnerIsTurned = isTurned
       if session.partnerCameras.sendsBoth {
         partnerSendsBothCameras(&session)
       } else {
@@ -249,15 +273,14 @@
     /// What this phone's cameras do and send for the person's choice, under the share, sleep mode and
     /// partner's cameras the session shows on a cool phone that can run both (unless the plan says it
     /// can't, which this keeps), as the media session reports it. The front camera is on the first lane
-    /// and the back camera on the second. Robin's lone camera turns wide while this phone sends both, as
-    /// their phone would.
+    /// and the back camera on the second. Robin's lone camera takes this screen's strip while this phone
+    /// sends both, as their phone would.
     mutating func runDeveloperCameras() {
       let plan = CallCameraPolicy.plan(camera, CallCameraConditions(
         canRunBoth: localCameras.plan.bothBlock != .unsupported, isSharingScreen: isSharingScreen,
         isSleepModeOn: sleep.isOn, heat: .normal, shownByPartner: .large, shownHere: .small,
         partnerSendsBoth: partnerCameras.sendsBoth,
-        isTurned: localCameras.plan.usesSquares, partnerIsTurned: false,
-        partnerStrip: DeveloperCallFixture.partnerStrip))
+        partnerStrip: DeveloperCallFixture.partnerStrip(self)))
       let lenses = plan.mode?.lenses ?? []
       let states = CallByLane<CallCameraState> { lane in
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off
@@ -269,19 +292,19 @@
       shownCrops.local = CallByLane(repeating: plan.cropsPictures)
       localAspectRatios = CallByLane { lane in
         guard states[lane] != .off, let lens = localCameras.lenses[lane] else { return nil }
-        return plan.crop(of: lens)?.aspectRatio
+        return plan.crop(of: lens)?.aspectRatio(sideways: isTurned)
       }
       partnerAnswers(bothCameras: localCameras.sending.sendsBoth)
     }
 
-    /// Robin's lone camera turns wide, or a square while either phone is turned, once Robin hears that
+    /// Robin's lone camera turns to the strip this screen asks for once Robin hears that
     /// this phone sends `bothCameras`, and back to its own shape once it hears that it doesn't.
     mutating func partnerAnswers(bothCameras: Bool) {
       let partner = partnerCameras.main
       guard partnerCameras.isOn, !partnerCameras.sendsBoth else { return }
       let strip = CallCameraCrop.strip(stripShape)
-      let shape = bothCameras ? (localCameras.plan.usesSquares ? CallCameraCrop.square : strip) : nil
-      partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
+      let shape = bothCameras ? strip : nil
+      partnerPictures[partner].aspectRatio = shape?.aspectRatio(sideways: false) ?? 9.0 / 16
       partnerCameras.isCropped = shape != nil
       shownCrops.partner[partner] = shape != nil
     }

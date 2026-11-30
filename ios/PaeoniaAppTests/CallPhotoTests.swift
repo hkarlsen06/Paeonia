@@ -133,21 +133,22 @@ struct CallPhotoTests {
     }
 
     @Test(arguments: [false, true])
-    func aPartnerWithBothCamerasWhileAPhoneIsTurnedShowsTwoEqualSquaresBesideOrOverEachOther(
+    func aPartnerWithBothCamerasOnTheirSideShowsTheMainWideAndTheStripWholeBesideOrOverEachOther(
         isSideways: Bool
     ) throws {
         let layout = try Self.layout(
             main: .partner, previews: [], arrangement: Arrangement(corner: .initial, isSideways: isSideways)
         ) { session in
             Self.partnerSendsBothCameras(&session)
-            session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: 1))
+            session.partnerIsTurned = true
+            session.partnerPictures = CallByLane(
+                first: CallPicture(aspectRatio: 0.8), second: CallPicture(aspectRatio: 4.0 / 3))
         }
         let main = try #require(Self.frame(of: .partner(.second), in: layout))
         let other = try #require(Self.frame(of: .partner(.first), in: layout))
 
-        #expect(abs(main.width / main.height - 1) < 0.01)
-        #expect(abs(other.width / other.height - 1) < 0.01)
-        #expect(abs(main.width - other.width) < 1)
+        #expect(abs(main.width / main.height - 4.0 / 3) < 0.01)
+        #expect(abs(other.width / other.height - 0.8) < 0.01)
         if isSideways {
             #expect(main.maxX < other.minX)
         } else {
@@ -155,9 +156,9 @@ struct CallPhotoTests {
         }
     }
 
-    /// The partner's lone camera changes between 4:3 and a square as a phone turns, and the clip holds
-    /// frames of both shapes, so filling the tile would cut one of them.
-    @Test(arguments: [CallStripShape.fallback, CallCameraCrop.square.aspectRatio])
+    /// The partner's lone camera changes between strips as a phone turns, and the clip holds frames of
+    /// both shapes, so filling the tile would cut one of them.
+    @Test(arguments: [CallStripShape.fallback, 0.8])
     func theLoneCameraBesideBothCamerasShowsWholeInEitherShape(aspectRatio: CGFloat) throws {
         let layout = try Self.layout(
             main: .partner, second: .local, previews: [], arrangement: Arrangement(corner: .initial)
@@ -248,7 +249,7 @@ extension CallPhotoTests {
 
     /// Each lane's picture in its crop's shape while both cameras send, the second lane main.
     private static let bothCameras = CallByLane<CGFloat?>(
-        first: CallStripShape.fallback, second: CallCameraCrop.main.aspectRatio)
+        first: CallStripShape.fallback, second: CallCameraCrop.main.aspectRatio(sideways: false))
 
     /// The partner sends both cameras, the one on the second lane main.
     private static func partnerSendsBothCameras(_ session: inout CallSession) {

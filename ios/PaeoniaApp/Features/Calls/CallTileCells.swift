@@ -72,10 +72,11 @@ nonisolated extension CallTileArrangement {
     /// call's top bar runs down the tile's outer edge, so the inset takes the corner away from it, level
     /// with the bar's first button and as far in from the tile's edge as the controls along its bottom.
     /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
+    /// `bothMain` is the shape of the main picture of both cameras, which a closed picture's line sits at.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
-        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false },
-        ratio: (CallStageVideo) -> CGFloat
+        anchor: InsetAnchor = InsetAnchor(), bothMain: CGFloat = CallCameraCrop.main.aspectRatio(sideways: false),
+        fills: (CallStageVideo) -> Bool = { _ in false }, ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
@@ -83,7 +84,9 @@ nonisolated extension CallTileArrangement {
             let radius = role == .split
                 ? Self.splitRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
             let cell = Cell(video: video, frame: tile, cornerRadius: radius)
-            return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
+            return [cell] + (closedSibling.map {
+                [Self.closed($0, in: tile, cornerRadius: shownWhole, mainRatio: bothMain)]
+            } ?? [])
         case let .split(main, other):
             // A preview is too small for a gap to leave a strip of the shape that was cut, so only the
             // pictures that share the screen fill, and a preview keeps both received shapes whole.
@@ -121,25 +124,41 @@ nonisolated extension CallTileArrangement {
         isWhole && fills(main) ? .fill : .whole(ratio(main))
     }
 
-    /// The shape of the strip that the second of two pictures takes on a `screen` as the phone sits upright
-    /// on it: the screen's length less the 3:4 picture whole at full width, and the gap, as FaceTime
-    /// splits it. A screen too short to show both whole gets what `line` leaves.
-    static func stripShape(onScreen screen: CGSize) -> CGFloat {
+    /// The shape of the strip that the other of two pictures takes on a `screen` as the person sees it, next
+    /// to a main picture of shape `mainRatio` (`line`). A screen too short to show both whole gets what `line`
+    /// leaves.
+    static func stripShape(onScreen screen: CGSize, mainRatio: CGFloat) -> CGFloat {
         guard screen.width > 0, screen.height > 0 else { return CallStripShape.fallback }
-        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .fill], in: CGRect(origin: .zero, size: screen))
+        let frames = line([.whole(mainRatio), .fill], in: CGRect(origin: .zero, size: screen))
         guard let strip = frames.last, strip.height > 0 else { return CallStripShape.fallback }
         return CallStripShape.sent(strip.width / strip.height)
     }
 
-    /// `wants` one after the other along the longer side of `rect`, with a gap between, as FaceTime
-    /// splits the screen. A picture shown whole spans the other side in its own shape, and `fill` takes
-    /// what is left. Pictures shown whole that don't fit shrink together, and without a `fill` they sit
-    /// together in the middle of the line.
+    /// `wants` one after the other along the longer side of `rect`, with a gap between, as FaceTime splits
+    /// the screen. A picture shown whole spans the other side in its own shape, and `fill` takes what is
+    /// left. Pictures shown whole that don't fit shrink together, and without a `fill` they sit together in
+    /// the middle of the line.
+    ///
+    /// FaceTime's rule for what fills, from its screenshots of the partner's screen while the other phone
+    /// sends both (2026-11-30), in pixels as seen:
+    /// - Both upright, 921x2000: the main picture 921x1228 (0.750), whole at full width, a 20 gap, and the
+    ///   other 921x752 (1.225) to the screen's top and bottom.
+    /// - Viewer turned, sender upright, 2000x920: the main picture 685x920 (0.745), whole at full height, a 23
+    ///   gap, and the other 920x920 (1.000). The room would have given it 1292x920 (1.40). The pair has equal
+    ///   margins of 186 on its ends: (2000 - 685 - 23 - 920) / 2.
+    /// - Both turned, 2000x920: the main picture 1236x920 (1.343), whole at full height, a 22 gap, and the
+    ///   other 742x920 (0.807) to the screen's edge.
+    /// One rule fits all three: the filling picture is never longer along the line than it is wide across it,
+    /// so it is at most a square, and when the room would make it longer, the pair is centered with margins.
+    /// Two pictures that start in the same orientation never reach it, so they fill the screen edge to edge.
+    /// Only a turned viewer with an upright sender is measured to clamp. The mirror, an upright viewer with
+    /// a turned sender, follows the same rule and no reference shows it.
     static func line(_ wants: [Want], in rect: CGRect) -> [CGRect] {
         let isColumn = rect.height >= rect.width
         let long = isColumn ? rect.height : rect.width
         let short = isColumn ? rect.width : rect.height
-        let room = long - gap * CGFloat(wants.count - 1)
+        let gaps = gap * CGFloat(wants.count - 1)
+        let room = long - gaps
         let lengths = wants.map { want -> CGFloat? in
             guard case let .whole(ratio) = want else { return nil }
             return isColumn ? short / ratio : short * ratio
@@ -148,8 +167,9 @@ nonisolated extension CallTileArrangement {
         let fills = lengths.filter { $0 == nil }.count
         let limit = fills > 0 ? room * wholeShare : room
         let scale = whole > limit ? limit / whole : 1
-        let fillLength = fills > 0 ? (room - whole * scale) / CGFloat(fills) : 0
-        var edge = (isColumn ? rect.minY : rect.minX) + (fills > 0 ? 0 : (room - whole * scale) / 2)
+        let fillLength = fills > 0 ? min((room - whole * scale) / CGFloat(fills), short) : 0
+        let used = whole * scale + fillLength * CGFloat(fills) + gaps
+        var edge = (isColumn ? rect.minY : rect.minX) + (long - used) / 2
         return lengths.map { length in
             let along = length.map { $0 * scale } ?? fillLength
             let across = length == nil ? short : short * scale
@@ -179,8 +199,10 @@ nonisolated extension CallTileArrangement {
 
     /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
     /// cameras meet, which it opens from, whichever of the two it becomes.
-    private static func closed(_ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat) -> Cell {
-        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .fill], in: tile)
+    private static func closed(
+        _ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat, mainRatio: CGFloat
+    ) -> Cell {
+        let frames = line([.whole(mainRatio), .fill], in: tile)
         let isColumn = tile.height >= tile.width
         let seam = isColumn
             ? CGRect(x: frames[1].minX, y: frames[1].minY - gap / 2, width: frames[1].width, height: 0)

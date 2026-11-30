@@ -44,8 +44,12 @@ struct CallScreenStage: View {
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
                 onCameraTap: onCameraTap, spinDegrees: spin.degrees, holdsOwn: spin.holdsOwn,
                 placePill: placePill, openPlace: openPlace)
-            // The whole display, upright, is what two pictures share.
-            .onChange(of: CallTileArrangement.stripShape(onScreen: proxy.size), initial: true) { _, shape in
+            // The whole display as the person sees it is what two pictures share, next to the main picture of
+            // whichever phone sends both.
+            .onChange(
+                of: CallTileArrangement.stripShape(onScreen: turn.asSeen(proxy.size), mainRatio: session.bothMainRatio),
+                initial: true
+            ) { _, shape in
                 engine.setStripShape(shape)
             }
         }

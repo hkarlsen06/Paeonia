@@ -24,6 +24,11 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// The shape of the strip this screen shows the partner's second picture in, which the partner
     /// crops it to (`CallStripShape`).
     var stripShape = CallStripShape.fallback
+    /// This phone and the partner's are held on their sides, so the phone that sends both cameras sends its
+    /// main picture wide (`CallCameraCrop.main`). The partner's is as it says (`CallSignal.Message.hold`),
+    /// and upright until it has.
+    var isTurned = false
+    var partnerIsTurned = false
     /// Whether the frames of each of this person's camera lanes and each of the partner's that show are
     /// cut to a shape the sender chose, as of the frame shown (`CallCropFollow`), which a view fills or
     /// shows whole by. The partner's `partnerCameras.isCropped` and the plan say what comes next.

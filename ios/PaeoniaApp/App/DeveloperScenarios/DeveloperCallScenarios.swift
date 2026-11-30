@@ -34,8 +34,9 @@
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callTogetherRound, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
-      callDualOwn, callDualOwnSideways, callDualOwnSquares, callDualPartner, callDualPartnerSideways,
-      callDualPartnerSquares, callDualBlockedSharing,
+      callDualOwn, callDualOwnSideways, callDualOwnPartnerTurned, callDualOwnBothTurned,
+      callDualPartner, callDualPartnerSideways, callDualPartnerSenderTurned, callDualPartnerBothTurned,
+      callDualBlockedSharing,
       callDualOwnTurnMotion, callDualPartnerTurnMotion, callDualOwnMotion, callDualOwnSidewaysMotion,
       callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion,
       callOwnCameraPartnerPlays,
@@ -324,7 +325,10 @@
     ) -> DeveloperScenario {
       DeveloperScenario(id, title, detail, .calls) { _ in
         DeveloperCallScreenHost(
-          session: DeveloperCallFixture.session(phase: phase, direction: direction, configure: configure),
+          session: DeveloperCallFixture.session(phase: phase, direction: direction) {
+            $0.isTurned = turn?.isSideways == true
+            configure(&$0)
+          },
           backCamera: backCamera, turn: turn, pins: pins, followUp: followUp)
       }
     }
@@ -745,7 +749,8 @@
             .accessibilityElement()
             .accessibilityIdentifier("calls.strips")
             .accessibilityLabel(Text(verbatim: String(
-              format: "signalled %.2f heard %.2f", center.session?.stripShape ?? 0, DeveloperCallFixture.partnerStrip)))
+              format: "signalled %.2f heard %.2f", center.session?.stripShape ?? 0,
+              center.session.map(DeveloperCallFixture.partnerStrip) ?? 0)))
         }
         .environment(\.callFollowUpPreview, followUp)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())

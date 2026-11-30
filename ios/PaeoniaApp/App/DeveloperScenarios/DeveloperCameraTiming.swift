@@ -50,7 +50,7 @@
       session.shownCrops.local = CallByLane(repeating: carried.cropsPictures)
       for lane in CallCameraLane.allCases {
         guard let lens = cameras.lenses[lane] else { continue }
-        session.localAspectRatios[lane] = carried.crop(of: lens)?.aspectRatio
+        session.localAspectRatios[lane] = carried.crop(of: lens)?.aspectRatio(sideways: session.isTurned)
       }
       answer(&session, before: before, again: again)
     }

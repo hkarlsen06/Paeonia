@@ -23,8 +23,8 @@ nonisolated enum CallHold: UInt8, Sendable {
         }
     }
 
-    /// The phone is on its side, which turns every picture of both cameras into a square
-    /// (`CallCameraPlan.crop`). Upside down counts as upright, as it does for the screen.
+    /// The phone is on its side, which makes its main picture of both cameras wide (`CallCameraCrop.main`).
+    /// Upside down counts as upright, as it does for the screen.
     var isSideways: Bool {
         self == .left || self == .right
     }
