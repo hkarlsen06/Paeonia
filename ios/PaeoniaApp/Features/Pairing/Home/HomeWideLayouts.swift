@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Us tab on a wide iPad: three columns about phone width, or two at accessibility
+/// The Us tab on a wide iPad while its map can't draw: three columns about phone width, or two at accessibility
 /// text sizes, so large text has room beside a card's buttons. The cards keep the
 /// phone's order and fill in the way people read, left to right and then down. Each card
 /// goes in the column that ends highest, and ties go left, so today's questions start at

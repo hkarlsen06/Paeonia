@@ -19,9 +19,9 @@ extension HomeMapLayout {
                 .padding(.top, PaeoniaSpacing.space8)
 
             Color.clear
-                .padding(.leading, columnWidth)
                 .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
                 .allowsHitTesting(false)
+                .padding(.leading, columnWidth)
 
             cardsColumn(width: columnWidth)
         }

@@ -71,11 +71,15 @@ struct PairedHomeView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.homeIsCovered) private var tabsCoverHome
-    /// iPad landscape: three columns that the cards fill left to right and then down,
-    /// with a square map (`HomeWideLayout`).
+    /// iPad landscape: the map fills the screen beside a column of cards. While the map
+    /// can't draw, three columns that the cards fill instead, with a square map card
+    /// (`HomeWideLayout`).
     @State var isWideLayout = false
     /// A sheet from one of the cards is up (`HomeIsCoveredKey`).
     @State var isCovered = false
+    /// `isWideLayout` from when a sheet from one of the cards opened. Turning the iPad under
+    /// the sheet would otherwise swap the layout that presents it, and close it.
+    @State var wideLayoutUnderSheet: Bool?
     @State var visitMemoryForm: VisitMemoryForm?
     /// The time the visit card is worked out for (`visitClock`).
     @State var visitNow = Date()
@@ -193,6 +197,7 @@ struct PairedHomeView: View {
         }
         .onPreferenceChange(HomeIsCoveredKey.self) { covered in
             isCovered = covered
+            wideLayoutUnderSheet = covered ? wideLayoutUnderSheet ?? isWideLayout : nil
             if !covered, showsMapHeader != wantsMapHeader {
                 switchLayout(showingMapHeader: wantsMapHeader)
             }

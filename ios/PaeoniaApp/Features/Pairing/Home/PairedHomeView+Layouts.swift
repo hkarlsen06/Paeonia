@@ -11,7 +11,7 @@ extension PairedHomeView {
     /// Portrait and split-screen iPads leave too little map beside a column of cards, so they
     /// keep the classic layout.
     var fitsMapLayout: Bool {
-        drawsOwnHeader || isWideLayout
+        drawsOwnHeader || (wideLayoutUnderSheet ?? isWideLayout)
     }
 
     /// How wide the column of cards beside the map is on a wide iPad. As wide as a phone,
