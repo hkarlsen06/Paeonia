@@ -25,9 +25,9 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// screen (`CallStageLayout.camera`).
     case whole(CallStageVideo)
     /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): the tall `main`
-    /// above the wide `other` while the stage is tall and before it while it is wide, as in FaceTime.
-    /// Each one's shape is its frames' (`CallSession.layoutAspectRatio`): while either phone is turned
-    /// both are squares, side by side on a wide stage and stacked on a tall one.
+    /// above `other`, which fills the rest of the screen, while the stage is tall and before it while
+    /// it is wide, as in FaceTime. While either phone is turned both are squares, side by side on a
+    /// wide stage and stacked on a tall one.
     case split(main: CallStageVideo, other: CallStageVideo)
     /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
     case inset(main: CallStageVideo, inset: CallStageVideo)
@@ -51,6 +51,10 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
 
     var isWhole: Bool {
         if case .whole = self { true } else { false }
+    }
+
+    var isSplit: Bool {
+        if case .split = self { true } else { false }
     }
 
     var isInset: Bool {
@@ -93,6 +97,24 @@ nonisolated extension CallSession {
         return localCameras.lenses[lane]
     }
 
+    /// The pictures of `video` come from a crop the sender chose, which the plan knows for this
+    /// person's cameras and the partner's signal says for theirs, whatever their size.
+    func isCrop(_ video: CallStageVideo) -> Bool {
+        switch video {
+        case .local: localCameras.plan.cropsPictures
+        case .partner: partnerCameras.isCropped
+        case .partnerScreen: false
+        }
+    }
+
+    /// Which pictures take all the room the others leave on a screen two pictures share: a picture cut to a
+    /// strip, and one that isn't cut at all, and not one cut to a square, which keeps its shape. A photo's
+    /// canvas is not the screen (`stripsFill` false), so its cut pictures keep theirs.
+    func fillsRoom(stripsFill: Bool) -> (CallStageVideo) -> Bool {
+        let usesSquares = localCameras.plan.usesSquares
+        return { video in stripsFill ? !(isCrop(video) && usesSquares) : !isCrop(video) }
+    }
+
     /// What the flip button does now, for VoiceOver: from the front camera to both, or to the back
     /// camera alone while something stops both, and from the back camera back to the front one.
     var flipHint: LocalizedStringResource {
@@ -124,7 +146,8 @@ nonisolated extension CallSession {
         case let .partner(lane):
             guard partnerCameras.sendsBoth else { return 104 / 152 }
             return CallCameraCrop.ofBothCameras(
-                isMain: lane == partnerCameras.main, usesSquares: localCameras.plan.usesSquares).aspectRatio
+                isMain: lane == partnerCameras.main, usesSquares: localCameras.plan.usesSquares,
+                strip: stripShape).aspectRatio
         case .partnerScreen:
             return CallVideoSource.phoneScreenAspectRatio
         }

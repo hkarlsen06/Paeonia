@@ -90,6 +90,10 @@ final class CallMediaSession {
     /// newest `hold` message.
     private var isTurned = false
     private var partnerIsTurned = false
+    /// The strip this phone's screen shows the partner's second picture in, which the partner crops
+    /// to, and the one the partner's screen shows this phone's in (`CallStripShape`).
+    private var stripShape = CallStripShape.fallback
+    private var partnerStrip = CallStripShape.fallback
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
@@ -311,7 +315,7 @@ final class CallMediaSession {
 
     private func sendState() {
         send(.camera(cameras.sending))
-        send(.hold(isTurned: isTurned))
+        sendHold()
         send(.screen(turn: shareTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
@@ -342,8 +346,8 @@ final class CallMediaSession {
         case let .camera(sending):
             guard !isHeld else { return }
             partnerCamerasHeard(sending)
-        case let .hold(isTurned) where !isHeld:
-            partnerHoldHeard(isTurned)
+        case let .hold(isTurned, strip) where !isHeld:
+            partnerHoldHeard(isTurned, strip: strip)
         case let .screen(turn):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
@@ -653,7 +657,7 @@ extension CallMediaSession {
             canRunBoth: CallCameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
             heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own,
             partnerSendsBoth: partnerSendsBoth, isTurned: isTurned,
-            partnerIsTurned: partnerIsTurned))
+            partnerIsTurned: partnerIsTurned, partnerStrip: partnerStrip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.limits)
         }
@@ -669,7 +673,8 @@ extension CallMediaSession {
             \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
             \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
             \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here\
-            \(plan.partnerSendsBoth ? ", the partner sends both" : "")\(plan.usesSquares ? ", squares" : "")
+            \(plan.partnerSendsBoth ? ", the partner sends both" : "")\(plan.usesSquares ? ", squares" : "")\
+            , strip \(plan.partnerStrip)
             """)
         reportCameras()
     }
@@ -682,17 +687,32 @@ extension CallMediaSession {
         applyVideo()
     }
 
-    private func partnerHoldHeard(_ isTurned: Bool) {
-        guard isTurned != partnerIsTurned else { return }
+    private func partnerHoldHeard(_ isTurned: Bool, strip: CGFloat) {
+        guard isTurned != partnerIsTurned || strip != partnerStrip else { return }
         partnerIsTurned = isTurned
+        partnerStrip = strip
         applyVideo()
+    }
+
+    /// The call screen's strip changed, such as when the screen turns or its window resizes. The
+    /// partner crops their second picture to it (`CallCameraCrop.strip`).
+    func setStripShape(_ ratio: CGFloat) {
+        let shape = CallStripShape.sent(ratio)
+        guard shape != stripShape else { return }
+        stripShape = shape
+        CallStatsLog.note("strip shape \(shape) sent")
+        sendHold()
+    }
+
+    private func sendHold() {
+        send(.hold(isTurned: isTurned, strip: stripShape))
     }
 
     /// This phone's hold changed, which the partner's phone shapes its pictures by too.
     private func turnedChanged(_ isTurned: Bool) {
         guard isTurned != self.isTurned else { return }
         self.isTurned = isTurned
-        send(.hold(isTurned: isTurned))
+        sendHold()
         applyVideo()
     }
 

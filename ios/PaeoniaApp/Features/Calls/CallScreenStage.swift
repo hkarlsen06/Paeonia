@@ -44,6 +44,10 @@ struct CallScreenStage: View {
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
                 onCameraTap: onCameraTap, spinDegrees: spin.degrees, mainFills: spin.mainFillsStage,
                 placePill: placePill, openPlace: openPlace)
+            // The whole display, upright, is what two pictures share.
+            .onChange(of: CallTileArrangement.stripShape(onScreen: proxy.size), initial: true) { _, shape in
+                engine.setStripShape(shape)
+            }
         }
         .ignoresSafeArea()
         .onChange(of: CallStageCameras(session), initial: true) {

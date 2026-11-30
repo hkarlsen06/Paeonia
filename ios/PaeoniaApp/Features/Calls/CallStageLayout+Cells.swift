@@ -9,6 +9,9 @@ nonisolated extension CallStageLayout {
         /// The picture's size before it turns, upright to the person.
         var size: CGSize
         var cornerRadius: CGFloat
+        /// Each corner's radius: the pictures that fill or share the screen are concentric with the display
+        /// (`CallDisplayCorner`), and any other has `cornerRadius` all round.
+        var corners: RectangleCornerRadii
         /// A small picture over another, which stands out with an edge.
         var isInset: Bool
         /// A line with no picture to show (`CallTileArrangement.Cell.isClosed`).
@@ -33,8 +36,9 @@ nonisolated extension CallStageLayout {
     /// other end, where their own controls fit beside them: first when the phone's top is to the left
     /// (`held`). With `mainFills`, the main one fills the screen behind this person's part, which still
     /// shows.
-    static func mainRegions(
-        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, mainFills: Bool
+    static func mainRegions(  // swiftlint:disable:this function_parameter_count
+        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, mainFills: Bool,
+        fills: (CallStageVideo) -> Bool
     ) -> [Region] {
         guard let main = stage.main else { return [] }
         let bounds = CGRect(origin: .zero, size: seen)
@@ -43,7 +47,7 @@ nonisolated extension CallStageLayout {
         }
         let sources = held == .left && seen.width > seen.height ? [second, main] : [main, second]
         let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: held.isSideways) }
-        let wants = sources.map { session.arrangement(of: $0).want(ratio: ratio) }
+        let wants = sources.map { session.arrangement(of: $0).want(fills: fills, ratio: ratio) }
         let parts = zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
             Region(source: source, rect: rect, role: .split)
         }
@@ -81,12 +85,18 @@ nonisolated extension CallStageLayout {
         /// How far in the call's buttons start their row (`CallStageLayout.buttonsAlignment`).
         let buttonsAlignment: CGFloat
         let onScreen: (CGPoint) -> CGPoint
+        /// The screen as the person sees it, and the radius of its corners.
+        let screen: CGRect
+        let displayRadius: CGFloat
 
         /// `safe` is the screen's own edges inside it, as the person sees them, and `held` how the phone is held.
         init(
-            room: CGRect, safe: CGRect, frameWidth: CGFloat, held: CallTurn, onScreen: @escaping (CGPoint) -> CGPoint
+            room: CGRect, safe: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
+            onScreen: @escaping (CGPoint) -> CGPoint
         ) {
             self.room = room
+            self.screen = screen
+            self.displayRadius = displayRadius
             headerTop = safe.minY + PaeoniaSpacing.screenHorizontalPadding
             buttonsAlignment = CallStageLayout.buttonsAlignment(frameWidth: frameWidth, turn: held)
             self.onScreen = onScreen
@@ -101,16 +111,19 @@ nonisolated extension CallStageLayout {
     }
 
     /// Each region's pictures and the region's own tile, mapped onto the screen.
-    static func place(
-        _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge, seen: Seen
+    static func place(  // swiftlint:disable:this function_parameter_count
+        _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge, seen: Seen,
+        fills: (CallStageVideo) -> Bool
     ) -> (tiles: [CallVideoSource: Tile], videos: [CallStageVideo: VideoTile]) {
         var tiles: [CallVideoSource: Tile] = [:]
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
-            let cells = session.arrangement(of: region.source).cells(
+            let arrangement = session.arrangement(of: region.source)
+            let cells = arrangement.cells(
                 in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
-                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment)
+                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment),
+                fills: fills
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))
@@ -118,18 +131,55 @@ nonisolated extension CallStageLayout {
             for cell in cells {
                 videos[cell.video] = VideoTile(
                     center: seen.onScreen(CGPoint(x: cell.frame.midX, y: cell.frame.midY)), size: cell.frame.size,
-                    cornerRadius: cell.cornerRadius, isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade,
+                    cornerRadius: cell.cornerRadius,
+                    corners: corners(of: cell, in: region, arrangement: arrangement, seen: seen),
+                    isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade,
                     overhang: seen.overhang(of: cell.frame))
             }
         }
         return (tiles, videos)
     }
 
+    /// The room the previews take: while the partner's two cameras fill the screen, the corners of the
+    /// smaller picture inside `room`, where FaceTime puts the person's own camera. Otherwise all of
+    /// `room`.
+    static func previewRoom(  // swiftlint:disable:this function_parameter_count
+        _ stage: CallStage, session: CallSession, seen: CGSize, room: CGRect, sideways: Bool,
+        fills: (CallStageVideo) -> Bool
+    ) -> CGRect {
+        let arrangement = session.arrangement(of: .partner)
+        guard stage.main == .partner, stage.second == nil, case let .split(_, other) = arrangement else {
+            return room
+        }
+        let cells = arrangement.cells(
+            in: CGRect(origin: .zero, size: seen), role: .fill, insetEdge: .leading, fills: fills
+        ) {
+            session.layoutAspectRatio(of: $0, sideways: sideways)
+        }
+        guard let picture = cells.first(where: { $0.video == other })?.frame else { return room }
+        let corners = room.intersection(picture.insetBy(dx: PaeoniaSpacing.space16, dy: PaeoniaSpacing.space16))
+        return corners.isEmpty ? room : corners
+    }
+
+    /// A picture that shares the screen with another has corners concentric with the display. One that
+    /// fills it alone stays square, because the display's own corners round it, and a small picture over
+    /// another, a preview or the partner's shared screen, which rounds like a phone's, keeps its one radius.
+    private static func corners(
+        of cell: CallTileArrangement.Cell, in region: Region, arrangement: CallTileArrangement, seen: Seen
+    ) -> RectangleCornerRadii {
+        let shares = region.role == .split || arrangement.isSplit
+        guard shares, !cell.isInset, !cell.isClosed else {
+            return RectangleCornerRadii(uniform: cell.cornerRadius)
+        }
+        return CallDisplayCorner.radii(
+            of: cell.frame, in: seen.screen, display: seen.displayRadius, small: CallTileArrangement.splitRadius)
+    }
+
     /// A lone camera fills `rect` or shows whole in it (`camera`). A video of two cameras fits them
     /// itself and keeps all of `rect`.
     private static func fitted(_ source: CallVideoSource, _ session: CallSession, in rect: CGRect) -> CGRect {
         guard case let .whole(video) = session.arrangement(of: source) else { return rect }
-        let size = camera(session.frameAspectRatio(of: video), on: rect.size)
+        let size = camera(session.frameAspectRatio(of: video), isCrop: session.isCrop(video), on: rect.size)
         return CGRect(
             x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
     }

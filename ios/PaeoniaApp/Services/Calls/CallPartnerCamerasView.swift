@@ -8,7 +8,7 @@ import UIKit
 final class CallPartnerCamerasView: UIView {
     private let pictures: CallByLane<CallVideoLayerView>
     private var arrangement = CallTileArrangement.split(main: .partner(.first), other: .partner(.second))
-    private var shapes = CallByLane(repeating: CallCameraCrop.other.aspectRatio)
+    private var shapes = CallByLane(repeating: CallStripShape.fallback)
 
     init(feeds: CallCameraFeeds) {
         pictures = feeds.lanes.map { $0.makeView() }
@@ -27,7 +27,7 @@ final class CallPartnerCamerasView: UIView {
     /// The shape of `video`'s picture: the shape its frames arrive in (`CallSession.layoutAspectRatio`),
     /// so a crop that changes, such as when a phone turns, changes the window with the frames.
     static func ratio(of video: CallStageVideo, shapes: CallByLane<CGFloat>) -> CGFloat {
-        guard case let .partner(lane) = video else { return CallCameraCrop.other.aspectRatio }
+        guard case let .partner(lane) = video else { return CallStripShape.fallback }
         return shapes[lane]
     }
 

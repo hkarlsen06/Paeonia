@@ -104,6 +104,9 @@ final class CallEngine {
     /// The partner's cameras as they reported them last, while a second one waits for its first frame
     /// (`partnerCamerasChanged`).
     var partnerCamerasPending: CallCameraSending?
+    /// The strip this screen shows the partner's second picture in, kept to tell a media session made
+    /// after the call screen said it.
+    var stripShape = CallStripShape.fallback
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?
@@ -284,6 +287,7 @@ final class CallEngine {
         watchSleep(of: media, in: run)
         watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
+        media.setStripShape(stripShape)
         return media
     }
 

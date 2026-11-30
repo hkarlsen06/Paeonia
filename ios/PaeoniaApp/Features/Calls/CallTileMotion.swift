@@ -23,7 +23,7 @@ struct CallTileMotion: ViewModifier {
         let shrinks = cell.size.width * cell.size.height < sizeBefore.width * sizeBefore.height
         content
             .modifier(CallTilePlacement(
-                center: center, size: cell.size, degrees: degrees, cornerRadius: cell.cornerRadius,
+                center: center, size: cell.size, degrees: degrees, corners: cell.corners,
                 isOutlined: !isBig || cell.isInset, layer: isBig ? 0 : 1, trade: cell.trade))
             .transaction(value: isSplit) { transaction in
                 if shrinks { transaction.animation = transaction.animation?.delay(PaeoniaMotion.callGiveWayDelay) }

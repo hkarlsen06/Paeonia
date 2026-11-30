@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import PaeoniaApp
 
@@ -33,5 +34,99 @@ struct CallStageShapeTests {
         let shown = spin.shown(Self.session(1), reducesMotion: true)
 
         #expect(shown.partnerPictures.first.aspectRatio == 3.0 / 4)
+    }
+}
+
+@MainActor
+struct CallStripShapeTests {
+    private static let phone = CGSize(width: 402, height: 874)
+
+    @Test func aPhoneAsksForTheStripFaceTimeGivesIt() {
+        let ratio = CallTileArrangement.stripShape(onScreen: Self.phone)
+
+        #expect(abs(ratio - 1.22) < 0.02)
+    }
+
+    @Test func theStripIsWhatTheTallPictureLeavesOfTheScreen() {
+        let frames = CallTileArrangement.line([.whole(3.0 / 4), .fill], in: CGRect(origin: .zero, size: Self.phone))
+
+        #expect(frames[0].width == 402 && frames[0].minY == 0)
+        #expect(abs(frames[0].height - 536) < 0.01)
+        #expect(frames[1].maxY == 874 && frames[1].width == 402)
+        #expect(frames[1].minY - frames[0].maxY == CallTileArrangement.gap)
+    }
+
+    @Test func aScreenAsksForWhateverItsSizeLeaves() {
+        let tablet = CallTileArrangement.stripShape(onScreen: CGSize(width: 820, height: 1_180))
+        let wide = CallTileArrangement.stripShape(onScreen: CGSize(width: 1_366, height: 1_024))
+
+        let phone = CallTileArrangement.stripShape(onScreen: Self.phone)
+        #expect(CallStripShape.allowed.contains(tablet) && tablet > phone)
+        #expect(CallStripShape.allowed.contains(wide) && wide < 1)
+        #expect(CallTileArrangement.stripShape(onScreen: .zero) == CallStripShape.fallback)
+    }
+
+    @Test func aShapeIsSentToTheHundredthWithinWhatAPictureCanBeCutTo() {
+        #expect(CallStripShape.sent(1.2237) == 1.22)
+        #expect(CallStripShape.sent(0.1) == CallStripShape.allowed.lowerBound)
+        #expect(CallStripShape.sent(.nan) == CallStripShape.fallback)
+    }
+
+    @Test(arguments: [(true, false, true), (false, false, true), (true, true, false), (false, true, true)])
+    func aPictureFillsTheRoomUnlessItIsCutToASquare(isCropped: Bool, squares: Bool, fills: Bool) {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = CallCameraSending(
+            states: CallByLane(first: .on, second: .off), main: .first, isCropped: isCropped)
+        session.localCameras.plan.usesSquares = squares
+        let video = CallStageVideo.partner(.first)
+
+        #expect(session.isCrop(video) == isCropped)
+        #expect(session.fillsRoom(stripsFill: true)(video) == fills)
+        let want = CallTileArrangement.whole(video)
+            .want(fills: session.fillsRoom(stripsFill: true)) { session.layoutAspectRatio(of: $0, sideways: false) }
+        #expect((want == .fill) == fills)
+    }
+
+    @Test func anUncutPictureOfAnyShapeIsNotTakenForACut() {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.partnerPictures.first.aspectRatio = 4.0 / 3
+
+        #expect(!session.isCrop(.partner(.first)))
+    }
+}
+
+struct CallDisplayCornerTests {
+    private static let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+    private static let display = CallDisplayCorner.radius(of: screen.size)
+
+    @Test func aPhoneHasItsPublishedRadiusWhicheverWayItIsHeld() {
+        #expect(CallDisplayCorner.radius(of: CGSize(width: 402, height: 874)) == 62)
+        #expect(CallDisplayCorner.radius(of: CGSize(width: 874, height: 402)) == 62)
+        #expect(CallDisplayCorner.radius(of: CGSize(width: 1_366, height: 1_024)) == 18)
+    }
+
+    @Test func theTwoTilesOfAnUprightScreenAreConcentricAtTheScreenAndSmallAtTheGap() {
+        let top = CGRect(x: 0, y: 0, width: 402, height: 330)
+        let bottom = CGRect(x: 0, y: 338, width: 402, height: 536)
+        let small = CallTileArrangement.splitRadius
+        let above = CallDisplayCorner.radii(of: top, in: Self.screen, display: Self.display, small: small)
+        let below = CallDisplayCorner.radii(of: bottom, in: Self.screen, display: Self.display, small: small)
+
+        #expect(above.topLeading == 62 && above.topTrailing == 62)
+        #expect(above.bottomLeading == small && above.bottomTrailing == small)
+        #expect(below.bottomLeading == 62 && below.bottomTrailing == 62)
+        #expect(below.topLeading == small && below.topTrailing == small)
+    }
+
+    @Test func aCornerInsetFromTheScreenTakesTheDisplayRadiusLessTheInset() {
+        let square = CGRect(x: 31, y: 0, width: 402, height: 402)
+        let radii = CallDisplayCorner.radii(
+            of: square, in: CGRect(x: 0, y: 0, width: 874, height: 402), display: 62, small: 16)
+
+        #expect(radii.topLeading == 31 && radii.bottomLeading == 31)
+        let moved = CallDisplayCorner.radii(
+            of: square.offsetBy(dx: 10, dy: 0), in: CGRect(x: 0, y: 0, width: 874, height: 402), display: 62, small: 16)
+        #expect(moved.topLeading == 21 && moved.bottomLeading == 21)
     }
 }

@@ -104,9 +104,10 @@ struct CallCameraPlanTests {
     @Test func bothCamerasSendTheMainTallAndTheOtherWideAndALoneCameraWideOnlyForAPartnerWithBoth() {
         let both = Self.plan(.both(main: .back))
         #expect(both.crop(of: .back) == .main)
-        #expect(both.crop(of: .front) == .other)
+        #expect(both.crop(of: .front) == .strip(CallStripShape.fallback))
         #expect(Self.plan(.single(.front)).crop(of: .front) == nil)
-        #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .other)
+        #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.crop(of: .front)
+            == .strip(CallStripShape.fallback))
         #expect(Self.plan(.both(main: .front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .main)
     }
 
@@ -131,7 +132,23 @@ struct CallCameraPlanTests {
         let both = Self.plan(.both(main: .back)) { $0.isTurned = false }
         #expect(both.usesSquares == false)
         #expect(both.crop(of: .back) == .main)
-        #expect(both.crop(of: .front) == .other)
+        #expect(both.crop(of: .front) == .strip(CallStripShape.fallback))
+    }
+
+    @Test func theOtherPictureAndALoneCameraBesideTwoTakeTheStripThePartnersScreenAsked() {
+        func asked(_ conditions: inout CallCameraConditions) { conditions.partnerStrip = 1.22 }
+        let both = Self.plan(.both(main: .back), asked)
+        #expect(both.crop(of: .back) == .main)
+        #expect(both.crop(of: .front) == .strip(1.22))
+        #expect(Self.plan(.single(.front)) { asked(&$0); $0.partnerSendsBoth = true }.crop(of: .front) == .strip(1.22))
+        #expect(Self.plan(.both(main: .back)) { asked(&$0); $0.isTurned = true }.crop(of: .front) == .square)
+    }
+
+    @Test func thePlanSaysWhetherItsPicturesAreCutWithoutLookingAtTheirSize() {
+        #expect(Self.plan(.both(main: .back)).cropsPictures)
+        #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.cropsPictures)
+        #expect(!Self.plan(.single(.front)).cropsPictures)
+        #expect(!Self.plan(.single(.front), isOn: false) { $0.partnerSendsBoth = true }.cropsPictures)
     }
 }
 
@@ -140,12 +157,12 @@ struct CallCameraCropTests {
     @Test(arguments: [0, 90, 180, 270])
     func eachCropShowsItsShapeOnceTurnedInEvenPixelsInTheMiddle(degrees: Int) throws {
         let rotation = try #require(LKRTCVideoRotation(rawValue: degrees))
-        for crop in [CallCameraCrop.main, .other, .square] {
+        for crop in [CallCameraCrop.main, .strip(4 / 3), .strip(1.22), .strip(2.1), .strip(0.6), .square] {
             let window = crop.window(width: 1_920, height: 1_080, rotation: rotation)
             let turned = rotation == ._90 || rotation == ._270
             let shown = turned ? window.height / window.width : window.width / window.height
             #expect(abs(shown - crop.aspectRatio) < 0.01, "\(crop) at \(degrees)")
-            #expect(window.height == 1_080)
+            #expect(window.height == 1_080 || window.width == 1_920)
             #expect([window.minX, window.minY, window.width, window.height].allSatisfy { Int($0) % 2 == 0 })
             #expect(abs(window.midX - 960) <= 1)
         }

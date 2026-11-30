@@ -56,17 +56,18 @@ nonisolated struct CallByLane<Value> {
 nonisolated extension CallByLane: Equatable where Value: Equatable {}
 nonisolated extension CallByLane: Sendable where Value: Sendable {}
 
-/// While both cameras send, the main camera sends a tall 3:4 picture and the other a wide 4:3 one,
-/// each as the phone is held, as FaceTime splits them. A lone camera sends the wide one while the
-/// partner sends both, so it shows whole in the strip their screen gives it. While either phone is
-/// turned, every one of these pictures is a square instead (`CallCameraPlan.crop`), so a turned
-/// screen shows two equal squares side by side and an upright one stacks them. Both screens are
-/// built from whole pictures of these shapes, and each person sees of themselves what the other
-/// sees. The crop is a centered window in the buffer, which the encoder honors without a copy and the
-/// viewfinder copies out (`CallVideoFeed`).
+/// While both cameras send, the main camera sends a tall 3:4 picture and the other one fills the
+/// strip the other phone's screen has for it, each as the phone is held, as FaceTime splits them. A
+/// lone camera sends the strip while the partner sends both, so it shows whole in the strip their
+/// screen gives it. While either phone is turned, every one of these pictures is a square instead
+/// (`CallCameraPlan.crop`), so a turned screen shows two equal squares side by side and an upright one
+/// stacks them. Each screen shows the pictures whole, and each person sees of themselves what the
+/// other sees. The crop is a centered window in the buffer, which the encoder honors without a copy
+/// and the viewfinder copies out (`CallVideoFeed`).
 nonisolated enum CallCameraCrop: Equatable, Sendable {
     case main
-    case other
+    /// The shape the receiving screen asked for (`CallStripShape`), width over height.
+    case strip(CGFloat)
     case square
 
     /// Width over height, upright as the phone is held, which a lane's picture has before its first
@@ -74,19 +75,15 @@ nonisolated enum CallCameraCrop: Equatable, Sendable {
     var aspectRatio: CGFloat {
         switch self {
         case .main: 3 / 4
-        case .other: 4 / 3
+        case let .strip(ratio): ratio
         case .square: 1
         }
     }
 
-    /// The shape of one of both cameras' pictures, the main one's or the other's.
-    static func ofBothCameras(isMain: Bool, usesSquares: Bool) -> Self {
-        usesSquares ? .square : isMain ? .main : .other
-    }
-
-    /// A picture of any of these shapes comes from the crop, because a camera on its own sends 16:9.
-    static func isCropped(_ aspectRatio: CGFloat) -> Bool {
-        [Self.main, .other, .square].contains { abs(aspectRatio - $0.aspectRatio) < 0.02 }
+    /// The shape of one of both cameras' pictures, the main one's or the other's, which fills the
+    /// `strip` the partner's screen has.
+    static func ofBothCameras(isMain: Bool, usesSquares: Bool, strip: CGFloat) -> Self {
+        usesSquares ? .square : isMain ? .main : .strip(strip)
     }
 
     /// The centered window of a `width` by `height` frame that shows this shape once the frame turns
@@ -198,5 +195,22 @@ nonisolated struct CallVideoSections {
             guard connection.addTransceiver(of: .video, init: transceiverInit) != nil else { return nil }
         }
         return Self(connection.transceivers)
+    }
+}
+
+/// The shape of the strip a screen shows the other phone's second picture in, which the other
+/// phone crops that picture to (`CallCameraCrop.strip`). Each phone tells the other its own with
+/// its hold (`CallSignal.Message.hold`), and the other shows the fallback until it has heard.
+nonisolated enum CallStripShape {
+    static let fallback: CGFloat = 4 / 3
+    /// What a camera's picture can be cut to, wider than the widest tablet strip and taller than the
+    /// tallest.
+    static let allowed: ClosedRange<CGFloat> = 0.5...2.5
+
+    /// `ratio` as sent: to the hundredth, so a layout that moves a point doesn't cut a new crop, and
+    /// within what a picture can be cut to.
+    static func sent(_ ratio: CGFloat) -> CGFloat {
+        guard ratio.isFinite else { return fallback }
+        return min(max((ratio * 100).rounded() / 100, allowed.lowerBound), allowed.upperBound)
     }
 }

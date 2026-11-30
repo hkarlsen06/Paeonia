@@ -193,13 +193,18 @@
   }
 
   nonisolated extension DeveloperCallFixture {
+    /// The strip Robin's screen shows your second picture in, which differs from this screen's so a
+    /// check sees which of the two your picture follows.
+    static let partnerStrip: CGFloat = 1.5
+
     /// Robin sends both cameras, the back camera on the second lane as the main one, and this
     /// phone's lone camera answers with its wide shape.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
-      session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+      session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
       let usesSquares = session.localCameras.plan.usesSquares
       session.partnerPictures = CallByLane {
-        CallPicture(aspectRatio: (usesSquares ? .square : $0 == .second ? CallCameraCrop.main : .other).aspectRatio)
+        CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(
+          isMain: $0 == .second, usesSquares: usesSquares, strip: session.stripShape).aspectRatio)
       }
       session.runDeveloperCameras()
     }
@@ -242,7 +247,8 @@
       let plan = CallCameraPolicy.plan(camera, CallCameraConditions(
         canRunBoth: localCameras.plan.bothBlock != .unsupported, isSharingScreen: isSharingScreen,
         isSleepModeOn: sleep.isOn, heat: .normal, partnerSendsBoth: partnerCameras.sendsBoth,
-        isTurned: localCameras.plan.usesSquares, partnerIsTurned: false))
+        isTurned: localCameras.plan.usesSquares, partnerIsTurned: false,
+        partnerStrip: DeveloperCallFixture.partnerStrip))
       let lenses = plan.mode?.lenses ?? []
       let states = CallByLane<CallCameraState> { lane in
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off
@@ -257,8 +263,10 @@
       }
       let partner = partnerCameras.main
       if partnerCameras.isOn, !partnerCameras.sendsBoth {
-        let shape = localCameras.sending.sendsBoth ? (plan.usesSquares ? CallCameraCrop.square : .other) : nil
+        let strip = CallCameraCrop.strip(stripShape)
+        let shape = localCameras.sending.sendsBoth ? (plan.usesSquares ? CallCameraCrop.square : strip) : nil
         partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
+        partnerCameras.isCropped = shape != nil
       }
     }
 
@@ -281,7 +289,7 @@
 
     static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
-      let shape = session?.frameAspectRatio(of: video).flatMap { CallCameraCrop.isCropped($0) ? $0 : nil }
+      let shape = session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
       let image: UIImage? = switch video {
       case let .local(lane): picture(lane, person: DeveloperAvatarFixture.ownPhoto, place: "scenario-memory-oslo-opera")
       case let .partner(lane):

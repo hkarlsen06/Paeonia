@@ -140,7 +140,8 @@ final class CallCameraMedia {
             onBackCamera?(nil)
         }
         isBackCameraSending = isBackSending
-        let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
+        let sending = CallCameraSending(
+            lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted, isCropped: plan.cropsPictures)
         let lenses = lanes.map(\.sending)
         let lensesChanged = lenses != self.lenses
         self.lenses = lenses

@@ -16,7 +16,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         /// Measured from the canvas's top left, in points.
         let frame: CGRect
         let cornerRadius: CGFloat
-        /// A picture that comes from a crop (`CallCameraCrop`) shows whole on plum, such as each of both
+        /// A picture that comes from a crop (`CallStageVideo.isCrop`) shows whole on plum, such as each of both
         /// cameras' and the lone camera beside them, because around a flip of the main camera or a turn
         /// of a phone the clip holds frames of more than one crop's shape and filling would cut one.
         let showsWhole: Bool
@@ -41,7 +41,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         let layout = CallStageLayout(
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
             margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
-            corner: corner, turn: .none, sharedScreen: .fitted, held: turn)
+            corner: corner, turn: .none, sharedScreen: .fitted, held: turn, stripsFill: false)
         let tiles = stage.videos(in: session).compactMap { video -> Tile? in
             guard video.hasPicture(in: session), let tile = layout.videos[video] else { return nil }
             return Tile(
@@ -50,8 +50,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
                 cornerRadius: tile.cornerRadius,
-                showsWhole: !session.arrangement(of: video.source).isWhole
-                    || CallCameraCrop.isCropped(session.layoutAspectRatio(of: video, sideways: false)))
+                showsWhole: session.isCrop(video))
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))

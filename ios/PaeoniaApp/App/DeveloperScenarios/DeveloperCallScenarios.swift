@@ -599,6 +599,13 @@
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
     func flipCamera() { center?.developerCameras { $0.camera.flip() } }
     func swapCameras() { center?.developerCameras { $0.camera.swapMain() } }
+    func setStripShape(_ ratio: CGFloat) {
+      guard center?.session?.stripShape != ratio else { return }
+      center?.developerCameras {
+        $0.stripShape = ratio
+        if $0.partnerCameras.sendsBoth { DeveloperCallFixture.partnerSendsBothCameras(&$0) }
+      }
+    }
     func refreshCallContext() {}
     func holdEnded() {}
 
@@ -730,6 +737,14 @@
             elapsed = step.after
             center.developerCameras(step.change)
           }
+        }
+        // What this screen told Robin and what Robin told this one, for scripts/call-frames.
+        .overlay(alignment: .topLeading) {
+          Color.clear.frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityIdentifier("calls.strips")
+            .accessibilityLabel(Text(verbatim: String(
+              format: "signalled %.2f heard %.2f", center.session?.stripShape ?? 0, DeveloperCallFixture.partnerStrip)))
         }
         .environment(\.callFollowUpPreview, followUp)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())

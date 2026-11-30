@@ -159,6 +159,8 @@
       updateBackCamera()
     }
 
+    func setStripShape(_: CGFloat) {}
+
     func swapCameras() {
       center?.developerCameras { $0.camera.swapMain() }
       updateBackCamera()

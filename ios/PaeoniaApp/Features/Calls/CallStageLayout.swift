@@ -116,7 +116,7 @@ nonisolated struct CallStageLayout {
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
         corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, held: CallTurn? = nil,
-        pill pillSize: CGSize? = nil, mainFills: Bool = false
+        pill pillSize: CGSize? = nil, mainFills: Bool = false, stripsFill: Bool = true
     ) {
         let held = held ?? turn
         let seen = turn.asSeen(frame.size)
@@ -127,6 +127,7 @@ nonisolated struct CallStageLayout {
             return CGPoint(x: frame.midX + turned.x, y: frame.midY + turned.y)
         }
 
+        let fills = session.fillsRoom(stripsFill: stripsFill)
         var regions: [Region] = []
         var pill: PillSlot?
         // Over a full shared screen the shown previews stack from the corner, and a hidden one waits
@@ -140,7 +141,8 @@ nonisolated struct CallStageLayout {
         let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
         // Over a full screen the previews sit as they do over a camera.
         let fitsScreen = stage.main == .partnerScreen && sharedScreen == .fitted
-        let previewRoom = Self.previewRoom(stage, session: session, seen: seen, room: room, sideways: held.isSideways)
+        let previewRoom = Self.previewRoom(
+            stage, session: session, seen: seen, room: room, sideways: held.isSideways, fills: fills)
         let plan = Self.plan(sizes, in: previewRoom, corner: corner, screen: fitsScreen ? ratio : nil)
         let rects = Self.place(
             sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) },
@@ -156,13 +158,18 @@ nonisolated struct CallStageLayout {
             regions = [Region(source: .partnerScreen, rect: fitted.frame, role: .fill)]
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else {
-            regions = Self.mainRegions(stage, session: session, seen: seen, held: held, mainFills: mainFills)
+            regions = Self.mainRegions(
+                stage, session: session, seen: seen, held: held, mainFills: mainFills, fills: fills)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(
             regions, session: session, sideways: held.isSideways,
             insetEdge: Self.insetEdge(stage, corner: corner, held: held),
-            seen: Seen(room: room, safe: safe, frameWidth: frame.width, held: held, onScreen: onScreen))
+            seen: Seen(
+                room: room, safe: safe, screen: CGRect(origin: .zero, size: seen),
+                displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
+                onScreen: onScreen),
+            fills: fills)
         self.tiles = placed.tiles
         self.videos = placed.videos
         self.pill = pill
@@ -240,24 +247,6 @@ nonisolated struct CallStageLayout {
                     center: CGPoint(x: leading ? edge + width / 2 : edge - width / 2, y: stack.midY), maxWidth: span)
             }
         }
-    }
-
-    /// The room the previews take: while the partner's two cameras fill the screen, the corners of the
-    /// smaller picture inside `room`, where FaceTime puts the person's own camera. Otherwise all of
-    /// `room`.
-    private static func previewRoom(
-        _ stage: CallStage, session: CallSession, seen: CGSize, room: CGRect, sideways: Bool
-    ) -> CGRect {
-        let arrangement = session.arrangement(of: .partner)
-        guard stage.main == .partner, stage.second == nil, case let .split(_, other) = arrangement else {
-            return room
-        }
-        let cells = arrangement.cells(in: CGRect(origin: .zero, size: seen), role: .fill, insetEdge: .leading) {
-            session.layoutAspectRatio(of: $0, sideways: sideways)
-        }
-        guard let picture = cells.first(where: { $0.video == other })?.frame else { return room }
-        let corners = room.intersection(picture.insetBy(dx: PaeoniaSpacing.space16, dy: PaeoniaSpacing.space16))
-        return corners.isEmpty ? room : corners
     }
 
     /// `size` less `insets`, from its top left corner.
@@ -340,11 +329,10 @@ nonisolated struct CallStageLayout {
     /// The big camera's size on a stage of size `stage`. It fills the stage, cropped at the edges, while
     /// its picture is held the same way as the screen. Held the other way, such as an upright phone's
     /// picture on an iPad on its side, filling showed only a band across the face, so it shows whole.
-    /// So does a picture in a crop's shape (`CallCameraCrop`), such as the main camera's while the
-    /// second is still starting, because no picture of both cameras is cropped further.
-    static func camera(_ aspectRatio: CGFloat?, on stage: CGSize) -> CGSize {
-        guard let aspectRatio,
-              CallCameraCrop.isCropped(aspectRatio) || (aspectRatio > 1) != (stage.width > stage.height)
+    /// So does a picture that comes from a crop (`isCrop`), such as the main camera's while the
+    /// second is still starting, because no cropped picture is cropped further.
+    static func camera(_ aspectRatio: CGFloat?, isCrop: Bool, on stage: CGSize) -> CGSize {
+        guard let aspectRatio, isCrop || (aspectRatio > 1) != (stage.width > stage.height)
         else { return stage }
         return fit(aspectRatio, in: stage)
     }

@@ -12,7 +12,7 @@ struct CallTilePlacement: ViewModifier, Animatable {
     var center: CGPoint
     var size: CGSize
     var degrees: Double
-    var cornerRadius: CGFloat
+    var corners: RectangleCornerRadii
     /// A thin light edge and a shadow, so a preview stands out from the video under it.
     var isOutlined: Bool
     /// 0 for the pictures of a video that fills the stage, 1 for the previews over them.
@@ -21,17 +21,19 @@ struct CallTilePlacement: ViewModifier, Animatable {
     var trade: ClosedRange<CGFloat>?
 
     var animatableData: AnimatablePair<
-        AnimatablePair<CGPoint.AnimatableData, CGSize.AnimatableData>, AnimatablePair<Double, CGFloat>
+        AnimatablePair<CGPoint.AnimatableData, CGSize.AnimatableData>,
+        AnimatablePair<Double, RectangleCornerRadii.AnimatableData>
     > {
         get {
             AnimatablePair(
-                AnimatablePair(center.animatableData, size.animatableData), AnimatablePair(degrees, cornerRadius))
+                AnimatablePair(center.animatableData, size.animatableData),
+                AnimatablePair(degrees, corners.animatableData))
         }
         set {
             center.animatableData = newValue.first.first
             size.animatableData = newValue.first.second
             degrees = newValue.second.first
-            cornerRadius = newValue.second.second
+            corners.animatableData = newValue.second.second
         }
     }
 
@@ -52,12 +54,11 @@ struct CallTilePlacement: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content
+        let shape = UnevenRoundedRectangle(cornerRadii: corners, style: .continuous)
+        return content
             .frame(width: max(0, size.width), height: max(0, size.height))
-            .clipShape(.rect(cornerRadius: cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(isOutlined ? 0.25 : 0))
-            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.white.opacity(isOutlined ? 0.25 : 0)) }
             .rotationEffect(.degrees(degrees))
             .shadow(color: .black.opacity(isOutlined ? 0.35 : 0), radius: 12, y: 4)
             .position(center)

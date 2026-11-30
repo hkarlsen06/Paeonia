@@ -68,6 +68,13 @@ extension CallEngine: CallEngineActions {
         changeCamera(in: run) { $0.flip() }
     }
 
+    func setStripShape(_ ratio: CGFloat) {
+        let shape = CallStripShape.sent(ratio)
+        stripShape = shape
+        center?.session?.stripShape = shape
+        run?.media?.setStripShape(shape)
+    }
+
     func swapCameras() {
         guard let run, !run.isFinished else { return }
         changeCamera(in: run) { $0.swapMain() }
@@ -248,6 +255,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
         center.session?.partnerCameras = sending
         for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].isCrop = sending.isCropped
             // A paused camera shows its own symbol instead of a blur.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
         }
@@ -296,6 +304,9 @@ extension CallEngine: CallEngineActions {
     func localCamerasChanged(_ cameras: CallLocalCameras, in run: CallRun) {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
         center.session?.localCameras = cameras
+        for lane in CallCameraLane.allCases {
+            localCameraFeeds.lanes[lane].isCrop = cameras.plan.cropsPictures
+        }
         localCameraFeeds.setMainLane(cameras.sending.main)
     }
 

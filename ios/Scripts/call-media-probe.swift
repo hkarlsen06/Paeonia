@@ -504,6 +504,9 @@ extension CallMediaProbe {
     static let bothSeconds = 8.0
     /// How long both lanes send squares, as while either phone is turned.
     static let squareSeconds = 6.0
+    /// The strip the partner's screen asks for, which a tall phone's screen is about 1.22 and a tablet's
+    /// is not, so a second lane that sent 4:3 whatever it was asked fails.
+    static let requestedStrip: CGFloat = 1.6
     /// The first lane's longest wait between two frames at the partner while the second starts and
     /// stops. Under the 444 ms a capturer's start froze the other camera in the spike on 2026-11-30,
     /// so a second lane that stalled the first that way fails.
@@ -535,7 +538,7 @@ extension CallMediaProbe {
         senders.second.track = secondTrack
         limitCameras(senders, to: .eachOfBothCameras, tuned: tuned)
         caller.camera.setCrop(.main)
-        secondCamera.setCrop(.other)
+        secondCamera.setCrop(.strip(Self.requestedStrip))
         secondCamera.start()
         let both = await recordLanes(caller, for: bothSeconds)
         caller.camera.setCrop(.square)
@@ -603,9 +606,9 @@ extension CallMediaProbe {
                 holds: shows(run.shown.first, false) && shows(run.shown.second, true)
             ),
             Check(
-                "while both send, the main lane sends a tall 3:4 picture and the other a wide 4:3 one (CallCameraCrop)",
+                "while both send, the main lane sends 3:4 and the other the \(Self.requestedStrip) strip asked for",
                 .always,
-                holds: lanes.first.sends(.main) && lanes.second.sends(.other)
+                holds: lanes.first.sends(.main) && lanes.second.sends(.strip(Self.requestedStrip))
             ),
             Check(
                 "while either phone is turned, both lanes send a square picture (CallCameraCrop.square)",

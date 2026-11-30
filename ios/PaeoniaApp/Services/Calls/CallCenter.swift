@@ -23,6 +23,9 @@ protocol CallEngineActions: AnyObject {
     /// The flip button: from the front camera to both cameras, and from both back to the front camera
     /// (`CallCameraChoice.flip`). Both run only while `CallCameraPolicy` lets them.
     func flipCamera()
+    /// The shape of the strip this screen shows the partner's second picture in (`CallStripShape`),
+    /// which the partner crops that picture to. The call screen says it whenever its layout changes.
+    func setStripShape(_ ratio: CGFloat)
     /// With both cameras running, makes the small one the main one and the main one the small one.
     func swapCameras()
     /// Shows the system's screen sharing picker. Sharing starts once the person chooses there, and

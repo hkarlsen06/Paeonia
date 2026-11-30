@@ -17,6 +17,13 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     private var poolFormat: OSType = 0
 
     @MainActor private var views: [WeakVideoView] = []
+    /// The pictures come from a crop the sender chose (`CallCameraPlan.cropsPictures`,
+    /// `CallCameraSending.isCropped`), so the views show each whole instead of filling their tile.
+    @MainActor var isCrop = false {
+        didSet {
+            for view in liveViews { view.showsWhole = isCrop }
+        }
+    }
     @MainActor private var isMirrored = false {
         didSet {
             for view in liveViews { view.isMirrored = isMirrored }
@@ -94,8 +101,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
+        view.showsWhole = isCrop
         if let latest {
-            view.enqueue(latest.sample, rotation: latest.rotation, size: latest.size)
+            view.enqueue(latest.sample, rotation: latest.rotation)
         }
         views.removeAll { $0.view == nil }
         views.append(WeakVideoView(view: view))
@@ -220,7 +228,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
         latest = LatestFrame(sample: sample, rotation: rotation, size: size)
         for view in liveViews {
-            view.enqueue(sample, rotation: rotation, size: size)
+            view.enqueue(sample, rotation: rotation)
         }
         if let onNextFrame {
             self.onNextFrame = nil
@@ -372,6 +380,15 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
     private let synchronizer: AVSampleBufferRenderSynchronizer
     private let receiver: AVSampleBufferVideoRenderer.Receiver
     private var rotation: LKRTCVideoRotation = ._0
+    /// The picture comes from a crop (`CallVideoFeed.isCrop`), so it shows whole: while its tile
+    /// changes shape around it, as when a phone turns, none of it is cut off and the rest is the stage
+    /// behind it. At rest the tile matches the picture. Any other picture fills its tile.
+    var showsWhole = false {
+        didSet {
+            displayLayer.videoGravity = showsWhole ? .resizeAspect : .resizeAspectFill
+            backgroundColor = showsWhole ? .clear : .black
+        }
+    }
 
     override init(frame: CGRect) {
         let displayLayer = AVSampleBufferDisplayLayer()
@@ -415,14 +432,7 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         CATransaction.commit()
     }
 
-    /// `size` is the frame's upright size. A picture that comes from a crop (`CallCameraCrop`) shows
-    /// whole, so while its tile changes shape around it, as when a phone turns, none of it is cut off
-    /// and the rest is the stage behind it. At rest the tile matches the picture. Any other picture
-    /// fills its tile.
-    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, size: CGSize) {
-        let isCropped = size.height > 0 && CallCameraCrop.isCropped(size.width / size.height)
-        displayLayer.videoGravity = isCropped ? .resizeAspect : .resizeAspectFill
-        backgroundColor = isCropped ? .clear : .black
+    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation) {
         if rotation != self.rotation {
             self.rotation = rotation
             setNeedsLayout()

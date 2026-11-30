@@ -21,6 +21,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// until the lane's first frame. The viewfinder takes the main lane's shape, so it shows what
     /// the partner sees.
     var localAspectRatios = CallByLane<CGFloat?>(repeating: nil)
+    /// The shape of the strip this screen shows the partner's second picture in, which the partner
+    /// crops it to (`CallStripShape`).
+    var stripShape = CallStripShape.fallback
     /// The partner's cameras as their phone reports them.
     var partnerCameras = CallCameraSending.off
     /// The partner's lane the screens show. It follows their main lane once a frame of it shows

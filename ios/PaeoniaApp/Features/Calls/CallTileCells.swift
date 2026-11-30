@@ -38,8 +38,9 @@ nonisolated extension CallTileArrangement {
     }
 
     static let gap = CallStageLayout.previewGap
-    /// The corner of a picture that shows whole at full size, such as one of two that share the screen.
-    static let splitRadius = PaeoniaRadius.radius28
+    /// The corner of a picture that meets another across the gap, such as of two that share the
+    /// screen, and the least any corner takes (`CallDisplayCorner.radii`).
+    static let splitRadius = PaeoniaRadius.radius16
     /// The most of a line that pictures shown whole take beside one that fills, so the filling one
     /// keeps a strip, such as on an iPad held upright. A phone's 3:4 picture takes less (FaceTime's
     /// takes 61 percent).
@@ -63,14 +64,17 @@ nonisolated extension CallTileArrangement {
         max(overhang, PaeoniaSpacing.space8)
     }
 
-    /// Where each picture sits in `tile`. The inset takes the top corner at `insetEdge` of the part of
+    /// Where each picture sits in `tile`. `fills` says which pictures take all the room the others leave,
+    /// shown whole in it because their sender cut them to its shape (`CallStripShape`), and none do
+    /// without it. The inset takes the top corner at `insetEdge` of the part of
     /// its picture inside `room`, such as clear of the call screen's top bar. On a phone on its side the
     /// call's top bar runs down the tile's outer edge, so the inset takes the corner away from it, level
     /// with the bar's first button and as far in from the tile's edge as the controls along its bottom.
     /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
-        anchor: InsetAnchor = InsetAnchor(), ratio: (CallStageVideo) -> CGFloat
+        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false },
+        ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
@@ -80,7 +84,8 @@ nonisolated extension CallTileArrangement {
             let cell = Cell(video: video, frame: tile, cornerRadius: radius)
             return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
         case let .split(main, other):
-            let frames = Self.line([.whole(ratio(main)), .whole(ratio(other))], in: tile)
+            let wants: [Want] = [.whole(ratio(main)), fills(other) ? .fill : .whole(ratio(other))]
+            let frames = Self.line(wants, in: tile)
             return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
         case let .inset(main, inset):
             let size = CallStageLayout.fit(ratio(main), in: tile.size)
@@ -107,11 +112,20 @@ nonisolated extension CallTileArrangement {
     }
 
     /// What this video asks of its part of a screen that two videos share: its main picture whole
-    /// while it shows two, a picture in a crop's shape whole, as the partner's lone camera sends while
-    /// this person sends both, and otherwise all the room the other leaves.
-    func want(ratio: (CallStageVideo) -> CGFloat) -> Want {
-        let shape = ratio(main)
-        return isWhole && !CallCameraCrop.isCropped(shape) ? .fill : .whole(shape)
+    /// while it shows two, and a lone camera all the room the other leaves, as the partner's does while
+    /// this person sends both, when `fills` says so.
+    func want(fills: (CallStageVideo) -> Bool, ratio: (CallStageVideo) -> CGFloat) -> Want {
+        isWhole && fills(main) ? .fill : .whole(ratio(main))
+    }
+
+    /// The shape of the strip that the second of two pictures takes on a `screen` as the phone sits upright
+    /// on it: the screen's length less the 3:4 picture whole at full width, and the gap, as FaceTime
+    /// splits it. A screen too short to show both whole gets what `line` leaves.
+    static func stripShape(onScreen screen: CGSize) -> CGFloat {
+        guard screen.width > 0, screen.height > 0 else { return CallStripShape.fallback }
+        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .fill], in: CGRect(origin: .zero, size: screen))
+        guard let strip = frames.last, strip.height > 0 else { return CallStripShape.fallback }
+        return CallStripShape.sent(strip.width / strip.height)
     }
 
     /// `wants` one after the other along the longer side of `rect`, with a gap between, as FaceTime
@@ -148,7 +162,7 @@ nonisolated extension CallTileArrangement {
     /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
     /// cameras meet, which it opens from, whichever of the two it becomes.
     private static func closed(_ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat) -> Cell {
-        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .whole(CallCameraCrop.other.aspectRatio)], in: tile)
+        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .fill], in: tile)
         let isColumn = tile.height >= tile.width
         let seam = isColumn
             ? CGRect(x: frames[1].minX, y: frames[1].minY - gap / 2, width: frames[1].width, height: 0)

@@ -84,13 +84,16 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var shownByPartner = CallShownSize.large
     /// How big this phone shows its own cameras (`CallCamerasShown.own`).
     var shownHere = CallShownSize.small
-    /// The partner's phone sends both cameras, so a lone camera here sends wide
-    /// (`CallCameraCrop.other`).
+    /// The partner's phone sends both cameras, so a lone camera here sends the partner's strip
+    /// (`CallCameraCrop.strip`).
     var partnerSendsBoth: Bool
     /// This phone is held on its side (`CallHold.isSideways`).
     var isTurned: Bool
     /// The partner's phone is held on its side, as it says (`CallSignal.Message.hold`).
     var partnerIsTurned: Bool
+    /// The strip the partner's screen shows this phone's second picture in, as it says
+    /// (`CallSignal.Message.hold`), or the fallback until it has.
+    var partnerStrip: CGFloat = CallStripShape.fallback
 }
 
 /// What the cameras do under the conditions (`CallCameraPolicy`). The limits come with it, so
@@ -110,20 +113,28 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var partnerSendsBoth: Bool
     /// Either phone is held on its side, so every picture of both cameras is a square.
     var usesSquares: Bool
+    /// The strip the partner's screen has for this phone's second picture.
+    var partnerStrip = CallStripShape.fallback
 
     static let off = CallCameraPlan(
         mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false,
         usesSquares: false)
 
-    /// The shape `lens` sends in, or nil for the camera's own: each of both cameras its own, and a
-    /// lone camera the wide one while the partner sends both, all of them squares while either phone
-    /// is turned.
+    /// The shape `lens` sends in, or nil for the camera's own: the main of both cameras 3:4, the
+    /// other of them and a lone camera beside the partner's two the partner's strip, all of them
+    /// squares while either phone is turned.
     func crop(of lens: CallCameraLens) -> CallCameraCrop? {
         switch mode {
-        case let .both(main): .ofBothCameras(isMain: lens == main, usesSquares: usesSquares)
-        case .single: partnerSendsBoth ? (usesSquares ? .square : .other) : nil
+        case let .both(main): .ofBothCameras(isMain: lens == main, usesSquares: usesSquares, strip: partnerStrip)
+        case .single: partnerSendsBoth ? (usesSquares ? .square : .strip(partnerStrip)) : nil
         case nil: nil
         }
+    }
+
+    /// Whether the pictures this phone sends are cut to a shape the plan chose, which the partner is
+    /// told (`CallCameraSending.isCropped`) and this phone's own views know.
+    var cropsPictures: Bool {
+        mode.map { crop(of: $0.main) != nil } ?? false
     }
 }
 
@@ -149,7 +160,8 @@ nonisolated enum CallCameraPolicy {
             limits: limits(of: mode, conditions),
             capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
             partnerSendsBoth: conditions.partnerSendsBoth,
-            usesSquares: conditions.isTurned || conditions.partnerIsTurned
+            usesSquares: conditions.isTurned || conditions.partnerIsTurned,
+            partnerStrip: conditions.partnerStrip
         )
     }
 
@@ -203,13 +215,17 @@ nonisolated struct CallOwnLane: Equatable, Sendable {
 nonisolated struct CallCameraSending: Equatable, Sendable {
     var states: CallByLane<CallCameraState>
     var main: CallCameraLane
+    /// The pictures on the lanes are cut to a shape the sender's plan chose (`CallCameraPlan.crop`),
+    /// so a screen shows them whole and knows it from this, not from their size.
+    var isCropped = false
 
     static let off = Self(states: CallByLane(repeating: .off), main: .first)
 
     /// The main camera's lane once it sends. Until then a lane that sends stays main, so the
     /// partner never switches to a stream with no picture yet. With nothing sending, the lane the
     /// main camera starts on, which this phone's own stage shows while it waits.
-    init(lanes: CallByLane<CallOwnLane>, main: CallCameraLens?, isPaused: Bool) {
+    init(lanes: CallByLane<CallOwnLane>, main: CallCameraLens?, isPaused: Bool, isCropped: Bool = false) {
+        self.isCropped = isCropped
         states = lanes.map { lane in
             lane.sending == nil ? .off : isPaused ? .paused : .on
         }
@@ -219,9 +235,10 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
             ?? .first
     }
 
-    init(states: CallByLane<CallCameraState>, main: CallCameraLane) {
+    init(states: CallByLane<CallCameraState>, main: CallCameraLane, isCropped: Bool = false) {
         self.states = states
         self.main = main
+        self.isCropped = isCropped
     }
 
     /// One camera on the first lane, as a phone that has run no other sends it.

@@ -14,11 +14,13 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case answer(sdp: String, number: Int)
         case candidate(CallIceCandidate)
         /// What each of the sender's camera lanes sends, and the lane of their main camera, which
-        /// this phone shows. Sent as `"first": "on", "second": "off", "main": "first"`.
+        /// this phone shows, and whether the pictures are cut to a shape the sender's plan chose. Sent as
+        /// `"first": "on", "second": "off", "main": "first", "cropped": false`.
         case camera(CallCameraSending)
         /// Whether the sender holds their phone on its side, which makes every picture of both
-        /// cameras a square on both phones (`CallCameraPlan.crop`). Sent as `"turned": true`.
-        case hold(isTurned: Bool)
+        /// cameras a square on both phones, and the shape of the strip the sender's screen shows the
+        /// receiver's second picture in (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
+        case hold(isTurned: Bool, strip: CGFloat)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
@@ -95,6 +97,8 @@ nonisolated extension CallSignal: Codable {
         case secondCamera = "second"
         case mainCamera = "main"
         case isTurned = "turned"
+        case strip
+        case isCropped = "cropped"
         case isWeak = "weak"
         case turn
         case together = "what"
@@ -133,7 +137,7 @@ nonisolated extension CallSignal: Codable {
                 sdpMLineIndex: container.decode(Int32.self, forKey: .sdpMLineIndex)
             ))
         case "camera": message = try .camera(Self.decodeCameras(from: container))
-        case "hold": message = try .hold(isTurned: container.decode(Bool.self, forKey: .isTurned))
+        case "hold": message = try Self.decodeHold(from: container)
         case "connection":
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
@@ -174,8 +178,8 @@ nonisolated extension CallSignal: Codable {
             try container.encode(candidate.sdpMLineIndex, forKey: .sdpMLineIndex)
         case let .camera(sending):
             try Self.encode(sending, to: &container)
-        case let .hold(isTurned):
-            try Self.encode(isTurned: isTurned, to: &container)
+        case let .hold(isTurned, strip):
+            try Self.encode(isTurned: isTurned, strip: strip, to: &container)
         case let .connection(isWeak):
             try container.encode("connection", forKey: .type)
             try container.encode(isWeak, forKey: .isWeak)
@@ -294,19 +298,27 @@ nonisolated extension CallSignal {
         return try .rest(rest, counter: container.decode(Int.self, forKey: .counter))
     }
 
+    private static func decodeHold(from container: KeyedDecodingContainer<CodingKeys>) throws -> Message {
+        try .hold(
+            isTurned: container.decode(Bool.self, forKey: .isTurned),
+            strip: CallStripShape.sent(container.decode(CGFloat.self, forKey: .strip)))
+    }
+
+    private static func encode(
+        isTurned: Bool, strip: CGFloat, to container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        try container.encode("hold", forKey: .type)
+        try container.encode(isTurned, forKey: .isTurned)
+        try container.encode(strip, forKey: .strip)
+    }
+
     private static func decodeCameras(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallCameraSending {
         try CallCameraSending(
             states: CallByLane(
                 first: container.decode(CallCameraState.self, forKey: .firstCamera),
                 second: container.decode(CallCameraState.self, forKey: .secondCamera)),
-            main: container.decode(CallCameraLane.self, forKey: .mainCamera))
-    }
-
-    private static func encode(
-        isTurned: Bool, to container: inout KeyedEncodingContainer<CodingKeys>
-    ) throws {
-        try container.encode("hold", forKey: .type)
-        try container.encode(isTurned, forKey: .isTurned)
+            main: container.decode(CallCameraLane.self, forKey: .mainCamera),
+            isCropped: container.decode(Bool.self, forKey: .isCropped))
     }
 
     private static func encode(
@@ -316,6 +328,7 @@ nonisolated extension CallSignal {
         try container.encode(sending.states.first, forKey: .firstCamera)
         try container.encode(sending.states.second, forKey: .secondCamera)
         try container.encode(sending.main, forKey: .mainCamera)
+        try container.encode(sending.isCropped, forKey: .isCropped)
     }
 }
 

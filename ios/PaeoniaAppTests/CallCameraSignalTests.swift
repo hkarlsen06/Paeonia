@@ -9,27 +9,46 @@ struct CallCameraSignalTests {
             Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
         }
         let sending = CallCameraSending(states: CallByLane(first: .paused, second: .on), main: .second)
-        let wire = message(#""first":"paused","second":"on","main":"second""#)
+        let wire = message(#""first":"paused","second":"on","main":"second","cropped":false"#)
         #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .camera(sending))
 
         let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: .camera(sending)))
         #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .camera(sending))
 
-        for fields in [#""first":"on","second":"off","main":"third""#, #""first":"on","main":"first""#] {
+        for fields in [#""first":"on","second":"off","main":"third""#, #""first":"on","main":"first""#,
+                       #""first":"on","second":"off","main":"first""#] {
             #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: message(fields)) }
         }
     }
 
-    @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSide() throws {
+    @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSideAndTheShapeOfItsStrip() throws {
         let callID = UUID()
         for isTurned in [false, true] {
-            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"hold","turned":\#(isTurned)}"#.utf8)
-            #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .hold(isTurned: isTurned))
-            let data = try JSONEncoder().encode(
-                CallSignal(callID: callID, devicesVersion: 2, message: .hold(isTurned: isTurned)))
-            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .hold(isTurned: isTurned))
+            let wire = Data(
+                #"{"call_id":"\#(callID)","devices_version":2,"type":"hold","turned":\#(isTurned),"strip":1.22}"#.utf8)
+            let message = CallSignal.Message.hold(isTurned: isTurned, strip: 1.22)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == message)
+            let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == message)
         }
-        let missing = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"hold"}"#.utf8)
-        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: missing) }
+        for fields in [#""type":"hold""#, #""type":"hold","turned":false"#] {
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,\#(fields)}"#.utf8)
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: wire) }
+        }
+    }
+
+    @Test func aStripFromAnotherScreenIsKeptWithinWhatAPictureCanBeCutTo() throws {
+        let wire = Data(
+            #"{"call_id":"\#(UUID())","devices_version":2,"type":"hold","turned":false,"strip":9.0}"#.utf8)
+        let message = try JSONDecoder().decode(CallSignal.self, from: wire).message
+        #expect(message == .hold(isTurned: false, strip: CallStripShape.allowed.upperBound))
+    }
+
+    @Test func theCameraMessageSaysWhetherItsPicturesAreCut() throws {
+        let callID = UUID()
+        let fields = #""first":"on","second":"on","main":"first","cropped":true"#
+        let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
+        let sending = CallCameraSending(states: CallByLane(repeating: .on), main: .first, isCropped: true)
+        #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .camera(sending))
     }
 }
