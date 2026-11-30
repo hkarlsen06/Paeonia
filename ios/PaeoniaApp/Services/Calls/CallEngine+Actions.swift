@@ -218,7 +218,33 @@ extension CallEngine: CallEngineActions {
         }
     }
 
+    /// A second camera opens the partner's picture into two halves, which waits for that camera's first
+    /// frame, so the half that opens shows a picture from the start (as `setMainLaneAtItsNextFrame` does
+    /// for the main lane). Everything else about their cameras takes effect at once.
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
+        guard run === self.run, let shown = center?.session?.partnerCameras,
+              sending != (partnerCamerasPending ?? shown)
+        else { return }
+        partnerCamerasPending = nil
+        guard sending != shown else { return }
+        guard let opening = Self.openingLane(from: shown, to: sending) else {
+            return applyPartnerCameras(sending, in: run)
+        }
+        partnerCamerasPending = sending
+        partnerCameraFeeds.afterNextFrame(of: opening) { [weak self] in
+            guard let self, partnerCamerasPending == sending else { return }
+            partnerCamerasPending = nil
+            applyPartnerCameras(sending, in: run)
+        }
+    }
+
+    /// The lane of a second camera that starts to send while one already shows.
+    private static func openingLane(from shown: CallCameraSending, to sending: CallCameraSending) -> CallCameraLane? {
+        guard shown.isOn else { return nil }
+        return CallCameraLane.allCases.first { shown.states[$0] == .off && sending.states[$0] == .on }
+    }
+
+    private func applyPartnerCameras(_ sending: CallCameraSending, in run: CallRun) {
         guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
         center.session?.partnerCameras = sending
         for lane in CallCameraLane.allCases {

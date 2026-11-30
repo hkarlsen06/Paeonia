@@ -101,6 +101,9 @@ final class CallEngine {
     /// How big this phone shows each camera (`setCamerasShown`). Small until the call's overlay
     /// says otherwise, because nothing shows a camera before it does.
     var camerasShown = CallCamerasShown.small
+    /// The partner's cameras as they reported them last, while a second one waits for its first frame
+    /// (`partnerCamerasChanged`).
+    var partnerCamerasPending: CallCameraSending?
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?
