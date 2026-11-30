@@ -43,51 +43,55 @@ struct CallPictureInPictureOverlay: View, Equatable {
     /// Goes up for each capture, so the window flashes once for each.
     private var flashes = 0
 
+    /// The overlay is laid out with this short side whatever size the window has, and scaled to the
+    /// window as a picture is, so it looks the same in every window. It fits "På samtaleskjermen" with
+    /// its picture on one line inside the corner inset of the smallest window, about 106 points wide.
+    static let canvasSide: CGFloat = 180
+
     var body: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            let badgeScale = min(Self.badgeScale(side / 120), 1.3)
-            content(side: side, badgeScale: badgeScale)
-                .overlay(alignment: .topTrailing) {
-                    if let capture {
-                        captureBadge(capture, scale: badgeScale)
-                            .padding(Self.cornerInset(badgeScale))
-                            .transition(.opacity)
-                    }
-                }
-                .animation(.smooth, value: capture)
+            let scale = max(min(proxy.size.width, proxy.size.height), 1) / Self.canvasSide
+            content(inset: Self.cornerInset / scale)
+                .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
+                .scaleEffect(scale, anchor: .topLeading)
         }
         .overlay { CallPhotoFlash(count: flashes) }
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder
-    private func content(side: CGFloat, badgeScale: CGFloat) -> some View {
+    private func content(inset: CGFloat) -> some View {
         ZStack {
             if showsPhoto {
-                photo(size: side * 0.42)
-                    .padding(.horizontal, side * 0.08)
+                photo(size: Self.canvasSide * 0.42)
+                    .padding(.horizontal, Self.canvasSide * 0.08)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { background }
             } else if let caption {
                 CallPictureInPicturePlace(
                     caption: caption, staysOpen: presence.typing != nil || presence.yourTurn != nil,
-                    place: presence.place,
-                    isAway: presence.isAway, badgeScale: badgeScale
+                    place: presence.place, isAway: presence.isAway
                 )
-                .padding(Self.cornerInset(badgeScale))
+                .padding(inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if let capture {
+                captureBadge(capture)
+                    .padding(inset)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.smooth, value: capture)
     }
 
     /// The same circle as the place's closed badge.
-    private func captureBadge(_ capture: CallCapture, scale: CGFloat) -> some View {
+    private func captureBadge(_ capture: CallCapture) -> some View {
         Image(systemName: capture == .photo ? "camera.shutter.button" : "camera.viewfinder")
-            .font(.system(size: 11 * scale, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.paeoniaTextPrimary)
-            .frame(width: 24 * scale, height: 24 * scale)
+            .frame(width: 24, height: 24)
             .background(.paeoniaSurfacePrimary, in: Circle())
             .accessibilityHidden(true)
     }
@@ -99,12 +103,11 @@ struct CallPictureInPictureOverlay: View, Equatable {
         if capture != nil { flashes += 1 }
     }
 
-    /// How far a badge keeps from the window's edges, so it stays inside the round corner. On an
-    /// iPhone the corner of the smallest window is about 28 points round, which a 4-point inset let
-    /// the badge cross. 8 points clears a corner up to about 39 points round.
-    static func cornerInset(_ badgeScale: CGFloat) -> CGFloat {
-        PaeoniaSpacing.space8 * badgeScale
-    }
+    /// How far a badge keeps from the window's edges in the window's own points, so it stays inside the
+    /// round corner, which scaling does not change. On an iPhone the corner of the smallest window is
+    /// about 28 points round, which a 4-point inset let the badge cross. 8 points clears a corner up to
+    /// about 39 points round.
+    static let cornerInset = PaeoniaSpacing.space8
 
     /// The newest of what the partner does, which the window says instead of the place: typing for
     /// as long as it lasts, that it is this person's turn in the game the partner waits in, or what
@@ -131,11 +134,6 @@ struct CallPictureInPictureOverlay: View, Equatable {
             saysTogether = false
         }
         presence = next
-    }
-
-    /// The badge grows with the window, never smaller than on the partner's avatar.
-    static func badgeScale(_ scale: CGFloat) -> CGFloat {
-        min(max(scale, 1), 1.8)
     }
 
     private func photo(size: CGFloat) -> some View {
@@ -193,7 +191,6 @@ private struct CallPictureInPicturePlace: View {
     let staysOpen: Bool
     let place: AppPlace?
     let isAway: Bool
-    let badgeScale: CGFloat
 
     @State private var isOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -207,7 +204,7 @@ private struct CallPictureInPicturePlace: View {
     }
 
     /// Every badge is this tall, open or closed, and as wide while closed.
-    private var side: CGFloat { 24 * badgeScale }
+    private let side: CGFloat = 24
 
     var body: some View {
         Group {
@@ -239,20 +236,20 @@ private struct CallPictureInPicturePlace: View {
     }
 
     private func words(_ text: String, withPicture: Bool, shrinks: Bool = false) -> some View {
-        HStack(spacing: PaeoniaSpacing.space4 * badgeScale) {
+        HStack(spacing: PaeoniaSpacing.space4) {
             Text(text)
-                .font(.system(size: 11 * badgeScale, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(shrinks ? 0.7 : 1)
                 .fixedSize(horizontal: !shrinks, vertical: false)
-                .padding(.leading, PaeoniaSpacing.space8 * badgeScale)
+                .padding(.leading, PaeoniaSpacing.space8)
             if withPicture {
                 // As far from the round end as the words are from the other.
-                picture.padding(.trailing, PaeoniaSpacing.space4 * badgeScale)
+                picture.padding(.trailing, PaeoniaSpacing.space4)
             }
         }
-        .padding(.trailing, withPicture && hasPicture ? 0 : PaeoniaSpacing.space8 * badgeScale)
+        .padding(.trailing, withPicture && hasPicture ? 0 : PaeoniaSpacing.space8)
     }
 
     /// Closed, the badge is a circle round it, and a game's square picture is smaller to keep clear of
@@ -260,11 +257,11 @@ private struct CallPictureInPicturePlace: View {
     @ViewBuilder
     private var picture: some View {
         if let place {
-            PresencePlaceIcon(place: place, side: (isGame ? 16 : 20) * badgeScale)
+            PresencePlaceIcon(place: place, side: isGame ? 16 : 20)
                 .frame(width: side, height: side)
         } else if isAway {
             Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 11 * badgeScale, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .frame(width: side, height: side)
                 .accessibilityHidden(true)
