@@ -51,7 +51,6 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     case page = "Page"
     case piccanteBite = "PiccanteBite"
     case piccanteBurn = "PiccanteBurn"
-    case piccanteLift = "PiccanteLift"
     case piccanteSniff = "PiccanteSniff"
     case piccanteHide = "PiccanteHide"
     case piccanteSameOne = "PiccanteSameOne"

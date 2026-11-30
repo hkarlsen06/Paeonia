@@ -226,7 +226,6 @@ final class PiccanteViewModel {
         guard let game, canAct, !game.bites.contains(where: { $0.tile == tile }) else { return }
         selected = tile
         PaeoniaHaptics.selection()
-        GameSound.piccanteLift.play()
         sendSelection()
     }
 }

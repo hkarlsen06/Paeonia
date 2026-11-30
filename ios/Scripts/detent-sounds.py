@@ -205,7 +205,7 @@ def sounds():
 
     retones = {"Fold": (8, 2600, -8, 7000, 0.4), "Page": (4, 3200, -6, 8500, 0.2),
                "Slide": (1, 2600, -9, 7000, 0.25), "PiccanteBite": (5, 2200, -12, 6000, 0.5),
-               "PiccanteLift": (1, 2400, -10, 6500, 0.4), "PiccanteSniff": (1, 2600, -7, 7000, 0.3)}
+               "PiccanteSniff": (1, 2600, -7, 7000, 0.3)}
     for name, (count, *settings) in retones.items():
         for i in range(1, count + 1):
             out[f"{name}{i}"] = retone(source(f"GameSound{name}{i}"), *settings)

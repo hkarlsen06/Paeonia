@@ -32,7 +32,6 @@
         {"name": "Page", "recorded": true, "n": 4},
         {"name": "PiccanteBite", "recorded": true, "n": 5},
         {"name": "PiccanteBurn", "recorded": true},
-        {"name": "PiccanteLift", "recorded": true},
         {"name": "PiccanteSniff", "recorded": true},
         {"name": "PiccanteHide", "recorded": true},
         {"name": "PiccanteSameOne", "recorded": true},
