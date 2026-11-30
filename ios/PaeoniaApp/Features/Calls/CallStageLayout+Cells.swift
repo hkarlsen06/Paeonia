@@ -14,6 +14,9 @@ nonisolated extension CallStageLayout {
         /// A line with no picture to show (`CallTileArrangement.Cell.isClosed`).
         var isClosed: Bool
         var trade: ClosedRange<CGFloat>?
+        /// How far the picture reaches past the room that the screen's edges and the call's controls leave,
+        /// on each side as the person sees it, so what sits in the picture keeps clear of them.
+        var overhang: EdgeInsets
     }
 
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
@@ -45,10 +48,23 @@ nonisolated extension CallStageLayout {
         return corner.horizontal == .leading ? .trailing : .leading
     }
 
-    /// Each region's pictures and the region's own tile, mapped onto the screen with `onScreen`.
+    /// The screen as the person sees it: the room inside the safe area that the call's own controls
+    /// leave (`CallStageLayout.margins`), and how a point of it lands on the screen.
+    struct Seen {
+        let room: CGRect
+        let onScreen: (CGPoint) -> CGPoint
+
+        /// How far `frame` reaches past the room on each side.
+        func overhang(of frame: CGRect) -> EdgeInsets {
+            EdgeInsets(
+                top: max(0, room.minY - frame.minY), leading: max(0, room.minX - frame.minX),
+                bottom: max(0, frame.maxY - room.maxY), trailing: max(0, frame.maxX - room.maxX))
+        }
+    }
+
+    /// Each region's pictures and the region's own tile, mapped onto the screen.
     static func place(
-        _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge,
-        onScreen: (CGPoint) -> CGPoint
+        _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge, seen: Seen
     ) -> (tiles: [CallVideoSource: Tile], videos: [CallStageVideo: VideoTile]) {
         var tiles: [CallVideoSource: Tile] = [:]
         var videos: [CallStageVideo: VideoTile] = [:]
@@ -57,11 +73,13 @@ nonisolated extension CallStageLayout {
                 in: region.rect, role: region.role, insetEdge: insetEdge
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
-            tiles[region.source] = Tile(center: onScreen(CGPoint(x: bounds.midX, y: bounds.midY)), size: bounds.size)
+            let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))
+            tiles[region.source] = Tile(center: middle, size: bounds.size)
             for cell in cells {
                 videos[cell.video] = VideoTile(
-                    center: onScreen(CGPoint(x: cell.frame.midX, y: cell.frame.midY)), size: cell.frame.size,
-                    cornerRadius: cell.cornerRadius, isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade)
+                    center: seen.onScreen(CGPoint(x: cell.frame.midX, y: cell.frame.midY)), size: cell.frame.size,
+                    cornerRadius: cell.cornerRadius, isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade,
+                    overhang: seen.overhang(of: cell.frame))
             }
         }
         return (tiles, videos)

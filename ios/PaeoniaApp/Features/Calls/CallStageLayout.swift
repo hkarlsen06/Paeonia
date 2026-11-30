@@ -118,6 +118,7 @@ nonisolated struct CallStageLayout {
         pill pillSize: CGSize? = nil
     ) {
         let seen = turn.asSeen(frame.size)
+        let safe = Self.inset(seen, by: turn.asSeen(safeArea))
         let room = Self.inset(seen, by: turn.asSeen(margins))
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         func onScreen(_ point: CGPoint) -> CGPoint {
@@ -144,8 +145,7 @@ nonisolated struct CallStageLayout {
             sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) },
             as: plan.arrangement, in: room, corner: corner)
         if stage.main == .partnerScreen {
-            let bounds = Self.inset(seen, by: turn.asSeen(safeArea))
-            let box = sharedScreen == .full ? bounds : plan.screenBox
+            let box = sharedScreen == .full ? safe : plan.screenBox
             // In the box's own middle, a screen narrower than a wide room sat off to one side, such as
             // on an iPad, so it keeps as near the room's middle as the previews let it.
             let around = sharedScreen == .full ? box : room
@@ -160,7 +160,7 @@ nonisolated struct CallStageLayout {
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(
             regions, session: session, sideways: sideways, insetEdge: Self.insetEdge(stage, corner: corner),
-            onScreen: onScreen)
+            seen: Seen(room: room, onScreen: onScreen))
         self.tiles = placed.tiles
         self.videos = placed.videos
         self.pill = pill

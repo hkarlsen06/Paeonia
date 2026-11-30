@@ -7,6 +7,10 @@ struct CallTileControls: View {
     /// The back camera's zoom, while it is the main picture.
     let zoom: CameraZoom?
     let isSideways: Bool
+    /// How far the half reaches past the screen's safe area and the call's own controls
+    /// (`CallStageLayout.VideoTile.overhang`), which these keep out of, so they stay clear of the home
+    /// indicator, the rounded corners and the call's buttons.
+    let overhang: EdgeInsets
     let setZoom: (Double) -> Void
     let flip: () -> Void
 
@@ -19,7 +23,9 @@ struct CallTileControls: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isSideways ? .bottomTrailing : .bottom)
             }
         }
-        .padding(PaeoniaSpacing.space8)
+        .padding(EdgeInsets(
+            top: PaeoniaSpacing.space8 + overhang.top, leading: PaeoniaSpacing.space8 + overhang.leading,
+            bottom: PaeoniaSpacing.space8 + overhang.bottom, trailing: PaeoniaSpacing.space8 + overhang.trailing))
     }
 }
 
