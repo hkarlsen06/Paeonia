@@ -126,7 +126,8 @@ struct VisitDetailView: View {
         let phase = visit.phase(on: today)
         let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if let headline = phase.headline {
+            // The title of a together-today screen already says they are together.
+            if let headline = phase.headline, !(isTogetherToday && phase == .ongoing) {
                 Text(headline)
                     .font(PaeoniaTypography.display)
                     .foregroundStyle(.paeoniaTextPrimary)
