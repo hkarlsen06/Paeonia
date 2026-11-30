@@ -42,10 +42,16 @@
         }
       }
       self.sent = sent
+      let carried = cameras.plan.carriedOut(by: cameras.lenses)
       cameras.sending = CallCameraSending(
         lanes: CallByLane { CallOwnLane(planned: cameras.planned[$0], sending: cameras.lenses[$0]) },
-        main: cameras.plan.mode?.main, isPaused: false, isCropped: cameras.plan.cropsPictures)
+        main: cameras.plan.mode?.main, isPaused: false, isCropped: carried.cropsPictures)
       session.localCameras = cameras
+      session.shownCrops.local = CallByLane(repeating: carried.cropsPictures)
+      for lane in CallCameraLane.allCases {
+        guard let lens = cameras.lenses[lane] else { continue }
+        session.localAspectRatios[lane] = carried.crop(of: lens)?.aspectRatio
+      }
       answer(&session, before: before, again: again)
     }
 

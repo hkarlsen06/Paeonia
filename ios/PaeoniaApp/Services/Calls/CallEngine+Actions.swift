@@ -312,7 +312,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
         center.session?.localCameras = cameras
         for lane in CallCameraLane.allCases {
-            localCameraFeeds.lanes[lane].setCrop(cameras.plan.cropsPictures)
+            localCameraFeeds.lanes[lane].setCrop(cameras.sending.isCropped)
         }
         localCameraFeeds.setMainLane(cameras.sending.main)
     }

@@ -28,6 +28,7 @@ final class CallCameraMedia {
     private var partnerTracks = CallByLane<LKRTCVideoTrack?>(repeating: nil)
     private var lanes = CallByLane(repeating: CallOwnLane())
     private var plan = CallCameraPlan.off
+    private var capture = CallCapturePlan.off
     private var isInterrupted = false
     private var isBackCameraSending = false
 
@@ -79,9 +80,10 @@ final class CallCameraMedia {
             }
             transceivers[lane]?.sender.track = assigned[lane] == nil ? nil : tracks[lane]
         }
-        cameras.run(CallCapturePlan(
+        capture = CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
-            maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: assigned.map { $0.flatMap(plan.crop(of:)) }))
+            maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: crops)
+        cameras.run(capture)
         for lane in CallCameraLane.allCases {
             if let sender = transceivers[lane]?.sender {
                 CallCodecs.limitVideo(sender, to: plan.limits)
@@ -131,11 +133,21 @@ final class CallCameraMedia {
         guard lanes[lane].planned == lens else { return }
         lanes[lane].sending = lens
         localFeeds[lane].cameraStarted(isMirrored: lens == .front)
+        if crops != capture.crops {
+            capture.crops = crops
+            cameras.run(capture)
+        }
         if lens == .back {
             isBackCameraSending = true
             onBackCamera?(backCamera)
         }
         update()
+    }
+
+    /// Each lane's shape as the lenses that send carry the plan out (`CallCameraPlan.carriedOut`).
+    private var crops: CallByLane<CallCameraCrop?> {
+        let carried = plan.carriedOut(by: lanes.map(\.sending))
+        return lanes.map { $0.planned.flatMap(carried.crop(of:)) }
     }
 
     private func update() {
@@ -145,7 +157,8 @@ final class CallCameraMedia {
         }
         isBackCameraSending = isBackSending
         let sending = CallCameraSending(
-            lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted, isCropped: plan.cropsPictures)
+            lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted,
+            isCropped: plan.carriedOut(by: lanes.map(\.sending)).cropsPictures)
         let lenses = lanes.map(\.sending)
         let lensesChanged = lenses != self.lenses
         self.lenses = lenses

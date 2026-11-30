@@ -144,6 +144,18 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var cropsPictures: Bool {
         mode.map { crop(of: $0.main) != nil } ?? false
     }
+
+    /// The plan as the lenses that send (`sending`, by lane) carry it out. While both cameras are asked for
+    /// and one sends, that one keeps the shape it sends alone, so neither screen changes before this
+    /// person's stage has turned, and both take their crops with the other one's first frame.
+    func carriedOut(by sending: CallByLane<CallCameraLens?>) -> Self {
+        guard let mode, mode.isBoth else { return self }
+        let sent = mode.lenses.filter { lens in sending.firstLane { $0 == lens } != nil }
+        guard sent.count == 1 else { return self }
+        var plan = self
+        plan.mode = .single(sent[0])
+        return plan
+    }
 }
 
 nonisolated enum CallCameraPolicy {
