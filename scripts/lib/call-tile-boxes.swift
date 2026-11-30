@@ -65,8 +65,8 @@ enum Backdrop: String {
 
     func contains(_ c: (Int, Int, Int)) -> Bool {
         switch self {
-        case .plum: c.0 - c.1 >= 12 && c.2 - c.1 >= 8 && c.0 + 10 >= c.2
-        case .black: max(c.0, c.1, c.2) <= 40
+        case .plum: max(c.0, c.1, c.2) <= 2 || (c.0 - c.1 >= 6 && c.2 - c.1 >= 4 && c.0 + 10 >= c.2)
+        case .black: max(c.0, c.1, c.2) <= 10
         }
     }
 }
@@ -234,6 +234,24 @@ private func insetBox(_ image: Bitmap, in tile: Box, threshold: Int) -> Box? {
     return best?.0
 }
 
+/// The radius in pixels of the rounded corner of `tile` at (`cx`, `cy`), where `inward` points into the tile:
+/// the background's run along the diagonal from the corner is R(1 - 1/sqrt 2) long for a circular corner.
+func cornerRadius(_ image: Bitmap, _ isBackground: [Bool], corner: (Int, Int), inward: (Int, Int)) -> Double {
+    var run = 0
+    while run < 400 {
+        let (x, y) = (corner.0 + inward.0 * run, corner.1 + inward.1 * run)
+        guard x >= 0, y >= 0, x < image.width, y < image.height, isBackground[y * image.width + x] else { break }
+        run += 1
+    }
+    return Double(run) / (1 - 1 / 2.0.squareRoot())
+}
+
+/// What the rule asks of a tile's corner a distance `inset` (points, the larger of its two distances to the
+/// screen's edges) from the screen's corner: the display's radius there, less the inset, never under `small`.
+func concentricRadius(inset: Double, display: Double, small: Double) -> Double {
+    inset < 0.5 ? display : max(small, display - inset)
+}
+
 // MARK: - Main
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -243,6 +261,11 @@ var expect: String?
 var backdrop = Backdrop.plum
 var region: Box?
 var files: [String] = []
+var screenPoints: Double?
+var displayRadius: Double?
+var smallRadius = 16.0
+var stripRatio: Double?
+var insetRatio: Double?
 func number(_ text: String) -> [Int] { text.split(separator: ",").compactMap { Int($0) } }
 while !arguments.isEmpty {
     let argument = arguments.removeFirst()
@@ -253,6 +276,11 @@ while !arguments.isEmpty {
     case "--region":
         let r = number(arguments.removeFirst())
         region = Box(x: r[0], y: r[1], w: r[2], h: r[3])
+    case "--screen-points": screenPoints = Double(arguments.removeFirst())
+    case "--display-radius": displayRadius = Double(arguments.removeFirst())
+    case "--small-radius": smallRadius = Double(arguments.removeFirst()) ?? 16
+    case "--strip": stripRatio = Double(arguments.removeFirst())
+    case "--inset-ratio": insetRatio = Double(arguments.removeFirst())
     case "--turned": turn = arguments.removeFirst() == "cw"
     case "--expect": expect = arguments.removeFirst()
     case "--background": backdrop = Backdrop(rawValue: arguments.removeFirst()) ?? .plum
@@ -347,7 +375,53 @@ for file in files {
             print("  FAIL small picture: not found")
             failed = true
         }
+    case "own-fill", "partner-fill":
+        // Two pictures share an upright screen: the tiles run from the screen's top to its bottom and across
+        // its width with one gap between them, the tall one 3:4, the other the strip this screen asked for.
+        // Own: the partner's strip on top and this person's tall tile below. Partner: the other way round.
+        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        let points = screenPoints ?? 402
+        let scale = Double(bitmap.width) / points
+        let ordered = largest.sorted { $0.0.y < $1.0.y }
+        let (top, bottom) = (ordered[0], ordered[1])
+        let (big, strip) = expect == "own-fill" ? (bottom, top) : (top, bottom)
+        check("top tile's top edge, points from the screen's", Double(top.0.y) / scale, 0...0.5)
+        check("bottom tile's bottom edge, points from the screen's", Double(bitmap.height - bottom.0.maxY) / scale, 0...0.5)
+        for (name, tile) in [("top", top), ("bottom", bottom)] {
+            check("\(name) tile's width over the screen's", Double(tile.0.w) / Double(bitmap.width), 0.99...1.0)
+        }
+        check("gap between the tiles, points", Double(bottom.0.y - top.0.maxY) / scale, 6...10)
+        check("tall tile ratio", big.0.ratio, 0.73...0.77)
+        if let stripRatio { check("strip ratio, wanted the screen's signalled one", strip.0.ratio, (stripRatio - 0.02)...(stripRatio + 0.02)) }
+        if let insetRatio, let small = (expect == "own-fill" ? big.1 : strip.1) {
+            check(expect == "own-fill" ? "inset ratio, wanted the partner's strip" : "own preview ratio, wanted the partner's strip",
+                  small.ratio, (insetRatio - 0.04)...(insetRatio + 0.04))
+        } else if insetRatio != nil {
+            print("  FAIL small picture: not found")
+            failed = true
+        }
     default: break
+    }
+    if let displayRadius, let screenPoints = screenPoints ?? Optional(402.0) {
+        // Every tile's four corners are concentric with the display: the display's radius on the screen's
+        // corner, that less the inset a corner stands in from it, never under the gap's small radius.
+        let scale = Double(bitmap.width) / screenPoints
+        for (index, tile) in largest.enumerated() {
+            let corners = [
+                ("top left", (tile.0.x, tile.0.y), (1, 1), (tile.0.x, tile.0.y)),
+                ("top right", (tile.0.maxX - 1, tile.0.y), (-1, 1), (bitmap.width - tile.0.maxX, tile.0.y)),
+                ("bottom left", (tile.0.x, tile.0.maxY - 1), (1, -1), (tile.0.x, bitmap.height - tile.0.maxY)),
+                ("bottom right", (tile.0.maxX - 1, tile.0.maxY - 1), (-1, -1),
+                 (bitmap.width - tile.0.maxX, bitmap.height - tile.0.maxY)),
+            ]
+            for (name, at, inward, distances) in corners {
+                let inset = Double(max(distances.0, distances.1)) / scale
+                let wanted = concentricRadius(inset: inset, display: displayRadius, small: smallRadius)
+                let measured = cornerRadius(bitmap, mask, corner: at, inward: inward) / scale
+                check("tile \(index + 1) \(name) radius (points; \(String(format: "%.0f", inset)) in from the screen)",
+                      measured, (wanted - 2.5)...(wanted + 2.5))
+            }
+        }
     }
 }
 exit(failed ? 1 : 0)

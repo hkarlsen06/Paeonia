@@ -3,7 +3,7 @@
 # reference picture, and prints each tile's box in pixels, its width over its height and its share
 # of the screen, with the small picture in a tile's top corner when one is there.
 #
-#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner|own-squares|partner-squares] [--seed x,y]... [--region x,y,w,h] <png>...
+#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner|own-squares|partner-squares|own-fill|partner-fill] [--strip r] [--inset-ratio r] [--display-radius pt] [--small-radius pt] [--screen-points w] [--seed x,y]... [--region x,y,w,h] <png>...
 #
 # The background is the stage's plum (or --background black) that reaches the screenshot's edges, or each
 # --seed, such as a point between two tiles of a reference whose corners are not background.
@@ -19,6 +19,16 @@
 #   own-squares, partner-squares
 #            while either phone is turned: the two largest tiles each 1.00 +- 0.03 and the same area
 #            to 3 percent, and the small picture square (1.00 +- 0.05)
+#
+# own-fill, partner-fill
+#            two pictures share an upright screen: the top tile starts at the screen's top edge and the
+#            bottom one ends at its bottom edge, both the screen's full width, one gap of 8 +- 2 pt, the
+#            tall tile 0.75 +- 0.02. --strip <r> wants the strip's ratio to be r +- 0.02 (the one this
+#            screen signalled), --inset-ratio <r> the small picture's (the other screen's strip) +- 0.04.
+#
+# --display-radius <pt> checks the four corners of each of the two largest tiles for the concentric rule: the
+# display's radius at a screen corner, less the inset of a corner that stands in from it, never under
+# --small-radius (16). --screen-points <w> is the screen's width in points (402), which scales the picture.
 #
 # Frames the accessibility tree gives, such as the bottom row's centers and the inset's clearance
 # from the call's top buttons, are checked by scripts/call-frames.
