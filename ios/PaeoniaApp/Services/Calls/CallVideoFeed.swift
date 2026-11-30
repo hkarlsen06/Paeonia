@@ -34,7 +34,13 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private(set) var frameSize: CGSize = .zero
     /// The newest frame, which a view made later shows at once. Without it a view made while frames
     /// stand still, such as for a paused camera after the call shrank to its bubble, stayed black.
-    @MainActor private var latest: (sample: CallVideoSample, rotation: LKRTCVideoRotation)?
+    @MainActor private var latest: LatestFrame?
+
+    private struct LatestFrame {
+        let sample: CallVideoSample
+        let rotation: LKRTCVideoRotation
+        let size: CGSize
+    }
 
     /// True when frames stop for longer than `CallFrameGaps` allows, false when they come again.
     /// Reported only while `watchForStalls(true)` is on.
@@ -89,7 +95,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
         if let latest {
-            view.enqueue(latest.sample, rotation: latest.rotation)
+            view.enqueue(latest.sample, rotation: latest.rotation, size: latest.size)
         }
         views.removeAll { $0.view == nil }
         views.append(WeakVideoView(view: view))
@@ -212,9 +218,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             frameSize = size
             onFrameSize?(size)
         }
-        latest = (sample, rotation)
+        latest = LatestFrame(sample: sample, rotation: rotation, size: size)
         for view in liveViews {
-            view.enqueue(sample, rotation: rotation)
+            view.enqueue(sample, rotation: rotation, size: size)
         }
         if let onNextFrame {
             self.onNextFrame = nil
@@ -409,7 +415,14 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         CATransaction.commit()
     }
 
-    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation) {
+    /// `size` is the frame's upright size. A picture that comes from a crop (`CallCameraCrop`) shows
+    /// whole, so while its tile changes shape around it, as when a phone turns, none of it is cut off
+    /// and the rest is the stage behind it. At rest the tile matches the picture. Any other picture
+    /// fills its tile.
+    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, size: CGSize) {
+        let isCropped = size.height > 0 && CallCameraCrop.isCropped(size.width / size.height)
+        displayLayer.videoGravity = isCropped ? .resizeAspect : .resizeAspectFill
+        backgroundColor = isCropped ? .clear : .black
         if rotation != self.rotation {
             self.rotation = rotation
             setNeedsLayout()
