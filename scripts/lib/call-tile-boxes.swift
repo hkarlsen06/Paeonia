@@ -266,6 +266,8 @@ var displayRadius: Double?
 var smallRadius = 31.0
 var stripRatio: Double?
 var insetRatio: Double?
+var viewer = "upright"
+var sender = "upright"
 func number(_ text: String) -> [Int] { text.split(separator: ",").compactMap { Int($0) } }
 while !arguments.isEmpty {
     let argument = arguments.removeFirst()
@@ -281,6 +283,8 @@ while !arguments.isEmpty {
     case "--small-radius": smallRadius = Double(arguments.removeFirst()) ?? 31
     case "--strip": stripRatio = Double(arguments.removeFirst())
     case "--inset-ratio": insetRatio = Double(arguments.removeFirst())
+    case "--viewer": viewer = arguments.removeFirst()
+    case "--sender": sender = arguments.removeFirst()
     case "--turned": turn = arguments.removeFirst() == "cw"
     case "--expect": expect = arguments.removeFirst()
     case "--background": backdrop = Backdrop(rawValue: arguments.removeFirst()) ?? .plum
@@ -329,72 +333,41 @@ for file in files {
     }
     let largest = Array(found.prefix(2))
     switch expect {
-    case "own":
-        // The partner's wide strip, then this person's tall picture with its wide inset.
+    case "own", "partner":
+        // Two pictures share the screen as the person sees it: the sender's main picture whole across the
+        // screen's short side (3:4 from an upright sender, 4:3 from a turned one), and the other picture in what
+        // the line leaves. Phones held the same way fill the screen edge to edge. Held the other way the other
+        // picture stops at a square and the pair sits centered with equal margins (FaceTime's rule,
+        // `CallTileArrangement.line`).
         guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
-        let own = largest.max { $0.0.ratio > $1.0.ratio } ?? largest[0]
-        let strip = largest.first { $0.0.x != own.0.x || $0.0.y != own.0.y } ?? largest[1]
-        check("own tile ratio", own.0.ratio, 0.73...0.77)
-        if turn == nil {
-            check("own tile share of the height", Double(own.0.h) / Double(bitmap.height), 0.58...0.68)
-        }
-        check("partner strip ratio", strip.0.ratio, 1.28...1.38)
-        if let small = own.1 { check("inset ratio", small.ratio, 1.28...1.38) } else {
-            print("  FAIL inset: not found")
-            failed = true
-        }
-    case "partner":
-        // The partner's tall main picture first as seen, their wide one after it, and this person's
-        // wide preview in a corner of one of them.
-        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
-        let ordered = largest.sorted { abs($0.0.y - $1.0.y) > 20 ? $0.0.y < $1.0.y : $0.0.x < $1.0.x }
-        check("main tile ratio", ordered[0].0.ratio, 0.73...0.77)
-        check("other tile ratio", ordered[1].0.ratio, 1.28...1.38)
-        if let preview = ordered.compactMap(\.1).first {
-            check("own preview ratio", preview.ratio, 1.28...1.38)
+        let viewerTurned = viewer == "turned", senderTurned = sender == "turned"
+        let scale = Double(bitmap.width) / (screenPoints ?? (viewerTurned ? 874 : 402))
+        let start: (Box) -> Int = { viewerTurned ? $0.x : $0.y }
+        let end: (Box) -> Int = { viewerTurned ? $0.maxX : $0.maxY }
+        let across: (Box) -> Int = { viewerTurned ? $0.h : $0.w }
+        let screenAlong = viewerTurned ? bitmap.width : bitmap.height
+        let screenAcross = viewerTurned ? bitmap.height : bitmap.width
+        let ordered = largest.sorted { start($0.0) < start($1.0) }
+        let mainRatio = senderTurned ? 4.0 / 3 : 3.0 / 4
+        let isFirstMain = abs(largest[0].0.ratio - mainRatio) <= abs(largest[1].0.ratio - mainRatio)
+        let (main, strip) = isFirstMain ? (largest[0], largest[1]) : (largest[1], largest[0])
+        check("main tile ratio, wanted the sender's own \(senderTurned ? "4:3" : "3:4")", main.0.ratio,
+              (mainRatio - 0.03)...(mainRatio + 0.03))
+        check("main tile across the screen's short side", Double(across(main.0)) / Double(screenAcross), 0.99...1.0)
+        check("gap between the tiles, points", Double(start(ordered[1].0) - end(ordered[0].0)) / scale, 6...11)
+        let before = Double(start(ordered[0].0)) / scale, after = Double(screenAlong - end(ordered[1].0)) / scale
+        if viewerTurned == senderTurned {
+            check("first tile's distance from the screen's edge, points", before, 0...0.5)
+            check("second tile's distance from the screen's edge, points", after, 0...0.5)
+            check("strip across the screen's short side", Double(across(strip.0)) / Double(screenAcross), 0.99...1.0)
         } else {
-            print("  FAIL own preview: not found")
-            failed = true
+            check("strip ratio, a square", strip.0.ratio, 0.97...1.03)
+            check("margin at each end of the pair, points", min(before, after), 4...400)
+            check("the two margins' difference, points", abs(before - after), 0...1.5)
         }
-    case "own-squares", "partner-squares":
-        // While either phone is turned: two equal squares, side by side as seen on a turned screen and
-        // stacked on an upright one, and the small picture (this person's inset or preview) square too.
-        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
-        for (index, tile) in largest.enumerated() { check("tile \(index + 1) ratio", tile.0.ratio, 0.97...1.03) }
-        let areas = largest.map { Double($0.0.w * $0.0.h) }
-        check("tile area share of the larger", areas.min().map { $0 / (areas.max() ?? 1) } ?? 0, 0.97...1.0)
-        if let (tile, small) = largest.compactMap({ tile, small in small.map { (tile, $0) } }).first {
-            check(expect == "own-squares" ? "inset ratio" : "own preview ratio", small.ratio, 0.95...1.05)
-            if expect == "own-squares" {
-                // In a top corner of its tile: close to the top edge and to one side.
-                let side = min(small.x - tile.x, tile.maxX - small.maxX)
-                check("inset's gap to the tile's top over the tile's height", Double(small.y - tile.y) / Double(tile.h), 0...0.12)
-                check("inset's gap to the nearer side over the tile's width", Double(side) / Double(tile.w), 0...0.12)
-            }
-        } else {
-            print("  FAIL small picture: not found")
-            failed = true
-        }
-    case "own-fill", "partner-fill":
-        // Two pictures share an upright screen: the tiles run from the screen's top to its bottom and across
-        // its width with one gap between them, the tall one 3:4, the other the strip this screen asked for.
-        // Own: the partner's strip on top and this person's tall tile below. Partner: the other way round.
-        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
-        let points = screenPoints ?? 402
-        let scale = Double(bitmap.width) / points
-        let ordered = largest.sorted { $0.0.y < $1.0.y }
-        let (top, bottom) = (ordered[0], ordered[1])
-        let (big, strip) = expect == "own-fill" ? (bottom, top) : (top, bottom)
-        check("top tile's top edge, points from the screen's", Double(top.0.y) / scale, 0...0.5)
-        check("bottom tile's bottom edge, points from the screen's", Double(bitmap.height - bottom.0.maxY) / scale, 0...0.5)
-        for (name, tile) in [("top", top), ("bottom", bottom)] {
-            check("\(name) tile's width over the screen's", Double(tile.0.w) / Double(bitmap.width), 0.99...1.0)
-        }
-        check("gap between the tiles, points", Double(bottom.0.y - top.0.maxY) / scale, 6...10)
-        check("tall tile ratio", big.0.ratio, 0.73...0.77)
         if let stripRatio { check("strip ratio, wanted the screen's signalled one", strip.0.ratio, (stripRatio - 0.02)...(stripRatio + 0.02)) }
-        if let insetRatio, let small = (expect == "own-fill" ? big.1 : strip.1) {
-            check(expect == "own-fill" ? "inset ratio, wanted the partner's strip" : "own preview ratio, wanted the partner's strip",
+        if let insetRatio, let small = (expect == "own" ? main.1 : strip.1) {
+            check(expect == "own" ? "inset ratio, wanted the partner's strip" : "own preview ratio, wanted the partner's strip",
                   small.ratio, (insetRatio - 0.04)...(insetRatio + 0.04))
         } else if insetRatio != nil {
             print("  FAIL small picture: not found")

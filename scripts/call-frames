@@ -4,22 +4,26 @@ cannot see in pixels: the control row of this person's own camera, and the small
 the call's top buttons. Frames are in points, as the screen is drawn.
 
   scripts/scenario-record <id> --seconds 2 --then "$AD open no.paeonia.app && $AD snapshot -i --json > frames.json"
-  scripts/call-frames [--squares | --fill] frames.json...
+  scripts/call-frames [--pair viewer:sender] [--turned] frames.json...
 
 Upright, the row above the call's buttons holds the flashlight button, the zoom slider and the flip
 button, each only when the camera has it. The ones present share one center line within 1 pt, the flip
 button and the flashlight button are one size, the gaps between neighbours are equal within 1 pt, and
 the flip button's trailing edge is the trailing edge of the circle of the call's last button (calls.end). On a phone on its side, flip and
 the zoom slider sit in the picture, on one line with the chevron (calls.minimize, when it sits on that
-line), and their centers agree within 1 pt. With --squares, each of the two main tiles must be 1.00
-+- 0.03 wide over high with the same area to 3 percent. The small camera (calls.video.local.other)
+line), and their centers agree within 1 pt. The small camera (calls.video.local.other)
 must be at least 16 pt from each top button, and upright it leads where the flashlight button does. On a
 phone on its side it must also sit in the tile's corner away from the top bar, level with the first top
-button, as far in from the tile's side edge as the bottom row is from its edge. With --fill (two pictures
-sharing an upright screen), the top tile starts at the screen's top edge and the bottom tile ends at its bottom
-edge (within 0.5 pt), both are the screen's full width, the gap is 8 +- 2 pt, the tall tile is 0.75 +- 0.02, the
-strip's ratio is the one this screen signalled and the inset (own) or own preview (partner) is the one the other
-screen signalled, +- 0.02, both read from the scenario's calls.strips element. Exits 1 when one fails.
+button, as far in from the tile's side edge as the bottom row is from its edge.
+
+With --pair viewer:sender (each upright or turned, such as turned:upright), two pictures share the screen as FaceTime
+splits it (`CallTileArrangement.line`). --turned says the frames are of a phone on its side, drawn upright to the
+person and then turned, so the check swaps their axes. The main picture is whole across the screen's short side, 3:4
+from an upright sender and 4:3 from a turned one, with one gap of 6 to 11 pt. Held the same way, the two tiles reach
+both ends of the screen, so they fill it edge to edge. Held the other way, the other picture is a square, and the pair
+has equal margins at its ends. The strip's ratio is the one this screen signalled and the inset (own) or own preview
+(partner) is the one the other screen signalled, +- 0.02, both read from the scenario's calls.strips element. Exits 1
+when one fails.
 """
 import json
 import sys
@@ -36,7 +40,8 @@ def frames(path):
 
 
 def strips(path):
-    """The strip shapes the scenario logs: what this screen signalled and what the other screen did."""
+    """The strip shapes the scenario logs: what this screen signalled and what the other screen did. A turned
+    screen's strip is as seen, so is the picture's, and a ratio is the same on either axis order."""
     for n in json.load(open(path))["data"]["nodes"]:
         if n.get("identifier") == "calls.strips":
             words = (n.get("label") or "").split()
@@ -50,21 +55,35 @@ def screen_size(path):
     return max(r["x"] + r["width"] for r in rects), max(r["y"] + r["height"] for r in rects)
 
 
-def check_fill(path, f, check):
-    """Two pictures share an upright screen: they run from its top edge to its bottom edge, across its width."""
+def swapped(r):
+    return {"x": r["y"], "y": r["x"], "width": r["height"], "height": r["width"]}
+
+
+def check_pair(path, f, viewer, sender, turned, check):
+    """Two pictures share the screen along its long side, as the person sees it."""
     width, height = screen_size(path)
     own = "calls.video.partner.other" not in f
     big, strip = (f["calls.video.local"], f["calls.video.partner"]) if own else (
         f["calls.video.partner"], f["calls.video.partner.other"])
-    top, bottom = sorted((big, strip), key=lambda r: r["y"])
-    check(abs(top["y"]) <= 0.5, f"top tile starts at {top['y']:.1f}, the screen's top edge")
-    check(abs(bottom["y"] + bottom["height"] - height) <= 0.5,
-          f"bottom tile ends at {bottom['y'] + bottom['height']:.1f}, the screen's bottom edge {height:.1f}")
-    for name, r in (("top", top), ("bottom", bottom)):
-        check(abs(r["x"]) <= 0.5 and abs(r["width"] - width) <= 0.5, f"{name} tile is {r['width']:.1f} wide of {width:.1f}")
-    gap_pt = bottom["y"] - (top["y"] + top["height"])
-    check(6 <= gap_pt <= 10, f"gap between the tiles is {gap_pt:.1f} pt")
-    check(abs(big["width"] / big["height"] - 0.75) <= 0.02, f"tall tile ratio {big['width'] / big['height']:.3f}")
+    if turned:
+        width, height, big, strip = height, width, swapped(big), swapped(strip)
+    first, second = sorted((big, strip), key=lambda r: r["y"])
+    main_ratio = 4 / 3 if sender == "turned" else 3 / 4
+    check(abs(big["width"] / big["height"] - main_ratio) <= 0.03,
+          f"main tile ratio {big['width'] / big['height']:.3f}, the sender's own {main_ratio:.3f}")
+    check(abs(big["width"] - width) <= 0.5, f"main tile is {big['width']:.1f} across the screen's {width:.1f}")
+    gap_pt = second["y"] - (first["y"] + first["height"])
+    check(6 <= gap_pt <= 11, f"gap between the tiles is {gap_pt:.1f} pt")
+    before, after = first["y"], height - (second["y"] + second["height"])
+    if viewer == sender:
+        check(abs(before) <= 0.5, f"first tile starts {before:.1f} pt from the screen's edge")
+        check(abs(after) <= 0.5, f"second tile ends {after:.1f} pt from the screen's edge")
+        check(abs(strip["width"] - width) <= 0.5, f"other tile is {strip['width']:.1f} across the screen's {width:.1f}")
+    else:
+        check(abs(strip["width"] / strip["height"] - 1) <= 0.03,
+              f"other tile ratio {strip['width'] / strip['height']:.3f}, a square")
+        check(min(before, after) >= 4 and abs(before - after) <= 1.5,
+              f"margins {before:.1f} and {after:.1f} pt, equal at the pair's two ends")
     logged = strips(path)
     if logged is None:
         return
@@ -144,8 +163,11 @@ def check_upright_row(f, flip, zoom, torch, check):
 
 def main():
     args = sys.argv[1:]
-    squares = "--squares" in args
-    fill = "--fill" in args
+    pair = None
+    if "--pair" in args:
+        pair = args[args.index("--pair") + 1].split(":")
+        args = [a for a in args if a != args[args.index("--pair") + 1]]
+    turned = "--turned" in args
     failed = False
 
     def check(ok, text):
@@ -156,15 +178,8 @@ def main():
     for path in [a for a in args if not a.startswith("--")]:
         f = frames(path)
         print(path)
-        if squares:
-            tiles = [f[k] for k in ("calls.video.local", "calls.video.partner") if k in f]
-            for r in tiles:
-                check(0.97 <= r["width"] / r["height"] <= 1.03, f"tile {r['width']:.1f}x{r['height']:.1f} is square")
-            if len(tiles) == 2:
-                areas = [r["width"] * r["height"] for r in tiles]
-                check(min(areas) / max(areas) >= 0.97, "the two tiles have the same area to 3 percent")
-        if fill:
-            check_fill(path, f, check)
+        if pair:
+            check_pair(path, f, pair[0], pair[1], turned, check)
         flip, zoom, torch = f.get("calls.flip"), f.get("calls.zoom"), f.get("calls.flashlight")
         inset = f.get("calls.video.local.other")
         if vertical_row(f):

@@ -3,7 +3,7 @@
 # reference picture, and prints each tile's box in pixels, its width over its height and its share
 # of the screen, with the small picture in a tile's top corner when one is there.
 #
-#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner|own-squares|partner-squares|own-fill|partner-fill] [--strip r] [--inset-ratio r] [--display-radius pt] [--small-radius pt] [--screen-points w] [--seed x,y]... [--region x,y,w,h] <png>...
+#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner --viewer upright|turned --sender upright|turned] [--strip r] [--inset-ratio r] [--display-radius pt] [--small-radius pt] [--screen-points w] [--seed x,y]... [--region x,y,w,h] <png>...
 #
 # The background is the stage's plum (or --background black) that reaches the screenshot's edges, or each
 # --seed, such as a point between two tiles of a reference whose corners are not background.
@@ -11,20 +11,17 @@
 # --turned turns the picture a quarter clockwise (cw) or anticlockwise (ccw) first, so a stage
 # turned sideways reads as the person sees it.
 #
-# --expect checks FaceTime's proportions for both cameras and exits 1 when one misses:
-#   own      this person's tile 3:4 (0.75 +- 0.02), upright 58 to 68 percent of the height, with a
-#            4:3 inset (1.33 +- 0.05), and the partner's strip 4:3
-#   partner  the first of the two largest tiles as seen 3:4 and the second 4:3, with this person's
-#            preview 4:3 in a corner of one of them
-#   own-squares, partner-squares
-#            while either phone is turned: the two largest tiles each 1.00 +- 0.03 and the same area
-#            to 3 percent, and the small picture square (1.00 +- 0.05)
-#
-# own-fill, partner-fill
-#            two pictures share an upright screen: the top tile starts at the screen's top edge and the
-#            bottom one ends at its bottom edge, both the screen's full width, one gap of 8 +- 2 pt, the
-#            tall tile 0.75 +- 0.02. --strip <r> wants the strip's ratio to be r +- 0.02 (the one this
-#            screen signalled), --inset-ratio <r> the small picture's (the other screen's strip) +- 0.04.
+# --expect own|partner checks FaceTime's rule for two pictures that share the screen, for the pair of orientations
+# --viewer upright|turned (this screen, as the picture shows it after --turned) and --sender upright|turned (the
+# phone that sends both), and exits 1 when one misses. own is this person sending both, partner is Robin.
+#   - the main picture is whole across the screen's short side, 3:4 from an upright sender and 4:3 from a turned one
+#   - one gap of 6 to 11 pt between the tiles
+#   - viewer and sender held the same way: the two tiles reach both ends of the screen, and the other one spans the
+#     short side, so they fill it edge to edge
+#   - held the other way: the other picture is a square, and the pair has equal margins at its two ends
+#   --strip <r> wants the other tile's ratio to be r +- 0.02 (the one this screen signalled), --inset-ratio <r> the
+#   small picture's (the other screen's strip) +- 0.04. --screen-points <w> is the picture's width in points (402
+#   upright, 874 turned), which scales it.
 #
 # --display-radius <pt> checks the four corners of each of the two largest tiles for the concentric rule: the
 # display's radius at a screen corner, less the inset of a corner that stands in from it, never under

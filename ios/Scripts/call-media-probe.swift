@@ -504,11 +504,13 @@ extension CallMediaProbe {
 extension CallMediaProbe {
     static let aloneSeconds = 3.0
     static let bothSeconds = 8.0
-    /// How long both lanes send squares, as while either phone is turned.
-    static let squareSeconds = 6.0
+    /// How long the second lane sends the strip the partner's screen asks for after it turns.
+    static let reshapedSeconds = 6.0
     /// The strip the partner's screen asks for, which a tall phone's screen is about 1.22 and a tablet's
     /// is not, so a second lane that sent 4:3 whatever it was asked fails.
     static let requestedStrip: CGFloat = 1.6
+    /// The strip it asks for once it is turned on its side, which a phone's screen gives about 0.82.
+    static let turnedStrip: CGFloat = 0.82
     /// The first lane's longest wait between two frames at the partner while the second starts and
     /// stops. Under the 444 ms a capturer's start froze the other camera in the spike on 2026-11-30,
     /// so a second lane that stalled the first that way fails.
@@ -516,8 +518,9 @@ extension CallMediaProbe {
 
     static func bothCameras(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> BothCameras {
         say("Starting a new call whose caller sends its first camera alone for \(Int(aloneSeconds)) s, then both "
-            + "cameras, the first tall and the second wide, for \(Int(bothSeconds)) s, then both square for "
-            + "\(Int(squareSeconds)) s, then the first alone again for "
+            + "cameras, the first the camera's own 4:3 and the second the \(requestedStrip) strip asked for, for "
+            + "\(Int(bothSeconds)) s, then the second the \(turnedStrip) strip the turned screen asks for for "
+            + "\(Int(reshapedSeconds)) s, then the first alone again for "
             + "\(Int(aloneSeconds)) s.")
         let caller = Peer(name: "both-caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "both-partner", factory: factory, tuned: tuned)
@@ -543,9 +546,8 @@ extension CallMediaProbe {
         secondCamera.setCrop(.strip(Self.requestedStrip))
         secondCamera.start()
         let both = await recordLanes(caller, for: bothSeconds)
-        caller.camera.setCrop(.square)
-        secondCamera.setCrop(.square)
-        let squares = await recordLanes(caller, for: squareSeconds)
+        secondCamera.setCrop(.strip(Self.turnedStrip))
+        let reshaped = await recordLanes(caller, for: reshapedSeconds)
 
         let stopped = ProcessInfo.processInfo.systemUptime
         senders.second.track = nil
@@ -555,7 +557,7 @@ extension CallMediaProbe {
         let gap = partner.partnerVideo.longestGapWatched()
         return BothCameras(
             sent: both,
-            squares: squares,
+            reshaped: reshaped,
             shown: CallByLane(first: partner.partnerVideo, second: partner.partnerSecondCamera),
             firstLaneGap: gap.seconds,
             firstLaneGapEnd: gap.end < stopped ? (gap.end - started, "started") : (gap.end - stopped, "stopped")
@@ -608,14 +610,14 @@ extension CallMediaProbe {
                 holds: shows(run.shown.first, false) && shows(run.shown.second, true)
             ),
             Check(
-                "while both send, the main lane sends 3:4 and the other the \(Self.requestedStrip) strip asked for",
+                "while both send, the main lane sends 4:3 and the other the \(Self.requestedStrip) strip asked for",
                 .always,
                 holds: lanes.first.sends(.main) && lanes.second.sends(.strip(Self.requestedStrip))
             ),
             Check(
-                "while either phone is turned, both lanes send a square picture (CallCameraCrop.square)",
+                "when the partner's screen asks for the \(Self.turnedStrip) strip, the other lane follows it",
                 .always,
-                holds: LaneRun(run.squares, .first).sends(.square) && LaneRun(run.squares, .second).sends(.square)
+                holds: LaneRun(run.reshaped, .second).sends(.strip(Self.turnedStrip))
             ),
             Check(
                 "each camera lane sends over 20 fps while both send",
@@ -764,8 +766,8 @@ struct BothAtOnce {
 struct BothCameras {
     /// The caller's stats while both lanes sent.
     let sent: [CallStatsSample]
-    /// The caller's stats while both lanes sent squares.
-    let squares: [CallStatsSample]
+    /// The caller's stats once the other lane's strip changed.
+    let reshaped: [CallStatsSample]
     let shown: CallByLane<FrameCounter>
     let firstLaneGap: Double
     /// How long after the second lane started or stopped the first lane's longest gap ended.
@@ -805,9 +807,10 @@ struct LaneRun {
         limitations = Set(sent.compactMap(\.qualityLimitation))
     }
 
-    /// Every frame sent has `crop`'s shape, give or take the encoder's rounding to even pixels.
+    /// Every frame sent has `crop`'s shape, give or take the encoder's rounding to even pixels. The probe's
+    /// frames are not turned, as a phone held on its side sends them.
     func sends(_ crop: CallCameraCrop) -> Bool {
-        !shapes.isEmpty && shapes.allSatisfy { abs($0 - crop.aspectRatio) < 0.02 }
+        !shapes.isEmpty && shapes.allSatisfy { abs($0 - crop.aspectRatio(sideways: true)) < 0.02 }
     }
 
     var summary: String {
