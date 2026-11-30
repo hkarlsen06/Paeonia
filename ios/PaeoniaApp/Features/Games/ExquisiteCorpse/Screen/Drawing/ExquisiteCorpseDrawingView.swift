@@ -53,7 +53,7 @@ struct ExquisiteCorpseDrawingView: View {
             // Done owns the drawing while it queues it, so a stroke added now would be lost.
             .allowsHitTesting(!viewModel.isFinishing)
         } footer: {
-            if part.showsFoldLine {
+            if part.showsFoldLine && dynamicTypeSize.isAccessibilitySize {
                 Text(.exquisiteCorpseDrawFoldLabel(viewModel.partnerName))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)

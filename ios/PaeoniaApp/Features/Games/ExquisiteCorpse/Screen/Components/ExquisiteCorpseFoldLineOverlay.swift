@@ -9,6 +9,8 @@ struct ExquisiteCorpseFoldLineOverlay: View {
     /// "[Name] only sees below this line".
     let label: LocalizedStringResource
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var foldY: CGFloat {
         ExquisiteCorpseFold.foldY(side: side)
     }
@@ -31,9 +33,10 @@ struct ExquisiteCorpseFoldLineOverlay: View {
                 .offset(y: foldY + PaeoniaSpacing.space4)
         }
         .frame(width: side, height: side, alignment: .topLeading)
-        // This diagram guide duplicates the uncapped instruction below the canvas.
+        // The label stops scaling at xLarge, so at accessibility sizes the drawing view
+        // shows the same text uncapped below the canvas, and this copy stays silent.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .accessibilityHidden(true)
+        .accessibilityHidden(dynamicTypeSize.isAccessibilitySize)
         .allowsHitTesting(false)
     }
 }
