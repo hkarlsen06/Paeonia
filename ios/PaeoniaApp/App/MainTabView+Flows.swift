@@ -75,7 +75,7 @@ extension MainTabView {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
         if firstDayQuestionOpenedAt != nil {
-            actions.firstDayQuestionClosed()
+            finishFirstDay()
         }
         firstDayQuestionOpenedAt = nil
         guard dailyChallengeViewModel.hasSentAnswer else { return }
@@ -323,7 +323,7 @@ extension MainTabView {
         }
         if deepLink == .firstDayAnswer {
             if dailyChallengeViewModel.homeCardState.kind == .complete {
-                actions.firstDayQuestionClosed()
+                finishFirstDay()
             } else {
                 firstDayQuestionOpenedAt = dailyChallengeViewModel.sendingGeneration
                 openTodaysQuestionInPlace(curtain: .glow)

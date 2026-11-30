@@ -166,6 +166,8 @@ struct MainTabView: View {
     /// The answer flow is up for the first day's question (`.firstDayAnswer`), with
     /// the daily challenge's `sendingGeneration` when it opened.
     @State var firstDayQuestionOpenedAt: Int?
+    /// The first day ended while the tabs were up (`finishFirstDay`).
+    @State var hasFinishedFirstDay = false
     /// Which card the daily answer flow should zoom out of (the Home prompt card or the
     /// Questions-tab hero card), so the cover grows from the one the user tapped.
     @State var dailyFlowSource: DailyFlowSource = .us

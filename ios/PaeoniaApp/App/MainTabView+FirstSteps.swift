@@ -6,6 +6,7 @@ private struct FirstStepsLoadKey: Hashable {
     var coupleID: UUID?
     var userID: UUID?
     var introComplete: Bool
+    var hasFinishedFirstDay: Bool
 }
 
 /// Home's "Things to try together" card after the first day: which rows are done, read
@@ -51,6 +52,13 @@ extension MainTabView {
         }
     }
 
+    /// The card is due once the first day is over. Home is already up for the joiner's
+    /// first question, so the card loads again when that question closes.
+    func finishFirstDay() {
+        actions.firstDayQuestionClosed()
+        hasFinishedFirstDay = true
+    }
+
     func closeFirstSteps() {
         firstStepsModel.close()
     }
@@ -59,7 +67,8 @@ extension MainTabView {
         FirstStepsLoadKey(
             coupleID: identity.coupleID,
             userID: identity.currentUserID,
-            introComplete: launchIntroComplete
+            introComplete: launchIntroComplete,
+            hasFinishedFirstDay: hasFinishedFirstDay
         )
     }
 
