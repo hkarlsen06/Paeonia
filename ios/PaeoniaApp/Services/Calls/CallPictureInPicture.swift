@@ -153,13 +153,15 @@ final class CallPictureInPicture {
     }
 
     /// The shape of the video shown, or an upright phone's while the photo shows or before the
-    /// video's first frame. Both cameras make the tall shape of two squares, one above the other.
+    /// video's first frame. Both cameras make the tall shape of their two pictures, one above the other.
     /// iOS never starts Picture in Picture with no size, which kept a camera paused before its
     /// first frame from ever opening one (2026-11-30).
     private var contentSize: CGSize {
         switch shown {
         case let .camera(arrangement) where !arrangement.isWhole:
-            let ratio = arrangement.previewAspectRatio(sideways: false, ratio: CallPartnerCamerasView.ratio(of:))
+            let ratio = arrangement.previewAspectRatio(sideways: false) {
+                CallPartnerCamerasView.ratio(of: $0, in: arrangement)
+            }
             return CGSize(width: Self.uprightPhone.width, height: Self.uprightPhone.width / ratio)
         case .camera: return videoSizes[.partner] ?? Self.uprightPhone
         case .screen: return videoSizes[.partnerScreen] ?? Self.uprightPhone
@@ -269,7 +271,7 @@ final class CallPictureInPicture {
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
     }
 
-    /// The largest visible view. Of two the same size, such as the halves of both cameras, the
+    /// The largest visible view. Of two the same size, the
     /// current source, so a swap of the main lane never makes a new controller, and else the one
     /// that shows the main lane.
     private func largestVisibleView(in candidates: [WeakView]) -> UIView? {

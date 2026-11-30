@@ -79,6 +79,9 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var shownByPartner = CallShownSize.large
     /// How big this phone shows its own cameras (`CallCamerasShown.own`).
     var shownHere = CallShownSize.small
+    /// The partner's phone sends both cameras, so a lone camera here sends wide
+    /// (`CallCameraCrop.other`).
+    var partnerSendsBoth: Bool
 }
 
 /// What the cameras do under the conditions (`CallCameraPolicy`). The limits come with it, so
@@ -95,8 +98,20 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// screen, in sleep mode, and while the partner shows the cameras small and this person doesn't
     /// show their own big.
     var capturesSmall: Bool
+    var partnerSendsBoth: Bool
 
-    static let off = CallCameraPlan(mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false)
+    static let off = CallCameraPlan(
+        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
+
+    /// The shape `lens` sends in, or nil for the camera's own: each of both cameras its own, and a
+    /// lone camera the wide one while the partner sends both.
+    func crop(of lens: CallCameraLens) -> CallCameraCrop? {
+        switch mode {
+        case let .both(main): lens == main ? .main : .other
+        case .single: partnerSendsBoth ? .other : nil
+        case nil: nil
+        }
+    }
 }
 
 nonisolated enum CallCameraPolicy {
@@ -119,7 +134,8 @@ nonisolated enum CallCameraPolicy {
             mode: mode,
             bothBlock: block,
             limits: limits(of: mode, conditions),
-            capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small
+            capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
+            partnerSendsBoth: conditions.partnerSendsBoth
         )
     }
 
@@ -201,6 +217,10 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
 
     var isOn: Bool {
         states.firstLane { $0 != .off } != nil
+    }
+
+    var sendsBoth: Bool {
+        states.firstLane { $0 == .off } == nil
     }
 }
 

@@ -218,8 +218,8 @@ extension CallEngine: CallEngineActions {
         }
     }
 
-    /// A second camera opens the partner's picture into two halves, which waits for that camera's first
-    /// frame, so the half that opens shows a picture from the start (as `setMainLaneAtItsNextFrame` does
+    /// A second camera opens the partner's picture into two, which waits for that camera's first
+    /// frame, so the picture that opens shows from the start (as `setMainLaneAtItsNextFrame` does
     /// for the main lane). Everything else about their cameras takes effect at once.
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
         guard run === self.run, let shown = center?.session?.partnerCameras,

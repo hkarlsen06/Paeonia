@@ -27,24 +27,29 @@ nonisolated extension CallStageLayout {
     }
 
     /// The videos that fill the screen, as the person sees it: a lone camera as it always sat, a
-    /// video of two cameras with the whole screen to fit them in, or two videos in halves. With
-    /// `mainFills`, the main one fills the screen behind its half, where the second still shows.
+    /// video of two cameras with the whole screen to fit them in, or two videos that share it along a
+    /// line (`CallTileArrangement.line`), the partner's camera first. On a phone on its side the call's
+    /// controls take the end of the line that is the screen's bottom, so this person's cameras take the
+    /// other end, where their own controls fit beside them: first when the phone's top is to the left
+    /// (`held`). With `mainFills`, the main one fills the screen behind this person's part, which still
+    /// shows.
     static func mainRegions(
-        _ stage: CallStage, session: CallSession, seen: CGSize, sideways: Bool, mainFills: Bool
+        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, mainFills: Bool
     ) -> [Region] {
         guard let main = stage.main else { return [] }
         let bounds = CGRect(origin: .zero, size: seen)
         guard let second = stage.second else {
             return [Region(source: main, rect: fitted(main, session, in: bounds), role: .fill)]
         }
-        let sources = [main, second]
-        let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: sideways) }
+        let sources = held == .left && seen.width > seen.height ? [second, main] : [main, second]
+        let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: held.isSideways) }
         let wants = sources.map { session.arrangement(of: $0).want(ratio: ratio) }
-        let halves = zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
-            Region(source: source, rect: fitted(source, session, in: rect), role: .half)
+        let parts = zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
+            Region(source: source, rect: rect, role: .split)
         }
-        guard mainFills else { return halves }
-        return [Region(source: main, rect: fitted(main, session, in: bounds), role: .fill), halves[1]]
+        guard mainFills else { return parts }
+        return [Region(source: main, rect: fitted(main, session, in: bounds), role: .fill)]
+            + parts.filter { $0.source != main }
     }
 
     /// The corner the inset takes, on the side away from the previews while any are in a corner.
@@ -75,7 +80,7 @@ nonisolated extension CallStageLayout {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
             let cells = session.arrangement(of: region.source).cells(
-                in: region.rect, role: region.role, insetEdge: insetEdge
+                in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))

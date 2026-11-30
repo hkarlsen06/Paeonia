@@ -5,8 +5,8 @@ nonisolated struct CallStage: Equatable {
     /// The video that fills the screen. Nil while the partner has no video, when their face and name
     /// show instead.
     let main: CallVideoSource?
-    /// The video that shares the screen with `main`, half each, while this person sends both cameras
-    /// to a partner who shows one. Nil while `main` has the screen alone.
+    /// The video that shares the screen with `main` (`CallTileArrangement.line`), while this person
+    /// sends both cameras to a partner who shows one. Nil while `main` has the screen alone.
     let second: CallVideoSource?
     /// The other videos, in the order they stack from the corner.
     let previews: [CallVideoSource]
@@ -22,7 +22,7 @@ nonisolated struct CallStage: Equatable {
         (main.map { [$0] } ?? []) + (second.map { [$0] } ?? []) + previews
     }
 
-    /// `source` fills the screen, alone or in halves. It takes no tap to swap and no drag.
+    /// `source` fills the screen, alone or sharing it with one other. It takes no tap to swap and no drag.
     func fills(_ source: CallVideoSource) -> Bool {
         source == main || source == second
     }

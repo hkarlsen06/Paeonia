@@ -1,9 +1,11 @@
+import CoreGraphics
+@preconcurrency import LiveKitWebRTC
 import Testing
 @testable import PaeoniaApp
 
 struct CallCameraPlanTests {
     private static let cool = CallCameraConditions(
-        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal)
+        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, partnerSendsBoth: false)
 
     private static func plan(
         _ mode: CallCameraMode, isOn: Bool = true, _ change: (inout CallCameraConditions) -> Void = { _ in }
@@ -65,6 +67,32 @@ struct CallCameraPlanTests {
     @Test func theFlipSwitchesTheCameraAloneOrWhichOfBothIsMain() {
         #expect(CallCameraMode.single(.front).flipped == .single(.back))
         #expect(CallCameraMode.both(main: .back).flipped == .both(main: .front))
+    }
+
+    @Test func bothCamerasSendTheMainTallAndTheOtherWideAndALoneCameraWideOnlyForAPartnerWithBoth() {
+        let both = Self.plan(.both(main: .back))
+        #expect(both.crop(of: .back) == .main)
+        #expect(both.crop(of: .front) == .other)
+        #expect(Self.plan(.single(.front)).crop(of: .front) == nil)
+        #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .other)
+        #expect(Self.plan(.both(main: .front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .main)
+    }
+}
+
+struct CallCameraCropTests {
+    /// A 1080p camera upright sends its frames on their side, turned a quarter (`CallHold`).
+    @Test(arguments: [0, 90, 180, 270])
+    func eachCropShowsItsShapeOnceTurnedInEvenPixelsInTheMiddle(degrees: Int) throws {
+        let rotation = try #require(LKRTCVideoRotation(rawValue: degrees))
+        for crop in [CallCameraCrop.main, .other] {
+            let window = crop.window(width: 1_920, height: 1_080, rotation: rotation)
+            let turned = rotation == ._90 || rotation == ._270
+            let shown = turned ? window.height / window.width : window.width / window.height
+            #expect(abs(shown - crop.aspectRatio) < 0.01, "\(crop) at \(degrees)")
+            #expect(window.height == 1_080)
+            #expect([window.minX, window.minY, window.width, window.height].allSatisfy { Int($0) % 2 == 0 })
+            #expect(abs(window.midX - 960) <= 1)
+        }
     }
 }
 

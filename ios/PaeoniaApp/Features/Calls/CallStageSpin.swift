@@ -37,14 +37,14 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
 final class CallStageSpin {
     /// How far round the tile is: 0 at rest, 90 when it is edge on, 360 when it has come round.
     private(set) var degrees = 0.0
-    /// The partner's picture fills the stage behind this person's half while the half turns away or
-    /// comes round, so the half's place never shows the stage's background before the picture has
-    /// grown over it or the half has come back to it.
+    /// The partner's picture fills the stage behind this person's cameras while they turn away or
+    /// come round, so their place never shows the stage's background before the picture has grown
+    /// over it or the cameras have come back to it.
     private(set) var mainFillsStage = false
 
     private static let turnAway = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.18)
     private static let comeRound = Animation.spring(duration: 0.45, bounce: 0.2)
-    /// How long into the turn a half that comes round has its face to the person.
+    /// How long into the turn cameras that come round have their face to the person.
     private static let faceOn = Duration.milliseconds(80)
 
     /// The cameras the stage drew last, which a change of arrangement does not reach until it is out of sight.
@@ -128,7 +128,7 @@ final class CallStageSpin {
             }
             return
         }
-        // A half that turns away leaves its place bare unless the partner's picture grows over it meanwhile.
+        // Cameras that turn away leave their place bare unless the partner's picture grows over it meanwhile.
         if !opensOwn { withAnimation(PaeoniaMotion.callOverlay) { mainFillsStage = true } }
         withAnimation(Self.turnAway, completionCriteria: .logicallyComplete) {
             degrees = 90
@@ -143,8 +143,8 @@ final class CallStageSpin {
     }
 
     /// New pictures start edge on, where the tile is, and a turn that began in the same step as them
-    /// would show them face on, so it waits a frame. A half that opens has the partner's picture behind
-    /// it until it is face on, and then the picture shrinks into its own half.
+    /// would show them face on, so it waits a frame. Cameras that open have the partner's picture behind
+    /// them until they are face on, and then the picture shrinks into its own place.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
         let opens = opensOwn

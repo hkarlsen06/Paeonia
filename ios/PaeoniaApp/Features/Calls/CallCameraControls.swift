@@ -3,9 +3,9 @@ import SwiftUI
 /// Above the call's buttons: while the back camera sends, the flashlight button, then the zoom
 /// slider, each only when the camera has it, and while the person's own camera is the big video,
 /// the button for both cameras and the flip button at the end, because they have no preview to sit
-/// on. While both cameras show in their half, the flip button and the zoom sit in that half instead
-/// (`CallTileControls`). The row starts at the mute button's left edge and ends at the end button's
-/// right edge.
+/// on. While both cameras share the screen with the partner, the flip button and the zoom slider sit
+/// in their picture instead (`CallTileControls`). The row starts at the mute button's left edge and
+/// ends at the end button's right edge.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession

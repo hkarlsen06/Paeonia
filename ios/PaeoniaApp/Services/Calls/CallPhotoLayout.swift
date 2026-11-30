@@ -5,7 +5,7 @@ import SwiftUI
 /// Where each picture goes in a photo of the call, and how a photo and every frame of its Live clip
 /// are drawn. A photo is the call screen's stage as the person arranged it, so which video is big,
 /// the previews' corner, and every picture's place, shape and rounded corners carry over, a video of
-/// two cameras as its halves or its inset. The controls, the top bar and the place pill do not. Plum
+/// two cameras as its two pictures or its inset. The controls, the top bar and the place pill do not. Plum
 /// fills what the videos leave. Every photo has one shape, 9:16 while the person holds the phone upright
 /// and 16:9 while they hold it on its side, so the memory's photos match. The layout is
 /// `CallStageLayout` run again on that canvas, which keeps the photo and the screen on one layout
@@ -37,7 +37,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         let layout = CallStageLayout(
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
             margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
-            corner: corner, turn: .none, sharedScreen: .fitted, isSideways: turn.isSideways)
+            corner: corner, turn: .none, sharedScreen: .fitted, held: turn)
         let tiles = stage.videos(in: session).compactMap { video -> Tile? in
             guard video.hasPicture(in: session), let tile = layout.videos[video] else { return nil }
             return Tile(

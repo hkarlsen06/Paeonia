@@ -24,9 +24,9 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// One picture. A camera fills its tile, or shows whole when held the other way from the
     /// screen (`CallStageLayout.camera`).
     case whole(CallStageVideo)
-    /// The partner's two cameras, `first` above `second` while the stage is tall and before it
-    /// while it is wide, each whole. Every both-cameras picture is a square (`CallCameraCrop`).
-    case halves(first: CallStageVideo, second: CallStageVideo)
+    /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): the tall `main`
+    /// above the wide `other` while the stage is tall and before it while it is wide, as in FaceTime.
+    case split(main: CallStageVideo, other: CallStageVideo)
     /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
     case inset(main: CallStageVideo, inset: CallStageVideo)
 
@@ -34,7 +34,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     var videos: [CallStageVideo] {
         switch self {
         case let .whole(video): [video]
-        case let .halves(first, second): [first, second]
+        case let .split(main, other): [main, other]
         case let .inset(main, inset): [main, inset]
         }
     }
@@ -43,7 +43,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// pinch zooms it and the flip button sits on it.
     var main: CallStageVideo {
         switch self {
-        case let .whole(video), let .halves(video, _), let .inset(video, _): video
+        case let .whole(video), let .split(video, _), let .inset(video, _): video
         }
     }
 
@@ -56,7 +56,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     }
 
     /// The partner's other camera, while one picture shows. It keeps a closed tile beside it, so the
-    /// tile opens into its half as that camera starts and closes again as it stops, and no picture
+    /// tile opens into its place as that camera starts and closes again as it stops, and no picture
     /// has to appear from nothing.
     var closedSibling: CallStageVideo? {
         if case let .whole(.partner(lane)) = self { .partner(lane.other) } else { nil }
@@ -65,12 +65,6 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// Every picture that has a tile, open or closed.
     var tiles: [CallStageVideo] {
         videos + (closedSibling.map { [$0] } ?? [])
-    }
-}
-
-nonisolated extension CallCameraSending {
-    var sendsBoth: Bool {
-        states.firstLane { $0 == .off } == nil
     }
 }
 
@@ -84,7 +78,7 @@ nonisolated extension CallSession {
         case .partner:
             let cameras = partnerCameras
             guard cameras.sendsBoth else { return .whole(.partner(cameras.main)) }
-            return .halves(first: .partner(cameras.main), second: .partner(cameras.main.other))
+            return .split(main: .partner(cameras.main), other: .partner(cameras.main.other))
         case .partnerScreen:
             return .whole(.partnerScreen)
         }
@@ -113,14 +107,20 @@ nonisolated extension CallSession {
     }
 
     /// The shape to lay `video` out in. Before its first frame it is the shape its camera sends in:
-    /// the crop's square while both cameras send (`CallCameraCrop`), one camera's capture shape
-    /// otherwise, which is wide while the phone is on its side. `sideways` says whether it is.
+    /// its crop's (`CallCameraCrop`), or one camera's capture shape, which is wide while the phone is
+    /// on its side. `sideways` says whether it is.
     func layoutAspectRatio(of video: CallStageVideo, sideways: Bool) -> CGFloat {
         if let known = frameAspectRatio(of: video) { return known }
-        return switch video {
-        case .local: localCameras.plan.mode?.isBoth == true ? CallCameraCrop.aspectRatio : sideways ? 16 / 9 : 9 / 16
-        case .partner: partnerCameras.sendsBoth ? CallCameraCrop.aspectRatio : 104 / 152
-        case .partnerScreen: CallVideoSource.phoneScreenAspectRatio
+        switch video {
+        case let .local(lane):
+            let crop = localCameras.lenses[lane].flatMap(localCameras.plan.crop(of:))
+                ?? localCameras.plan.mode.flatMap { localCameras.plan.crop(of: $0.main) }
+            return crop?.aspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
+        case let .partner(lane):
+            guard partnerCameras.sendsBoth else { return 104 / 152 }
+            return (lane == partnerCameras.main ? CallCameraCrop.main : .other).aspectRatio
+        case .partnerScreen:
+            return CallVideoSource.phoneScreenAspectRatio
         }
     }
 }

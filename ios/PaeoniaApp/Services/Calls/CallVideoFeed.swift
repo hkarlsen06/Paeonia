@@ -241,7 +241,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return nv12Buffer(from: frame.buffer.toI420())
     }
 
-    /// The part of the camera's frame that it sends, such as each camera's square while both send
+    /// The part of the camera's frame that it sends, such as its crop's shape
     /// (`CallCameraCrop`), so the viewfinder and a photo show what the partner sees.
     private func cropped(_ buffer: LKRTCCVPixelBuffer) -> CVPixelBuffer? {
         let format = CVPixelBufferGetPixelFormatType(buffer.pixelBuffer)

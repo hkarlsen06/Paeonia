@@ -110,12 +110,12 @@ nonisolated struct CallStageLayout {
     /// `frame` is where the videos show on screen, `margins` the room around the previews and a fitted
     /// shared screen inside it, and `safeArea` the screen's own edges inside it, all on screen. `pill` is
     /// the size of the pill the stage holds (`holdsPill`). The previews take their shapes from how the
-    /// phone is held, which is `turn` unless `isSideways` says otherwise. A photo lays the stage out
-    /// already upright to the person, with `turn` at none. `mainFills` is for while one of two videos in
-    /// halves leaves (`CallStageSpin`).
+    /// phone is held, which is `turn` unless `held` says otherwise. A photo lays the stage out already
+    /// upright to the person, with `turn` at none. `mainFills` is for while one of two videos that share
+    /// the screen leaves (`CallStageSpin`).
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
-        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, isSideways: Bool? = nil,
+        corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, held: CallTurn? = nil,
         pill pillSize: CGSize? = nil, mainFills: Bool = false
     ) {
         let seen = turn.asSeen(frame.size)
@@ -134,17 +134,18 @@ nonisolated struct CallStageLayout {
         let previews = stage.main == .partnerScreen
             ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
             : stage.previews
-        let sideways = isSideways ?? turn.isSideways
+        let sideways = (held ?? turn).isSideways
         let sizes = previews.map { $0.previewSize(in: session, sideways: sideways) }
         // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its edges
         // went under the status bar and out of sight.
         let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
         // Over a full screen the previews sit as they do over a camera.
         let fitsScreen = stage.main == .partnerScreen && sharedScreen == .fitted
-        let plan = Self.plan(sizes, in: room, corner: corner, screen: fitsScreen ? ratio : nil)
+        let previewRoom = Self.previewRoom(stage, session: session, seen: seen, room: room, sideways: sideways)
+        let plan = Self.plan(sizes, in: previewRoom, corner: corner, screen: fitsScreen ? ratio : nil)
         let rects = Self.place(
             sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) },
-            as: plan.arrangement, in: room, corner: corner)
+            as: plan.arrangement, in: previewRoom, corner: corner)
         if stage.main == .partnerScreen {
             let box = sharedScreen == .full ? safe : plan.screenBox
             // In the box's own middle, a screen narrower than a wide room sat off to one side, such as
@@ -156,7 +157,7 @@ nonisolated struct CallStageLayout {
             regions = [Region(source: .partnerScreen, rect: fitted.frame, role: .fill)]
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else {
-            regions = Self.mainRegions(stage, session: session, seen: seen, sideways: sideways, mainFills: mainFills)
+            regions = Self.mainRegions(stage, session: session, seen: seen, held: held ?? turn, mainFills: mainFills)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(
@@ -241,6 +242,22 @@ nonisolated struct CallStageLayout {
         }
     }
 
+    /// The room the previews take: while the partner's two cameras fill the screen, the corners of the
+    /// smaller picture inside `room`, where FaceTime puts the person's own camera. Otherwise all of
+    /// `room`.
+    private static func previewRoom(
+        _ stage: CallStage, session: CallSession, seen: CGSize, room: CGRect, sideways: Bool
+    ) -> CGRect {
+        let arrangement = session.arrangement(of: .partner)
+        guard stage.main == .partner, stage.second == nil, case let .split(_, other) = arrangement else { return room }
+        let cells = arrangement.cells(in: CGRect(origin: .zero, size: seen), role: .fill, insetEdge: .leading) {
+            session.layoutAspectRatio(of: $0, sideways: sideways)
+        }
+        guard let picture = cells.first(where: { $0.video == other })?.frame else { return room }
+        let corners = room.intersection(picture.insetBy(dx: PaeoniaSpacing.space16, dy: PaeoniaSpacing.space16))
+        return corners.isEmpty ? room : corners
+    }
+
     /// `size` less `insets`, from its top left corner.
     private static func inset(_ size: CGSize, by insets: EdgeInsets) -> CGRect {
         CGRect(
@@ -321,11 +338,11 @@ nonisolated struct CallStageLayout {
     /// The big camera's size on a stage of size `stage`. It fills the stage, cropped at the edges, while
     /// its picture is held the same way as the screen. Held the other way, such as an upright phone's
     /// picture on an iPad on its side, filling showed only a band across the face, so it shows whole.
-    /// So does a square picture, which only both cameras send (`CallCameraCrop`), while the second
-    /// camera is still starting.
+    /// So does a picture in a crop's shape (`CallCameraCrop`), such as the main camera's while the
+    /// second is still starting, because no picture of both cameras is cropped further.
     static func camera(_ aspectRatio: CGFloat?, on stage: CGSize) -> CGSize {
         guard let aspectRatio,
-              CallCameraCrop.isSquare(aspectRatio) || (aspectRatio > 1) != (stage.width > stage.height)
+              CallCameraCrop.isCropped(aspectRatio) || (aspectRatio > 1) != (stage.width > stage.height)
         else { return stage }
         return fit(aspectRatio, in: stage)
     }

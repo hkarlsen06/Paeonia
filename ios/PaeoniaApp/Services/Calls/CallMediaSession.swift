@@ -84,6 +84,8 @@ final class CallMediaSession {
     private var isMuted: Bool
     private var isConnected = false
     private var heat: CallHeat
+    /// The partner's phone sends both cameras, by its newest `camera` message.
+    private var partnerSendsBoth = false
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
@@ -331,7 +333,7 @@ final class CallMediaSession {
             await receive(candidate)
         case let .camera(sending):
             guard !isHeld else { return }
-            onPartnerCameras?(sending)
+            partnerCamerasHeard(sending)
         case let .screen(turn):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
@@ -634,11 +636,13 @@ extension CallMediaSession {
     }
 
     /// Every change to what the videos may do comes here: the person's camera choice, the phone's
-    /// heat, a share and sleep mode. It plans the cameras (`CallCameraPolicy`) and limits the screen.
+    /// heat, a share, sleep mode and the partner's cameras. It plans the cameras (`CallCameraPolicy`) and
+    /// limits the screen.
     private func applyVideo() {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
             canRunBoth: CallCameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
-            heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own))
+            heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own,
+            partnerSendsBoth: partnerSendsBoth))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.limits)
         }
@@ -653,9 +657,18 @@ extension CallMediaSession {
             cameras \(mode)\(plan.bothBlock.map { ", not both for \($0)" } ?? ""), each \
             \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
             \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
-            \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here
+            \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here\
+            \(plan.partnerSendsBoth ? ", the partner sends both" : "")
             """)
         reportCameras()
+    }
+
+    /// A lone camera here sends wide while the partner sends both (`CallCameraPlan.crop`).
+    private func partnerCamerasHeard(_ sending: CallCameraSending) {
+        onPartnerCameras?(sending)
+        guard sending.sendsBoth != partnerSendsBoth else { return }
+        partnerSendsBoth = sending.sendsBoth
+        applyVideo()
     }
 
     private func camerasSent(_ sending: CallCameraSending) {

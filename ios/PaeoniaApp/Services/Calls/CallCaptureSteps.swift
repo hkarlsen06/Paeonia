@@ -38,9 +38,12 @@ nonisolated struct CallCapturePlan: Equatable, Sendable {
     /// One the person turned off stops, so its camera stops using power.
     var holdsBoth: Bool
     var maxFramesPerSecond: Int
+    /// The shape each lane's camera sends in, which needs no new capture (`CallCameraCrop`).
+    var crops: CallByLane<CallCameraCrop?>
 
     static let off = CallCapturePlan(
-        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false, maxFramesPerSecond: 30)
+        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false, maxFramesPerSecond: 30,
+        crops: CallByLane(repeating: nil))
 
     var setup: CallCaptureSetup {
         lanes.first != nil && lanes.second != nil ? .pair : .alone

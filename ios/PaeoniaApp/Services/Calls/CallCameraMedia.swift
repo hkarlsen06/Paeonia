@@ -77,7 +77,7 @@ final class CallCameraMedia {
         }
         cameras.run(CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
-            maxFramesPerSecond: plan.limits.maxFramesPerSecond))
+            maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: assigned.map { $0.flatMap(plan.crop(of:)) }))
         for lane in CallCameraLane.allCases {
             if let sender = transceivers[lane]?.sender {
                 CallCodecs.limitVideo(sender, to: plan.limits)

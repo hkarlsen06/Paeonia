@@ -56,37 +56,50 @@ nonisolated struct CallByLane<Value> {
 nonisolated extension CallByLane: Equatable where Value: Equatable {}
 nonisolated extension CallByLane: Sendable where Value: Sendable {}
 
-/// Both cameras send squares, so two pictures tile any screen, upright or turned, with the least
-/// band. The crop is a centered window in the buffer, which the encoder honors without a copy and
-/// the viewfinder copies out (`CallVideoFeed`), so it shows what the partner sees.
-nonisolated enum CallCameraCrop {
-    /// The width of what `square` leaves over its height, which a lane's picture has before its
-    /// first frame.
-    static let aspectRatio: CGFloat = 1
+/// While both cameras send, the main camera sends a tall 3:4 picture and the other a wide 4:3 one,
+/// each as the phone is held, as FaceTime splits them. A lone camera sends the wide one while the
+/// partner sends both, so it shows whole in the strip their screen gives it. Both screens are then
+/// built from whole pictures of these two shapes, and each person sees of themselves what the other
+/// sees. The crop is a centered window in the buffer, which the encoder honors without a copy and the
+/// viewfinder copies out (`CallVideoFeed`).
+nonisolated enum CallCameraCrop: Equatable, Sendable {
+    case main
+    case other
 
-    /// A picture of this shape comes from the crop, because no camera sends a square.
-    static func isSquare(_ aspectRatio: CGFloat) -> Bool {
-        abs(aspectRatio - Self.aspectRatio) < 0.01
+    /// Width over height, upright as the phone is held, which a lane's picture has before its first
+    /// frame.
+    var aspectRatio: CGFloat {
+        self == .main ? 3 / 4 : 4 / 3
     }
 
-    /// The centered square of a `width` by `height` frame, in even pixels, because a 4:2:0 buffer
-    /// can't start or end on an odd one. A tap to focus maps through the same square.
-    static func square(width: Int, height: Int) -> CGRect {
-        let side = min(width, height) & ~1
-        return CGRect(x: (width - side) / 2 & ~1, y: (height - side) / 2 & ~1, width: side, height: side)
+    /// A picture of either shape comes from the crop, because a camera on its own sends 16:9.
+    static func isCropped(_ aspectRatio: CGFloat) -> Bool {
+        [Self.main, .other].contains { abs(aspectRatio - $0.aspectRatio) < 0.02 }
     }
 
-    static func square(_ buffer: LKRTCCVPixelBuffer) -> LKRTCCVPixelBuffer {
-        let square = square(width: Int(buffer.cropWidth), height: Int(buffer.cropHeight))
-        let side = Int32(square.width)
+    /// The centered window of a `width` by `height` frame that shows this shape once the frame turns
+    /// by `rotation`, in even pixels, because a 4:2:0 buffer can't start or end on an odd one. A tap
+    /// to focus maps through the same window.
+    func window(width: Int, height: Int, rotation: LKRTCVideoRotation) -> CGRect {
+        let turned = rotation == ._90 || rotation == ._270
+        let ratio = turned ? 1 / aspectRatio : aspectRatio
+        let (across, down) = CGFloat(width) / CGFloat(height) > ratio
+            ? (Int((CGFloat(height) * ratio).rounded()) & ~1, height & ~1)
+            : (width & ~1, Int((CGFloat(width) / ratio).rounded()) & ~1)
+        return CGRect(x: (width - across) / 2 & ~1, y: (height - down) / 2 & ~1, width: across, height: down)
+    }
+
+    func crop(_ buffer: LKRTCCVPixelBuffer, rotation: LKRTCVideoRotation) -> LKRTCCVPixelBuffer {
+        let window = window(width: Int(buffer.cropWidth), height: Int(buffer.cropHeight), rotation: rotation)
+        let (width, height) = (Int32(window.width), Int32(window.height))
         return LKRTCCVPixelBuffer(
             pixelBuffer: buffer.pixelBuffer,
-            adaptedWidth: side,
-            adaptedHeight: side,
-            cropWidth: side,
-            cropHeight: side,
-            cropX: buffer.cropX + Int32(square.minX),
-            cropY: buffer.cropY + Int32(square.minY)
+            adaptedWidth: width,
+            adaptedHeight: height,
+            cropWidth: width,
+            cropHeight: height,
+            cropX: buffer.cropX + Int32(window.minX),
+            cropY: buffer.cropY + Int32(window.minY)
         )
     }
 }

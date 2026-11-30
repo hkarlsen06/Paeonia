@@ -227,7 +227,7 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// gigabyte.
     static let sleep = CallVideoLimits(150_000, 2, 20)
 
-    /// Each camera while both send, a 1080x1080 square (`CallCameraCrop`), so the two together
+    /// Each camera while both send, 1440x1080 or 810x1080 (`CallCameraCrop`), so the two together
     /// send 3 Mbps, under one camera's 4. A first guess for a phone to measure. Both run only on a
     /// cool phone with no share and no sleep mode (`CallCameraPolicy`), so this has no table.
     static let eachOfBothCameras = CallVideoLimits(1_500_000, 1, 30)

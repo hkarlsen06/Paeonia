@@ -509,7 +509,8 @@ extension CallMediaProbe {
 
     static func bothCameras(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> BothCameras {
         say("Starting a new call whose caller sends its first camera alone for \(Int(aloneSeconds)) s, then both "
-            + "cameras as squares for \(Int(bothSeconds)) s, then the first alone again for \(Int(aloneSeconds)) s.")
+            + "cameras, the first tall and the second wide, for \(Int(bothSeconds)) s, then the first alone again for "
+            + "\(Int(aloneSeconds)) s.")
         let caller = Peer(name: "both-caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "both-partner", factory: factory, tuned: tuned)
         let source = factory.videoSource()
@@ -530,14 +531,14 @@ extension CallMediaProbe {
         let started = ProcessInfo.processInfo.systemUptime
         senders.second.track = secondTrack
         limitCameras(senders, to: .eachOfBothCameras, tuned: tuned)
-        caller.camera.setCrops(true)
-        secondCamera.setCrops(true)
+        caller.camera.setCrop(.main)
+        secondCamera.setCrop(.other)
         secondCamera.start()
         let both = await recordLanes(caller, for: bothSeconds)
 
         let stopped = ProcessInfo.processInfo.systemUptime
         senders.second.track = nil
-        caller.camera.setCrops(false)
+        caller.camera.setCrop(nil)
         limitCameras(senders, to: alone, tuned: tuned)
         _ = await recordLanes(caller, for: aloneSeconds)
         let gap = partner.partnerVideo.longestGapWatched()
@@ -595,9 +596,9 @@ extension CallMediaProbe {
                 holds: shows(run.shown.first, false) && shows(run.shown.second, true)
             ),
             Check(
-                "each camera lane sends a square while both send (CallCameraCrop)",
+                "while both send, the main lane sends a tall 3:4 picture and the other a wide 4:3 one (CallCameraCrop)",
                 .always,
-                holds: both.allSatisfy(\.isSquare)
+                holds: lanes.first.sends(.main) && lanes.second.sends(.other)
             ),
             Check(
                 "each camera lane sends over 20 fps while both send",
@@ -634,7 +635,8 @@ struct LaneRun {
     let target: Double
     let peak: Double
     let sizes: Set<String>
-    let isSquare: Bool
+    /// Width over height of every frame sent.
+    let shapes: [Double]
     let limitations: Set<String>
 
     init(_ samples: [CallStatsSample], _ lane: CallCameraLane) {
@@ -656,8 +658,13 @@ struct LaneRun {
             stream.frameWidth.flatMap { width in stream.frameHeight.map { (width, $0) } }
         }
         sizes = Set(shapes.map { "\($0)x\($1)" })
-        isSquare = !shapes.isEmpty && shapes.allSatisfy { $0 == $1 }
+        self.shapes = shapes.map { Double($0) / Double($1) }
         limitations = Set(sent.compactMap(\.qualityLimitation))
+    }
+
+    /// Every frame sent has `crop`'s shape, give or take the encoder's rounding to even pixels.
+    func sends(_ crop: CallCameraCrop) -> Bool {
+        !shapes.isEmpty && shapes.allSatisfy { abs($0 - crop.aspectRatio) < 0.02 }
     }
 
     var summary: String {
@@ -1031,7 +1038,7 @@ nonisolated final class FrameCounter: NSObject, LKRTCVideoRenderer, @unchecked S
 
 /// 1920x1080 frames at 30 fps, as `CallCameras` captures, of a noise picture that pans, with fresh
 /// grain on top, so the encoder always wants more bits than the cap allows. While both cameras send,
-/// each sends its centered square (`CallCameraCrop`).
+/// each sends its crop's centered window (`CallCameraCrop`), upright, as a phone on its side would.
 nonisolated final class NoiseCamera: @unchecked Sendable {
     static let width = 1_920
     static let height = 1_080
@@ -1048,7 +1055,7 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
     /// Added to every pixel, so the partner can tell two cameras apart.
     private let brightness: UInt8
     /// Only touched on `queue`.
-    private var crops = false
+    private var crop: CallCameraCrop?
 
     init(source: LKRTCVideoSource, brightness: UInt8 = 0) {
         self.source = source
@@ -1082,8 +1089,8 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
         timer?.cancel()
     }
 
-    func setCrops(_ crops: Bool) {
-        queue.async { self.crops = crops }
+    func setCrop(_ crop: CallCameraCrop?) {
+        queue.async { self.crop = crop }
     }
 
     private func sendFrame() {
@@ -1111,7 +1118,7 @@ nonisolated final class NoiseCamera: @unchecked Sendable {
         CVPixelBufferUnlockBaseAddress(buffer, [])
         let pixels = LKRTCCVPixelBuffer(pixelBuffer: buffer)
         let frame = LKRTCVideoFrame(
-            buffer: crops ? CallCameraCrop.square(pixels) : pixels,
+            buffer: crop.map { $0.crop(pixels, rotation: ._0) } ?? pixels,
             rotation: ._0,
             timeStampNs: Int64(CMClockGetTime(CMClockGetHostTimeClock()).seconds * 1_000_000_000)
         )

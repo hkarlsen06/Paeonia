@@ -3,7 +3,7 @@ import SwiftUI
 /// Puts a picture on the stage and moves it: its place (`CallTilePlacement`), and the turn of this
 /// person's own cameras while they spin (`CallStageSpin`). The picture jumps to its new place while the
 /// spin has it edge on, so nothing moves under it, and the turn itself keeps the stage's animation.
-/// While the partner's picture opens into two halves or closes again, the picture that shrinks waits for
+/// While the partner's picture opens into their two cameras or closes again, the picture that shrinks waits for
 /// the one that grows to cover its place, so the stage's background never shows between them.
 struct CallTileMotion: ViewModifier {
     let cell: CallStageLayout.VideoTile
@@ -13,7 +13,7 @@ struct CallTileMotion: ViewModifier {
     let degrees: Double
     let isBig: Bool
     let spin: CallTileSpin
-    /// The partner's picture is in two halves, which changes as it opens or closes.
+    /// The partner's picture shows their two cameras, which changes as it opens or closes.
     let isSplit: Bool
 
     /// What the picture's size was before the change that lays it out now, zero until it has one.

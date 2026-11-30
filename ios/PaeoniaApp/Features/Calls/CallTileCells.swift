@@ -4,15 +4,15 @@ import SwiftUI
 nonisolated enum CallTileRole: Equatable, Sendable {
     /// The video fills the screen alone.
     case fill
-    /// Two videos share the screen, half each.
-    case half
+    /// Two videos share the screen, each with the part its shape takes (`line`).
+    case split
     case preview
 }
 
 /// The one geometry that places a video's pictures in its tile, as the person sees the screen. The
 /// call screen takes its pictures' places from it, and Picture in Picture and the photos will too, so
-/// none of them can disagree about where a picture sits. Pictures of both cameras are squares that
-/// show whole, never cropped to a place, with the stage's background around them.
+/// none of them can disagree about where a picture sits. Pictures of both cameras show whole in their
+/// crop's shape (`CallCameraCrop`), never cropped to a place, with the stage's background around them.
 nonisolated extension CallTileArrangement {
     struct Cell: Equatable, Sendable {
         let video: CallStageVideo
@@ -38,32 +38,40 @@ nonisolated extension CallTileArrangement {
     }
 
     static let gap = CallStageLayout.previewGap
-    /// The corner of a picture that shows whole at full size, such as a half of the screen.
-    static let halfRadius = PaeoniaRadius.radius28
-    /// The inset's side over the shorter side of the picture it sits on.
+    /// The corner of a picture that shows whole at full size, such as one of two that share the screen.
+    static let splitRadius = PaeoniaRadius.radius28
+    /// The most of a line that pictures shown whole take beside one that fills, so the filling one
+    /// keeps a strip, such as on an iPad held upright. A phone's 3:4 picture takes less (FaceTime's
+    /// takes 61 percent).
+    private static let wholeShare: CGFloat = 2 / 3
+    /// The inset's longer side over the shorter side of the picture it sits on, and how far in from
+    /// that picture's corner it sits, both measured on FaceTime (2026-11-30).
     private static let insetShare: CGFloat = 0.25
+    private static let insetMargin = PaeoniaSpacing.space24
     private static let insetRadiusShare: CGFloat = 0.2
 
-    /// Where each picture sits in `tile`. The inset takes the top corner at `insetEdge`. `ratio` is the
-    /// width of a picture over its height.
+    /// Where each picture sits in `tile`. The inset takes the top corner at `insetEdge` of the part of
+    /// its picture inside `room`, such as clear of the call screen's top bar. `ratio` is the width of a
+    /// picture over its height.
     func cells(
-        in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, ratio: (CallStageVideo) -> CGFloat
+        in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
+        ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
-        let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.halfRadius
+        let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
         case let .whole(video):
-            let radius = role == .half
-                ? Self.halfRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
+            let radius = role == .split
+                ? Self.splitRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
             let cell = Cell(video: video, frame: tile, cornerRadius: radius)
             return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
-        case let .halves(first, second):
-            let frames = Self.line([.whole(ratio(first)), .whole(ratio(second))], in: tile)
-            return zip([first, second], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
+        case let .split(main, other):
+            let frames = Self.line([.whole(ratio(main)), .whole(ratio(other))], in: tile)
+            return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
         case let .inset(main, inset):
             let size = CallStageLayout.fit(ratio(main), in: tile.size)
             let frame = CGRect(
                 x: tile.midX - size.width / 2, y: tile.midY - size.height / 2, width: size.width, height: size.height)
-            var small = Self.insetCell(inset, on: frame, edge: insetEdge, ratio: ratio(inset))
+            var small = Self.insetCell(inset, on: frame, clear: room, edge: insetEdge, ratio: ratio(inset))
             let trade = small.frame.width...max(small.frame.width, frame.width)
             small.trade = trade
             return [Cell(video: main, frame: frame, cornerRadius: shownWhole, trade: trade), small]
@@ -76,66 +84,74 @@ nonisolated extension CallTileArrangement {
         switch self {
         case let .whole(video), let .inset(video, _):
             return ratio(video)
-        case let .halves(first, second):
-            let (before, after) = (ratio(first), ratio(second))
+        case let .split(main, other):
+            let (before, after) = (ratio(main), ratio(other))
             return sideways ? before + after : 1 / (1 / before + 1 / after)
         }
     }
 
-    /// What this video asks of its half of a screen that two videos share: its main picture whole
-    /// while it shows two, otherwise all the room the other leaves.
+    /// What this video asks of its part of a screen that two videos share: its main picture whole
+    /// while it shows two, a picture in a crop's shape whole, as the partner's lone camera sends while
+    /// this person sends both, and otherwise all the room the other leaves.
     func want(ratio: (CallStageVideo) -> CGFloat) -> Want {
-        if case let .inset(main, _) = self { .whole(ratio(main)) } else { .fill }
+        let shape = ratio(main)
+        return isWhole && !CallCameraCrop.isCropped(shape) ? .fill : .whole(shape)
     }
 
-    /// `wants` one after the other along the longer side of `rect`, with a gap between. A picture
-    /// shown whole takes at most its share of the line, in the middle of the other side, and `fill`
-    /// takes what is left. Without a `fill` they sit together in the middle of the line.
+    /// `wants` one after the other along the longer side of `rect`, with a gap between, as FaceTime
+    /// splits the screen. A picture shown whole spans the other side in its own shape, and `fill` takes
+    /// what is left. Pictures shown whole that don't fit shrink together, and without a `fill` they sit
+    /// together in the middle of the line.
     static func line(_ wants: [Want], in rect: CGRect) -> [CGRect] {
         let isColumn = rect.height >= rect.width
         let long = isColumn ? rect.height : rect.width
         let short = isColumn ? rect.width : rect.height
-        let share = (long - gap * CGFloat(wants.count - 1)) / CGFloat(wants.count)
-        let box = isColumn ? CGSize(width: short, height: share) : CGSize(width: share, height: short)
-        let fitted = wants.map { want -> CGSize? in
-            if case let .whole(ratio) = want { CallStageLayout.fit(ratio, in: box) } else { nil }
+        let room = long - gap * CGFloat(wants.count - 1)
+        let lengths = wants.map { want -> CGFloat? in
+            guard case let .whole(ratio) = want else { return nil }
+            return isColumn ? short / ratio : short * ratio
         }
-        func along(_ size: CGSize) -> CGFloat { isColumn ? size.height : size.width }
-        let taken = fitted.compactMap { $0 }.reduce(gap * CGFloat(wants.count - 1)) { $0 + along($1) }
-        let fills = fitted.filter { $0 == nil }.count
-        let fillLength = fills > 0 ? (long - taken) / CGFloat(fills) : 0
-        var edge = (isColumn ? rect.minY : rect.minX) + (long - (fills > 0 ? long : taken)) / 2
-        return fitted.map { size in
-            let length = size.map(along) ?? fillLength
-            let across = size.map { isColumn ? $0.width : $0.height } ?? short
+        let whole = lengths.compactMap(\.self).reduce(0, +)
+        let fills = lengths.filter { $0 == nil }.count
+        let limit = fills > 0 ? room * wholeShare : room
+        let scale = whole > limit ? limit / whole : 1
+        let fillLength = fills > 0 ? (room - whole * scale) / CGFloat(fills) : 0
+        var edge = (isColumn ? rect.minY : rect.minX) + (fills > 0 ? 0 : (room - whole * scale) / 2)
+        return lengths.map { length in
+            let along = length.map { $0 * scale } ?? fillLength
+            let across = length == nil ? short : short * scale
             let start = (isColumn ? rect.minX : rect.minY) + (short - across) / 2
             let frame = isColumn
-                ? CGRect(x: start, y: edge, width: across, height: length)
-                : CGRect(x: edge, y: start, width: length, height: across)
-            edge += length + gap
+                ? CGRect(x: start, y: edge, width: across, height: along)
+                : CGRect(x: edge, y: start, width: along, height: across)
+            edge += along + gap
             return frame
         }
     }
 
-    /// The tile of a picture that is not showing, a line across the middle of `tile` along its longer
-    /// side, which is where the halves meet.
+    /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
+    /// cameras meet, which it opens from, whichever of the two it becomes.
     private static func closed(_ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat) -> Cell {
+        let frames = line([.whole(CallCameraCrop.main.aspectRatio), .whole(CallCameraCrop.other.aspectRatio)], in: tile)
         let isColumn = tile.height >= tile.width
-        let line = isColumn
-            ? CGRect(x: tile.minX, y: tile.midY, width: tile.width, height: 0)
-            : CGRect(x: tile.midX, y: tile.minY, width: 0, height: tile.height)
-        return Cell(video: video, frame: line, cornerRadius: cornerRadius, isClosed: true)
+        let seam = isColumn
+            ? CGRect(x: frames[1].minX, y: frames[1].minY - gap / 2, width: frames[1].width, height: 0)
+            : CGRect(x: frames[1].minX - gap / 2, y: frames[1].minY, width: 0, height: frames[1].height)
+        return Cell(video: video, frame: seam, cornerRadius: cornerRadius, isClosed: true)
     }
 
     private static func insetCell(
-        _ video: CallStageVideo, on main: CGRect, edge: HorizontalEdge, ratio: CGFloat
+        _ video: CallStageVideo, on main: CGRect, clear room: CGRect, edge: HorizontalEdge, ratio: CGFloat
     ) -> Cell {
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
-        let margin = min(PaeoniaSpacing.space8, side / 4)
-        let x = edge == .leading ? main.minX + margin : main.maxX - margin - size.width
+        let margin = min(insetMargin, side / 4)
+        // Clear of what covers the picture's edge, while enough of it is clear to hold the inset.
+        let clear = main.intersection(room)
+        let corner = clear.width >= size.width + 2 * margin && clear.height >= size.height + 2 * margin ? clear : main
+        let x = edge == .leading ? corner.minX + margin : corner.maxX - margin - size.width
         return Cell(
-            video: video, frame: CGRect(x: x, y: main.minY + margin, width: size.width, height: size.height),
+            video: video, frame: CGRect(x: x, y: corner.minY + margin, width: size.width, height: size.height),
             cornerRadius: size.width * insetRadiusShare, isInset: true)
     }
 }

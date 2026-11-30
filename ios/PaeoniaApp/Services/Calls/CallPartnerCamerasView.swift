@@ -2,12 +2,12 @@ import SwiftUI
 import UIKit
 
 /// What Picture in Picture shows while the partner sends both cameras: each lane's picture whole,
-/// the main lane's first, where the call screen's halves put them (`CallTileArrangement.cells`). When
+/// the main lane's first, where the call screen puts them (`CallTileArrangement.cells`). When
 /// the partner swaps their main camera the two pictures change places inside this one view, so the
 /// window never changes what it shows from.
 final class CallPartnerCamerasView: UIView {
     private let pictures: CallByLane<CallVideoLayerView>
-    private var arrangement = CallTileArrangement.halves(first: .partner(.first), second: .partner(.second))
+    private var arrangement = CallTileArrangement.split(main: .partner(.first), other: .partner(.second))
 
     init(feeds: CallCameraFeeds) {
         pictures = feeds.lanes.map { $0.makeView() }
@@ -23,9 +23,9 @@ final class CallPartnerCamerasView: UIView {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Every both-cameras picture is a square (`CallCameraCrop`).
-    static func ratio(of _: CallStageVideo) -> CGFloat {
-        CallCameraCrop.aspectRatio
+    /// Each picture of both cameras has its crop's shape (`CallCameraCrop`).
+    static func ratio(of video: CallStageVideo, in arrangement: CallTileArrangement) -> CGFloat {
+        (video == arrangement.main ? CallCameraCrop.main : .other).aspectRatio
     }
 
     func show(_ arrangement: CallTileArrangement) {
@@ -35,7 +35,9 @@ final class CallPartnerCamerasView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let cells = arrangement.cells(in: bounds, role: .preview, insetEdge: .leading, ratio: Self.ratio(of:))
+        let cells = arrangement.cells(in: bounds, role: .preview, insetEdge: .leading) {
+            Self.ratio(of: $0, in: self.arrangement)
+        }
         for cell in cells {
             guard case let .partner(lane) = cell.video else { continue }
             pictures[lane].frame = cell.frame

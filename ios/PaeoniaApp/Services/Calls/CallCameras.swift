@@ -75,7 +75,7 @@ final class CallCameras {
             take(step)
         }
         for lane in CallCameraLane.allCases {
-            CallCapturers.made[lane]?.frames.setCrops(plan.setup == .pair)
+            CallCapturers.made[lane]?.frames.setCrop(plan.crops[lane])
             // A camera that just started took the rate with its start.
             if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
                let device = lanes[lane].device {
@@ -106,12 +106,15 @@ final class CallCameras {
     /// (1, 1), before the frame is turned. Returns false when it can do neither or doesn't run.
     func focus(_ lens: CallCameraLens, at point: CGPoint) -> Bool {
         guard let device = runningDevice(of: lens) else { return false }
-        guard plan.setup == .pair else { return device.focus(at: point) }
+        guard let lane = plan.lanes.firstLane(where: { $0 == lens }), let crop = plan.crops[lane] else {
+            return device.focus(at: point)
+        }
         let size = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
-        let square = CallCameraCrop.square(width: Int(size.width), height: Int(size.height))
+        let window = crop.window(
+            width: Int(size.width), height: Int(size.height), rotation: CallHoldSensor.hold.cameraRotation(lens))
         return device.focus(at: CGPoint(
-            x: (square.minX + point.x * square.width) / CGFloat(size.width),
-            y: (square.minY + point.y * square.height) / CGFloat(size.height)
+            x: (window.minX + point.x * window.width) / CGFloat(size.width),
+            y: (window.minY + point.y * window.height) / CGFloat(size.height)
         ))
     }
 
@@ -433,14 +436,14 @@ private nonisolated extension AVCaptureDevice {
     }
 }
 
-/// Hands one lane's frames to its video source, turned the way the phone is held (`CallHold`) and,
-/// while both cameras send, cropped to a centered square (`CallCameraCrop`). It belongs to its
-/// capturer for the app's life, and each call binds its own source.
+/// Hands one lane's frames to its video source, turned the way the phone is held (`CallHold`) and
+/// cropped to the plan's shape (`CallCameraCrop`). It belongs to its capturer for the app's life, and
+/// each call binds its own source.
 private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var source: LKRTCVideoSource?
     private var lens = CallCameraLens.front
-    private var crops = false
+    private var crop: CallCameraCrop?
     private var device: AVCaptureDevice?
     private var session: AVCaptureSession?
     private var run = CallLaneRun()
@@ -482,13 +485,13 @@ private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDe
         }
     }
 
-    func setCrops(_ crops: Bool) {
-        lock.withLock { self.crops = crops }
+    func setCrop(_ crop: CallCameraCrop?) {
+        lock.withLock { self.crop = crop }
     }
 
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
-        let (source, lens, crops, first) = lock.withLock {
-            (source, lens, crops, run.frameArrived().flatMap { generation in
+        let (source, lens, crop, first) = lock.withLock {
+            (source, lens, crop, run.frameArrived().flatMap { generation in
                 onFirstFrame.map { ($0, generation) }
             })
         }
@@ -499,12 +502,12 @@ private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDe
             DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
         let rotation = CallHoldSensor.hold.cameraRotation(lens)
-        guard crops, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {
+        guard let crop, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {
             source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
                 buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
             return
         }
         source.capturer(capturer, didCapture: LKRTCVideoFrame(
-            buffer: CallCameraCrop.square(pixels), rotation: rotation, timeStampNs: frame.timeStampNs))
+            buffer: crop.crop(pixels, rotation: rotation), rotation: rotation, timeStampNs: frame.timeStampNs))
     }
 }

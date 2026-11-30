@@ -17,7 +17,7 @@ struct CallCaptureStepsTests {
     ) -> CallCapturePlan {
         CallCapturePlan(
             lanes: CallByLane(first: first, second: second), isSmall: small, holdsBoth: holdsBoth,
-            maxFramesPerSecond: 30)
+            maxFramesPerSecond: 30, crops: CallByLane(repeating: nil))
     }
 
     private static func steps(
