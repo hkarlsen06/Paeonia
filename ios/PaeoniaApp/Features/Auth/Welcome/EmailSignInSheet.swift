@@ -47,7 +47,8 @@ struct EmailSignInSheet: View {
     }
 
     var body: some View {
-        // The content sits in the middle of the space above the keyboard.
+        // Laid out from the top, so the switch to the code step, the keyboard and the
+        // Paste button's late size move nothing above them.
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
@@ -62,7 +63,7 @@ struct EmailSignInSheet: View {
                     .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
                     .padding(.top, PaeoniaSpacing.space32)
                     .padding(.bottom, PaeoniaSpacing.space16)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                    .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .keepsCodeCellsInView(scroller, visibleHeight: proxy.size.height, code: code)
