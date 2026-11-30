@@ -18,6 +18,7 @@ GamePigeon already has all three in iMessage. They earn a place here only with t
 - **The App Review demo partner plays back.** In a demo couple the server plays the partner's turns a few seconds after the reviewer's move (`play_review_demo_turn`). It takes a winning move when it has one and plays a random legal move otherwise, so the reviewer can win. Real couples never get this.
 - **Rematch.** The partner who did not start the last game starts the next. An ending you missed shows first, then "Continue" leads to the new game.
 - **Moves also go through the relay** (2026-11-15). Through Convex alone a move reached the other phone about half a second late. Convex stays the record, and a live move that Convex hasn't taken within 15 seconds is dropped. Showing the partner's finger over a column is left for later.
+- **An answer to the partner's live move goes live at once** (2026-11-30). It waits on the phone until Convex has the partner's move, and used to reach the partner only then, so in Ludo the partner saw the die land and then waited on Convex for the pawn.
 - **Ultimate Tic-Tac-Toe never zooms by itself** (2026-10-23), so the player keeps the overview. Pinch zooms in to look closely.
 - **The partner's pieces are lavender** (`.paeoniaInkLavender`). Draw & Guess's second partner color is a pink close to the first, and on a full board the two sides were hard to tell apart. Marks are drawn in blush so both read the same on either color.
 

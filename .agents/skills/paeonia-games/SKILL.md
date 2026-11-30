@@ -53,7 +53,7 @@ Agents wrote these decisions, and the developer has not reviewed them. Treat eac
 
 ## Architecture
 
-- Convex owns the state of every game. The relay carries only continuous movement that never needs saving, such as strokes and finger positions, at 30 to 80 ms phone to phone against Convex's 100 to 300 ms. Turns, scores, hidden information, history and pushes go through Convex. Simultaneous-reveal games use Convex alone.
+- Convex owns the state of every game. The relay carries what never needs saving, such as strokes and finger positions, at 30 to 80 ms phone to phone against Convex's 100 to 300 ms. It also previews board game moves and Ludo rolls the moment they are made, and Convex records them. Turns, scores, hidden information, history and pushes go through Convex. Simultaneous-reveal games use Convex alone.
 - Hidden information never reaches the other phone. Each kind returns a per-user projection of its state, never the whole row.
 - Reaction games compare reaction times, not arrival order. Each phone measures from when its own screen showed the signal, scheduled at a shared future time using a clock offset from a relay ping.
 - A push names the game and that it is your turn, never the move, a drawing or written content.

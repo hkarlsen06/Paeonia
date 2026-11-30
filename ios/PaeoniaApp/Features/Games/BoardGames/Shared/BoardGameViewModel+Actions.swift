@@ -102,6 +102,9 @@ extension BoardGameViewModel {
     @discardableResult
     func enqueue(_ action: BoardGamePendingAction) async -> Bool {
         guard let userID = currentUserID, await save([action], ownerUserID: userID) else { return false }
+        // Only a saved move goes to the partner. One that failed to save is
+        // taken back on this phone.
+        sendLive(action)
         await reload()
         nudgeSync()
         return true
@@ -114,9 +117,11 @@ extension BoardGameViewModel {
     }
 
     /// Keeps an action on the board, on top of the partner's live move, until
-    /// the server has that move (`recompute` sends it then).
+    /// the server has that move (`recompute` queues it then). A move goes to
+    /// the partner at once, whose board has the move under it already.
     private func hold(_ action: BoardGamePendingAction, after moves: [Int]) {
         held.append(BoardGameHeldAction(action: action, after: moves))
+        sendLive(action)
         recompute()
     }
 
@@ -152,13 +157,15 @@ extension BoardGameViewModel {
                 notice = .couldNotSaveMove
                 return false
             }
-            // Only a saved move goes to the partner. One that failed to save is
-            // taken back on this phone.
-            if case let .move(payload) = action {
-                moveChannel?.send(BoardGameLiveMove(move: payload))
-            }
         }
         return true
+    }
+
+    /// Sends a move to the partner's board through the game's relay room.
+    private func sendLive(_ action: BoardGamePendingAction) {
+        if case let .move(payload) = action {
+            moveChannel?.send(BoardGameLiveMove(move: payload))
+        }
     }
 
     private func nudgeSync() {

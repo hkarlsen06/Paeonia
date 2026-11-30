@@ -172,12 +172,12 @@ struct BoardGameViewModelTests {
 
     // MARK: The partner's live moves
 
-    @Test func myAnswerToThePartnersLiveMoveShowsAtOnceAndQueuesOnceTheServerHasTheirs() async {
-        let (room, connection) = makeOfflineLiveRoom()
+    @Test func myAnswerToThePartnersLiveMoveShowsAndGoesLiveAtOnceAndQueuesOnceTheServerHasTheirs() async {
+        let connection = BoardGameRecordingConnection()
         harness.sleeps.hold(ConnectFourViewModel.partnerMoveLifetime)
         defer { harness.sleeps.release() }
         let game = harness.game(moves: [3])
-        let viewModel = await harness.openBoard(game, shown: harness.position(1), liveRoom: room)
+        let viewModel = await harness.openBoard(game, shown: harness.position(1), liveRoom: connection.room())
         defer { viewModel.stop() }
         #expect(!viewModel.canPlay)
 
@@ -188,16 +188,20 @@ struct BoardGameViewModelTests {
 
         await viewModel.play(2)
 
+        // My answer names the version after the partner's move, and reaches their
+        // board before the server has that move.
+        let answered = harness.game(moves: [3, 4])
         #expect(viewModel.displayedMoves == [3, 4, 2])
         #expect(viewModel.turnLabel == .partnerTurn)
+        #expect(connection.sentMoves == [Fixture.move(2, on: answered)])
         #expect(await harness.queuedMoves().isEmpty)
 
-        // The server takes the partner's move. My answer names the version after it.
-        let answered = harness.game(moves: [3, 4])
+        // The server takes the partner's move.
         await harness.save(answered)
         await viewModel.reload()
 
         #expect(await harness.queuedMovesOnceSaved() == [Fixture.move(2, on: answered)])
+        #expect(connection.sentMoves == [Fixture.move(2, on: answered)])
         #expect(viewModel.displayedMoves == [3, 4, 2])
         #expect(viewModel.snapshot?.moves == [3, 4, 2])
         #expect(viewModel.notice == nil)

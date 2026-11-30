@@ -1,13 +1,16 @@
 import Foundation
 
 /// My move on its way to my partner's board through the game's relay room, so
-/// it shows there as soon as I make it. It is the move this phone saved for the
-/// sync, sent once the save worked. Convex stays the record. The partner's
-/// board puts the move on top of the server's game (`BoardGameResolver`) until
-/// the server's game has it, and drops it after `BoardGameViewModel.partnerMoveLifetime`
-/// if the server never takes it. The partner can answer it at once. Their
-/// answer waits on their phone (`BoardGameHeldAction`) until the server has my
-/// move, and is dropped with it.
+/// it shows there as soon as I make it. Convex stays the record. The partner's
+/// board puts the move on top of the server's game and their own unsent moves
+/// (`BoardGameResolver`) until the server's game has it, and drops it after
+/// `BoardGameViewModel.partnerMoveLifetime` if the server never takes it.
+///
+/// A move goes once this phone saved it for the sync. An answer to the
+/// partner's live move goes as it is made, because it waits on this phone
+/// (`BoardGameHeldAction`) until the server has their move, and the partner's
+/// board already has that move. If their move never reaches the server, the
+/// answer is dropped here and expires there.
 nonisolated struct BoardGameLiveMove: GameLiveMessage, Equatable {
     static let game = "board_game_move"
 

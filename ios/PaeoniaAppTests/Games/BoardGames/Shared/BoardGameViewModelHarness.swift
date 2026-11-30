@@ -299,3 +299,25 @@ struct BoardGameHarness {
         connection.receive(gameData: data)
     }
 }
+
+/// A relay connection that keeps the board game moves this phone sends, and
+/// feeds the game messages a test hands it, instead of opening a socket.
+@MainActor
+final class BoardGameRecordingConnection: WidgetLiveConnection {
+    private(set) var sentMoves: [BoardGameMovePayload] = []
+
+    init() {
+        super.init(coupleID: DeveloperScenarioFixture.coupleID, ticketProvider: { _ in nil })
+    }
+
+    override func send(gameData: Data) {
+        guard let envelope = try? JSONDecoder().decode(GameLiveEnvelope<BoardGameLiveMove>.self, from: gameData)
+        else { return }
+        sentMoves.append(envelope.message.move)
+    }
+
+    /// A board game's relay room on this connection.
+    func room() -> WidgetLiveDrawing {
+        WidgetLiveDrawing(connection: self, spot: .place(.game(.connectFour)), role: .present)
+    }
+}
