@@ -1,16 +1,16 @@
 import SwiftUI
 
 /// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight
-/// button and the zoom slider filling the space between, and always the flip button at the end, in every
-/// camera state, so it is never anywhere else. The flashlight hides with the call's buttons, and the
-/// slider and the flip button stay. A phone on its side runs the row along the edge that is the bottom to
-/// the person, with the same order (`CallTurnedHUD`). Upright it starts at the mute button's left edge and
-/// ends at the end button's right edge.
+/// button and the zoom slider filling the space between, and the flip button at the end, in every
+/// camera state, so it is never anywhere else. The flashlight and the flip button hide with the call's
+/// buttons, and the slider stays and falls to the bottom edge (`CallHiddenCorners`). A phone on its side runs
+/// the row along the edge that is the bottom to the person, with the same order (`CallTurnedHUD`). Upright it
+/// starts at the mute button's left edge and ends at the end button's right edge.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
-    /// The flashlight shows with the call's buttons.
-    let showsTorch: Bool
+    /// The flashlight and the flip button show with the call's buttons.
+    let showsButtons: Bool
     let onZoomEditingChanged: (Bool) -> Void
     /// The row lines up with the circles of the call's buttons below it. Off, the caller pads it, such as
     /// `CallTurnedHUD` along the edge that is the bottom.
@@ -28,9 +28,9 @@ struct CallCameraControls: View {
         HStack(spacing: PaeoniaSpacing.space12) {
             if let isTorchOn = backCamera?.isTorchOn {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
-                    .opacity(showsTorch ? 1 : 0)
-                    .allowsHitTesting(showsTorch)
-                    .accessibilityHidden(!showsTorch)
+                    .opacity(showsButtons ? 1 : 0)
+                    .allowsHitTesting(showsButtons)
+                    .accessibilityHidden(!showsButtons)
             }
             if let zoom = backCamera?.zoom {
                 CameraZoomSlider(
@@ -41,7 +41,13 @@ struct CallCameraControls: View {
             } else {
                 Spacer(minLength: 0)
             }
-            CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
+            // Gone, not faded, so the slider keeps the room between the same margins.
+            if showsButtons {
+                CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
+                    .transition(.opacity)
+            } else {
+                Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
+            }
         }
         .padding(.horizontal, alignsToCallButtons ? CallControls.circleInset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)

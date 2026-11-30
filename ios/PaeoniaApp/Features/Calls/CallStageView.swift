@@ -24,6 +24,8 @@ struct CallStageView: View {
     let margins: EdgeInsets
     /// The screen's own edges inside `frame`, on screen. A shared screen stays inside them.
     let safeArea: EdgeInsets
+    /// What stays while the controls hide, or nil while they show.
+    let kept: CallKept?
     let turn: CallTurn
     @Binding var corner: CallPreviewCorner
     let sharedScreen: CallSharedScreenMode
@@ -60,10 +62,11 @@ struct CallStageView: View {
 
     var body: some View {
         let holdsPill = placePill != nil
-            && CallStageLayout.holdsPill(stage, session: session, sharedScreen: sharedScreen, turn: turn)
+            && CallStageLayout.holdsPill(
+                stage, session: session, sharedScreen: sharedScreen, turn: turn, isHidden: kept != nil)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
+            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil, kept: kept)
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {

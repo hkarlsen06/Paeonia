@@ -3,7 +3,8 @@ import SwiftUI
 /// The photo button and a ••• menu, at the top right of the call screen while the call is under way. The
 /// menu holds Share your screen, Sleep mode and Open Just us, so the bar stays calm and the call's buttons
 /// keep room for five on the smallest phone. While a video shows, the shutter left of ••• takes a photo of
-/// the stage as the person arranged it for a new memory (`CallPhotoLayout`), and stays when the rest hides.
+/// the stage as the person arranged it for a new memory (`CallPhotoLayout`), and falls to the top trailing
+/// corner when the rest hides.
 /// Share asks the system's picker, and the call shares only once the person picks there. While they share,
 /// the ••• button is white and Share says so, and a tap stops it. While the partner shares, a new share
 /// takes over and the partner's stops (`CallTurns`), so VoiceOver says so. Sleep mode darkens both phones
@@ -20,6 +21,9 @@ struct CallTopBarButtons: View {
     let openChat: () -> Void
     /// The ••• menu shows with the call's buttons. The photo button always shows.
     let showsMenu: Bool
+    /// Moves the photo button from the bar to the top trailing corner while the rest hides
+    /// (`CallHiddenCorners.captureOffset`).
+    var captureOffset = CGSize.zero
 
     @Environment(\.displayScale) private var displayScale
     @Namespace private var glassNamespace
@@ -44,6 +48,7 @@ struct CallTopBarButtons: View {
                     .accessibilityLabel(Text(.callsTakePhoto))
                     .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
                     .glassEffectID("photo", in: glassNamespace)
+                    .offset(captureOffset)
                     .accessibilityIdentifier("calls.takePhoto")
                 }
                 // The menu doesn't fade like a button does, so it leaves, and the photo button keeps its place.

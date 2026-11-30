@@ -73,7 +73,8 @@ struct CallScreen: View {
     @State private var bottomHeight: CGFloat?
     /// The call's row of buttons, the bottom of `bottomHeight`.
     @State private var controlsRowHeight: CGFloat = 0
-    @State private var placePillHeight: CGFloat = 0
+    /// The pill that says where the partner is, as it is drawn, so the previews can keep clear of it.
+    @State private var placePillSize = CGSize.zero
     @State private var isHUDHidden = false
     /// Counts taps on the controls, so each one starts the wait before they hide again.
     @State private var hudTouches = 0
@@ -124,9 +125,32 @@ struct CallScreen: View {
 
     /// Over a camera under Reduce Motion the previews and the pill stay put while the controls fade. Over a
     /// shared screen the stage fades instead (`changeStage`), so the partner's camera moves into the corner
-    /// the controls leave.
+    /// the controls leave. Otherwise, when the controls hide, what stays falls to the corners and the bottom
+    /// edge (`CallHiddenCorners`).
     private var makesRoomForControls: Bool {
-        showsHUD || hasCameraRow || (reduceMotion && !isPartnerScreenMain)
+        showsHUD || (reduceMotion && !isPartnerScreenMain)
+    }
+
+    /// What stays while the controls hide: the photo button, and the zoom slider of the back camera.
+    private var kept: CallKept {
+        CallKept(
+            capture: hasPhotoButton, slider: hasCameraRow && center.backCamera?.zoom != nil,
+            pillClearance: pillClearance)
+    }
+
+    private var displayRadius: CGFloat {
+        CallDisplayCorner.radius(of: screenSize)
+    }
+
+    /// A pill that would share the bottom edge with a preview in a bottom corner lifts the preview above it.
+    private var pillClearance: CGFloat {
+        guard hasMainVideo, placePill != nil, previewCorner.vertical == .bottom, !stage.previews.isEmpty,
+              placePillSize.width > 0
+        else { return 0 }
+        let width = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways).width }.max() ?? 0
+        let room = turn.asSeen(screenSize).width / 2 - CallHiddenCorners.edge - width
+        let overlaps = placePillSize.width / 2 + PaeoniaSpacing.space8 > room
+        return overlaps ? placePillSize.height + PaeoniaSpacing.space8 : 0
     }
 
     /// The person's own camera sends, so the row of its controls shows over every video, hidden or not.
@@ -168,7 +192,7 @@ struct CallScreen: View {
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
                 makesRoomForControls: makesRoomForControls,
                 controlsHeight: bottomHeight ?? 0, makesRoomForTitle: isTurnedHUD,
-                makesRoomForRow: isTurnedHUD && hasCameraRow, keepsTop: hasPhotoButton, safeArea: safeArea,
+                makesRoomForRow: isTurnedHUD && hasCameraRow, kept: kept, safeArea: safeArea,
                 turn: turn, corner: $previewCorner, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
@@ -293,8 +317,9 @@ struct CallScreen: View {
     private var turnedHUD: some View {
         CallTurnedHUD(
             turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
+            fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
             placePill: stageHoldsPill ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
-            toggleTurn: toggleTurn
+            toggleTurn: toggleTurn, pillSize: $placePillSize
         ) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
@@ -302,7 +327,7 @@ struct CallScreen: View {
             }
             .callHUD(isShown: showsHUD)
         } buttons: {
-            topBarButtons
+            topBarButtons(captureOffset: $0)
         } row: {
             if hasCameraRow { cameraRow(alignsToCallButtons: false) }
         }
@@ -331,7 +356,7 @@ struct CallScreen: View {
             .callHUD(isShown: showsHUD)
             Spacer(minLength: 0)
             if !isTurnedHUD {
-                topBarButtons
+                topBarButtons(captureOffset: uprightCaptureOffset)
             }
         }
         // Without it the chevron's accessibility frame spans the whole row once the buttons sit in it,
@@ -340,22 +365,36 @@ struct CallScreen: View {
         .padding(.top, PaeoniaSpacing.space8)
     }
 
+    /// The photo button falls from the bar to the top trailing corner while the controls hide.
+    private var uprightCaptureOffset: CGSize {
+        guard !makesRoomForControls else { return .zero }
+        return CallHiddenCorners.captureOffset(
+            trailing: safeArea.trailing + PaeoniaSpacing.screenHorizontalPadding + CallHiddenCorners.button
+                + PaeoniaSpacing.space8,
+            top: safeArea.top + PaeoniaSpacing.space8, displayRadius: displayRadius)
+    }
+
     @ViewBuilder
-    private var topBarButtons: some View {
+    private func topBarButtons(captureOffset: CGSize) -> some View {
         if isUnderWay {
             CallTopBarButtons(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
                 photo: photoLayout, canOpenChat: canOpenChat,
-                openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD)
+                openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD,
+                captureOffset: captureOffset)
                 .transition(.opacity)
         }
     }
 
     private func cameraRow(alignsToCallButtons: Bool = true) -> some View {
         CallCameraControls(
-            center: center, session: session, showsTorch: showsHUD,
+            center: center, session: session, showsButtons: showsHUD,
             onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
         )
+            // The slider falls to the bottom edge, below the call's buttons' room, which only an upright
+            // bar does. A turned one has its row there already.
+            .offset(y: makesRoomForControls || isTurnedHUD ? 0 : controlsRowHeight + PaeoniaSpacing.space16
+                + Self.bottomPadding + safeArea.bottom - CallHiddenCorners.edge)
             .transition(.opacity)
     }
 
@@ -423,15 +462,17 @@ struct CallScreen: View {
     }
 
     private var stageHoldsPill: Bool {
-        CallStageLayout.holdsPill(stage, session: session, sharedScreen: sharedScreen, turn: turn)
+        CallStageLayout.holdsPill(
+            stage, session: session, sharedScreen: sharedScreen, turn: turn, isHidden: !makesRoomForControls)
     }
 
     private var pillPlacement: CallPlacePillPlacement {
         CallPlacePillPlacement(
-            pillHeight: hudPlacePill == nil ? nil : placePillHeight,
+            pillHeight: hudPlacePill == nil ? nil : placePillSize.height,
             makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
             controlsRowHeight: controlsRowHeight,
-            besideFlip: center.backCamera == nil && hasCameraRow)
+            besideFlip: center.backCamera == nil && hasCameraRow, safeBottom: safeArea.bottom,
+            keptRow: kept.slider ? CallHiddenCorners.sliderRoom : 0)
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
@@ -509,7 +550,7 @@ extension CallScreen {
         ZStack {
             if let placePill = hudPlacePill {
                 CallPlacePill(content: placePill, open: openPlace)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placePillHeight = $0 }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { placePillSize = $0 }
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
         }
@@ -536,10 +577,9 @@ extension CallScreen {
     /// spot through a turn.
     private var turnedTitleMargins: EdgeInsets {
         let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: bottomHeight ?? 0)
-        let room = makesRoomForControls ? shown : CallStageLayout.margins(safeArea: safeArea, controlsHeight: nil)
         return EdgeInsets(
-            top: shown.top, leading: room.leading, bottom: room.bottom - PresencePlacePill.tapMargin,
-            trailing: room.trailing)
+            top: shown.top, leading: shown.leading, bottom: shown.bottom - PresencePlacePill.tapMargin,
+            trailing: shown.trailing)
     }
 }
 
@@ -664,7 +704,8 @@ struct CallPhotoFlash: View {
 
 extension CallScreen {
     private static let hudDelay = Duration.seconds(4)
-    private static let hudFade = PaeoniaMotion.standardCurve(duration: 0.3)
+    /// One spring for the controls' fade and for what falls to the corners and rises back.
+    private static let hudFade = PaeoniaMotion.callOverlay
 
     /// Whether a tap may hide the controls. Someone who uses VoiceOver, Switch Control or Extra
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how

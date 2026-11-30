@@ -30,26 +30,36 @@ extension CallPlacePill {
 nonisolated struct CallPlacePillPlacement: Equatable {
     /// Nil while no pill shows over the video.
     let pillHeight: CGFloat?
-    /// False while the controls hide and the previews and the pill move down into their room.
+    /// False while the controls hide and the previews and the pill fall to the bottom edge.
     let makesRoomForControls: Bool
     let bottomHeight: CGFloat
     /// The call's row of buttons, the bottom of `bottomHeight`.
     let controlsRowHeight: CGFloat
     /// The row over the call's buttons holds only the flip button, at its end.
     let besideFlip: Bool
+    /// The bottom of the safe area, which the stack sits above.
+    let safeBottom: CGFloat
+    /// The zoom slider that stays on the bottom edge takes this much of it, with its gap.
+    let keptRow: CGFloat
+
+    /// Where the bottom edge is while the controls hide: `CallHiddenCorners.edge` above the screen's, above the
+    /// slider that stays, from the top of the stack.
+    var hiddenBottom: CGFloat {
+        bottomHeight + CallScreen.bottomPadding + safeBottom - CallHiddenCorners.edge - keptRow
+    }
 
     /// Level with a lone flip button. Otherwise the capsule's bottom sits where the previews' room ends,
     /// so it lines up with a preview in a bottom corner, and its tap margin hangs below.
     var pillBottom: CGFloat {
         if makesRoomForControls, besideFlip { return bottomHeight - controlsRowHeight - PaeoniaSpacing.space16 }
-        let room = CallStageLayout.margins(
-            safeArea: EdgeInsets(), controlsHeight: makesRoomForControls ? bottomHeight : nil)
+        guard makesRoomForControls else { return hiddenBottom + PresencePlacePill.tapMargin }
+        let room = CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: bottomHeight)
         return bottomHeight + CallScreen.bottomPadding - room.bottom + PresencePlacePill.tapMargin
     }
 
     /// Above the controls, and above the pill when it sits there.
     var noticesBottom: CGFloat {
-        let bottom = makesRoomForControls ? -PaeoniaSpacing.space16 : bottomHeight
+        let bottom = makesRoomForControls ? -PaeoniaSpacing.space16 : hiddenBottom
         guard let pillHeight else { return bottom }
         return min(bottom, pillBottom - pillHeight - PaeoniaSpacing.space8)
     }

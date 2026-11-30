@@ -103,18 +103,42 @@ nonisolated extension CallStageLayout {
         /// The screen as the person sees it, and the radius of its corners.
         let screen: CGRect
         let displayRadius: CGFloat
+        /// What stays while the controls hide, or nil while they show. The previews and the inset then sit in
+        /// the corners of the room, concentric with the display (`CallHiddenCorners`).
+        let kept: CallKept?
 
         /// `held` is how the phone is held.
         init(
             room: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
-            onScreen: @escaping (CGPoint) -> CGPoint
+            kept: CallKept? = nil, onScreen: @escaping (CGPoint) -> CGPoint
         ) {
+            self.kept = kept
             self.room = room
             self.screen = screen
             self.displayRadius = displayRadius
             headerTop = room.minY
             buttonsAlignment = CallStageLayout.buttonsAlignment(frameWidth: frameWidth, turn: held)
             self.onScreen = onScreen
+        }
+
+        /// How the inset falls into its picture's corner while the controls hide.
+        var fallen: CallTileArrangement.Fallen? {
+            kept.map { kept in
+                CallTileArrangement.Fallen(
+                    displayRadius: displayRadius, screen: screen,
+                    trailingTop: kept.capture
+                        ? CallHiddenCorners.captureInset(displayRadius: displayRadius) + CallHiddenCorners.button
+                            + PaeoniaSpacing.space8
+                        : 0)
+            }
+        }
+
+        /// The radius of a preview at `frame` while the controls hide: concentric with the display's corner
+        /// it sits near, and at least `small`.
+        func concentricRadius(of frame: CGRect, small: CGFloat) -> CGFloat {
+            let radii = CallDisplayCorner.radii(of: frame, in: screen, display: displayRadius, small: small)
+            let radius = max(radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing)
+            return min(radius, min(frame.width, frame.height) / 2)
         }
 
         /// How far `frame` reaches past the room on each side.
@@ -137,17 +161,22 @@ nonisolated extension CallStageLayout {
             let cells = arrangement.cells(
                 in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
-                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment),
+                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
+                    fallen: seen.fallen),
                 bothMain: session.partnerMainRatio, fills: fills
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
             let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))
             tiles[region.source] = Tile(center: middle, size: bounds.size)
+            let isFallenPreview = seen.kept != nil && region.role == .preview && !arrangement.isSplit
             for cell in cells {
+                let fallenRadius = seen.concentricRadius(of: cell.frame, small: cell.cornerRadius)
                 videos[cell.video] = VideoTile(
                     center: seen.onScreen(CGPoint(x: cell.frame.midX, y: cell.frame.midY)), size: cell.frame.size,
-                    cornerRadius: cell.cornerRadius,
-                    corners: corners(of: cell, in: region, arrangement: arrangement, seen: seen),
+                    cornerRadius: isFallenPreview ? fallenRadius : cell.cornerRadius,
+                    corners: isFallenPreview
+                        ? RectangleCornerRadii(uniform: fallenRadius)
+                        : corners(of: cell, in: region, arrangement: arrangement, seen: seen),
                     isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade,
                     overhang: seen.overhang(of: cell.frame))
             }

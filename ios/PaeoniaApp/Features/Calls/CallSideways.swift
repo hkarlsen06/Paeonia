@@ -49,6 +49,17 @@ nonisolated enum CallTurn: Int, Equatable, Sendable {
         }
     }
 
+    /// Margins as the person sees them, on the screen: the other way round from `asSeen(_:)`.
+    func onScreen(_ insets: EdgeInsets) -> EdgeInsets {
+        switch self {
+        case .none: insets
+        case .left:
+            EdgeInsets(top: insets.leading, leading: insets.bottom, bottom: insets.trailing, trailing: insets.top)
+        case .right:
+            EdgeInsets(top: insets.trailing, leading: insets.top, bottom: insets.leading, trailing: insets.bottom)
+        }
+    }
+
     /// The screen's size, as the person sees it.
     func asSeen(_ size: CGSize) -> CGSize {
         isSideways ? CGSize(width: size.height, height: size.width) : size
@@ -117,6 +128,8 @@ struct CallTurnButton: View {
     }
 }
 
+private nonisolated let callTurnedHUDSpace = "callTurnedHUD"
+
 /// On a phone on its side, the top bar runs along the edge that is the top to the person, across both
 /// pictures: the minimize button, the partner's name, the call's status and the pill, then the photo button and the ••• menu.
 /// The person's camera row runs along the edge that is the bottom, in the order it has upright. The
@@ -131,15 +144,28 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     /// `row` keep showing stay.
     let showsHUD: Bool
     let hasScrim: Bool
+    /// While the controls hide: what stays falls to the top trailing corner and the bottom edge
+    /// (`CallHiddenCorners`). Nil while they show.
+    let fallen: Fallen?
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
     let turnChoice: CallTurnChoice?
     let toggleTurn: () -> Void
+    /// How big the pill is drawn, for the previews to keep clear of it.
+    @Binding var pillSize: CGSize
     /// A name over a status line, which marks the gap between them (`VerticalAlignment.callTitleMiddle`).
     @ViewBuilder let title: Title
-    @ViewBuilder let buttons: Buttons
+    /// The photo button and the menu, given the photo button's offset to its corner.
+    @ViewBuilder let buttons: (CGSize) -> Buttons
     /// The person's camera controls, which `CallCameraControls` lays out. Empty without a camera.
     @ViewBuilder let row: Row
+
+    struct Fallen: Equatable {
+        let kept: CallKept
+        let displayRadius: CGFloat
+    }
+
+    @State private var shownPill = CGRect.zero
 
     var body: some View {
         GeometryReader { proxy in
@@ -153,7 +179,7 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
                         .opacity(showsHUD ? 1 : 0)
                         .allowsHitTesting(false)
                 }
-                topBar
+                topBar(in: seen)
                     .frame(
                         height: PaeoniaSpacing.compactButtonHeight,
                         alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
@@ -164,6 +190,7 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .frame(width: seen.width, height: seen.height, alignment: .top)
+            .coordinateSpace(.named(callTurnedHUDSpace))
             .rotationEffect(turn.angle)
             // The rotation above turns everything in it, so a symbol must not turn again (`callTurned()`).
             .environment(\.callTurn, .none)
@@ -172,8 +199,9 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
         .ignoresSafeArea()
     }
 
-    private var topBar: some View {
-        HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
+    private func topBar(in seen: CGSize) -> some View {
+        let insets = turn.asSeen(margins)
+        return HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
             if turn == .right { button }
             title
                 .opacity(showsHUD ? 1 : 0)
@@ -181,11 +209,33 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
             if let placePill {
                 CallPlacePill(content: placePill, open: openPlace)
                     .transition(.opacity)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(callTurnedHUDSpace)) } action: {
+                        shownPill = $0
+                        pillSize = $0.size
+                    }
+                    .offset(pillOffset(in: seen))
             }
             Spacer(minLength: 0)
-            buttons
+            buttons(captureOffset(trailing: insets.trailing, top: insets.top))
             if turn == .left { button }
         }
+    }
+
+    /// The pill falls to the bottom edge, centered, above the slider that stays.
+    private func pillOffset(in seen: CGSize) -> CGSize {
+        guard let fallen, shownPill.width > 0 else { return .zero }
+        let bottom = seen.height - CallHiddenCorners.edge - (fallen.kept.slider ? CallHiddenCorners.sliderRoom : 0)
+            + PresencePlacePill.tapMargin
+        return CGSize(width: seen.width / 2 - shownPill.midX, height: bottom - shownPill.maxY)
+    }
+
+    /// Where the photo button falls to, the top trailing corner as the person sees it.
+    private func captureOffset(trailing: CGFloat, top: CGFloat) -> CGSize {
+        guard let fallen else { return .zero }
+        let turnButton = turn == .left && turnChoice != nil ? CallHiddenCorners.button + PaeoniaSpacing.space12 : 0
+        return CallHiddenCorners.captureOffset(
+            trailing: trailing + CallHiddenCorners.button + PaeoniaSpacing.space8 + turnButton, top: top,
+            displayRadius: fallen.displayRadius)
     }
 
     @ViewBuilder

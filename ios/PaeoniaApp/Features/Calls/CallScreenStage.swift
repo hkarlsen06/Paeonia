@@ -9,7 +9,7 @@ struct CallScreenStage: View {
     let order: CallStageOrder
     let partnerName: String
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
-    /// hidden, the previews move into it.
+    /// hidden, the previews fall to the corners (`CallHiddenCorners`).
     let makesRoomForControls: Bool
     /// The height of the controls' stack (`CallStageLayout.margins`).
     let controlsHeight: CGFloat
@@ -17,8 +17,8 @@ struct CallScreenStage: View {
     let makesRoomForTitle: Bool
     /// The edge that is the bottom on a phone on its side holds the person's camera row.
     let makesRoomForRow: Bool
-    /// The top bar's photo button stays while the controls hide, so the previews keep out of its row.
-    let keepsTop: Bool
+    /// What stays while the controls hide, so the previews keep out of its way.
+    let kept: CallKept
     /// The window's safe area, measured outside the stage.
     let safeArea: EdgeInsets
     let turn: CallTurn
@@ -43,8 +43,9 @@ struct CallScreenStage: View {
         GeometryReader { proxy in
             CallStageView(
                 engine: engine, session: shown, stage: order.stage(for: shown), partnerName: partnerName,
-                frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
-                safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
+                frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea, screen: proxy.size),
+                safeArea: safeArea, kept: makesRoomForControls ? nil : kept, turn: turn, corner: $corner,
+                sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
                 onCameraTap: onCameraTap, spinDegrees: spin.degrees, turning: spin.turning, holds: spin.holds,
                 placePill: placePill, openPlace: openPlace)
@@ -69,10 +70,13 @@ struct CallScreenStage: View {
 
     /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on
     /// screen.
-    private func previewMargins(_ insets: EdgeInsets) -> EdgeInsets {
-        CallStageLayout.margins(
-            safeArea: insets, controlsHeight: makesRoomForControls ? controlsHeight : nil,
-            titleTurn: makesRoomForTitle ? turn : .none, rowTurn: makesRoomForRow ? turn : .none,
-            keepsTop: keepsTop)
+    private func previewMargins(_ insets: EdgeInsets, screen: CGSize) -> EdgeInsets {
+        guard makesRoomForControls else {
+            return CallHiddenCorners.margins(
+                safeArea: insets, turn: turn, corner: corner, kept: kept, screen: screen)
+        }
+        return CallStageLayout.margins(
+            safeArea: insets, controlsHeight: controlsHeight,
+            titleTurn: makesRoomForTitle ? turn : .none, rowTurn: makesRoomForRow ? turn : .none)
     }
 }

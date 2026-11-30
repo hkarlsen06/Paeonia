@@ -86,9 +86,12 @@ nonisolated struct CallStageLayout {
     /// While either phone sends both cameras it sits in the partner's picture instead, upright and turned,
     /// because the controls' rows leave no room for it above them.
     static func holdsPill(
-        _ stage: CallStage, session: CallSession, sharedScreen: CallSharedScreenMode, turn: CallTurn
+        _ stage: CallStage, session: CallSession, sharedScreen: CallSharedScreenMode, turn: CallTurn,
+        isHidden: Bool = false
     ) -> Bool {
-        holdsPillInPartnersTile(stage, session: session)
+        // While the controls hide the pill falls to the bottom edge (`CallHiddenCorners`).
+        guard !isHidden else { return false }
+        return holdsPillInPartnersTile(stage, session: session)
             || (stage.main == .partnerScreen && sharedScreen == .fitted && turn == .none)
     }
 
@@ -103,11 +106,11 @@ nonisolated struct CallStageLayout {
     /// the controls are hidden, they leave none. The pill above the controls sits on the bottom edge too
     /// (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the row along the edge
     /// that is the top to the person, which holds the top bar (`CallScreen`), and as `rowTurn` the one along
-    /// the edge that is the bottom, which holds the person's camera controls. `keepsTop` is for a top bar
-    /// whose photo button stays while the rest hides.
+    /// the edge that is the bottom, which holds the person's camera controls. The photo and the zoom
+    /// slider that stay while the controls hide have `CallHiddenCorners.margins`.
     static func margins(
         safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none,
-        rowTurn: CallTurn = .none, keepsTop: Bool = false
+        rowTurn: CallTurn = .none
     ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
@@ -115,7 +118,7 @@ nonisolated struct CallStageLayout {
         // The person's camera row runs along the edge that is the bottom to them.
         let row = title
         return EdgeInsets(
-            top: insets.top + (controlsHeight == nil && !keepsTop ? PaeoniaSpacing.space8 : topBar),
+            top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
             leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
                 + (titleTurn == .right ? title : 0) + (rowTurn == .left ? row : 0),
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
@@ -132,7 +135,7 @@ nonisolated struct CallStageLayout {
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
         corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, held: CallTurn? = nil,
-        pill pillSize: CGSize? = nil, stripsFill: Bool = true
+        pill pillSize: CGSize? = nil, stripsFill: Bool = true, kept: CallKept? = nil
     ) {
         let held = held ?? turn
         let seen = turn.asSeen(frame.size)
@@ -186,7 +189,7 @@ nonisolated struct CallStageLayout {
             seen: Seen(
                 room: room, screen: CGRect(origin: .zero, size: seen),
                 displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
-                onScreen: onScreen),
+                kept: kept, onScreen: onScreen),
             fills: fills)
         self.tiles = placed.tiles
         self.videos = placed.videos

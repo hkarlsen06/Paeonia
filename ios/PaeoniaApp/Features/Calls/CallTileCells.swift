@@ -57,6 +57,17 @@ nonisolated extension CallTileArrangement {
     struct InsetAnchor: Equatable, Sendable {
         var turnedTop: CGFloat?
         var leadingAlignment: CGFloat = 0
+        /// While the controls hide, the inset sits in its picture's corner instead.
+        var fallen: Fallen?
+    }
+
+    /// How the inset falls into its picture's corner while the controls hide (`CallHiddenCorners`).
+    struct Fallen: Equatable, Sendable {
+        let displayRadius: CGFloat
+        /// The screen as the person sees it.
+        let screen: CGRect
+        /// A trailing inset starts under the photo button, which sits in that corner of the screen.
+        let trailingTop: CGFloat
     }
 
     /// How far in from a picture's edge the controls in it sit, and the inset on its leading side: how far
@@ -217,6 +228,19 @@ nonisolated extension CallTileArrangement {
         let (edge, anchor) = place
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
+        if let fallen = anchor.fallen {
+            let clear = main.intersection(room)
+            let corner = clear.isNull || clear.isEmpty ? main : clear
+            let frame = CGRect(
+                x: edge == .leading ? corner.minX : corner.maxX - size.width,
+                y: edge == .trailing ? max(corner.minY, fallen.trailingTop) : corner.minY,
+                width: size.width, height: size.height)
+            let radii = CallDisplayCorner.radii(
+                of: frame, in: fallen.screen, display: fallen.displayRadius, small: size.width * insetRadiusShare)
+            let radius = max(radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing)
+            let rounded = min(radius, min(size.width, size.height) / 2)
+            return Cell(video: video, frame: frame, cornerRadius: rounded, isInset: true)
+        }
         if let turnedTop = anchor.turnedTop {
             let inset = PaeoniaSpacing.screenHorizontalPadding
             // Clear of the call's buttons, which a wide screen's picture reaches under.
