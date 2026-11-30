@@ -310,10 +310,11 @@ struct StoryViewer: View {
     }
 
     /// The story's bars stay clear of the status bar at the top and of the reply field and
-    /// the home indicator at the bottom.
+    /// the home indicator at the bottom. They sit right on the safe area's top edge: below a
+    /// Dynamic Island that edge already leaves about the gap between the bars and the header.
     private var chromeInsets: EdgeInsets {
         EdgeInsets(
-            top: safeFrame.minY + PaeoniaSpacing.space4, leading: 0,
+            top: safeFrame.minY, leading: 0,
             bottom: max(0, screen.height - safeFrame.maxY) + bottomBarHeight + 2 * PaeoniaSpacing.space8,
             trailing: 0
         )
@@ -407,7 +408,7 @@ struct StoryViewer: View {
             Spacer(minLength: 0)
             StoryReactionBar(story: story, people: people)
         }
-        .padding(PaeoniaSpacing.space12)
+        .padding([.horizontal, .bottom], PaeoniaSpacing.space12)
         .padding(chromeInsets)
         .background {
             VStack(spacing: 0) {
