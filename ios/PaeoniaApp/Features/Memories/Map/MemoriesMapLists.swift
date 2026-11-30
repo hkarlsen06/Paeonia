@@ -97,10 +97,6 @@ struct MemoriesMapEmptyPanel: View {
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(.memoriesMapEmptyMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, PaeoniaSpacing.space8)
             ScrollView {
                 MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))

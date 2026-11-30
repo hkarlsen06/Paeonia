@@ -33927,24 +33927,6 @@
         }
       }
     },
-    "memories.map.empty.message" : {
-      "comment" : "Text under the title of the panel on the memories map while no memory has a place",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add places to your memories to see them on the map."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til steder på minnene for å se dem på kartet."
-          }
-        }
-      }
-    },
     "memories.map.empty.title" : {
       "comment" : "Title of the panel on the memories map while no memory has a place",
       "extractionState" : "manual",
