@@ -22,7 +22,7 @@
       + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
       + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + widgetPhotos + viewOnce
-      + problemReports
+      + questionReveal + problemReports
 
     nonisolated enum Category: String, CaseIterable, Identifiable, Sendable {
       case launchAndAuth = "State · Launch & authentication"
