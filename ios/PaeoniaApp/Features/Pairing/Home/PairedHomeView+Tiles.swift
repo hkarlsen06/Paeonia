@@ -3,9 +3,9 @@ import SwiftUI
 extension PairedHomeView {
     var milestoneAndWidget: some View {
         // One layout keeps the cards' identity, so a text size change doesn't
-        // reset them or close the milestone sheet. On a wide iPad the tiles stack in
-        // one column like any other card, so the columns fill without gaps.
-        let layout = if dynamicTypeSize.isAccessibilitySize || isWideLayout {
+        // reset them or close the milestone sheet. In the wide iPad's columns the tiles
+        // stack in one column like any other card, so the columns fill without gaps.
+        let layout = if dynamicTypeSize.isAccessibilitySize || isWideLayout && !usesMapHeader {
             AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space16))
         } else {
             AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space16))

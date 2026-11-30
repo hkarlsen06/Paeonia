@@ -69,7 +69,7 @@ struct PairedHomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.homeIsCovered) private var tabsCoverHome
     /// iPad landscape: three columns that the cards fill left to right and then down,
     /// with a square map (`HomeWideLayout`).
@@ -249,12 +249,12 @@ struct PairedHomeView: View {
 }
 
 extension PairedHomeView {
-    /// Compact windows use the map as Home's header while OpenFreeMap can draw it. Otherwise
-    /// they show the map card under the tiles, as a wide iPad does, with the same mark and
-    /// streak at the top, so only the cards change.
+    /// Compact windows use the map as Home's header while OpenFreeMap can draw it, and a wide
+    /// iPad fills the screen with it, beside a column of cards. Otherwise they show the map
+    /// card under the tiles, with the same mark and streak at the top, so only the cards change.
     private var homeContent: some View {
         ZStack {
-            if drawsOwnHeader && (showsMapHeader || isSwitchingLayout) {
+            if fitsMapLayout && (showsMapHeader || isSwitchingLayout) {
                 mapHeaderContent
                     .opacity(usesMapHeader ? 1 : 0)
                     .allowsHitTesting(usesMapHeader)
@@ -277,7 +277,7 @@ extension PairedHomeView {
         // Replacing a layout would dismiss its story or note editor. Wait until it closes.
         guard !isCovered else { return }
         layoutSwitchTask?.cancel()
-        guard drawsOwnHeader, !reduceMotion else {
+        guard fitsMapLayout, !reduceMotion else {
             isSwitchingLayout = false
             showsMapHeader = shows
             return
@@ -307,8 +307,8 @@ extension PairedHomeView {
 
     private var wantsMapHeader: Bool { mapTiles.showsMapHeader(for: locationMapState) }
 
-    private var usesMapHeader: Bool {
-        drawsOwnHeader && showsMapHeader
+    var usesMapHeader: Bool {
+        fitsMapLayout && showsMapHeader
     }
 
     private var mapHeaderContent: some View {
@@ -322,9 +322,10 @@ extension PairedHomeView {
             hearts: hearts,
             mapTiles: mapTiles,
             onPromptCurrentLocation: onPromptCurrentLocation,
-            onRefresh: onRefresh
+            onRefresh: onRefresh,
+            cardsColumnWidth: mapCardsColumnWidth
         ) { place in
-            markAndActionsRow(place: place)
+            mapBarRow(place)
         } sheet: {
             // One pop-up card at most above the tiles, so the map keeps its height. A planned
             // call goes above the tiles too, because it is the one thing here with a time.
@@ -339,11 +340,13 @@ extension PairedHomeView {
                 milestoneAndWidget
                     .matchedGeometryEffect(id: HomeLayoutSwitchCard.tiles, in: layoutSwitch, isSource: usesMapHeader)
             }
-            // On the map layout today's question sits on the page, with no card.
-            .environment(\.dailyPromptIsInline, true)
+            // On the phone's map layout today's question sits on the page, with no card. Beside
+            // the map on a wide iPad, the map would show through its words.
+            .environment(\.dailyPromptIsInline, drawsOwnHeader)
             .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             // Room above the tab bar for the map's credit line, so it never sits on the tiles.
-            .padding(.bottom, PaeoniaSpacing.space32)
+            // Beside the map, the line sits under the open map instead.
+            .padding(.bottom, drawsOwnHeader ? PaeoniaSpacing.space32 : 0)
         } footer: {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 laterPopUps(popUps)
@@ -433,12 +436,6 @@ extension PairedHomeView {
             hasCallPlan: callPlans.reading?.plans.isEmpty == false,
             recap: recap?.homeRecap
         )
-    }
-
-    /// iPhone, which is portrait only, and a narrow iPad window, where the tab bar is at
-    /// the bottom and the top row is free.
-    var drawsOwnHeader: Bool {
-        horizontalSizeClass != .regular
     }
 }
 

@@ -109,9 +109,10 @@ extension HomeMapLayout {
             : StoryNoteBubble.maxWidth - Self.rowAvatarSize + PaeoniaSpacing.space8
         let half = markerMeasurements.halfWidth + gap / 2
         let y = rowTop(screen) + markerMeasurements.above
+        let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
-            own: CGPoint(x: screen.width / 2 - half, y: y),
-            partner: CGPoint(x: screen.width / 2 + half, y: y)
+            own: CGPoint(x: middle - half, y: y),
+            partner: CGPoint(x: middle + half, y: y)
         )
     }
 

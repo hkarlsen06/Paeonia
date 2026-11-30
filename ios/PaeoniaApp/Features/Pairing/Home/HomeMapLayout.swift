@@ -19,6 +19,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     let mapTiles: HomeMapTileStatus
     let onPromptCurrentLocation: () -> Void
     let onRefresh: () async -> Void
+    /// How wide the column of cards over the map's leading side is, on a wide iPad, where the
+    /// map fills the screen. Nil puts the cards under the map, as on the phone.
+    var cardsColumnWidth: CGFloat?
     /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
     @ViewBuilder let header: (AnyView?) -> Header
     @ViewBuilder let sheet: Sheet
@@ -47,7 +50,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @State var isShowingMapDetails = false
     @State private var isNoteOpen = false
     /// Where the cards start, in the page's coordinates, so the world preview fades out above them.
-    @State private var cardsTop: CGFloat = 0
+    @State var cardsTop: CGFloat = 0
     /// The map showed the world before the couple arrived, so it fades in from there.
     @State var previewedMap = false
 
@@ -66,13 +69,21 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     var body: some View {
         GeometryReader { geo in
             let couple = couple
-            let screen = HomeMapScreen(geo: geo, additionalHeaderHeight: max(topBarHeight - Self.headerHeight, 0))
+            let screen = HomeMapScreen(
+                geo: geo,
+                additionalHeaderHeight: max(topBarHeight - Self.headerHeight, 0),
+                cardsColumnEnd: cardsColumnWidth
+            )
             // The first sizing pass has zero width, a sliver at the leading edge. Build the
             // page only once it has its real size. A scroll view that already exists would
             // otherwise grow out of that sliver, sliding in from the side, whenever an
             // animation runs at that moment.
             if screen.width > 0 {
-                scrollPage(couple, screen)
+                if let cardsColumnWidth {
+                    columnPage(couple, screen, columnWidth: cardsColumnWidth)
+                } else {
+                    scrollPage(couple, screen)
+                }
             }
         }
         // A note's keyboard belongs to its clear cover, so Home's map and cards stay in place
@@ -82,6 +93,13 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         .ignoresSafeArea(isNoteOpen ? .keyboard : [])
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .onPreferenceChange(HomeNoteIsOpenKey.self) { isNoteOpen = $0 }
+        .onChange(of: hearts?.incomingBurst) { _, burst in
+            // Hearts fly between the avatars wherever they can be sent. Otherwise only the
+            // line in the bar tells the person.
+            if let burst, couple != nil || canSendHearts {
+                flights.receive(count: burst.flyingCount)
+            }
+        }
         .onChange(of: mapState, initial: true) { _, _ in
             retainMapLocations()
             if showsMapPreview {
@@ -141,13 +159,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             topBar(couple)
         }
         .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
-        .onChange(of: hearts?.incomingBurst) { _, burst in
-            // Hearts fly between the avatars wherever they can be sent. Otherwise only the
-            // line in the bar tells the person.
-            if let burst, couple != nil || canSendHearts {
-                flights.receive(count: burst.flyingCount)
-            }
-        }
     }
 
     /// The top and the cards, in the one scroll view.
@@ -189,7 +200,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// The map with both avatars on it, or the avatars in a row. The stories strip is the
     /// same view in both, in the same place. Everything on the map reads the map's height
     /// from the layout, in the same pass that sizes the cards.
-    private func top(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
+    func top(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
         ZStack(alignment: .top) {
             if couple != nil || showsMapPreview {
                 mapBand(couple, screen)
@@ -211,8 +222,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             maxHeight: reservesMapSpace ? .infinity : nil,
             alignment: .top
         )
-        // A pull down keeps the map against the top of the screen.
-        .visualEffect { [pinned = reservesMapSpace] content, proxy in
+        // A pull down keeps the map against the top of the screen. Beside a column of cards,
+        // the map doesn't scroll.
+        .visualEffect { [pinned = reservesMapSpace && cardsColumnWidth == nil] content, proxy in
             content.offset(y: pinned ? min(0, -proxy.frame(in: .scrollView(axis: .vertical)).minY) : 0)
         }
     }
@@ -264,6 +276,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             // The row sits below the bar. The map, and the avatars on it, start at the top of
             // the screen, so the map stays put when it takes over from the row.
             .padding(.top, reservesMapSpace ? 0 : rowTop(screen))
+            // Beside a column of cards, the row sits in the middle of the open map.
+            .padding(.leading, reservesMapSpace ? 0 : screen.cardsColumnEnd ?? 0)
             // The row and the map put the avatars in the same spots when the map arrives, so
             // they swap at once instead of fading across, and fly on with the map.
             .animation(nil, value: reservesMapSpace)
@@ -281,10 +295,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     }
 
     private func shortestBand(_ screen: HomeMapScreen) -> CGFloat {
-        let pillBottom = screen.topInset + PaeoniaSpacing.compactButtonHeight + screen.additionalHeaderHeight
-        return max(
+        max(
             screen.shortestBand,
-            pillBottom + PaeoniaSpacing.space8 + markerMeasurements.above
+            screen.barBottom + PaeoniaSpacing.space8 + markerMeasurements.above
                 + markerMeasurements.below + HomeMapMetrics.fadeHeight
         )
     }
@@ -345,12 +358,7 @@ extension HomeMapLayout {
             // the map grows or shrinks. Only the fade moves.
             .frame(width: screen.mapViewSize.width, height: screen.mapViewSize.height)
             .overlay(alignment: .top) { tabLight(screen) }
-            .mask(alignment: .top) {
-                // Without the couple, the world fades out above the cards.
-                couple == nil
-                    ? fadeMask(bottom: cardsTop + screen.mapBleed.height, fadeLength: cardsTop * 0.6)
-                    : fadeMask(bottom: metrics.bandHeight + screen.mapBleed.height, fadeLength: metrics.fadeLength)
-            }
+            .mask(alignment: .top) { mapMask(couple, metrics) }
             .padding(.horizontal, -screen.mapBleed.width)
             .padding(.top, -screen.mapBleed.height)
             .opacity(mapOpacity(couple))
@@ -390,12 +398,16 @@ extension HomeMapLayout {
                 .homeMapArea("map", explorer)
                 // VoiceOver sends hearts from the distance line in the bar.
                 .accessibilityHidden(true)
+                // A drag on the column of cards scrolls them.
+                .padding(.leading, metrics.screen.cardsColumnEnd ?? 0)
         }
     }
 
     /// Where the row of avatars starts without a map, below the bar.
     func rowTop(_ screen: HomeMapScreen) -> CGFloat {
-        screen.topInset + topBarHeight + PaeoniaSpacing.space8
+        screen.cardsColumnEnd == nil
+            ? screen.topInset + topBarHeight + PaeoniaSpacing.space8
+            : screen.barBottom + PaeoniaSpacing.space24
     }
 
     /// Every way of sending a heart (the row's heart, a tap on the map, the VoiceOver action)
@@ -407,53 +419,9 @@ extension HomeMapLayout {
         hearts.tap()
     }
 
-    /// Eases out over a long stretch, so the map runs into the cards instead of ending.
-    private func fadeMask(bottom: CGFloat, fadeLength: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            Color.black
-            LinearGradient(
-                stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.75), location: 0.15),
-                    .init(color: .black.opacity(0.45), location: 0.35),
-                    .init(color: .black.opacity(0.2), location: 0.6),
-                    .init(color: .black.opacity(0.06), location: 0.82),
-                    .init(color: .clear, location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: max(fadeLength, 0))
-        }
-        .frame(height: max(bottom, 0))
-    }
-
     var mapProjection: HomeMapProjection? { camera.projection }
 
-    /// The other tabs' light from the top, drawn over the map so Home has it too. The map is
-    /// darker than the plain background, so the light is stronger here to look the same. It
-    /// stays put while the map scrolls away, like the light behind the cards. It covers the
-    /// whole map view, past the screen's edges, so its frame grows by one scale both ways and
-    /// its glows stay on the screen's top corners at their usual size.
-    private func tabLight(_ screen: HomeMapScreen) -> some View {
-        let bleed = screen.mapBleed
-        let height = (screen.visibleBottom + screen.bottomInset) * PaeoniaTabLight.reach
-        let frame = CGSize(width: screen.mapViewSize.width, height: height * screen.mapViewSize.width / screen.width)
-        return PaeoniaTabLight(
-            strength: 0.35,
-            leadingCorner: UnitPoint(x: bleed.width / frame.width, y: bleed.height / frame.height),
-            trailingCorner: UnitPoint(x: (bleed.width + screen.width) / frame.width, y: bleed.height / frame.height),
-            radiusFraction: screen.width / frame.width
-        )
-        .frame(width: frame.width, height: frame.height)
-        .visualEffect { content, proxy in
-            content.offset(y: max(0, -proxy.frame(in: .scrollView(axis: .vertical)).minY - bleed.height))
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var reservesMapSpace: Bool { mapState == .loading || couple != nil }
+    var reservesMapSpace: Bool { mapState == .loading || couple != nil }
 
     /// Without both places, the world shows faintly behind the avatars as a hint of the map.
     /// Not once the relationship has ended, since no map will come.
@@ -501,7 +469,7 @@ extension HomeMapLayout {
 
     /// Why there is no map and what to do about it, with a line between it and the cards.
     @ViewBuilder
-    private var noMapNotice: some View {
+    var noMapNotice: some View {
         if let notice = HomeMapNotice(
             state: mapState, partnerName: partnerName, onPromptCurrentLocation: onPromptCurrentLocation
         ), notice.id != dismissedNotice {

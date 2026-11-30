@@ -163,13 +163,34 @@ struct HomeMapScreen {
     let visibleBottom: CGFloat
     /// The tab bar's height, from `visibleBottom` to the screen's bottom edge.
     let bottomInset: CGFloat
+    /// Where the column of cards over the map's leading side ends, on a wide iPad. Nil on
+    /// the phone, where the cards follow the map.
+    let cardsColumnEnd: CGFloat?
 
-    init(geo: GeometryProxy, additionalHeaderHeight: CGFloat) {
+    init(geo: GeometryProxy, additionalHeaderHeight: CGFloat, cardsColumnEnd: CGFloat?) {
         width = geo.size.width
         topInset = geo.safeAreaInsets.top
         self.additionalHeaderHeight = additionalHeaderHeight
         visibleBottom = topInset + geo.size.height
         bottomInset = geo.safeAreaInsets.bottom
+        self.cardsColumnEnd = cardsColumnEnd
+    }
+
+    /// The bottom of the bar's row, which Home draws itself on the phone. Beside a column of
+    /// cards, the navigation bar holds the buttons, and the row under it holds only the
+    /// distance and the streak, over the open map.
+    var barBottom: CGFloat {
+        cardsColumnEnd == nil
+            ? topInset + PaeoniaSpacing.compactButtonHeight + additionalHeaderHeight
+            : topInset + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight
+    }
+
+    /// The part of the screen where nothing covers the map: under the bar and above `cardsTop`
+    /// on the phone, and beside the column of cards down to the tab bar on a wide iPad.
+    func openMap(cardsTop: CGFloat) -> CGRect {
+        let minX = cardsColumnEnd ?? 0
+        let maxY = cardsColumnEnd == nil ? cardsTop : visibleBottom + PaeoniaSpacing.space16
+        return CGRect(x: minX, y: barBottom, width: width - minX, height: max(maxY - barBottom, 1))
     }
 
     /// The page's height when the cards fit. It ends at the top of the tab bar.
@@ -218,32 +239,32 @@ struct HomeMapMetrics {
         self.screen = screen
         self.bandHeight = max(0, bandHeight)
         framedBottom = max(0, bandHeight - Self.fadeHeight)
-        let cardsTop = framedBottom + PaeoniaSpacing.space16
-        // Keep the entire marker between the bar and the question, including its action.
-        let pillBottom = screen.topInset + PaeoniaSpacing.compactButtonHeight + screen.additionalHeaderHeight
+        // Keep the entire marker between the bar and the cards, including its action.
+        let open = screen.openMap(cardsTop: framedBottom + PaeoniaSpacing.space16)
         let half = avatarSize / 2
-        let width = screen.width
-        // An avatar's edge never comes closer to the screen's sides than the cards do.
+        // An avatar's edge never comes closer to the open map's sides than the cards do.
         let sideMargin = PaeoniaSpacing.screenHorizontalPadding
         let halfWidth = max(half, markerMeasurements.halfWidth)
-        let top = pillBottom + PaeoniaSpacing.space8 + max(half, markerMeasurements.above)
-        let bottom = cardsTop - PaeoniaSpacing.space16 - max(half, markerMeasurements.below)
+        let top = open.minY + PaeoniaSpacing.space8 + max(half, markerMeasurements.above)
+        let bottom = open.maxY - PaeoniaSpacing.space16 - max(half, markerMeasurements.below)
         avatarFade = half + sideMargin
         avatarBounds = CGRect(
-            x: halfWidth + sideMargin,
+            x: open.minX + halfWidth + sideMargin,
             y: top,
-            width: max(width - 2 * halfWidth - 2 * sideMargin, 1),
+            width: max(open.width - 2 * halfWidth - 2 * sideMargin, 1),
             height: max(bottom - top, 1)
         )
         if isNear {
-            framedBox = CGRect(x: 0, y: (top + bottom) / 2 - 1, width: width, height: 2)
+            framedBox = CGRect(x: open.minX, y: (top + bottom) / 2 - 1, width: open.width, height: 2)
         } else {
             // Frame the places on the map independently of the controls' safe bounds.
             let margin = PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight + half
-            let mapTop = pillBottom + margin
-            let mapBottom = cardsTop - margin
+            let mapTop = open.minY + margin
+            let mapBottom = open.maxY - margin
             let side = half + sideMargin
-            framedBox = CGRect(x: side, y: mapTop, width: width - 2 * side, height: max(mapBottom - mapTop, 1))
+            framedBox = CGRect(
+                x: open.minX + side, y: mapTop, width: open.width - 2 * side, height: max(mapBottom - mapTop, 1)
+            )
         }
     }
 

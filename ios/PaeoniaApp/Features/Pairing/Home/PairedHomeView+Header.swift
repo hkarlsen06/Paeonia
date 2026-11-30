@@ -32,25 +32,7 @@ extension PairedHomeView {
     func markAndActionsRow(place: AnyView? = nil) -> some View {
         HeaderRowLayout(spacing: PaeoniaSpacing.space8) {
             brandMark(height: Self.markHeight)
-            HStack(spacing: PaeoniaSpacing.space8) {
-                if let place {
-                    place
-                    if dailyChallengeStreak.isVisible {
-                        Text(verbatim: "·")
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                if dailyChallengeStreak.isVisible {
-                    DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
-                        // A cut-off count says nothing, so the distance gives way first.
-                        .fixedSize()
-                        // Fades in once the streak is known instead of popping in.
-                        .transition(.opacity)
-                }
-            }
-            .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+            placeAndStreak(place)
             // One pill of glass for both buttons, as a navigation bar groups the items beside each other.
             HStack(spacing: 0) {
                 // Calls the partner, on the side of the row nearest their avatar.
@@ -71,6 +53,30 @@ extension PairedHomeView {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: dailyChallengeStreak.isVisible)
     }
 
+    /// `place`, a dot and the streak, over the map.
+    func placeAndStreak(_ place: AnyView?) -> some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if let place {
+                place
+                if dailyChallengeStreak.isVisible {
+                    Text(verbatim: "·")
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            if dailyChallengeStreak.isVisible {
+                DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
+                    // A cut-off count says nothing, so the distance gives way first.
+                    .fixedSize()
+                    // Fades in once the streak is known instead of popping in.
+                    .transition(.opacity)
+            }
+        }
+        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: dailyChallengeStreak.isVisible)
+    }
+
     /// The height of a navigation bar's row, so the mark and the buttons sit where a bar
     /// would put them.
     private static let headerBarHeight = PaeoniaSpacing.compactButtonHeight
@@ -88,7 +94,8 @@ extension PairedHomeView {
         // system's Liquid Glass capsule and let it sit flat on the bar.
         .sharedBackgroundVisibility(.hidden)
 
-        if dailyChallengeStreak.isVisible {
+        // Beside the map, the streak sits over the open map, by the distance.
+        if dailyChallengeStreak.isVisible && !usesMapHeader {
             ToolbarItem(placement: .principal) {
                 DailyStreakToolbarLabel(state: dailyChallengeStreak, onTap: onTapStreak, isInline: true)
             }
