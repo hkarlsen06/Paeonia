@@ -132,6 +132,29 @@ struct CallPhotoTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func aPartnerWithBothCamerasWhileAPhoneIsTurnedShowsTwoEqualSquaresBesideOrOverEachOther(
+        isSideways: Bool
+    ) throws {
+        let layout = try Self.layout(
+            main: .partner, previews: [], arrangement: Arrangement(corner: .initial, isSideways: isSideways)
+        ) { session in
+            Self.partnerSendsBothCameras(&session)
+            session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: 1))
+        }
+        let main = try #require(Self.frame(of: .partner(.second), in: layout))
+        let other = try #require(Self.frame(of: .partner(.first), in: layout))
+
+        #expect(abs(main.width / main.height - 1) < 0.01)
+        #expect(abs(other.width / other.height - 1) < 0.01)
+        #expect(abs(main.width - other.width) < 1)
+        if isSideways {
+            #expect(main.maxX < other.minX)
+        } else {
+            #expect(main.maxY < other.minY)
+        }
+    }
+
     /// On its side the call's buttons take the screen's bottom end, so this person's cameras take the other.
     @Test(arguments: [false, true])
     func aSenderWithBothCamerasShowsTheMainWholeWithTheOtherSmallInItsCorner(isSideways: Bool) async throws {

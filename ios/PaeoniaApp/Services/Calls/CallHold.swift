@@ -23,6 +23,12 @@ nonisolated enum CallHold: UInt8, Sendable {
         }
     }
 
+    /// The phone is on its side, which turns every picture of both cameras into a square
+    /// (`CallCameraPlan.crop`). Upside down counts as upright, as it does for the screen.
+    var isSideways: Bool {
+        self == .left || self == .right
+    }
+
     /// The turn a picture of the whole screen needs. The picture keeps the phone's upright shape,
     /// and the app on screen turns inside it. iPhone apps don't turn upside down.
     var screenRotation: LKRTCVideoRotation {
@@ -114,6 +120,13 @@ final class CallHoldSensor {
     private(set) var turn = CallTurn.none
     /// The call screen's turn button, while it shows.
     private(set) var choice: CallTurnChoice?
+    /// Whether the phone is held on its side while the camera or the call screen uses the sensor. It
+    /// follows the hold, which iOS settles and gravity smooths with a 15 degree margin, so a brief
+    /// tilt never changes it.
+    private(set) var isHeldSideways = false
+    /// The call's media session hears each change to `isHeldSideways`, to tell the partner and to
+    /// reshape its cameras.
+    @ObservationIgnored var onSidewaysChange: ((Bool) -> Void)?
 
     private nonisolated static let state = State()
     @ObservationIgnored private var users: Set<User> = []
@@ -216,6 +229,11 @@ final class CallHoldSensor {
         }
         let hold = isInBackground || isFollowingGravity ? gravity.hold ?? systemHold : systemHold
         Self.state.setHold(hold)
+        let isSideways = !users.isEmpty && hold.isSideways
+        if isSideways != isHeldSideways {
+            isHeldSideways = isSideways
+            onSidewaysChange?(isSideways)
+        }
         if users.contains(.callScreen) {
             // Upside down keeps the last turn.
             if hold != .upsideDown { turn = Self.turn(for: hold) }

@@ -502,6 +502,8 @@ extension CallMediaProbe {
 extension CallMediaProbe {
     static let aloneSeconds = 3.0
     static let bothSeconds = 8.0
+    /// How long both lanes send squares, as while either phone is turned.
+    static let squareSeconds = 6.0
     /// The first lane's longest wait between two frames at the partner while the second starts and
     /// stops. Under the 444 ms a capturer's start froze the other camera in the spike on 2026-11-30,
     /// so a second lane that stalled the first that way fails.
@@ -509,7 +511,8 @@ extension CallMediaProbe {
 
     static func bothCameras(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> BothCameras {
         say("Starting a new call whose caller sends its first camera alone for \(Int(aloneSeconds)) s, then both "
-            + "cameras, the first tall and the second wide, for \(Int(bothSeconds)) s, then the first alone again for "
+            + "cameras, the first tall and the second wide, for \(Int(bothSeconds)) s, then both square for "
+            + "\(Int(squareSeconds)) s, then the first alone again for "
             + "\(Int(aloneSeconds)) s.")
         let caller = Peer(name: "both-caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "both-partner", factory: factory, tuned: tuned)
@@ -535,6 +538,9 @@ extension CallMediaProbe {
         secondCamera.setCrop(.other)
         secondCamera.start()
         let both = await recordLanes(caller, for: bothSeconds)
+        caller.camera.setCrop(.square)
+        secondCamera.setCrop(.square)
+        let squares = await recordLanes(caller, for: squareSeconds)
 
         let stopped = ProcessInfo.processInfo.systemUptime
         senders.second.track = nil
@@ -544,6 +550,7 @@ extension CallMediaProbe {
         let gap = partner.partnerVideo.longestGapWatched()
         return BothCameras(
             sent: both,
+            squares: squares,
             shown: CallByLane(first: partner.partnerVideo, second: partner.partnerSecondCamera),
             firstLaneGap: gap.seconds,
             firstLaneGapEnd: gap.end < stopped ? (gap.end - started, "started") : (gap.end - stopped, "stopped")
@@ -601,6 +608,11 @@ extension CallMediaProbe {
                 holds: lanes.first.sends(.main) && lanes.second.sends(.other)
             ),
             Check(
+                "while either phone is turned, both lanes send a square picture (CallCameraCrop.square)",
+                .always,
+                holds: LaneRun(run.squares, .first).sends(.square) && LaneRun(run.squares, .second).sends(.square)
+            ),
+            Check(
                 "each camera lane sends over 20 fps while both send",
                 .always,
                 holds: both.allSatisfy { $0.typicalRate > 20 }
@@ -623,6 +635,8 @@ extension CallMediaProbe {
 struct BothCameras {
     /// The caller's stats while both lanes sent.
     let sent: [CallStatsSample]
+    /// The caller's stats while both lanes sent squares.
+    let squares: [CallStatsSample]
     let shown: CallByLane<FrameCounter>
     let firstLaneGap: Double
     /// How long after the second lane started or stopped the first lane's longest gap ended.

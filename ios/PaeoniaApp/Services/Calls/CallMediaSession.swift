@@ -86,6 +86,10 @@ final class CallMediaSession {
     private var heat: CallHeat
     /// The partner's phone sends both cameras, by its newest `camera` message.
     private var partnerSendsBoth = false
+    /// This phone and the partner's are held on their sides, by `CallHoldSensor` and the partner's
+    /// newest `hold` message.
+    private var isTurned = false
+    private var partnerIsTurned = false
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
@@ -176,6 +180,8 @@ final class CallMediaSession {
         observer.session = self
         cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
         cameras.onLensesChange = { [weak self] in self?.reportCameras() }
+        isTurned = CallHoldSensor.shared.isHeldSideways
+        CallHoldSensor.shared.onSidewaysChange = { [weak self] in self?.turnedChanged($0) }
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
@@ -230,6 +236,7 @@ final class CallMediaSession {
     func close() {
         // Off before the share ends, so the share's end does not start the cameras again.
         choice.isOn = false
+        CallHoldSensor.shared.onSidewaysChange = nil
         cameras.close()
         camerasShrink?.cancel()
         screen.close()
@@ -304,6 +311,7 @@ final class CallMediaSession {
 
     private func sendState() {
         send(.camera(cameras.sending))
+        send(.hold(isTurned: isTurned))
         send(.screen(turn: shareTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
@@ -334,6 +342,8 @@ final class CallMediaSession {
         case let .camera(sending):
             guard !isHeld else { return }
             partnerCamerasHeard(sending)
+        case let .hold(isTurned) where !isHeld:
+            partnerHoldHeard(isTurned)
         case let .screen(turn):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
@@ -365,7 +375,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .capture, .heart, .together, .sleep, .rest, .shown:
+        case .offer, .answer, .restart, .hold, .capture, .heart, .together, .sleep, .rest, .shown:
             break
         }
     }
@@ -642,7 +652,8 @@ extension CallMediaSession {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
             canRunBoth: CallCameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
             heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own,
-            partnerSendsBoth: partnerSendsBoth))
+            partnerSendsBoth: partnerSendsBoth, isTurned: isTurned,
+            partnerIsTurned: partnerIsTurned))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.limits)
         }
@@ -658,7 +669,7 @@ extension CallMediaSession {
             \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
             \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
             \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here\
-            \(plan.partnerSendsBoth ? ", the partner sends both" : "")
+            \(plan.partnerSendsBoth ? ", the partner sends both" : "")\(plan.usesSquares ? ", squares" : "")
             """)
         reportCameras()
     }
@@ -668,6 +679,20 @@ extension CallMediaSession {
         onPartnerCameras?(sending)
         guard sending.sendsBoth != partnerSendsBoth else { return }
         partnerSendsBoth = sending.sendsBoth
+        applyVideo()
+    }
+
+    private func partnerHoldHeard(_ isTurned: Bool) {
+        guard isTurned != partnerIsTurned else { return }
+        partnerIsTurned = isTurned
+        applyVideo()
+    }
+
+    /// This phone's hold changed, which the partner's phone shapes its pictures by too.
+    private func turnedChanged(_ isTurned: Bool) {
+        guard isTurned != self.isTurned else { return }
+        self.isTurned = isTurned
+        send(.hold(isTurned: isTurned))
         applyVideo()
     }
 

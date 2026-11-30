@@ -26,7 +26,9 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     case whole(CallStageVideo)
     /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): the tall `main`
     /// above the wide `other` while the stage is tall and before it while it is wide, as in FaceTime.
-    case split(main: CallStageVideo, other: CallStageVideo)
+    /// While either phone is turned both are squares (`isSquare`), side by side on a wide stage and
+    /// stacked on a tall one.
+    case split(main: CallStageVideo, other: CallStageVideo, isSquare: Bool)
     /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
     case inset(main: CallStageVideo, inset: CallStageVideo)
 
@@ -34,7 +36,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     var videos: [CallStageVideo] {
         switch self {
         case let .whole(video): [video]
-        case let .split(main, other): [main, other]
+        case let .split(main, other, _): [main, other]
         case let .inset(main, inset): [main, inset]
         }
     }
@@ -43,7 +45,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// pinch zooms it and the flip button sits on it.
     var main: CallStageVideo {
         switch self {
-        case let .whole(video), let .split(video, _), let .inset(video, _): video
+        case let .whole(video), let .split(video, _, _), let .inset(video, _): video
         }
     }
 
@@ -78,7 +80,9 @@ nonisolated extension CallSession {
         case .partner:
             let cameras = partnerCameras
             guard cameras.sendsBoth else { return .whole(.partner(cameras.main)) }
-            return .split(main: .partner(cameras.main), other: .partner(cameras.main.other))
+            return .split(
+                main: .partner(cameras.main), other: .partner(cameras.main.other),
+                isSquare: localCameras.plan.usesSquares)
         case .partnerScreen:
             return .whole(.partnerScreen)
         }
@@ -118,7 +122,8 @@ nonisolated extension CallSession {
             return crop?.aspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
         case let .partner(lane):
             guard partnerCameras.sendsBoth else { return 104 / 152 }
-            return (lane == partnerCameras.main ? CallCameraCrop.main : .other).aspectRatio
+            return CallCameraCrop.ofBothCameras(
+                isMain: lane == partnerCameras.main, usesSquares: localCameras.plan.usesSquares).aspectRatio
         case .partnerScreen:
             return CallVideoSource.phoneScreenAspectRatio
         }

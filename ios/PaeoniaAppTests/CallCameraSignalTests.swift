@@ -19,4 +19,17 @@ struct CallCameraSignalTests {
             #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: message(fields)) }
         }
     }
+
+    @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSide() throws {
+        let callID = UUID()
+        for isTurned in [false, true] {
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"hold","turned":\#(isTurned)}"#.utf8)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .hold(isTurned: isTurned))
+            let data = try JSONEncoder().encode(
+                CallSignal(callID: callID, devicesVersion: 2, message: .hold(isTurned: isTurned)))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .hold(isTurned: isTurned))
+        }
+        let missing = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"hold"}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: missing) }
+    }
 }

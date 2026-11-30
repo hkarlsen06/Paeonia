@@ -82,6 +82,10 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     /// The partner's phone sends both cameras, so a lone camera here sends wide
     /// (`CallCameraCrop.other`).
     var partnerSendsBoth: Bool
+    /// This phone is held on its side (`CallHold.isSideways`).
+    var isTurned: Bool
+    /// The partner's phone is held on its side, as it says (`CallSignal.Message.hold`).
+    var partnerIsTurned: Bool
 }
 
 /// What the cameras do under the conditions (`CallCameraPolicy`). The limits come with it, so
@@ -99,16 +103,20 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// show their own big.
     var capturesSmall: Bool
     var partnerSendsBoth: Bool
+    /// Either phone is held on its side, so every picture of both cameras is a square.
+    var usesSquares: Bool
 
     static let off = CallCameraPlan(
-        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
+        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false,
+        usesSquares: false)
 
     /// The shape `lens` sends in, or nil for the camera's own: each of both cameras its own, and a
-    /// lone camera the wide one while the partner sends both.
+    /// lone camera the wide one while the partner sends both, all of them squares while either phone
+    /// is turned.
     func crop(of lens: CallCameraLens) -> CallCameraCrop? {
         switch mode {
-        case let .both(main): lens == main ? .main : .other
-        case .single: partnerSendsBoth ? .other : nil
+        case let .both(main): .ofBothCameras(isMain: lens == main, usesSquares: usesSquares)
+        case .single: partnerSendsBoth ? (usesSquares ? .square : .other) : nil
         case nil: nil
         }
     }
@@ -135,7 +143,8 @@ nonisolated enum CallCameraPolicy {
             bothBlock: block,
             limits: limits(of: mode, conditions),
             capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
-            partnerSendsBoth: conditions.partnerSendsBoth
+            partnerSendsBoth: conditions.partnerSendsBoth,
+            usesSquares: conditions.isTurned || conditions.partnerIsTurned
         )
     }
 

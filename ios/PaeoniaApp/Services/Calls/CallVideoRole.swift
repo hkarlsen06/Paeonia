@@ -58,23 +58,35 @@ nonisolated extension CallByLane: Sendable where Value: Sendable {}
 
 /// While both cameras send, the main camera sends a tall 3:4 picture and the other a wide 4:3 one,
 /// each as the phone is held, as FaceTime splits them. A lone camera sends the wide one while the
-/// partner sends both, so it shows whole in the strip their screen gives it. Both screens are then
-/// built from whole pictures of these two shapes, and each person sees of themselves what the other
+/// partner sends both, so it shows whole in the strip their screen gives it. While either phone is
+/// turned, every one of these pictures is a square instead (`CallCameraPlan.crop`), so a turned
+/// screen shows two equal squares side by side and an upright one stacks them. Both screens are
+/// built from whole pictures of these shapes, and each person sees of themselves what the other
 /// sees. The crop is a centered window in the buffer, which the encoder honors without a copy and the
 /// viewfinder copies out (`CallVideoFeed`).
 nonisolated enum CallCameraCrop: Equatable, Sendable {
     case main
     case other
+    case square
 
     /// Width over height, upright as the phone is held, which a lane's picture has before its first
     /// frame.
     var aspectRatio: CGFloat {
-        self == .main ? 3 / 4 : 4 / 3
+        switch self {
+        case .main: 3 / 4
+        case .other: 4 / 3
+        case .square: 1
+        }
     }
 
-    /// A picture of either shape comes from the crop, because a camera on its own sends 16:9.
+    /// The shape of one of both cameras' pictures, the main one's or the other's.
+    static func ofBothCameras(isMain: Bool, usesSquares: Bool) -> Self {
+        usesSquares ? .square : isMain ? .main : .other
+    }
+
+    /// A picture of any of these shapes comes from the crop, because a camera on its own sends 16:9.
     static func isCropped(_ aspectRatio: CGFloat) -> Bool {
-        [Self.main, .other].contains { abs(aspectRatio - $0.aspectRatio) < 0.02 }
+        [Self.main, .other, .square].contains { abs(aspectRatio - $0.aspectRatio) < 0.02 }
     }
 
     /// The centered window of a `width` by `height` frame that shows this shape once the frame turns

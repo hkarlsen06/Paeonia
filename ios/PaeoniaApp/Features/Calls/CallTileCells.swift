@@ -64,7 +64,7 @@ nonisolated extension CallTileArrangement {
                 ? Self.splitRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
             let cell = Cell(video: video, frame: tile, cornerRadius: radius)
             return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
-        case let .split(main, other):
+        case let .split(main, other, _):
             let frames = Self.line([.whole(ratio(main)), .whole(ratio(other))], in: tile)
             return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
         case let .inset(main, inset):
@@ -84,7 +84,7 @@ nonisolated extension CallTileArrangement {
         switch self {
         case let .whole(video), let .inset(video, _):
             return ratio(video)
-        case let .split(main, other):
+        case let .split(main, other, _):
             let (before, after) = (ratio(main), ratio(other))
             return sideways ? before + after : 1 / (1 / before + 1 / after)
         }

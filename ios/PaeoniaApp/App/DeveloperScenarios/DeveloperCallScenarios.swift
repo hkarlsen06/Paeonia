@@ -34,7 +34,8 @@
       callTogetherSheet, callTogetherSheetVideo, callTogetherQuestion, callTogetherRound, callBubbleTogetherMemory,
       callSleep, callSleepTimer, callSleepControls, callSleepToggle, callSleepTurnedOff, callBubbleSleep,
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
-      callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
+      callDualOwn, callDualOwnSideways, callDualOwnSquares, callDualPartner, callDualPartnerSideways,
+      callDualPartnerSquares, callDualBlockedSharing,
       callDualOwnMotion, callDualOwnSidewaysMotion, callDualOwnQuickMotion, callDualPartnerMotion,
       callOwnCameraPartnerPlays,
     ]

@@ -5,7 +5,8 @@ import Testing
 
 struct CallCameraPlanTests {
     private static let cool = CallCameraConditions(
-        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, partnerSendsBoth: false)
+        canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, partnerSendsBoth: false,
+        isTurned: false, partnerIsTurned: false)
 
     private static func plan(
         _ mode: CallCameraMode, isOn: Bool = true, _ change: (inout CallCameraConditions) -> Void = { _ in }
@@ -77,6 +78,30 @@ struct CallCameraPlanTests {
         #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .other)
         #expect(Self.plan(.both(main: .front)) { $0.partnerSendsBoth = true }.crop(of: .front) == .main)
     }
+
+    @Test(arguments: [(true, false), (false, true), (true, true)])
+    func everyPictureOfBothCamerasIsASquareWhileEitherPhoneIsTurned(isTurned: Bool, partnerIsTurned: Bool) {
+        func turned(_ conditions: inout CallCameraConditions) {
+            conditions.isTurned = isTurned
+            conditions.partnerIsTurned = partnerIsTurned
+        }
+        let both = Self.plan(.both(main: .back), turned)
+        #expect(both.crop(of: .back) == .square)
+        #expect(both.crop(of: .front) == .square)
+        #expect(Self.plan(.single(.front)) { turned(&$0); $0.partnerSendsBoth = true }.crop(of: .front) == .square)
+    }
+
+    @Test func aLoneCameraStaysItsOwnWhileTheTurnedPhoneSendsNoSecondOne() {
+        #expect(Self.plan(.single(.front)) { $0.isTurned = true }.crop(of: .front) == nil)
+        #expect(Self.plan(.single(.front)) { $0.partnerIsTurned = true }.crop(of: .front) == nil)
+    }
+
+    @Test func theShapesReturnWhenBothPhonesAreUprightAgain() {
+        let both = Self.plan(.both(main: .back)) { $0.isTurned = false }
+        #expect(both.usesSquares == false)
+        #expect(both.crop(of: .back) == .main)
+        #expect(both.crop(of: .front) == .other)
+    }
 }
 
 struct CallCameraCropTests {
@@ -84,7 +109,7 @@ struct CallCameraCropTests {
     @Test(arguments: [0, 90, 180, 270])
     func eachCropShowsItsShapeOnceTurnedInEvenPixelsInTheMiddle(degrees: Int) throws {
         let rotation = try #require(LKRTCVideoRotation(rawValue: degrees))
-        for crop in [CallCameraCrop.main, .other] {
+        for crop in [CallCameraCrop.main, .other, .square] {
             let window = crop.window(width: 1_920, height: 1_080, rotation: rotation)
             let turned = rotation == ._90 || rotation == ._270
             let shown = turned ? window.height / window.width : window.width / window.height

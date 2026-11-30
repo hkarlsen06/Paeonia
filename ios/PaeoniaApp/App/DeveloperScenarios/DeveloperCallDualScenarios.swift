@@ -4,7 +4,7 @@
 
   /// The call screen while a phone sends both cameras: this person's, with Robin's one camera, and
   /// Robin's, with this person's one. Every camera then sends a tall 3:4 or a wide 4:3 picture
-  /// (`CallCameraCrop`), shown whole.
+  /// (`CallCameraCrop`), shown whole, or a square while either phone is turned.
   nonisolated extension DeveloperScenario {
     static let callDualOwn = screen(
       "call-dual-own", "Call · you send both cameras",
@@ -24,7 +24,17 @@
     ) {
       DeveloperCallFixture.bothCameras(&$0)
       $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
-      $0.runDeveloperCameras()
+      DeveloperCallFixture.usesSquares(true, &$0)
+    }
+    static let callDualOwnSquares = screen(
+      "call-dual-own-squares", "Call · you send both cameras and Robin holds their phone on its side",
+      "Your phone is upright and Robin's is on its side, so Robin's square and your two squares are "
+        + "stacked, your back camera's with the front camera small in its corner",
+      phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+      DeveloperCallFixture.usesSquares(true, &$0)
     }
     static let callDualPartner = screen(
       "call-dual-partner", "Call · Robin sends both cameras",
@@ -42,6 +52,17 @@
       phase: DeveloperCallFixture.active, turn: .left
     ) {
       DeveloperCallFixture.bothCameras(&$0)
+      DeveloperCallFixture.usesSquares(true, &$0)
+      DeveloperCallFixture.partnerSendsBothCameras(&$0)
+    }
+    static let callDualPartnerSquares = screen(
+      "call-dual-partner-squares", "Call · Robin sends both cameras and holds their phone on its side",
+      "Your phone is upright and Robin's is on its side, so Robin's two cameras are squares stacked, "
+        + "with your square preview in the lower picture's corner",
+      phase: DeveloperCallFixture.active
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      DeveloperCallFixture.usesSquares(true, &$0)
       DeveloperCallFixture.partnerSendsBothCameras(&$0)
     }
     static let callOwnCameraPartnerPlays = DeveloperScenario(
@@ -140,9 +161,17 @@
     /// phone's lone camera answers with its wide shape.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
       session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+      let usesSquares = session.localCameras.plan.usesSquares
       session.partnerPictures = CallByLane {
-        CallPicture(aspectRatio: ($0 == .second ? CallCameraCrop.main : .other).aspectRatio)
+        CallPicture(aspectRatio: (usesSquares ? .square : $0 == .second ? CallCameraCrop.main : .other).aspectRatio)
       }
+      session.runDeveloperCameras()
+    }
+
+    /// Either phone is held on its side, which the next `runDeveloperCameras` keeps, as the media
+    /// session would with the holds it hears.
+    static func usesSquares(_ usesSquares: Bool, _ session: inout CallSession) {
+      session.localCameras.plan.usesSquares = usesSquares
       session.runDeveloperCameras()
     }
 
@@ -162,7 +191,7 @@
     mutating func runDeveloperCameras() {
       let plan = CallCameraPolicy.plan(camera, CallCameraConditions(
         canRunBoth: true, isSharingScreen: isSharingScreen, isSleepModeOn: sleep.isOn, heat: .normal,
-        partnerSendsBoth: partnerCameras.sendsBoth))
+        partnerSendsBoth: partnerCameras.sendsBoth, isTurned: localCameras.plan.usesSquares, partnerIsTurned: false))
       let lenses = plan.mode?.lenses ?? []
       let states = CallByLane<CallCameraState> { lane in
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off
@@ -177,11 +206,8 @@
       }
       let partner = partnerCameras.main
       if partnerCameras.isOn, !partnerCameras.sendsBoth {
-        let isWide = partnerPictures[partner].aspectRatio.map(CallCameraCrop.isCropped) == true
-        let sendsBoth = localCameras.sending.sendsBoth
-        if sendsBoth != isWide {
-          partnerPictures[partner].aspectRatio = sendsBoth ? CallCameraCrop.other.aspectRatio : 9.0 / 16
-        }
+        let shape = localCameras.sending.sendsBoth ? (plan.usesSquares ? CallCameraCrop.square : .other) : nil
+        partnerPictures[partner].aspectRatio = shape?.aspectRatio ?? 9.0 / 16
       }
     }
 

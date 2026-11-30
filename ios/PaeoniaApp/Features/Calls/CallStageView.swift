@@ -85,6 +85,8 @@ struct CallStageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The partner's picture opening into their two cameras, or closing again, takes longer than a swap.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: session.partnerCameras.sendsBoth)
+        // The pictures grow or shrink into a new shape as the frames of it arrive, such as when a phone turns.
+        .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: Self.frameShapes(session))
         .coordinateSpace(.named(Self.space))
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
@@ -142,6 +144,14 @@ struct CallStageView: View {
             // A scale here would grow the whole stage around its middle, so a tile only fades. Pictures
             // that come round with the spin are there as it lands, not faded in.
             .transition(spin.isTurning ? .identity : .opacity)
+    }
+
+    /// Each camera picture's shape, as its latest frame has it, to the hundredth.
+    private static func frameShapes(_ session: CallSession) -> [Int?] {
+        CallCameraLane.allCases.flatMap { lane in
+            [session.localAspectRatios[lane], session.partnerPictures[lane].aspectRatio]
+                .map { ratio in ratio.map { Int(($0 * 100).rounded()) } }
+        }
     }
 
     private func flip() { engine.flipCamera() }
@@ -403,20 +413,20 @@ struct CallPartnerScreenCover: View {
 /// FaceTime has it, and turns with the preview.
 struct CallFlipButton: View {
     let flip: () -> Void
-
-    private static let size: CGFloat = 32
-    /// With the larger target around the circle.
-    static let width = size + 2 * PaeoniaSpacing.space4
+    /// The circle's size, and the target around it. A button in a row of controls is as tall as they
+    /// are and has no margin, so its edges are the row's.
+    var face: CGFloat = 32
+    var margin: CGFloat = PaeoniaSpacing.space4
 
     var body: some View {
         Button(action: flip) {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: Self.size, height: Self.size)
+                .frame(width: face, height: face)
                 .glassEffect(.regular.interactive(), in: Circle())
                 // A larger target than the circle, inside the preview's corner.
-                .padding(PaeoniaSpacing.space4)
+                .padding(margin)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

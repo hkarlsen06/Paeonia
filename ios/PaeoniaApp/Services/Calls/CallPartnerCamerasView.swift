@@ -7,7 +7,8 @@ import UIKit
 /// window never changes what it shows from.
 final class CallPartnerCamerasView: UIView {
     private let pictures: CallByLane<CallVideoLayerView>
-    private var arrangement = CallTileArrangement.split(main: .partner(.first), other: .partner(.second))
+    private var arrangement = CallTileArrangement.split(
+        main: .partner(.first), other: .partner(.second), isSquare: false)
 
     init(feeds: CallCameraFeeds) {
         pictures = feeds.lanes.map { $0.makeView() }
@@ -25,7 +26,8 @@ final class CallPartnerCamerasView: UIView {
 
     /// Each picture of both cameras has its crop's shape (`CallCameraCrop`).
     static func ratio(of video: CallStageVideo, in arrangement: CallTileArrangement) -> CGFloat {
-        (video == arrangement.main ? CallCameraCrop.main : .other).aspectRatio
+        guard case let .split(main, _, isSquare) = arrangement else { return CallCameraCrop.other.aspectRatio }
+        return CallCameraCrop.ofBothCameras(isMain: video == main, usesSquares: isSquare).aspectRatio
     }
 
     func show(_ arrangement: CallTileArrangement) {
