@@ -1,6 +1,8 @@
 # Game audio standard
 
-Every bundled `GameSound` shares one file loudness, and `CallSound` has a louder one. The short struck clicks (`PEAK_SOUNDS`) peak at the ceiling instead. Playback levels describe an effect's role (`GameSound+Levels.swift`), so a new recording never needs its own volume number. `ios/Scripts/normalize-game-sounds.py` owns the numeric limits.
+Every bundled `GameSound` shares one file loudness, measured as a phone speaker plays it, and `CallSound` has a louder one. Playback levels describe an effect's role (`GameSound+Levels.swift`), so a new recording never needs its own volume number. `ios/Scripts/normalize-game-sounds.py` owns the numeric limits.
+
+The game sounds are measured on the band an iPhone speaker plays, over the loudest 10 ms. An R128 meter (LUFS) counts the bass a phone speaker drops and averages a 20 ms click over 400 ms. By that meter Win landed 7 dB above the days-together count's last tick, yet the developer heard the ticks as far louder (2026-11-30). The 10 ms window is the one that fits both of the developer's observations of Tick against Win. A sound that can't reach the loudness without a limiter peaks at the ceiling and stays quieter, so no sound is ever louder than the rest at the same level. Heartbeat is the one today, because its body is below the speaker's band.
 
 ## When a sound plays
 
@@ -19,7 +21,8 @@ More, Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game 
 - Game sounds are mono. Call sounds are stereo with the same sound on both channels, because `AVAudioPlayer` plays a mono file on the first output channel only, and on an upright iPhone that is the earpiece.
 - The ring keeps a louder file than the other call sounds (`FILE_LOUDNESS`), because it is the partner's ringtone and has to carry across a room. The connected and ended sounds were far too loud at the ring's level, so the developer had them lowered on 2026-11-26.
 - The ringback is quieter still and struck softer, because it repeats for as long as the call rings.
-- Peak normalization alone does not meet the standard. Shorter clips are measured with silence padded to 400 ms, but the file keeps its frame count and timing.
+- `PairingGather` and `PairingRelease` are outside the normalizer. They are one piano phrase, so they keep their balance, and they play at full volume, above every `GameSound` level, because pairing is the app's biggest moment.
+- Call sounds are measured in LUFS, with shorter clips padded to 400 ms, because they play through the earpiece, AirPods or a car as often as the speaker, and each was set by ear. Normalizing keeps every file's frame count and timing.
 - The ring and the ringback are each one whole 2.5-second period. The system call UI loops the ring as the ringtone, and `CallRinger` repeats it every 2.5 seconds in the app. With equal periods, two phones ringing in one room keep the same distance apart instead of drifting (2026-11-22). Change `CallRinger.period` and both cues' lengths together.
 - Call cues sit an octave above most game sounds, because a phone speaker plays little below about 600 Hz. A mono ringback on A4 was barely audible held to the ear.
 
