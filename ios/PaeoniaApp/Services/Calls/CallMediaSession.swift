@@ -173,6 +173,7 @@ final class CallMediaSession {
         }
         observer.session = self
         cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
+        cameras.onLensesChange = { [weak self] in self?.reportCameras() }
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
@@ -663,7 +664,7 @@ extension CallMediaSession {
     }
 
     private func reportCameras() {
-        onLocalCameras?(CallLocalCameras(plan: cameraPlan, sending: cameras.sending))
+        onLocalCameras?(CallLocalCameras(plan: cameraPlan, sending: cameras.sending, lenses: cameras.lenses))
     }
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.

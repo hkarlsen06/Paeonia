@@ -129,7 +129,7 @@ struct CallStageView: View {
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { flip() } else { toggles?() } },
                 onFlip: { flip() }))
             // Outside the tile's one accessibility element, so VoiceOver reaches them.
-            .overlay { if controlsInTile { tileControls } }
+            .overlay { if controlsInTile { tileControls(of: video) } }
             .modifier(CallTileMotion(
                 cell: cell, center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 degrees: turn.angle.degrees, isBig: isBig, spin: spin))
@@ -143,10 +143,10 @@ struct CallStageView: View {
 
     private func flip() { engine.flipCamera() }
 
-    /// The zoom is the back camera's, so it shows only while that camera is the main picture.
-    private var tileControls: some View {
+    /// The zoom is the back camera's, so it shows only on the picture of that camera.
+    private func tileControls(of video: CallStageVideo) -> some View {
         CallTileControls(
-            zoom: session.localCameras.plan.mode?.main == .back ? zoom : nil, isSideways: turn.isSideways,
+            zoom: session.lens(of: video) == .back ? zoom : nil, isSideways: turn.isSideways,
             setZoom: engine.setBackCameraZoom, flip: flip)
     }
 

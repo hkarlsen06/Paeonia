@@ -9,7 +9,12 @@ final class CallCameraMedia {
     var onSending: ((CallCameraSending) -> Void)?
     /// The back camera's zoom and flashlight once it sends, and nil while it doesn't.
     var onBackCamera: ((CallBackCamera?) -> Void)?
+    /// A lane carries another lens's frames while what the lanes send stays the same, such as when
+    /// the lens of a lone camera starts after a flip.
+    var onLensesChange: (() -> Void)?
     private(set) var sending = CallCameraSending.off
+    /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
+    private(set) var lenses = CallByLane<CallCameraLens?>(repeating: nil)
 
     private let tracks: CallByLane<LKRTCVideoTrack>
     private let cameras: CallCameras
@@ -136,7 +141,13 @@ final class CallCameraMedia {
         }
         isBackCameraSending = isBackSending
         let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
-        guard sending != self.sending else { return }
+        let lenses = lanes.map(\.sending)
+        let lensesChanged = lenses != self.lenses
+        self.lenses = lenses
+        guard sending != self.sending else {
+            if lensesChanged { onLensesChange?() }
+            return
+        }
         self.sending = sending
         onSending?(sending)
     }

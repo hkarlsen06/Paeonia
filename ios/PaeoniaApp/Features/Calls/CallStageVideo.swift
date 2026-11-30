@@ -90,12 +90,11 @@ nonisolated extension CallSession {
         }
     }
 
-    /// The lens `video` shows, which the plan gives the main lane and, while both cameras run, the
-    /// other lane too. Nil for a picture that is not this person's camera, or whose camera is off.
+    /// The lens whose frames `video` shows, which is the lane's whatever the stage draws as main. Nil
+    /// for a picture that is not this person's camera, or whose camera is off.
     func lens(of video: CallStageVideo) -> CallCameraLens? {
-        guard case let .local(lane) = video, let mode = localCameras.plan.mode else { return nil }
-        if lane == localCameras.sending.main { return mode.main }
-        return mode.isBoth ? mode.main.other : nil
+        guard case let .local(lane) = video else { return nil }
+        return localCameras.lenses[lane]
     }
 
     /// This phone can run both cameras, so the call screen offers the button for it. While something

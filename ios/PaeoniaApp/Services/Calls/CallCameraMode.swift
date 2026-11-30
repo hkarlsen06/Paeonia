@@ -208,4 +208,7 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
 nonisolated struct CallLocalCameras: Equatable, Sendable {
     var plan = CallCameraPlan.off
     var sending = CallCameraSending.off
+    /// The lens whose frames each lane carries. A lane keeps the lens it had through a switch until
+    /// the new one's first frame, so this can trail the plan, and a picture's lens is the lane's.
+    var lenses = CallByLane<CallCameraLens?>(repeating: nil)
 }

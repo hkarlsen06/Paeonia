@@ -147,7 +147,9 @@
         lenses.contains { Self.lane(of: $0) == lane } ? .on : .off
       }
       let main = plan.mode.map { Self.lane(of: $0.main) } ?? .first
-      localCameras = CallLocalCameras(plan: plan, sending: CallCameraSending(states: states, main: main))
+      localCameras = CallLocalCameras(
+        plan: plan, sending: CallCameraSending(states: states, main: main),
+        lenses: CallByLane { lane in lenses.first { Self.lane(of: $0) == lane } })
       localAspectRatios = CallByLane { lane in
         states[lane] != .off && plan.mode?.isBoth == true ? CallCameraCrop.aspectRatio : nil
       }
