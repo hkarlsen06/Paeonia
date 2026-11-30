@@ -50,6 +50,21 @@ struct CallPhotoTests {
         }
     }
 
+    @Test(arguments: arrangements)
+    func thePreviewsStartLevelWithTheSharedScreen(arrangement: Arrangement) throws {
+        let layout = try Self.layout(main: .partnerScreen, previews: [.partner, .local], arrangement: arrangement)
+        let screen = try #require(layout.tiles.first { $0.source == .partnerScreen }?.frame)
+        let stack = layout.tiles.filter { $0.source != .partnerScreen }.map(\.frame).reduce(CGRect.null) {
+            $0.union($1)
+        }
+
+        if arrangement.corner.vertical == .top {
+            #expect(abs(stack.minY - screen.minY) < 0.5)
+        } else {
+            #expect(abs(stack.maxY - screen.maxY) < 0.5)
+        }
+    }
+
     @Test
     func plumShowsWhereNoVideoIs() async throws {
         let layout = try Self.layout(
@@ -104,7 +119,7 @@ struct CallPhotoTests {
         session.partnerVideoAspectRatio = 16 / 9
         let layout = try #require(CallPhotoLayout(
             stage: CallStage(main: .partner, previews: []), session: session, corner: .initial, turn: .none,
-            screen: CGSize(width: 1194, height: 834)))
+            screen: CGSize(width: 1_194, height: 834)))
 
         #expect(abs(layout.size.width / layout.size.height - 16.0 / 9) < 0.001)
         #expect(layout.size.height == 834)

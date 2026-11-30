@@ -47,7 +47,34 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 cornerRadius: source.cornerRadius(isMain: source == stage.main, width: tile.size.width))
         }
         guard !tiles.isEmpty else { return nil }
-        self.init(size: size, tiles: tiles)
+        self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))
+    }
+
+    /// The previews beside a fitted shared screen, moved along their stack to start where the screen
+    /// does on their corner's side. On the call screen they shrink until the screen fills its room, so
+    /// they start level. The photo's canvas has no room for the controls, so its screen runs out of width
+    /// first and sits in the middle of a taller room, and previews left at the room's edge stood above it.
+    private static func lined(_ tiles: [Tile], upWith main: CallVideoSource?, corner: CallPreviewCorner) -> [Tile] {
+        guard main == .partnerScreen, let screen = tiles.first(where: { $0.source == .partnerScreen })?.frame,
+              let stack = tiles.filter({ $0.source != .partnerScreen }).map(\.frame)
+                  .reduce(nil, { $0?.union($1) ?? $1 })
+        else { return tiles }
+        let isColumn = stack.maxX <= screen.minX || stack.minX >= screen.maxX
+        let shift: CGSize = if isColumn {
+            CGSize(width: 0, height: corner.vertical == .top
+                ? min(screen.minY - stack.minY, max(0, screen.maxY - stack.maxY))
+                : max(screen.maxY - stack.maxY, min(0, screen.minY - stack.minY)))
+        } else {
+            CGSize(width: corner.horizontal == .leading
+                ? min(screen.minX - stack.minX, max(0, screen.maxX - stack.maxX))
+                : max(screen.maxX - stack.maxX, min(0, screen.minX - stack.minX)), height: 0)
+        }
+        return tiles.map { tile in
+            guard tile.source != .partnerScreen else { return tile }
+            return Tile(
+                source: tile.source, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
+                cornerRadius: tile.cornerRadius)
+        }
     }
 
     init(size: CGSize, tiles: [Tile]) {
