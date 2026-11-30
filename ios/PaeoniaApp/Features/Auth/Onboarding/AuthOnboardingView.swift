@@ -75,20 +75,7 @@ struct AuthOnboardingView: View {
                 )
                 .ignoresSafeArea()
             }
-            .alert(
-                Text(.authDeleteAccountConfirmTitle),
-                isPresented: $isConfirmingDelete
-            ) {
-                Button(role: .destructive, action: onDeleteAccount) {
-                    Text(.authDeleteAccountConfirmAction)
-                }
-
-                Button(role: .cancel, action: {}) {
-                    Text(.authDeleteAccountConfirmCancel)
-                }
-            } message: {
-                Text(.authDeleteAccountConfirmMessage)
-            }
+            .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
     }
 
     private var profilePage: some View {

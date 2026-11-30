@@ -94,16 +94,7 @@ struct PairingJoinView: View {
                 submission: joinCodeSubmission
             )
         }
-        .alert(Text(.authDeleteAccountConfirmTitle), isPresented: $isConfirmingDelete) {
-            Button(role: .destructive, action: onDeleteAccount) {
-                Text(.authDeleteAccountConfirmAction)
-            }
-            Button(role: .cancel, action: {}) {
-                Text(.authDeleteAccountConfirmCancel)
-            }
-        } message: {
-            Text(.authDeleteAccountConfirmMessage)
-        }
+        .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
         .alert(Text(.pairingRestoreStartFreshConfirmTitle), isPresented: $isConfirmingStartFresh) {
             Button(role: .destructive) {

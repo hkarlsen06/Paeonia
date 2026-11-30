@@ -25,16 +25,7 @@ struct AccountClosedView: View {
                 .paeoniaBannerBottomEdge()
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
-        .alert(Text(.authDeleteAccountConfirmTitle), isPresented: $isConfirmingDelete) {
-            Button(role: .destructive, action: onDeleteAccount) {
-                Text(.authDeleteAccountConfirmAction)
-            }
-            Button(role: .cancel, action: {}) {
-                Text(.authDeleteAccountConfirmCancel)
-            }
-        } message: {
-            Text(.authDeleteAccountConfirmMessage)
-        }
+        .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
         .accessibilityIdentifier("auth.accountClosed")
     }
 

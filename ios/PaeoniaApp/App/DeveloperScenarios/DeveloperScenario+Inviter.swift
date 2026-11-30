@@ -139,7 +139,9 @@
           firstDayModel: DeveloperInviterFixture.firstDayModel(answered: answered, drawing: drawing),
           showsManageSubscription: true,
           joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
-          onRefreshAccess: {}
+          onRefreshAccess: {},
+          onSignOut: {},
+          onDeleteAccount: {}
         )
       }
     }

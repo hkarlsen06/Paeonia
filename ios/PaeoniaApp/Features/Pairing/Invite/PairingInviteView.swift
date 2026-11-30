@@ -15,20 +15,26 @@ struct PairingInviteView: View {
     private let showsManageSubscription: Bool
     private let joinCodeSubmission: PairingCodeSubmission
     private let onRefreshAccess: () -> Void
+    private let onSignOut: () -> Void
+    private let onDeleteAccount: () -> Void
 
     /// - Parameters:
     ///   - joinCodeSubmission: Checks a partner's code typed in the code sheet. If it
     ///     works the root saves it and shows the join screen.
     ///   - showsManageSubscription: The person pays through the App Store, so a
-    ///     button below the first screen opens Apple's subscription sheet.
+    ///     button in the footer opens Apple's subscription sheet.
     ///   - onRefreshAccess: Called when access should be checked again.
+    ///   - onSignOut: Called after the person confirms signing out from the footer.
+    ///   - onDeleteAccount: Called after the person confirms deleting the account.
     init(
         session: AuthSession?,
         viewModel: PairingInviteViewModel? = nil,
         firstDayModel: InviterFirstDayModel? = nil,
         showsManageSubscription: Bool,
         joinCodeSubmission: PairingCodeSubmission,
-        onRefreshAccess: @escaping () -> Void
+        onRefreshAccess: @escaping () -> Void,
+        onSignOut: @escaping () -> Void,
+        onDeleteAccount: @escaping () -> Void
     ) {
         userID = session?.id
         displayName = session?.displayName
@@ -37,6 +43,8 @@ struct PairingInviteView: View {
         _firstDayModel = State(initialValue: firstDayModel)
         self.joinCodeSubmission = joinCodeSubmission
         self.onRefreshAccess = onRefreshAccess
+        self.onSignOut = onSignOut
+        self.onDeleteAccount = onDeleteAccount
     }
 
     var body: some View {
@@ -47,7 +55,9 @@ struct PairingInviteView: View {
                     firstDay: firstDayModel,
                     showsManageSubscription: showsManageSubscription,
                     joinCodeSubmission: joinCodeSubmission,
-                    onRefreshAccess: onRefreshAccess
+                    onRefreshAccess: onRefreshAccess,
+                    onSignOut: onSignOut,
+                    onDeleteAccount: onDeleteAccount
                 )
             } else {
                 ProgressView()
@@ -81,7 +91,9 @@ struct PairingInviteView: View {
         ),
         showsManageSubscription: true,
         joinCodeSubmission: PairingCodeSubmission(check: { _ in false }, accept: { _ in }),
-        onRefreshAccess: {}
+        onRefreshAccess: {},
+        onSignOut: {},
+        onDeleteAccount: {}
     )
     .environment(PaeoniaBannerCenter())
     .padding()

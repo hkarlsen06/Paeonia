@@ -85,7 +85,9 @@ extension RootView {
             firstDayModel: featureDependencies.inviterFirstDayModel,
             showsManageSubscription: viewModel.currentOwnAccess == .appStoreSubscription,
             joinCodeSubmission: joinCodeSubmission,
-            onRefreshAccess: refreshPairing
+            onRefreshAccess: refreshPairing,
+            onSignOut: signOut,
+            onDeleteAccount: deleteAccount
         )
         .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { isOpen in
             inviterTaskIsOpen = isOpen

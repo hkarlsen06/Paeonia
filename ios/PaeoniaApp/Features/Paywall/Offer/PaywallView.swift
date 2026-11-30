@@ -24,9 +24,7 @@ struct PaywallView: View {
     let onUnpaired: () -> Void
     let onDeleteAccount: () -> Void
 
-    @State private var isConfirmingDelete = false
     @State private var isConfirmingUnpair = false
-    @State private var isShowingDataExport = false
     @State private var isShowingPrivacy = false
     /// The location switch in the privacy settings. It asks the server when the sheet opens.
     @State private var locationSharing: PaywallLocationSharingModel
@@ -126,9 +124,6 @@ struct PaywallView: View {
                 submission: joinCodeSubmission
             )
         }
-        .sheet(isPresented: $isShowingDataExport) {
-            DataExportScreen()
-        }
         .sheet(isPresented: $isShowingPrivacy) {
             PaywallPrivacySheet(
                 location: audience.isPaired ? locationSharing : nil,
@@ -140,10 +135,8 @@ struct PaywallView: View {
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
         .modifier(
             PaywallConfirmationAlerts(
-                isConfirmingDelete: $isConfirmingDelete,
                 isConfirmingUnpair: $isConfirmingUnpair,
                 partnerName: audience.partnerNameForCopy,
-                onDeleteAccount: onDeleteAccount,
                 onUnpair: unpair
             )
         )
@@ -281,20 +274,12 @@ private extension PaywallView {
         PaywallFooterActionsView(
             isBusy: viewModel.runningAction != nil || isOpening,
             isRestoring: viewModel.isRestoring,
-            showsUnpair: audience.isPaired,
             onRestorePurchases: restorePurchases,
             onManageSubscription: audience.offersManageSubscription ? { isManagingSubscription = true } : nil,
-            onSignOut: onSignOut,
-            onRequestUnpair: {
-                isConfirmingUnpair = true
-            },
+            onRequestUnpair: audience.isPaired ? { isConfirmingUnpair = true } : nil,
             onRequestPrivacy: audience.isPaired || usageToggle != nil ? { isShowingPrivacy = true } : nil,
-            onRequestDataExport: {
-                isShowingDataExport = true
-            },
-            onRequestDeleteAccount: {
-                isConfirmingDelete = true
-            }
+            onSignOut: onSignOut,
+            onDeleteAccount: onDeleteAccount
         )
     }
 

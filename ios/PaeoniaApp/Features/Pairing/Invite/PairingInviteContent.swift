@@ -8,10 +8,12 @@ struct PairingInviteContent: View {
     let viewModel: PairingInviteViewModel
     /// The first question. Nil until the parent builds it.
     let firstDay: InviterFirstDayModel?
-    /// Adds the button that opens Apple's subscription sheet, below the first screen.
+    /// Adds the button that opens Apple's subscription sheet to the footer.
     let showsManageSubscription: Bool
     let joinCodeSubmission: PairingCodeSubmission
     let onRefreshAccess: () -> Void
+    let onSignOut: () -> Void
+    let onDeleteAccount: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -99,8 +101,8 @@ struct PairingInviteContent: View {
         let actionsScroll = dynamicTypeSize.isAccessibilitySize
         return PaeoniaScreenScroll {
             VStack(spacing: 0) {
-                if showsManageSubscription && !actionsScroll {
-                    // The invite fills the first screen, so the subscription button
+                if !actionsScroll {
+                    // The invite fills the first screen, so the account footer
                     // only shows once someone scrolls to it.
                     inviteDetails(invite)
                         .frame(minHeight: max(visibleHeight - 2 * PaeoniaSpacing.space24, 0))
@@ -113,10 +115,12 @@ struct PairingInviteContent: View {
                         .padding(.top, PaeoniaSpacing.space24)
                 }
 
-                if showsManageSubscription {
-                    PairingInviteManageSubscriptionButton()
-                        .padding(.top, PaeoniaSpacing.space24)
-                }
+                PairingInviteAccountFooter(
+                    showsManageSubscription: showsManageSubscription,
+                    onSignOut: onSignOut,
+                    onDeleteAccount: onDeleteAccount
+                )
+                .padding(.top, PaeoniaSpacing.space24)
             }
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
