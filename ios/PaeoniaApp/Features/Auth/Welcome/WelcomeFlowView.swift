@@ -30,13 +30,9 @@ struct WelcomeFlowView: View {
     let onForgetInviteCode: () -> Void
 
     /// The sent drawing, from the canvas until sign-in for starting goes away.
-    @State private var handOff: DrawingHandOff?
+    @State private var flight = DrawingFlight()
     /// The drawing screen is built out of sight, ahead of the drawing step.
     @State private var isCanvasPrepared = false
-    /// After a send the canvas stays while sign-in is built under it, then fades out, and
-    /// goes away once it has, because removing it with a transition cut it from the
-    /// screen in one frame.
-    @State private var canvasExit: CanvasExit?
     /// Each Back shows its step as a new screen. Back from the drawing while it faded in
     /// brought back the start date step that was still fading out, as it was: with its
     /// days count gone and no calendar.
@@ -44,7 +40,7 @@ struct WelcomeFlowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
+        DrawingFlightStage(flight: flight, isCanvasOpen: isDrawingStep, isCanvasPrepared: isCanvasPrepared) {
             if model.step == .welcome {
                 WelcomeView(model: model, onSubmitInviteCode: onSubmitInviteCode)
                     .transition(.opacity)
@@ -57,38 +53,20 @@ struct WelcomeFlowView: View {
                 }
                 .transition(.opacity)
             }
-
-            if isDrawingStep || isCanvasPrepared || canvasExit != nil {
-                FirstDrawingCanvas(
-                    drawingViewModel: model.drawingViewModel(),
-                    onBack: back,
-                    isShown: isDrawingStep || canvasExit != nil,
-                    onLanded: carry,
-                    onFinish: model.finishDrawing
-                )
-                .opacity(isDrawingStep || canvasExit == .holding ? 1 : 0)
-                .allowsHitTesting(isDrawingStep)
-                .accessibilityHidden(!isDrawingStep)
-                .transition(.opacity)
-            }
+        } canvas: { isShown in
+            FirstDrawingCanvas(
+                drawingViewModel: model.drawingViewModel(),
+                onBack: back,
+                isShown: isShown,
+                onLanded: carry,
+                onFinish: model.finishDrawing
+            )
         }
         .animation(isDrawingStep ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
-        .overlayPreferenceValue(WidgetHomeScreenMockDrawingSlot.self) { slot in
-            GeometryReader { proxy in
-                if let handOff, handOff.arrival < .landed {
-                    let frame = flightFrame(of: handOff, slot: slot.map { proxy[$0] }, in: proxy.frame(in: .global))
-                    FlyingDrawing(drawing: handOff.drawing, showsBorder: handOff.arrival == .onCanvas)
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
-                }
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-        }
         .onChange(of: model.step) { _, step in
             isCanvasPrepared = false
             if step != .signIn(.start) {
-                handOff = nil
+                flight.reset()
             }
         }
         // A code from the welcome step, the sign-in step, or an invite link.
@@ -136,88 +114,24 @@ struct WelcomeFlowView: View {
                 onSendEmailCode: onSendEmailCode,
                 onVerifyEmailCode: onVerifyEmailCode,
                 onSubmitInviteCode: onSubmitInviteCode,
-                drawing: handOff?.drawing,
-                arrival: handOff?.arrival ?? .landed
+                drawing: flight.drawing,
+                arrival: flight.arrival
             )
             .transition(.opacity)
         }
     }
 
     private static let drawingFade = PaeoniaMotion.easeOut(duration: 0.7)
-    /// The picture's trip from the canvas to the widget. A spring covers most of it
-    /// early, so the picture is about the widget's size and inside the Home Screen's
-    /// outline by the time that comes in.
-    private static let glide = Animation.spring(duration: 0.65, bounce: 0)
-
-    // MARK: Carrying the drawing
 
     private func carry(_ drawing: UIImage, from canvas: CGRect) {
-        let handOff = DrawingHandOff(drawing: drawing, origin: canvas, arrival: reduceMotion ? .landed : .onCanvas)
-        self.handOff = handOff
-        canvasExit = .holding
+        flight.launch(drawing, from: canvas, reduceMotion: reduceMotion)
         model.finishDrawing()
-        Task {
-            // Ends only once sign-in's first build has let go of the main thread, so its
-            // freeze lands while the picture still covers a canvas that looks the same.
-            try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(PaeoniaMotion.meaningfulMoment) {
-                canvasExit = .fading
-            }
-            if !reduceMotion {
-                // The canvas's tools are mostly gone before the picture sets off.
-                try? await Task.sleep(for: .seconds(0.2))
-                // Hands over only once the picture holds still, which is after the Home
-                // Screen has come in. A spring counts as done a little before that, when
-                // the picture was still larger than the widget's drawing and the Home
-                // Screen around it still see-through.
-                withAnimation(Self.glide, completionCriteria: .removed) {
-                    advance(handOff.id, to: .gliding)
-                } completion: {
-                    advance(handOff.id, to: .landed)
-                }
-            }
-            // The spring has covered nearly all of the way by then, so the Home Screen
-            // starts to show only behind a picture about the size of the widget.
-            try? await Task.sleep(for: .seconds(0.4))
-            advance(handOff.id, to: .settling)
-            // Taking the drawing screen down costs a frame, so it waits until sign-in
-            // has come in.
-            try? await Task.sleep(for: .seconds(1))
-            canvasExit = nil
-        }
-    }
-
-    /// Moves the drawing on, unless it has gone further or another send replaced it.
-    private func advance(_ id: UUID, to arrival: FirstDrawingArrival) {
-        guard let handOff, handOff.id == id, handOff.arrival < arrival else {
-            return
-        }
-        self.handOff?.arrival = arrival
-    }
-
-    /// The picture covers the canvas until it sets off, and then the widget's drawing.
-    /// `space` is the overlay's frame in the window.
-    private func flightFrame(of handOff: DrawingHandOff, slot: CGRect?, in space: CGRect) -> CGRect {
-        if handOff.arrival > .onCanvas, let slot {
-            return slot
-        }
-        return handOff.origin.offsetBy(dx: -space.minX, dy: -space.minY)
     }
 
     private func back() {
         switch model.step {
         case .signIn(.start):
             prepareCanvas(then: goBack)
-        case .drawing:
-            // The canvas fades out before it goes, like after a send.
-            canvasExit = .fading
-            goBack()
-            Task {
-                try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow))
-                if canvasExit == .fading, !isDrawingStep {
-                    canvasExit = nil
-                }
-            }
         default:
             goBack()
         }
@@ -236,41 +150,5 @@ struct WelcomeFlowView: View {
             try? await Task.sleep(for: .milliseconds(50))
             moveOn()
         }
-    }
-}
-
-private enum CanvasExit {
-    case holding
-    case fading
-}
-
-/// A sent first drawing on its way from the canvas to sign-in.
-private struct DrawingHandOff {
-    let id = UUID()
-    let drawing: UIImage
-    /// The canvas square in the window.
-    let origin: CGRect
-    var arrival: FirstDrawingArrival
-}
-
-/// The picture of the drawing that flies from the canvas to the widget. It looks like
-/// the canvas where it starts, and like the widget's drawing where it lands.
-private struct FlyingDrawing: View {
-    let drawing: UIImage
-    let showsBorder: Bool
-
-    var body: some View {
-        Image(uiImage: drawing)
-            .resizable()
-            .interpolation(.high)
-            // The widget it flies to describes the drawing.
-            .accessibilityHidden(true)
-            .background(.paeoniaBackgroundPrimary)
-            .clipShape(DrawingCanvasShape())
-            .overlay {
-                DrawingCanvasShape()
-                    .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
-                    .opacity(showsBorder ? 1 : 0)
-            }
     }
 }

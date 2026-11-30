@@ -26,7 +26,7 @@ struct WelcomeSignInStep: View {
     let onSubmitInviteCode: (String) -> Void
     /// The first drawing that waits, for `.start`.
     var drawing: UIImage?
-    var arrival: FirstDrawingArrival = .landed
+    var arrival: DrawingArrival = .landed
 
     @State private var isInviteSheetPresented = false
     @State private var isEmailSheetPresented = false
@@ -181,13 +181,7 @@ struct WelcomeSignInStep: View {
                 maxHeight: fillsHeight ? Self.homeScreenMaxWidth / WidgetHomeScreenMock.aspectRatio : nil
             )
             .frame(height: fillsHeight ? nil : 200)
-            // Fades only, because the flying picture aims at the drawing's place. It is
-            // there well before the picture lands in it.
-            // Slow to start, unlike other entrances, so it builds up behind the picture
-            // as the picture slows into its place. The eye is on the picture.
-            .animation(PaeoniaMotion.standardCurve(duration: 0.45)) {
-                $0.opacity(arrival >= .settling ? 1 : 0)
-            }
+            .fadesInWithTheLanding(arrival)
         } else {
             WelcomeSignInPicture()
                 .frame(minHeight: fillsHeight ? 180 : nil)
@@ -303,24 +297,6 @@ struct WelcomeSignInStep: View {
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isWorking)
-    }
-}
-
-/// How far the first drawing has come on its way from the canvas into the sign-in step.
-enum FirstDrawingArrival: Int, Comparable {
-    /// A picture of it still covers the canvas, which fades out under it.
-    case onCanvas
-    /// The picture glides toward the widget's place over the plain background, so the
-    /// drawing keeps the dark it had on the canvas.
-    case gliding
-    /// Nearly there and inside the Home Screen's outline, so the Home Screen, the
-    /// headline and the buttons come in.
-    case settling
-    /// The widget shows the drawing itself.
-    case landed
-
-    static func < (lhs: Self, rhs: Self) -> Bool {
-        lhs.rawValue < rhs.rawValue
     }
 }
 
