@@ -61,7 +61,7 @@ struct EmailSignInSheet: View {
                         }
                     }
                     .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-                    .padding(.top, PaeoniaSpacing.space32)
+                    .padding(.top, PaeoniaSpacing.space32 + PaeoniaSpacing.space40)
                     .padding(.bottom, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity)
                 }
