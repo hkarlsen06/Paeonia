@@ -21,6 +21,7 @@ struct TopicRoundScreen: View {
         }
         .paeoniaReadableWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .closesOnSwipeRight(perform: close)
         .background { PaeoniaGlowBackground() }
         // The topic is followed live, so the partner's answer turns the cards over.
         .task(id: model.topicKey) { model.topics.open(model.topicKey) }
