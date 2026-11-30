@@ -40,6 +40,9 @@ struct CallStageView: View {
     let onCameraTap: (CGPoint) -> Void
     /// How far the spin has turned the person's own cameras (`CallStageSpin`).
     let spinDegrees: Double
+    /// The partner's picture fills the stage behind this person's half while the half turns
+    /// (`CallStageSpin.mainFillsStage`).
+    let mainFills: Bool
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
@@ -56,7 +59,7 @@ struct CallStageView: View {
         let holdsPill = placePill != nil && CallStageLayout.holdsPill(stage, sharedScreen: sharedScreen, turn: turn)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil)
+            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil, mainFills: mainFills)
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
@@ -132,7 +135,7 @@ struct CallStageView: View {
             .overlay { if controlsInTile { tileControls(of: video, overhang: cell.overhang) } }
             .modifier(CallTileMotion(
                 cell: cell, center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
-                degrees: turn.angle.degrees, isBig: isBig, spin: spin))
+                degrees: turn.angle.degrees, isBig: isBig, spin: spin, isSplit: session.partnerCameras.sendsBoth))
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden && !cell.isClosed)
             .accessibilityHidden(isHidden || cell.isClosed)

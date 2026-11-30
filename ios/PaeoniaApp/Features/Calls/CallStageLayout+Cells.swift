@@ -27,8 +27,11 @@ nonisolated extension CallStageLayout {
     }
 
     /// The videos that fill the screen, as the person sees it: a lone camera as it always sat, a
-    /// video of two cameras with the whole screen to fit them in, or two videos in halves.
-    static func mainRegions(_ stage: CallStage, session: CallSession, seen: CGSize, sideways: Bool) -> [Region] {
+    /// video of two cameras with the whole screen to fit them in, or two videos in halves. With
+    /// `mainFills`, the main one fills the screen behind its half, where the second still shows.
+    static func mainRegions(
+        _ stage: CallStage, session: CallSession, seen: CGSize, sideways: Bool, mainFills: Bool
+    ) -> [Region] {
         guard let main = stage.main else { return [] }
         let bounds = CGRect(origin: .zero, size: seen)
         guard let second = stage.second else {
@@ -37,9 +40,11 @@ nonisolated extension CallStageLayout {
         let sources = [main, second]
         let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: sideways) }
         let wants = sources.map { session.arrangement(of: $0).want(ratio: ratio) }
-        return zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
+        let halves = zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
             Region(source: source, rect: fitted(source, session, in: rect), role: .half)
         }
+        guard mainFills else { return halves }
+        return [Region(source: main, rect: fitted(main, session, in: bounds), role: .fill), halves[1]]
     }
 
     /// The corner the inset takes, on the side away from the previews while any are in a corner.

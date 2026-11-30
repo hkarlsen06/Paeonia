@@ -42,7 +42,8 @@ struct CallScreenStage: View {
                 frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea),
                 safeArea: safeArea, turn: turn, corner: $corner, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                onCameraTap: onCameraTap, spinDegrees: spin.degrees, placePill: placePill, openPlace: openPlace)
+                onCameraTap: onCameraTap, spinDegrees: spin.degrees, mainFills: spin.mainFillsStage,
+                placePill: placePill, openPlace: openPlace)
         }
         .ignoresSafeArea()
         .onChange(of: CallStageCameras(session), initial: true) {

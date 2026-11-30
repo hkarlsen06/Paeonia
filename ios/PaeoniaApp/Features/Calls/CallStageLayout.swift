@@ -111,11 +111,12 @@ nonisolated struct CallStageLayout {
     /// shared screen inside it, and `safeArea` the screen's own edges inside it, all on screen. `pill` is
     /// the size of the pill the stage holds (`holdsPill`). The previews take their shapes from how the
     /// phone is held, which is `turn` unless `isSideways` says otherwise. A photo lays the stage out
-    /// already upright to the person, with `turn` at none.
+    /// already upright to the person, with `turn` at none. `mainFills` is for while one of two videos in
+    /// halves leaves (`CallStageSpin`).
     init(
         stage: CallStage, session: CallSession, in frame: CGRect, margins: EdgeInsets, safeArea: EdgeInsets,
         corner: CallPreviewCorner, turn: CallTurn, sharedScreen: CallSharedScreenMode, isSideways: Bool? = nil,
-        pill pillSize: CGSize? = nil
+        pill pillSize: CGSize? = nil, mainFills: Bool = false
     ) {
         let seen = turn.asSeen(frame.size)
         let safe = Self.inset(seen, by: turn.asSeen(safeArea))
@@ -155,7 +156,7 @@ nonisolated struct CallStageLayout {
             regions = [Region(source: .partnerScreen, rect: fitted.frame, role: .fill)]
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else {
-            regions = Self.mainRegions(stage, session: session, seen: seen, sideways: sideways)
+            regions = Self.mainRegions(stage, session: session, seen: seen, sideways: sideways, mainFills: mainFills)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         let placed = Self.place(

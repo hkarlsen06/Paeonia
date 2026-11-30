@@ -37,9 +37,15 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
 final class CallStageSpin {
     /// How far round the tile is: 0 at rest, 90 when it is edge on, 360 when it has come round.
     private(set) var degrees = 0.0
+    /// The partner's picture fills the stage behind this person's half while the half turns away or
+    /// comes round, so the half's place never shows the stage's background before the picture has
+    /// grown over it or the half has come back to it.
+    private(set) var mainFillsStage = false
 
     private static let turnAway = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.18)
     private static let comeRound = Animation.spring(duration: 0.45, bounce: 0.2)
+    /// How long into the turn a half that comes round has its face to the person.
+    private static let faceOn = Duration.milliseconds(80)
 
     /// The cameras the stage drew last, which a change of arrangement does not reach until it is out of sight.
     private var drawn: CallStageCameras?
@@ -81,6 +87,7 @@ final class CallStageSpin {
         serial += 1
         isRunning = false
         degrees = 0
+        mainFillsStage = false
         drawn = latest
     }
 
@@ -90,7 +97,10 @@ final class CallStageSpin {
         isRunning = false
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { degrees = 0 }
+        withTransaction(transaction) {
+            degrees = 0
+            mainFillsStage = false
+        }
     }
 
     private var changesArrangement: Bool {
@@ -118,6 +128,8 @@ final class CallStageSpin {
             }
             return
         }
+        // A half that turns away leaves its place bare unless the partner's picture grows over it meanwhile.
+        if !opensOwn { withAnimation(PaeoniaMotion.callOverlay) { mainFillsStage = true } }
         withAnimation(Self.turnAway, completionCriteria: .logicallyComplete) {
             degrees = 90
         } completion: { [weak self] in
@@ -125,11 +137,21 @@ final class CallStageSpin {
         }
     }
 
+    /// The running turn opens this person's cameras into two pictures, rather than closing them to one.
+    private var opensOwn: Bool {
+        target?.local.sendsBoth == true
+    }
+
     /// New pictures start edge on, where the tile is, and a turn that began in the same step as them
-    /// would show them face on, so it waits a frame.
+    /// would show them face on, so it waits a frame. A half that opens has the partner's picture behind
+    /// it until it is face on, and then the picture shrinks into its own half.
     private func comeRound(_ run: Int) {
         guard run == serial else { return }
-        withAnimation(PaeoniaMotion.callOverlay) { drawn = target }
+        let opens = opensOwn
+        withAnimation(PaeoniaMotion.callOverlay) {
+            drawn = target
+            mainFillsStage = opens
+        }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(20))
             guard let self, run == serial else { return }
@@ -138,6 +160,10 @@ final class CallStageSpin {
             } completion: { [weak self] in
                 self?.settle(run)
             }
+            guard opens else { return }
+            try? await Task.sleep(for: Self.faceOn)
+            guard run == serial else { return }
+            withAnimation(PaeoniaMotion.callOverlay) { mainFillsStage = false }
         }
     }
 

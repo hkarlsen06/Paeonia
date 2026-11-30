@@ -72,7 +72,16 @@ enum PaeoniaMotion {
 
     /// The call overlay's layers growing into each other, and the call bubble and the partner's
     /// avatar settling in a corner, so the avatar moves like the bubble it becomes.
-    static let callOverlay = Animation.spring(duration: 0.4, bounce: 0.12)
+    static let callOverlay = Animation.spring(duration: callOverlayDuration, bounce: 0.12)
+    static let callOverlayDuration: TimeInterval = 0.4
+
+    /// How long a call picture that gives way to another waits, such as the one that shrinks into its
+    /// half while the partner's second camera grows over its place, so the stage's background never
+    /// shows between them.
+    static let callGiveWayDelay: TimeInterval = 0.3
+
+    /// From the partner's picture opening into two halves, or closing again, until it has settled.
+    static let callSplitDuration = Duration.seconds(callGiveWayDelay + callOverlayDuration + 0.2)
 
     /// The streak sheet's stem growing out to the couple's day count, opening each
     /// flower it passes.
