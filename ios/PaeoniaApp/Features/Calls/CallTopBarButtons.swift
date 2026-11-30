@@ -5,7 +5,7 @@ import SwiftUI
 /// buttons at the bottom keeps room for five on the smallest phone. Share asks the system's picker,
 /// and the call shares only once the person picks there. While the share starts the button spins and
 /// takes no tap. While they share the button is white, and a tap stops it. While the partner shares,
-/// a new share takes over and the partner's stops (`CallShareTurns`), so VoiceOver says so. While the
+/// a new share takes over and the partner's stops (`CallTurns`), so VoiceOver says so. While the
 /// call shows a video, a shutter left of Share takes a photo of the stage as the person arranged it for
 /// a new memory (`CallPhotoLayout`). A moon left of Share turns on sleep mode for both phones
 /// (`CallSleepScreen`), which then covers this row.

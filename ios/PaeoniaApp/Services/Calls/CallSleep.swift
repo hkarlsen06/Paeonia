@@ -35,7 +35,7 @@ nonisolated struct CallSleep: Equatable, Sendable {
 
     /// Takes the mode the partner's phone sent when it is newer, and says whether anything changed.
     /// The higher version wins. Equal versions mean both changed it before either heard the
-    /// other, and then the caller's stays, as with `CallShareTurns`. A mode said again changes
+    /// other, and then the caller's stays, as with `CallTurns`. A mode said again changes
     /// nothing, though its end moved by the time the message took (`CallSleepWire`).
     mutating func receive(_ partners: CallSleepMode, isCaller: Bool) -> Bool {
         guard partners.version > mode.version || (partners.version == mode.version && !isCaller),
