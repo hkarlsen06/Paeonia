@@ -1,7 +1,9 @@
 # SwiftLint configuration for Paeonia.
 #
-# This mirrors Tidex's high-signal lint posture without Tidex's baseline file.
-# Existing exceptions are marked inline with `swiftlint:disable` comments.
+# This mirrors Tidex's high-signal lint posture. Size warnings the code already had
+# are recorded in the baseline, so lint shows only new ones. Rewrite it with
+# `swiftlint lint --quiet --write-baseline .swiftlint-baseline.json` from the repo root.
+# Other exceptions are marked inline with `swiftlint:disable` comments.
 #
 # There are no analyzer rules. `swiftlint analyze` finds no files in an Xcode 27
 # build log, because the compiler reads its arguments from response files.
@@ -19,6 +21,8 @@ excluded:
   - ios/PaeoniaApp/Generated
 
 reporter: xcode
+
+baseline: .swiftlint-baseline.json
 
 opt_in_rules:
   - accessibility_label_for_image

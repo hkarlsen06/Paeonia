@@ -8,6 +8,7 @@ on:
       - "scripts/lock"
       - "scripts/lib/**"
       - ".swiftlint.yml"
+      - ".swiftlint-baseline.json"
       - ".github/workflows/ios.yml"
   push:
     branches:
@@ -18,6 +19,7 @@ on:
       - "scripts/lock"
       - "scripts/lib/**"
       - ".swiftlint.yml"
+      - ".swiftlint-baseline.json"
       - ".github/workflows/ios.yml"
 
 jobs:
