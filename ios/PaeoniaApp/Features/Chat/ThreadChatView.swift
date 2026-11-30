@@ -61,6 +61,7 @@ struct ThreadChatView: View {
     /// when the list does.
     @State private var openedWithoutRounds = false
     @State private var didRevealPartnerAnswer = false
+    @State private var revealMoments = DailyChatRevealMoments()
     @State private var viewportFrame = CGRect.zero
     @State private var readViewport = ThreadChatReadViewport()
     @State private var openingReadTask: Task<Void, Never>?
@@ -164,7 +165,7 @@ struct ThreadChatView: View {
 
     var projectionInput: ThreadChatProjection.Input {
         ThreadChatProjection.Input(
-            rounds: viewModel.chatRounds(celebrating: celebratingInstanceID),
+            rounds: viewModel.chatRounds(reveal: revealStage),
             messages: viewModel.messages,
             currentUserID: viewModel.participants.currentUserID,
             partnerName: viewModel.participants.partnerName,
@@ -317,6 +318,7 @@ struct ThreadChatView: View {
             participants: viewModel.participants,
             isHighlighted: row.id == highlightedRowID,
             isRevealing: row.id == revealingRowID,
+            revealMoments: revealMoments,
             onReply: replyAction(for: row),
             onReact: reactable.map { item in { (emoji: String) in react(emoji, to: item) } },
             ownReaction: reactable.flatMap { viewModel.ownReaction(to: $0) },
@@ -572,16 +574,17 @@ extension ThreadChatView {
     }
 
     /// A partner's answer the user hasn't seen is the payoff, so its bubble plays the
-    /// reveal, haptics included (`dailyChatAnswerReveal`). It is worked out in the body,
-    /// not set after the page shows, so the bubble is hidden from its first frame.
-    private var revealingRowID: String? {
-        guard viewModel.revealsPartnerAnswer, !didRevealPartnerAnswer else { return nil }
-        return revealedRound?.partnerAnswerDetail.map { ThreadChatProjection.answerRowID(for: $0.answerID) }
+    /// reveal, haptics included (`dailyChatAnswerReveal`), and the day's pick card waits for
+    /// it. It is worked out in the body, not set after the page shows, so the bubble is
+    /// hidden from its first frame.
+    private var revealStage: DailyChatRevealStage? {
+        guard viewModel.revealsPartnerAnswer, let round = revealedRound else { return nil }
+        return didRevealPartnerAnswer ? .landed(round.id) : .playing(round.id)
     }
 
-    /// The day whose partner-choice match plays its small celebration with the reveal.
-    private var celebratingInstanceID: UUID? {
-        revealingRowID == nil ? nil : revealedRound?.id
+    private var revealingRowID: String? {
+        guard case .playing = revealStage else { return nil }
+        return revealedRound?.partnerAnswerDetail.map { ThreadChatProjection.answerRowID(for: $0.answerID) }
     }
 
     /// The day's question and the user's answer, which the answer screen's copies morph into.

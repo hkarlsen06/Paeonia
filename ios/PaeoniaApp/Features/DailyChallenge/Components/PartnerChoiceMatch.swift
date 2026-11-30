@@ -73,38 +73,42 @@ extension DailyChallengeQuestion {
     }
 }
 
-/// How the revealed picks lined up, as a `PickMatchCard`. When both picked the same, a
-/// petal bloom and a soft haptic play the first time the card for `celebrationID`
-/// shows, and never again in this app session. A row the chat rebuilds mid-reveal
-/// carries on with the same burst. Reduce Motion skips the bloom and keeps the haptic.
-/// VoiceOver reads the match as one sentence.
+/// How the revealed picks lined up, as a `PickMatchCard`. With `celebration`, the card
+/// fades in, and when both picked the same a petal bloom and a soft haptic play. A row the
+/// chat rebuilds after that shows the card as it is by now and carries on with the same
+/// burst. Reduce Motion skips the bloom and keeps the haptic. VoiceOver reads the match as
+/// one sentence.
 struct PartnerChoiceMatchBanner: View {
     let match: PartnerChoiceMatch
     let participants: DailyChallengeParticipants
-    /// The revealed day's instance, or nil when this showing doesn't celebrate.
-    let celebrationID: UUID?
+    /// The page's reveal, when this card shows the day it just revealed. Nil shows the card still.
+    let celebration: DailyChatRevealMoments?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bloomStart: Date?
-    @State private var isShown = false
+    @State private var isShown: Bool
 
     /// The burst needs room around the card. It draws outside the row without taking
     /// layout space.
     private static let bloomSize: CGFloat = 380
 
-    init(match: PartnerChoiceMatch, participants: DailyChallengeParticipants, celebrationID: UUID?) {
+    init(match: PartnerChoiceMatch, participants: DailyChallengeParticipants, celebration: DailyChatRevealMoments?) {
         self.match = match
         self.participants = participants
-        self.celebrationID = celebrationID
-        // Only the reveal fades the banner in. The chat rebuilds the row when the
-        // reveal ends, and a second fade there reads as a flicker.
-        _isShown = State(initialValue: celebrationID == nil)
+        self.celebration = celebration
+        _isShown = State(initialValue: celebration == nil || celebration?.matchShownAt != nil)
     }
 
     private var partnerName: String { participants.partnerName }
 
     var body: some View {
-        content
+        let picks = match.picks(
+            viewerName: participants.currentDisplayName ?? String(localized: .dailyChallengeChoiceYou),
+            partnerName: partnerName
+        )
+        PickMatchCard(
+            yours: picks.yours, theirs: picks.theirs, isSamePick: match.isSamePick, participants: participants
+        )
             // In front, so the card doesn't hide the petals. The bloom takes no taps.
             .overlay {
                 if let bloomStart {
@@ -115,49 +119,23 @@ struct PartnerChoiceMatchBanner: View {
             .opacity(isShown ? 1 : 0)
             .scaleEffect(isShown || reduceMotion ? 1 : 0.92)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(celebrationID == nil ? summaryTitle : title))
-            .task {
-                withAnimation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.celebrationReveal) {
-                    isShown = true
-                }
-                guard match.isSamePick, let celebrationID else { return }
-                if let started = MatchCelebrationStarts.dates[celebrationID] {
-                    // A rebuilt row carries on with the same burst, or shows nothing
-                    // once it is over.
-                    bloomStart = started
-                } else {
-                    let now = Date()
-                    MatchCelebrationStarts.dates[celebrationID] = now
-                    bloomStart = now
-                    PaeoniaHaptics.partnerChoiceMatched()
-                }
+            .accessibilityLabel(Text(title))
+            .task { celebrate() }
+    }
+
+    private func celebrate() {
+        guard let celebration else { return }
+        let resumes = celebration.matchShownAt != nil
+        let start = celebration.matchShownAt ?? .now
+        celebration.matchShownAt = start
+        if !resumes {
+            withAnimation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.celebrationReveal) {
+                isShown = true
             }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if celebrationID == nil {
-            Text(summaryTitle)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, PaeoniaSpacing.space8)
-        } else {
-            let picks = match.picks(
-                viewerName: participants.currentDisplayName ?? String(localized: .dailyChallengeChoiceYou),
-                partnerName: partnerName
-            )
-            PickMatchCard(
-                yours: picks.yours,
-                theirs: picks.theirs,
-                isSamePick: match.isSamePick,
-                participants: participants
-            )
         }
-    }
-
-    private var summaryTitle: LocalizedStringResource {
-        match.isSamePick ? .dailyChallengeMatchSameSummary : .dailyChallengeMatchDifferentSummary
+        guard match.isSamePick else { return }
+        bloomStart = start
+        if !resumes { PaeoniaHaptics.partnerChoiceMatched() }
     }
 
     private var title: LocalizedStringResource {
@@ -173,20 +151,12 @@ struct PartnerChoiceMatchBanner: View {
     }
 }
 
-// ponytail: grows by one entry per same-pick reveal for the app's lifetime; tiny.
-/// When each round's match began to bloom. The chat can rebuild a row mid-reveal, so
-/// the new row picks up the same burst instead of starting another, and the haptic
-/// plays once.
-private enum MatchCelebrationStarts {
-    static var dates: [UUID: Date] = [:]
-}
-
 #if DEBUG
 private func matchPreview(_ match: PartnerChoiceMatch, celebrates: Bool) -> some View {
     PartnerChoiceMatchBanner(
         match: match,
         participants: .init(partnerDisplayName: "Oda"),
-        celebrationID: celebrates ? UUID() : nil
+        celebration: celebrates ? DailyChatRevealMoments() : nil
     )
     .padding(PaeoniaSpacing.screenHorizontalPadding)
     .frame(maxHeight: .infinity)

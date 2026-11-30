@@ -24,9 +24,10 @@ nonisolated struct DailyChatRound: Equatable {
     /// The partner has opened the page since the user's answer showed for them.
     let ownAnswerSeenByPartner: Bool
     let waiting: Waiting?
-    /// How two partner-choice picks line up, once the user can read both.
+    /// How two partner-choice picks line up, once the user can read both and any reveal
+    /// of the partner's answer has landed.
     let match: PartnerChoiceMatch?
-    /// The match plays its small celebration, because this day was just revealed.
+    /// The match plays its entrance, because this day's reveal just landed.
     var celebratesMatch = false
     /// Whether a media answer on this day is a photo or a voice recording. A question that
     /// comes back can take another kind, so each day keeps its own.
@@ -35,11 +36,12 @@ nonisolated struct DailyChatRound: Equatable {
 
 extension DailyChatRound {
     /// `chatIsOpen` says whether some day of the question already has both answers.
+    /// `reveal` is where the page's reveal of a partner's answer is, if it plays one.
     init(
         question: DailyChallengeQuestion,
         participants: DailyChallengeParticipants,
         chatIsOpen: Bool,
-        celebratesMatch: Bool = false
+        reveal: DailyChatRevealStage? = nil
     ) {
         let partnerAnswer = question.partnerAnswerDetail.flatMap { $0.canViewAnswer ? $0 : nil }
         let waiting: Waiting?
@@ -50,7 +52,8 @@ extension DailyChatRound {
         } else {
             waiting = partnerAnswer == nil ? .reveal : nil
         }
-        let match = question.partnerChoiceMatch(participants: participants)
+        // The match names both picks, so it waits until the partner's answer has landed.
+        let match = reveal == .playing(question.id) ? nil : question.partnerChoiceMatch(participants: participants)
         self.init(
             instanceID: question.id,
             prompt: question.prompt,
@@ -61,10 +64,18 @@ extension DailyChatRound {
             ownAnswerSeenByPartner: question.ownAnswerSeenByPartnerAt != nil,
             waiting: waiting,
             match: match,
-            celebratesMatch: celebratesMatch && match != nil,
+            celebratesMatch: reveal == .landed(question.id) && match != nil,
             mediaKind: question.mediaAnswerKind
         )
     }
+}
+
+/// Where the page's reveal of one day's partner answer is.
+nonisolated enum DailyChatRevealStage: Equatable {
+    /// The partner's answer on the day with this instance id is still to land.
+    case playing(UUID)
+    /// It has landed and the reveal is over.
+    case landed(UUID)
 }
 
 nonisolated enum DailyChatRounds {

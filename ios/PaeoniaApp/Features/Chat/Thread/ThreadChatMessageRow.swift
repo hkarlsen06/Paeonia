@@ -17,6 +17,8 @@ struct ThreadChatMessageRow: View {
     let isHighlighted: Bool
     /// The partner's answer just opened after the user answered, so it plays its reveal.
     var isRevealing = false
+    /// The page's reveal, which the revealing answer and the pick card after it play from.
+    var revealMoments: DailyChatRevealMoments?
     /// Nil when this row can't be replied to.
     let onReply: (() -> Void)?
     /// Puts an emoji on the message or answer. Nil on rows that can't get a reaction.
@@ -58,8 +60,10 @@ struct ThreadChatMessageRow: View {
         switch row.kind {
         case let .pendingAnswer(answer):
             DailyChatSendingAnswerRow(answer: answer)
-        case let .partnerChoiceMatch(match, celebrationID):
-            PartnerChoiceMatchBanner(match: match, participants: participants, celebrationID: celebrationID)
+        case let .partnerChoiceMatch(match, celebrates):
+            PartnerChoiceMatchBanner(
+                match: match, participants: participants, celebration: celebrates ? revealMoments : nil
+            )
                 .padding(.horizontal, PaeoniaSpacing.space12)
                 .padding(.vertical, PaeoniaSpacing.space8)
         case let .waiting(waiting):
@@ -141,7 +145,7 @@ struct ThreadChatMessageRow: View {
                     }
                 }
                 .overlay(alignment: isCurrentUser ? .topLeading : .topTrailing) { reactionBadge }
-                .dailyChatAnswerReveal(isActive: isRevealing, seed: row.id)
+                .dailyChatAnswerReveal(isActive: isRevealing, moments: revealMoments, seed: row.id)
             }
             .padding(.top, reactionClearance)
             .frame(maxWidth: bubbleMaxWidth, alignment: isCurrentUser ? .trailing : .leading)

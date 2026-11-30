@@ -120,7 +120,7 @@ struct ThreadChatRow {
         case answer(DailyQuestionAnswerDetail, mediaKind: DailyChallengeAnswerKind)
         case pendingAnswer(DailySendingPreview)
         /// How two partner-choice picks line up, above the day's answers.
-        case partnerChoiceMatch(PartnerChoiceMatch, celebrationID: UUID?)
+        case partnerChoiceMatch(PartnerChoiceMatch, celebrates: Bool)
         /// What a day is still waiting for, under its answers.
         case waiting(DailyChatRound.Waiting)
         case message(ThreadChatMessage)

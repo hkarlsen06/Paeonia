@@ -190,4 +190,32 @@ struct PartnerChoiceMatchTests {
         #expect(question(partnerCanView: false)?.partnerChoiceMatch(participants: participants) == nil)
         #expect(question(partnerCanView: true)?.partnerChoiceMatch(participants: DailyChallengeParticipants()) == nil)
     }
+
+    /// The pick card names both picks, so a chat revealing the partner's answer holds it
+    /// until the answer lands, then plays its entrance and keeps it.
+    @Test @MainActor func chatHoldsThePickCardUntilTheRevealLands() throws {
+        let ownAnswer = UUID()
+        let partnerAnswer = UUID()
+        let participants = DailyChallengeParticipants(currentUserID: IDs.me, partnerUserID: IDs.partner)
+        let question = try #require(snapshot(
+            [row(
+                answerKinds: [.partnerChoice], ownAnswerID: ownAnswer, partnerAnswerID: partnerAnswer,
+                canViewPartnerAnswer: true
+            )],
+            details: [
+                detail(answerID: ownAnswer, by: IDs.me, isOwn: true, picked: IDs.me),
+                detail(answerID: partnerAnswer, by: IDs.partner, isOwn: false, picked: IDs.partner),
+            ]
+        ).questions.first)
+        func round(_ reveal: DailyChatRevealStage?) -> DailyChatRound {
+            DailyChatRound(question: question, participants: participants, chatIsOpen: true, reveal: reveal)
+        }
+
+        #expect(round(.playing(question.id)).match == nil)
+        #expect(round(.landed(question.id)).match == .eachPickedThemselves)
+        #expect(round(.landed(question.id)).celebratesMatch)
+        #expect(round(nil).match == .eachPickedThemselves)
+        #expect(!round(nil).celebratesMatch)
+        #expect(round(.playing(UUID())).match == .eachPickedThemselves)
+    }
 }

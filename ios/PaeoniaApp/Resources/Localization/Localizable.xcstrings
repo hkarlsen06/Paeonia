@@ -12979,24 +12979,6 @@
         }
       }
     },
-    "dailyChallenge.match.differentSummary" : {
-      "comment" : "Compact settled choice comparison. Individual answers below retain both selections.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You picked differently"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dere valgte forskjellig"
-          }
-        }
-      }
-    },
     "dailyChallenge.match.eachPickedThemselves" : {
       "comment" : "Playful line under a 'who is more likely' reveal when each partner picked themselves.",
       "extractionState" : "manual",
@@ -13047,24 +13029,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du valgte «%1$@». %2$@ valgte «%3$@»."
-          }
-        }
-      }
-    },
-    "dailyChallenge.match.sameSummary" : {
-      "comment" : "Compact settled choice comparison. Individual answers below retain both selections.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You picked the same"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dere valgte det samme"
           }
         }
       }

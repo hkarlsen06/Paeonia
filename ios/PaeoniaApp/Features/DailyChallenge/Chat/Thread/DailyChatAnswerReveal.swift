@@ -3,9 +3,20 @@ import SwiftUI
 extension View {
     /// Plays the partner's answer arriving in the chat right after the user answered.
     /// Apply it to the bubble itself, not its full-width row, so the effects hug the bubble.
-    func dailyChatAnswerReveal(isActive: Bool, seed: String) -> some View {
-        modifier(DailyChatAnswerReveal(isActive: isActive, seed: seed))
+    func dailyChatAnswerReveal(isActive: Bool, moments: DailyChatRevealMoments?, seed: String) -> some View {
+        modifier(DailyChatAnswerReveal(isActive: isActive, moments: moments, seed: seed))
     }
+}
+
+/// When a chat page's reveal reached its moments. The page keeps it, because the chat
+/// rebuilds every row when its data changes, so a rebuilt row reads it and carries on
+/// where the reveal is instead of playing it again.
+@MainActor
+final class DailyChatRevealMoments {
+    /// When the partner's answer began its reveal.
+    var answerStartedAt: Date?
+    /// When the pick card began its entrance.
+    var matchShownAt: Date?
 }
 
 /// The bubble starts hidden behind a blur. Once the chat has faded or slid in, two soft
@@ -13,11 +24,16 @@ extension View {
 /// sparkles around its edge, and a petal burst, with the reveal chime. Reduce Motion
 /// shows the bubble at once and keeps the landing haptic and chime.
 private struct DailyChatAnswerReveal: ViewModifier {
-    private static let buildUpStep: Duration = .milliseconds(120)
     /// The chat's own entrance, so the build-up starts on a page the person can see.
-    private static let entrance: Duration = .seconds(PaeoniaMotion.motionSlow)
+    private static let entrance = PaeoniaMotion.motionSlow
+    private static let buildUpStep: TimeInterval = 0.12
+    private static let buildUps: [(after: TimeInterval, intensity: Double)] = [
+        (entrance, 0.35), (entrance + buildUpStep, 0.65)
+    ]
+    private static let landing = entrance + 2 * buildUpStep
 
     let isActive: Bool
+    let moments: DailyChatRevealMoments?
     let seed: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,11 +42,14 @@ private struct DailyChatAnswerReveal: ViewModifier {
     @State private var burstStart: Date?
     @State private var landCount = 0
 
-    init(isActive: Bool, seed: String) {
+    init(isActive: Bool, moments: DailyChatRevealMoments?, seed: String) {
         self.isActive = isActive
+        self.moments = moments
         self.seed = seed
-        // Hidden from the first frame, so the bubble never flashes before the reveal.
-        _isHidden = State(initialValue: isActive)
+        // Hidden from the first frame, so the bubble never flashes before the reveal. A row
+        // rebuilt after the landing starts shown.
+        let hasLanded = moments?.answerStartedAt.map { Date.now.timeIntervalSince($0) >= Self.landing } == true
+        _isHidden = State(initialValue: isActive && !hasLanded)
     }
 
     func body(content: Content) -> some View {
@@ -75,18 +94,25 @@ private struct DailyChatAnswerReveal: ViewModifier {
             try? await Task.sleep(for: .milliseconds(16))
             guard !Task.isCancelled else { return }
         }
+        let resumes = moments?.answerStartedAt != nil
+        let start = moments?.answerStartedAt ?? .now
+        moments?.answerStartedAt = start
         guard !reduceMotion else {
             isHidden = false
-            land()
+            if !resumes { land() }
             return
         }
-        isHidden = true
-        try? await Task.sleep(for: Self.entrance)
-        guard !Task.isCancelled else { return }
-        for intensity in [0.35, 0.65] {
-            PaeoniaHaptics.revealBuildUp(intensity: intensity)
-            try? await Task.sleep(for: Self.buildUpStep)
-            guard !Task.isCancelled else { return }
+        do {
+            for buildUp in Self.buildUps where try await reach(buildUp.after, from: start) {
+                PaeoniaHaptics.revealBuildUp(intensity: buildUp.intensity)
+            }
+            guard try await reach(Self.landing, from: start) else {
+                isHidden = false
+                burstStart = start.addingTimeInterval(Self.landing)
+                return
+            }
+        } catch {
+            return
         }
         withAnimation(.spring(duration: 0.55, bounce: 0.38)) {
             isHidden = false
@@ -94,6 +120,15 @@ private struct DailyChatAnswerReveal: ViewModifier {
         burstStart = .now
         landCount += 1
         land()
+    }
+
+    /// Waits until `offset` seconds after `start`. False when that moment had passed before
+    /// this row showed, as it has for a row the chat rebuilt mid-reveal.
+    private func reach(_ offset: TimeInterval, from start: Date) async throws -> Bool {
+        let remaining = offset - Date.now.timeIntervalSince(start)
+        guard remaining > 0 else { return false }
+        try await Task.sleep(for: .seconds(remaining))
+        return true
     }
 
     /// The firm tap and the games' reveal chime, as the bubble lands.

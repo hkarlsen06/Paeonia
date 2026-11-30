@@ -134,7 +134,7 @@ extension ThreadChatProjection {
 
     // MARK: - One day
 
-    /// One day of the question: Paeonia's question, an optional partner-choice match line,
+    /// One day of the question: Paeonia's question, an optional partner-choice pick card,
     /// the answers, and a note on what the day waits for. The rows stay together.
     private static func roundSection(
         _ round: DailyChatRound,
@@ -153,7 +153,7 @@ extension ThreadChatProjection {
         if let match = round.match, let firstAnswer = round.answers.first {
             let row = decoration(
                 matchRowPrefix + round.instanceID.uuidString,
-                .partnerChoiceMatch(match, celebrationID: round.celebratesMatch ? round.instanceID : nil),
+                .partnerChoiceMatch(match, celebrates: round.celebratesMatch),
                 at: firstAnswer.answeredAt.addingTimeInterval(-step)
             )
             let key = MatchRedrawKey(match: match, celebrates: round.celebratesMatch, partnerName: input.partnerName)

@@ -16,17 +16,11 @@ extension ThreadChatViewModel {
         return question == nil || DailyChatRounds.isChatAvailable(rounds)
     }
 
-    /// The days as the page draws them. `celebratingInstanceID` is the day whose
-    /// partner-choice match plays its small celebration.
-    func chatRounds(celebrating celebratingInstanceID: UUID? = nil) -> [DailyChatRound] {
+    /// The days as the page draws them, with `reveal` the page's reveal of a partner's answer.
+    func chatRounds(reveal: DailyChatRevealStage? = nil) -> [DailyChatRound] {
         let chatIsOpen = DailyChatRounds.isChatAvailable(rounds)
         return rounds.map {
-            DailyChatRound(
-                question: $0,
-                participants: participants,
-                chatIsOpen: chatIsOpen,
-                celebratesMatch: $0.id == celebratingInstanceID
-            )
+            DailyChatRound(question: $0, participants: participants, chatIsOpen: chatIsOpen, reveal: reveal)
         }
     }
 
