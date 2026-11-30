@@ -2,7 +2,10 @@ import SwiftUI
 
 /// The flip button and the zoom slider inside the picture of this person's both cameras: flip in the
 /// bottom corner and the slider, the same one a lone back camera has above the call's buttons, in the
-/// bottom middle, where FaceTime has its zoom.
+/// bottom middle, where FaceTime has its zoom. Both are as tall as the call's own buttons
+/// (`PaeoniaSpacing.compactButtonHeight`) and sit the same distance from the picture's edge as those
+/// buttons sit from the screen's, so on a phone on its side the chevron, flip and slider share one center
+/// line along the edge.
 struct CallTileControls: View {
     /// The back camera's zoom, while it is the main picture.
     let zoom: CameraZoom?
@@ -16,6 +19,8 @@ struct CallTileControls: View {
     /// The slider's widest, so on a wide picture it stays a control and not a bar across it, and its
     /// narrowest in the picture's middle.
     private static let zoomWidth: ClosedRange<CGFloat> = 200...240
+    private static let height = PaeoniaSpacing.compactButtonHeight
+    private static let gap = PaeoniaSpacing.space8
 
     var body: some View {
         Group {
@@ -23,29 +28,39 @@ struct CallTileControls: View {
                 // In the middle while the picture is wide enough for the slider between the flip button
                 // and its width again, otherwise right after the flip button, as on a phone on its side.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: PaeoniaSpacing.space8) {
-                        CallFlipButton(flip: flip)
+                    HStack(spacing: Self.gap) {
+                        flipButton
                         slider(zoom)
                             .frame(minWidth: Self.zoomWidth.lowerBound, maxWidth: Self.zoomWidth.upperBound)
                             .frame(maxWidth: .infinity)
-                        Color.clear.frame(width: CallFlipButton.width, height: 0)
+                        Color.clear.frame(width: Self.height, height: 0)
                     }
-                    HStack(spacing: PaeoniaSpacing.space8) {
-                        CallFlipButton(flip: flip)
+                    HStack(spacing: Self.gap) {
+                        flipButton
                         slider(zoom)
                     }
                 }
             } else {
-                CallFlipButton(flip: flip)
+                flipButton
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(EdgeInsets(
-            top: PaeoniaSpacing.space8 + overhang.top, leading: PaeoniaSpacing.space8 + overhang.leading,
-            bottom: PaeoniaSpacing.space8 + overhang.bottom, trailing: PaeoniaSpacing.space8 + overhang.trailing))
+            top: Self.edge(overhang.top), leading: Self.edge(overhang.leading),
+            bottom: Self.edge(overhang.bottom), trailing: Self.edge(overhang.trailing)))
+    }
+
+    /// The call's buttons sit their own overhang from the screen's edge, and no nearer the picture's
+    /// than a margin.
+    private static func edge(_ overhang: CGFloat) -> CGFloat {
+        max(overhang, PaeoniaSpacing.space8)
+    }
+
+    private var flipButton: some View {
+        CallFlipButton(flip: flip, face: Self.height, margin: 0)
     }
 
     private func slider(_ zoom: CameraZoom) -> some View {
-        CameraZoomSlider(zoom: zoom, identifier: "calls.zoom", setZoom: setZoom)
+        CameraZoomSlider(zoom: zoom, identifier: "calls.zoom", setZoom: setZoom, height: Self.height)
     }
 }

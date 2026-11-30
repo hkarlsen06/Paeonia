@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Checks the frames of a call screen from `agent-device snapshot -i --json`, which scripts/call-tile-boxes
+cannot see in pixels: the center line of the controls along the edge of this person's tile, and the
+small camera's clearance from the call's top buttons. Frames are in points, as the screen is drawn.
+
+  scripts/scenario-record <id> --seconds 2 --then "$AD open no.paeonia.app && $AD snapshot -i --json > frames.json"
+  scripts/call-frames [--squares] frames.json...
+
+The row is the chevron (calls.minimize, only when it sits on the row's line, as on a phone on its side),
+the flip button and the zoom slider (or, in a single-camera call, the flashlight button and the slider
+above the call's buttons). Their centers across the row must agree within 1 pt. With --squares, each of
+the two main tiles must be 1.00 +- 0.03 wide over high with the same area to 3 percent. The small
+camera (calls.video.local.other) must be at least 16 pt from each top button. Exits 1 when one fails.
+"""
+import json
+import sys
+
+TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.sleep", "calls.shareScreen")
+CLEARANCE = 16.0
+
+
+def frames(path):
+    nodes = json.load(open(path))["data"]["nodes"]
+    return {n["identifier"]: n["rect"] for n in nodes if n.get("identifier") and "rect" in n}
+
+
+def center(r, vertical_line):
+    return r["x"] + r["width"] / 2 if vertical_line else r["y"] + r["height"] / 2
+
+
+def gap(a, b):
+    dx = max(b["x"] - (a["x"] + a["width"]), a["x"] - (b["x"] + b["width"]), 0)
+    dy = max(b["y"] - (a["y"] + a["height"]), a["y"] - (b["y"] + b["height"]), 0)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def main():
+    args = sys.argv[1:]
+    squares = "--squares" in args
+    failed = False
+
+    def check(ok, text):
+        nonlocal failed
+        failed = failed or not ok
+        print(f"  {'PASS' if ok else 'FAIL'} {text}")
+
+    for path in [a for a in args if not a.startswith("--")]:
+        f = frames(path)
+        print(path)
+        if squares:
+            tiles = [f[k] for k in ("calls.video.local", "calls.video.partner") if k in f]
+            for r in tiles:
+                check(0.97 <= r["width"] / r["height"] <= 1.03, f"tile {r['width']:.1f}x{r['height']:.1f} is square")
+            if len(tiles) == 2:
+                areas = [r["width"] * r["height"] for r in tiles]
+                check(min(areas) / max(areas) >= 0.97, "the two tiles have the same area to 3 percent")
+        flip, zoom = f.get("calls.flip"), f.get("calls.zoom")
+        if flip and zoom and "calls.video.local.other" in f:
+            # A flip button above the tile's bottom edge on the tile: the row runs down a turned
+            # phone's left edge (same x) or across an upright one (same y).
+            vertical_line = abs(center(flip, True) - center(zoom, True)) < abs(center(flip, False) - center(zoom, False))
+            row = [flip, zoom] + ([f["calls.minimize"]] if vertical_line and "calls.minimize" in f else [])
+            centers = [center(r, vertical_line) for r in row]
+            axis = "x" if vertical_line else "y"
+            check(max(centers) - min(centers) <= 1.0,
+                  f"row centers ({axis}) {', '.join(f'{c:.1f}' for c in centers)} agree within 1 pt")
+            sizes = [r["height" if not vertical_line else "width"] for r in row]
+            check(max(sizes) - min(sizes) <= 1.0, f"row controls are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
+        if "calls.flashlight" in f and zoom and "calls.video.local.other" not in f:
+            centers = [center(f["calls.flashlight"], False), center(zoom, False)]
+            check(abs(centers[0] - centers[1]) <= 1.0,
+                  f"single-camera row centers (y) {centers[0]:.1f}, {centers[1]:.1f} agree within 1 pt")
+            sizes = [f["calls.flashlight"]["height"], zoom["height"]]
+            check(abs(sizes[0] - sizes[1]) <= 1.0, f"single-camera row heights {sizes[0]:.1f}, {sizes[1]:.1f}")
+        inset = f.get("calls.video.local.other")
+        if inset:
+            for key in TOP_BUTTONS:
+                if key in f:
+                    d = gap(inset, f[key])
+                    check(d >= CLEARANCE, f"inset is {d:.1f} pt from {key}, wanted at least {CLEARANCE:.0f}")
+    sys.exit(1 if failed else 0)
+
+
+main()

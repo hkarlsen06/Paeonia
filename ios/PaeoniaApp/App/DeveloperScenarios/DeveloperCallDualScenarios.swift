@@ -133,6 +133,42 @@
         DeveloperCallStep(after: .seconds(3)) { $0.camera.setBoth(true) },
         DeveloperCallStep(after: .seconds(3.4)) { $0.camera.setBoth(false) },
       ])
+    static let callDualOwnTurnMotion = DeveloperScenario(
+      "call-dual-own-turn-motion", "Call · you send both cameras and Robin turns their phone",
+      "Robin's phone goes on its side and back every few seconds, so the three pictures grow into squares, "
+        + "stacked on your upright screen, and return to the tall and wide shapes",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+          $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+          $0.runDeveloperCameras()
+        },
+        backCamera: DeveloperCallFixture.backCamera,
+        timeline: [
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.usesSquares(true, &$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.usesSquares(false, &$0) },
+          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.usesSquares(true, &$0) },
+        ])
+    }
+    static let callDualPartnerTurnMotion = DeveloperScenario(
+      "call-dual-partner-turn-motion", "Call · Robin sends both cameras and turns their phone",
+      "Robin's phone goes on its side and back every few seconds, so their two cameras grow into squares and "
+        + "return to the tall and wide shapes",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+          DeveloperCallFixture.partnerSendsBothCameras(&$0)
+        },
+        timeline: [
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.usesSquares(true, &$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.usesSquares(false, &$0) },
+          DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.usesSquares(true, &$0) },
+        ])
+    }
     static let callDualPartnerMotion = DeveloperScenario(
       "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
       "Robin's picture opens into their two cameras and closes again, every few seconds", .calls
@@ -172,7 +208,11 @@
     /// session would with the holds it hears.
     static func usesSquares(_ usesSquares: Bool, _ session: inout CallSession) {
       session.localCameras.plan.usesSquares = usesSquares
-      session.runDeveloperCameras()
+      if session.partnerCameras.sendsBoth {
+        partnerSendsBothCameras(&session)
+      } else {
+        session.runDeveloperCameras()
+      }
     }
 
     /// Robin's second camera stops, and the front camera on the first lane shows as it did.

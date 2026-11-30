@@ -36,7 +36,8 @@
       callSleepVideo, callSleepVideoSideways, callSleepVideoControls, callSleepVideoPaused,
       callDualOwn, callDualOwnSideways, callDualOwnSquares, callDualPartner, callDualPartnerSideways,
       callDualPartnerSquares, callDualBlockedSharing,
-      callDualOwnMotion, callDualOwnSidewaysMotion, callDualOwnQuickMotion, callDualPartnerMotion,
+      callDualOwnTurnMotion, callDualPartnerTurnMotion, callDualOwnMotion, callDualOwnSidewaysMotion,
+      callDualOwnQuickMotion, callDualPartnerMotion,
       callOwnCameraPartnerPlays,
     ]
 

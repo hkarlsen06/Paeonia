@@ -324,6 +324,19 @@ for file in files {
             print("  FAIL own preview: not found")
             failed = true
         }
+    case "own-squares", "partner-squares":
+        // While either phone is turned: two equal squares, side by side as seen on a turned screen and
+        // stacked on an upright one, and the small picture (this person's inset or preview) square too.
+        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        for (index, tile) in largest.enumerated() { check("tile \(index + 1) ratio", tile.0.ratio, 0.97...1.03) }
+        let areas = largest.map { Double($0.0.w * $0.0.h) }
+        check("tile area share of the larger", areas.min().map { $0 / (areas.max() ?? 1) } ?? 0, 0.97...1.0)
+        if let small = largest.compactMap(\.1).first {
+            check(expect == "own-squares" ? "inset ratio" : "own preview ratio", small.ratio, 0.95...1.05)
+        } else {
+            print("  FAIL small picture: not found")
+            failed = true
+        }
     default: break
     }
 }

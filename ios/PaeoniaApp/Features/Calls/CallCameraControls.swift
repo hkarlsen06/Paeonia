@@ -12,6 +12,9 @@ struct CallCameraControls: View {
     let stage: CallStage
     let onZoomEditingChanged: (Bool) -> Void
 
+    /// Every button in the row, and the slider's capsule, are this tall, so they share one center line.
+    static let buttonSize: CGFloat = 48
+
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
     private var showsFlip: Bool { stage.fills(.local) }
@@ -27,7 +30,7 @@ struct CallCameraControls: View {
             if let zoom = backCamera?.zoom, !hasControlsInTile {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
-                    onEditingChanged: onZoomEditingChanged
+                    onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
                 )
             }
             if showsFlip {
@@ -53,7 +56,7 @@ struct CallCameraControls: View {
 private struct CallRowFlipButton: View {
     let flip: () -> Void
 
-    private static let size: CGFloat = 48
+    private static let size = CallCameraControls.buttonSize
 
     var body: some View {
         Button(action: flip) {
@@ -76,7 +79,7 @@ struct CallTorchButton: View {
     let isOn: Bool
     let toggle: () -> Void
 
-    private static let size: CGFloat = 48
+    private static let size = CallCameraControls.buttonSize
 
     var body: some View {
         Button {
@@ -112,7 +115,7 @@ struct CallBothCamerasButton: View {
     let session: CallSession
     let toggle: () -> Void
 
-    private static let size: CGFloat = 48
+    private static let size = CallCameraControls.buttonSize
 
     private var isOn: Bool { session.camera.mode.isBoth }
     private var block: CallBothCamerasBlock? { session.localCameras.plan.bothBlock }

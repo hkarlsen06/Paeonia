@@ -3,7 +3,7 @@
 # reference picture, and prints each tile's box in pixels, its width over its height and its share
 # of the screen, with the small picture in a tile's top corner when one is there.
 #
-#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner] [--seed x,y]... [--region x,y,w,h] <png>...
+#   scripts/call-tile-boxes [--turned cw|ccw] [--expect own|partner|own-squares|partner-squares] [--seed x,y]... [--region x,y,w,h] <png>...
 #
 # The background is the stage's plum (or --background black) that reaches the screenshot's edges, or each
 # --seed, such as a point between two tiles of a reference whose corners are not background.
@@ -16,6 +16,12 @@
 #            4:3 inset (1.33 +- 0.05), and the partner's strip 4:3
 #   partner  the first of the two largest tiles as seen 3:4 and the second 4:3, with this person's
 #            preview 4:3 in a corner of one of them
+#   own-squares, partner-squares
+#            while either phone is turned: the two largest tiles each 1.00 +- 0.03 and the same area
+#            to 3 percent, and the small picture square (1.00 +- 0.05)
+#
+# Frames the accessibility tree gives, such as the bottom row's centers and the inset's clearance
+# from the call's top buttons, are checked by scripts/call-frames.
 set -euo pipefail
 
 root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)

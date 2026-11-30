@@ -9,6 +9,9 @@ struct CameraZoomSlider: View {
     let identifier: String
     let setZoom: (Double) -> Void
     var onEditingChanged: (Bool) -> Void = { _ in }
+    /// The capsule's height, such as a row of buttons of one height. Nil is as tall as the slider
+    /// needs.
+    var height: CGFloat?
 
     /// Counts the stops reached, so each one plays the haptic.
     @State private var stopsReached = 0
@@ -38,7 +41,8 @@ struct CameraZoomSlider: View {
             .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.vertical, PaeoniaSpacing.space8)
+        .padding(.vertical, height == nil ? PaeoniaSpacing.space8 : 0)
+        .frame(height: height)
         .glassEffect(.regular, in: Capsule())
         .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
         // Flipping to a camera that can't zoom mid-drag removes the slider before the drag can end.
