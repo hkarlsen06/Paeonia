@@ -146,11 +146,22 @@ nonisolated enum CallHeat: Equatable, Sendable {
     }
 }
 
-/// How big a phone shows the partner's camera (`CallOverlayModel.partnerCameraShown`). The camera's
-/// phone captures and sends less for a small one.
+/// How big a phone shows a camera. The camera's phone captures and sends less for a small one.
 nonisolated enum CallShownSize: String, Equatable, Sendable {
     case large
     case small
+}
+
+/// How big this phone shows each camera (`CallOverlayModel.camerasShown`).
+nonisolated struct CallCamerasShown: Equatable, Sendable {
+    /// The partner's camera, which their phone captures for.
+    var partner: CallShownSize
+    /// This phone's own camera. While it is large the camera captures full size, so the person's own
+    /// big picture stays sharp however the partner shows it.
+    var own: CallShownSize
+
+    /// Nothing shows either camera before the call's overlay does.
+    static let small = Self(partner: .small, own: .small)
 }
 
 /// The most one video sender may send. The camera has a table for the phone's heat at each size the

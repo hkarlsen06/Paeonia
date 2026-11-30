@@ -146,9 +146,9 @@ extension CallEngine: CallEngineActions {
         pictureInPicture.setPresence(presence)
     }
 
-    func setPartnerCameraShown(_ size: CallShownSize) {
-        partnerCameraShown = size
-        run?.media?.setPartnerCameraShown(size)
+    func setCamerasShown(_ shown: CallCamerasShown) {
+        camerasShown = shown
+        run?.media?.setCamerasShown(shown)
     }
 
     /// Asks the system to do something to the call, so its call UI stays in step. The system

@@ -98,9 +98,9 @@ final class CallEngine {
     /// a run ends without a new one.
     var latestLiveCall: LiveCall?
     var partnerTimeZoneRefresh: Task<Void, Never>?
-    /// How big this phone shows the partner's camera (`setPartnerCameraShown`). Small until the
-    /// call's overlay says otherwise, because nothing shows the camera before it does.
-    var partnerCameraShown = CallShownSize.small
+    /// How big this phone shows each camera (`setCamerasShown`). Small until the call's overlay
+    /// says otherwise, because nothing shows a camera before it does.
+    var camerasShown = CallCamerasShown.small
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?
@@ -255,7 +255,7 @@ final class CallEngine {
             isCameraOn: session?.isCameraOn ?? false,
             isFrontCamera: session?.isUsingFrontCamera ?? true,
             heat: run.power?.state.heat ?? .normal,
-            partnerCameraShown: partnerCameraShown
+            camerasShown: camerasShown
         )
         media.onConnectionChange = { [weak self, weak run] isConnected in
             guard let self, let run else { return }

@@ -306,15 +306,17 @@ final class CallOverlayModel {
     /// its own does not get it from the app's scene.
     var scenePhase = ScenePhase.active
 
-    /// How big this phone shows the partner's camera, or would once they turn it on. It is large
-    /// only as the big video of the full call screen with the app in front, on an iPad too, where
-    /// even a narrow window shows it several times a preview's size. The bubble, a preview, Picture
-    /// in Picture and the app in the background show it small.
-    var partnerCameraShown: CallShownSize {
-        guard scenePhase == .active, callLayer == .screen, let session = center.session,
-              stageOrder.showsPartnerBig(in: session)
-        else { return .small }
-        return .large
+    /// How big this phone shows each camera. The partner's is large only as the big video of the
+    /// full call screen with the app in front, or would be once they turn it on, on an iPad too,
+    /// where even a narrow window shows it several times a preview's size. The bubble, a preview,
+    /// Picture in Picture and the app in the background show it small. The person's own camera is
+    /// large while it fills that screen.
+    var camerasShown: CallCamerasShown {
+        guard scenePhase == .active, callLayer == .screen, let session = center.session else { return .small }
+        return CallCamerasShown(
+            partner: stageOrder.showsPartnerBig(in: session) ? .large : .small,
+            own: stageOrder.stage(for: session).main == .local ? .large : .small
+        )
     }
 
     /// The keyboard is up. It sits above this window and could cover a ring at the avatar, so a ring

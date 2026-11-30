@@ -669,7 +669,7 @@
 
     func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
 
-    func setPartnerCameraShown(_: CallShownSize) {}
+    func setCamerasShown(_: CallCamerasShown) {}
   }
 
   /// The full call screen over a plain background. A ringing call plays the ringback, or the ring

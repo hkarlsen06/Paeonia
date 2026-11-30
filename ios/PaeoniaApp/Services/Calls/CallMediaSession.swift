@@ -99,8 +99,9 @@ final class CallMediaSession {
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
     /// appears. Sleep mode also sets the camera's limits.
     private var sleep = CallSleep()
-    /// How big this phone shows the partner's camera, to say again when the partner appears.
-    private var partnerCameraShown: CallShownSize
+    /// How big this phone shows each camera. The partner's is said again when the partner appears,
+    /// and this phone's own keeps its camera full size while it is large.
+    private var camerasShown: CallCamerasShown
     /// How big the partner's phone shows this camera, as the camera's limits follow it. Large until
     /// their phone says otherwise, so a call starts sharp.
     private var cameraShownByPartner = CallShownSize.large
@@ -154,7 +155,7 @@ final class CallMediaSession {
         isCameraOn: Bool,
         isFrontCamera: Bool,
         heat: CallHeat,
-        partnerCameraShown: CallShownSize
+        camerasShown: CallCamerasShown
     ) throws {
         let factory = CallMediaFactory.shared
         let observer = PeerConnectionObserver()
@@ -167,7 +168,7 @@ final class CallMediaSession {
         self.isCameraOn = isCameraOn
         isHeld = role == .answerer
         self.heat = heat
-        self.partnerCameraShown = partnerCameraShown
+        self.camerasShown = camerasShown
         relay = CallRelay(callID: callID, devicesVersion: devicesVersion, backend: backend)
         audioTrack = factory.audioTrack(
             with: factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
@@ -319,7 +320,7 @@ final class CallMediaSession {
         send(.camera(cameraState))
         send(.screen(turn: shareTurns.own))
         sendSleepState()
-        send(.shown(partnerCameraShown))
+        send(.shown(camerasShown.partner))
     }
 
     /// Every message to the relay goes through here, so a ringing phone sends nothing.
@@ -677,7 +678,7 @@ extension CallMediaSession {
         } else if screen.isSharing {
             "heat \(heat), beside a shared screen"
         } else {
-            "heat \(heat), shown \(cameraShownByPartner) on the partner's phone"
+            "heat \(heat), shown \(cameraShownByPartner) on the partner's phone and \(camerasShown.own) here"
         }
         CallStatsLog.note("""
             camera limit \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, \
@@ -692,8 +693,10 @@ extension CallMediaSession {
     }
 
     /// A share keeps the camera small however the partner shows it, because the screen comes first.
+    /// Otherwise it is large while either phone shows it large.
     private var cameraShown: CallShownSize {
-        screen.isSharing ? .small : cameraShownByPartner
+        if screen.isSharing { return .small }
+        return camerasShown.own == .large ? .large : cameraShownByPartner
     }
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.
@@ -799,11 +802,17 @@ extension CallMediaSession {
         startCamera(front: isFrontCamera)
     }
 
-    /// How big this phone shows the partner's camera, which their phone captures and sends for.
-    func setPartnerCameraShown(_ size: CallShownSize) {
-        guard size != partnerCameraShown else { return }
-        partnerCameraShown = size
-        send(.shown(size))
+    /// How big this phone shows each camera. The partner's phone hears about theirs, and this phone's
+    /// own camera follows its own size at once.
+    func setCamerasShown(_ shown: CallCamerasShown) {
+        let old = camerasShown
+        camerasShown = shown
+        if shown.partner != old.partner {
+            send(.shown(shown.partner))
+        }
+        if shown.own != old.own {
+            applyVideoLimits()
+        }
     }
 
     /// Going large applies at once. Going small waits until the partner's phone has shown the camera
