@@ -5,11 +5,6 @@
   /// The call screen while a phone sends both cameras: this person's, with Robin's one camera, and
   /// Robin's, with this person's one. Each picture of both cameras is a square, shown whole.
   nonisolated extension DeveloperScenario {
-    static let callDualCameras: [DeveloperScenario] = [
-      callDualOwn, callDualOwnSideways, callDualPartner, callDualPartnerSideways, callDualBlockedSharing,
-      callDualOwnMotion, callDualOwnSidewaysMotion, callDualPartnerMotion,
-    ]
-
     static let callDualOwn = screen(
       "call-dual-own", "Call · you send both cameras",
       "Robin's camera fills the top half and yours the bottom half: the back camera whole, with the front "
@@ -45,6 +40,20 @@
     ) {
       DeveloperCallFixture.bothCameras(&$0)
       DeveloperCallFixture.partnerSendsBothCameras(&$0)
+    }
+    static let callOwnCameraPartnerPlays = DeveloperScenario(
+      "call-own-camera-partner-plays", "Call · your camera fills the ringing call while Robin plays",
+      "Robin is in Four in a Row, and the pill that names the game sits above the both cameras and flip "
+        + "buttons instead of sharing their height",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(
+        session: DeveloperCallFixture.session(phase: .ringing) {
+          $0.isVideo = true
+          $0.camera.isOn = true
+          $0.runDeveloperCameras()
+        },
+        partnerPlays: true)
     }
     static let callDualBlockedSharing = screen(
       "call-dual-blocked-sharing", "Call · both cameras while you share your screen",

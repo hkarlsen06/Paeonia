@@ -359,7 +359,8 @@ struct CallScreen: View {
         CallPlacePillPlacement(
             pillHeight: hudPlacePill == nil ? nil : placePillHeight,
             makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
-            controlsRowHeight: controlsRowHeight, besideFlip: center.backCamera == nil && stage.fills(.local))
+            controlsRowHeight: controlsRowHeight,
+            besideFlip: center.backCamera == nil && stage.fills(.local) && !session.offersBothCameras)
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
