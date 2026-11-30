@@ -115,12 +115,13 @@ struct CallPictureInPictureOverlay: View, Equatable {
         return saysTogether ? presence.together.map(PresenceCallout.together) : nil
     }
 
-    /// The callout, or else where the partner is, or that they are in another app, in the call pill's
-    /// short words, because the smallest window has room for about ten letters a line.
-    private var caption: String? {
-        if let callout { return callout.title }
-        if presence.isAway { return String(localized: .presencePlaceNotInApp) }
-        return presence.place.map { $0.pillTitle() }
+    /// The callout, or else where the partner is, such as "On the call screen", or that they are in
+    /// another app. A place also has the call pill's short words, such as "The call", for a window
+    /// too narrow for the whole status.
+    private var caption: CallPictureInPictureCaption? {
+        if let callout { return CallPictureInPictureCaption(callout.title) }
+        if presence.isAway { return CallPictureInPictureCaption(String(localized: .presencePlaceNotInApp)) }
+        return presence.place.map { CallPictureInPictureCaption(String(localized: $0.status), short: $0.pillTitle()) }
     }
 
     mutating func follow(_ next: CallPictureInPicturePresence) {
@@ -143,7 +144,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
                 .grayscale(presence.isAway ? 1 : 0)
                 .opacity(presence.isAway ? 0.6 : 1)
             if let caption {
-                Text(caption)
+                Text(caption.full)
                     .font(.system(size: max(12, size * 0.17), weight: .semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
@@ -172,12 +173,23 @@ struct CallPictureInPictureOverlay: View, Equatable {
     }
 }
 
+/// What Picture in Picture says, in full and in the fewest words.
+private struct CallPictureInPictureCaption: Equatable {
+    let full: String
+    let short: String
+
+    init(_ full: String, short: String? = nil) {
+        self.full = full
+        self.short = short ?? full
+    }
+}
+
 /// The partner's place, or that they are in another app, as a small picture over their video, which opens
 /// toward the middle to say what the window says, such as "Mind Meld", as the avatar's notice does, and
 /// closes to the picture after a few seconds. It opens when Picture in Picture shows and each time the words
 /// change, and stays open while `staysOpen`, as the avatar does while the partner types.
 private struct CallPictureInPicturePlace: View {
-    let caption: String
+    let caption: CallPictureInPictureCaption
     let staysOpen: Bool
     let place: AppPlace?
     let isAway: Bool
@@ -200,12 +212,14 @@ private struct CallPictureInPicturePlace: View {
     var body: some View {
         Group {
             if isOpen {
-                // The window can be narrower than a game's name, so the words drop the picture before
-                // they shrink, and never grow a second line.
+                // The window can be narrower than the status or even a game's name, so the words drop
+                // the picture, then take the short words, before they shrink, and never grow a second line.
                 ViewThatFits(in: .horizontal) {
-                    words(withPicture: true, shrinks: false)
-                    words(withPicture: false, shrinks: false)
-                    words(withPicture: false, shrinks: true)
+                    words(caption.full, withPicture: true)
+                    words(caption.full, withPicture: false)
+                    words(caption.short, withPicture: true)
+                    words(caption.short, withPicture: false)
+                    words(caption.short, withPicture: false, shrinks: true)
                 }
                 .transition(.opacity)
             } else {
@@ -224,9 +238,9 @@ private struct CallPictureInPicturePlace: View {
         }
     }
 
-    private func words(withPicture: Bool, shrinks: Bool) -> some View {
+    private func words(_ text: String, withPicture: Bool, shrinks: Bool = false) -> some View {
         HStack(spacing: PaeoniaSpacing.space4 * badgeScale) {
-            Text(caption)
+            Text(text)
                 .font(.system(size: 11 * badgeScale, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
