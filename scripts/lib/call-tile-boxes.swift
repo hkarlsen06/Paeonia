@@ -65,7 +65,7 @@ enum Backdrop: String {
 
     func contains(_ c: (Int, Int, Int)) -> Bool {
         switch self {
-        case .plum: c.0 - c.1 >= 20 && c.2 - c.1 >= 10 && c.0 + 10 >= c.2
+        case .plum: c.0 - c.1 >= 12 && c.2 - c.1 >= 8 && c.0 + 10 >= c.2
         case .black: max(c.0, c.1, c.2) <= 40
         }
     }
@@ -98,21 +98,19 @@ func background(_ image: Bitmap, seeds: [(Int, Int)], backdrop: Backdrop) -> [Bo
 
 /// The boxes of the patches the background leaves, largest first. A box keeps only the rows and
 /// columns its patch fills at least a quarter of, so text that touches a tile, such as the status
-/// bar's, doesn't stretch it.
+/// bar's, doesn't stretch it, and a patch splits where it thins to less than that, so a button that
+/// sits across the gap between two tiles doesn't join them.
 func patches(_ image: Bitmap, background: [Bool], minimumShare: Double) -> [Box] {
     var label = [Bool](repeating: false, count: background.count)
     var boxes: [(Box, Int)] = []
+    let minimum = Int(minimumShare * Double(background.count))
     for start in 0..<background.count where !background[start] && !label[start] {
         var stack = [start]
+        var pixels: [(Int, Int)] = []
         label[start] = true
-        var rows = [Int](repeating: 0, count: image.height)
-        var columns = [Int](repeating: 0, count: image.width)
-        var count = 0
         while let i = stack.popLast() {
             let (x, y) = (i % image.width, i / image.width)
-            rows[y] += 1
-            columns[x] += 1
-            count += 1
+            pixels.append((x, y))
             for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
                 guard nx >= 0, ny >= 0, nx < image.width, ny < image.height else { continue }
                 let n = ny * image.width + nx
@@ -122,17 +120,45 @@ func patches(_ image: Bitmap, background: [Bool], minimumShare: Double) -> [Box]
                 }
             }
         }
-        guard Double(count) >= minimumShare * Double(background.count) else { continue }
-        func span(_ counts: [Int]) -> Range<Int> {
-            let full = (counts.max() ?? 0) / 4
-            let first = counts.firstIndex { $0 > full } ?? 0
-            let last = counts.lastIndex { $0 > full } ?? 0
-            return first..<(last + 1)
+        for across in split(pixels, by: \.0, size: image.width) {
+            for part in split(across, by: \.1, size: image.height) where part.count >= minimum {
+                let (xs, ys) = (span(part, by: \.0, size: image.width), span(part, by: \.1, size: image.height))
+                boxes.append((Box(x: xs.lowerBound, y: ys.lowerBound, w: xs.count, h: ys.count), part.count))
+            }
         }
-        let (across, down) = (span(columns), span(rows))
-        boxes.append((Box(x: across.lowerBound, y: down.lowerBound, w: across.count, h: down.count), count))
     }
     return boxes.sorted { $0.1 > $1.1 }.map(\.0)
+}
+
+/// How many of `pixels` share each value of `axis`.
+private func counts(_ pixels: [(Int, Int)], by axis: KeyPath<(Int, Int), Int>, size: Int) -> [Int] {
+    pixels.reduce(into: [Int](repeating: 0, count: size)) { $0[$1[keyPath: axis]] += 1 }
+}
+
+/// The lines along `axis` that `pixels` fill at least a quarter of the fullest one's.
+private func span(_ pixels: [(Int, Int)], by axis: KeyPath<(Int, Int), Int>, size: Int) -> Range<Int> {
+    let counts = counts(pixels, by: axis, size: size)
+    let full = (counts.max() ?? 0) / 4
+    let first = counts.firstIndex { $0 > full } ?? 0
+    let last = counts.lastIndex { $0 > full } ?? 0
+    return first..<(last + 1)
+}
+
+/// `pixels` in runs of lines along `axis` that each fill more than a quarter of the fullest one's.
+private func split(_ pixels: [(Int, Int)], by axis: KeyPath<(Int, Int), Int>, size: Int) -> [[(Int, Int)]] {
+    let counts = counts(pixels, by: axis, size: size)
+    let full = (counts.max() ?? 0) / 4
+    var run = [Int](repeating: -1, count: size)
+    var runs = 0
+    for line in 0..<size where counts[line] > full {
+        runs += line > 0 && run[line - 1] >= 0 ? 0 : 1
+        run[line] = runs - 1
+    }
+    var parts = [[(Int, Int)]](repeating: [], count: runs)
+    for pixel in pixels where run[pixel[keyPath: axis]] >= 0 {
+        parts[run[pixel[keyPath: axis]]].append(pixel)
+    }
+    return parts
 }
 
 /// A straight run of edge pixels: along `start..<end` at `at`.
@@ -171,18 +197,18 @@ func runs(_ image: Bitmap, in box: Box, horizontal: Bool, minimum: Int, threshol
 }
 
 /// The small picture in a top corner of `tile`: a top and a bottom edge of the same extent, with
-/// a side edge at each end, starting in the tile's top fifth.
+/// a side edge at each end, starting in the tile's top half.
 func inset(_ image: Bitmap, in tile: Box) -> Box? {
     let threshold = 28
     let horizontal = runs(image, in: tile, horizontal: true, minimum: tile.w / 12, threshold: threshold)
         .filter { $0.length < tile.w * 2 / 3 }
     let vertical = runs(image, in: tile, horizontal: false, minimum: tile.h / 25, threshold: threshold)
         .filter { $0.length < tile.h * 2 / 3 }
-    let tops = horizontal.filter { $0.at < tile.y + tile.h / 5 }
+    let tops = horizontal.filter { $0.at < tile.y + tile.h / 2 }
     var best: (Box, Int)?
     for top in tops {
         let tolerance = max(4, top.length / 15)
-        for bottom in horizontal where bottom.at > top.at + top.length / 4 && bottom.at < tile.y + tile.h * 3 / 5
+        for bottom in horizontal where bottom.at > top.at + top.length / 4 && bottom.at < tile.y + tile.h * 4 / 5
             && abs(bottom.start - top.start) <= tolerance && abs(bottom.end - top.end) <= tolerance {
             let span = bottom.at - top.at
             let reach = top.length / 3
@@ -269,22 +295,35 @@ for file in files {
                 format: "    inset: x %d y %d %dx%d ratio %.3f", small.x, small.y, small.w, small.h, small.ratio))
         }
     }
-    // The two largest in reading order as seen: top to bottom, then left to right.
-    let ordered = found.prefix(2).sorted { abs($0.0.y - $1.0.y) > 20 ? $0.0.y < $1.0.y : $0.0.x < $1.0.x }
+    let largest = Array(found.prefix(2))
     switch expect {
     case "own":
-        // This person's both cameras big, the partner in the strip before it.
-        guard let own = found.max(by: { $0.0.w * $0.0.h < $1.0.w * $1.0.h }) else { failed = true; continue }
+        // The partner's wide strip, then this person's tall picture with its wide inset.
+        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        let own = largest.max { $0.0.ratio > $1.0.ratio } ?? largest[0]
+        let strip = largest.first { $0.0.x != own.0.x || $0.0.y != own.0.y } ?? largest[1]
         check("own tile ratio", own.0.ratio, 0.73...0.77)
-        check("own tile share of the height", Double(own.0.h) / Double(bitmap.height), 0.58...0.68)
+        if turn == nil {
+            check("own tile share of the height", Double(own.0.h) / Double(bitmap.height), 0.58...0.68)
+        }
+        check("partner strip ratio", strip.0.ratio, 1.28...1.38)
         if let small = own.1 { check("inset ratio", small.ratio, 1.28...1.38) } else {
             print("  FAIL inset: not found")
             failed = true
         }
     case "partner":
-        guard ordered.count >= 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        // The partner's tall main picture first as seen, their wide one after it, and this person's
+        // wide preview in a corner of one of them.
+        guard largest.count == 2 else { print("  FAIL: fewer than two tiles"); failed = true; continue }
+        let ordered = largest.sorted { abs($0.0.y - $1.0.y) > 20 ? $0.0.y < $1.0.y : $0.0.x < $1.0.x }
         check("main tile ratio", ordered[0].0.ratio, 0.73...0.77)
         check("other tile ratio", ordered[1].0.ratio, 1.28...1.38)
+        if let preview = ordered.compactMap(\.1).first {
+            check("own preview ratio", preview.ratio, 1.28...1.38)
+        } else {
+            print("  FAIL own preview: not found")
+            failed = true
+        }
     default: break
     }
 }

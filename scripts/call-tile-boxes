@@ -12,9 +12,10 @@
 # turned sideways reads as the person sees it.
 #
 # --expect checks FaceTime's proportions for both cameras and exits 1 when one misses:
-#   own      this person's tile 3:4 (0.75 +- 0.02) and 58 to 68 percent of the height, with a
-#            4:3 inset (1.33 +- 0.05)
-#   partner  the first of the two largest tiles 3:4 and the second 4:3, in reading order as seen
+#   own      this person's tile 3:4 (0.75 +- 0.02), upright 58 to 68 percent of the height, with a
+#            4:3 inset (1.33 +- 0.05), and the partner's strip 4:3
+#   partner  the first of the two largest tiles as seen 3:4 and the second 4:3, with this person's
+#            preview 4:3 in a corner of one of them
 set -euo pipefail
 
 root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
