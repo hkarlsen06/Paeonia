@@ -10,6 +10,11 @@ struct PiccanteScreen: View {
     @AccessibilityPresentation(.controls) private var showsControls
     @State private var tutorial = false
     @State private var boardControls = false
+    /// The scroll view's visible height, which a finished game fits in.
+    @State private var visibleHeight: CGFloat = 0
+    /// The box's top in the column, and the height of the controls under it.
+    @State private var boxTop: CGFloat = 0
+    @State private var controlsHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -17,6 +22,9 @@ struct PiccanteScreen: View {
                 content(minimumHeight: viewModel.game?.phase == .choosing ? proxy.size.height : 0)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
+                visibleHeight = height
+            }
         }
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .navigationTitle("")
@@ -76,6 +84,7 @@ extension PiccanteScreen {
                 ProgressView().tint(.paeoniaAccentPrimary)
             }
         }
+        .coordinateSpace(.named(Self.column))
         .frame(minHeight: max(0, minimumHeight - PaeoniaSpacing.screenHorizontalPadding * 2))
         // The inner animation wins when both change, so the game arriving is a plain crossfade.
         .animation(PaeoniaMotion.stateChange, value: loadStage)
@@ -110,8 +119,14 @@ extension PiccanteScreen {
             VStack(spacing: PaeoniaSpacing.space16) {
                 status
                 box(game)
-                    .frame(maxWidth: 480)
+                    .frame(maxWidth: 480, maxHeight: resultBoxSide)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.column)).minY } action: { top in
+                        boxTop = top
+                    }
                 controls(game)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) { controlsHeight = height }
+                    }
                     // A turn, a sniff or a failed send adds or removes a control. The rest glide to make room.
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: game)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.heldTile)
@@ -119,6 +134,23 @@ extension PiccanteScreen {
             }
         }
     }
+
+    /// The result shows with its buttons. At accessibility sizes the column scrolls instead.
+    private var fitsResult: Bool {
+        viewModel.game?.phase == .finished && viewModel.noteRevealed && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    private static let column = "piccante.column"
+
+    /// The box gives up the room the note and the buttons under it need, so the result fits on one screen.
+    private var resultBoxSide: CGFloat? {
+        guard fitsResult else { return nil }
+        let column = visibleHeight - PaeoniaSpacing.screenHorizontalPadding * 2
+        let room = column - boxTop - PaeoniaSpacing.space16 - controlsHeight
+        return max(Self.smallestResultBox, room)
+    }
+
+    private static let smallestResultBox: CGFloat = 160
 
     /// The spinner, the failure or the game. Moving between them is a crossfade.
     private var loadStage: String {
@@ -290,6 +322,7 @@ extension PiccanteScreen {
             .disabled(viewModel.isSaving)
             .accessibilityIdentifier("piccante.rematch")
         }
+        GamePlaySomethingElseButton()
     }
 }
 

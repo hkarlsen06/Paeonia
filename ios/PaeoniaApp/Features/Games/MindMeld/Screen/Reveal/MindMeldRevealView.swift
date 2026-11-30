@@ -236,8 +236,10 @@ struct MindMeldRevealView: View {
                 case .near:
                     if viewModel.game?.isFinished == true { playAgainButton } else { nextRoundButton }
                     if viewModel.resolution.canCount { countItButton }
+                    if viewModel.game?.isFinished == true { GamePlaySomethingElseButton() }
                 case .meld, .gotAway:
                     playAgainButton
+                    GamePlaySomethingElseButton()
                 }
             }
             .opacity(timeline.actionsShown ? 1 : 0)

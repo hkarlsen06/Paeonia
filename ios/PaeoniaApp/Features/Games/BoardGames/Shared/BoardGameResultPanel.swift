@@ -7,7 +7,6 @@ struct BoardGameResultPanel: View {
     let content: BoardGameResultContent
     let partner: BoardGamePlayerInfo
     let onPrimary: () -> Void
-    let onLeave: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -54,18 +53,7 @@ struct BoardGameResultPanel: View {
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
             .accessibilityIdentifier("boardGames.result.primary")
-            Button {
-                PaeoniaHaptics.selection()
-                onLeave()
-            } label: {
-                Label {
-                    Text(.boardGamesResultPlaySomethingElse)
-                } icon: {
-                    Image(systemName: "chevron.backward")
-                }
-            }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .accessibilityIdentifier("boardGames.result.leave")
+            GamePlaySomethingElseButton()
         }
     }
 
@@ -87,7 +75,7 @@ private struct BoardGameResultPreview: View {
     let content: BoardGameResultContent
 
     var body: some View {
-        BoardGameResultPanel(content: content, partner: BoardGamePreviewData.partner, onPrimary: {}, onLeave: {})
+        BoardGameResultPanel(content: content, partner: BoardGamePreviewData.partner, onPrimary: {})
         .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(.paeoniaBackgroundSecondary)

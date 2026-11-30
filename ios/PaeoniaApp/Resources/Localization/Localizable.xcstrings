@@ -4831,24 +4831,6 @@
         }
       }
     },
-    "boardGames.result.playSomethingElse" : {
-      "comment" : "Quiet button under Play again on a finished board game. Goes back to the Games tab to pick another game.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Play something else"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spill noe annet"
-          }
-        }
-      }
-    },
     "boardGames.result.title.draw" : {
       "comment" : "Result title when the game ended without a winner.",
       "extractionState" : "manual",
@@ -22683,6 +22665,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dette valgte %@"
+          }
+        }
+      }
+    },
+    "games.playSomethingElse" : {
+      "comment" : "Quiet button under Play again when a game has ended. Goes back to the Games tab to pick another game.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play something else"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spill noe annet"
           }
         }
       }
@@ -41160,7 +41160,7 @@
       }
     },
     "piccante.note.from" : {
-      "comment" : "Signature on a note from the partner. The placeholder is the private partner name.",
+      "comment" : "Who wrote the note, next to its heading on the same line. The placeholder is the private partner name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

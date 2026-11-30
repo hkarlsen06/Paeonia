@@ -50,6 +50,8 @@ struct StoryChainActionBar: View {
             if reveal.actionsShown, let finished = viewModel.finished {
                 continueButton(finished)
                     .transition(rise)
+                GamePlaySomethingElseButton()
+                    .transition(rise)
             }
         case .loading, .needsSetup, .preparing, .chooseOpening, .waitingForOpening, .waitingToSync, .writing,
              .waitingForLine, .waitingForName:

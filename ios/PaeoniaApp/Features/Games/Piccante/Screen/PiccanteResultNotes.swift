@@ -23,14 +23,18 @@ struct PiccanteResultNotes: View {
 
     private func notePaper(_ note: String, chili: PiccanteChili) -> some View {
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            Text(heading(for: chili))
-                .font(PaeoniaTypography.caption.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space4) {
+                Text(heading(for: chili))
+                    .fontWeight(.semibold)
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+                Text(.piccanteNoteFrom(partnerName))
+            }
+            .font(PaeoniaTypography.caption)
             Text(verbatim: note)
                 .font(Font.system(.body, design: .serif))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(.piccanteNoteFrom(partnerName))
-                .font(PaeoniaTypography.caption)
         }
         .foregroundStyle(PiccanteNoteColors.ink)
         .multilineTextAlignment(.leading)
