@@ -1,33 +1,37 @@
 #!/usr/bin/env bash
-# Drives the developer's own iPhone and iPad, each on its own, for anything a
-# real device shows better than a simulator. They are signed in as the two
-# partners of a couple on api.paeonia.no. docs/agent-guides/devices.md says
-# when to use them and what to leave alone.
+# Drives the developer's own iPhone and iPad, and the spare DevPhone, each on
+# its own, for anything a real device shows better than a simulator.
+# docs/agent-guides/devices.md says who each is signed in as, when to use them
+# and what to leave alone.
 #
 #   scripts/devices status                       which device is connected, and who holds it
-#   scripts/devices install [iphone] [ipad]      build this worktree for devices, then install
+#   scripts/devices install [<device>...]        build this worktree for devices, then install
 #                                                and launch on the ones named, or on every
 #                                                connected one
-#   scripts/devices <iphone|ipad> <command...>   one agent-device command on that device
-#   scripts/devices logs <iphone|ipad> <start> [category]
+#   scripts/devices <device> <command...>        one agent-device command on that device
+#   scripts/devices logs <device> <start> [category]
 #                                                collect its system log since <start>
 #                                                ("YYYY-MM-DD HH:MM:SS") and print Paeonia's
 #                                                lines, or one category's, such as CallStats
-#   scripts/devices release [iphone] [ipad]      close the sessions, restart a running Paeonia
+#   scripts/devices release [<device>...]        close the sessions, restart a running Paeonia
 #                                                and give the devices back
 #
-# Each device has its own lock (scripts/lock device-iphone, device-ipad), so two
-# worktrees can each drive one, and a session frees itself 10 minutes after its
-# last command. agent-device commands take points, the screenshot's pixels
-# divided by the screen's scale (3 on the iPhone, 2 on the iPad). `logs` needs
+# <device> is iphone, ipad or devphone. Each has its own lock (scripts/lock
+# device-iphone, device-ipad, device-devphone), so worktrees can each drive
+# one, and a session frees itself 10 minutes after its last command.
+# agent-device commands take points, the screenshot's pixels divided by the
+# screen's scale (3 on an iPhone, 2 on the iPad). `logs` needs
 # a USB cable and root for `log collect`: it uses `sudo -n`, and opens the macOS
 # password dialog only when sudo asks for a password.
 set -euo pipefail
 
+DEVICES=(iphone ipad devphone)
 IPHONE_NAME="Cold Harbor"
 IPHONE_UDID="00008160-0006155E2628000A"
 IPAD_NAME="Allentown"
 IPAD_UDID="00008112-000E04523C06201E"
+DEVPHONE_NAME="DevPhone 18 Pro"
+DEVPHONE_UDID="00008160-0002228C36A0000A"
 BUNDLE_ID="no.paeonia.app"
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -35,7 +39,7 @@ PRODUCTION_BACKEND="https://api.paeonia.no"
 STATE_ROOT="$(git rev-parse --path-format=absolute --git-common-dir)/paeonia-devices"
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -43,7 +47,16 @@ udid_of() {
   case "$1" in
     iphone) echo "$IPHONE_UDID" ;;
     ipad) echo "$IPAD_UDID" ;;
-    *) echo "devices: say iphone or ipad, not '$1'" >&2; exit 2 ;;
+    devphone) echo "$DEVPHONE_UDID" ;;
+    *) echo "devices: say iphone, ipad or devphone, not '$1'" >&2; exit 2 ;;
+  esac
+}
+
+name_of() {
+  case "$1" in
+    iphone) echo "$IPHONE_NAME" ;;
+    ipad) echo "$IPAD_NAME" ;;
+    devphone) echo "$DEVPHONE_NAME" ;;
   esac
 }
 
@@ -116,10 +129,10 @@ agent_device() {
 cmd_status() {
   local connected
   connected="$(connected_udids)"
-  for device in iphone ipad; do
+  for device in "${DEVICES[@]}"; do
     local udid name
     udid="$(udid_of "$device")"
-    name=$([[ $device == iphone ]] && echo "$IPHONE_NAME" || echo "$IPAD_NAME")
+    name="$(name_of "$device")"
     if grep -qx "$udid" <<<"$connected"; then
       echo "$device: $name connected"
     else
@@ -133,10 +146,10 @@ cmd_status() {
 cmd_install() {
   local targets=("$@")
   if [[ $# -eq 0 ]]; then
-    for device in iphone ipad; do
+    for device in "${DEVICES[@]}"; do
       is_connected "$(udid_of "$device")" && targets+=("$device")
     done
-    [[ ${#targets[@]} -gt 0 ]] || { echo "devices: neither device is connected" >&2; exit 1; }
+    [[ ${#targets[@]} -gt 0 ]] || { echo "devices: no device is connected" >&2; exit 1; }
   fi
   for device in "${targets[@]}"; do
     require_connected "$device"
@@ -208,7 +221,7 @@ cmd_logs() {
 }
 
 cmd_release() {
-  local targets=(iphone ipad)
+  local targets=("${DEVICES[@]}")
   [[ $# -gt 0 ]] && targets=("$@")
   for device in "${targets[@]}"; do
     udid_of "$device" >/dev/null
@@ -228,7 +241,7 @@ cmd_release() {
 case "${1:-}" in
   status) cmd_status ;;
   install) shift; cmd_install "$@" ;;
-  iphone | ipad) cmd_drive "$@" ;;
+  iphone | ipad | devphone) cmd_drive "$@" ;;
   logs) shift; cmd_logs "$@" ;;
   release) shift; cmd_release "$@" ;;
   *) usage ;;
