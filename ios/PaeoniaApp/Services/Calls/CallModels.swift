@@ -13,16 +13,17 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var isVideo = false
     var isMuted = false
     var audioRoute: CallAudioRoute = .receiver
-    var isCameraOn = false
-    /// The partner's camera as their phone reports it (`CallCameraState`).
-    var partnerCamera = CallCameraState.off
-    /// The width of the partner's video over its height, as their phone is held. Nil until the
-    /// first frame arrives. The bubble takes this shape, so it shows the whole picture.
-    var partnerVideoAspectRatio: CGFloat?
-    /// The width of this person's own video over its height, as the phone is held. Nil until the
-    /// camera's first frame. The viewfinder takes this shape, so it shows what the partner sees.
-    var localVideoAspectRatio: CGFloat?
-    var isUsingFrontCamera = true
+    /// What this person asked of their cameras.
+    var camera = CallCameraChoice()
+    /// What this phone's cameras do and send.
+    var localCameras = CallLocalCameras()
+    /// The width of each of this person's camera lanes over its height, as the phone is held. Nil
+    /// until the lane's first frame. The viewfinder takes the main lane's shape, so it shows what
+    /// the partner sees.
+    var localAspectRatios = CallByLane<CGFloat?>(repeating: nil)
+    /// The partner's cameras as their phone reports them.
+    var partnerCameras = CallCameraSending.off
+    var partnerPictures = CallByLane(repeating: CallPicture())
     /// This person's screen share (`CallScreenCapture`).
     var screenShare = CallScreenShare.off
     var isPartnerSharingScreen = false
@@ -34,9 +35,6 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var isPartnerScreenStalled = false
     /// Set while the call's connection is weak, and says whose end is weak. Nil while it is fine.
     var weakConnection: CallWeakSide?
-    /// The partner's camera is on, but no new frame has arrived for a moment, so the last one would
-    /// stand still. The screens show it blurred instead.
-    var isPartnerVideoStalled = false
     /// Why the call screen offers to turn this person's camera off, or nil when it does not.
     var cameraOffSuggestion: CallCameraOffSuggestion?
     /// What the call says about a photo of the call for a few seconds.
@@ -79,9 +77,23 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         direction == .outgoing && (phase == .ended(.noAnswer) || phase == .ended(.couldNotRing))
     }
 
-    /// The partner's video has a window: their camera sends, or iOS paused it for a moment.
+    /// The partner's video has a window: a camera of theirs sends, or iOS paused it for a moment.
     var isPartnerCameraOn: Bool {
-        partnerCamera != .off
+        partnerCameras.isOn
+    }
+
+    /// The partner's main camera lane, which the screens show.
+    var partnerMainCamera: CallCameraState {
+        partnerCameras.states[partnerCameras.main]
+    }
+
+    var partnerMainPicture: CallPicture {
+        partnerPictures[partnerCameras.main]
+    }
+
+    /// The shape of this person's main camera lane, which their viewfinder shows.
+    var localMainAspectRatio: CGFloat? {
+        localAspectRatios[localCameras.sending.main]
     }
 
     /// A voice call on the phone's own earpiece or speaker, which the person may hold to their ear.
@@ -89,7 +101,7 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// speaker's sound to the earpiece. An incoming ring is not held to the ear.
     var usesProximitySensor: Bool {
         let isOnPhone = audioRoute == .receiver || audioRoute == .speaker
-        guard isOnPhone, !isCameraOn, !isPartnerCameraOn, !isSharingScreen, !isPartnerSharingScreen
+        guard isOnPhone, !camera.isOn, !isPartnerCameraOn, !isSharingScreen, !isPartnerSharingScreen
         else { return false }
         return switch phase {
         case .ringing: direction == .outgoing
@@ -228,13 +240,23 @@ nonisolated enum CallVideoSource: Equatable, Sendable {
     case partnerScreen
 }
 
-/// The partner's camera, as their phone reports it over the relay.
+/// One of the partner's camera lanes, as their phone reports it over the relay.
 nonisolated enum CallCameraState: Equatable, Sendable {
     case off
     case on
     /// The camera is on, but iOS stopped it for now, such as when the partner left the app without
     /// Picture in Picture or another app took the camera. It sends again by itself.
     case paused
+}
+
+/// What one of the partner's camera lanes shows here.
+nonisolated struct CallPicture: Equatable, Sendable {
+    /// The width of the lane's video over its height, as their phone is held. Nil until the first
+    /// frame arrives. The bubble takes this shape, so it shows the whole picture.
+    var aspectRatio: CGFloat?
+    /// The lane sends, but no new frame has arrived for a moment, so the last one would stand
+    /// still. The screens show it blurred instead.
+    var isStalled = false
 }
 
 /// Whose end of the call has the weak connection.

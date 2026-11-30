@@ -81,12 +81,12 @@ final class CallEngine {
     let backend = CallBackend()
     let deviceID = CallDeviceID.current
     let system: any CallSystem
-    let partnerVideo = CallVideoFeed(historySide: CallMotion.longerSide)
-    let localVideo = CallVideoFeed(historySide: CallMotion.longerSide)
+    let partnerCameraFeeds = CallCameraFeeds()
+    let localCameraFeeds = CallCameraFeeds()
     let partnerScreen = CallVideoFeed(historySide: CallMotion.longerSide)
     let sounds = CallSoundPlayer()
     private(set) lazy var pictureInPicture = CallPictureInPicture(
-        partner: partnerVideo, partnerScreen: partnerScreen,
+        partner: partnerCameraFeeds, partnerScreen: partnerScreen,
         restored: { [weak self] in self?.center?.returnedFromPictureInPicture?($0) })
     var run: CallRun?
     /// Calls that rang on this phone in this run of the app. The push and the live query can both
@@ -119,9 +119,13 @@ final class CallEngine {
     func start() {
         CallAudio.configureAtLaunch(sounds: sounds)
         system.start(delegate: self)
-        partnerVideo.onFrameSize = { [weak self] size in self?.partnerVideoSizeChanged(size) }
-        localVideo.onFrameSize = { [weak self] size in self?.localVideoSizeChanged(size) }
-        partnerVideo.onStallChange = { [weak self] isStalled in self?.partnerVideoStallChanged(isStalled) }
+        for lane in CallCameraLane.allCases {
+            let partner = partnerCameraFeeds.lanes[lane]
+            partner.onFrameSize = { [weak self] size in self?.partnerVideoSizeChanged(size, on: lane) }
+            partner.onStallChange = { [weak self] isStalled in self?.partnerVideoStallChanged(isStalled, on: lane) }
+            let local = localCameraFeeds.lanes[lane]
+            local.onFrameSize = { [weak self] size in self?.localVideoSizeChanged(size, on: lane) }
+        }
         partnerScreen.onFrameSize = { [weak self] size in self?.partnerScreenSizeChanged(size) }
         partnerScreen.onStallChange = { [weak self] isStalled in self?.partnerScreenStallChanged(isStalled) }
         pushRegistry = CallPushRegistry(
@@ -174,7 +178,7 @@ final class CallEngine {
             phase: run.machine.phase,
             isVideo: isVideo,
             audioRoute: CallAudio.currentRoute(),
-            isCameraOn: isCameraOn,
+            camera: CallCameraChoice(isOn: isCameraOn),
             ringsInApp: ringsInApp
         )
         for effect in effects {
@@ -248,12 +252,11 @@ final class CallEngine {
             role: run.role,
             servers: servers,
             backend: backend,
-            partnerFeed: partnerVideo,
-            localFeed: localVideo,
+            partnerCameraFeeds: partnerCameraFeeds.lanes,
+            localCameraFeeds: localCameraFeeds.lanes,
             partnerScreenFeed: partnerScreen,
             isMuted: session?.isMuted ?? false,
-            isCameraOn: session?.isCameraOn ?? false,
-            isFrontCamera: session?.isUsingFrontCamera ?? true,
+            camera: session?.camera ?? CallCameraChoice(),
             heat: run.power?.state.heat ?? .normal,
             camerasShown: camerasShown
         )
@@ -270,17 +273,13 @@ final class CallEngine {
             send(isConnected ? .connected : .connectionLost, to: run)
         }
         media.onPartnerReturned = { [weak self, weak run] in if let self, let run { send(.partnerReturned, to: run) } }
-        media.onPartnerCamera = { [weak self, weak run] state in
-            guard let self, let run else { return }
-            partnerCameraChanged(state, in: run)
-        }
         watchConnection(of: media, in: run)
         watchScreens(of: media, in: run)
         watchPhotos(of: media, in: run)
         watchHearts(of: media, in: run)
         watchTogether(of: media, in: run)
         watchSleep(of: media, in: run)
-        watchBackCamera(of: media, in: run)
+        watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
         return media
     }
@@ -422,8 +421,17 @@ private extension CallPhase {
 }
 
 private extension CallEngine {
-    /// The back camera's zoom and flashlight, which the call screen shows (`CallCenter.backCamera`).
-    func watchBackCamera(of media: CallMediaSession, in run: CallRun) {
+    /// Both phones' cameras, and the back camera's zoom and flashlight, which the call screen shows
+    /// (`CallCenter.backCamera`).
+    func watchCameras(of media: CallMediaSession, in run: CallRun) {
+        media.onPartnerCameras = { [weak self, weak run] sending in
+            guard let self, let run else { return }
+            partnerCamerasChanged(sending, in: run)
+        }
+        media.onLocalCameras = { [weak self, weak run] cameras in
+            guard let self, let run else { return }
+            localCamerasChanged(cameras, in: run)
+        }
         media.onBackCamera = { [weak self, weak run] backCamera in
             guard let self, let run, run === self.run else { return }
             center?.backCamera = backCamera

@@ -60,7 +60,7 @@
       "Robin's phone rings for a video call, and your own camera fills the screen", phase: .ringing
     ) {
       $0.isVideo = true
-      $0.isCameraOn = true
+      $0.camera.isOn = true
     }
     static let callIncomingVideo = screen(
       "call-incoming-video", "Call · incoming video call",
@@ -92,22 +92,22 @@
     static let callActiveVideo = screen(
       "call-active-video", "Call · video", "Both cameras on", phase: DeveloperCallFixture.active
     ) {
-      $0.isCameraOn = true
-      $0.partnerCamera = .on
-      $0.partnerVideoAspectRatio = 9.0 / 16
+      $0.camera.isOn = true
+      $0.partnerCameras = .oneCamera(.on)
+      $0.partnerPictures.first.aspectRatio = 9.0 / 16
     }
     static let callVideoOwnCamera = screen(
       "call-video-own-camera", "Call · your camera only", "Your camera on, Robin's off",
       phase: DeveloperCallFixture.active
-    ) { $0.isCameraOn = true }
+    ) { $0.camera.isOn = true }
     static let callVideoBackCamera = screen(
       "call-video-back-camera", "Call · back camera", "Your back camera on, with the flashlight and the zoom slider",
       phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
     ) {
-      $0.isCameraOn = true
-      $0.partnerCamera = .on
-      $0.partnerVideoAspectRatio = 9.0 / 16
-      $0.isUsingFrontCamera = false
+      $0.camera.isOn = true
+      $0.partnerCameras = .oneCamera(.on)
+      $0.partnerPictures.first.aspectRatio = 9.0 / 16
+      $0.camera.mode = .single(.back)
     }
     static let callReconnecting = screen(
       "call-reconnecting", "Call · reconnecting", "The connection dropped and the phones try again",
@@ -163,9 +163,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         presentation: .small, game: true, partnerPlays: true)
     }
@@ -177,9 +177,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         presentation: .small, partnerOpensGame: true)
     }
@@ -190,9 +190,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         presentation: .small, partnerLeavesGame: true)
     }
@@ -204,9 +204,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         partnerOpensGame: true)
     }
@@ -225,9 +225,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         partnerPlays: true)
     }
@@ -238,9 +238,9 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
         },
         game: true, partnerMoves: true)
     }
@@ -253,10 +253,10 @@
     ) { _ in
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
-          $0.isCameraOn = true
-          $0.partnerCamera = .on
-          $0.partnerVideoAspectRatio = 9.0 / 16
-          $0.isUsingFrontCamera = false
+          $0.camera.isOn = true
+          $0.partnerCameras = .oneCamera(.on)
+          $0.partnerPictures.first.aspectRatio = 9.0 / 16
+          $0.camera.mode = .single(.back)
         },
         backCamera: DeveloperCallFixture.backCamera, game: true, partnerMoves: true,
         partnerPlays: true)
@@ -335,7 +335,7 @@
     static let startedAt = Date.now.addingTimeInterval(-252)
     static let active = CallPhase.active(since: startedAt)
     static let callID = UUID(uuidString: "ca11ca11-0000-4000-8000-000000000001") ?? UUID()
-    /// The back camera as `CallCamera` starts it: at 1×, with the flashlight off.
+    /// The back camera as `CallCameras` starts it: at 1×, with the flashlight off.
     static let backCamera = CallBackCamera(
       zoom: CameraZoom(range: 0.5...10, stops: [1, 2, 5], factor: 1),
       isTorchOn: false
@@ -361,9 +361,9 @@
 
     /// Both cameras on, Robin's held upright.
     static func bothCameras(_ session: inout CallSession) {
-      session.isCameraOn = true
-      session.partnerCamera = .on
-      session.partnerVideoAspectRatio = 9.0 / 16
+      session.camera.isOn = true
+      session.partnerCameras = .oneCamera(.on)
+      session.partnerPictures.first.aspectRatio = 9.0 / 16
     }
 
     /// Robin shares their phone's screen, held upright or, with `wide`, on its side.
@@ -596,8 +596,9 @@
     func end() {}
     func setMuted(_: Bool) {}
     func toggleSpeaker() {}
-    func setCameraOn(_ isOn: Bool) { center?.session?.isCameraOn = isOn }
+    func setCameraOn(_ isOn: Bool) { center?.session?.camera.isOn = isOn }
     func flipCamera() {}
+    func setBothCameras(_: Bool) {}
     func refreshCallContext() {}
     func holdEnded() {}
 

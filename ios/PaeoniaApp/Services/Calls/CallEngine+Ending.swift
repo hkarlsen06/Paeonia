@@ -124,8 +124,8 @@ extension CallEngine {
         center?.backCamera = nil
         sounds.stopAll()
         CallAudio.stopEngine()
-        partnerVideo.clear()
-        localVideo.clear()
+        partnerCameraFeeds.clear()
+        localCameraFeeds.clear()
         partnerScreen.clear()
         CallSoundHistory.shared.clear()
     }

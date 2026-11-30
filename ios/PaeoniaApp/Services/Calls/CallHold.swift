@@ -14,12 +14,12 @@ nonisolated enum CallHold: UInt8, Sendable {
     /// The turn a camera frame needs, from WebRTC's own table for the front and back cameras.
     /// WebRTC reads the app's interface orientation, and Paeonia stays upright on an iPhone, so
     /// without this every camera frame says portrait.
-    func cameraRotation(front: Bool) -> LKRTCVideoRotation {
+    func cameraRotation(_ lens: CallCameraLens) -> LKRTCVideoRotation {
         switch self {
         case .portrait: ._90
         case .upsideDown: ._270
-        case .left: front ? ._180 : ._0
-        case .right: front ? ._0 : ._180
+        case .left: lens == .front ? ._180 : ._0
+        case .right: lens == .front ? ._0 : ._180
         }
     }
 

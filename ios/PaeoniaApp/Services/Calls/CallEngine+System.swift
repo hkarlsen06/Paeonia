@@ -182,7 +182,7 @@ extension CallEngine: CallSystemDelegate {
     /// off does not turn it into an audio call there.
     func reportCapabilities(of run: CallRun) {
         guard let session = center?.session else { return }
-        let hasVideo = session.isVideo || session.isCameraOn || session.isPartnerCameraOn
+        let hasVideo = session.isVideo || session.camera.isOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
         system.reportUpdated(run.conversationID, hasVideo: hasVideo)
     }

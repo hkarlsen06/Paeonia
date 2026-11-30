@@ -44,8 +44,8 @@ extension CallEngine {
 
     private func feed(of source: CallVideoSource) -> CallVideoFeed {
         switch source {
-        case .local: localVideo
-        case .partner: partnerVideo
+        case .local: localCameraFeeds.main
+        case .partner: partnerCameraFeeds.main
         case .partnerScreen: partnerScreen
         }
     }

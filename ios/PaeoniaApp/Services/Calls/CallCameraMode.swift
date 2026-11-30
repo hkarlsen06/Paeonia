@@ -76,6 +76,11 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var isSharingScreen: Bool
     var isSleepModeOn: Bool
     var heat: CallHeat
+    /// How big the partner's phone shows this phone's cameras, as it says (`CallSignal.Message.shown`).
+    /// Large until it has, so a call starts sharp.
+    var shownByPartner = CallShownSize.large
+    /// How big this phone shows its own cameras (`CallCamerasShown.own`).
+    var shownHere = CallShownSize.small
 }
 
 /// What the cameras do under the conditions (`CallCameraPolicy`). The limits come with it, so
@@ -88,8 +93,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var bothBlock: CallBothCamerasBlock?
     /// What each camera that runs may send.
     var limits: CallVideoLimits
-    /// Each camera captures about 640x480 instead of 1080p, in the same shape, because the partner
-    /// shows it small beside a shared screen and dimmed in sleep mode.
+    /// Each camera captures about 640x480 instead of 1080p, in the same shape: beside a shared
+    /// screen, in sleep mode, and while the partner shows the cameras small and this person doesn't
+    /// show their own big.
     var capturesSmall: Bool
 
     static let off = CallCameraPlan(mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false)
@@ -115,8 +121,15 @@ nonisolated enum CallCameraPolicy {
             mode: mode,
             bothBlock: block,
             limits: limits(of: mode, conditions),
-            capturesSmall: conditions.isSharingScreen || conditions.isSleepModeOn
+            capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small
         )
+    }
+
+    /// A share keeps the cameras small however either phone shows them, because the screen comes
+    /// first. Otherwise they are large while either phone shows them large.
+    private static func shown(_ conditions: CallCameraConditions) -> CallShownSize {
+        if conditions.isSharingScreen { return .small }
+        return conditions.shownHere == .large ? .large : conditions.shownByPartner
     }
 
     /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
@@ -125,7 +138,7 @@ nonisolated enum CallCameraPolicy {
         if mode?.isBoth == true { return .eachOfBothCameras }
         return conditions.isSleepModeOn
             ? .sleep
-            : CallVideoLimits(heat: conditions.heat, besideScreen: conditions.isSharingScreen)
+            : CallVideoLimits(heat: conditions.heat, shown: shown(conditions))
     }
 }
 
@@ -183,7 +196,18 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
         self.main = main
     }
 
+    /// One camera on the first lane, as a phone sends it that ran no other.
+    static func oneCamera(_ state: CallCameraState) -> Self {
+        Self(states: CallByLane(first: state, second: .off), main: .first)
+    }
+
     var isOn: Bool {
         states.firstLane { $0 != .off } != nil
     }
+}
+
+/// This phone's cameras: what they do under the conditions, and what each lane sends.
+nonisolated struct CallLocalCameras: Equatable, Sendable {
+    var plan = CallCameraPlan.off
+    var sending = CallCameraSending.off
 }

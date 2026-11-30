@@ -171,7 +171,7 @@ nonisolated struct CallCamerasShown: Equatable, Sendable {
 nonisolated struct CallVideoLimits: Equatable, Sendable {
     var maxBitsPerSecond: Int
     /// How much WebRTC shrinks the picture before it encodes it. The camera captures 1080p, or
-    /// about 640x480 while the partner shows it small and in sleep mode (`CallCamera`), and the
+    /// about 640x480 while the partner shows it small and in sleep mode (`CallCameras`), and the
     /// screen about 1280x720's pixel count (`CallScreenCapture`).
     var scaleDown: Double
     /// Also the camera's capture rate, because capturing costs heat too, and the most frames a
@@ -204,7 +204,7 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
         }
     }
 
-    /// The camera the partner shows small, which captures about 640x480 (`CallCamera`), more than a
+    /// The camera the partner shows small, which captures about 640x480 (`CallCameras`), more than a
     /// 104 by 152 point preview shows even on an iPhone's 3x screen. It sends 15 frames a second,
     /// and a warm or hot phone lowers it before a shared screen beside it: 10 frames a second and
     /// 400 kbps when warm, and half its size at 150 kbps when hot.
@@ -217,7 +217,7 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     }
 
     /// The camera in sleep mode, which captures small as it does when the partner shows it small
-    /// (`CallCamera`), about 640x360, and sends half of that, about 320x180, at 20 frames a second
+    /// (`CallCameras`), about 640x360, and sends half of that, about 320x180, at 20 frames a second
     /// and up to 150 kbps. The partner sees it dimmed under black, where a soft picture that moves
     /// smoothly looks better than a sharp one that jumps. That is the same pixels each second as
     /// 640x360 at 5, a fifty-fourth of 1080p at 30's and a seventh of a hot phone's 540p at 15, so a

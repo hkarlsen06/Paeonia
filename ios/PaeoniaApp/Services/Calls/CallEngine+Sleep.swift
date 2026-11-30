@@ -144,8 +144,8 @@ extension CallEngine {
     /// Both cameras, and with `sample` the picture this phone's camera sends now.
     private func cameraLine(sending sample: CallStatsSample? = nil) -> String {
         guard let session = center?.session else { return "camera unknown" }
-        let sent = session.isCameraOn ? sample?.camera.sentLine ?? "" : ""
-        return "camera \(session.isCameraOn ? "on" : "off")\(sent), partner's camera \(session.partnerCamera)"
+        let sent = session.camera.isOn ? sample?.camera.sentLine ?? "" : ""
+        return "camera \(session.camera.isOn ? "on" : "off")\(sent), partner's camera \(session.partnerMainCamera)"
     }
 
     private func powerLine(of run: CallRun) -> String {

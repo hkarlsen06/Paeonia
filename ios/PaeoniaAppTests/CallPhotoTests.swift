@@ -115,8 +115,8 @@ struct CallPhotoTests {
     @Test
     func aWideScreenThatIsNotTurnedTakesAWidePhoto() throws {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
-        session.partnerCamera = .on
-        session.partnerVideoAspectRatio = 16 / 9
+        session.partnerCameras = .oneCamera(.on)
+        session.partnerPictures.first.aspectRatio = 16 / 9
         let layout = try #require(CallPhotoLayout(
             stage: CallStage(main: .partner, previews: []), session: session, corner: .initial, turn: .none,
             screen: CGSize(width: 1_194, height: 834)))
@@ -132,10 +132,10 @@ struct CallPhotoTests {
         partnerAspectRatio: CGFloat? = nil
     ) throws -> CallPhotoLayout {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
-        session.isCameraOn = true
-        session.partnerCamera = .on
+        session.camera.isOn = true
+        session.partnerCameras = .oneCamera(.on)
         // The partner holds their phone the way this person holds theirs.
-        session.partnerVideoAspectRatio = partnerAspectRatio ?? (arrangement.isSideways ? 16 / 9 : 9 / 16)
+        session.partnerPictures.first.aspectRatio = partnerAspectRatio ?? (arrangement.isSideways ? 16 / 9 : 9 / 16)
         session.isPartnerSharingScreen = true
         session.partnerScreenAspectRatio = 9 / 19.5
         return try #require(CallPhotoLayout(

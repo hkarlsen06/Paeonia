@@ -2,8 +2,9 @@ import Foundation
 @preconcurrency import LiveKitWebRTC
 
 /// One of the two streams a phone sends its cameras on. A lane carries whichever lens the sender
-/// puts on it, and it keeps its media section and its track for the whole call.
-nonisolated enum CallCameraLane: CaseIterable, Hashable, Sendable {
+/// puts on it, and it keeps its media section and its track for the whole call. The raw value is
+/// its name in the relay's `camera` message (`CallSignal`).
+nonisolated enum CallCameraLane: String, CaseIterable, Codable, Hashable, Sendable {
     case first
     case second
 }

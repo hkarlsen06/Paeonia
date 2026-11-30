@@ -153,7 +153,7 @@ nonisolated struct CallStageLayout {
                 center: onScreen(CGPoint(x: fitted.frame.midX, y: fitted.frame.midY)), size: fitted.frame.size)
             pill = fitted.pill.map { PillSlot(center: onScreen($0.center), maxWidth: $0.maxWidth) }
         } else if let main = stage.main {
-            let ratio = main == .local ? session.localVideoAspectRatio : session.partnerVideoAspectRatio
+            let ratio = main == .local ? session.localMainAspectRatio : session.partnerMainPicture.aspectRatio
             tiles[main] = Tile(center: middle, size: Self.camera(ratio, on: seen))
         }
         for (source, rect) in zip(previews, rects) {

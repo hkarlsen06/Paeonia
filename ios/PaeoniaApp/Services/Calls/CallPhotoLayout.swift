@@ -122,7 +122,7 @@ nonisolated extension CallVideoSource {
     func hasPicture(in session: CallSession) -> Bool {
         switch self {
         case .local: true
-        case .partner: session.partnerVideoAspectRatio != nil
+        case .partner: session.partnerMainPicture.aspectRatio != nil
         case .partnerScreen: session.partnerScreenAspectRatio != nil
         }
     }

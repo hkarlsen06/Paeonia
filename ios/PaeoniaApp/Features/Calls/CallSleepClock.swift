@@ -71,7 +71,7 @@ struct CallSleepClock: View {
     /// camera paused, such as when their phone locked, this person's microphone off, and this
     /// person's camera on.
     @ViewBuilder private var deviceLines: some View {
-        if session.partnerCamera == .paused {
+        if session.partnerMainCamera == .paused {
             Text(.callsPartnerCameraPaused(partnerName))
         }
         if session.isMuted {
@@ -81,7 +81,7 @@ struct CallSleepClock: View {
                 Image(systemName: "mic.slash.fill")
             }
         }
-        if session.isCameraOn {
+        if session.camera.isOn {
             Label {
                 Text(.callsSleepCameraOn)
             } icon: {

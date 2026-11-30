@@ -34,7 +34,7 @@ struct CallNotices: View {
 
     /// The offer only makes sense while the camera is on.
     private static func cameraOffSuggestion(in session: CallSession) -> CallCameraOffSuggestion? {
-        session.isCameraOn ? session.cameraOffSuggestion : nil
+        session.camera.isOn ? session.cameraOffSuggestion : nil
     }
 
     var body: some View {

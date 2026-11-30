@@ -58,7 +58,7 @@ nonisolated struct CallStageOrder: Equatable {
         return switch source {
         case .partner: session.isPartnerCameraOn
         case .partnerScreen: session.isPartnerSharingScreen
-        case .local: session.isCameraOn
+        case .local: session.camera.isOn
         }
     }
 }
@@ -86,9 +86,9 @@ nonisolated extension CallVideoSource {
     /// phone is on its side, because the camera then sends wide pictures.
     func previewSize(in session: CallSession, sideways: Bool) -> CGSize {
         let ratio: CGFloat = switch self {
-        // Until the first frame, the shape the camera captures in (`CallCamera`, 1080p).
-        case .local: session.localVideoAspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
-        case .partner: session.partnerVideoAspectRatio ?? 104 / 152
+        // Until the first frame, the shape one camera alone captures in (`CallCameras`, 1080p).
+        case .local: session.localMainAspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
+        case .partner: session.partnerMainPicture.aspectRatio ?? 104 / 152
         case .partnerScreen: session.partnerScreenAspectRatio ?? Self.phoneScreenAspectRatio
         }
         return CGSize(width: (Self.previewArea * ratio).squareRoot(), height: (Self.previewArea / ratio).squareRoot())

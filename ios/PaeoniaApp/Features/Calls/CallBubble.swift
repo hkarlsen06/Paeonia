@@ -22,7 +22,7 @@ struct CallBubble: View {
     /// Every shape covers the same area as a 104 by 148 point bubble.
     static func videoSize(for session: CallSession) -> CGSize {
         let area: CGFloat = 104 * 148
-        let ratio = session.partnerVideoAspectRatio ?? 104 / 148
+        let ratio = session.partnerMainPicture.aspectRatio ?? 104 / 148
         return CGSize(width: (area * ratio).squareRoot(), height: (area / ratio).squareRoot())
     }
 

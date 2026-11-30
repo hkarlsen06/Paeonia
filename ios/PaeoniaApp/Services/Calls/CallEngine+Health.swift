@@ -18,9 +18,9 @@ extension CallEngine {
         }
     }
 
-    func partnerVideoStallChanged(_ isStalled: Bool) {
-        guard let center, center.session?.isPartnerVideoStalled != isStalled else { return }
-        center.session?.isPartnerVideoStalled = isStalled
+    func partnerVideoStallChanged(_ isStalled: Bool, on lane: CallCameraLane) {
+        guard let center, center.session?.partnerPictures[lane].isStalled != isStalled else { return }
+        center.session?.partnerPictures[lane].isStalled = isStalled
     }
 
     func watchPower(of run: CallRun) {
@@ -41,7 +41,7 @@ extension CallEngine {
     func updateCameraOffSuggestion(in run: CallRun) {
         guard run === self.run, let center, let session = center.session, let power = run.power else { return }
         let suggestion = power.state.cameraOffSuggestion(
-            isCameraOn: session.isCameraOn,
+            isCameraOn: session.camera.isOn,
             dismissed: run.dismissedCameraOffSuggestions
         )
         if session.cameraOffSuggestion != suggestion {

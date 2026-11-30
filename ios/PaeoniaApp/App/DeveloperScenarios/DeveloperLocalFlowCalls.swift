@@ -46,7 +46,8 @@
       // Every call starts on the speaker, as `CallEngine` starts it without AirPods. A video call
       // starts with your own camera on.
       center.session = CallSession(
-        id: UUID(), direction: .outgoing, phase: .ringing, isVideo: video, audioRoute: .speaker, isCameraOn: video)
+        id: UUID(), direction: .outgoing, phase: .ringing, isVideo: video, audioRoute: .speaker,
+        camera: CallCameraChoice(isOn: video))
       sounds.setRingback(true)
       script?.cancel()
       script = Task { [weak self] in
@@ -71,7 +72,7 @@
       else { return }
       ring?.cancel()
       center.session?.ringsInApp = false
-      center.session?.isCameraOn = withVideo
+      center.session?.camera.isOn = withVideo
       connect(haptic: false)
     }
 
@@ -145,14 +146,19 @@
     /// The partner turns their camera on and off with yours, so the call shows their video and the
     /// shutter.
     func setCameraOn(_ isOn: Bool) {
-      center?.session?.isCameraOn = isOn
-      center?.session?.partnerCamera = isOn ? .on : .off
-      center?.session?.partnerVideoAspectRatio = isOn ? 9.0 / 16 : nil
+      center?.session?.camera.isOn = isOn
+      center?.session?.partnerCameras = .oneCamera(isOn ? .on : .off)
+      center?.session?.partnerPictures.first.aspectRatio = isOn ? 9.0 / 16 : nil
       updateBackCamera()
     }
 
     func flipCamera() {
-      center?.session?.isUsingFrontCamera.toggle()
+      center?.session?.camera.mode = center?.session?.camera.mode.flipped ?? .single(.front)
+      updateBackCamera()
+    }
+
+    func setBothCameras(_ isOn: Bool) {
+      center?.session?.camera.setBoth(isOn)
       updateBackCamera()
     }
 
@@ -172,10 +178,10 @@
 
     func shareTogether(_: CallTogether) {}
 
-    /// Starts at 1× with the flashlight off each time the back camera starts, as `CallCamera` does.
+    /// Starts at 1× with the flashlight off each time the back camera starts, as `CallCameras` does.
     private func updateBackCamera() {
       guard let center else { return }
-      let isBackCameraOn = center.session.map { $0.isCameraOn && !$0.isUsingFrontCamera } ?? false
+      let isBackCameraOn = center.session.map { $0.camera.isOn && $0.camera.mode.lenses.contains(.back) } ?? false
       center.backCamera = isBackCameraOn ? DeveloperCallFixture.backCamera : nil
     }
 

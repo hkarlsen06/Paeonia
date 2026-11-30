@@ -50,9 +50,8 @@ extension CallEngine: CallEngineActions {
             if isOn {
                 guard await CallAudio.cameraAllowed() else { return }
             }
-            guard run === self.run, !run.isFinished, let center, center.session?.isCameraOn != isOn else { return }
-            center.session?.isCameraOn = isOn
-            run.media?.setCamera(isOn: isOn, front: center.session?.isUsingFrontCamera ?? true)
+            guard run === self.run, !run.isFinished, center?.session?.camera.isOn != isOn else { return }
+            changeCamera(in: run) { $0.isOn = isOn }
             // A video call is held away from the ear.
             if isOn, CallAudio.currentRoute() == .receiver {
                 CallAudio.useSpeaker(true)
@@ -65,12 +64,20 @@ extension CallEngine: CallEngineActions {
     }
 
     func flipCamera() {
-        guard let run, !run.isFinished, let center, var session = center.session else { return }
-        session.isUsingFrontCamera.toggle()
+        guard let run, !run.isFinished else { return }
+        changeCamera(in: run) { $0.mode = $0.mode.flipped }
+    }
+
+    func setBothCameras(_ isOn: Bool) {
+        guard let run, !run.isFinished else { return }
+        changeCamera(in: run) { $0.setBoth(isOn) }
+    }
+
+    private func changeCamera(in run: CallRun, _ change: (inout CallCameraChoice) -> Void) {
+        guard let center, var session = center.session else { return }
+        change(&session.camera)
         center.session = session
-        if session.isCameraOn {
-            run.media?.setCamera(isOn: true, front: session.isUsingFrontCamera)
-        }
+        run.media?.setCamera(session.camera)
     }
 
     func setBackCameraZoom(_ factor: Double) {
@@ -80,7 +87,7 @@ extension CallEngine: CallEngineActions {
     }
 
     func focusCamera(at point: CGPoint, in size: CGSize) -> Bool {
-        guard let framePoint = localVideo.framePoint(at: point, in: size) else { return false }
+        guard let framePoint = localCameraFeeds.main.framePoint(at: point, in: size) else { return false }
         return run?.media?.focusCamera(at: framePoint) ?? false
     }
 
@@ -124,9 +131,9 @@ extension CallEngine: CallEngineActions {
     func makeVideoView(_ source: CallVideoSource) -> UIView {
         switch source {
         case .local:
-            return localVideo.makeView()
+            return localCameraFeeds.makeView()
         case .partner:
-            let view = partnerVideo.makeView()
+            let view = partnerCameraFeeds.makeView()
             pictureInPicture.track(view)
             return view
         case .partnerScreen:
@@ -198,35 +205,60 @@ extension CallEngine: CallEngineActions {
         }
     }
 
-    func partnerCameraChanged(_ state: CallCameraState, in run: CallRun) {
-        guard run === self.run, let center, center.session?.partnerCamera != state else { return }
-        center.session?.partnerCamera = state
-        // A paused camera shows its own symbol instead of a blur.
-        partnerVideo.watchForStalls(state == .on)
-        if state == .off {
-            partnerVideo.forgetLatestFrame()
+    func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
+        guard run === self.run, let center, center.session?.partnerCameras != sending else { return }
+        center.session?.partnerCameras = sending
+        for lane in CallCameraLane.allCases {
+            let feed = partnerCameraFeeds.lanes[lane]
+            // A paused camera shows its own symbol instead of a blur.
+            feed.watchForStalls(sending.states[lane] == .on)
+            if sending.states[lane] == .off {
+                feed.forgetLatestFrame()
+            }
+        }
+        if sending.main != partnerCameraFeeds.mainLane {
+            partnerCameraFeeds.setMainLane(sending.main)
+            if partnerCameraFeeds.main.frameSize != .zero {
+                pictureInPicture.setVideoSize(partnerCameraFeeds.main.frameSize, of: .partner)
+            }
         }
         updatePictureInPicture()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
     }
 
-    /// The partner's frames changed size, such as when they turn their phone. A new resolution in
-    /// the same shape changes nothing on screen.
-    func partnerVideoSizeChanged(_ size: CGSize) {
-        pictureInPicture.setVideoSize(size, of: .partner)
-        guard size.width > 0, size.height > 0, let center, center.session != nil else { return }
-        let ratio = size.width / size.height
-        if let current = center.session?.partnerVideoAspectRatio, abs(current - ratio) < 0.01 { return }
-        center.session?.partnerVideoAspectRatio = ratio
+    func localCamerasChanged(_ cameras: CallLocalCameras, in run: CallRun) {
+        guard run === self.run, let center, center.session?.localCameras != cameras else { return }
+        center.session?.localCameras = cameras
+        localCameraFeeds.setMainLane(cameras.sending.main)
     }
 
-    /// This phone's camera frames changed shape, such as when the person turns the phone.
-    func localVideoSizeChanged(_ size: CGSize) {
-        guard size.width > 0, size.height > 0, let center, center.session != nil else { return }
+    /// A lane of the partner's frames changed size, such as when they turn their phone. A new
+    /// resolution in the same shape changes nothing on screen.
+    func partnerVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
+        if lane == partnerCameraFeeds.mainLane {
+            pictureInPicture.setVideoSize(size, of: .partner)
+        }
+        guard let ratio = Self.aspectRatio(size, unlike: center?.session?.partnerPictures[lane].aspectRatio) else {
+            return
+        }
+        center?.session?.partnerPictures[lane].aspectRatio = ratio
+    }
+
+    /// A lane of this phone's camera frames changed shape, such as when the person turns the phone.
+    func localVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
+        guard let ratio = Self.aspectRatio(size, unlike: center?.session?.localAspectRatios[lane]) else {
+            return
+        }
+        center?.session?.localAspectRatios[lane] = ratio
+    }
+
+    /// The width of `size` over its height, or nil when it has none or `current` is about it.
+    private static func aspectRatio(_ size: CGSize, unlike current: CGFloat?) -> CGFloat? {
+        guard size.width > 0, size.height > 0 else { return nil }
         let ratio = size.width / size.height
-        if let current = center.session?.localVideoAspectRatio, abs(current - ratio) < 0.01 { return }
-        center.session?.localVideoAspectRatio = ratio
+        if let current, abs(current - ratio) < 0.01 { return nil }
+        return ratio
     }
 
     func updatePictureInPicture() {
@@ -245,13 +277,14 @@ extension CallEngine: CallEngineActions {
         // shows instead.
         let content: CallPictureInPicture.Content = if session.isPartnerSharingScreen {
             .screen
-        } else if session.partnerCamera == .on || (session.partnerCamera == .paused && partnerVideo.hasFrame) {
+        } else if session.partnerMainCamera == .on
+            || (session.partnerMainCamera == .paused && partnerCameraFeeds.main.hasFrame) {
             .camera
         } else {
             .photo
         }
-        pictureInPicture.show(content, showsCameraOff: session.isVideo || session.isCameraOn)
-        pictureInPicture.setCameraPaused(session.partnerCamera == .paused)
+        pictureInPicture.show(content, showsCameraOff: session.isVideo || session.camera.isOn)
+        pictureInPicture.setCameraPaused(session.partnerMainCamera == .paused)
         pictureInPicture.setEnabled(isTalking)
     }
 }

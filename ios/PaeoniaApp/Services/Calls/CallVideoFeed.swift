@@ -25,9 +25,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// showing with the new camera's mirroring.
     @MainActor private var isWaitingForCamera = false
 
-    /// The upright size of the latest frame, such as for Picture in Picture's window.
+    /// Each new `frameSize`, such as for Picture in Picture's window.
     @MainActor var onFrameSize: ((CGSize) -> Void)?
-    @MainActor private var frameSize: CGSize = .zero
+    /// The upright size of the latest frame, or zero before one comes.
+    @MainActor private(set) var frameSize: CGSize = .zero
     /// The newest frame, which a view made later shows at once. Without it a view made while frames
     /// stand still, such as for a paused camera after the call shrank to its bubble, stayed black.
     @MainActor private var latest: (sample: CallVideoSample, rotation: LKRTCVideoRotation)?
@@ -329,7 +330,7 @@ nonisolated struct CallFrameGaps {
 typealias CallVideoSample = CMReadySampleBuffer<CMSampleBuffer.DynamicContent>
 
 /// Shows one side's video, filled to its bounds and turned the way the sender held the phone.
-final class CallVideoLayerView: UIView {
+final class CallVideoLayerView: UIView, CallWindowWatching {
     /// Called when the view enters or leaves a window, so Picture in Picture can follow the
     /// partner's video on screen.
     var onWindowChange: (() -> Void)?

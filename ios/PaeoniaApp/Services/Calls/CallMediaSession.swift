@@ -30,7 +30,10 @@ final class CallMediaSession {
     var onConnectionChange: ((Bool) -> Void)?
     /// The partner's app came back with a new connection, and this phone started one too.
     var onPartnerReturned: (() -> Void)?
-    var onPartnerCamera: ((CallCameraState) -> Void)?
+    /// What this phone's cameras do and send, each time either changes.
+    var onLocalCameras: ((CallLocalCameras) -> Void)?
+    /// What the partner's cameras send, as their phone says.
+    var onPartnerCameras: ((CallCameraSending) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
     /// The partner took a photo of this person's video, or a screenshot of their shared screen.
     var onPartnerCapture: ((CallCapture) -> Void)?
@@ -49,9 +52,6 @@ final class CallMediaSession {
     var onScreenShare: ((CallScreenShare) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
-    /// The back camera's zoom and flashlight once it sends, and nil while any other camera or none
-    /// runs.
-    var onBackCamera: ((CallBackCamera?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
     /// Each moment of the call's first sound, once, with when the stats showed it.
@@ -65,14 +65,11 @@ final class CallMediaSession {
     fileprivate private(set) var peerConnection: LKRTCPeerConnection
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
-    private let videoTrack: LKRTCVideoTrack
-    private let camera: CallCamera
+    private let cameras: CallCameraMedia
     private let screen: CallScreenMedia
-    private let partnerFeed: CallVideoFeed
-    private let localFeed: CallVideoFeed
     private let statsLog = CallStatsLog()
-    private var videoTransceiver: LKRTCRtpTransceiver?
-    private var remoteVideoTrack: LKRTCVideoTrack?
+    /// The connection's tracks are on its transceivers.
+    private var isAttached = false
     /// Its sound goes into `CallSoundHistory`, for photos of the call.
     private var remoteAudioTrack: LKRTCAudioTrack? {
         didSet {
@@ -81,14 +78,11 @@ final class CallMediaSession {
             remoteAudioTrack?.add(CallSoundHistory.shared)
         }
     }
-    private var isCameraOn: Bool
+    /// What the person asked of the cameras.
+    private var choice: CallCameraChoice
+    /// What the cameras do under the conditions (`applyVideo`).
+    private var cameraPlan = CallCameraPlan.off
     private var isMuted: Bool
-    /// The camera the newest start asked for, so a share can start it again in a new size.
-    private var isFrontCamera = true
-    /// iOS stopped the camera for now, so the partner sees it as paused.
-    private var isCameraInterrupted = false
-    /// Counts camera starts, so only the newest one ends the wait in `localFeed`.
-    private var cameraStarts = 0
     private var isConnected = false
     private var heat: CallHeat
     /// WebRTC's newest estimate of what this phone may send, from the stats.
@@ -97,18 +91,16 @@ final class CallMediaSession {
     /// Which phone's screen share runs when both start one.
     private var shareTurns = CallShareTurns()
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
-    /// appears. Sleep mode also sets the camera's limits.
+    /// appears. Sleep mode also sets the cameras' plan.
     private var sleep = CallSleep()
     /// How big this phone shows each camera. The partner's is said again when the partner appears,
-    /// and this phone's own keeps its camera full size while it is large.
+    /// and this phone's own keeps its cameras full size while it is large.
     private var camerasShown: CallCamerasShown
-    /// How big the partner's phone shows this camera, as the camera's limits follow it. Large until
-    /// their phone says otherwise, so a call starts sharp.
-    private var cameraShownByPartner = CallShownSize.large
-    /// Waits before the camera follows the partner's phone to small (`shrinkDelay`).
-    private var cameraShrink: Task<Void, Never>?
-    /// The camera's limits as last logged, so the log says each change once.
-    private var loggedCameraLimits: CallVideoLimits?
+    /// How big the partner's phone shows this phone's cameras, as the cameras' plan follows it.
+    /// Large until their phone says otherwise, so a call starts sharp.
+    private var camerasShownByPartner = CallShownSize.large
+    /// Waits before the cameras follow the partner's phone to small (`shrinkDelay`).
+    private var camerasShrink: Task<Void, Never>?
     /// The number of the newest offer: the one this phone sent, whose answer alone applies, or on
     /// the answering phone the one it took.
     private var offerNumber = Int.random(in: 1...1_000_000_000)
@@ -148,12 +140,11 @@ final class CallMediaSession {
         role: Role,
         servers: CallIceServers,
         backend: CallBackend,
-        partnerFeed: CallVideoFeed,
-        localFeed: CallVideoFeed,
+        partnerCameraFeeds: CallByLane<CallVideoFeed>,
+        localCameraFeeds: CallByLane<CallVideoFeed>,
         partnerScreenFeed: CallVideoFeed,
         isMuted: Bool,
-        isCameraOn: Bool,
-        isFrontCamera: Bool,
+        camera: CallCameraChoice,
         heat: CallHeat,
         camerasShown: CallCamerasShown
     ) throws {
@@ -163,9 +154,7 @@ final class CallMediaSession {
         self.servers = servers
         peerConnection = try Self.makePeerConnection(servers: servers, observer: observer)
         self.observer = observer
-        self.partnerFeed = partnerFeed
-        self.localFeed = localFeed
-        self.isCameraOn = isCameraOn
+        choice = camera
         isHeld = role == .answerer
         self.heat = heat
         self.camerasShown = camerasShown
@@ -175,24 +164,18 @@ final class CallMediaSession {
             trackId: "audio"
         )
         self.isMuted = isMuted
-        let videoSource = factory.videoSource()
-        videoTrack = factory.videoTrack(with: videoSource, trackId: "video")
-        camera = CallCamera(source: videoSource)
+        cameras = CallCameraMedia(factory: factory, localFeeds: localCameraFeeds, partnerFeeds: partnerCameraFeeds)
         screen = CallScreenMedia(factory: factory, partnerFeed: partnerScreenFeed)
         let (stream, continuation) = AsyncStream.makeStream(of: Work.self)
         work = continuation
 
-        videoTrack.add(localFeed)
         if role == .offerer {
             addTransceivers()
         }
         observer.session = self
-        camera.onInterruption = { [weak self] in self?.cameraInterrupted($0) }
-        camera.setMaxFramesPerSecond(cameraLimits.maxFramesPerSecond)
+        cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
-        if isCameraOn {
-            startCamera(front: isFrontCamera)
-        }
+        applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
         relay.onPartnerPresent = { continuation.yield(.partnerPresent) }
         relay.onPartnerAbsent = { continuation.yield(.partnerAbsent) }
@@ -231,7 +214,9 @@ final class CallMediaSession {
     /// Read from the current connection each time, because a reconnect swaps it.
     func partnerVoice() -> CallVoiceSample? { CallVoiceSample.read(peerConnection) }
 
+    /// Also reports the cameras' first plan, which `init` made before the engine could hear it.
     func start() {
+        reportCameras()
         applyMute()
         relay.start()
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -241,17 +226,16 @@ final class CallMediaSession {
     }
 
     func close() {
-        // Stops before the share ends, so the share's end does not start it again at full size.
-        camera.stop()
-        cameraShrink?.cancel()
+        // Off before the share ends, so the share's end does not start the cameras again.
+        choice.isOn = false
+        cameras.close()
+        camerasShrink?.cancel()
         screen.close()
         statsLog.stop()
         pathMonitor.cancel()
         work.finish()
         workTask?.cancel()
         relay.stop()
-        videoTrack.remove(localFeed)
-        remoteVideoTrack?.remove(partnerFeed)
         remoteAudioTrack = nil
         observer.session = nil
         peerConnection.close()
@@ -317,7 +301,7 @@ final class CallMediaSession {
     }
 
     private func sendState() {
-        send(.camera(cameraState))
+        send(.camera(cameras.sending))
         send(.screen(turn: shareTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
@@ -345,9 +329,9 @@ final class CallMediaSession {
             await acceptAnswer(sdp, number: number)
         case let .candidate(candidate):
             await receive(candidate)
-        case let .camera(state):
+        case let .camera(sending):
             guard !isHeld else { return }
-            onPartnerCamera?(state)
+            onPartnerCameras?(sending)
         case let .screen(turn):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
@@ -468,10 +452,8 @@ extension CallMediaSession {
             connectionStateChanged(.disconnected)
             isReplacingConnection = false
         }
-        remoteVideoTrack?.remove(partnerFeed)
-        remoteVideoTrack = nil
         remoteAudioTrack = nil
-        videoTransceiver = nil
+        isAttached = false
         if role == .offerer {
             addTransceivers()
         }
@@ -504,7 +486,7 @@ extension CallMediaSession {
             guard (try? await peerConnection.setRemoteDescription(offer)) != nil else { return }
         }
         offerNumber = number
-        guard videoTransceiver != nil || attachAnswererTracks() else { return }
+        guard isAttached || attachAnswererTracks() else { return }
         await addPendingCandidates()
         if !isHeld {
             await sendAnswer()
@@ -584,22 +566,13 @@ extension CallMediaSession {
         for (role, transceiver) in sections.transceivers {
             CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
             switch role {
-            case .camera(.first):
-                useVideoTransceiver(transceiver)
+            case let .camera(lane):
+                cameras.use(transceiver, on: lane)
             case .screen:
                 screen.use(transceiver, limits: screenLimits)
-            case .camera(.second):
-                break
             }
         }
-    }
-
-    private func useVideoTransceiver(_ transceiver: LKRTCRtpTransceiver) {
-        videoTransceiver = transceiver
-        transceiver.sender.track = isCameraOn ? videoTrack : nil
-        applyVideoLimits()
-        remoteVideoTrack = transceiver.receiver.track as? LKRTCVideoTrack
-        remoteVideoTrack?.add(partnerFeed)
+        isAttached = true
     }
 
     // MARK: Connection
@@ -631,8 +604,8 @@ extension CallMediaSession {
         case .connected:
             guard !isConnected else { return }
             isConnected = true
-            if isCameraOn {
-                startVideoEstimate(limits: cameraLimits)
+            if cameraPlan.mode != nil {
+                startVideoEstimate(limits: cameraPlan.limits)
             }
             statsLog.start(
                 peerConnection,
@@ -660,43 +633,38 @@ extension CallMediaSession {
         }
     }
 
-    /// Sets what the camera and the screen may send for the phone's heat, how big the partner shows
-    /// the camera, a running share and sleep mode, and the size and rate the camera captures at.
-    private func applyVideoLimits() {
-        let limits = cameraLimits
-        camera.setMaxFramesPerSecond(limits.maxFramesPerSecond)
-        camera.capturesSmall = sleep.isOn || cameraShown == .small
-        restartCameraInNewSize()
-        if let sender = videoTransceiver?.sender {
-            CallCodecs.limitVideo(sender, to: limits)
+    /// Every change to what the videos may do comes here: the person's camera choice, the phone's
+    /// heat, a share and sleep mode. It plans the cameras (`CallCameraPolicy`) and limits the screen.
+    private func applyVideo() {
+        let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
+            canRunBoth: CallCameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
+            heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own))
+        if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
+            startVideoEstimate(limits: plan.limits)
         }
+        let previous = cameraPlan
+        cameraPlan = plan
+        cameras.apply(plan, choice: choice)
         screen.limit(to: screenLimits)
-        guard limits != loggedCameraLimits else { return }
-        loggedCameraLimits = limits
-        let reason = if sleep.isOn {
-            "sleep mode"
-        } else if screen.isSharing {
-            "heat \(heat), beside a shared screen"
-        } else {
-            "heat \(heat), shown \(cameraShownByPartner) on the partner's phone and \(camerasShown.own) here"
-        }
+        guard plan != previous else { return }
+        let limits = plan.limits
+        let mode = plan.mode.map { $0.isBoth ? "both with \($0.main) main" : "\($0.main) alone" } ?? "off"
         CallStatsLog.note("""
-            camera limit \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, \
-            size divided by \(limits.scaleDown), \(camera.capturesSmall ? "small" : "full") capture, for \(reason)
+            cameras \(mode)\(plan.bothBlock.map { ", not both for \($0)" } ?? ""), each \
+            \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
+            \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
+            \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here
             """)
+        reportCameras()
     }
 
-    /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
-    /// sleep mode, so the two meet only until the engine has turned it off.
-    private var cameraLimits: CallVideoLimits {
-        sleep.isOn ? .sleep : CallVideoLimits(heat: heat, shown: cameraShown)
+    private func camerasSent(_ sending: CallCameraSending) {
+        send(.camera(sending))
+        reportCameras()
     }
 
-    /// A share keeps the camera small however the partner shows it, because the screen comes first.
-    /// Otherwise it is large while either phone shows it large.
-    private var cameraShown: CallShownSize {
-        if screen.isSharing { return .small }
-        return camerasShown.own == .large ? .large : cameraShownByPartner
+    private func reportCameras() {
+        onLocalCameras?(CallLocalCameras(plan: cameraPlan, sending: cameras.sending))
     }
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.
@@ -726,84 +694,33 @@ extension CallMediaSession {
         restart()
     }
 
-    // MARK: Camera and heat
+    // MARK: Cameras and heat
 
-    func setCamera(isOn: Bool, front: Bool) {
-        if isOn, !isCameraOn {
-            startVideoEstimate(limits: cameraLimits)
-        }
-        isCameraOn = isOn
-        if isOn {
-            startCamera(front: front)
-        } else {
-            camera.stop()
-            onBackCamera?(nil)
-            // A photo shows this camera only while it is on, so its last seconds can go.
-            localFeed.history?.clear()
-        }
-        videoTransceiver?.sender.track = isOn ? videoTrack : nil
-        send(.camera(cameraState))
+    func setCamera(_ choice: CallCameraChoice) {
+        guard choice != self.choice else { return }
+        self.choice = choice
+        applyVideo()
     }
 
     /// Returns the zoom the back camera took, or nil when it is not running.
     func setBackCameraZoom(_ factor: Double) -> Double? {
-        camera.setZoom(factor)
+        cameras.setZoom(factor)
     }
 
-    /// Focuses the running camera on `point` in its frame (`CallCamera.focus(at:)`).
+    /// Focuses the camera the main lane sends on `point` in its frame (`CallCameras.focus`).
     func focusCamera(at point: CGPoint) -> Bool {
-        camera.focus(at: point)
-    }
-
-    /// The local video keeps the old camera's last frame and mirroring until the new camera
-    /// sends, so flipping never shows the old picture mirrored the new way.
-    ///
-    /// The start in `init` reports the back camera after the engine has set `onBackCamera`, because
-    /// the camera reports from a later turn of the main queue.
-    private func startCamera(front: Bool) {
-        isFrontCamera = front
-        cameraStarts += 1
-        let start = cameraStarts
-        localFeed.cameraWillStart()
-        onBackCamera?(nil)
-        camera.start(front: front) { [weak self] backCamera in
-            guard let self, start == cameraStarts else { return }
-            localFeed.cameraStarted(isMirrored: front)
-            onBackCamera?(backCamera)
-        }
+        cameras.focus(at: point)
     }
 
     /// Lowers or restores what the video sends as the phone heats up or cools down.
     func setHeat(_ heat: CallHeat) {
         guard heat != self.heat else { return }
         self.heat = heat
-        applyVideoLimits()
-    }
-
-    private var cameraState: CallCameraState {
-        guard isCameraOn else { return .off }
-        return isCameraInterrupted ? .paused : .on
-    }
-
-    private func cameraInterrupted(_ isInterrupted: Bool) {
-        guard isInterrupted != isCameraInterrupted else { return }
-        isCameraInterrupted = isInterrupted
-        send(.camera(cameraState))
-        restartCameraInNewSize()
-    }
-
-    /// The camera captures smaller while the partner shows it small, beside a shared screen and in
-    /// sleep mode (`CallCamera.capturesSmall`), so it starts again when any of them changes. While
-    /// iOS has it stopped, such as when the person ends the share from another app or the phone
-    /// locks, it waits until iOS lets it run, because a start would show the partner the camera as
-    /// on for a moment.
-    private func restartCameraInNewSize() {
-        guard camera.needsRestart, !isCameraInterrupted else { return }
-        startCamera(front: isFrontCamera)
+        applyVideo()
     }
 
     /// How big this phone shows each camera. The partner's phone hears about theirs, and this phone's
-    /// own camera follows its own size at once.
+    /// own cameras follow their own size at once.
     func setCamerasShown(_ shown: CallCamerasShown) {
         let old = camerasShown
         camerasShown = shown
@@ -811,28 +728,28 @@ extension CallMediaSession {
             send(.shown(shown.partner))
         }
         if shown.own != old.own {
-            applyVideoLimits()
+            applyVideo()
         }
     }
 
-    /// Going large applies at once. Going small waits until the partner's phone has shown the camera
-    /// small for `shrinkDelay`, because each change of size restarts the camera.
+    /// Going large applies at once. Going small waits until the partner's phone has shown the
+    /// cameras small for `shrinkDelay`, because each change of size restarts them.
     private func followShownByPartner(_ size: CallShownSize) {
         switch size {
         case .large:
-            cameraShrink?.cancel()
-            cameraShrink = nil
-            guard cameraShownByPartner == .small else { return }
-            cameraShownByPartner = .large
-            applyVideoLimits()
+            camerasShrink?.cancel()
+            camerasShrink = nil
+            guard camerasShownByPartner == .small else { return }
+            camerasShownByPartner = .large
+            applyVideo()
         case .small:
-            guard cameraShownByPartner == .large, cameraShrink == nil else { return }
-            cameraShrink = Task { [weak self] in
+            guard camerasShownByPartner == .large, camerasShrink == nil else { return }
+            camerasShrink = Task { [weak self] in
                 try? await Task.sleep(for: Self.shrinkDelay)
                 guard let self, !Task.isCancelled else { return }
-                cameraShrink = nil
-                cameraShownByPartner = .small
-                applyVideoLimits()
+                camerasShrink = nil
+                camerasShownByPartner = .small
+                applyVideo()
             }
         }
     }
@@ -863,7 +780,7 @@ extension CallMediaSession {
         let turned = sleep.isOn != self.sleep.isOn
         self.sleep = sleep
         if turned {
-            applyVideoLimits()
+            applyVideo()
         }
         sendSleepState()
     }
@@ -888,20 +805,27 @@ extension CallMediaSession {
 // MARK: Flashlight
 
 extension CallMediaSession {
-    /// The back camera's flashlight went on or off (`CallCamera.onTorchChange`).
+    /// The back camera's zoom and flashlight once it sends, and nil while it doesn't
+    /// (`CallCameraMedia.onBackCamera`).
+    var onBackCamera: ((CallBackCamera?) -> Void)? {
+        get { cameras.onBackCamera }
+        set { cameras.onBackCamera = newValue }
+    }
+
+    /// The back camera's flashlight went on or off (`CallCameras.onTorchChange`).
     var onBackCameraTorch: ((Bool) -> Void)? {
-        get { camera.onTorchChange }
-        set { camera.onTorchChange = newValue }
+        get { cameras.onTorchChange }
+        set { cameras.onTorchChange = newValue }
     }
 
     func setBackCameraTorch(_ isOn: Bool) {
-        camera.setTorch(isOn)
+        cameras.setTorch(isOn)
     }
 
-    /// The effects iOS draws on the camera (`CallCamera.onEffects`).
+    /// The effects iOS draws on a camera (`CallCameras.onEffects`).
     var onCameraEffects: ((CallCameraEffects) -> Void)? {
-        get { camera.onEffects }
-        set { camera.onEffects = newValue }
+        get { cameras.onEffects }
+        set { cameras.onEffects = newValue }
     }
 }
 
@@ -917,7 +841,7 @@ extension CallMediaSession {
         screen.stop()
     }
 
-    /// The camera, the limits and the partner follow only a share that turns on or off, not one
+    /// The cameras, the limits and the partner follow only a share that turns on or off, not one
     /// that is starting or failed to.
     ///
     /// The screen joins the call once its capture runs, so the estimate lifts as the person picks
@@ -927,7 +851,7 @@ extension CallMediaSession {
             startVideoEstimate(limits: screenLimits)
         }
         if (shareTurns.own != nil) != screen.isSharing {
-            applyVideoLimits()
+            applyVideo()
             applyMute()
             if screen.isSharing {
                 shareTurns.startOwn()

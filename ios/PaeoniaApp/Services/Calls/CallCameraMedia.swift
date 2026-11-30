@@ -1,0 +1,142 @@
+@preconcurrency import LiveKitWebRTC
+
+/// The cameras in a call's media, on the two camera lanes: each lane's track, which also draws
+/// this person's own picture of that lane in `localFeeds`, and what the partner sends on it, in
+/// `partnerFeeds`. It puts each camera plan's lenses on the lanes (`CallByLane.assigning`), runs
+/// them (`CallCameras`), and says what each lane sends (`CallCameraSending`).
+final class CallCameraMedia {
+    /// What this phone's cameras send changed. The relay's `camera` message says it.
+    var onSending: ((CallCameraSending) -> Void)?
+    /// The back camera's zoom and flashlight once it sends, and nil while it doesn't.
+    var onBackCamera: ((CallBackCamera?) -> Void)?
+    private(set) var sending = CallCameraSending.off
+
+    private let tracks: CallByLane<LKRTCVideoTrack>
+    private let cameras: CallCameras
+    private let localFeeds: CallByLane<CallVideoFeed>
+    private let partnerFeeds: CallByLane<CallVideoFeed>
+    private var transceivers = CallByLane<LKRTCRtpTransceiver?>(repeating: nil)
+    private var partnerTracks = CallByLane<LKRTCVideoTrack?>(repeating: nil)
+    private var lanes = CallByLane(repeating: CallOwnLane())
+    private var plan = CallCameraPlan.off
+    private var isInterrupted = false
+    private var isBackCameraSending = false
+
+    init(
+        factory: LKRTCPeerConnectionFactory,
+        localFeeds: CallByLane<CallVideoFeed>,
+        partnerFeeds: CallByLane<CallVideoFeed>
+    ) {
+        let sources = CallByLane { _ in factory.videoSource() }
+        tracks = CallByLane { lane in factory.videoTrack(with: sources[lane], trackId: "camera-\(lane)") }
+        cameras = CallCameras(sources: sources)
+        self.localFeeds = localFeeds
+        self.partnerFeeds = partnerFeeds
+        for lane in CallCameraLane.allCases {
+            tracks[lane].add(localFeeds[lane])
+        }
+        cameras.onStarted = { [weak self] lane, lens, backCamera in self?.started(lane, lens, backCamera) }
+        cameras.onInterruption = { [weak self] isInterrupted in
+            self?.isInterrupted = isInterrupted
+            self?.update()
+        }
+    }
+
+    /// Also takes the transceiver of a connection that replaced the call's first one.
+    func use(_ transceiver: LKRTCRtpTransceiver, on lane: CallCameraLane) {
+        partnerTracks[lane]?.remove(partnerFeeds[lane])
+        transceivers[lane] = transceiver
+        transceiver.sender.track = lanes[lane].planned == nil ? nil : tracks[lane]
+        CallCodecs.limitVideo(transceiver.sender, to: plan.limits)
+        partnerTracks[lane] = transceiver.receiver.track as? LKRTCVideoTrack
+        partnerTracks[lane]?.add(partnerFeeds[lane])
+    }
+
+    /// Runs the cameras of `plan`. The person's `choice` says whether one the policy stops for now
+    /// pauses, to come back at once.
+    func apply(_ plan: CallCameraPlan, choice: CallCameraChoice) {
+        self.plan = plan
+        let assigned = lanes.map(\.planned).assigning(plan.mode)
+        for lane in CallCameraLane.allCases where assigned[lane] != lanes[lane].planned {
+            if assigned[lane] == nil {
+                lanes[lane] = CallOwnLane()
+                // A photo shows a camera only while it sends, so its last seconds can go.
+                localFeeds[lane].history?.clear()
+            } else {
+                // The picture keeps the old camera's last frame and mirroring until the new one
+                // sends, so a flip never shows the old picture mirrored the new way.
+                localFeeds[lane].cameraWillStart()
+                lanes[lane].planned = assigned[lane]
+            }
+            transceivers[lane]?.sender.track = assigned[lane] == nil ? nil : tracks[lane]
+        }
+        cameras.run(CallCapturePlan(
+            lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
+            maxFramesPerSecond: plan.limits.maxFramesPerSecond))
+        for sender in [transceivers.first?.sender, transceivers.second?.sender].compactMap(\.self) {
+            CallCodecs.limitVideo(sender, to: plan.limits)
+        }
+        update()
+    }
+
+    func close() {
+        cameras.stop()
+        for lane in CallCameraLane.allCases {
+            tracks[lane].remove(localFeeds[lane])
+            partnerTracks[lane]?.remove(partnerFeeds[lane])
+        }
+    }
+
+    /// Returns the zoom the back camera took, or nil when it is not running.
+    func setZoom(_ factor: Double) -> Double? {
+        cameras.setZoom(factor)
+    }
+
+    func setTorch(_ isOn: Bool) {
+        cameras.setTorch(isOn)
+    }
+
+    /// Focuses the camera of the main lane, the one this person's stage shows, on `point` in its
+    /// frame (`CallCameras.focus`).
+    func focus(at point: CGPoint) -> Bool {
+        guard let lens = lanes[sending.main].sending else { return false }
+        return cameras.focus(lens, at: point)
+    }
+
+    /// The back camera's flashlight went on or off (`CallCameras.onTorchChange`).
+    var onTorchChange: ((Bool) -> Void)? {
+        get { cameras.onTorchChange }
+        set { cameras.onTorchChange = newValue }
+    }
+
+    /// The effects iOS draws on a camera (`CallCameras.onEffects`).
+    var onEffects: ((CallCameraEffects) -> Void)? {
+        get { cameras.onEffects }
+        set { cameras.onEffects = newValue }
+    }
+
+    /// The start in `init`'s first plan reports after the engine has set `onBackCamera`, because the
+    /// cameras report from a later turn of the main queue.
+    private func started(_ lane: CallCameraLane, _ lens: CallCameraLens, _ backCamera: CallBackCamera?) {
+        guard lanes[lane].planned == lens else { return }
+        lanes[lane].sending = lens
+        localFeeds[lane].cameraStarted(isMirrored: lens == .front)
+        if lens == .back {
+            isBackCameraSending = true
+            onBackCamera?(backCamera)
+        }
+        update()
+    }
+
+    private func update() {
+        let isBackSending = lanes.firstLane { $0.planned == .back && $0.sending == .back } != nil
+        if isBackCameraSending, !isBackSending {
+            onBackCamera?(nil)
+        }
+        isBackCameraSending = isBackSending
+        let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
+        guard sending != self.sending else { return }
+        self.sending = sending
+        onSending?(sending)
+    }
+}

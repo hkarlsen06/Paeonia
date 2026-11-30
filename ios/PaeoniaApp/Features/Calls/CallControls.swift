@@ -29,9 +29,9 @@ struct CallControls: View {
             speaker
 
             CallControlButton(
-                systemImage: session.isCameraOn ? "video.fill" : "video.slash.fill",
-                title: .callsControlCamera, isOn: session.isCameraOn, identifier: "calls.camera"
-            ) { engine.setCameraOn(!session.isCameraOn) }
+                systemImage: session.camera.isOn ? "video.fill" : "video.slash.fill",
+                title: .callsControlCamera, isOn: session.camera.isOn, identifier: "calls.camera"
+            ) { engine.setCameraOn(!session.camera.isOn) }
 
             CallControlButton(
                 systemImage: "arcade.stick.console", title: .callsControlTogether, identifier: "calls.together",

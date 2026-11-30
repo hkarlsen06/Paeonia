@@ -270,7 +270,7 @@ struct CallPartnerVideoCover: View {
 
     var body: some View {
         ZStack {
-            if session.partnerCamera == .paused {
+            if session.partnerMainCamera == .paused {
                 cover {
                     VStack(spacing: PaeoniaSpacing.space8) {
                         Image(systemName: "pause.fill")
@@ -284,18 +284,18 @@ struct CallPartnerVideoCover: View {
                     .foregroundStyle(.white)
                     .padding(PaeoniaSpacing.space8)
                 }
-            } else if session.isPartnerVideoStalled, session.partnerCamera == .on {
+            } else if session.partnerMainPicture.isStalled, session.partnerMainCamera == .on {
                 cover { ProgressView().tint(.white) }
             }
         }
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.partnerCamera)
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.isPartnerVideoStalled)
+        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.partnerMainCamera)
+        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: session.partnerMainPicture.isStalled)
     }
 
     /// What VoiceOver says about the partner's video while it has stopped.
     static func accessibilityValue(of session: CallSession, partnerName: String) -> Text {
-        if session.partnerCamera == .paused { return Text(.callsPartnerCameraPaused(partnerName)) }
-        if session.isPartnerVideoStalled { return Text(.callsPartnerVideoStalled(partnerName)) }
+        if session.partnerMainCamera == .paused { return Text(.callsPartnerCameraPaused(partnerName)) }
+        if session.partnerMainPicture.isStalled { return Text(.callsPartnerVideoStalled(partnerName)) }
         return Text(verbatim: "")
     }
 

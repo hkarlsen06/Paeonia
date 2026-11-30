@@ -49,7 +49,8 @@ struct CallSleepScreen: View {
     /// The partner's video shows only while its pictures come. A paused or late one would stand
     /// still, so the screen goes back to black.
     private var showsPartnerVideo: Bool {
-        session.partnerCamera == .on && session.partnerVideoAspectRatio != nil && !session.isPartnerVideoStalled
+        let picture = session.partnerMainPicture
+        return session.partnerMainCamera == .on && picture.aspectRatio != nil && !picture.isStalled
     }
 
     var body: some View {
@@ -112,7 +113,7 @@ struct CallSleepScreen: View {
     /// screen's rule for a big camera.
     private var partnerVideo: some View {
         GeometryReader { proxy in
-            let size = CallStageLayout.camera(session.partnerVideoAspectRatio, on: proxy.size)
+            let size = CallStageLayout.camera(session.partnerMainPicture.aspectRatio, on: proxy.size)
             CallVideoView(engine: engine, source: .partner)
                 .frame(width: size.width, height: size.height)
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -128,7 +129,7 @@ struct CallSleepScreen: View {
     /// Where the partner's video shows on a screen of `size`, the same frame `partnerVideo` gives it.
     private func videoFrame(on size: CGSize) -> CGRect? {
         guard showsPartnerVideo else { return nil }
-        let video = CallStageLayout.camera(session.partnerVideoAspectRatio, on: size)
+        let video = CallStageLayout.camera(session.partnerMainPicture.aspectRatio, on: size)
         return CGRect(
             x: (size.width - video.width) / 2, y: (size.height - video.height) / 2,
             width: video.width, height: video.height)
@@ -182,7 +183,7 @@ struct CallSleepScreen: View {
                 .accessibilityLabel(Text(.callsMinimize))
                 .accessibilityIdentifier("calls.sleep.minimize")
                 Spacer(minLength: 0)
-                if session.isCameraOn {
+                if session.camera.isOn {
                     ownCamera
                         .transition(.opacity)
                 }
@@ -230,9 +231,9 @@ struct CallSleepScreen: View {
             ) { engine.setMuted(!session.isMuted) }
 
             CallControlButton(
-                systemImage: session.isCameraOn ? "video.fill" : "video.slash.fill",
-                title: .callsControlCamera, isOn: session.isCameraOn, identifier: "calls.sleep.camera"
-            ) { engine.setCameraOn(!session.isCameraOn) }
+                systemImage: session.camera.isOn ? "video.fill" : "video.slash.fill",
+                title: .callsControlCamera, isOn: session.camera.isOn, identifier: "calls.sleep.camera"
+            ) { engine.setCameraOn(!session.camera.isOn) }
 
             CallControlButton(
                 systemImage: "timer", title: .callsSleepTimer, isOn: session.sleep.endsAt != nil,

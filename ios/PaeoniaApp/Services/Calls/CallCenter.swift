@@ -20,7 +20,10 @@ protocol CallEngineActions: AnyObject {
     /// the call screen shows the system route picker instead.
     func toggleSpeaker()
     func setCameraOn(_ isOn: Bool)
+    /// Switches the camera that runs alone, or with both running, which one is main.
     func flipCamera()
+    /// Runs both cameras, or the main one alone. Both run only while `CallCameraPolicy` lets them.
+    func setBothCameras(_ isOn: Bool)
     /// Shows the system's screen sharing picker. Sharing starts once the person chooses there, and
     /// `CallSession.screenShare` says how the start goes. Nothing else can start a share.
     func startScreenShare()
@@ -140,7 +143,7 @@ final class CallCenter {
     /// The sleep screen is black with a dim clock, and the person can lock the phone themselves. A
     /// voice call leaves the screen to the proximity sensor and the idle timer.
     private static func keepsScreenAwake(_ session: CallSession) -> Bool {
-        let showsPicture = session.isCameraOn || session.isPartnerCameraOn
+        let showsPicture = session.camera.isOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
         guard showsPicture || session.sleep.isOn else {
             return false

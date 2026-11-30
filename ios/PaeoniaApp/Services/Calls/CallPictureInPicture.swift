@@ -48,7 +48,7 @@ final class CallPictureInPicture {
     /// `restored` runs when the person goes back to the app with Picture in Picture's own button,
     /// with what the window last said in words.
     init(
-        partner: CallVideoFeed, partnerScreen: CallVideoFeed,
+        partner: CallCameraFeeds, partnerScreen: CallVideoFeed,
         restored: @escaping @MainActor (PresenceCallout?) -> Void
     ) {
         let overlay = overlay
@@ -195,7 +195,7 @@ final class CallPictureInPicture {
     }
 
     /// A new view showing the partner's video or screen. Its source follows the views on screen.
-    func track(_ view: CallVideoLayerView) {
+    func track(_ view: any CallWindowWatching) {
         partnerViews.removeAll { $0.view == nil }
         partnerViews.append(WeakView(view: view))
         view.onWindowChange = { [weak self] in self?.update() }
@@ -304,7 +304,7 @@ final class CallPictureInPicture {
 
 /// A clear view behind the partner's photo on the call screen and in the bubble, which Picture in
 /// Picture grows out of while it shows the photo.
-final class CallPictureInPictureAnchor: UIView {
+final class CallPictureInPictureAnchor: UIView, CallWindowWatching {
     var onWindowChange: (() -> Void)?
 
     override init(frame: CGRect) {

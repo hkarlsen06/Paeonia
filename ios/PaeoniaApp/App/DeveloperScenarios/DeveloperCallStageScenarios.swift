@@ -76,14 +76,14 @@
       "Robin left the app, so their last frame shows blurred with a pause sign", phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      $0.partnerCamera = .paused
+      $0.partnerCameras = .oneCamera(.paused)
     }
     static let callVideoStalled = screen(
       "call-video-stalled", "Call · Robin's video catching up",
       "No new frame from Robin for a moment, so it shows blurred with a spinner", phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
-      $0.isPartnerVideoStalled = true
+      $0.partnerPictures.first.isStalled = true
     }
     static let callWeakConnection = screen(
       "call-weak-connection", "Call · Robin's connection is weak",
@@ -221,8 +221,8 @@
       phase: DeveloperCallFixture.active
     ) {
       $0.sleep.set(isOn: true, endsAt: nil)
-      $0.partnerCamera = .on
-      $0.partnerVideoAspectRatio = 9.0 / 16
+      $0.partnerCameras = .oneCamera(.on)
+      $0.partnerPictures.first.aspectRatio = 9.0 / 16
     }
     static let callSleepVideoSideways = screen(
       "call-sleep-video-sideways", "Call · sleep mode with Robin's phone on its side",
@@ -232,7 +232,7 @@
       $0.sleep.set(isOn: true, endsAt: nil)
       DeveloperCallFixture.bothCameras(&$0)
       $0.isMuted = true
-      $0.partnerVideoAspectRatio = 16.0 / 9
+      $0.partnerPictures.first.aspectRatio = 16.0 / 9
     }
     static let callSleepVideoControls = DeveloperScenario(
       "call-sleep-video-controls", "Call · sleep mode's buttons with both cameras on",
@@ -253,7 +253,7 @@
     ) {
       $0.sleep.set(isOn: true, endsAt: nil)
       DeveloperCallFixture.bothCameras(&$0)
-      $0.partnerCamera = .paused
+      $0.partnerCameras = .oneCamera(.paused)
     }
     static let callSleepToggle = screen(
       "call-sleep-toggle", "Call · the moon that turns on sleep mode",
@@ -370,7 +370,7 @@
       DeveloperCallLocalFlow(
         session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
           DeveloperCallFixture.bothCameras(&$0)
-          $0.partnerCamera = .paused
+          $0.partnerCameras = .oneCamera(.paused)
         },
         presentation: .small, game: true)
     }

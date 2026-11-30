@@ -13,8 +13,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// offer it already replaced.
         case answer(sdp: String, number: Int)
         case candidate(CallIceCandidate)
-        /// The sender's camera turned on or off, or iOS paused or resumed it.
-        case camera(CallCameraState)
+        /// What each of the sender's camera lanes sends, and the lane of their main camera, which
+        /// this phone shows. Sent as `"first": "on", "second": "off", "main": "first"`.
+        case camera(CallCameraSending)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
@@ -87,7 +88,9 @@ nonisolated extension CallSignal: Codable {
         case candidate
         case sdpMid = "sdp_mid"
         case sdpMLineIndex = "sdp_m_line_index"
-        case cameraState = "state"
+        case firstCamera = "first"
+        case secondCamera = "second"
+        case mainCamera = "main"
         case isWeak = "weak"
         case turn
         case together = "what"
@@ -125,8 +128,7 @@ nonisolated extension CallSignal: Codable {
                 sdpMid: container.decodeIfPresent(String.self, forKey: .sdpMid),
                 sdpMLineIndex: container.decode(Int32.self, forKey: .sdpMLineIndex)
             ))
-        case "camera":
-            message = try .camera(container.decode(CallCameraState.self, forKey: .cameraState))
+        case "camera": message = try .camera(Self.decodeCameras(from: container))
         case "connection":
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
@@ -165,9 +167,8 @@ nonisolated extension CallSignal: Codable {
             try container.encode(candidate.sdp, forKey: .candidate)
             try container.encodeIfPresent(candidate.sdpMid, forKey: .sdpMid)
             try container.encode(candidate.sdpMLineIndex, forKey: .sdpMLineIndex)
-        case let .camera(state):
-            try container.encode("camera", forKey: .type)
-            try container.encode(state, forKey: .cameraState)
+        case let .camera(sending):
+            try Self.encode(sending, to: &container)
         case let .connection(isWeak):
             try container.encode("connection", forKey: .type)
             try container.encode(isWeak, forKey: .isWeak)
@@ -284,6 +285,23 @@ nonisolated extension CallSignal {
             throw DecodingError.dataCorruptedError(forKey: .rest, in: container, debugDescription: "Unknown rest")
         }
         return try .rest(rest, counter: container.decode(Int.self, forKey: .counter))
+    }
+
+    private static func decodeCameras(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallCameraSending {
+        try CallCameraSending(
+            states: CallByLane(
+                first: container.decode(CallCameraState.self, forKey: .firstCamera),
+                second: container.decode(CallCameraState.self, forKey: .secondCamera)),
+            main: container.decode(CallCameraLane.self, forKey: .mainCamera))
+    }
+
+    private static func encode(
+        _ sending: CallCameraSending, to container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        try container.encode("camera", forKey: .type)
+        try container.encode(sending.states.first, forKey: .firstCamera)
+        try container.encode(sending.states.second, forKey: .secondCamera)
+        try container.encode(sending.main, forKey: .mainCamera)
     }
 }
 
