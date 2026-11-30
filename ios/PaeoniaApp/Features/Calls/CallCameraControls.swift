@@ -12,6 +12,9 @@ struct CallCameraControls: View {
     /// The flashlight shows with the call's buttons.
     let showsTorch: Bool
     let onZoomEditingChanged: (Bool) -> Void
+    /// The row lines up with the circles of the call's buttons below it. Off, the caller pads it, such as
+    /// `CallTurnedHUD` along the edge that is the bottom.
+    var alignsToCallButtons = true
 
     /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron.
     static let buttonSize = PaeoniaSpacing.compactButtonHeight
@@ -19,7 +22,6 @@ struct CallCameraControls: View {
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
 
-    @Environment(\.callTurn) private var turn
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -41,7 +43,7 @@ struct CallCameraControls: View {
             }
             CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
         }
-        .padding(.horizontal, turn.isSideways ? 0 : CallControls.circleInset(rowWidth: width))
+        .padding(.horizontal, alignsToCallButtons ? CallControls.circleInset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }

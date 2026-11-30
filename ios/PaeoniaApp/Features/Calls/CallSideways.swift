@@ -118,7 +118,7 @@ struct CallTurnButton: View {
 }
 
 /// On a phone on its side, the top bar runs along the edge that is the top to the person, across both
-/// pictures: the partner's name, the call's status and the pill, then the photo button and the ••• menu.
+/// pictures: the minimize button, the partner's name, the call's status and the pill, then the photo button and the ••• menu.
 /// The person's camera row runs along the edge that is the bottom, in the order it has upright. The
 /// previews keep out of both (`CallStageLayout.margins`). The turn button ends the top bar beside the
 /// controls, where it sat at the end of the upright pill's row.
@@ -165,6 +165,8 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
             }
             .frame(width: seen.width, height: seen.height, alignment: .top)
             .rotationEffect(turn.angle)
+            // The rotation above turns everything in it, so a symbol must not turn again (`callTurned()`).
+            .environment(\.callTurn, .none)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .ignoresSafeArea()

@@ -27,6 +27,11 @@ nonisolated struct CallStage: Equatable {
         source == main || source == second
     }
 
+    /// `source` is the only video on screen, with no other in a preview either.
+    func isAlone(_ source: CallVideoSource) -> Bool {
+        sources == [source]
+    }
+
     /// Every picture with a tile on screen, the ones of the videos that fill it first.
     func videos(in session: CallSession) -> [CallStageVideo] {
         sources.flatMap { session.arrangement(of: $0).tiles }

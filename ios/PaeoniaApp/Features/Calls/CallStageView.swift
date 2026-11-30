@@ -87,6 +87,7 @@ struct CallStageView: View {
                 CallPlacePill(content: placePill, open: openPlace, wraps: true)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { pillSize = $0 }
                     .frame(maxWidth: slot.maxWidth)
+                    .rotationEffect(turn.angle)
                     .position(slot.center)
                     .zIndex(2)
                     .transition(.opacity)

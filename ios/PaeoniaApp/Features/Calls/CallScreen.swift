@@ -266,7 +266,7 @@ struct CallScreen: View {
 
     private var hud: some View {
         VStack(spacing: 0) {
-            topBar
+            if !isTurnedHUD { topBar }
             if hasMainVideo {
                 Spacer(minLength: 0)
             } else {
@@ -296,26 +296,33 @@ struct CallScreen: View {
             placePill: stageHoldsPill ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
             toggleTurn: toggleTurn
         ) {
-            videoTitle
+            HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
+                minimizeButton
+                videoTitle
+            }
+            .callHUD(isShown: showsHUD)
         } buttons: {
             topBarButtons
         } row: {
-            if hasCameraRow { cameraRow }
+            if hasCameraRow { cameraRow(alignsToCallButtons: false) }
         }
-        .environment(\.callTurn, turn)
+    }
+
+    /// Pointing down the screen as the person sees it, because the call shrinks down.
+    private var minimizeButton: some View {
+        Button(action: shrink) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 17, weight: .semibold))
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+        .accessibilityLabel(Text(.callsMinimize))
+        .accessibilityIdentifier("calls.minimize")
     }
 
     private var topBar: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
-                // It stays pointing down the screen on a phone on its side, because the call still shrinks that way.
-                Button(action: shrink) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 17, weight: .semibold))
-                }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .accessibilityLabel(Text(.callsMinimize))
-                .accessibilityIdentifier("calls.minimize")
+                minimizeButton
 
                 if hasMainVideo, !turn.isSideways {
                     videoTitle
@@ -344,8 +351,11 @@ struct CallScreen: View {
         }
     }
 
-    private var cameraRow: some View {
-        CallCameraControls(center: center, session: session, showsTorch: showsHUD) { isAdjustingZoom = $0 }
+    private func cameraRow(alignsToCallButtons: Bool = true) -> some View {
+        CallCameraControls(
+            center: center, session: session, showsTorch: showsHUD,
+            onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
+        )
             .transition(.opacity)
     }
 
@@ -368,7 +378,7 @@ struct CallScreen: View {
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
                     if hasCameraRow, !isTurnedHUD {
-                        cameraRow
+                        cameraRow()
                     }
                     // swiftlint:disable:next accessibility_trait_for_button
                     controls
@@ -582,7 +592,7 @@ extension CallScreen {
     /// the controls stay.
     private func cameraTapped(at location: CGPoint, focused: Bool) {
         let isDouble = doubleTap.isSecondTap(at: location)
-        if !focused, stage.second != nil { toggleHUD() }
+        if !focused, !stage.isAlone(.local) { toggleHUD() }
         guard isDouble else { return }
         center.engine.flipCamera()
     }
@@ -662,7 +672,7 @@ extension CallScreen {
     /// A tap hides them while the person's own camera is the big video too, as long as something else shares
     /// the screen (`cameraTapped`). Alone it never hides them (the developer, 2026-11-30).
     private var canToggleHUD: Bool {
-        guard hasMainVideo, !isOwnCameraAlone, case .active = session.phase else { return false }
+        guard hasMainVideo, !stage.isAlone(.local), case .active = session.phase else { return false }
         return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
             && (!showsControls || isPartnerScreenMain)
     }
@@ -672,10 +682,6 @@ extension CallScreen {
     /// A script's pin says to ignore an accessibility client (`CallHUDPin`).
     private var showsControls: Bool {
         pinnedHUD == nil && systemShowsControls
-    }
-
-    private var isOwnCameraAlone: Bool {
-        stage.fills(.local) && stage.second == nil
     }
 
     /// The wait never hides them over the partner's shared screen, which would then grow unasked, or

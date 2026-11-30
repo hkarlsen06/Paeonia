@@ -401,6 +401,9 @@
       .environment(\.callPlansGateway, plansGateway)
       .environment(\.callInitialPresentation, presentation)
       .environment(\.callTurnOverride, turn)
+      .environment(
+        \.callScreenPins,
+        CallScreenPins(hud: UserDefaults.standard.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init)))
       .task {
         guard let presence, let partnerDoes else { return }
         while !presence.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
