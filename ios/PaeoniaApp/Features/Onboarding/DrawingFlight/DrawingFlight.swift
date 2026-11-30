@@ -145,6 +145,7 @@ struct DrawingFlightStage<Steps: View, Canvas: View>: View {
     var body: some View {
         ZStack {
             steps()
+                .accessibilityHidden(isCanvasOpen)
 
             if isCanvasPresent {
                 canvas(isShown)
