@@ -18,6 +18,8 @@ struct CallTileMotion: ViewModifier {
 
     /// What the picture's size was before the change that lays it out now, zero until it has one.
     @State private var sizeBefore = CGSize.zero
+    /// The picture was closed before the change that lays it out now.
+    @State private var wasClosed = false
 
     func body(content: Content) -> some View {
         let shrinks = cell.size.width * cell.size.height < sizeBefore.width * sizeBefore.height
@@ -29,9 +31,12 @@ struct CallTileMotion: ViewModifier {
                 if shrinks { transaction.animation = transaction.animation?.delay(PaeoniaMotion.callGiveWayDelay) }
             }
             .transaction { transaction in
-                if spin.isTurning { transaction.animation = nil }
+                // A closed picture has nothing to show. Moved with the others, its line across one tile shape
+                // turned into a line across the other through a whole picture of its empty lane.
+                if spin.isTurning || cell.isClosed && wasClosed { transaction.animation = nil }
             }
             .modifier(spin)
             .onChange(of: cell.size, initial: true) { sizeBefore = cell.size }
+            .onChange(of: cell.isClosed, initial: true) { wasClosed = cell.isClosed }
     }
 }
