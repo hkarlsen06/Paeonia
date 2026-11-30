@@ -35,9 +35,12 @@ nonisolated struct LocationUpdatePlan: Equatable, Sendable {
         // `nil` sharing means the app has not loaded the choice yet, as on a
         // launch in the background. The uploader checks it before sending.
         let wantsClosedUpdates = prefersUpdatesWhileClosed && sharingEnabled != false && hasIdentity
-        // The Always goal does not wait for the Always grant, so the session can
-        // also bring up iOS's question about it.
-        let sessionGoal: SessionGoal? = if wantsClosedUpdates {
+        // A session brings up iOS's location question by itself, so none is held
+        // until the primer has asked. The Always goal does not wait for the Always
+        // grant, so the session can bring up iOS's question about that.
+        let sessionGoal: SessionGoal? = if authorization == .notDetermined {
+            nil
+        } else if wantsClosedUpdates {
             .always
         } else if isAppActive, sharingEnabled == true, !isPaused, hasIdentity {
             .whenInUse
