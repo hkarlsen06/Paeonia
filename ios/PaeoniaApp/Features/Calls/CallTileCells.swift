@@ -85,7 +85,9 @@ nonisolated extension CallTileArrangement {
             let cell = Cell(video: video, frame: tile, cornerRadius: radius)
             return [cell] + (closedSibling.map { [Self.closed($0, in: tile, cornerRadius: shownWhole)] } ?? [])
         case let .split(main, other):
-            let wants: [Want] = [.whole(ratio(main)), fills(other) ? .fill : .whole(ratio(other))]
+            // A preview is too small for a gap to leave a strip of the shape that was cut, so only the
+            // pictures that share the screen fill, and a preview keeps both received shapes whole.
+            let wants: [Want] = [.whole(ratio(main)), role != .preview && fills(other) ? .fill : .whole(ratio(other))]
             let frames = Self.line(wants, in: tile)
             return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
         case let .inset(main, inset):
@@ -152,12 +154,27 @@ nonisolated extension CallTileArrangement {
             let along = length.map { $0 * scale } ?? fillLength
             let across = length == nil ? short : short * scale
             let start = (isColumn ? rect.minX : rect.minY) + (short - across) / 2
-            let frame = isColumn
+            var frame = isColumn
                 ? CGRect(x: start, y: edge, width: across, height: along)
                 : CGRect(x: edge, y: start, width: along, height: across)
+            if length == nil {
+                frame = Self.inStripRange(frame)
+            }
             edge += along + gap
             return frame
         }
+    }
+
+    /// The room a filling picture gets, cut to the shapes a strip can be (`CallStripShape.allowed`), centered,
+    /// so the shape the screen asks the other phone for is the shape it shows it in.
+    private static func inStripRange(_ room: CGRect) -> CGRect {
+        guard room.width > 0, room.height > 0 else { return room }
+        let ratio = room.width / room.height
+        let allowed = CallStripShape.allowed
+        guard !allowed.contains(ratio) else { return room }
+        let size = CallStageLayout.fit(min(max(ratio, allowed.lowerBound), allowed.upperBound), in: room.size)
+        return CGRect(
+            x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width, height: size.height)
     }
 
     /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
