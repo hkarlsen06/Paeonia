@@ -26,8 +26,6 @@ nonisolated enum LudoHint: Equatable, Sendable {
     case rollAgain
     /// The person missed a 6 with no pawn out and has this many tries left.
     case triesLeft(Int)
-    /// The roll left no pawn to move, so the turn passes by itself.
-    case noMove(die: Int)
 }
 
 extension LudoHint {
@@ -37,7 +35,6 @@ extension LudoHint {
         case .rollSix: .ludoHintRollSix
         case .rollAgain: .ludoHintRollAgain
         case let .triesLeft(tries): .ludoHintTriesLeft(tries)
-        case let .noMove(die): .ludoHintNoMove(die)
         }
     }
 }
@@ -45,9 +42,6 @@ extension LudoHint {
 /// The decisions behind the roll, with no view, clock or storage, so tests can
 /// check them directly.
 nonisolated enum LudoRollDecision {
-    /// How long a pass waits, while the status says "No move with a 3".
-    static let autoPassDelay: Duration = .milliseconds(1_200)
-
     static let faces = 1...LudoBoard.dieFaces
 
     /// Whether the turn passes by itself after the die lands. A pawn never moves
@@ -78,10 +72,5 @@ nonisolated enum LudoRollDecision {
             board.progress[LudoBoard.pawnIndex(me, $0)] == 0
         }
         return allInBase ? .rollSix : nil
-    }
-
-    /// The hint once the die has landed. Only a pass has one.
-    static func hintAfterRoll(board: LudoBoard, die: Int) -> LudoHint? {
-        passesByItself(board: board, die: die) ? .noMove(die: die) : nil
     }
 }

@@ -10,7 +10,7 @@ private final class RollHarness {
     let me: BoardPlayer
     var moves: [Int]
     var canPlayOverride: Bool?
-    var holdsAutomaticMoves = false
+    var holdsWaits = false
     var dice: [Int]
     private(set) var kept: LudoSavedRoll?
     private(set) var savedRolls: [LudoSavedRoll] = []
@@ -43,13 +43,11 @@ private final class RollHarness {
         )
     }
 
-    /// Records the wait. While `holdsAutomaticMoves` is set, the wait before a
-    /// pass that plays by itself lasts until it is cleared, so a test can look at
-    /// the screen in between.
+    /// Records the wait. While `holdsWaits` is set, every wait lasts until it is
+    /// cleared, so only the board can land the die.
     func recordSleep(_ duration: Duration) async {
         sleeps.append(duration)
-        let isAutomatic = duration == LudoRollDecision.autoPassDelay
-        while holdsAutomaticMoves && isAutomatic, !Task.isCancelled {
+        while holdsWaits, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(5))
         }
     }
@@ -122,18 +120,16 @@ struct LudoRollModelTests {
         #expect(harness.model.die == .idle(side: .two))
     }
 
-    @Test func aMissedSixPassesByItselfAndLeavesTwoTries() async {
+    @Test func aMissedSixPassesAsTheDieLandsAndLeavesTwoTries() async {
         let harness = RollHarness(moves: [], dice: [3])
-        harness.holdsAutomaticMoves = true
+        harness.holdsWaits = true
         await harness.model.restore()
         harness.model.roll()
-        let hinted = await waitUntil { harness.model.hint == .noMove(die: 3) }
-        #expect(hinted)
-        #expect(harness.model.movableChoices == [.pass])
-        #expect(harness.played.isEmpty)
-
-        harness.holdsAutomaticMoves = false
-        let passed = await waitUntil { !harness.played.isEmpty }
+        // The board lands the die once the roll is saved. No wait follows it.
+        let passed = await waitUntil {
+            harness.model.dieLanded()
+            return !harness.played.isEmpty
+        }
         #expect(passed)
         #expect(harness.played == [LudoBoard.move(die: 3, choice: .pass)])
         // No pawn is out, so I roll again with two tries left.

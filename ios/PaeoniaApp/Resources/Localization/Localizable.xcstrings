@@ -29493,6 +29493,24 @@
         }
       }
     },
+    "ludo.announce.noMove" : {
+      "comment" : "VoiceOver announcement when a Ludo roll, by this person or the partner, leaves no pawn to move, so the turn passes by itself. The number is the die that was rolled, 1 to 6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No move with a %lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen trekk med %lld"
+          }
+        }
+      }
+    },
     "ludo.announce.partnerMoved" : {
       "comment" : "VoiceOver announcement when the partner's Ludo move arrives. %1$@ is the partner's name, %2$lld is the number they rolled, 1 to 6.",
       "extractionState" : "manual",
@@ -29705,24 +29723,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Knip for å zoome, vri for å snu"
-          }
-        }
-      }
-    },
-    "ludo.hint.noMove" : {
-      "comment" : "Line under the Ludo board when the roll leaves no pawn to move, so the turn passes by itself. The number is the die that was rolled, 1 to 6.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No move with a %lld"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ingen trekk med %lld"
           }
         }
       }

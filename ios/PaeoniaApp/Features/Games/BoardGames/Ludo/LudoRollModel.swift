@@ -211,20 +211,18 @@ final class LudoRollModel {
     }
 
     /// The die shows its face and the person's options appear. With no pawn to
-    /// move, the turn passes by itself after a moment.
+    /// move, the turn passes as soon as the die lands.
     private func land(_ value: Int, context: LudoRollContext, schedulesAutomaticPass: Bool) {
         guard var turn else { return }
         turn.phase = .showing(value)
         self.turn = turn
         die = .showing(die: value, side: context.me)
         movableChoices = context.board.legalChoices(die: value)
-        hint = LudoRollDecision.hintAfterRoll(board: context.board, die: value)
+        hint = nil
         guard schedulesAutomaticPass, LudoRollDecision.passesByItself(board: context.board, die: value)
         else { return }
         task?.cancel()
-        let sleep = sleep
         task = Task { [weak self] in
-            try? await sleep(LudoRollDecision.autoPassDelay)
             guard !Task.isCancelled else { return }
             await self?.passAutomatically()
         }

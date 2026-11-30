@@ -212,7 +212,7 @@ private struct LudoBoardScene: View {
         let partnerName = inputs.partnerName
         let text: String
         if transition.pawn == nil {
-            text = String(localized: .ludoHintNoMove(transition.die))
+            text = String(localized: .ludoAnnounceNoMove(transition.die))
         } else if move.isMine || partnerName.isEmpty {
             return
         } else if transition.sentHome.isEmpty {
