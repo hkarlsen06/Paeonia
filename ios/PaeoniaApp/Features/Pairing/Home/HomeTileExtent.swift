@@ -30,7 +30,7 @@ enum HomeTileExtentKey: PreferenceKey {
 extension EnvironmentValues {
     /// Set on the map layout's cards. Nil elsewhere, where nothing narrows to the tiles.
     @Entry var homeTileExtent: HomeTileExtent?
-    /// A finger has moved this card sideways, or it is still settling (`homeCardSwipesAway`).
+    /// This card has moved aside for its swipe button (`homeCardSwipesAway`).
     @Entry var homeCardIsSwiped = false
 }
 

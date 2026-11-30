@@ -40,12 +40,14 @@ struct HomeVisitCard: View {
                 EmptyView()
             case .prompt:
                 promptRow
-                    .homeCardSwipesAway(.homeVisitPromptMoveDown) { await visits.movePromptDown() }
+                    .homeCardSwipesAway(.homeVisitPromptMoveDown, .moveDown) { await visits.movePromptDown() }
             case .movedPrompt:
                 promptRow
             case let .visit(visit):
                 countdown(visit)
-                    .homeCardSwipesAway(.homeVisitPromptMoveDown) { await visits.moveVisitDown(id: visit.id) }
+                    .homeCardSwipesAway(.homeVisitPromptMoveDown, .moveDown) {
+                        await visits.moveVisitDown(id: visit.id)
+                    }
             case let .movedVisit(visit):
                 countdown(visit)
             case let .together(until, place):

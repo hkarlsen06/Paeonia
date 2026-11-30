@@ -145,13 +145,17 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
             )
         }
 
-        /// A pan under the finger waits until this swipe has failed. Only a touch at the
-        /// edge reaches this swipe, so nothing else waits.
+        /// A drag under the finger waits until this swipe has failed. SwiftUI's own gestures,
+        /// such as an Us tab card's swipe button, are not pans, so this holds back every
+        /// recognizer in the content but taps and long presses. Only a touch at the edge
+        /// reaches this swipe, so nothing else waits.
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
-            otherGestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer !== gestureRecognizer
+            !(otherGestureRecognizer.view is UIWindow)
+                && !(otherGestureRecognizer is UITapGestureRecognizer)
+                && !(otherGestureRecognizer is UILongPressGestureRecognizer)
         }
     }
 }

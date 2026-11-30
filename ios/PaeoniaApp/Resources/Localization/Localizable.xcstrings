@@ -25646,7 +25646,7 @@
       }
     },
     "home.firstSteps.close" : {
-      "comment" : "VoiceOver label for the X button that hides the Us tab card with things to try together for good.",
+      "comment" : "VoiceOver name of the swipe button that hides the Us tab card with things to try together for good. The button shows only an icon.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -28306,7 +28306,7 @@
       }
     },
     "home.visit.prompt.moveDown" : {
-      "comment" : "Accessibility label of the close button that moves the 'When do you meet next?' card under the other cards on the Us tab for 30 days",
+      "comment" : "VoiceOver name of the swipe button that moves the 'When do you meet next?' card, or a visit's countdown card, under the other cards on the Us tab. The button shows only an icon.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -28396,7 +28396,7 @@
       }
     },
     "home.visitMemory.hide" : {
-      "comment" : "Accessibility label of the close button that hides the card asking for photos from a visit",
+      "comment" : "VoiceOver name of the swipe button that hides the Us tab card asking for photos from a visit. The button shows only an icon.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
