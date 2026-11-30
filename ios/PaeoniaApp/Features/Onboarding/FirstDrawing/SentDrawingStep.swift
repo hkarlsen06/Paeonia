@@ -18,8 +18,9 @@ private struct SentDrawingLanding {
 /// kept, unseen, when it follows. At the how-to it looks for the widget when it appears
 /// and each time the app comes back to the front. Once it finds it, the step celebrates
 /// and offers Continue. Before that the only choice is the quiet Later, which waits
-/// until the person has left the app once or the how-to has played through, so the
-/// first thing they see is how to add it, not a way past it. The owner moves the same
+/// until the person has left the app once, the how-to has played through, or they
+/// tapped the screen a few times, so the first thing they see is how to add it, not a
+/// way past it. The owner moves the same
 /// view from the landing to the how-to, so the picture stays. To skip the step for
 /// someone who already has the widget, check `WidgetNudgeModel.isWidgetInstalled()`
 /// first.
@@ -40,10 +41,13 @@ struct SentDrawingStep: View {
     @State private var bloomStart: Date?
     @State private var hasFinished = false
     @State private var offersLater = false
+    @State private var screenTaps = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let stepInterval: Duration = .seconds(2.4)
+    /// Taps on the how-to that bring Later in early, for someone tapping to get past it.
+    private static let tapsThatOfferLater = 3
 
     init(
         sent: SentDrawing,
@@ -133,6 +137,8 @@ struct SentDrawingStep: View {
                     .transition(.opacity)
             }
         }
+        .contentShape(.rect)
+        .simultaneousGesture(TapGesture().onEnded { tappedScreen() }, isEnabled: isNudging && !offersLater)
         .animation(PaeoniaMotion.meaningfulMoment, value: model.isAdded)
         .animation(PaeoniaMotion.meaningfulMoment, value: isNudging)
         // Runs on appear and again each time the app comes back, since adding the
@@ -194,6 +200,13 @@ struct SentDrawingStep: View {
                 return
             }
             activeStep = (activeStep + 1) % WidgetNudgeHowTo.stepCount
+        }
+    }
+
+    private func tappedScreen() {
+        screenTaps += 1
+        if screenTaps >= Self.tapsThatOfferLater {
+            offersLater = true
         }
     }
 
