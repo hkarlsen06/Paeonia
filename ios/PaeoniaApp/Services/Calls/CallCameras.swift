@@ -150,7 +150,9 @@ final class CallCameras {
         let (capturer, frames) = CallCapturers.capturer(lane)
         lanes[lane].capture = .running(capture)
         lanes[lane].device = device
-        let start = frames.bind(source: sources[lane], lens: capture.lens) { [weak self] generation in
+        let start = frames.bind(
+            source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession
+        ) { [weak self] generation in
             self?.firstFrame(lane, generation)
         }
         if capture.lens == .back, device.hasTorch {
@@ -166,7 +168,8 @@ final class CallCameras {
             format: format,
             fps: Self.frameRate(plan.maxFramesPerSecond, in: format),
             completionHandler: { @Sendable [weak self] _ in
-                frames.wait { $0.startEnded(start) }
+                frames.withRun { $0.startEnded(start) }
+                frames.updateConnection()
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { self?.startEnded(lane, start) }
                 }
@@ -175,7 +178,7 @@ final class CallCameras {
     }
 
     private func startEnded(_ lane: CallCameraLane, _ start: Int) {
-        guard CallCapturers.made[lane]?.frames.wait({ $0.start }) == start, let device = lanes[lane].device else {
+        guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start, let device = lanes[lane].device else {
             return
         }
         // A tap before the switch left its point on the device.
@@ -194,7 +197,7 @@ final class CallCameras {
         }
         lanes[lane] = Lane()
         guard let (capturer, frames) = CallCapturers.made[lane] else { return }
-        frames.wait { $0.stopped() }
+        frames.withRun { $0.stopped() }
         capturer.stopCapture()
     }
 
@@ -204,21 +207,22 @@ final class CallCameras {
             setTorch(false)
         }
         lanes[lane].capture = .paused(capture)
-        CallCapturers.made[lane]?.frames.wait { $0.paused() }
-        Self.connection(of: device)?.isEnabled = false
+        guard let frames = CallCapturers.made[lane]?.frames else { return }
+        frames.withRun { $0.paused() }
+        frames.updateConnection()
     }
 
     private func resume(_ lane: CallCameraLane) {
-        guard case let .paused(capture) = lanes[lane].capture, let device = lanes[lane].device,
-              let frames = CallCapturers.made[lane]?.frames
-        else { return }
+        guard case let .paused(capture) = lanes[lane].capture, let frames = CallCapturers.made[lane]?.frames else {
+            return
+        }
         lanes[lane].capture = .running(capture)
-        frames.wait { $0.resumed() }
-        Self.connection(of: device)?.isEnabled = true
+        frames.withRun { $0.resumed() }
+        frames.updateConnection()
     }
 
     private func firstFrame(_ lane: CallCameraLane, _ generation: Int) {
-        guard CallCapturers.made[lane]?.frames.wait({ $0.generation }) == generation,
+        guard CallCapturers.made[lane]?.frames.withRun({ $0.generation }) == generation,
               case let .running(capture) = lanes[lane].capture
         else { return }
         onStarted?(lane, capture.lens, capture.lens == .back ? startedBackCamera() : nil)
@@ -367,13 +371,6 @@ extension CallCameras {
         return Int(dimensions.width) * Int(dimensions.height)
     }
 
-    /// The session's connection from `device`, which pauses its camera without a stop.
-    private static func connection(of device: AVCaptureDevice) -> AVCaptureConnection? {
-        CallCapturers.session.connections.first { connection in
-            connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
-        }
-    }
-
     /// Caps the frame rate, also when a dim room's longer exposures would lower it.
     private static func lockFrameRate(_ device: AVCaptureDevice, _ rate: Int) {
         guard (try? device.lockForConfiguration()) != nil else { return }
@@ -446,24 +443,45 @@ private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDe
     private var source: LKRTCVideoSource?
     private var lens = CallCameraLens.front
     private var crops = false
-    private var firstFrameWait = CallFirstFrameWait()
+    private var device: AVCaptureDevice?
+    private var session: AVCaptureSession?
+    private var run = CallLaneRun()
     private var onFirstFrame: (@MainActor @Sendable (Int) -> Void)?
 
     /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
-    /// generation (`CallFirstFrameWait`).
+    /// generation (`CallLaneRun`).
     func bind(
-        source: LKRTCVideoSource, lens: CallCameraLens, onFirstFrame: @escaping @MainActor @Sendable (Int) -> Void
+        source: LKRTCVideoSource, lens: CallCameraLens, device: AVCaptureDevice, session: AVCaptureSession,
+        onFirstFrame: @escaping @MainActor @Sendable (Int) -> Void
     ) -> Int {
         lock.withLock {
             self.source = source
             self.lens = lens
+            self.device = device
+            self.session = session
             self.onFirstFrame = onFirstFrame
-            return firstFrameWait.started()
+            return run.started()
         }
     }
 
-    func wait<Result>(_ body: (inout CallFirstFrameWait) -> Result) -> Result {
-        lock.withLock { body(&firstFrameWait) }
+    func withRun<Result>(_ body: (inout CallLaneRun) -> Result) -> Result {
+        lock.withLock { body(&run) }
+    }
+
+    /// Turns the camera's connection on or off as the run says, which pauses the camera without a
+    /// stop. On LiveKit's capture session queue, where the capturer's start makes the connection,
+    /// so a pause before the start ends still lands on it, and the newest change lands last.
+    func updateConnection() {
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            let (device, session, isEnabled) = self.lock.withLock { (self.device, self.session, self.run.isEnabled) }
+            guard let device, let session else { return }
+            let connection = session.connections.first { connection in
+                connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
+            }
+            if let connection, connection.isEnabled != isEnabled {
+                connection.isEnabled = isEnabled
+            }
+        }
     }
 
     func setCrops(_ crops: Bool) {
@@ -472,7 +490,7 @@ private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDe
 
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
         let (source, lens, crops, first) = lock.withLock {
-            (source, lens, crops, firstFrameWait.frameArrived().flatMap { generation in
+            (source, lens, crops, run.frameArrived().flatMap { generation in
                 onFirstFrame.map { ($0, generation) }
             })
         }

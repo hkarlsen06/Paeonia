@@ -109,10 +109,11 @@ nonisolated enum CallCaptureSteps {
     }
 }
 
-/// Which start or resume of a lane's camera waits for its first frame. LiveKit ends a start on
-/// its own queue, often after the lane paused and resumed, so the newest start or resume decides
-/// and a start that ends late only says its frames now come from its own camera.
-nonisolated struct CallFirstFrameWait: Equatable, Sendable {
+/// One lane's capturer as the main thread last set it: which start or resume waits for the first
+/// frame, and whether the camera's connection sends. LiveKit ends a start on its own queue, often
+/// after the lane paused and resumed, so the newest start or resume decides and a start that ends
+/// late only says its frames now come from its own camera.
+nonisolated struct CallLaneRun: Equatable, Sendable {
     /// Goes up with every start, stop, pause and resume, so a first frame reported late is dropped.
     private(set) var generation = 0
     /// The capturer's start the lane runs on, from its start to its stop.
@@ -120,12 +121,16 @@ nonisolated struct CallFirstFrameWait: Equatable, Sendable {
     /// Frames before the start ends can still come from the camera before it.
     private var hasStartEnded = false
     private var awaitsFrame = false
+    /// False while the lane is paused. A start makes its connection on, also after a pause that
+    /// came before the start ended.
+    private(set) var isEnabled = true
 
     mutating func started() -> Int {
         generation += 1
         start = generation
         hasStartEnded = false
         awaitsFrame = true
+        isEnabled = true
         return generation
     }
 
@@ -144,11 +149,13 @@ nonisolated struct CallFirstFrameWait: Equatable, Sendable {
     mutating func paused() {
         generation += 1
         awaitsFrame = false
+        isEnabled = false
     }
 
     mutating func resumed() {
         generation += 1
         awaitsFrame = true
+        isEnabled = true
     }
 
     /// The generation a frame is the first of, or nil when it is not a first frame.
