@@ -269,10 +269,16 @@ extension CallEngine: CallEngineActions {
         noteSleepCamera(in: run)
     }
 
+    /// Empties the lanes that send nothing, so a camera that starts again later does not first show a
+    /// picture from before. A lane that stops keeps its last frame until the stage has closed its picture
+    /// (`PaeoniaMotion.callSplitDuration`), which would otherwise shrink to a line as a black tile.
     private func forgetPartnerLanesOff(except shown: CallCameraLane?) {
-        guard let states = center?.session?.partnerCameras.states else { return }
-        for lane in CallCameraLane.allCases where lane != shown && states[lane] == .off {
-            partnerCameraFeeds.lanes[lane].forgetLatestFrame()
+        Task { [weak self] in
+            try? await Task.sleep(for: PaeoniaMotion.callSplitDuration)
+            guard let self, let states = center?.session?.partnerCameras.states else { return }
+            for lane in CallCameraLane.allCases where lane != shown && states[lane] == .off {
+                partnerCameraFeeds.lanes[lane].forgetLatestFrame()
+            }
         }
     }
 
