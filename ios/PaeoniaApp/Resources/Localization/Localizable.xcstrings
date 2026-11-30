@@ -59419,24 +59419,6 @@
         }
       }
     },
-    "widgetPhoto.preview.caption" : {
-      "comment" : "Under the chosen photo, before it is sent. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is how it looks on %@'s widget."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slik ser det ut på widgeten til %@."
-          }
-        }
-      }
-    },
     "widgetPhoto.remove" : {
       "comment" : "Button that takes this person's photo off the partner's widget.",
       "extractionState" : "manual",

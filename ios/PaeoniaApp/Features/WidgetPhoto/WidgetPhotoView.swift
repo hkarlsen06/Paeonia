@@ -150,7 +150,6 @@ struct WidgetPhotoView: View {
     private func chosenPhoto(_ choice: WidgetPhotoViewModel.Choice) -> some View {
         WidgetPhotoFrame(image: choice.image)
             .frame(maxWidth: .infinity)
-        WidgetPhotoNote(text: Text(.widgetPhotoPreviewCaption(partnerName)))
         if let failure = viewModel.sendFailure {
             WidgetPhotoNote(text: Text(Self.sendFailureText(failure)), isProblem: true)
         }
