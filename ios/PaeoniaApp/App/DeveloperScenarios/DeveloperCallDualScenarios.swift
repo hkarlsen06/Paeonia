@@ -114,12 +114,14 @@
 
   /// For a recording: Robin sends one camera and you start with your front camera. You flip to both cameras,
   /// swap which is main, flip back to the front camera and flip to both again, each a few seconds after the last.
+  /// The first flip waits until the first video has come on and the controls have hidden by themselves, so
+  /// neither lands next to a flip in the recording.
   nonisolated extension DeveloperScenario {
     private static let ownMotionTimeline = [
-      DeveloperCallStep(after: .seconds(3)) { $0.camera.flip() },
-      DeveloperCallStep(after: .seconds(7)) { $0.camera.swapMain() },
-      DeveloperCallStep(after: .seconds(11)) { $0.camera.flip() },
-      DeveloperCallStep(after: .seconds(15)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(6)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(9.5)) { $0.camera.swapMain() },
+      DeveloperCallStep(after: .seconds(13)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(16.5)) { $0.camera.flip() },
     ]
 
     private static func callDualOwnMotion(
