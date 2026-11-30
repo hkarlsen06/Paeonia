@@ -90,15 +90,9 @@ nonisolated extension CallSession {
         }
     }
 
-    /// This person's cameras as the stage draws them. Only one phone sends both (`CallTurns`), so for the
-    /// moment before this phone has given way to a partner who sends both, the stage draws the main camera
-    /// alone, and never two phones' pairs at once.
+    /// This person's cameras as the stage draws them (`CallStageCameras.ownShown`).
     var shownLocalCameras: CallCameraSending {
-        var cameras = localCameras.sending
-        if partnerCameras.sendsBoth, cameras.sendsBoth {
-            cameras.states[cameras.main.other] = .off
-        }
-        return cameras
+        CallStageCameras.shown(localCameras.staged, beside: partnerCameras)
     }
 
     /// The lens whose frames `video` shows, which is the lane's whatever the stage draws as main. Nil
@@ -144,16 +138,26 @@ nonisolated extension CallSession {
         }
     }
 
-    /// The shape to lay `video` out in. Before its first frame it is the shape its camera sends in:
-    /// its crop's (`CallCameraCrop`), or one camera's capture shape, which is wide while the phone is
-    /// on its side. `sideways` says whether it is.
+    /// The shape to lay `video` out in. This person's own camera takes the shape the plan sends it in
+    /// from the moment the plan changes, its crop's (`CallCameraCrop`), so the stage lands in it as it
+    /// turns and a camera that restarts into the crop changes nothing after. An uncut camera takes its
+    /// frames' shape, and before its first one a camera's capture shape, which is wide while the phone
+    /// is on its side (`sideways`). The partner's pictures take their frames' shape, or before the first
+    /// the shape the partner's camera sends in.
     func layoutAspectRatio(of video: CallStageVideo, sideways: Bool) -> CGFloat {
+        if case let .local(lane) = video {
+            let plan = localCameras.plan
+            if let lens = localCameras.planned[lane] ?? localCameras.lenses[lane], let crop = plan.crop(of: lens) {
+                return crop.aspectRatio
+            }
+            if let known = localAspectRatios[lane], !isCrop(video) { return known }
+            let crop = plan.mode.flatMap { plan.crop(of: $0.main) }
+            return crop?.aspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
+        }
         if let known = frameAspectRatio(of: video) { return known }
         switch video {
-        case let .local(lane):
-            let crop = localCameras.lenses[lane].flatMap(localCameras.plan.crop(of:))
-                ?? localCameras.plan.mode.flatMap { localCameras.plan.crop(of: $0.main) }
-            return crop?.aspectRatio ?? (sideways ? 16 / 9 : 9 / 16)
+        case .local:
+            return sideways ? 16 / 9 : 9 / 16
         case let .partner(lane):
             guard partnerCameras.sendsBoth else { return 104 / 152 }
             return CallCameraCrop.ofBothCameras(

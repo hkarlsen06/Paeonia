@@ -1,0 +1,53 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// The person's own stage turns on the tap, while the second camera is still starting.
+@MainActor
+struct CallStagedCamerasTests {
+    /// The front camera sends on the first lane and the plan has just asked for both, the back camera main.
+    private static func flippedToBoth(backSends: Bool) -> CallSession {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        var plan = CallCameraPlan.off
+        plan.mode = .bothCameras
+        let lenses = CallByLane<CallCameraLens?>(first: .front, second: backSends ? .back : nil)
+        session.localCameras = CallLocalCameras(
+            plan: plan,
+            sending: CallCameraSending(
+                lanes: CallByLane { CallOwnLane(planned: $0 == .first ? .front : .back, sending: lenses[$0]) },
+                main: .back, isPaused: false, isCropped: true),
+            lenses: lenses, planned: CallByLane(first: .front, second: .back))
+        return session
+    }
+
+    @Test func theStageOpensBothCamerasBeforeTheBackOneSends() {
+        let session = Self.flippedToBoth(backSends: false)
+
+        #expect(!session.localCameras.sending.sendsBoth)
+        #expect(session.arrangement(of: .local) == .inset(main: .local(.second), inset: .local(.first)))
+        #expect(session.localCameras.isStarting(.second))
+        #expect(!session.localCameras.isStarting(.first))
+    }
+
+    @Test func theSpinStartsOnTheTapAndNotAgainAtTheFirstFrame() {
+        let alone = CallStageCameras(CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now)))
+        let asked = CallStageCameras(Self.flippedToBoth(backSends: false))
+        let sending = CallStageCameras(Self.flippedToBoth(backSends: true))
+
+        #expect(alone.changesOwn(to: asked, reducesMotion: false))
+        #expect(!asked.changesOwn(to: sending, reducesMotion: false))
+        #expect(!sending.own.isStarting(.second))
+    }
+
+    @Test func ownPicturesTakeThePlannedShapeBeforeTheirFramesHaveIt() {
+        var session = Self.flippedToBoth(backSends: true)
+        // The front camera's last frames are still the uncut 9:16 of the camera alone.
+        session.localAspectRatios = CallByLane(first: 9.0 / 16, second: nil)
+
+        let inset = session.layoutAspectRatio(of: .local(.first), sideways: false)
+
+        #expect(inset == session.localCameras.plan.crop(of: .front)?.aspectRatio)
+        #expect(session.layoutAspectRatio(of: .local(.second), sideways: false) == 3.0 / 4)
+    }
+}

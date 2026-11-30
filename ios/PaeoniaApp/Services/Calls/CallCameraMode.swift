@@ -272,4 +272,26 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
     var lenses = CallByLane<CallCameraLens?>(repeating: nil)
     /// The lens the plan puts on each lane, which `lenses` reaches with the lens's first frame.
     var planned = CallByLane<CallCameraLens?>(repeating: nil)
+
+    /// What this person's own stage draws: the lanes the plan runs, from the moment the person asks,
+    /// so the stage turns at once and a camera that is still starting (`isStarting`) shows a cover
+    /// until its first frame, which takes a phone 0.5 to 2.3 s. The partner hears only `sending`.
+    var staged: CallCameraSending {
+        guard let main = plan.mode?.main, planned.firstLane(where: { $0 != nil }) != nil else { return sending }
+        var staged = sending
+        for lane in CallCameraLane.allCases {
+            if planned[lane] == nil {
+                staged.states[lane] = .off
+            } else if staged.states[lane] == .off {
+                staged.states[lane] = .on
+            }
+        }
+        staged.main = planned.firstLane { $0 == main } ?? sending.main
+        return staged
+    }
+
+    /// The plan puts a lens on `lane` that has sent no frame there yet.
+    func isStarting(_ lane: CallCameraLane) -> Bool {
+        planned[lane] != nil && planned[lane] != lenses[lane]
+    }
 }

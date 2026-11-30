@@ -319,9 +319,29 @@ private struct CallStageTile: View {
                 switch video {
                 case let .partner(lane): CallPartnerVideoCover(session: session, lane: lane, partnerName: partnerName)
                 case .partnerScreen: CallPartnerScreenCover(session: session)
-                case .local: EmptyView()
+                case let .local(lane): CallOwnCameraCover(isStarting: session.localCameras.isStarting(lane))
                 }
             }
+    }
+}
+
+/// Covers a camera of this person's own while it starts, which takes a phone 0.5 to 2.3 s, so its picture
+/// never shows black or an old frame, and its first frame fades in.
+private struct CallOwnCameraCover: View {
+    let isStarting: Bool
+
+    private static let fill = Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.2)
+
+    var body: some View {
+        ZStack {
+            if isStarting {
+                Rectangle()
+                    .fill(Self.fill)
+                    .overlay { ProgressView().tint(.white) }
+                    .transition(.opacity)
+            }
+        }
+        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: isStarting)
     }
 }
 

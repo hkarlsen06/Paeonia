@@ -2,14 +2,31 @@ import SwiftUI
 
 /// The cameras the stage draws, this person's own and the partner's.
 nonisolated struct CallStageCameras: Equatable, Sendable {
-    var local: CallCameraSending
+    /// This person's own cameras as their stage draws them (`CallLocalCameras.staged`), with the plan
+    /// whose shapes they take.
+    var own: CallLocalCameras
     var partner: CallCameraSending
     /// Each camera picture's shape as its latest frame has it, nil before its first.
     var localShapes: CallByLane<CGFloat?>
     var partnerShapes: CallByLane<CGFloat?>
 
+    /// This person's cameras as the stage draws them. Only one phone sends both (`CallTurns`), so for the
+    /// moment before this phone has given way to a partner who sends both, the stage draws the main camera
+    /// alone, and never two phones' pairs at once.
+    var ownShown: CallCameraSending {
+        Self.shown(own.staged, beside: partner)
+    }
+
+    static func shown(_ own: CallCameraSending, beside partner: CallCameraSending) -> CallCameraSending {
+        var cameras = own
+        if partner.sendsBoth, cameras.sendsBoth {
+            cameras.states[cameras.main.other] = .off
+        }
+        return cameras
+    }
+
     init(_ session: CallSession) {
-        local = session.shownLocalCameras
+        own = session.localCameras
         partner = session.partnerCameras
         localShapes = session.localAspectRatios
         partnerShapes = session.partnerPictures.map(\.aspectRatio)
@@ -32,7 +49,7 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     /// Motion a swap of the main camera counts too, because its pictures would otherwise change place
     /// with no fade.
     func changesOwn(to new: Self, reducesMotion: Bool) -> Bool {
-        Self.differ(local, new.local, mainCounts: reducesMotion)
+        Self.differ(ownShown, new.ownShown, mainCounts: reducesMotion)
     }
 
     /// The same for the partner's, which opens and closes with a motion of its own unless Reduce Motion is on.
@@ -83,7 +100,7 @@ final class CallStageSpin {
         guard let drawn else { return session }
         let new = CallStageCameras(session)
         var shown = session
-        if drawn.changesOwn(to: new, reducesMotion: reducesMotion) { shown.localCameras.sending = drawn.local }
+        if drawn.changesOwn(to: new, reducesMotion: reducesMotion) { shown.localCameras = drawn.own }
         if drawn.changesPartner(to: new, reducesMotion: reducesMotion) { shown.partnerCameras = drawn.partner }
         if drawn.changesShape(to: new, reducesMotion: reducesMotion) {
             shown.localAspectRatios = drawn.localShapes
@@ -165,7 +182,7 @@ final class CallStageSpin {
 
     /// The running turn opens this person's cameras into two pictures, rather than closing them to one.
     private var opensOwn: Bool {
-        target?.local.sendsBoth == true
+        target?.ownShown.sendsBoth == true
     }
 
     /// New pictures start edge on, where the tile is, and a turn that began in the same step as them
