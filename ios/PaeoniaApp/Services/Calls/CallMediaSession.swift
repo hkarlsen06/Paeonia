@@ -78,7 +78,6 @@ final class CallMediaSession {
             remoteAudioTrack?.add(CallSoundHistory.shared)
         }
     }
-    /// What the person asked of the cameras.
     private var choice: CallCameraChoice
     /// What the cameras do under the conditions (`applyVideo`).
     private var cameraPlan = CallCameraPlan.off

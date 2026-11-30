@@ -11,7 +11,6 @@ final class CallCameras {
     /// The partner shows the camera small beside a shared screen, and dimmed in sleep mode.
     private static let smallPixels = 640 * 480
 
-    /// The phone can run its front and back cameras at once.
     static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported && pairedBackCamera() != nil
 
     /// True when iOS stops the running cameras for now, such as when the app leaves the screen

@@ -73,8 +73,10 @@ final class CallCameraMedia {
         cameras.run(CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
             maxFramesPerSecond: plan.limits.maxFramesPerSecond))
-        for sender in [transceivers.first?.sender, transceivers.second?.sender].compactMap(\.self) {
-            CallCodecs.limitVideo(sender, to: plan.limits)
+        for lane in CallCameraLane.allCases {
+            if let sender = transceivers[lane]?.sender {
+                CallCodecs.limitVideo(sender, to: plan.limits)
+            }
         }
         update()
     }
@@ -87,7 +89,6 @@ final class CallCameraMedia {
         }
     }
 
-    /// Returns the zoom the back camera took, or nil when it is not running.
     func setZoom(_ factor: Double) -> Double? {
         cameras.setZoom(factor)
     }

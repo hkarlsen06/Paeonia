@@ -1,6 +1,5 @@
 import Foundation
 
-/// A camera on the phone.
 nonisolated enum CallCameraLens: Hashable, Sendable {
     case front
     case back
@@ -63,7 +62,6 @@ nonisolated struct CallCameraChoice: Equatable, Sendable {
 nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
     /// The phone can't run two cameras at once (`CallCameras.canRunBoth`).
     case unsupported
-    /// This person shares their screen.
     case sharingScreen
     case sleepMode
     /// `CallHeat.warm` or hotter, which Low Power Mode also gives.
@@ -196,7 +194,7 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
         self.main = main
     }
 
-    /// One camera on the first lane, as a phone sends it that ran no other.
+    /// One camera on the first lane, as a phone that has run no other sends it.
     static func oneCamera(_ state: CallCameraState) -> Self {
         Self(states: CallByLane(first: state, second: .off), main: .first)
     }
