@@ -12,15 +12,6 @@ struct PiccanteResultNotes: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            if Set(game.chilis.map(\.tile)).count == 1 {
-                Label {
-                    Text(.piccanteSameOne)
-                } icon: {
-                    Image(systemName: "heart.fill")
-                }
-                .font(PaeoniaTypography.title)
-                .foregroundStyle(Color.paeoniaInkGold)
-            }
             ForEach(partnerChilis.indices, id: \.self) { index in
                 let chili = partnerChilis[index]
                 if let note = chili.note {

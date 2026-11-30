@@ -41483,24 +41483,6 @@
         }
       }
     },
-    "piccante.sniff.hot.message" : {
-      "comment" : "Piccante private sniff result when the chocolate hides the partner's chili. The flame marks it on the board.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marked with a flame. Only you can see it."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Merket med en flamme. Bare du ser den."
-          }
-        }
-      }
-    },
     "piccante.sniff.hot.title" : {
       "comment" : "Piccante private sniff result title when the chocolate hides the partner's chili. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -41551,24 +41533,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Her luktet du ingen chili"
-          }
-        }
-      }
-    },
-    "piccante.sniff.safe.message" : {
-      "comment" : "Piccante private sniff result when the chocolate has no chili. The box is the board of chocolates.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No chili here."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ingen chili her."
           }
         }
       }

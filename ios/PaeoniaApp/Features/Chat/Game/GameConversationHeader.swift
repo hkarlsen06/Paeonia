@@ -89,6 +89,15 @@ struct GameConversationHeader: View {
                             ? participants.currentProfilePhotoAssetID : participants.partnerProfilePhotoAssetID,
                         style: people.style(for: owner))
                 }, select: { _ in }, showsOwnChili: game.phase == .finished)
+            if Set(game.chilis.map(\.tile)).count == 1 {
+                Label {
+                    Text(.piccanteSameOne)
+                } icon: {
+                    Image(systemName: "heart.fill")
+                }
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(Color.paeoniaInkGold)
+            }
             PiccanteResultNotes(game: game, userID: participants.currentUserID, partnerName: participants.partnerName)
         }
     }

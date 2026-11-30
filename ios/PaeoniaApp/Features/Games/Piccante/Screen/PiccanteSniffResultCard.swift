@@ -19,17 +19,12 @@ struct PiccanteSniffResultCard: View {
                 .overlay { Circle().strokeBorder(Color.paeoniaTextPrimary, lineWidth: 2) }
                 .shadow(color: .paeoniaWarning.opacity(sniff.hasChili ? 0.8 : 0), radius: 12)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(sniff.hasChili ? .piccanteSniffHotTitle(partnerName) : .piccanteSniffSafeTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                Text(sniff.hasChili ? .piccanteSniffHotMessage : .piccanteSniffSafeMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(sniff.hasChili ? .piccanteSniffHotTitle(partnerName) : .piccanteSniffSafeTitle)
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(PaeoniaSpacing.space20)
         .paeoniaCardSurface(
