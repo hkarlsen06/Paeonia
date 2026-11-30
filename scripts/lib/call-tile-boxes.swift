@@ -263,7 +263,7 @@ var region: Box?
 var files: [String] = []
 var screenPoints: Double?
 var displayRadius: Double?
-var smallRadius = 16.0
+var smallRadius = 31.0
 var stripRatio: Double?
 var insetRatio: Double?
 func number(_ text: String) -> [Int] { text.split(separator: ",").compactMap { Int($0) } }
@@ -278,7 +278,7 @@ while !arguments.isEmpty {
         region = Box(x: r[0], y: r[1], w: r[2], h: r[3])
     case "--screen-points": screenPoints = Double(arguments.removeFirst())
     case "--display-radius": displayRadius = Double(arguments.removeFirst())
-    case "--small-radius": smallRadius = Double(arguments.removeFirst()) ?? 16
+    case "--small-radius": smallRadius = Double(arguments.removeFirst()) ?? 31
     case "--strip": stripRatio = Double(arguments.removeFirst())
     case "--inset-ratio": insetRatio = Double(arguments.removeFirst())
     case "--turned": turn = arguments.removeFirst() == "cw"

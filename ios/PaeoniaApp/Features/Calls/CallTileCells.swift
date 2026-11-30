@@ -39,8 +39,9 @@ nonisolated extension CallTileArrangement {
 
     static let gap = CallStageLayout.previewGap
     /// The corner of a picture that meets another across the gap, such as of two that share the
-    /// screen, and the least any corner takes (`CallDisplayCorner.radii`).
-    static let splitRadius = PaeoniaRadius.radius16
+    /// screen, and the least any corner takes (`CallDisplayCorner.radii`). FaceTime's measure 31 pt
+    /// (2026-11-30), the app's own card corner.
+    static let splitRadius = PaeoniaRadius.standard
     /// The most of a line that pictures shown whole take beside one that fills, so the filling one
     /// keeps a strip, such as on an iPad held upright. A phone's 3:4 picture takes less (FaceTime's
     /// takes 61 percent).

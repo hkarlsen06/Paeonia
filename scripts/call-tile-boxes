@@ -28,7 +28,7 @@
 #
 # --display-radius <pt> checks the four corners of each of the two largest tiles for the concentric rule: the
 # display's radius at a screen corner, less the inset of a corner that stands in from it, never under
-# --small-radius (16). --screen-points <w> is the screen's width in points (402), which scales the picture.
+# --small-radius (31). --screen-points <w> is the screen's width in points (402), which scales the picture.
 #
 # Frames the accessibility tree gives, such as the bottom row's centers and the inset's clearance
 # from the call's top buttons, are checked by scripts/call-frames.
