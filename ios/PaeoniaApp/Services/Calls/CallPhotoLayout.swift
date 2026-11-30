@@ -16,6 +16,9 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         /// Measured from the canvas's top left, in points.
         let frame: CGRect
         let cornerRadius: CGFloat
+        /// A picture of both cameras shows whole on plum, because around a flip of the main camera
+        /// the clip holds frames of both crops' shapes and filling would cut one of them.
+        let showsWhole: Bool
     }
 
     /// The canvas in points, upright as the person sees it.
@@ -45,7 +48,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 frame: CGRect(
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
-                cornerRadius: tile.cornerRadius)
+                cornerRadius: tile.cornerRadius,
+                showsWhole: !session.arrangement(of: video.source).isWhole)
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))
@@ -74,7 +78,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             guard tile.video != .partnerScreen else { return tile }
             return Tile(
                 video: tile.video, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
-                cornerRadius: tile.cornerRadius)
+                cornerRadius: tile.cornerRadius, showsWhole: tile.showsWhole)
         }
     }
 
@@ -95,13 +99,16 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             let rect = CGRect(
                 x: tile.frame.minX * scale.width, y: pixelSize.height - tile.frame.maxY * scale.height,
                 width: tile.frame.width * scale.width, height: tile.frame.height * scale.height)
-            let fill = max(rect.width / image.extent.width, rect.height / image.extent.height)
+            let widthScale = rect.width / image.extent.width
+            let heightScale = rect.height / image.extent.height
+            let fill = tile.showsWhole ? min(widthScale, heightScale) : max(widthScale, heightScale)
             let placed = image
                 .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
                 .transformed(by: CGAffineTransform(scaleX: fill, y: fill))
                 .transformed(by: CGAffineTransform(
                     translationX: rect.midX - image.extent.width * fill / 2,
                     y: rect.midY - image.extent.height * fill / 2))
+                .composited(over: CIImage(color: CIColor(color: .paeoniaBackgroundPrimary)))
                 .cropped(to: rect)
             let mask = CIFilter.roundedRectangleGenerator()
             mask.extent = rect
