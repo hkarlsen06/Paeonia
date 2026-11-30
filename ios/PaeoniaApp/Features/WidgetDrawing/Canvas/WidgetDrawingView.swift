@@ -419,37 +419,49 @@ private extension WidgetDrawingView {
             .disabled(!viewModel.canSave)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendButtonFrame = $0 }
             .accessibilityIdentifier("widgetDrawing.send")
-            // The label crossfades between states instead of swapping in one frame.
-            .animation(PaeoniaMotion.stateChange, value: viewModel.delivery)
-            .animation(PaeoniaMotion.stateChange, value: viewModel.canSave)
+            // The label crossfades between states instead of swapping in one frame. The wave's
+            // picture is taken as the send starts, so Sent must be on screen at once.
+            .animation(sendButtonTakenOverByWave ? nil : PaeoniaMotion.stateChange, value: sendButtonLook)
         }
+    }
+
+    var sendButtonLook: SendButtonLook {
+        let label: SendButtonLabel
+        // Unsent changes always offer Send, even while an older send is still
+        // uploading; the newer drawing replaces it.
+        if viewModel.canSave {
+            label = .send
+        } else {
+            switch viewModel.delivery {
+            case .sending: label = screenWave.isAvailable ? .sent : .sending
+            case .sent: label = .sent
+            case .waiting, .idle: label = .send
+            }
+        }
+        return SendButtonLook(label: label, isEnabled: viewModel.canSave)
+    }
+
+    var sendButtonTakenOverByWave: Bool {
+        viewModel.delivery == .sending && sendButtonLook.label == .sent
     }
 
     @ViewBuilder
     var sendButtonLabel: some View {
-        // Unsent changes always offer Send, even while an older send is still
-        // uploading; the newer drawing replaces it.
-        if viewModel.canSave {
+        switch sendButtonLook.label {
+        case .send:
             Text(.widgetDrawingSaveButton)
-        } else {
-            switch viewModel.delivery {
-            case .sending:
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    ProgressView()
-                        .tint(.paeoniaTextInverse)
-                    Text(.widgetDrawingSaving)
-                }
-            case .sent:
-                Label {
-                    Text(.widgetDrawingSaved)
-                } icon: {
-                    Image(systemName: "checkmark")
-                        .accessibilityHidden(true)
-                }
-            case .waiting:
-                Text(.widgetDrawingSaveButton)
-            case .idle:
-                Text(.widgetDrawingSaveButton)
+        case .sending:
+            HStack(spacing: PaeoniaSpacing.space8) {
+                ProgressView()
+                    .tint(.paeoniaTextInverse)
+                Text(.widgetDrawingSaving)
+            }
+        case .sent:
+            Label {
+                Text(.widgetDrawingSaved)
+            } icon: {
+                Image(systemName: "checkmark")
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -484,6 +496,13 @@ private extension WidgetDrawingView {
                 .accessibilityHidden(true)
         }
     }
+}
+
+private enum SendButtonLabel { case send, sending, sent }
+
+private struct SendButtonLook: Equatable {
+    let label: SendButtonLabel
+    let isEnabled: Bool
 }
 
 private extension View {

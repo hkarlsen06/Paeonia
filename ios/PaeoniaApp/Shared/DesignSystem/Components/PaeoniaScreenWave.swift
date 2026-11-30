@@ -8,7 +8,10 @@ import SwiftUI
 /// the style's `cornerRadius` to the window's own, and plays the wave's own haptic and sound
 /// with it, so a caller that gets `true` plays no haptic of its own for the same moment. `onEnd`
 /// runs once a wave that played is over, however it ended, so a flow can move on then.
+/// `isAvailable` says whether a wave can play now, so a screen can show its end state in the
+/// picture the wave bends.
 struct ScreenWaveAction {
+    fileprivate(set) var isAvailable = false
     fileprivate var play: (
         _ source: CGRect, _ style: DistortionWaveStyle, _ onEnd: @escaping () -> Void
     ) -> Bool = { _, _, _ in false }
@@ -54,9 +57,11 @@ struct PaeoniaScreenWaveHost: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
+    private var wavesAllowed: Bool { !reduceMotion && !voiceOverEnabled }
+
     func body(content: Content) -> some View {
         content
-            .environment(\.screenWave, ScreenWaveAction(play: play))
+            .environment(\.screenWave, ScreenWaveAction(isAvailable: wavesAllowed, play: play))
             .allowsHitTesting(run == nil)
             .overlay {
                 Color.clear
@@ -106,7 +111,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
     }
 
     private func play(from source: CGRect, style: DistortionWaveStyle, onEnd: @escaping () -> Void) -> Bool {
-        guard !reduceMotion, !voiceOverEnabled, run == nil,
+        guard wavesAllowed, run == nil,
               // As the screen is now. What it last showed can still hold a cover that has just
               // closed, such as the story composer partway off the edge.
               let picture = PaeoniaAppWindow.snapshot(of: frame, afterChanges: true) else { return false }
