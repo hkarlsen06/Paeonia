@@ -16,8 +16,9 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         /// Measured from the canvas's top left, in points.
         let frame: CGRect
         let cornerRadius: CGFloat
-        /// A picture of both cameras shows whole on plum, because around a flip of the main camera
-        /// the clip holds frames of both crops' shapes and filling would cut one of them.
+        /// A picture that comes from a crop (`CallCameraCrop`) shows whole on plum, such as each of both
+        /// cameras' and the lone camera beside them, because around a flip of the main camera or a turn
+        /// of a phone the clip holds frames of more than one crop's shape and filling would cut one.
         let showsWhole: Bool
     }
 
@@ -49,7 +50,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
                 cornerRadius: tile.cornerRadius,
-                showsWhole: !session.arrangement(of: video.source).isWhole)
+                showsWhole: !session.arrangement(of: video.source).isWhole
+                    || CallCameraCrop.isCropped(session.layoutAspectRatio(of: video, sideways: false)))
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))

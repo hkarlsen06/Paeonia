@@ -155,6 +155,29 @@ struct CallPhotoTests {
         }
     }
 
+    /// The partner's lone camera changes between 4:3 and a square as a phone turns, and the clip holds
+    /// frames of both shapes, so filling the tile would cut one of them.
+    @Test(arguments: [CallCameraCrop.other.aspectRatio, CallCameraCrop.square.aspectRatio])
+    func theLoneCameraBesideBothCamerasShowsWholeInEitherShape(aspectRatio: CGFloat) throws {
+        let layout = try Self.layout(
+            main: .partner, second: .local, previews: [], arrangement: Arrangement(corner: .initial)
+        ) { session in
+            Self.localSendsBothCameras(&session)
+            session.partnerPictures.first.aspectRatio = aspectRatio
+        }
+        let lone = try #require(layout.tiles.first { $0.video == .partner(.first) })
+
+        #expect(lone.showsWhole)
+    }
+
+    @Test
+    func aCameraThatDoesNotComeFromACropFillsItsTile() throws {
+        let layout = try Self.layout(main: .partner, previews: [], arrangement: Arrangement(corner: .initial))
+        let partner = try #require(layout.tiles.first { $0.video == .partner(.first) })
+
+        #expect(!partner.showsWhole)
+    }
+
     /// On its side the call's buttons take the screen's bottom end, so this person's cameras take the other.
     @Test(arguments: [false, true])
     func aSenderWithBothCamerasShowsTheMainWholeWithTheOtherSmallInItsCorner(isSideways: Bool) async throws {
