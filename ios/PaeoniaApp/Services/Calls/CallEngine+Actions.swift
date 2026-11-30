@@ -216,14 +216,28 @@ extension CallEngine: CallEngineActions {
                 feed.forgetLatestFrame()
             }
         }
-        if sending.main != partnerCameraFeeds.mainLane {
-            partnerCameraFeeds.setMainLane(sending.main)
-            if partnerCameraFeeds.main.frameSize != .zero {
-                pictureInPicture.setVideoSize(partnerCameraFeeds.main.frameSize, of: .partner)
+        // A lane that sends no frames, such as a paused one, has none to wait for.
+        if sending.states[sending.main] == .on {
+            partnerCameraFeeds.setMainLaneAtItsNextFrame(sending.main) { [weak self] in
+                self?.partnerMainLaneShown(in: run)
             }
+        } else {
+            partnerCameraFeeds.setMainLane(sending.main)
+            partnerMainLaneShown(in: run)
         }
         updatePictureInPicture()
         reportCapabilities(of: run)
+        noteSleepCamera(in: run)
+    }
+
+    private func partnerMainLaneShown(in run: CallRun) {
+        let lane = partnerCameraFeeds.mainLane
+        guard run === self.run, let center, center.session?.partnerMainLane != lane else { return }
+        center.session?.partnerMainLane = lane
+        if partnerCameraFeeds.main.frameSize != .zero {
+            pictureInPicture.setVideoSize(partnerCameraFeeds.main.frameSize, of: .partner)
+        }
+        updatePictureInPicture()
         noteSleepCamera(in: run)
     }
 

@@ -23,6 +23,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var localAspectRatios = CallByLane<CGFloat?>(repeating: nil)
     /// The partner's cameras as their phone reports them.
     var partnerCameras = CallCameraSending.off
+    /// The partner's lane the screens show. It follows their main lane once a frame of it shows
+    /// here (`CallCameraFeeds`), so a switch shows no black and no frame from before.
+    var partnerMainLane = CallCameraLane.first
     var partnerPictures = CallByLane(repeating: CallPicture())
     /// This person's screen share (`CallScreenCapture`).
     var screenShare = CallScreenShare.off
@@ -82,13 +85,12 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         partnerCameras.isOn
     }
 
-    /// The partner's main camera lane, which the screens show.
     var partnerMainCamera: CallCameraState {
-        partnerCameras.states[partnerCameras.main]
+        partnerCameras.states[partnerMainLane]
     }
 
     var partnerMainPicture: CallPicture {
-        partnerPictures[partnerCameras.main]
+        partnerPictures[partnerMainLane]
     }
 
     /// The shape of this person's main camera lane, which their viewfinder shows.

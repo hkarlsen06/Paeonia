@@ -20,6 +20,29 @@ final class CallCameraFeeds {
     }
 
     func setMainLane(_ lane: CallCameraLane) {
+        forgetNextMainLane()
+        show(lane)
+    }
+
+    /// Makes `lane` main once its feed shows a frame that comes after this, so a lane that is still
+    /// starting shows no black and a lane shown before no frame from then. Until then the main lane
+    /// stays. `onShown` runs once `lane` is main.
+    func setMainLaneAtItsNextFrame(_ lane: CallCameraLane, onShown: @escaping () -> Void) {
+        forgetNextMainLane()
+        guard lane != mainLane else { return }
+        lanes[lane].onNextFrame = { [weak self] in
+            self?.show(lane)
+            onShown()
+        }
+    }
+
+    private func forgetNextMainLane() {
+        for lane in CallCameraLane.allCases {
+            lanes[lane].onNextFrame = nil
+        }
+    }
+
+    private func show(_ lane: CallCameraLane) {
         guard lane != mainLane else { return }
         mainLane = lane
         for view in views.compactMap(\.view) {

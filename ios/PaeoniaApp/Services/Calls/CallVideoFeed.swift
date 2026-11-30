@@ -28,6 +28,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
     @MainActor var onFrameSize: ((CGSize) -> Void)?
+    /// Runs once, when the next frame shows.
+    @MainActor var onNextFrame: (() -> Void)?
     /// The upright size of the latest frame, or zero before one comes.
     @MainActor private(set) var frameSize: CGSize = .zero
     /// The newest frame, which a view made later shows at once. Without it a view made while frames
@@ -213,6 +215,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         latest = (sample, rotation)
         for view in liveViews {
             view.enqueue(sample, rotation: rotation)
+        }
+        if let onNextFrame {
+            self.onNextFrame = nil
+            onNextFrame()
         }
     }
 
