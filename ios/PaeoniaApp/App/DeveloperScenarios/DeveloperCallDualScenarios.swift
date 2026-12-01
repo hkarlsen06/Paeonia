@@ -7,6 +7,17 @@
   /// wide, and the other picture fills the strip the viewer's screen leaves (`CallTileArrangement.line`), in
   /// each of the four pairs of upright and turned phones.
   nonisolated extension DeveloperScenario {
+    static let callDualOwnPartnerOff = screen(
+      "call-dual-own-partner-off", "Call · you send both cameras and Robin's camera is off",
+      "Your two cameras in a preview over Robin's face. A tap on it fills the screen with them, and Robin's face "
+        + "takes the small tile",
+      phase: DeveloperCallFixture.active, backCamera: DeveloperCallFixture.backCamera
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+      $0.partnerCameras = .off
+      $0.runDeveloperCameras()
+    }
     static let callDualOwn = screen(
       "call-dual-own", "Call · you send both cameras",
       "Robin's wide camera on top and your two below: the back camera big and tall, with the front camera "
@@ -220,6 +231,31 @@
     }
   }
 
+  /// For a recording: Robin sends both cameras and swaps which is main, and back, a few seconds apart. Robin's
+  /// phone cuts both lanes at once, so the frames of the new shapes come just before the message that says so.
+  nonisolated extension DeveloperScenario {
+    static let callDualPartnerSwapMotion = DeveloperScenario(
+      "call-dual-partner-swap-motion", "Call · Robin swaps their two cameras",
+      "Robin's face and back camera trade places in one motion, every few seconds, though their frames of the "
+        + "new shapes come just before their message",
+      .calls
+    ) { _ in
+      DeveloperCallScreenHost(
+        session: DeveloperCallFixture.session(phase: DeveloperCallFixture.active) {
+          DeveloperCallFixture.bothCameras(&$0)
+          DeveloperCallFixture.partnerSendsBothCameras(&$0)
+        },
+        timeline: [
+          DeveloperCallStep(after: .seconds(2.85), cutAhead: [.second]),
+          DeveloperCallStep(after: .seconds(2.85)) { DeveloperCallFixture.partnerFramesOfMain(.first, &$0) },
+          DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerSendsBothCameras(main: .first, &$0) },
+          DeveloperCallStep(after: .seconds(7.85), cutAhead: [.first]),
+          DeveloperCallStep(after: .seconds(7.85)) { DeveloperCallFixture.partnerFramesOfMain(.second, &$0) },
+          DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerSendsBothCameras(main: .second, &$0) },
+        ])
+    }
+  }
+
   /// For a recording: you send both cameras, and Robin starts sending both after you. Robin's `both` message
   /// comes first, and your phone gives up its back camera at once (`CallTurns`). Robin's `camera` message comes
   /// 1.5 s later, after their back camera's first frame, and your pair gives way as Robin's opens, in one slide.
@@ -280,17 +316,22 @@
       return CallTileArrangement.stripShape(onScreen: seen, mainRatio: session.bothMainRatio)
     }
 
-    /// Robin sends both cameras, the back camera on the second lane as the main one, and this
-    /// phone's lone camera answers with their strip.
-    static func partnerSendsBothCameras(_ session: inout CallSession) {
-      heard(CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true), &session)
+    /// Robin sends both cameras, the back camera on the second lane as the main one unless `main` says
+    /// otherwise, and this phone's lone camera answers with their strip.
+    static func partnerSendsBothCameras(main: CallCameraLane = .second, _ session: inout CallSession) {
+      heard(CallCameraSending(states: CallByLane(repeating: .on), main: main, isCropped: true), &session)
       session.shownCrops.partner = CallByLane(repeating: true)
+      partnerFramesOfMain(main, &session)
+      session.runDeveloperCameras()
+    }
+
+    /// Robin's frames come in the shapes of a pair whose main camera is on `main`, before or with the message.
+    static func partnerFramesOfMain(_ main: CallCameraLane, _ session: inout CallSession) {
       let (stripShape, partnerIsTurned) = (session.stripShape, session.partnerIsTurned)
       session.partnerPictures = CallByLane {
-        CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(isMain: $0 == .second, strip: stripShape)
+        CallPicture(aspectRatio: CallCameraCrop.ofBothCameras(isMain: $0 == main, strip: stripShape)
           .aspectRatio(sideways: partnerIsTurned))
       }
-      session.runDeveloperCameras()
     }
 
     /// Robin's `camera` message, with a frame of each camera that sends already shown here. A recording's

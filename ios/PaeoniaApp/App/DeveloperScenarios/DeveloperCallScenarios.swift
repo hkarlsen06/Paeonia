@@ -41,6 +41,7 @@
       callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion, callDualTakeoverMotion,
       callOwnCameraPartnerPlays,
       callDualOwnAway, callDualOwnSidewaysAway, callDualPartnerAway, callDualPartnerSidewaysAway,
+      callDualPartnerSwapMotion, callDualOwnPartnerOff,
     ]
 
     // MARK: The call screen
