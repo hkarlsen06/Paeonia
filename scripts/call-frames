@@ -12,7 +12,8 @@ each only when the camera has it, and the flip button is always there. The ones 
 line within 1 pt, the flip button and the flashlight button are one size, the gaps between neighbours are
 equal within 1 pt, and the flip button's trailing edge is the trailing edge of the circle of the call's last
 button (calls.end). With --turned the row runs down the screen's side, along the edge that is the bottom to
-the person: flip, zoom and flashlight share one center line (x) within 1 pt. The small camera
+the person: flip, zoom and flashlight share one center line (x) within 1 pt, and are one group no longer than
+upright, with equal gaps, there and while hidden. The small camera
 (calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the flashlight
 button does.
 
@@ -25,8 +26,8 @@ they send both, sits in that corner as seen: of the screen for a preview, of the
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left, --turned right the other way): the photo button within 3 pt of the display corner's concentric
 inset from the top and trailing edges, no turn button, the flip button and the flashlight only beside the back camera's
-zoom slider, which is 21 pt from the bottom edge, the pill
-centered above it, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
+zoom slider, which is 21 pt from the bottom edge and centers on the gap between two pictures side by side or else
+in the middle, the pill centered above it or, without it, in the middle, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
 is low, the inset 21 pt in its picture, and none of these overlapping.
 --same-flip: the flip button is at one frame, within 1 pt, in every file given. Pass the files of one
 orientation, one per camera state.
@@ -280,13 +281,20 @@ def check_hidden(path, f, check, turned):
               f"the display corner's {want:.1f}")
     zoom, pill = seen.get("calls.zoom"), seen.get("presence.pill")
     floor = sh - EDGE
+    middle = sw / 2
     if zoom:
         bottom = sh - (zoom["y"] + zoom["height"])
         check(abs(bottom - EDGE) <= TOLERANCE, f"zoom slider is {bottom:.1f} pt from the bottom edge, wanted {EDGE:.0f}")
         floor = zoom["y"] - ROW_GAP
+        # Two pictures side by side put the group on the gap between them, because the screen's middle lies over
+        # the wider one's face, where the pill above the group would sit.
+        line, where = seam(seen, sh) or (sw / 2, "the middle")
+        middle = zoom["x"] + zoom["width"] / 2
+        check(abs(middle - line) <= TOLERANCE, f"zoom slider centers at {middle:.1f}, {where} {line:.1f}")
     if pill:
-        middle = pill["x"] + pill["width"] / 2
-        check(abs(middle - sw / 2) <= TOLERANCE, f"pill is centered at {middle:.1f}, the middle {sw / 2:.1f}")
+        at = pill["x"] + pill["width"] / 2
+        check(abs(at - middle) <= TOLERANCE,
+              f"pill is centered at {at:.1f}, " + (f"above the slider's {middle:.1f}" if zoom else f"the middle {middle:.1f}"))
         low = pill["y"] + pill["height"]
         check(abs(low - floor) <= 12, f"pill's bottom is at {low:.1f}, on the bottom edge's {floor:.1f}")
     def holds(big, small):
@@ -301,6 +309,10 @@ def check_hidden(path, f, check, turned):
         return min(pictures, key=lambda c: c["width"] * c["height"]) if pictures else \
             {"x": 0, "y": 0, "width": sw, "height": sh}
 
+    row = [seen[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in seen and zoom]
+    check_tight_row(row, min(sw, sh), check)
+    group = row and {"x": min(r["x"] for r in row), "y": min(r["y"] for r in row),
+                     "width": max(r["x"] + r["width"] for r in row) - min(r["x"] for r in row)}
     smalls = [k for k in ("calls.video.local", "calls.video.partner") if k in seen
               and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
               and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
@@ -314,6 +326,10 @@ def check_hidden(path, f, check, turned):
               f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
         if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
             stop = floor if in_screen else c["y"] + c["height"] - 16.0
+            # A picture that stops short of the screen's sides, as one of two side by side, has the camera group
+            # under only part of it, so what sits in it rises over the group only where the group is under it.
+            if group and min(r["x"] + r["width"], group["x"] + group["width"]) - max(r["x"], group["x"]) > -8:
+                stop = min(stop, group["y"] - ROW_GAP)
             if pill and min(r["x"] + r["width"], pill["x"] + pill["width"]) - max(r["x"], pill["x"]) > -8:
                 stop = min(stop, pill["y"] - 8)
             check(r["y"] + r["height"] <= stop + TOLERANCE and stop - (r["y"] + r["height"]) <= 12,
@@ -336,6 +352,26 @@ def check_hidden(path, f, check, turned):
             if other in f:
                 w, h = overlap(f[k], f[other])
                 check(not (w > 1.0 and h > 1.0), f"{k} keeps clear of {other}")
+
+
+def check_tight_row(row, short, check):
+    """The camera row as one tight group: as long as it is upright, never spread along a turned screen's long
+    edge, with equal gaps."""
+    if len(row) < 2:
+        return
+    length = max(r["x"] + r["width"] for r in row) - min(r["x"] for r in row)
+    check(length <= short - 2 * EDGE + 1, f"camera row is {length:.1f} long, at most the upright {short - 2 * EDGE:.0f}")
+    gaps = [b["x"] - (a["x"] + a["width"]) for a, b in zip(row, row[1:])]
+    check(max(gaps) - min(gaps) <= 1.0, f"camera row gaps {', '.join(f'{g:.1f}' for g in gaps)} are equal within 1 pt")
+
+
+def seam(seen, height):
+    """The gap between two pictures that sit side by side across the whole height, as seen, and its name."""
+    tall = sorted((seen[k] for k in ("calls.video.local", "calls.video.partner", "calls.video.partner.other")
+                   if k in seen and seen[k]["height"] >= height - 1), key=lambda r: r["x"])
+    if len(tall) != 2:
+        return None
+    return (tall[0]["x"] + tall[0]["width"] + tall[1]["x"]) / 2, "the gap between the pictures"
 
 
 def check_upright_row(f, flip, zoom, torch, check):
@@ -409,6 +445,9 @@ def main():
                   f"row centers (x) {', '.join(f'{c:.1f}' for c in centers)} agree within 1 pt")
             sizes = [r["width"] for r in row if r is not zoom]
             check(max(sizes) - min(sizes) <= 1.0, f"row buttons are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
+            width, height = screen_size(path)
+            check_tight_row(sorted((seen_rect(r, width, height, turned) for r in row), key=lambda r: r["x"]),
+                            min(width, height), check)
         else:
             check_upright_row(f, flip, zoom, torch, check)
             # An inset in a preview is the preview's, not in the column of the camera row.
