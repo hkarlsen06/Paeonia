@@ -13,6 +13,8 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     /// The call's controls as a script that checks frames needs them, which ignores an accessibility client
     /// (`CallHUDPin`).
     var hud: CallHUDPin?
+    /// Where the partner is, for a screenshot of the place on the call screen.
+    var place: PresencePlacePill.Content?
 }
 
 /// How the call's controls start, for a script that reads the screen's frames through an accessibility client,

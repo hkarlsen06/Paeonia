@@ -4,7 +4,8 @@ cannot see in pixels: the control row of this person's own camera, and the small
 the call's top buttons. Frames are in points, as the screen is drawn.
 
   scripts/scenario-record <id> --seconds 2 --then "$AD open no.paeonia.app && $AD snapshot -i --json > frames.json"
-  scripts/call-frames [--pair viewer:sender] [--turned] [--controls] [--hidden] [--same-flip] frames.json...
+  scripts/call-frames [--pair viewer:sender] [--turned] [--controls] [--hidden] [--same-flip] [--corner <corner>] \
+    frames.json...
 
 Upright, the row above the call's buttons holds the flashlight button, the zoom slider and the flip button,
 each only when the camera has it, and the flip button is always there. The ones present share one center
@@ -15,9 +16,11 @@ the person: flip, zoom and flashlight share one center line (x) within 1 pt. The
 (calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the flashlight
 button does.
 
---controls: no two controls overlap (the top bar's buttons, the name and timer, the camera row, the call's
-buttons, the pill and the small camera), and while both cameras run, "Here with you" lies inside the
-partner's picture and ends on its bottom edge as seen, or above the camera row where the picture runs under it.
+--controls: no two controls overlap (the top bar's buttons, the name and timer, the place beside the timer, the
+camera row, the call's buttons, the small camera and the person's own preview), and no place pill lies over any
+picture, because while the controls show the place is in the top bar (calls.place).
+--corner top-leading|top-trailing|bottom-leading|bottom-trailing: the person's own preview, or their inset while
+they send both, sits in that corner as seen: of the screen for a preview, of the main picture for the inset.
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left): the photo button within 3 pt of the display corner's concentric
@@ -43,7 +46,9 @@ TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.more")
 # What takes a tap or says something, and so must not be covered or cover another.
 CONTROLS = TOP_BUTTONS + (
     "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
-    "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.video.local.other")
+    "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.place", "calls.video.local.other")
+PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.other", "calls.video.local.other",
+            "calls.video.partnerScreen")
 
 # What stays on screen while the controls are hidden.
 KEPT = ("calls.takePhoto", "calls.zoom", "presence.pill", "calls.turnWithPhone", "calls.video.local.other")
@@ -140,42 +145,55 @@ def overlap(a, b):
     return w, h
 
 
-# The person's camera row, the top of what holds the bottom edge as seen while the controls show, upright and turned.
-CAMERA_ROW = ("calls.flashlight", "calls.zoom", "calls.flip")
-# How far the pill's tap target may end from where it rests, the picture's bottom edge or the room above the controls.
-PILL_REST = 4.0
+def own_preview(f, width, height):
+    """The person's own camera while it is a preview: a small picture, not one that fills or shares the screen."""
+    r = f.get("calls.video.local")
+    if r and r["width"] * r["height"] < 0.3 * width * height and r["width"] > 1:
+        return r
+    return None
 
 
 def check_controls(path, f, check, turned):
-    """No two controls overlap, and while both cameras run the pill is in the partner's picture, on its bottom edge
-    as seen, or above the camera row where the picture runs under it (16 pt upright, 12 turned)."""
-    shown = [k for k in CONTROLS if k in f]
+    """No two controls overlap, the person's own preview among them, and no place pill lies over a picture."""
+    width, height = screen_size(path)
+    preview = own_preview(f, width, height)
+    shown = {k: f[k] for k in CONTROLS if k in f}
+    if preview:
+        shown["calls.video.local"] = preview
+    keys = list(shown)
     bad = []
-    for i, a in enumerate(shown):
-        for b in shown[i + 1:]:
-            w, h = overlap(f[a], f[b])
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            w, h = overlap(shown[a], shown[b])
             if w > 1.0 and h > 1.0:
                 bad.append(f"{a} and {b} by {w:.1f} x {h:.1f} pt")
-    check(not bad, f"no two of the {len(shown)} controls overlap" + (f", but {'; '.join(bad)}" if bad else ""))
-    both = "calls.video.local.other" in f or "calls.video.partner.other" in f
-    pill, partner = f.get("presence.pill"), f.get("calls.video.partner")
-    if both and pill and partner:
-        parts = [f[k] for k in ("calls.video.partner", "calls.video.partner.other") if k in f]
-        left, top = min(r["x"] for r in parts), min(r["y"] for r in parts)
-        right, bottom = max(r["x"] + r["width"] for r in parts), max(r["y"] + r["height"] for r in parts)
-        inside = (pill["x"] >= left - 1 and pill["y"] >= top - 1
-                  and pill["x"] + pill["width"] <= right + 1 and pill["y"] + pill["height"] <= bottom + 1)
-        check(inside, f"the pill at {pill['x']:.0f},{pill['y']:.0f} {pill['width']:.0f}x{pill['height']:.0f} "
-                      f"is inside the partner's picture {left:.0f},{top:.0f} to {right:.0f},{bottom:.0f}")
-        width = screen_size(path)[0]
-        seen = lambda key: seen_rect(f[key], width, turned)
-        low = max(seen(k)["y"] + seen(k)["height"] for k in ("calls.video.partner", "calls.video.partner.other")
-                  if k in f)
-        above = 12.0 if turned else ROW_GAP
-        rest = min([low] + [seen(k)["y"] - above for k in CAMERA_ROW if k in f])
-        end = seen("presence.pill")["y"] + seen("presence.pill")["height"]
-        check(abs(end - rest) <= PILL_REST,
-              f"the pill ends at {end:.1f} as seen, on its rest at the picture's bottom or above the controls {rest:.1f}")
+    check(not bad, f"no two of the {len(keys)} controls overlap" + (f", but {'; '.join(bad)}" if bad else ""))
+    pill = f.get("presence.pill")
+    if pill:
+        over = [k for k in PICTURES if k in f and min(overlap(pill, f[k])) > 1.0]
+        check(not over, "no place pill lies over a picture" + (f", but over {', '.join(over)}" if over else ""))
+
+
+def check_corner(path, f, corner, check, turned):
+    """The own preview, or the inset in its main picture, is in `corner` as the person sees the screen."""
+    width, height = screen_size(path)
+    seen = lambda r: seen_rect(r, width, turned)
+    sw, sh = (height, width) if turned else (width, height)
+    inset, preview = f.get("calls.video.local.other"), own_preview(f, width, height)
+    if inset and inset["width"] > 1:
+        small, box, name = seen(inset), seen(f["calls.video.local"]), "inset"
+    elif preview:
+        small, box, name = seen(preview), {"x": 0, "y": 0, "width": sw, "height": sh}, "own preview"
+    else:
+        check(False, "an own preview or inset is on screen")
+        return
+    vertical, horizontal = corner.split("-")
+    mid_x, mid_y = small["x"] + small["width"] / 2, small["y"] + small["height"] / 2
+    in_x = mid_x < box["x"] + box["width"] / 2 if horizontal == "leading" else mid_x > box["x"] + box["width"] / 2
+    in_y = mid_y < box["y"] + box["height"] / 2 if vertical == "top" else mid_y > box["y"] + box["height"] / 2
+    side = small["x"] - box["x"] if horizontal == "leading" else box["x"] + box["width"] - small["x"] - small["width"]
+    check(in_x and in_y and side <= 40,
+          f"the {name} at {small['x']:.0f},{small['y']:.0f} is in the {corner} corner, {side:.1f} pt from its side")
 
 
 # Display corner radii by the phone's short and long side in points (CallDisplayCorner).
@@ -310,6 +328,10 @@ def main():
     if "--pair" in args:
         pair = args[args.index("--pair") + 1].split(":")
         args = [a for a in args if a != args[args.index("--pair") + 1]]
+    corner = None
+    if "--corner" in args:
+        corner = args[args.index("--corner") + 1]
+        args = [a for a in args if a != corner]
     turned = "--turned" in args
     controls, hidden, same_flip = "--controls" in args, "--hidden" in args, "--same-flip" in args
     failed = False
@@ -329,6 +351,8 @@ def main():
         inset = f.get("calls.video.local.other")
         if controls:
             check_controls(path, f, check, turned)
+        if corner:
+            check_corner(path, f, corner, check, turned)
         if hidden:
             check_hidden(path, f, check, turned)
         elif flip is None:

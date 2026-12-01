@@ -717,10 +717,17 @@
       _deepLink = State(initialValue: readyToCall.map { CallDeepLink(video: $0.video) })
     }
 
-    /// `-paeonia-scenario-call-hud shown|hidden` starts the controls that way, whatever reads the screen.
+    /// `-paeonia-scenario-call-hud shown|hidden` starts the controls that way, whatever reads the screen, and
+    /// `-paeonia-scenario-call-place here|away` says where Robin is.
     private var launchedPins: CallScreenPins {
       var pins = pins
-      pins.hud = UserDefaults.standard.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init)
+      let defaults = UserDefaults.standard
+      pins.hud = defaults.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init)
+      pins.place = switch defaults.string(forKey: "paeonia-scenario-call-place") {
+      case "here": .withYou
+      case "away": .notInApp
+      default: pins.place
+      }
       return pins
     }
 
