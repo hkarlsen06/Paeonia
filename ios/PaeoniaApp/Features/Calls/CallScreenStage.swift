@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The call screen's videos (`CallStageView`) over the whole window, with room left for the
 /// chevron's row and the controls. The previews and a fitted shared screen keep out of that room.
-/// It draws the stage `order` gives, except while a video's cameras spin (`CallStageSpin`).
+/// It draws the stage `order` gives, except while Reduce Motion fades it (`CallStageFade`).
 struct CallScreenStage: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -36,10 +36,10 @@ struct CallScreenStage: View {
     let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spin = CallStageSpin()
+    @State private var stageFade = CallStageFade()
 
     var body: some View {
-        let shown = spin.shown(session, reducesMotion: reduceMotion)
+        let shown = stageFade.shown(session, reducesMotion: reduceMotion)
         GeometryReader { proxy in
             CallStageView(
                 engine: engine, session: shown, stage: order.stage(for: shown), partnerName: partnerName,
@@ -47,8 +47,7 @@ struct CallScreenStage: View {
                 safeArea: safeArea, kept: makesRoomForControls ? nil : kept, turn: turn, corner: $corner,
                 sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                onCameraTap: onCameraTap, spinDegrees: spin.degrees, turning: spin.turning, holds: spin.holds,
-                placePill: placePill, openPlace: openPlace)
+                onCameraTap: onCameraTap, placePill: placePill, openPlace: openPlace)
             // The whole display as the person sees it is what two pictures share, next to the main picture of
             // whichever phone sends both.
             .onChange(
@@ -60,12 +59,9 @@ struct CallScreenStage: View {
         }
         .ignoresSafeArea()
         .onChange(of: CallStageCameras(session), initial: true) {
-            spin.follow(session, reducesMotion: reduceMotion, fade: fade, reached: engine.partnerCamerasDrawn)
+            stageFade.follow(session, reducesMotion: reduceMotion, fade: fade)
         }
-        .onChange(of: reduceMotion) {
-            spin.follow(session, reducesMotion: reduceMotion, fade: fade, reached: engine.partnerCamerasDrawn)
-        }
-        .onDisappear { spin.stop() }
+        .onDisappear { stageFade.stop() }
     }
 
     /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on

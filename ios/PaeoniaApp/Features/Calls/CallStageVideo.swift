@@ -19,7 +19,7 @@ nonisolated enum CallStageVideo: Hashable, Sendable {
 }
 
 /// How one video of the stage holds its pictures. The geometry that places them is `cells(in:)`,
-/// which the call screen uses and Picture in Picture and the photos will too.
+/// which the call screen, Picture in Picture and the photos use.
 nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// One picture. A camera fills its tile, or shows whole when held the other way from the
     /// screen (`CallStageLayout.camera`).
@@ -58,18 +58,6 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
 
     var isInset: Bool {
         if case .inset = self { true } else { false }
-    }
-
-    /// The partner's other camera, while one picture shows. It keeps a closed tile beside it, so its view
-    /// is there before the camera starts, showing a frame that came before the partner's message, and the
-    /// turn opens it edge on (`CallStageSpin`) instead of making a picture from nothing.
-    var closedSibling: CallStageVideo? {
-        if case let .whole(.partner(lane)) = self { .partner(lane.other) } else { nil }
-    }
-
-    /// Every picture that has a tile, open or closed.
-    var tiles: [CallStageVideo] {
-        videos + (closedSibling.map { [$0] } ?? [])
     }
 }
 

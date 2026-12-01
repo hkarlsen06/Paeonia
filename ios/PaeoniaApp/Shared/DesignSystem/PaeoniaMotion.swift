@@ -76,18 +76,13 @@ enum PaeoniaMotion {
     static let callOverlayDuration: TimeInterval = 0.4
     private static let callOverlaySpring = Spring(duration: callOverlayDuration, bounce: 0.12)
 
-    /// How long a call picture that gives way to another waits, such as the one that shrinks into its
-    /// half while the partner's second camera grows over its place, so the stage's background never
-    /// shows between them.
-    static let callGiveWayDelay: TimeInterval = 0.3
+    /// A phone's second camera sliding onto the call's stage or off it while the other pictures make
+    /// room or take it back, all in one spring (`CallTileSlide`).
+    static let callSlide = Animation.spring(callSlideSpring)
+    private static let callSlideSpring = Spring(duration: 0.35, bounce: 0)
 
-    /// A call video's cameras turning away until they are edge on, the first part of their spin
-    /// (`CallStageSpin`), where the stage takes the new arrangement.
-    static let callTurnAwayDuration = Duration.milliseconds(150)
-
-    /// From the partner's picture opening into two halves, or closing again, until it has settled: the wait
-    /// of the picture that gives way, and the spring until it rests, which runs past its duration.
-    static let callSplitDuration = Duration.seconds(callGiveWayDelay + callOverlaySpring.settlingDuration)
+    /// From a slide's start until it has settled, which runs past the spring's duration.
+    static let callSlideDuration = Duration.seconds(callSlideSpring.settlingDuration)
 
     /// The streak sheet's stem growing out to the couple's day count, opening each
     /// flower it passes.

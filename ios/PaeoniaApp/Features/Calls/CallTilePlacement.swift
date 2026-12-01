@@ -4,8 +4,6 @@ import SwiftUI
 /// again, because the video inside is a UIKit view, which would jump to the end of a move that SwiftUI
 /// only animates.
 struct CallTilePlacement: ViewModifier, Animatable {
-    /// A picture this thin is a line a camera waits in, and fades in as it opens.
-    private static let openingLength: CGFloat = 8
     /// The area a picture covers before it counts as large when pictures stack on each other.
     private static let largeArea: CGFloat = 100_000
 
@@ -37,20 +35,17 @@ struct CallTilePlacement: ViewModifier, Animatable {
         }
     }
 
-    /// Within a layer the smaller picture lies over the larger one. A picture that opens from a line
-    /// therefore grows over the one that gives way, and one that closes shrinks over the one that grows.
+    /// Within a layer the smaller picture lies over the larger one.
     private var order: Double {
         layer + 0.5 / (1 + size.width * size.height / Self.largeArea)
     }
 
-    /// A picture fades in as it opens from a line. Two that trade places fade into each other as the
-    /// smaller one, which lies over the larger, passes the other's size, so the one over the other changes
-    /// without a cut in what shows.
+    /// Two that trade places fade into each other as the smaller one, which lies over the larger, passes
+    /// the other's size, so the one over the other changes without a cut in what shows.
     private var opacity: Double {
-        let opened = min(1, min(size.width, size.height) / Self.openingLength)
-        guard let trade, trade.upperBound > trade.lowerBound else { return opened }
+        guard let trade, trade.upperBound > trade.lowerBound else { return 1 }
         let share = min(1, max(0, (size.width - trade.lowerBound) / (trade.upperBound - trade.lowerBound)))
-        return opened * (share < 0.5 ? 1 - share : 1)
+        return share < 0.5 ? 1 - share : 1
     }
 
     func body(content: Content) -> some View {

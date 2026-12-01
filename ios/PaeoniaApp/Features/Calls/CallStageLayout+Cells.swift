@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where each picture of a video sits on the stage, from where the video itself sits.
 nonisolated extension CallStageLayout {
-    /// One picture's place, as `Tile` is a video's.
+    /// One picture's place.
     struct VideoTile: Equatable {
         /// The middle of the picture on screen.
         var center: CGPoint
@@ -14,32 +14,10 @@ nonisolated extension CallStageLayout {
         var corners: RectangleCornerRadii
         /// A small picture over another, which stands out with an edge.
         var isInset: Bool
-        /// A line with no picture to show (`CallTileArrangement.Cell.isClosed`).
-        var isClosed: Bool
         var trade: ClosedRange<CGFloat>?
         /// How far the picture reaches past the room that the screen's edges and the call's controls leave,
         /// on each side as the person sees it, so what sits in the picture keeps clear of them.
         var overhang: EdgeInsets
-
-        /// This picture's place in a tile at `from`, moved and scaled with the tile to `to`, such as while
-        /// a turning video's pictures hold where their tile was (`CallStageSpin.holds`). `sideways` says the
-        /// screen's axes are the person's turned a quarter.
-        func moved(from: Tile, to: Tile, sideways: Bool) -> Self {
-            let scale = (
-                x: to.size.width / max(1, from.size.width), y: to.size.height / max(1, from.size.height))
-            let onScreen = sideways ? (x: scale.y, y: scale.x) : scale
-            let radius = min(scale.x, scale.y)
-            var moved = self
-            moved.center = CGPoint(
-                x: to.center.x + (center.x - from.center.x) * onScreen.x,
-                y: to.center.y + (center.y - from.center.y) * onScreen.y)
-            moved.size = CGSize(width: size.width * scale.x, height: size.height * scale.y)
-            moved.cornerRadius = cornerRadius * radius
-            moved.corners = RectangleCornerRadii(
-                topLeading: corners.topLeading * radius, bottomLeading: corners.bottomLeading * radius,
-                bottomTrailing: corners.bottomTrailing * radius, topTrailing: corners.topTrailing * radius)
-            return moved
-        }
     }
 
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
@@ -149,12 +127,11 @@ nonisolated extension CallStageLayout {
         }
     }
 
-    /// Each region's pictures and the region's own tile, mapped onto the screen.
+    /// Each region's pictures, mapped onto the screen.
     static func place(  // swiftlint:disable:this function_parameter_count
         _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge, seen: Seen,
         fills: (CallStageVideo) -> Bool
-    ) -> (tiles: [CallVideoSource: Tile], videos: [CallStageVideo: VideoTile]) {
-        var tiles: [CallVideoSource: Tile] = [:]
+    ) -> [CallStageVideo: VideoTile] {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
             let arrangement = session.arrangement(of: region.source)
@@ -163,11 +140,8 @@ nonisolated extension CallStageLayout {
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
                     fallen: seen.fallen),
-                bothMain: session.partnerMainRatio, fills: fills
+                fills: fills
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
-            let bounds = cells.map(\.frame).reduce(CGRect.null) { $0.union($1) }
-            let middle = seen.onScreen(CGPoint(x: bounds.midX, y: bounds.midY))
-            tiles[region.source] = Tile(center: middle, size: bounds.size)
             let isFallenPreview = seen.kept != nil && region.role == .preview && !arrangement.isSplit
             for cell in cells {
                 let fallenRadius = seen.concentricRadius(of: cell.frame, small: cell.cornerRadius)
@@ -177,11 +151,11 @@ nonisolated extension CallStageLayout {
                     corners: isFallenPreview
                         ? RectangleCornerRadii(uniform: fallenRadius)
                         : corners(of: cell, in: region, arrangement: arrangement, seen: seen),
-                    isInset: cell.isInset, isClosed: cell.isClosed, trade: cell.trade,
+                    isInset: cell.isInset, trade: cell.trade,
                     overhang: seen.overhang(of: cell.frame))
             }
         }
-        return (tiles, videos)
+        return videos
     }
 
     /// The room the previews take: while the partner's two cameras fill the screen, the corners of the
@@ -212,7 +186,7 @@ nonisolated extension CallStageLayout {
         of cell: CallTileArrangement.Cell, in region: Region, arrangement: CallTileArrangement, seen: Seen
     ) -> RectangleCornerRadii {
         let shares = region.role == .split || arrangement.isSplit
-        guard shares, !cell.isInset, !cell.isClosed else {
+        guard shares, !cell.isInset else {
             return RectangleCornerRadii(uniform: cell.cornerRadius)
         }
         return CallDisplayCorner.radii(

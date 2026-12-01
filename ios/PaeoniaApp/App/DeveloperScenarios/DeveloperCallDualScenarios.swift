@@ -118,7 +118,7 @@
   /// neither lands next to a flip in the recording.
   nonisolated extension DeveloperScenario {
     private static let ownMotionTimeline = [
-      DeveloperCallStep(after: .seconds(6)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(7)) { $0.camera.flip() },
       DeveloperCallStep(after: .seconds(9.5)) { $0.camera.swapMain() },
       DeveloperCallStep(after: .seconds(13)) { $0.camera.flip() },
       DeveloperCallStep(after: .seconds(16.5)) { $0.camera.flip() },
@@ -143,20 +143,20 @@
 
     static let callDualOwnMotion = callDualOwnMotion(
       "call-dual-own-motion", "Call · you flip to both cameras and back",
-      "Your camera spins as the flip button opens the stage into Robin's picture and yours, a tap on the small "
-        + "camera swaps the two, and flip closes it and opens it again, every few seconds")
+      "Your back camera slides up from the bottom as the flip button opens the stage into Robin's picture and "
+        + "yours, a tap on the small camera swaps the two, and flip slides it out and in again, every few seconds")
     static let callDualOwnSidewaysMotion = callDualOwnMotion(
       "call-dual-own-sideways-motion", "Call · you flip to both cameras and back on the phone's side",
       "The same as flipping to both cameras and back, with the phone held with its top to the left", turn: .left)
     static let callDualOwnFlip = callDualOwnMotion(
       "call-dual-own-flip", "Call · you flip to both cameras by hand",
-      "Your front camera with Robin's one camera, waiting for a tap on flip, so a recording can time the spin "
+      "Your front camera with Robin's one camera, waiting for a tap on flip, so a recording can time the slide "
         + "from the tap",
       timeline: [])
     static let callDualOwnQuickMotion = callDualOwnMotion(
       "call-dual-own-quick-motion", "Call · you flip to both cameras and straight back",
-      "You flip back to the front camera while both are still turning on, so the stage turns back as soon as it has "
-        + "landed, with no jump",
+      "You flip back to the front camera while both are still turning on, so the back camera slides out again "
+        + "with no jump",
       timeline: [
         DeveloperCallStep(after: .seconds(3)) { $0.camera.flip() },
         DeveloperCallStep(after: .seconds(3.4)) { $0.camera.flip() },
@@ -199,8 +199,8 @@
     }
     static let callDualPartnerMotion = DeveloperScenario(
       "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
-      "Robin's picture spins round into their two cameras and back again, every few seconds, and their back "
-        + "camera shows a spinner until its first frame comes",
+      "Robin's back camera slides down from the top as their face moves into the strip, and back out again, "
+        + "every few seconds, and their back camera shows a spinner until its first frame comes",
       .calls
     ) { _ in
       DeveloperCallScreenHost(
@@ -218,13 +218,13 @@
 
   /// For a recording: you send both cameras, and Robin starts sending both after you. Robin's `both` message
   /// comes first, and your phone gives up its back camera at once (`CallTurns`). Robin's `camera` message comes
-  /// 1.5 s later, after their back camera's first frame, and your pair gives way as Robin's opens, in one turn.
+  /// 1.5 s later, after their back camera's first frame, and your pair gives way as Robin's opens, in one slide.
   /// Robin stops a few seconds later.
   nonisolated extension DeveloperScenario {
     static let callDualTakeoverMotion = DeveloperScenario(
       "call-dual-takeover-motion", "Call · Robin starts both cameras while you send both",
-      "Your two cameras turn back into your front camera as Robin's picture spins round into their two, "
-        + "in one motion, and Robin's spins back a few seconds later",
+      "Your back camera slides out at the bottom as Robin's slides in at the top, in one motion, and Robin's "
+        + "slides back out a few seconds later",
       .calls
     ) { _ in
       DeveloperCallScreenHost(

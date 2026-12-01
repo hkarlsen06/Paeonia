@@ -104,9 +104,6 @@ final class CallEngine {
     /// The strip this screen shows the partner's second picture in, kept to tell a media session made
     /// after the call screen said it.
     var stripShape = CallStripShape.fallback
-    /// The partner's message their frames are held for until the stage draws it (`partnerCamerasDrawn`), and
-    /// the wait that lets them go if no stage does, such as while the call is the bubble.
-    var partnerFramesHeldFor: (message: Int, wait: Task<Void, Never>)?
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
     /// (`CallSession.ownPairGivingWay`), longer than their second camera takes to its first frame.
     static let ownPairWait = Duration.seconds(3)

@@ -35,12 +35,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var shownCrops = CallShownCrops()
     /// The partner's cameras as their phone reports them.
     var partnerCameras = CallCameraSending.off
-    /// How many `camera` messages of the partner's this phone has heard, so the stage can say which it has
-    /// drawn (`CallEngineActions.partnerCamerasDrawn`).
-    var partnerCamerasHeard = 0
     /// This person's two cameras as the stage draws them while they give way to the partner's (`CallTurns`).
     /// Capture gives way at once, and the stage keeps drawing the pair until the partner's `camera` message
-    /// says they send both, so both tiles turn in one motion, or until `CallEngine.ownPairWait` is over.
+    /// says they send both, so both pairs slide in one motion, or until `CallEngine.ownPairWait` is over.
     var ownPairGivingWay: CallLocalCameras?
     /// The partner's lane the screens show. It follows their main lane once a frame of it shows
     /// here (`CallCameraFeeds`), so a switch shows no black and no frame from before.
@@ -288,7 +285,7 @@ nonisolated struct CallPicture: Equatable, Sendable {
 }
 
 nonisolated extension CallSession {
-    /// The partner's `camera` message, which the stage turns to at once (`CallStageSpin`), so the turn
+    /// The partner's `camera` message, which the stage slides to at once (`CallTileSlide`), so the slide
     /// answers their flip. A lane that turns on before a frame of its run has shown starts, until
     /// `partnerFrameShown`. A frame can come before the message, and then the lane shows it from the start.
     /// A pair that gives way to the partner's (`ownPairGivingWay`) goes with this message.
@@ -300,7 +297,6 @@ nonisolated extension CallSession {
             partnerPictures[lane].isStarting = isOn && wasStarting && !partnerPictures[lane].showsRun
         }
         partnerCameras = sending
-        partnerCamerasHeard += 1
         if sending.sendsBoth { ownPairGivingWay = nil }
     }
 

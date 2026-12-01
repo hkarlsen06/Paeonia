@@ -277,7 +277,7 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
     var planned = CallByLane<CallCameraLens?>(repeating: nil)
 
     /// What this person's own stage draws: the lanes the plan runs, from the moment the person asks,
-    /// so the stage turns at once and a camera that is still starting (`isStarting`) shows a cover
+    /// so the stage slides at once and a camera that is still starting (`isStarting`) shows a cover
     /// until its first frame, which takes a phone 0.5 to 2.3 s. The partner hears only `sending`.
     var staged: CallCameraSending {
         guard let main = plan.mode?.main, planned.firstLane(where: { $0 != nil }) != nil else { return sending }

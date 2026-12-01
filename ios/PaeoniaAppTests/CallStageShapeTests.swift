@@ -13,27 +13,29 @@ struct CallStageShapeTests {
         return session
     }
 
-    @Test func aPictureThatChangesShapeFadesOnlyUnderReduceMotion() {
-        let old = CallStageCameras(Self.session(3.0 / 4)), new = CallStageCameras(Self.session(1))
-
-        #expect(old.changesShape(to: new, reducesMotion: true))
-        #expect(!old.changesShape(to: new, reducesMotion: false))
-        #expect(!old.changesShape(to: old, reducesMotion: true))
-    }
-
     @Test func aFirstFrameIsNotAChangeOfShape() {
         let waiting = CallStageCameras(Self.session(nil)), arrived = CallStageCameras(Self.session(1))
 
-        #expect(!waiting.changesShape(to: arrived, reducesMotion: true))
+        #expect(!waiting.changesShape(to: arrived))
     }
 
-    @Test func theStageKeepsTheOldShapesUntilTheFadeHasRun() {
-        let spin = CallStageSpin()
-        spin.follow(Self.session(3.0 / 4), reducesMotion: true, fade: { _ in }, reached: { _ in })
+    @Test func underReduceMotionTheStageKeepsTheOldShapesUntilTheFadeIsOutOfSight() {
+        let fade = CallStageFade()
+        var faded: (() -> Void)?
+        fade.follow(Self.session(3.0 / 4), reducesMotion: true) { faded = $0 }
+        fade.follow(Self.session(1), reducesMotion: true) { faded = $0 }
 
-        let shown = spin.shown(Self.session(1), reducesMotion: true)
+        #expect(fade.shown(Self.session(1), reducesMotion: true).partnerPictures.first.aspectRatio == 3.0 / 4)
+        faded?()
+        #expect(fade.shown(Self.session(1), reducesMotion: true).partnerPictures.first.aspectRatio == 1)
+    }
 
-        #expect(shown.partnerPictures.first.aspectRatio == 3.0 / 4)
+    @Test func withoutReduceMotionTheStageDrawsANewShapeAtOnce() {
+        let fade = CallStageFade()
+        fade.follow(Self.session(3.0 / 4), reducesMotion: false) { _ in Issue.record("faded") }
+        fade.follow(Self.session(1), reducesMotion: false) { _ in Issue.record("faded") }
+
+        #expect(fade.shown(Self.session(1), reducesMotion: false).partnerPictures.first.aspectRatio == 1)
     }
 }
 

@@ -30,13 +30,13 @@ struct CallStagedCamerasTests {
         #expect(!session.localCameras.isStarting(.first))
     }
 
-    @Test func theSpinStartsOnTheTapAndNotAgainAtTheFirstFrame() {
+    @Test func theSlideStartsOnTheTapAndNotAgainAtTheFirstFrame() {
         let alone = CallStageCameras(CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now)))
         let asked = CallStageCameras(Self.flippedToBoth(backSends: false))
         let sending = CallStageCameras(Self.flippedToBoth(backSends: true))
 
-        #expect(alone.changesOwn(to: asked, reducesMotion: false))
-        #expect(!asked.changesOwn(to: sending, reducesMotion: false))
+        #expect(alone.pairs != asked.pairs)
+        #expect(asked.pairs == sending.pairs)
         #expect(!sending.own.isStarting(.second))
     }
 
@@ -107,7 +107,7 @@ struct CallPartnerCamerasHeardTests {
         return session
     }
 
-    @Test func theTurnStartsOnTheMessageAndNotAgainAtTheFirstFrame() {
+    @Test func theSlideStartsOnTheMessageAndNotAgainAtTheFirstFrame() {
         var session = Self.oneCamera()
         let before = CallStageCameras(session)
 
@@ -115,8 +115,8 @@ struct CallPartnerCamerasHeardTests {
         let heard = CallStageCameras(session)
         session.partnerFrameShown(on: .second)
 
-        #expect(before.turning(to: heard) == [.partner])
-        #expect(heard.turning(to: CallStageCameras(session)).isEmpty)
+        #expect(before.pairs != heard.pairs && before.pairs.own == heard.pairs.own)
+        #expect(heard.pairs == CallStageCameras(session).pairs)
     }
 
     @Test func aLaneThatStartsIsCoveredUntilItsFirstFrame() {
@@ -177,8 +177,8 @@ struct CallPartnerCamerasHeardTests {
     }
 
     /// The partner's `both` message comes before their `camera` message, which waits for their second
-    /// camera's first frame. This phone gives way at once, and its stage turns once, with the partner's.
-    @Test func onePhonesPairGivingWayToTheOthersTurnsBothInOneMotion() {
+    /// camera's first frame. This phone gives way at once, and its stage slides once, with the partner's.
+    @Test func onePhonesPairGivingWayToTheOthersSlidesBothInOneMotion() {
         var session = Self.sendingBoth()
         let before = CallStageCameras(session)
 
@@ -187,8 +187,41 @@ struct CallPartnerCamerasHeardTests {
         let gaveWay = CallStageCameras(session)
         session.hearPartnerCameras(Self.both)
 
-        #expect(before.turning(to: gaveWay).isEmpty)
-        #expect(gaveWay.turning(to: CallStageCameras(session)) == [.local, .partner])
+        let after = CallStageCameras(session)
+        #expect(before.pairs == gaveWay.pairs)
+        #expect(gaveWay.pairs == .init(own: true, partner: false) && after.pairs == .init(own: false, partner: true))
         #expect(session.ownPairGivingWay == nil)
+    }
+}
+
+/// A phone's second camera slides in from beyond the screen's nearer end along its longer side.
+struct CallTileSlideTests {
+    private static let phone = CGSize(width: 402, height: 874)
+
+    @Test func ownBackCameraComesUpFromBelowTheBottomEdge() {
+        let back = CGRect(x: 0, y: 338, width: 402, height: 536)
+
+        let offset = CallTileSlide.offset(of: back, in: Self.phone)
+
+        #expect(offset == CGSize(width: 0, height: 874 - 338))
+        #expect(back.offsetBy(dx: 0, dy: offset.height).minY == Self.phone.height)
+    }
+
+    @Test func thePartnersBackCameraComesDownFromAboveTheTopEdge() {
+        let back = CGRect(x: 0, y: 0, width: 402, height: 536)
+
+        let offset = CallTileSlide.offset(of: back, in: Self.phone)
+
+        #expect(back.offsetBy(dx: 0, dy: offset.height).maxY == 0)
+        #expect(offset.width == 0)
+    }
+
+    @Test func aWideStageSlidesFromTheSideThePictureSitsOn() {
+        let stage = CGSize(width: 1_366, height: 1_024)
+        let left = CGRect(x: 0, y: 0, width: 768, height: 1_024)
+
+        #expect(CallTileSlide.offset(of: left, in: stage) == CGSize(width: -768, height: 0))
+        let right = CGRect(x: 776, y: 0, width: 590, height: 1_024)
+        #expect(CallTileSlide.offset(of: right, in: stage) == CGSize(width: 590, height: 0))
     }
 }

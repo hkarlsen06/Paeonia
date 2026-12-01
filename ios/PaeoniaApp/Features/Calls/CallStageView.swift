@@ -41,19 +41,12 @@ struct CallStageView: View {
     /// A tap on the person's own camera while it is the big video, where it landed on the video, and
     /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
     let onCameraTap: (CGPoint, Bool) -> Void
-    /// How far the spin has turned the videos it turns (`CallStageSpin`).
-    let spinDegrees: Double
-    let turning: Set<CallVideoSource>
-    /// The turning pictures sit where their tile was, laid out in the new arrangement (`CallStageSpin.holds`).
-    let holds: Bool
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
     @State private var pillSize = CGSize.zero
-    /// Where each video's tile was laid out last while its pictures were not held.
-    @State private var tilesBefore: [CallVideoSource: CallStageLayout.Tile] = [:]
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
@@ -71,18 +64,9 @@ struct CallStageView: View {
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
             ForEach(stage.videos(in: session), id: \.self) { video in
-                if let placed = layout.videos[video] {
-                    let turns = turning.contains(video.source)
-                    let now = layout.tiles[video.source]
-                    let held = turns && holds ? tilesBefore[video.source] : nil
-                    let cell = held.flatMap { from in
-                        now.map { placed.moved(from: $0, to: from, sideways: turn.isSideways) }
-                    } ?? placed
+                if let cell = layout.videos[video] {
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
-                    let spin = CallTileSpin(
-                        degrees: turns ? spinDegrees : 0, around: (held ?? now)?.center, in: frame.size,
-                        isSideways: turn.isSideways, isHeld: held != nil)
-                    self.tile(video, at: cell, spin: spin, isHidden: isHidden)
+                    self.tile(video, at: cell, isHidden: isHidden)
                 }
             }
             if let placePill, let slot = layout.pill {
@@ -97,21 +81,17 @@ struct CallStageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The partner's picture opening into their two cameras, or closing again, takes longer than a swap.
-        .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: session.partnerCameras.sendsBoth)
+        .animation(reduceMotion ? nil : PaeoniaMotion.callSlide, value: CallStageCameras(session).pairs)
         // The pictures grow or shrink into a new shape as the frames of it arrive, such as when a phone turns.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: Self.frameShapes(session))
         .coordinateSpace(.named(Self.space))
-        .onChange(of: holds ? nil : layout.tiles, initial: true) { _, tiles in
-            if let tiles { tilesBefore = tiles }
-        }
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
 
     /// One structure for the big video and a preview, so a swap moves the same view instead of
     /// building a new one. The picture that fills its video's tile carries the video's controls.
     private func tile(
-        _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, spin: CallTileSpin, isHidden: Bool
+        _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, isHidden: Bool
     ) -> some View {
         let source = video.source
         let isBig = stage.fills(source)
@@ -142,15 +122,25 @@ struct CallStageView: View {
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
                 onFlip: { flip() }))
-            .modifier(CallTileMotion(
-                cell: cell, center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
-                degrees: turn.angle.degrees, isBig: isBig, spin: spin, isSplit: session.partnerCameras.sendsBoth))
+            .modifier(CallTilePlacement(
+                center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
+                size: cell.size, degrees: turn.angle.degrees, corners: cell.corners,
+                isOutlined: !isBig || cell.isInset, layer: isBig ? 0 : 1, trade: cell.trade))
             .opacity(isHidden ? 0 : 1)
-            .allowsHitTesting(!isHidden && !cell.isClosed)
-            .accessibilityHidden(isHidden || cell.isClosed)
-            // A scale here would grow the whole stage around its middle, so a tile only fades. Pictures
-            // that come round with the spin are there as it lands, not faded in.
-            .transition(spin.isTurning ? .identity : .opacity)
+            .allowsHitTesting(!isHidden)
+            .accessibilityHidden(isHidden)
+            .transition(transition(of: video, at: cell))
+    }
+
+    /// A phone's second camera slides in and out (`CallTileSlide`). A scale here would grow the whole
+    /// stage around its middle, so any other picture only fades.
+    private func transition(of video: CallStageVideo, at cell: CallStageLayout.VideoTile) -> AnyTransition {
+        guard !reduceMotion, !session.arrangement(of: video.source).isWhole else { return .opacity }
+        let size = turn.isSideways ? CGSize(width: cell.size.height, height: cell.size.width) : cell.size
+        let onScreen = CGRect(
+            x: cell.center.x - size.width / 2, y: cell.center.y - size.height / 2, width: size.width,
+            height: size.height)
+        return CallTileSlide.transition(of: onScreen, in: frame.size)
     }
 
     /// Each camera picture's shape, as its latest frame has it, to the hundredth.

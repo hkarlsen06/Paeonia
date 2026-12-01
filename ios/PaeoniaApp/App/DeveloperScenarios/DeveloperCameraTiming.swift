@@ -14,8 +14,6 @@
     static let cameraStart = Duration.milliseconds(1_200)
     /// A trip to Robin's phone and back with the first frame of Robin's new crop.
     static let partnerReply = Duration.milliseconds(300)
-    /// How many of Robin's messages the stage draws (`CallEngineActions.partnerCamerasDrawn`).
-    let partnerDrawn = DeveloperPartnerDrawn()
     /// Inside the 0.5 to 2.3 s from Robin's `camera` message to the first frame of the camera it starts.
     static let partnerFirstFrame = Duration.milliseconds(1_000)
 
@@ -105,21 +103,7 @@
   /// One picture as the app's video view shows it (`CallVideoLayerView`): nothing before its lane's
   /// first frame, which leaves the view black, or clear for a cut picture, and then the lane's latest
   /// frame. This person's own lanes keep their last frame when they stop, and the partner's forget
-  /// theirs once the stage has closed their picture (`CallEngine.forgetPartnerLanesOff`). The partner's
-  /// hold their frame until the stage draws Robin's latest message, as the app's feeds do
-  /// (`CallEngine.partnerCamerasDrawn`).
-  extension DeveloperCallEngine {
-    func partnerCamerasDrawn(through serial: Int) {
-      timing.partnerDrawn.serial = max(timing.partnerDrawn.serial, serial)
-    }
-  }
-
-  /// How many of Robin's messages the stage draws, which the lane views hold Robin's frames for.
-  @MainActor
-  @Observable
-  final class DeveloperPartnerDrawn {
-    var serial = 0
-  }
+  /// theirs once the stage has closed their picture (`CallEngine.forgetPartnerLanesOff`).
 
   @MainActor
   final class DeveloperLaneView: UIImageView {
@@ -164,8 +148,6 @@
     }
 
     private func showPartner(_ lane: CallCameraLane, in session: CallSession) {
-      let drawn = (calls?.engine as? DeveloperCallEngine)?.timing.partnerDrawn.serial ?? .max
-      guard drawn >= session.partnerCamerasHeard else { return }
       backgroundColor = session.partnerCameras.isCropped ? .clear : .black
       if session.partnerCameras.states[lane] != .off {
         forgets?.cancel()
@@ -173,7 +155,7 @@
         image = DeveloperCallStills.image(for: video, in: session)
       } else if image != nil, forgets == nil {
         forgets = Task { [weak self] in
-          try? await Task.sleep(for: PaeoniaMotion.callSplitDuration)
+          try? await Task.sleep(for: PaeoniaMotion.callSlideDuration)
           guard !Task.isCancelled else { return }
           self?.image = nil
         }

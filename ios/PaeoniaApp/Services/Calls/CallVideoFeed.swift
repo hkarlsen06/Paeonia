@@ -31,9 +31,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// A camera is starting, so frames from the one before it wait out the switch instead of
     /// showing with the new camera's mirroring.
     @MainActor private var isWaitingForCamera = false
-    /// The newest frame while the views hold the one they show (`holdFrames`).
-    @MainActor private var heldFrame: LatestFrame?
-    @MainActor private var isHolding = false
     /// The first frame after `newRun`, such as of a camera that starts again, which `onRunFrame` hears.
     @MainActor var onRunFrame: (() -> Void)?
     @MainActor private var awaitsRunFrame = true
@@ -168,8 +165,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Empties every view, such as when a call ends.
     @MainActor
     func clear() {
-        isHolding = false
-        heldFrame = nil
         awaitsRunFrame = true
         cropWait?.cancel()
         cropFollow = CallCropFollow()
@@ -236,24 +231,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    /// The views keep the frame they show until `releaseFrames`, and then show the newest, as if it had
-    /// just come. The partner's pictures hold until their tile is edge on (`CallStageSpin`), so frames cut
-    /// to a new shape for the arrangement it turns to land out of sight.
-    @MainActor
-    func holdFrames() {
-        isHolding = true
-    }
-
-    @MainActor
-    func releaseFrames() {
-        guard isHolding else { return }
-        isHolding = false
-        if let frame = heldFrame {
-            heldFrame = nil
-            show(frame.sample, rotation: frame.rotation, size: frame.size)
-        }
-    }
-
     /// The lane's camera stopped, so its next frame is the first of a new run (`onRunFrame`), whatever
     /// frame the views keep meanwhile.
     @MainActor
@@ -280,10 +257,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         if stallWatch != nil {
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
-        }
-        guard !isHolding else {
-            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
-            return
         }
         if size != frameSize {
             frameSize = size

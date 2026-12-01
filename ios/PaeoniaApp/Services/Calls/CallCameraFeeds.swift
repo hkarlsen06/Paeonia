@@ -36,13 +36,6 @@ final class CallCameraFeeds {
         }
     }
 
-    /// Runs `action` once `lane`'s feed shows a frame that comes after this, so what waits for the lane
-    /// has a picture to show. The frame it showed before is forgotten.
-    func afterNextFrame(of lane: CallCameraLane, _ action: @escaping () -> Void) {
-        lanes[lane].forgetLatestFrame()
-        lanes[lane].onNextFrame = action
-    }
-
     private func forgetNextMainLane() {
         for lane in CallCameraLane.allCases {
             lanes[lane].onNextFrame = nil

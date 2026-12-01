@@ -10,8 +10,7 @@ nonisolated enum CallTileRole: Equatable, Sendable {
 }
 
 /// The one geometry that places a video's pictures in its tile, as the person sees the screen. The
-/// call screen takes its pictures' places from it, and Picture in Picture and the photos will too, so
-/// none of them can disagree about where a picture sits. Pictures of both cameras show whole in their
+/// call screen, Picture in Picture and the photos take their pictures' places from it, so none of them can disagree about where a picture sits. Pictures of both cameras show whole in their
 /// crop's shape (`CallCameraCrop`), never cropped to a place, with the stage's background around them.
 nonisolated extension CallTileArrangement {
     struct Cell: Equatable, Sendable {
@@ -21,9 +20,6 @@ nonisolated extension CallTileArrangement {
         let cornerRadius: CGFloat
         /// A small picture over another, which stands out with an edge.
         var isInset = false
-        /// A line across the tile with no picture to show yet, where a camera that is not sending
-        /// waits to open.
-        var isClosed = false
         /// The widths of the small and the large picture of two that trade places, which each picture
         /// passes through as it moves to the other's place.
         var trade: ClosedRange<CGFloat>?
@@ -83,21 +79,16 @@ nonisolated extension CallTileArrangement {
     /// call's top bar runs down the tile's outer edge, so the inset takes the corner away from it, level
     /// with the bar's first button and as far in from the tile's edge as the controls along its bottom.
     /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
-    /// `bothMain` is the shape of the main picture of both cameras, which a closed picture's line sits at.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
-        anchor: InsetAnchor = InsetAnchor(), bothMain: CGFloat = CallCameraCrop.main.aspectRatio(sideways: false),
-        fills: (CallStageVideo) -> Bool = { _ in false }, ratio: (CallStageVideo) -> CGFloat
+        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false }, ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
         case let .whole(video):
             let radius = role == .split
                 ? Self.splitRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
-            let cell = Cell(video: video, frame: tile, cornerRadius: radius)
-            return [cell] + (closedSibling.map {
-                [Self.closed($0, in: tile, cornerRadius: shownWhole, mainRatio: bothMain)]
-            } ?? [])
+            return [Cell(video: video, frame: tile, cornerRadius: radius)]
         case let .split(main, other):
             // A preview is too small for a gap to leave a strip of the shape that was cut, so only the
             // pictures that share the screen fill, and a preview keeps both received shapes whole.
@@ -211,19 +202,6 @@ nonisolated extension CallTileArrangement {
         let size = CallStageLayout.fit(min(max(ratio, allowed.lowerBound), allowed.upperBound), in: room.size)
         return CGRect(
             x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width, height: size.height)
-    }
-
-    /// The tile of a picture that is not showing: a line across `tile` where the two pictures of both
-    /// cameras meet, where it waits to open, whichever of the two it becomes.
-    private static func closed(
-        _ video: CallStageVideo, in tile: CGRect, cornerRadius: CGFloat, mainRatio: CGFloat
-    ) -> Cell {
-        let frames = line([.whole(mainRatio), .fill], in: tile)
-        let isColumn = tile.height >= tile.width
-        let seam = isColumn
-            ? CGRect(x: frames[1].minX, y: frames[1].minY - gap / 2, width: frames[1].width, height: 0)
-            : CGRect(x: frames[1].minX - gap / 2, y: frames[1].minY, width: 0, height: frames[1].height)
-        return Cell(video: video, frame: seam, cornerRadius: cornerRadius, isClosed: true)
     }
 
     private static func insetCell(

@@ -41,13 +41,6 @@ nonisolated enum CallSharedScreenMode: Equatable, Sendable {
 /// lets it show larger. A phone on its side lays them out as the person sees the screen, then turns
 /// them onto it.
 nonisolated struct CallStageLayout {
-    struct Tile: Equatable {
-        /// The middle of the tile on screen.
-        var center: CGPoint
-        /// The tile's size before it turns, upright to the person.
-        var size: CGSize
-    }
-
     /// The previews stack from the corner along its side, or line up from it along its top or bottom
     /// edge.
     private enum Arrangement {
@@ -75,8 +68,6 @@ nonisolated struct CallStageLayout {
         var maxWidth: CGFloat
     }
 
-    /// Each video's place, whatever pictures it holds.
-    let tiles: [CallVideoSource: Tile]
     /// Each picture's place, which the call screen draws.
     let videos: [CallStageVideo: VideoTile]
     let pill: PillSlot?
@@ -183,7 +174,7 @@ nonisolated struct CallStageLayout {
                 pillSize, stage: stage, session: session, regions: regions, room: room, onScreen: onScreen)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
-        let placed = Self.place(
+        videos = Self.place(
             regions, session: session, sideways: held.isSideways,
             insetEdge: Self.insetEdge(stage, corner: corner, held: held),
             seen: Seen(
@@ -191,8 +182,6 @@ nonisolated struct CallStageLayout {
                 displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
                 kept: kept, onScreen: onScreen),
             fills: fills)
-        self.tiles = placed.tiles
-        self.videos = placed.videos
         self.pill = pill
     }
 

@@ -34,7 +34,7 @@ nonisolated struct CallStage: Equatable {
 
     /// Every picture with a tile on screen, the ones of the videos that fill it first.
     func videos(in session: CallSession) -> [CallStageVideo] {
-        sources.flatMap { session.arrangement(of: $0).tiles }
+        sources.flatMap { session.arrangement(of: $0).videos }
     }
 }
 
