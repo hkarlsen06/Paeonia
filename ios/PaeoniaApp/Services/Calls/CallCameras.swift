@@ -1,5 +1,6 @@
 import AVFoundation
 @preconcurrency import LiveKitWebRTC
+import os
 import QuartzCore
 
 /// The phone's cameras for a video call, one per camera lane. Frames go to each lane's video
@@ -15,7 +16,7 @@ final class CallCameras {
     static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported
         && [CallCameraLens.front, .back].allSatisfy { pairedCamera($0, small: false) != nil }
     /// How long a camera of the pair may take to its first frame, beyond the 2.3 s the slowest took.
-    private static let pairFirstFrameDeadline: Duration = .seconds(4)
+    static let pairFirstFrameDeadline: Duration = .seconds(4)
 
     /// True when iOS stops the running cameras for now, such as when the app leaves the screen
     /// without Picture in Picture or another app takes the camera, and false when they send again.
@@ -40,6 +41,8 @@ final class CallCameras {
         var device: AVCaptureDevice?
         /// When the lane's capturer was asked to start, for `camera timing`.
         var askedAt: CFTimeInterval?
+        /// Fails a camera of the pair that sends no first frame in time (`watchFirstFrame`).
+        var firstFrameWatch: Task<Void, Never>?
     }
 
     private let sources: CallByLane<LKRTCVideoSource>
@@ -48,6 +51,12 @@ final class CallCameras {
     private var isInterrupted = false
     /// The back camera's zoom, which it takes again at each start, such as after the front camera.
     private var backZoom = 1.0
+    /// The back camera's zoom range and stops as its last start reported them, so a zoom is kept
+    /// inside its range without asking the device.
+    private var backCameraZoom: CameraZoom?
+    /// The newest zoom a drag asked for that the device queue has not set yet, so a drag queues at
+    /// most one lock behind the one that runs.
+    private let pendingZoom = OSAllocatedUnfairLock<Double?>(initialState: nil)
     private var torchObservation: NSKeyValueObservation?
     private var observers: [any NSObjectProtocol] = []
 
@@ -92,7 +101,8 @@ final class CallCameras {
             // A camera that just started took the rate with its start.
             if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
                let device = lanes[lane].device {
-                Self.lockFrameRate(device, plan.maxFramesPerSecond)
+                let rate = plan.maxFramesPerSecond
+                Self.onDevice(device) { Self.lockFrameRate($0, rate) }
             }
         }
         if isCapturing != wasCapturing {
@@ -110,8 +120,20 @@ final class CallCameras {
     /// Zooms the back camera to `factor`, kept inside its range. Returns the zoom it set, or nil
     /// when the back camera is not running or would not take it.
     func setZoom(_ factor: Double) -> Double? {
-        guard let applied = backCamera?.setZoom(factor) else { return nil }
+        guard let backCamera, let applied = backCameraZoom?.clamped(factor) else { return nil }
         backZoom = applied
+        let pending = pendingZoom
+        let isQueued = pending.withLock { zoom in
+            defer { zoom = applied }
+            return zoom != nil
+        }
+        if !isQueued {
+            Self.onDevice(backCamera) { device in
+                if let zoom = pending.withLock({ zoom in defer { zoom = nil }; return zoom }) {
+                    _ = device.setZoom(zoom)
+                }
+            }
+        }
         return applied
     }
 
@@ -136,16 +158,8 @@ final class CallCameras {
 
     /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
     func setTorch(_ isOn: Bool) {
-        guard let backCamera, backCamera.hasTorch, (backCamera.torchMode == .on) != isOn,
-              (try? backCamera.lockForConfiguration()) != nil
-        else { return }
-        if isOn {
-            // Throws while the phone is too hot for the flashlight.
-            try? backCamera.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
-        } else {
-            backCamera.torchMode = .off
-        }
-        backCamera.unlockForConfiguration()
+        guard let backCamera else { return }
+        Self.onDevice(backCamera) { $0.setTorch(isOn) }
     }
 
     // MARK: Steps
@@ -232,7 +246,12 @@ final class CallCameras {
     private func stop(_ lane: CallCameraLane) {
         guard let device = lanes[lane].device else { return }
         if case .running = lanes[lane].capture {
-            onEffects?(CallCameraEffects(device: device))
+            Self.onDevice(device) { [weak self] device in
+                let effects = CallCameraEffects(device: device)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.onEffects?(effects) }
+                }
+            }
         }
         if device.position == .back {
             setTorch(false)
@@ -273,8 +292,26 @@ final class CallCameras {
             CallCameraTrace.note("the \(capture.lens) camera's first frame came \(took) after it was asked")
             lanes[lane].askedAt = nil
         }
-        CallCameraTrace.shared.step("take the first frame", " of the \(capture.lens) camera") {
-            onStarted?(lane, capture.lens, capture.lens == .back ? startedBackCamera() : nil)
+        guard capture.lens == .back, let device = lanes[lane].device else {
+            return CallCameraTrace.shared.step("take the first frame", " of the \(capture.lens) camera") {
+                onStarted?(lane, capture.lens, nil)
+            }
+        }
+        // After the capturer's start, which sets a zoom of its own.
+        let zoom = backZoom
+        Self.onDevice(device) { [weak self] device in
+            let state = CallBackCamera(zoom: device.zoom(to: zoom), isTorchOn: device.hasTorch ? false : nil)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, CallCapturers.made[lane]?.frames.withRun({ $0.generation }) == generation else {
+                        return
+                    }
+                    self.backCameraZoom = state.zoom
+                    CallCameraTrace.shared.step("take the first frame", " of the back camera") {
+                        self.onStarted?(lane, .back, state == CallBackCamera() ? nil : state)
+                    }
+                }
+            }
         }
     }
 
@@ -300,17 +337,22 @@ final class CallCameras {
         guard interrupted != isInterrupted, !interrupted || isCapturing else { return }
         isInterrupted = interrupted
         onInterruption?(interrupted)
-        if !interrupted {
+        if interrupted {
+            // A stopped camera sends no frame, so its deadline starts again once it runs.
+            for lane in CallCameraLane.allCases {
+                lanes[lane].firstFrameWatch?.cancel()
+            }
+        } else {
+            for lane in CallCameraLane.allCases {
+                guard case let .running(capture) = lanes[lane].capture, capture.setup == .pair,
+                      let askedAt = lanes[lane].askedAt,
+                      let start = CallCapturers.made[lane]?.frames.withRun({ $0.start })
+                else { continue }
+                watchFirstFrame(of: lane, start: start, askedAt: askedAt)
+            }
             // A new size waited for the cameras to run again.
             run(plan)
         }
-    }
-
-    /// After the capturer's start, which sets a zoom of its own.
-    private func startedBackCamera() -> CallBackCamera? {
-        guard let backCamera else { return nil }
-        let state = CallBackCamera(zoom: backCamera.zoom(to: backZoom), isTorchOn: backCamera.hasTorch ? false : nil)
-        return state == CallBackCamera() ? nil : state
     }
 }
 
@@ -328,9 +370,9 @@ extension CallCameras {
 
     /// A camera of the pair that sends no frame in time failed.
     private func watchFirstFrame(of lane: CallCameraLane, start: Int, askedAt: CFTimeInterval) {
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.pairFirstFrameDeadline)
-            guard let self, case .running = lanes[lane].capture, lanes[lane].askedAt == askedAt, !isInterrupted
+        lanes[lane].firstFrameWatch = Task { [weak self] in
+            guard (try? await Task.sleep(for: Self.pairFirstFrameDeadline)) != nil, let self,
+                  case .running = lanes[lane].capture, lanes[lane].askedAt == askedAt
             else { return }
             pairFailed(lane, start: start)
         }
@@ -469,7 +511,7 @@ extension CallCameras {
     }
 
     /// Caps the frame rate, also when a dim room's longer exposures would lower it.
-    private static func lockFrameRate(_ device: AVCaptureDevice, _ rate: Int) {
+    private nonisolated static func lockFrameRate(_ device: AVCaptureDevice, _ rate: Int) {
         guard (try? device.lockForConfiguration()) != nil else { return }
         let duration = CMTime(value: 1, timescale: CMTimeScale(frameRate(rate, in: device.activeFormat)))
         device.activeVideoMinFrameDuration = duration
@@ -479,7 +521,7 @@ extension CallCameras {
 
     /// `rate`, kept inside what the camera's format can do, because a frame duration outside
     /// its range raises an exception.
-    private static func frameRate(_ rate: Int, in format: AVCaptureDevice.Format) -> Int {
+    private nonisolated static func frameRate(_ rate: Int, in format: AVCaptureDevice.Format) -> Int {
         let ranges = format.videoSupportedFrameRateRanges
         guard let lowest = ranges.map(\.minFrameRate).min(), let highest = ranges.map(\.maxFrameRate).max() else {
             return rate
@@ -493,6 +535,18 @@ private nonisolated extension AVCaptureDevice {
     var canFocus: Bool {
         (isFocusPointOfInterestSupported && isFocusModeSupported(.continuousAutoFocus))
             || (isExposurePointOfInterestSupported && isExposureModeSupported(.continuousAutoExposure))
+    }
+
+    /// Turns the flashlight on or off.
+    func setTorch(_ isOn: Bool) {
+        guard hasTorch, (torchMode == .on) != isOn, (try? lockForConfiguration()) != nil else { return }
+        if isOn {
+            // Throws while the phone is too hot for the flashlight.
+            try? setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+        } else {
+            torchMode = .off
+        }
+        unlockForConfiguration()
     }
 
     /// Keeps focus and exposure on `point` as the scene changes, as they keep on the middle until a
