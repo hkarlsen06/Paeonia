@@ -233,8 +233,12 @@ nonisolated extension CallTileArrangement {
         // Clear of what covers the picture's edge, while enough of it is clear to hold the inset.
         let clear = main.intersection(room)
         let corner = clear.width >= size.width + 2 * margin && clear.height >= size.height + 2 * margin ? clear : main
-        let leading = main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX)) + anchor.leadingAlignment
-        let x = edge == .leading ? leading : corner.maxX - margin - size.width
+        // In the column of the camera row's ends: leading where the flashlight button starts, trailing where the
+        // flip button ends.
+        let x = edge == .leading
+            ? main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX)) + anchor.leadingAlignment
+            : main.maxX - Self.controlsInset(overhang: max(0, main.maxX - room.maxX)) - anchor.leadingAlignment
+                - size.width
         let y = top ? corner.minY + margin : corner.maxY - margin - size.height
         return Cell(
             video: video, frame: CGRect(x: x, y: y, width: size.width, height: size.height),
