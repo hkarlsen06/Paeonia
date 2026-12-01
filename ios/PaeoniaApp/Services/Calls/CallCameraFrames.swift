@@ -1,0 +1,88 @@
+import AVFoundation
+@preconcurrency import LiveKitWebRTC
+import QuartzCore
+
+/// Hands one lane's frames to its video source, turned the way the phone is held (`CallHold`) and
+/// cropped to the plan's shape (`CallCameraCrop`). It belongs to its capturer for the app's life, and
+/// each call binds its own source.
+nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var source: LKRTCVideoSource?
+    private var lens = CallCameraLens.front
+    private var crop: CallCameraCrop?
+    private var device: AVCaptureDevice?
+    private var session: AVCaptureSession?
+    private var run = CallLaneRun()
+    private var onFirstFrame: (@MainActor @Sendable (Int) -> Void)?
+    /// When the last frame came, to log a gap such as the one another camera's start or stop causes.
+    private var lastFrameAt: CFTimeInterval?
+    private static let loggedGap: CFTimeInterval = 0.1
+
+    /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
+    /// generation (`CallLaneRun`).
+    func bind(
+        source: LKRTCVideoSource, lens: CallCameraLens, device: AVCaptureDevice, session: AVCaptureSession,
+        onFirstFrame: @escaping @MainActor @Sendable (Int) -> Void
+    ) -> Int {
+        lock.withLock {
+            self.source = source
+            self.lens = lens
+            self.device = device
+            self.session = session
+            self.onFirstFrame = onFirstFrame
+            lastFrameAt = nil
+            return run.started()
+        }
+    }
+
+    func withRun<Result>(_ body: (inout CallLaneRun) -> Result) -> Result {
+        lock.withLock { body(&run) }
+    }
+
+    /// Turns the camera's connection on or off as the run says, which pauses the camera without a
+    /// stop. On LiveKit's capture session queue, where the capturer's start makes the connection,
+    /// so a pause before the start ends still lands on it, and the newest change lands last.
+    func updateConnection() {
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            let (device, session, isEnabled) = self.lock.withLock { (self.device, self.session, self.run.isEnabled) }
+            guard let device, let session else { return }
+            let connection = session.connections.first { connection in
+                connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
+            }
+            if let connection, connection.isEnabled != isEnabled {
+                connection.isEnabled = isEnabled
+            }
+        }
+    }
+
+    func setCrop(_ crop: CallCameraCrop?) {
+        lock.withLock { self.crop = crop }
+    }
+
+    func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
+        let now = CACurrentMediaTime()
+        let (source, lens, crop, first, gap) = lock.withLock {
+            defer { lastFrameAt = now }
+            return (source, lens, crop, run.frameArrived().flatMap { generation in
+                onFirstFrame.map { ($0, generation) }
+            }, lastFrameAt.map { now - $0 })
+        }
+        if let gap, gap >= Self.loggedGap {
+            CallCameraTrace.note("the \(lens) camera's frames stopped for \(CallCameraTrace.milliseconds(gap))")
+        }
+        guard let source else { return }
+        if let (report, generation) = first {
+            // Queued before the frame's own trip to the main thread, so the viewfinder knows the new
+            // camera runs by the time it gets the frame.
+            DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
+        }
+        let rotation = CallHoldSensor.hold.cameraRotation(lens)
+        guard let crop, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {
+            source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
+                buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
+            return
+        }
+        source.capturer(capturer, didCapture: LKRTCVideoFrame(
+            buffer: crop.crop(pixels, rotation: rotation), rotation: rotation, timeStampNs: frame.timeStampNs))
+    }
+}

@@ -773,7 +773,8 @@ extension CallMediaSession {
     func setCamera(_ choice: CallCameraChoice) {
         guard choice != self.choice else { return }
         self.choice = choice
-        applyVideo()
+        CallCameraTrace.shared.watch("cameras asked for \(choice.isOn ? "\(choice.mode)" : "off")")
+        CallCameraTrace.shared.step("plan and apply the cameras") { applyVideo() }
     }
 
     /// Returns the zoom the back camera took, or nil when it is not running.

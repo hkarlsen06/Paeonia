@@ -236,6 +236,7 @@ extension CallEngine: CallEngineActions {
     /// picture until its first frame (`CallSession.hearPartnerCameras`).
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
         guard run === self.run, let center, let shown = center.session?.partnerCameras, shown != sending else { return }
+        CallCameraTrace.shared.watch("the partner's camera message: \(sending.states), main \(sending.main)")
         if shown.sendsBoth != sending.sendsBoth {
             for lane in CallCameraLane.allCases {
                 partnerCameraFeeds.lanes[lane].holdFrames(for: PaeoniaMotion.callTurnAwayDuration)
@@ -291,6 +292,7 @@ extension CallEngine: CallEngineActions {
 
     func localCamerasChanged(_ cameras: CallLocalCameras, in run: CallRun) {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
+        CallCameraTrace.shared.mark("this phone's cameras changed on screen")
         center.session?.localCameras = cameras
         for lane in CallCameraLane.allCases {
             localCameraFeeds.lanes[lane].setCrop(cameras.sending.isCropped)
@@ -303,7 +305,9 @@ extension CallEngine: CallEngineActions {
     /// The first frame after a lane forgot its last one always reports its size, so a lane that starts
     /// hears of its first frame here.
     func partnerVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
+        CallCameraTrace.shared.mark("the partner's \(lane) lane showed \(Int(size.width))x\(Int(size.height))")
         if center?.session?.partnerPictures[lane].isStarting == true {
+            CallCameraTrace.note("the partner's \(lane) lane showed its first frame")
             center?.session?.partnerFrameShown(on: lane)
             updatePictureInPicture()
         }

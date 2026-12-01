@@ -1,5 +1,6 @@
 import AVFoundation
 @preconcurrency import LiveKitWebRTC
+import QuartzCore
 
 /// The phone's cameras for a video call, one per camera lane. Frames go to each lane's video
 /// source. The only code that touches LiveKit's capturers, their capture session and the camera
@@ -31,6 +32,8 @@ final class CallCameras {
     private struct Lane {
         var capture = CallLaneCapture.off
         var device: AVCaptureDevice?
+        /// When the lane's capturer was asked to start, for `camera timing`.
+        var askedAt: CFTimeInterval?
     }
 
     private let sources: CallByLane<LKRTCVideoSource>
@@ -64,6 +67,10 @@ final class CallCameras {
     /// Captures what `plan` says, from what runs now (`CallCaptureSteps`). Running the same plan
     /// again changes nothing.
     func run(_ plan: CallCapturePlan) {
+        CallCameraTrace.shared.step("run the capture plan") { carryOut(plan) }
+    }
+
+    private func carryOut(_ plan: CallCapturePlan) {
         let previous = self.plan
         let wasCapturing = isCapturing
         self.plan = plan
@@ -144,13 +151,19 @@ final class CallCameras {
     }
 
     private func start(_ lane: CallCameraLane, _ capture: CallLensCapture) {
-        guard let (device, format) = Self.camera(for: capture) else {
+        let trace = CallCameraTrace.shared
+        let found = trace.step("find the camera and format", " of the \(capture.lens) camera") {
+            Self.camera(for: capture)
+        }
+        guard let (device, format) = found else {
             CallStatsLog.note("camera \(capture.lens) \(capture.setup) has no device or format, so it does not start")
             return
         }
-        let (capturer, frames) = CallCapturers.capturer(lane)
+        let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
         lanes[lane].capture = .running(capture)
         lanes[lane].device = device
+        let askedAt = CACurrentMediaTime()
+        lanes[lane].askedAt = askedAt
         let start = frames.bind(
             source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession
         ) { [weak self] generation in
@@ -169,6 +182,8 @@ final class CallCameras {
             format: format,
             fps: Self.frameRate(plan.maxFramesPerSecond, in: format),
             completionHandler: { @Sendable [weak self] _ in
+                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
+                CallCameraTrace.note("the \(capture.lens) camera's capture session started \(took) after it was asked")
                 frames.withRun { $0.startEnded(start) }
                 frames.updateConnection()
                 DispatchQueue.main.async {
@@ -182,9 +197,11 @@ final class CallCameras {
         guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start, let device = lanes[lane].device else {
             return
         }
-        // A tap before the switch left its point on the device.
-        _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
-        noteEffects(of: device, on: lane, isStarting: true)
+        CallCameraTrace.shared.step("focus and read the effects", " of the \(lane) lane") {
+            // A tap before the switch left its point on the device.
+            _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
+            noteEffects(of: device, on: lane, isStarting: true)
+        }
     }
 
     private func stop(_ lane: CallCameraLane) {
@@ -226,7 +243,14 @@ final class CallCameras {
         guard CallCapturers.made[lane]?.frames.withRun({ $0.generation }) == generation,
               case let .running(capture) = lanes[lane].capture
         else { return }
-        onStarted?(lane, capture.lens, capture.lens == .back ? startedBackCamera() : nil)
+        if let askedAt = lanes[lane].askedAt {
+            let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
+            CallCameraTrace.note("the \(capture.lens) camera's first frame came \(took) after it was asked")
+            lanes[lane].askedAt = nil
+        }
+        CallCameraTrace.shared.step("take the first frame", " of the \(capture.lens) camera") {
+            onStarted?(lane, capture.lens, capture.lens == .back ? startedBackCamera() : nil)
+        }
     }
 
     // MARK: State
@@ -406,6 +430,12 @@ private enum CallCapturers {
 
     static func capturer(_ lane: CallCameraLane) -> (capturer: LKRTCCameraVideoCapturer, frames: CallCameraFrames) {
         if let made = made[lane] { return made }
+        let made = make()
+        self.made[lane] = made
+        return made
+    }
+
+    private static func make() -> (capturer: LKRTCCameraVideoCapturer, frames: CallCameraFrames) {
         let frames = CallCameraFrames()
         let capturer = LKRTCCameraVideoCapturer(delegate: frames)
         // Keeps the cameras sending while the partner's video plays in Picture in Picture.
@@ -413,7 +443,6 @@ private enum CallCapturers {
         if session.isMultitaskingCameraAccessSupported, !session.isMultitaskingCameraAccessEnabled {
             session.isMultitaskingCameraAccessEnabled = true
         }
-        made[lane] = (capturer, frames)
         return (capturer, frames)
     }
 }
@@ -435,81 +464,5 @@ private nonisolated extension AVCaptureDevice {
         }
         unlockForConfiguration()
         return true
-    }
-}
-
-/// Hands one lane's frames to its video source, turned the way the phone is held (`CallHold`) and
-/// cropped to the plan's shape (`CallCameraCrop`). It belongs to its capturer for the app's life, and
-/// each call binds its own source.
-private nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var source: LKRTCVideoSource?
-    private var lens = CallCameraLens.front
-    private var crop: CallCameraCrop?
-    private var device: AVCaptureDevice?
-    private var session: AVCaptureSession?
-    private var run = CallLaneRun()
-    private var onFirstFrame: (@MainActor @Sendable (Int) -> Void)?
-
-    /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
-    /// generation (`CallLaneRun`).
-    func bind(
-        source: LKRTCVideoSource, lens: CallCameraLens, device: AVCaptureDevice, session: AVCaptureSession,
-        onFirstFrame: @escaping @MainActor @Sendable (Int) -> Void
-    ) -> Int {
-        lock.withLock {
-            self.source = source
-            self.lens = lens
-            self.device = device
-            self.session = session
-            self.onFirstFrame = onFirstFrame
-            return run.started()
-        }
-    }
-
-    func withRun<Result>(_ body: (inout CallLaneRun) -> Result) -> Result {
-        lock.withLock { body(&run) }
-    }
-
-    /// Turns the camera's connection on or off as the run says, which pauses the camera without a
-    /// stop. On LiveKit's capture session queue, where the capturer's start makes the connection,
-    /// so a pause before the start ends still lands on it, and the newest change lands last.
-    func updateConnection() {
-        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
-            let (device, session, isEnabled) = self.lock.withLock { (self.device, self.session, self.run.isEnabled) }
-            guard let device, let session else { return }
-            let connection = session.connections.first { connection in
-                connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
-            }
-            if let connection, connection.isEnabled != isEnabled {
-                connection.isEnabled = isEnabled
-            }
-        }
-    }
-
-    func setCrop(_ crop: CallCameraCrop?) {
-        lock.withLock { self.crop = crop }
-    }
-
-    func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
-        let (source, lens, crop, first) = lock.withLock {
-            (source, lens, crop, run.frameArrived().flatMap { generation in
-                onFirstFrame.map { ($0, generation) }
-            })
-        }
-        guard let source else { return }
-        if let (report, generation) = first {
-            // Queued before the frame's own trip to the main thread, so the viewfinder knows the new
-            // camera runs by the time it gets the frame.
-            DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
-        }
-        let rotation = CallHoldSensor.hold.cameraRotation(lens)
-        guard let crop, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {
-            source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
-                buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
-            return
-        }
-        source.capturer(capturer, didCapture: LKRTCVideoFrame(
-            buffer: crop.crop(pixels, rotation: rotation), rotation: rotation, timeStampNs: frame.timeStampNs))
     }
 }
