@@ -140,8 +140,8 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     /// Where the rows may run, on screen. They start under the chevron's row and end at the upright pill's
     /// row.
     let margins: EdgeInsets
-    /// The name and the scrim hide with the controls. The pill, the turn button and what `buttons` and
-    /// `row` keep showing stay.
+    /// The name, the turn button and the scrim hide with the controls. The pill, and what `buttons` and `row`
+    /// keep showing, stay and fall to the corner and the bottom edge (`fallen`).
     let showsHUD: Bool
     let hasScrim: Bool
     /// While the controls hide: what stays falls to the top trailing corner and the bottom edge
@@ -235,15 +235,14 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     /// Where the photo button falls to, the top trailing corner as the person sees it.
     private func captureOffset(trailing: CGFloat, top: CGFloat) -> CGSize {
         guard let fallen else { return .zero }
-        let turnButton = turn == .left && turnChoice != nil ? CallHiddenCorners.button + PaeoniaSpacing.space12 : 0
         return CallHiddenCorners.captureOffset(
-            trailing: trailing + CallHiddenCorners.button + PaeoniaSpacing.space8 + turnButton, top: top,
+            trailing: trailing + CallHiddenCorners.button + PaeoniaSpacing.space8, top: top,
             displayRadius: fallen.displayRadius)
     }
 
     @ViewBuilder
     private var button: some View {
-        if let turnChoice {
+        if let turnChoice, showsHUD {
             CallTurnButton(choice: turnChoice, rowTurn: turn, toggle: toggleTurn)
         }
     }

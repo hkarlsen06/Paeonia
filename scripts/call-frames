@@ -21,7 +21,7 @@ partner's picture.
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left): the photo button within 3 pt of the display corner's concentric
-inset from the top and trailing edges, no flip button, the zoom slider 21 pt from the bottom edge, the pill
+inset from the top and trailing edges, no flip or turn button, the zoom slider 21 pt from the bottom edge, the pill
 centered above it, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
 is low, the inset 21 pt in its picture, and none of these overlapping.
 --same-flip: the flip button is at one frame, within 1 pt, in every file given. Pass the files of one
@@ -168,7 +168,6 @@ EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, 
 BUTTON = 44.0
 ROW_GAP = 16.0
 TOLERANCE = 3.0
-STATUS_SAFE_TOP = 62.0  # the safe area's top inset on a Dynamic Island phone
 
 
 def seen_rect(r, width, turned):
@@ -192,6 +191,7 @@ def check_hidden(path, f, check, turned):
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, turned) for k, r in f.items()}
     check("calls.flip" not in f, "the flip button is gone while hidden")
+    check("calls.turnWithPhone" not in f, "the turn button is gone while hidden")
     inset = max(EDGE, radius - BUTTON / 2)
     photo = seen.get("calls.takePhoto")
     check(photo is not None, "calls.takePhoto shows while hidden")
@@ -234,11 +234,9 @@ def check_hidden(path, f, check, turned):
         in_screen = c["width"] == sw
         side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
         wanted = EDGE if in_screen or k.endswith("other") else 16.0
-        # The side that is the screen's top stays under the status bar, which is 8 pt below the safe area.
-        status = abs(side - (STATUS_SAFE_TOP + 8)) <= TOLERANCE
         # A picture that is itself inset from the display has its corner nearer than 21 pt.
-        check(-1 <= side <= max(wanted, EDGE) + TOLERANCE or status,
-              f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f} (or under the status bar)")
+        check(-1 <= side <= max(wanted, EDGE) + TOLERANCE,
+              f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
         if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
             stop = floor if in_screen else c["y"] + c["height"] - 16.0
             if pill and min(r["x"] + r["width"], pill["x"] + pill["width"]) - max(r["x"], pill["x"]) > -8:
