@@ -68,6 +68,20 @@ struct CallCamerasShownTests {
         #expect(order.camerasShown(in: split) == CallCamerasShown(partner: .large, own: .large))
     }
 
+    /// Robin's camera is off, so this person's own camera is the only video, in a preview over Robin's face.
+    @Test func aTapOnTheOwnPreviewFillsTheScreenWithItWhileThePartnersCameraIsOff() {
+        let alone = Self.session(partner: .off, own: .both(main: .back))
+        var order = CallStageOrder()
+        #expect(order.stage(for: alone) == CallStage(main: nil, previews: [.local]))
+
+        order.bringForward(.local, in: alone)
+        #expect(order.stage(for: alone) == CallStage(main: .local, previews: [.partner]))
+        #expect(order.camerasShown(in: alone).own == .large)
+
+        order.bringForward(.partner, in: alone)
+        #expect(order.stage(for: alone) == CallStage(main: nil, previews: [.local]))
+    }
+
     @Test func thePartnersCameraIsLargeBeforeItTurnsOnWhereItWouldFillTheScreen() {
         let waiting = Self.session(partner: .off, own: .single(.front))
         #expect(CallStageOrder().camerasShown(in: waiting).partner == .large)

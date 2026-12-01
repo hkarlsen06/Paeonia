@@ -43,13 +43,20 @@ nonisolated struct CallStage: Equatable {
 /// Each video holds its cameras (`CallTileArrangement`), so a video with two moves as one.
 nonisolated struct CallStageOrder: Equatable {
     private(set) var order: [CallVideoSource] = [.partnerScreen, .partner, .local]
+    /// The person tapped their own preview while it was the only video, so it fills the screen and the
+    /// partner's face is the small tile, until a tap on that tile swaps back.
+    private(set) var ownFillsAlone = false
 
     /// Your own camera fills the screen while there is another video to swap back to, and while
     /// your video call rings out, when it is the only picture there is. Once the partner answers,
-    /// it goes back to a preview until their camera or screen can swap with it.
+    /// it goes back to a preview until their camera or screen can swap with it, or until a tap on it
+    /// (`ownFillsAlone`).
     func stage(for session: CallSession) -> CallStage {
         if Self.splits(session) { return CallStage(main: .partner, second: .local, previews: []) }
         let shown = order.filter { Self.isShown($0, in: session) }
+        if ownFillsAlone, shown == [.local], !Self.ringsOutAsVideo(session) {
+            return CallStage(main: .local, previews: [.partner])
+        }
         guard let first = shown.first, first != .local || shown.count > 1 || Self.ringsOutAsVideo(session) else {
             return CallStage(main: nil, previews: shown)
         }
@@ -81,7 +88,13 @@ nonisolated struct CallStageOrder: Equatable {
 
     /// Swaps `source` with the video that fills the screen now.
     mutating func bringForward(_ source: CallVideoSource, in session: CallSession) {
-        guard let main = stage(for: session).main, main != source,
+        let stage = stage(for: session)
+        let isOwnAlone = stage.main == .local && !Self.isShown(.partner, in: session)
+        if stage.main == nil && source == .local || isOwnAlone && source == .partner {
+            ownFillsAlone = source == .local
+            return
+        }
+        guard let main = stage.main, main != source,
               let from = order.firstIndex(of: source), let to = order.firstIndex(of: main)
         else { return }
         order.swapAt(from, to)
