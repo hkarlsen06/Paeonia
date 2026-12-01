@@ -1,0 +1,123 @@
+#if DEBUG
+  import SwiftUI
+
+  /// One call screen for every combination of the cameras, the hold, the controls and the place, for
+  /// scripts/call-sweep. `-paeonia-scenario-call-case <id>` opens a case, and a case id written to
+  /// tmp/paeonia-call-sweep-case switches to it live, so one launch serves the whole sweep. The app writes
+  /// the id to tmp/paeonia-call-sweep-shown once the case is on screen.
+  nonisolated extension DeveloperScenario {
+    static let callSweep = DeveloperScenario(
+      "call-sweep", "Call · every combination, for scripts/call-sweep",
+      "Your camera, Robin's, how the phone is held, the controls and the place, as the case id names them",
+      .calls
+    ) { _ in DeveloperCallSweepHost() }
+  }
+
+  /// A case is `<own>.<partner>.<hold>.<controls>.<place>`, such as `both-back.off.left.hidden.place`.
+  nonisolated struct DeveloperCallSweepCase: Hashable, Sendable {
+    enum Camera: String, CaseIterable, Sendable {
+      case off, front, back
+      case bothBack = "both-back"
+      case bothFront = "both-front"
+    }
+
+    enum Hold: String, CaseIterable, Sendable {
+      case upright, left, right
+
+      var turn: CallTurn? {
+        switch self {
+        case .upright: nil
+        case .left: .left
+        case .right: .right
+        }
+      }
+    }
+
+    var own = Camera.front
+    var partner = Camera.front
+    var hold = Hold.upright
+    var controls = CallHUDPin.shown
+    var hasPlace = true
+
+    init() {}
+
+    init?(id: String) {
+      let parts = id.split(separator: ".").map(String.init)
+      guard parts.count == 5, let own = Camera(rawValue: parts[0]), let partner = Camera(rawValue: parts[1]),
+            let hold = Hold(rawValue: parts[2]), let controls = CallHUDPin(rawValue: parts[3]),
+            ["place", "none"].contains(parts[4])
+      else { return nil }
+      (self.own, self.partner, self.hold, self.controls, hasPlace) = (own, partner, hold, controls, parts[4] == "place")
+    }
+
+    var id: String {
+      [own.rawValue, partner.rawValue, hold.rawValue, controls.rawValue, hasPlace ? "place" : "none"]
+        .joined(separator: ".")
+    }
+
+    var pins: CallScreenPins {
+      CallScreenPins(hud: controls, place: hasPlace ? .withYou : nil)
+    }
+
+    var session: CallSession {
+      DeveloperCallFixture.session(phase: DeveloperCallFixture.active) { session in
+        session.isTurned = hold.turn != nil
+        switch partner {
+        case .off: session.partnerCameras = .off
+        case .front:
+          session.partnerCameras = .oneCamera(.on)
+          session.partnerPictures.first.aspectRatio = 9.0 / 16
+        case .back:
+          session.partnerCameras = CallCameraSending(states: CallByLane(first: .off, second: .on), main: .second)
+          session.partnerPictures.second.aspectRatio = 9.0 / 16
+        case .bothBack, .bothFront: break
+        }
+        switch own {
+        case .off: session.camera = CallCameraChoice(isOn: false)
+        case .front: session.camera = CallCameraChoice(isOn: true)
+        case .back:
+          session.camera = CallCameraChoice(isOn: true, mode: .bothCameras)
+          session.localCameras.plan.bothBlock = .unsupported
+        case .bothBack: session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        case .bothFront: session.camera = CallCameraChoice(isOn: true, mode: .both(main: .front))
+        }
+        switch partner {
+        case .bothBack: DeveloperCallFixture.partnerSendsBothCameras(main: .second, &session)
+        case .bothFront: DeveloperCallFixture.partnerSendsBothCameras(main: .first, &session)
+        case .off, .front, .back: session.runDeveloperCameras()
+        }
+      }
+    }
+  }
+
+  /// Rebuilds the call screen for each case it is asked for, so nothing of one case carries into the next.
+  struct DeveloperCallSweepHost: View {
+    @State private var sweepCase = UserDefaults.standard.string(forKey: "paeonia-scenario-call-case")
+      .flatMap(DeveloperCallSweepCase.init(id:)) ?? DeveloperCallSweepCase()
+
+    private static let asked = URL.temporaryDirectory.appending(path: "paeonia-call-sweep-case")
+    private static let shown = URL.temporaryDirectory.appending(path: "paeonia-call-sweep-shown")
+
+    var body: some View {
+      DeveloperCallScreenHost(
+        session: sweepCase.session,
+        backCamera: sweepCase.own == .off ? nil : DeveloperCallFixture.backCamera,
+        turn: sweepCase.hold.turn, pins: sweepCase.pins,
+        partnerTimeZone: sweepCase.hasPlace ? DeveloperCallEngine.partnerTimeZone : nil)
+        .id(sweepCase)
+        .task {
+          while !Task.isCancelled {
+            let id = (try? String(contentsOf: Self.asked, encoding: .utf8))?
+              .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let next = id.flatMap(DeveloperCallSweepCase.init(id:)), next != sweepCase {
+              sweepCase = next
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+          }
+        }
+        .onChange(of: sweepCase, initial: true) { _, shownCase in
+          try? Data(shownCase.id.utf8).write(to: Self.shown, options: .atomic)
+        }
+    }
+  }
+#endif

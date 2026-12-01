@@ -41,7 +41,7 @@
       callDualOwnQuickMotion, callDualOwnFlip, callDualPartnerMotion, callDualTakeoverMotion,
       callOwnCameraPartnerPlays,
       callDualOwnAway, callDualOwnSidewaysAway, callDualPartnerAway, callDualPartnerSidewaysAway,
-      callDualPartnerSwapMotion, callDualOwnPartnerOff,
+      callDualPartnerSwapMotion, callDualOwnPartnerOff, callSweep,
     ]
 
     // MARK: The call screen
@@ -702,7 +702,8 @@
     init(
       session: CallSession? = nil, readyToCall: CallReadyPrompt? = nil, backCamera: CallBackCamera? = nil,
       turn: CallTurn? = nil, pins: CallScreenPins = CallScreenPins(), partnerHearts: Bool = false,
-      followUp: CallFollowUpPreview? = nil, timeline: [DeveloperCallStep] = []
+      followUp: CallFollowUpPreview? = nil, timeline: [DeveloperCallStep] = [],
+      partnerTimeZone: TimeZone? = DeveloperCallEngine.partnerTimeZone
     ) {
       self.turn = turn
       self.pins = pins
@@ -712,7 +713,7 @@
       let engine = DeveloperCallEngine()
       let center = CallCenter(engine: engine, session: session)
       center.backCamera = backCamera
-      center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
+      center.partnerTimeZone = partnerTimeZone
       engine.center = center
       _center = State(initialValue: center)
       _deepLink = State(initialValue: readyToCall.map { CallDeepLink(video: $0.video) })
@@ -723,7 +724,7 @@
     private var launchedPins: CallScreenPins {
       var pins = pins
       let defaults = UserDefaults.standard
-      pins.hud = defaults.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init)
+      pins.hud = defaults.string(forKey: "paeonia-scenario-call-hud").flatMap(CallHUDPin.init) ?? pins.hud
       pins.place = switch defaults.string(forKey: "paeonia-scenario-call-place") {
       case "here": .withYou
       case "away": .notInApp
@@ -763,14 +764,16 @@
             }
           }
         }
-        // What this screen told Robin and what Robin told this one, for scripts/call-frames.
+        // What this screen told Robin and what Robin told this one, for scripts/call-frames, and which of this
+        // person's cameras is main, for scripts/call-sweep.
         .overlay(alignment: .topLeading) {
           Color.clear.frame(width: 1, height: 1)
             .accessibilityElement()
             .accessibilityIdentifier("calls.strips")
             .accessibilityLabel(Text(verbatim: String(
-              format: "signalled %.2f heard %.2f", center.session?.stripShape ?? 0,
-              center.session.map(DeveloperCallFixture.partnerStrip) ?? 0)))
+              format: "signalled %.2f heard %.2f main %@", center.session?.stripShape ?? 0,
+              center.session.map(DeveloperCallFixture.partnerStrip) ?? 0,
+              center.session?.camera.mode.main == .back ? "back" : "front")))
         }
         .environment(\.callFollowUpPreview, followUp)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
