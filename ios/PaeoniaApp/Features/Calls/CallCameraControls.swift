@@ -38,6 +38,9 @@ struct CallCameraControls: View {
                     onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
                 )
                 .frame(maxWidth: .infinity)
+                // A touch on the slider only zooms. Without this the call screen's tap toggled the controls, and
+                // on a turned phone a drag along the slider was the swipe down that shrinks the call.
+                .gesture(DragGesture(minimumDistance: 0))
             } else {
                 Spacer(minLength: 0)
             }

@@ -259,6 +259,11 @@ struct CallScreen: View {
             guard isScreen else { return }
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
+        // Over the person's own big camera every tap focuses, so hidden controls would have no way back.
+        .onChange(of: stage.main == .local) { _, isOwn in
+            guard isOwn else { return }
+            withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
+        }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
         .onAppear { isHUDHidden = pinnedHUD == .hidden }
         // agent-device lists accessibility-hidden controls too, so a script reads the state here (`CallHUDPin`).
@@ -718,13 +723,19 @@ extension CallScreen {
 
     /// Whether a tap may hide the controls. Someone who uses VoiceOver, Switch Control or Extra
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how
-    /// the screen fills the display. They also stay while a finger zooms, on the slider or with a pinch.
-    /// A tap hides them while the person's own camera is the big video too, as long as something else shares
-    /// the screen (`cameraTapped`). Alone it never hides them (the developer, 2026-11-30).
+    /// the screen fills the display. A tap hides them while the person's own camera is the big video too, as
+    /// long as something else shares the screen (`cameraTapped`). Alone it never hides them (the developer,
+    /// 2026-11-30). Zooming leaves them as they are (`isZooming`).
     private var canToggleHUD: Bool {
         guard hasMainVideo, !stage.isAlone(.local), case .active = session.phase else { return false }
-        return !session.isWaitingForMicrophone && !isAdjustingZoom && !isPinching
-            && (!showsControls || isPartnerScreenMain)
+        return !session.isWaitingForMicrophone && (!showsControls || isPartnerScreenMain)
+    }
+
+    /// A finger zooms, on the slider or with a pinch. Hidden controls stay hidden, so the slider stays on the
+    /// bottom edge under the finger, and shown ones wait to hide until it lets go. It never stops a tap, because
+    /// a zoom whose end never arrived then left no tap that could hide them (the developer, 2026-12-01).
+    private var isZooming: Bool {
+        isAdjustingZoom || isPinching
     }
 
     /// The person's own camera fills the screen, alone or with another picture, which keeps its buttons
@@ -738,7 +749,7 @@ extension CallScreen {
     /// while the person's own camera is the big video.
     private var hidesHUDWhenIdle: Bool {
         canToggleHUD && pinnedHUD != .shown && !showsControls && !isPartnerScreenMain
-            && !stage.fills(.local)
+            && !stage.fills(.local) && !isZooming
     }
 
     private var showsHUD: Bool { !canToggleHUD || !isHUDHidden }
