@@ -78,34 +78,16 @@ struct PaeoniaProfilePhotoAvatar: View {
             loadedAssetID = nil
         }
 
-        let generation = PaeoniaImageMemoryCache.generation
-        let load = { () async -> UIImage? in
-            let provider = environmentPhotoProvider ?? profilePhotoProvider
-            guard let data = await provider.profilePhotoData(for: mediaAssetID) else {
-                return nil
-            }
-            // One decoded copy serves every avatar size, from this asset's cache entry.
-            return await MemoryImageDecoding.downsample(
-                data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
-            )
-        }
-        // Initials show while a failed download is tried again. Without an asset id
-        // only a custom provider has a photo, such as an invite preview's link, and
-        // it gets one try.
-        let image = if mediaAssetID == nil {
-            await load()
-        } else {
-            await ProfilePhotoRetry.load(load)
-        }
-        guard let image, !Task.isCancelled else {
+        // Initials show while a failed download is tried again.
+        guard let image = await ProfilePhotoLoader.load(
+            assetID: mediaAssetID,
+            provider: environmentPhotoProvider ?? profilePhotoProvider
+        ) else {
             return
         }
 
         profileImage = image
         loadedAssetID = mediaAssetID
-        if let mediaAssetID {
-            PaeoniaImageMemoryCache.store(image, for: mediaAssetID, generation: generation)
-        }
     }
 
     static func initials(for name: String) -> String {
