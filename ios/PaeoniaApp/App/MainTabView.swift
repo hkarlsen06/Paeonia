@@ -349,7 +349,7 @@ struct MainTabView: View {
         tabsUnderOverlays
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
-        .task(id: identity.currentProfilePhotoAssetID) { await loadProfileTabIcon() }
+        .task(id: profileTabIconSource) { await loadProfileTabIcon(profileTabIconSource) }
         // Key the load on the signed-in user alone. The partner id, display names,
         // and profile photos all populate/refresh shortly after launch; if they were
         // in this id, every one of those changes would cancel and restart the task,
