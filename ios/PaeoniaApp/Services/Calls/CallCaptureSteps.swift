@@ -121,7 +121,7 @@ nonisolated struct CallLaneRun: Equatable, Sendable {
     /// The capturer's start the lane runs on, from its start to its stop.
     private(set) var start: Int?
     /// Frames before the start ends can still come from the camera before it.
-    private var hasStartEnded = false
+    private(set) var hasStartEnded = false
     private var awaitsFrame = false
     /// False while the lane is paused. A start makes its connection on, also after a pause that
     /// came before the start ended.

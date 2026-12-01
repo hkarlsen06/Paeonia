@@ -118,6 +118,20 @@ struct CallCameraStressTests {
         }
     }
 
+    /// A start iOS carries out while it has the cameras stopped waits for them to run before its
+    /// deadline counts.
+    @Test func iOSStopsTheCamerasBeforeThePairsFirstFrame() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...2, &random))
+            rig.leave(pictureInPicture: false)
+            rig.wait(Self.pause(0.5...9, &random))
+            rig.comeBack()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
     @Test func aPhoneWithNoPairFormatIsUnsupported() {
         Self.sweep(CallFakeCapture.Phone(hasPairFormat: false), seeds: [1, 2, 3]) { rig, _ in
             rig.turnOn()

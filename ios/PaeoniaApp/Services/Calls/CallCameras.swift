@@ -183,12 +183,7 @@ final class CallCameras {
         if failed, plan.setup == .pair {
             return pairFailed(lane, start: start)
         }
-        // A capture session waits behind the starts and stops before it, 4 s and more on a phone
-        // whose cameras restarted again and again (CallStats, 2026-12-01), so the deadline counts
-        // from here.
-        if case let .running(capture) = lanes[lane].capture, capture.setup == .pair, lanes[lane].askedAt != nil {
-            watchFirstFrame(of: lane, start: start)
-        }
+        watchFirstFrame(of: lane)
         guard let device = lanes[lane].device else { return }
         let isMultiCam = CallCapturers.session is AVCaptureMultiCamSession
         Self.onDevice(device) { [weak self] device in
@@ -304,13 +299,11 @@ final class CallCameras {
             // A stopped camera sends no frame, so its deadline starts again once it runs.
             for lane in CallCameraLane.allCases {
                 lanes[lane].firstFrameWatch?.cancel()
+                lanes[lane].firstFrameWatch = nil
             }
         } else {
             for lane in CallCameraLane.allCases {
-                guard lanes[lane].firstFrameWatch != nil, lanes[lane].askedAt != nil,
-                      let start = hardware.run(of: lane)?.start
-                else { continue }
-                watchFirstFrame(of: lane, start: start)
+                watchFirstFrame(of: lane)
             }
             // A new size waited for the cameras to run again.
             run(plan)
@@ -330,8 +323,15 @@ extension CallCameras {
         }
     }
 
-    /// A camera of the pair whose start `start` sends no frame in time failed. A stop cancels the watch.
-    private func watchFirstFrame(of lane: CallCameraLane, start: Int) {
+    /// A camera of the pair that sends no frame in time while iOS lets it run failed. A capture
+    /// session waits behind the starts and stops before it, 4 s and more on a phone whose cameras
+    /// restarted again and again (CallStats, 2026-12-01), so the deadline counts from the session's
+    /// start. A stop or an interruption cancels the watch.
+    private func watchFirstFrame(of lane: CallCameraLane) {
+        guard !isInterrupted, case let .running(capture) = lanes[lane].capture, capture.setup == .pair,
+              lanes[lane].askedAt != nil, let run = hardware.run(of: lane), run.hasStartEnded, let start = run.start
+        else { return }
+        lanes[lane].firstFrameWatch?.cancel()
         lanes[lane].firstFrameWatch = hardware.after(Self.pairFirstFrameDeadline) { [weak self] in
             guard let self, case .running = lanes[lane].capture, lanes[lane].askedAt != nil,
                   hardware.run(of: lane)?.start == start
