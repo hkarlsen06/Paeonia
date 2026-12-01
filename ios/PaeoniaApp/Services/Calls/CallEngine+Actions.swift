@@ -73,7 +73,9 @@ extension CallEngine: CallEngineActions {
     /// The stage keeps drawing the pair until the partner's `camera` message, so both slide in one motion.
     func bothCamerasTaken(in run: CallRun) {
         guard run === self.run, !run.isFinished, let center else { return }
-        if let cameras = center.session?.localCameras, cameras.staged.sendsBoth {
+        let cameras = center.session?.localCameras
+        changeCamera(in: run) { $0.giveUpBoth() }
+        if let cameras, cameras.staged.sendsBoth {
             center.session?.ownPairGivingWay = cameras
             Task { [weak self] in
                 try? await Task.sleep(for: Self.ownPairWait)
@@ -81,7 +83,6 @@ extension CallEngine: CallEngineActions {
                 self.center?.session?.ownPairGivingWay = nil
             }
         }
-        changeCamera(in: run) { $0.giveUpBoth() }
     }
 
     func setStripShape(_ ratio: CGFloat) {
@@ -101,6 +102,7 @@ extension CallEngine: CallEngineActions {
 
     private func changeCamera(in run: CallRun, _ change: (inout CallCameraChoice) -> Void) {
         guard let center, var session = center.session else { return }
+        session.ownPairGivingWay = nil
         change(&session.camera)
         center.session = session
         run.media?.setCamera(session.camera)
