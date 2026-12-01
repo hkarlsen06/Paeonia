@@ -5,6 +5,7 @@ import datetime
 import itertools
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -54,6 +55,7 @@ class Device:
         self.ad = shlex.split(os.environ["AD"])
         self.udid = udid
         self.container = None
+        self.scale = None
 
     def run(self, *args, check=True):
         result = subprocess.run(self.ad + list(args), capture_output=True, text=True)
@@ -93,8 +95,9 @@ class Device:
         previous, deadline = None, time.time() + timeout
         while True:
             snapshot = self.run("snapshot", "-i", "--json")
-            rects = sorted((n.get("identifier") or "", json.dumps(n.get("rect"), sort_keys=True), n.get("label") or "")
-                           for n in json.loads(snapshot)["data"]["nodes"])
+            # Digits are left out of the labels, because the call's clock ticks every second.
+            rects = sorted((n.get("identifier") or "", json.dumps(n.get("rect"), sort_keys=True),
+                            re.sub(r"\d", "#", n.get("label") or "")) for n in json.loads(snapshot)["data"]["nodes"])
             if rects == previous or time.time() > deadline:
                 break
             previous = rects
@@ -102,8 +105,20 @@ class Device:
         with open(stem + ".json", "w") as f:
             f.write(snapshot)
         if shot:
-            self.run("screenshot", stem + ".png")
+            self.screenshot(stem + ".png", json.loads(snapshot)["data"]["nodes"])
         return stem + ".json"
+
+    def screenshot(self, path, shown):
+        """At one pixel a point, through the XCTest runner, which takes half the time of the default capture but
+        only at the screen's own density, so the first one measures it."""
+        runner = ["--capture-backend=runner"]
+        if self.scale is None:
+            self.run("screenshot", path, *runner)
+            with open(path, "rb") as f:
+                pixels = int.from_bytes(f.read(24)[16:20], "big")
+            points = max(n["rect"]["x"] + n["rect"]["width"] for n in shown if "rect" in n)
+            self.scale = f"{points / pixels:.4f}"
+        self.run("screenshot", path, *runner, "--scale", self.scale)
 
     def tap(self, x, y):
         self.run("press", str(round(x)), str(round(y)))
