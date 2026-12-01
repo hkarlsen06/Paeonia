@@ -2,8 +2,8 @@ import SwiftUI
 
 /// What stays while the call's controls hide, and where it falls to, as the person sees the screen: the photo
 /// button into the top trailing corner, a preview into its corner, the pill that says where the partner is and
-/// the zoom slider onto the bottom edge. Each is drawn by a different view (the top bar, the stage, the bottom
-/// rows, the turned HUD), so the numbers live here.
+/// the zoom slider onto the bottom edge, while the status bar hides. Each is drawn by a different view (the top
+/// bar, the stage, the bottom rows, the turned HUD), so the numbers live here.
 nonisolated struct CallKept: Equatable, Sendable {
     /// The photo button stays.
     var capture: Bool
@@ -38,18 +38,16 @@ nonisolated enum CallHiddenCorners {
         return CGSize(width: trailing - inset, height: inset - top)
     }
 
-    /// The room the previews leave while the controls hide, on screen: `edge` from the display's sides and
-    /// bottom, under the status bar at the top, and then, as the person sees the screen, clear of the photo
-    /// button when the previews are in the top trailing corner, and above the zoom slider and any pill they
-    /// would share the bottom with. `corner` is the previews' corner as the person sees it.
+    /// The room the previews leave while the controls hide, on screen: `edge` from every side of the display,
+    /// because the status bar hides too, and then, as the person sees the screen, clear of the photo button
+    /// when the previews are in the top trailing corner, and above the zoom slider and any pill they would
+    /// share the bottom with. `corner` is the previews' corner as the person sees it.
     static func margins(
-        safeArea: EdgeInsets, turn: CallTurn, corner: CallPreviewCorner, kept: CallKept, screen: CGSize
+        corner: CallPreviewCorner, turn: CallTurn, kept: CallKept, screen: CGSize
     ) -> EdgeInsets {
-        var seen = turn.asSeen(EdgeInsets(
-            top: max(safeArea.top + gap, edge), leading: safeArea.leading + edge, bottom: edge,
-            trailing: safeArea.trailing + edge))
+        var seen = EdgeInsets(top: edge, leading: edge, bottom: edge, trailing: edge)
         if kept.capture, corner == CallPreviewCorner(vertical: .top, horizontal: .trailing) {
-            seen.top = max(seen.top, captureInset(displayRadius: CallDisplayCorner.radius(of: screen)) + button + gap)
+            seen.top = captureInset(displayRadius: CallDisplayCorner.radius(of: screen)) + button + gap
         }
         seen.bottom += (kept.slider ? sliderRoom : 0) + kept.pillClearance
         return turn.onScreen(seen)

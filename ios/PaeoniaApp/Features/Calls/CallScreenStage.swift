@@ -72,8 +72,7 @@ struct CallScreenStage: View {
     /// screen.
     private func previewMargins(_ insets: EdgeInsets, screen: CGSize) -> EdgeInsets {
         guard makesRoomForControls else {
-            return CallHiddenCorners.margins(
-                safeArea: insets, turn: turn, corner: corner, kept: kept, screen: screen)
+            return CallHiddenCorners.margins(corner: corner, turn: turn, kept: kept, screen: screen)
         }
         return CallStageLayout.margins(
             safeArea: insets, controlsHeight: controlsHeight,

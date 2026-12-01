@@ -231,6 +231,8 @@ struct CallScreen: View {
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { screenSize = $0 })
         .contentShape(.rect)
+        // Full-screen video hides it, so the photo button's corner stays clear, and it comes back with the controls.
+        .statusBarHidden(!makesRoomForControls)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .callSleepScreen(
             session: session, engine: center.engine, partnerName: participants.partnerName,
@@ -564,7 +566,7 @@ extension CallScreen {
         }
         .frame(maxWidth: .infinity, minHeight: PresencePlacePill.height + 2 * PresencePlacePill.tapMargin)
         .overlay(alignment: uprightTurnButtonEdge == .leading ? .leading : .trailing) {
-            if !turn.isSideways, let choice = shownTurnChoice {
+            if !turn.isSideways, showsHUD, let choice = shownTurnChoice {
                 CallTurnButton(choice: choice, toggle: toggleTurn)
             }
         }
@@ -736,7 +738,8 @@ extension CallScreen {
     /// The wait never hides them over the partner's shared screen, which would then grow unasked, or
     /// while the person's own camera is the big video.
     private var hidesHUDWhenIdle: Bool {
-        canToggleHUD && !showsControls && !isPartnerScreenMain && !stage.fills(.local)
+        canToggleHUD && pinnedHUD != .shown && !showsControls && !isPartnerScreenMain
+            && !stage.fills(.local)
     }
 
     private var showsHUD: Bool { !canToggleHUD || !isHUDHidden }
