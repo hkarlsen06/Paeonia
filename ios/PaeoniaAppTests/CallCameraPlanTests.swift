@@ -54,6 +54,14 @@ struct CallCameraPlanTests {
         #expect(!Self.plan(.both(main: .back)) { $0.heat = .warm }.holdsBoth)
         #expect(!Self.plan(.both(main: .back)) { $0.isSleepModeOn = true }.holdsBoth)
         #expect(!Self.plan(.both(main: .back), isOn: false).holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) {
+            $0.isSharingScreen = true
+            $0.heat = .warm
+        }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) {
+            $0.isSharingScreen = true
+            $0.isSleepModeOn = true
+        }.holdsBoth)
     }
 
     @Test func aCameraThatJoinsTheOtherSendsThePairsCropFromItsFirstFrame() {

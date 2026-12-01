@@ -15,7 +15,8 @@ nonisolated struct CallLensCapture: Equatable, Sendable {
 
     /// A camera of a pair serves as one alone too, so narrowing two cameras to one restarts
     /// nothing. While iOS has the cameras stopped, a new size waits, because a start would show
-    /// the partner the camera as running for a moment.
+    /// the partner the camera as running for a moment. Beside a paused camera it waits too, so the
+    /// pause needs no restart.
     func serves(_ wanted: Self, sizeWaits: Bool) -> Bool {
         lens == wanted.lens && (sizeWaits || isSmall == wanted.isSmall) && (setup == wanted.setup || setup == .pair)
     }
@@ -81,9 +82,10 @@ nonisolated enum CallCaptureSteps {
         from current: CallByLane<CallLaneCapture>, to plan: CallCapturePlan, isInterrupted: Bool
     ) -> [CallCaptureStep] {
         let wanted = plan.wanted
+        let holdsALane = plan.holdsBoth && plan.setup == .alone
         let keeps = CallByLane { lane in
             if case let .running(capture) = current[lane], let want = wanted[lane] {
-                capture.serves(want, sizeWaits: isInterrupted)
+                capture.serves(want, sizeWaits: isInterrupted || holdsALane)
             } else {
                 false
             }
