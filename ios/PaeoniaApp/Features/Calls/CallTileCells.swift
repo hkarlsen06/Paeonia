@@ -252,12 +252,12 @@ nonisolated extension CallTileArrangement {
         let edgeIn = CallHiddenCorners.edge
         let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(room)
         let corner = clear.isNull || clear.isEmpty ? main : clear
-        // The corner that is nearer the display's side. A picture that reaches both takes the chosen one.
-        let gapBefore = main.minX - fallen.screen.minX, gapAfter = fallen.screen.maxX - main.maxX
-        let leads = abs(gapBefore - gapAfter) < 1 ? place.corner.horizontal == .leading : gapBefore < gapAfter
+        // The inset keeps its corner, and starts under the photo button where that corner is the screen's.
+        let leads = place.corner.horizontal == .leading
+        let underPhoto = !leads && main.maxX >= fallen.screen.maxX - 1
         let frame = CGRect(
             x: leads ? corner.minX : corner.maxX - size.width,
-            y: !top ? corner.maxY - size.height : leads ? corner.minY : max(corner.minY, fallen.trailingTop),
+            y: !top ? corner.maxY - size.height : underPhoto ? max(corner.minY, fallen.trailingTop) : corner.minY,
             width: size.width, height: size.height)
         // Concentric with its picture's corner, which is the display's where the picture reaches it.
         let mainRadii = CallDisplayCorner.radii(

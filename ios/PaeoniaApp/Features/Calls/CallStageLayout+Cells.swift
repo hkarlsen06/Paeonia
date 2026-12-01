@@ -50,12 +50,12 @@ nonisolated extension CallStageLayout {
     }
 
     /// The corner the inset starts in, until the person throws it to another: the top one on the side away
-    /// from the previews while any are in a corner, and on a phone on its side away from the top bar.
+    /// from the previews while any are in a corner, and on a phone on its side the one at the screen's edge,
+    /// below the top bar, so it only rises into the display's corner as the controls hide.
     static func insetCorner(_ stage: CallStage, corner: CallPreviewCorner, held: CallTurn) -> CallPreviewCorner {
-        // The call's top bar is the left edge of the person's tile when the phone's top is to the left,
-        // and the right edge when it is to the right.
+        // This person's tile is first along the line when the phone's top is to the left (`mainRegions`).
         let edge: HorizontalEdge = if held.isSideways {
-            held == .left ? .trailing : .leading
+            held == .left ? .leading : .trailing
         } else if stage.previews.isEmpty {
             .leading
         } else {
