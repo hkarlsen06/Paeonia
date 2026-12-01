@@ -243,7 +243,6 @@ private struct CallOverlayRoot: View {
 
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.callScreenPins) private var pins
     @Namespace private var morph
 
     var body: some View {
@@ -379,7 +378,7 @@ private struct CallOverlayRoot: View {
                 callout: model.presence.callCallout, together: model.presence.callTogether,
                 openCallout: model.openCallout, openTogether: model.openTogether,
                 dismissTogether: model.presence.clearCallTogether,
-                placePill: pins.place ?? model.presence.callPill, openPlace: model.openPartnerPlace,
+                placePill: model.presence.callPill, openPlace: model.openPartnerPlace,
                 minimize: model.minimize,
                 stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn,

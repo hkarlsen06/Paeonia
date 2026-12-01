@@ -68,6 +68,7 @@ struct CallScreen: View {
     @Environment(\.callScreenPins.turnChoice) private var pinnedTurnChoice
     @AccessibilityPresentation(.controls) private var systemShowsControls
     @Environment(\.callScreenPins.hud) private var pinnedHUD
+    @Environment(\.callScreenPins.place) private var pinnedPlace
     @State private var dragOffset: CGFloat = 0
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
@@ -149,7 +150,7 @@ struct CallScreen: View {
 
     /// A pill that would share the bottom edge with a preview in a bottom corner lifts the preview above it.
     private var pillClearance: CGFloat {
-        guard hasMainVideo, placePill != nil, previewCorner.vertical == .bottom, !stage.previews.isEmpty,
+        guard hasMainVideo, shownPlace != nil, previewCorner.vertical == .bottom, !stage.previews.isEmpty,
               placePillSize.width > 0
         else { return 0 }
         let width = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways).width }.max() ?? 0
@@ -171,6 +172,11 @@ struct CallScreen: View {
     /// bottom to the person (`CallTurnedHUD`).
     private var isTurnedHUD: Bool {
         hasMainVideo && turn.isSideways
+    }
+
+    /// Where the partner is, or where a scenario pins them for a screenshot.
+    private var shownPlace: PresencePlacePill.Content? {
+        pinnedPlace ?? placePill
     }
 
     private var hasMainVideo: Bool {
@@ -238,7 +244,7 @@ struct CallScreen: View {
         .offset(y: dragOffset)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: placePill)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownPlace)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnChoice)
@@ -310,7 +316,7 @@ struct CallScreen: View {
                     session: session,
                     participants: participants,
                     partnerTimeZone: center.partnerTimeZone,
-                    placePill: isEnded ? nil : placePill,
+                    placePill: isEnded ? nil : shownPlace,
                     openPlace: openPlace
                 )
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
@@ -328,7 +334,7 @@ struct CallScreen: View {
         CallTurnedHUD(
             turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
             fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
-            placePill: showsHUD ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
+            placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, turnChoice: shownTurnChoice,
             toggleTurn: toggleTurn, pillSize: $placePillSize
         ) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
@@ -468,7 +474,7 @@ struct CallScreen: View {
     /// The pill on the bottom edge of a video call while the controls hide. While they show, the place is in
     /// the top bar's status line (`CallTitlePlace`), in every layout.
     private var hudPlacePill: PresencePlacePill.Content? {
-        hasMainVideo && !showsHUD && !turn.isSideways ? placePill : nil
+        hasMainVideo && !showsHUD && !turn.isSideways ? shownPlace : nil
     }
 
     private var pillPlacement: CallPlacePillPlacement {
@@ -543,8 +549,8 @@ extension CallScreen {
                 CallStatusLine(
                     phase: session.phase, direction: session.direction, isVideo: session.isVideo,
                     font: PaeoniaTypography.caption)
-                if showsHUD, let placePill {
-                    CallTitlePlace(content: placePill, open: openPlace)
+                if showsHUD, let place = shownPlace {
+                    CallTitlePlace(content: place, open: openPlace)
                         .transition(.opacity)
                 }
             }
@@ -559,8 +565,8 @@ extension CallScreen {
     /// the flip button, sends it to the other end.
     private var pillRow: some View {
         ZStack {
-            if let placePill = hudPlacePill {
-                CallPlacePill(content: placePill, open: openPlace)
+            if let pill = hudPlacePill {
+                CallPlacePill(content: pill, open: openPlace)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { placePillSize = $0 }
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
