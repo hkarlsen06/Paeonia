@@ -184,6 +184,11 @@ def check_corner(path, f, corner, check, turned):
     inset, preview = f.get("calls.video.local.other"), own_preview(f, width, height)
     if inset and inset["width"] > 1:
         small, box, name = seen(inset), seen(f["calls.video.local"]), "inset"
+        # Shown, the camera row covers the picture's bottom edge, so the inset's corners are above it.
+        row = [seen(f[k]) for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in f]
+        tops = [r["y"] for r in row if box["y"] < r["y"] < box["y"] + box["height"]]
+        if tops:
+            box = dict(box, height=min(tops) - box["y"])
     elif preview:
         small, box, name = seen(preview), {"x": 0, "y": 0, "width": sw, "height": sh}, "own preview"
     else:
@@ -370,9 +375,12 @@ def main():
             check(max(sizes) - min(sizes) <= 1.0, f"row buttons are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
         else:
             check_upright_row(f, flip, zoom, torch, check)
-            if inset and torch:
+            if inset and torch and inset["x"] + inset["width"] / 2 < screen_size(path)[0] / 2:
                 check(abs(inset["x"] - torch["x"]) <= 1.0,
                       f"inset leads at {inset['x']:.1f}, flashlight at {torch['x']:.1f}, within 1 pt")
+            elif inset and flip:
+                end, flip_end = inset["x"] + inset["width"], flip["x"] + flip["width"]
+                check(abs(end - flip_end) <= 1.0, f"inset ends at {end:.1f}, flip at {flip_end:.1f}, within 1 pt")
         if inset:
             for key in (("calls.takePhoto",) if hidden else TOP_BUTTONS):
                 if key in f:
