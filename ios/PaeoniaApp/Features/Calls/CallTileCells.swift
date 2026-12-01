@@ -165,6 +165,11 @@ nonisolated extension CallTileArrangement {
     /// Only a turned viewer with an upright sender is measured to clamp. The mirror, an upright viewer with
     /// a turned sender, follows the same rule and no reference shows it.
     static func line(_ wants: [Want], in rect: CGRect) -> [CGRect] {
+        // Picture in Picture lays its view out at no size before it grows, and a frame that isn't finite
+        // makes UIKit throw.
+        guard rect.width > 0, rect.height > 0 else {
+            return wants.map { _ in CGRect(origin: CGPoint(x: rect.midX, y: rect.midY), size: .zero) }
+        }
         let isColumn = rect.height >= rect.width
         let long = isColumn ? rect.height : rect.width
         let short = isColumn ? rect.width : rect.height
