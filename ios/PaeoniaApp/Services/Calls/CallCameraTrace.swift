@@ -59,6 +59,13 @@ final class CallCameraTrace: NSObject {
         ran = [why]
     }
 
+    /// The call ended, so nothing is left to watch.
+    func stop() {
+        link?.invalidate()
+        link = nil
+        ran = []
+    }
+
     @objc private func frame(_ link: CADisplayLink) {
         let now = link.timestamp
         if let lastFrame, now - lastFrame > Self.stall {
