@@ -377,7 +377,8 @@ def main():
             for key in (("calls.takePhoto",) if hidden else TOP_BUTTONS):
                 if key in f:
                     d = gap(inset, f[key])
-                    check(d >= CLEARANCE, f"inset is {d:.1f} pt from {key}, wanted at least {CLEARANCE:.0f}")
+                    # agent-device gives frames to a third of a point, so a gap can read a sixth of a point short.
+                    check(d >= CLEARANCE - 0.25, f"inset is {d:.1f} pt from {key}, wanted at least {CLEARANCE:.0f}")
     if same_flip:
         flips = {p: frames(p).get("calls.flip") for p in paths}
         base = next((r for r in flips.values() if r), None)
