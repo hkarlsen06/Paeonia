@@ -97,6 +97,10 @@ nonisolated extension CallTileArrangement {
             let wants: [Want] = [.whole(ratio(main)), role != .preview && fills(other) ? .fill : .whole(ratio(other))]
             let frames = Self.line(wants, in: tile)
             return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
+        case let .inset(main, _) where role == .preview:
+            // A preview shows the main camera alone, as FaceTime's own preview shows one picture: an inset there
+            // was 27 by 22 pt, too small to see, and one large enough to see covered half the preview.
+            return [Cell(video: main, frame: tile, cornerRadius: shownWhole)]
         case let .inset(main, inset):
             let size = CallStageLayout.fit(ratio(main), in: tile.size)
             let frame = CGRect(

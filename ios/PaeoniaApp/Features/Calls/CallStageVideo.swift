@@ -28,7 +28,8 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// which fills the rest of the screen, while the stage is tall and before it while it is wide, as in
     /// FaceTime (`CallTileArrangement.line`).
     case split(main: CallStageVideo, other: CallStageVideo)
-    /// This person's two cameras: `main` whole, and `inset` small in a corner of it.
+    /// This person's two cameras: `main` whole, and `inset` small in a corner of it, except in a preview,
+    /// which shows `main` alone.
     case inset(main: CallStageVideo, inset: CallStageVideo)
 
     /// Every picture, the main one first.

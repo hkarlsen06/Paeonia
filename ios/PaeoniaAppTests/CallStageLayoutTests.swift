@@ -85,6 +85,19 @@ struct CallStageLayoutTests {
         #expect(sides[0] == sides[1])
     }
 
+    /// A preview of this person's two cameras shows the main one alone, as FaceTime's own preview does.
+    @Test func aPreviewOfBothCamerasShowsTheMainCameraAlone() {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        #expect(session.arrangement(of: .local).isInset)
+        let layout = Self.layout(CallStage(main: .partner, previews: [.local]), session)
+
+        #expect(layout.videos[.local(.second)] != nil)
+        #expect(layout.videos[.local(.first)] == nil)
+    }
+
     @Test func thePartnersPairShownAsAPreviewKeepsAPreviewsCorners() throws {
         let layout = Self.layout(CallStage(main: .local, previews: [.partner]), Self.partnerSendsBoth())
 
