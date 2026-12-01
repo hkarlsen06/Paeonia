@@ -185,8 +185,9 @@ nonisolated struct CallStageLayout {
         self.pill = pill
     }
 
-    /// The pill at the top of the partner's picture, under the top bar, while the partner's tile holds it
-    /// (`holdsPill`).
+    /// The pill on the bottom edge of the partner's picture, as seen, or above the controls where the picture
+    /// runs under them, while the partner's tile holds it (`holdsPill`). Faces sit high in a picture, so the
+    /// pill stays low and off them. Its tap margin is the gap from the edge.
     private static func partnersTilePill(  // swiftlint:disable:this function_parameter_count
         _ size: CGSize?, stage: CallStage, session: CallSession, regions: [Region], room: CGRect,
         onScreen: (CGPoint) -> CGPoint
@@ -194,9 +195,9 @@ nonisolated struct CallStageLayout {
         guard let size, holdsPillInPartnersTile(stage, session: session),
               let tile = regions.first(where: { $0.source == .partner })?.rect
         else { return nil }
-        let top = max(tile.minY, room.minY)
+        let bottom = min(tile.maxY, room.maxY)
         return PillSlot(
-            center: onScreen(CGPoint(x: tile.midX, y: top + size.height / 2)),
+            center: onScreen(CGPoint(x: tile.midX, y: bottom - size.height / 2)),
             maxWidth: max(0, tile.width - 2 * PaeoniaSpacing.space16))
     }
 

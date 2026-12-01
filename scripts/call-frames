@@ -17,7 +17,7 @@ button does.
 
 --controls: no two controls overlap (the top bar's buttons, the name and timer, the camera row, the call's
 buttons, the pill and the small camera), and while both cameras run, "Here with you" lies inside the
-partner's picture.
+partner's picture and ends on its bottom edge as seen, or above the camera row where the picture runs under it.
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left): the photo button within 3 pt of the display corner's concentric
@@ -140,8 +140,15 @@ def overlap(a, b):
     return w, h
 
 
-def check_controls(f, check):
-    """No two controls overlap, and the pill is in the partner's picture while both cameras run."""
+# The person's camera row, the top of what holds the bottom edge as seen while the controls show, upright and turned.
+CAMERA_ROW = ("calls.flashlight", "calls.zoom", "calls.flip")
+# How far the pill's tap target may end from where it rests, the picture's bottom edge or the room above the controls.
+PILL_REST = 4.0
+
+
+def check_controls(path, f, check, turned):
+    """No two controls overlap, and while both cameras run the pill is in the partner's picture, on its bottom edge
+    as seen, or above the camera row where the picture runs under it (16 pt upright, 12 turned)."""
     shown = [k for k in CONTROLS if k in f]
     bad = []
     for i, a in enumerate(shown):
@@ -160,6 +167,15 @@ def check_controls(f, check):
                   and pill["x"] + pill["width"] <= right + 1 and pill["y"] + pill["height"] <= bottom + 1)
         check(inside, f"the pill at {pill['x']:.0f},{pill['y']:.0f} {pill['width']:.0f}x{pill['height']:.0f} "
                       f"is inside the partner's picture {left:.0f},{top:.0f} to {right:.0f},{bottom:.0f}")
+        width = screen_size(path)[0]
+        seen = lambda key: seen_rect(f[key], width, turned)
+        low = max(seen(k)["y"] + seen(k)["height"] for k in ("calls.video.partner", "calls.video.partner.other")
+                  if k in f)
+        above = 12.0 if turned else ROW_GAP
+        rest = min([low] + [seen(k)["y"] - above for k in CAMERA_ROW if k in f])
+        end = seen("presence.pill")["y"] + seen("presence.pill")["height"]
+        check(abs(end - rest) <= PILL_REST,
+              f"the pill ends at {end:.1f} as seen, on its rest at the picture's bottom or above the controls {rest:.1f}")
 
 
 # Display corner radii by the phone's short and long side in points (CallDisplayCorner).
@@ -312,7 +328,7 @@ def main():
         flip, zoom, torch = f.get("calls.flip"), f.get("calls.zoom"), f.get("calls.flashlight")
         inset = f.get("calls.video.local.other")
         if controls:
-            check_controls(f, check)
+            check_controls(path, f, check, turned)
         if hidden:
             check_hidden(path, f, check, turned)
         elif flip is None:
