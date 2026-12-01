@@ -110,23 +110,32 @@
   /// One picture as the app's video view shows it (`CallVideoLayerView`): nothing before its lane's
   /// first frame, which leaves the view black, or clear for a cut picture, and then the lane's latest
   /// frame. This person's own lanes keep their last frame when they stop, and the partner's forget
-  /// theirs once the stage has closed their picture (`CallEngine.forgetPartnerLanesOff`).
-
+  /// theirs once the stage has closed their picture (`CallEngine.forgetPartnerLanesOff`). A frame cut
+  /// another way than the one before eases into place as the app's do (`CallReframe`).
   @MainActor
-  final class DeveloperLaneView: UIImageView {
+  final class DeveloperLaneView: UIView {
     private let video: CallStageVideo
     private weak var calls: CallCenter?
+    private let picture = UIImageView()
     private var forgets: Task<Void, Never>?
     /// Robin's frames cut ahead of their message wait for it, as the app's feeds do (`CallEarlyCut`).
     private var earlyCut = CallEarlyCut()
     private var earlyCutDeadline: Task<Void, Never>?
+    /// The app's feed outlives its views, so a lane already in the strip when this view first shows it
+    /// has no slide left to wait for.
+    private var hasLaidOut = false
+    /// The shape the still on screen is cut to, nil while it is uncut.
+    private var shownCut: CGFloat?
 
     init(_ video: CallStageVideo, center: CallCenter?) {
       self.video = video
       calls = center
       super.init(frame: .zero)
-      contentMode = .scaleAspectFill
       clipsToBounds = true
+      picture.contentMode = .scaleAspectFill
+      picture.frame = bounds
+      picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      addSubview(picture)
       follow()
     }
 
@@ -147,13 +156,13 @@
       case let .local(lane):
         backgroundColor = session.isCrop(video) ? .clear : .black
         if session.localCameras.sending.states[lane] != .off {
-          image = DeveloperCallStills.image(for: video, in: session)
+          draw(DeveloperCallStills.cut(of: video, in: session), in: session)
         }
       case let .partner(lane):
         showPartner(lane, in: session)
       case .partnerScreen:
         backgroundColor = .black
-        image = DeveloperCallStills.image(for: video, in: session)
+        picture.image = DeveloperCallStills.image(for: video, in: session)
       }
     }
 
@@ -166,7 +175,8 @@
         let inStrip = session.laysOutInStrip(lane)
         let ahead = timing?.cutAhead.contains(lane) == true && !inStrip
         let now = ProcessInfo.processInfo.systemUptime
-        earlyCut.layOut(inStrip: inStrip, at: now)
+        earlyCut.layOut(inStrip: inStrip, at: hasLaidOut ? now : now - CallEarlyCut.slide)
+        hasLaidOut = true
         guard earlyCut.frame(isCut: ahead || (inStrip && session.isCrop(video)), at: now) else {
           earlyCutDeadline?.cancel()
           let wait = (earlyCut.release ?? now) - now
@@ -179,14 +189,31 @@
         }
         earlyCutDeadline?.cancel()
         earlyCutDeadline = nil
-        image = DeveloperCallStills.image(for: video, in: session, cutTo: ahead ? session.stripShape : nil)
-      } else if image != nil, forgets == nil {
+        draw(DeveloperCallStills.cut(of: video, in: session, ahead: ahead ? session.stripShape : nil), in: session)
+      } else if picture.image != nil, forgets == nil {
         forgets = Task { [weak self] in
           try? await Task.sleep(for: PaeoniaMotion.callSlideDuration)
           guard !Task.isCancelled else { return }
-          self?.image = nil
+          self?.picture.image = nil
         }
       }
+    }
+
+    /// Shows the still cut to `cut`, or uncut, and eases a still cut another way into place as the app's view
+    /// eases the first frame of a new crop (`CallReframe`).
+    private func draw(_ cut: CGFloat?, in session: CallSession) {
+      defer { shownCut = cut }
+      let old = picture.image
+      let image = DeveloperCallStills.image(for: video, in: session, cut: cut)
+      picture.image = image
+      guard cut != shownCut, let old, let image, let uncut = DeveloperCallStills.image(for: video, in: nil),
+            old.size.height > 0, image.size.height > 0, uncut.size.height > 0
+      else { return }
+      let reframe = CallReframe(
+        CallReframe.Picture(shape: old.size.width / old.size.height, showsWhole: false),
+        CallReframe.Picture(shape: image.size.width / image.size.height, showsWhole: false),
+        uncut: uncut.size.width / uncut.size.height)
+      reframe.play(on: layer, in: picture.layer.presentation()?.bounds.size ?? picture.bounds.size)
     }
   }
 #endif

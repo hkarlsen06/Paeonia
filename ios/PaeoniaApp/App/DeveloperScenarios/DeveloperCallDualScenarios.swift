@@ -421,9 +421,18 @@
   /// (`CallCameraCrop`) while it has one.
   @MainActor
   enum DeveloperCallStills {
-    static func image(for video: CallStageVideo, in session: CallSession?, cutTo strip: CGFloat? = nil) -> UIImage? {
+    static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
+      image(for: video, in: session, cut: cut(of: video, in: session))
+    }
+
+    /// The shape `video`'s still is cut to, which is `strip` for frames cut ahead of Robin's message, or nil
+    /// while it is uncut.
+    static func cut(of video: CallStageVideo, in session: CallSession?, ahead strip: CGFloat? = nil) -> CGFloat? {
+      strip ?? session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
+    }
+
+    static func image(for video: CallStageVideo, in session: CallSession?, cut shape: CGFloat?) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
-      let shape = strip ?? session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
       let image: UIImage? = switch video {
       case let .local(lane): picture(lane, person: DeveloperAvatarFixture.ownPhoto, place: "scenario-memory-oslo-opera")
       case let .partner(lane):
