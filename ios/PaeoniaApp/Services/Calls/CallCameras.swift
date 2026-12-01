@@ -346,7 +346,6 @@ extension CallCameras {
     /// back camera could not zoom below 1×.
     private static func camera(front: Bool, small: Bool) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         let frontCameras = [frontCamera()].compactMap(\.self)
-        let backCameras = AVCaptureDevice.backCameras()
         let candidates = front ? frontCameras : backCameras
         let other = front ? backCameras : frontCameras
         for device in candidates.isEmpty ? Array(other.prefix(1)) : candidates {
@@ -386,6 +385,9 @@ extension CallCameras {
         }
         return format(in: formats, small: small).map { (device, $0) }
     }
+
+    /// Found once, because the discovery asks the media server on the main thread each time.
+    private static let backCameras = AVCaptureDevice.backCameras()
 
     private static func frontCamera() -> AVCaptureDevice? {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
