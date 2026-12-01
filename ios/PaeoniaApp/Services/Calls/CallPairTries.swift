@@ -37,7 +37,8 @@ nonisolated struct CallPairTries: Equatable, Sendable {
         hasRetried = false
     }
 
-    /// Both cameras of the pair sent, so a later failure tries again on its own too.
+    /// Both cameras of the same try sent (`CallCameras.onPairRan`), so a later failure tries again on
+    /// its own too.
     mutating func ran() {
         hasRetried = false
     }

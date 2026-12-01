@@ -34,6 +34,8 @@ final class CallCameras {
     /// A camera of the pair failed to start, or sent no first frame in time, so both lanes stopped and
     /// the main camera should run alone. False when the camera found no format to run beside the other.
     var onPairFailed: ((_ hasFormat: Bool) -> Void)?
+    /// Both cameras of the pair's newest starts sent a first frame.
+    var onPairRan: (() -> Void)?
 
     private struct Lane {
         var capture = CallLaneCapture.off
@@ -43,6 +45,11 @@ final class CallCameras {
         /// Fails a camera of the pair that sends no first frame in time after its capture session
         /// started (`watchFirstFrame`).
         var firstFrameWatch: CallCaptureTimer?
+
+        /// The lane runs a start of the pair that sent its first frame.
+        var sentPairFrame: Bool {
+            if case let .running(capture) = capture { capture.setup == .pair && askedAt == nil } else { false }
+        }
     }
 
     private let hardware: any CallCaptureHardware
@@ -249,6 +256,9 @@ final class CallCameras {
             let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
             CallCameraTrace.note("the \(capture.lens) camera's first frame came \(took) after it was asked")
             lanes[lane].askedAt = nil
+            if capture.setup == .pair, lanes.firstLane(where: { !$0.sentPairFrame }) == nil {
+                onPairRan?()
+            }
         }
         guard capture.lens == .back, let device = lanes[lane].device else {
             return CallCameraTrace.shared.step("take the first frame", " of the \(capture.lens) camera") {

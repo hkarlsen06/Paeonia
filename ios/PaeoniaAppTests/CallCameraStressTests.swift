@@ -132,6 +132,16 @@ struct CallCameraStressTests {
         }
     }
 
+    /// The back camera runs alone and never in the pair, so after its one retry the main camera
+    /// waits alone for the person.
+    @Test func aPairWhoseBackCameraNeverStarts() {
+        Self.sweep(CallFakeCapture.Phone(silentInPair: [.back])) { rig, _ in
+            rig.turnOn()
+            rig.wait(60)
+            rig.expectMainAlone(.back)
+        }
+    }
+
     @Test func aPhoneWithNoPairFormatIsUnsupported() {
         Self.sweep(CallFakeCapture.Phone(hasPairFormat: false), seeds: [1, 2, 3]) { rig, _ in
             rig.turnOn()

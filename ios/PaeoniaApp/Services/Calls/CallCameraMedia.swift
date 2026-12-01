@@ -67,6 +67,7 @@ final class CallCameraMedia {
             }
             onPairTriesChange?()
         }
+        cameras.onPairRan = { [weak self] in self?.pairTries.ran() }
         cameras.onInterruption = { [weak self] isInterrupted in
             self?.isInterrupted = isInterrupted
             self?.update()
@@ -183,9 +184,6 @@ final class CallCameraMedia {
         if lens == .back {
             isBackCameraSending = true
             onBackCamera?(backCamera)
-        }
-        if plan.mode?.isBoth == true, lanes.firstLane(where: { $0.sending == nil }) == nil {
-            pairTries.ran()
         }
         update()
     }
