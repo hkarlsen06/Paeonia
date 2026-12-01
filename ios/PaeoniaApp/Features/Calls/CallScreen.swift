@@ -159,6 +159,18 @@ struct CallScreen: View {
         return overlaps ? placePillSize.height + PaeoniaSpacing.space8 : 0
     }
 
+    /// How far the name's block keeps from the top bar or the controls while no video fills the screen: clear of
+    /// the column of previews in that corner, which sits a gap in from them, so the block moves aside as the
+    /// partner's tile does in FaceTime with their camera off.
+    private func identityClearance(from edge: VerticalEdge) -> CGFloat {
+        guard !hasMainVideo, previewCorner.vertical == edge, !stage.previews.isEmpty else {
+            return PaeoniaSpacing.space24
+        }
+        let heights = stage.previews.map { $0.previewSize(in: session, sideways: false).height }
+        let column = heights.reduce(0, +) + CallStageLayout.previewGap * CGFloat(heights.count - 1)
+        return column + 2 * PaeoniaSpacing.space16
+    }
+
     /// The person's own camera sends, so the row of its controls shows over every video, hidden or not.
     private var hasCameraRow: Bool {
         stage.sources.contains(.local)
@@ -310,7 +322,7 @@ struct CallScreen: View {
             if hasMainVideo {
                 Spacer(minLength: 0)
             } else {
-                Spacer(minLength: PaeoniaSpacing.space24)
+                Spacer(minLength: identityClearance(from: .top))
                 CallIdentity(
                     engine: center.engine,
                     session: session,
@@ -320,7 +332,7 @@ struct CallScreen: View {
                     openPlace: openPlace
                 )
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-                Spacer(minLength: PaeoniaSpacing.space24)
+                Spacer(minLength: identityClearance(from: .bottom))
             }
             bottom
                 .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
