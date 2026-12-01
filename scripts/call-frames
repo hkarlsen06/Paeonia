@@ -203,12 +203,17 @@ def check_corner(path, f, corner, check, turned):
     in_x = mid_x < box["x"] + box["width"] / 2 if horizontal == "leading" else mid_x > box["x"] + box["width"] / 2
     in_y = mid_y < box["y"] + box["height"] / 2 if vertical == "top" else mid_y > box["y"] + box["height"] / 2
     side = small["x"] - box["x"] if horizontal == "leading" else box["x"] + box["width"] - small["x"] - small["width"]
+    # Turned, the seen leading edge is the screen's top, whose safe area keeps clear of the camera housing.
+    if turned and horizontal == "leading":
+        side -= SAFE_TOP.get((width, height), 0)
     check(in_x and in_y and side <= 40,
           f"the {name} at {small['x']:.0f},{small['y']:.0f} is in the {corner} corner, {side:.1f} pt from its side")
 
 
 # Display corner radii by the phone's short and long side in points (CallDisplayCorner).
 DISPLAY_RADII = {(402, 874): 62, (440, 956): 62, (393, 852): 55, (430, 932): 55, (390, 844): 47.33}
+# The safe area at the top of an upright phone, by its short and long side in points.
+SAFE_TOP = {(402, 874): 62, (440, 956): 62, (393, 852): 59, (430, 932): 59}
 EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, the pill and the slider sit
 BUTTON = 44.0
 ROW_GAP = 16.0
