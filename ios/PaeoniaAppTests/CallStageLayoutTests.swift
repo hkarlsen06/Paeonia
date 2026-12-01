@@ -64,6 +64,27 @@ struct CallStageLayoutTests {
         #expect(inset.center.x > main.center.x && inset.center.y > main.center.y)
     }
 
+    /// On a phone on its side, this person's tile is half the screen, and the inset thrown to the corner in the
+    /// screen's middle stays there as the controls hide.
+    @Test(arguments: [HorizontalEdge.leading, .trailing])
+    func aTurnedInsetKeepsItsCornerAsTheControlsHide(edge: HorizontalEdge) throws {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        let thrown = CallPreviewCorner(vertical: .top, horizontal: edge)
+        let sides = try [nil, CallKept(capture: true, slider: true)].map { kept in
+            let layout = CallStageLayout(
+                stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
+                margins: EdgeInsets(top: 21, leading: 100, bottom: 21, trailing: 120),
+                safeArea: EdgeInsets(top: 0, leading: 62, bottom: 0, trailing: 34), corner: .initial, turn: .left,
+                sharedScreen: .fitted, insetCorner: thrown, kept: kept)
+            let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
+            return (inset.center.x < main.center.x, inset.center.y < main.center.y)
+        }
+        #expect(sides[0] == sides[1])
+    }
+
     @Test func thePartnersPairShownAsAPreviewKeepsAPreviewsCorners() throws {
         let layout = Self.layout(CallStage(main: .local, previews: [.partner]), Self.partnerSendsBoth())
 
