@@ -9,4 +9,5 @@ Read `docs/calling-plan.md` before any calling work. It holds the decisions and 
 
 - When a calling decision changes, update the doc in the same change. When you build an item under "Not built", move its decision up and delete the item. When a phone check runs, delete it from "Needs a phone".
 - Don't record how code works, symbol lists, scenario names or dated history in the doc. Keep a rejected alternative only when its reason stops someone from trying it again.
+- The simulator has no camera, so after a change to how the cameras start, stop or wait (`CallCameras`, `CallCameraMedia`, the camera plan) run `CallCameraStressTests`. It plays the call's camera sequences on a fake capture session with a real phone's timings. A new timing bug becomes a sequence or an invariant in `CallCameraRig`.
 - Call sounds follow `docs/game-audio.md` (see `paeonia-games`).
