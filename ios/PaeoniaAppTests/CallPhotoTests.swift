@@ -222,6 +222,18 @@ struct CallPhotoTests {
     }
 
     @Test
+    func aPartnerCameraThatStartsAgainIsLeftOutOfThePhotoUntilItsFirstFrame() throws {
+        let layout = try Self.layout(
+            main: .partner, previews: [], arrangement: Arrangement(corner: .initial)
+        ) { session in
+            Self.partnerSendsBothCameras(&session)
+            session.partnerPictures.first.isStarting = true
+        }
+
+        #expect(layout.tiles.map(\.video) == [.partner(.second)])
+    }
+
+    @Test
     func theClosedTileBesideThePartnersLoneCameraIsLeftOutOfThePhoto() throws {
         let layout = try Self.layout(main: .partner, previews: [], arrangement: Arrangement(corner: .initial)) {
             $0.partnerPictures.second.aspectRatio = CallStripShape.fallback

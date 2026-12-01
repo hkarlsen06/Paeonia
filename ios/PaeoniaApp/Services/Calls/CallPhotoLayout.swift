@@ -126,12 +126,14 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
 }
 
 nonisolated extension CallStageVideo {
-    /// This picture has a frame to take. A camera of this person's shows one once it has started, and
-    /// the partner's cameras and screen once their first frame has given them a shape.
+    /// This picture has a frame to take. A camera of this person's shows one once it has started, the
+    /// partner's cameras once the first frame of their run has come, and their screen once its first
+    /// frame has given it a shape.
     func hasPicture(in session: CallSession) -> Bool {
         switch self {
         case let .local(lane): !session.localCameras.isStarting(lane)
-        case let .partner(lane): session.partnerPictures[lane].aspectRatio != nil
+        case let .partner(lane):
+            session.partnerPictures[lane].aspectRatio != nil && !session.partnerPictures[lane].isStarting
         case .partnerScreen: session.partnerScreenAspectRatio != nil
         }
     }
