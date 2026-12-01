@@ -248,6 +248,21 @@ struct CallStripShapeTests {
         }
     }
 
+    /// After this phone stops sending both, the partner's lone camera is cut to the strip until they hear it.
+    @Test func thePartnersCutCameraTakesItsUncutShapeOnceThisPhoneDrawsNoPair() {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = CallCameraSending(
+            states: CallByLane(first: .on, second: .off), main: .first, isCropped: true)
+        session.shownCrops.partner = CallByLane(repeating: true)
+        session.partnerPictures.first.aspectRatio = 1.22
+        let video = CallStageVideo.partner(.first)
+
+        #expect(session.isUncutting(video))
+        #expect(session.layoutAspectRatio(of: video, sideways: false) == 9.0 / 16)
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        #expect(!session.isUncutting(video), "while this phone sends both, the strip is the partner's shape")
+    }
+
     @Test func anUncutPictureOfAnyShapeIsNotTakenForACut() {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.partnerCameras = .oneCamera(.on)

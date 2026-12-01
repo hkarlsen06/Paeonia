@@ -50,7 +50,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
                 cornerRadius: tile.cornerRadius,
-                showsWhole: session.isCrop(video))
+                showsWhole: session.isCrop(video) && !session.isUncutting(video))
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))

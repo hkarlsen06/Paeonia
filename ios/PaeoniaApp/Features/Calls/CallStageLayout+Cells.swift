@@ -197,7 +197,9 @@ nonisolated extension CallStageLayout {
     /// itself and keeps all of `rect`.
     private static func fitted(_ source: CallVideoSource, _ session: CallSession, in rect: CGRect) -> CGRect {
         guard case let .whole(video) = session.arrangement(of: source) else { return rect }
-        let size = camera(session.frameAspectRatio(of: video), isCrop: session.isCrop(video), on: rect.size)
+        let size = session.isUncutting(video)
+            ? camera(session.partnerUncutRatio, isCrop: false, on: rect.size)
+            : camera(session.frameAspectRatio(of: video), isCrop: session.isCrop(video), on: rect.size)
         return CGRect(
             x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
     }

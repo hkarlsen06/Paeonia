@@ -114,12 +114,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         cropShown(shown)
     }
 
+    /// The views fill their tile even with a cut picture, such as the partner's lone camera on its way back
+    /// to uncut (`CallSession.isUncutting`).
+    @MainActor var fillsCutPictures = false {
+        didSet {
+            for view in liveViews { view.showsWhole = showsWhole }
+        }
+    }
+
+    @MainActor private var showsWhole: Bool { cropFollow.shown && !fillsCutPictures }
+
     @MainActor
     private func cropShown(_ isCrop: Bool?) {
         guard let isCrop else { return }
         cropWait?.cancel()
         cropWait = nil
-        for view in liveViews { view.showsWhole = isCrop }
+        for view in liveViews { view.showsWhole = showsWhole }
         onCropShown?(isCrop)
     }
 
@@ -127,7 +137,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
-        view.showsWhole = cropFollow.shown
+        view.showsWhole = showsWhole
         if let latest {
             view.enqueue(latest.sample, rotation: latest.rotation)
         }

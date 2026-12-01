@@ -99,6 +99,20 @@ nonisolated extension CallSession {
         }
     }
 
+    /// The partner's lone camera is still cut to the strip this screen asked for while it drew this person's
+    /// pair, which it no longer draws, so the partner's next frames come uncut. Until they do, the stage lays
+    /// it out in their uncut shape (`partnerUncutRatio`) and fills that with the cut picture, so it lands in
+    /// one motion and the uncut frames take over in place.
+    func isUncutting(_ video: CallStageVideo) -> Bool {
+        guard case let .partner(lane) = video, !partnerCameras.sendsBoth, lane == partnerCameras.main else {
+            return false
+        }
+        return !shownLocalCameras.sendsBoth && isCrop(video)
+    }
+
+    /// The shape the partner's lone camera sends uncut, as their phone is held.
+    var partnerUncutRatio: CGFloat { partnerIsTurned ? 16 / 9 : 9 / 16 }
+
     /// Which pictures take all the room the others leave on a screen two pictures share: a picture cut to a
     /// strip, and one that isn't cut at all. A photo's canvas is not the screen (`stripsFill` false), so its
     /// cut pictures keep their shape.
@@ -152,7 +166,7 @@ nonisolated extension CallSession {
             let crop = plan.mode.flatMap { plan.crop(of: $0.main) }
             return crop?.aspectRatio(sideways: isTurned) ?? (sideways ? 16 / 9 : 9 / 16)
         }
-        if let known = frameAspectRatio(of: video) { return known }
+        if let known = isUncutting(video) ? partnerUncutRatio : frameAspectRatio(of: video) { return known }
         switch video {
         case .local:
             return sideways ? 16 / 9 : 9 / 16

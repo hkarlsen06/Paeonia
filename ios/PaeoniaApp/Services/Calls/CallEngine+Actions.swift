@@ -247,6 +247,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, let shown = center.session?.partnerCameras, shown != sending else { return }
         CallCameraTrace.shared.watch("the partner's camera message: \(sending.states), main \(sending.main)")
         center.session?.hearPartnerCameras(sending)
+        fillPartnersCutPictures()
         for lane in CallCameraLane.allCases {
             if sending.states[lane] != .off, shown.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
             partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
@@ -304,6 +305,17 @@ extension CallEngine: CallEngineActions {
             localCameraFeeds.lanes[lane].setCrop(cameras.sending.isCropped)
         }
         localCameraFeeds.setMainLane(cameras.sending.main)
+        fillPartnersCutPictures()
+    }
+
+    /// The partner cuts their lone camera only to the strip of this phone's pair, so while the stage draws no
+    /// pair a cut picture of theirs is on its way back to uncut, and fills its tile (`CallSession.isUncutting`).
+    private func fillPartnersCutPictures() {
+        guard let session = center?.session else { return }
+        let fills = !session.shownLocalCameras.sendsBoth && !session.partnerCameras.sendsBoth
+        for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].fillsCutPictures = fills
+        }
     }
 
     func partnerRunFrameShown(on lane: CallCameraLane) {
