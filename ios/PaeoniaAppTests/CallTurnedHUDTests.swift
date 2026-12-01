@@ -21,9 +21,9 @@ struct CallTurnedHUDTests {
     func aTurnedHUDIsTheOnlyTurnOfWhatItHolds(turn: CallTurn) {
         let title = Seen(), buttons = Seen(), row = Seen()
         let hud = CallTurnedHUD(
-            turn: turn, margins: EdgeInsets(), showsHUD: true, hasScrim: false, placePill: nil, openPlace: { _ in },
-            turnChoice: nil, toggleTurn: {},
-            title: { Probe(seen: title) }, buttons: { Probe(seen: buttons) }, row: { Probe(seen: row) }
+            turn: turn, margins: EdgeInsets(), showsHUD: true, hasScrim: false, fallen: nil, placePill: nil,
+            openPlace: { _ in }, turnChoice: nil, toggleTurn: {}, pillSize: .constant(.zero),
+            title: { Probe(seen: title) }, buttons: { _ in Probe(seen: buttons) }, row: { Probe(seen: row) }
         )
         .environment(\.callTurn, turn)
         .frame(width: 400, height: 800)
