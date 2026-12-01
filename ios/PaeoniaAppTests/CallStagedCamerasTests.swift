@@ -196,6 +196,7 @@ struct CallPartnerCamerasHeardTests {
 }
 
 /// A phone's second camera slides in from beyond the screen's nearer end along its longer side.
+@MainActor
 struct CallTileSlideTests {
     private static let phone = CGSize(width: 402, height: 874)
 

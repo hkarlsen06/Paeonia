@@ -143,6 +143,7 @@ struct CallPhotoTests {
             session.partnerIsTurned = true
             session.partnerPictures = CallByLane(
                 first: CallPicture(aspectRatio: 0.8), second: CallPicture(aspectRatio: 4.0 / 3))
+            session.stripShape = 0.8
         }
         let main = try #require(Self.frame(of: .partner(.second), in: layout))
         let other = try #require(Self.frame(of: .partner(.first), in: layout))
