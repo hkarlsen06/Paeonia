@@ -49,6 +49,16 @@ nonisolated extension CallStageLayout {
         }
     }
 
+    /// The middle of the gap between two videos that share a turned screen side by side, from its leading edge
+    /// as the person sees it, or nil.
+    static func seam(_ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn) -> CGFloat? {
+        guard held.isSideways else { return nil }
+        let fills = session.fillsRoom(stripsFill: true)
+        let rects = mainRegions(stage, session: session, seen: seen, held: held, fills: fills)
+            .map(\.rect).sorted { $0.minX < $1.minX }
+        return rects.count == 2 ? (rects[0].maxX + rects[1].minX) / 2 : nil
+    }
+
     /// The corner the inset starts in, until the person throws it to another: the top one on the side away
     /// from the previews while any are in a corner, and on a phone on its side the one at the screen's edge,
     /// below the top bar, so it only rises into the display's corner as the controls hide.
@@ -111,8 +121,9 @@ nonisolated extension CallStageLayout {
                     displayRadius: displayRadius, screen: screen,
                     trailingTop: kept.capture
                         ? CallHiddenCorners.captureInset(displayRadius: displayRadius) + CallHiddenCorners.button
-                            + PaeoniaSpacing.space8
-                        : 0)
+                            + CallHiddenCorners.clearance
+                        : 0,
+                    bottomEdge: CallHiddenCorners.bottomEdge(kept, seen: screen.size))
             }
         }
 

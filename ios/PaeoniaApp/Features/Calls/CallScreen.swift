@@ -130,11 +130,28 @@ struct CallScreen: View {
         showsHUD || (reduceMotion && !isPartnerScreenMain)
     }
 
-    /// What stays while the controls hide: the photo button, and the zoom slider of the back camera.
+    /// What stays while the controls hide: the photo button, the camera group of the back camera while it is
+    /// big, and the pill.
     private var kept: CallKept {
         CallKept(
-            capture: hasPhotoButton, slider: hasCameraRow && center.backCamera?.zoom != nil,
-            pillClearance: pillClearance)
+            capture: hasPhotoButton, slider: keepsCameraGroup, pillClearance: pillClearance, center: bottomCenter,
+            pill: hasMainVideo && !showsHUD && shownPlace != nil ? placePillSize : .zero)
+    }
+
+    /// The camera group stays while the controls hide only while the person's own camera is big. Over a preview
+    /// it would push the pill up over the partner's face.
+    private var keepsCameraGroup: Bool {
+        hasCameraRow && center.backCamera?.zoom != nil && stage.fills(.local)
+    }
+
+    /// Where the camera group and the pill center along the bottom edge as the person sees it: on the gap
+    /// between two pictures side by side on a turned screen, within the room the turned row has.
+    private var bottomCenter: CGFloat {
+        let seen = turn.asSeen(displaySize)
+        let room = turn.asSeen(turnedTitleMargins)
+        return CallHiddenCorners.center(
+            seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn), seen: seen,
+            room: (room.leading, room.trailing))
     }
 
     /// The whole display: `screenSize` leaves out the safe area.
@@ -347,7 +364,7 @@ struct CallScreen: View {
             turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
             fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
             placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, turnChoice: shownTurnChoice,
-            toggleTurn: toggleTurn, pillSize: $placePillSize
+            toggleTurn: toggleTurn, rowCenter: bottomCenter, pillSize: $placePillSize
         ) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
@@ -418,7 +435,7 @@ struct CallScreen: View {
 
     private func cameraRow(alignsToCallButtons: Bool = true) -> some View {
         CallCameraControls(
-            center: center, session: session, showsButtons: showsHUD,
+            center: center, session: session, showsButtons: showsHUD, keepsGroup: keepsCameraGroup,
             onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
         )
             // Upright, the slider falls to the bottom edge. A turned row is along it already.

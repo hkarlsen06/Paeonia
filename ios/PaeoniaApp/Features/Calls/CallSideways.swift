@@ -132,7 +132,7 @@ private nonisolated let callTurnedHUDSpace = "callTurnedHUD"
 
 /// On a phone on its side, the top bar runs along the edge that is the top to the person, across both
 /// pictures: the minimize button, the partner's name, the call's status and the pill, then the photo button and the ••• menu.
-/// The person's camera row runs along the edge that is the bottom, in the order it has upright. The
+/// The person's camera row runs along the edge that is the bottom, as long and in the order it has upright. The
 /// previews keep out of both (`CallStageLayout.margins`). The turn button ends the top bar beside the
 /// controls, where it sat at the end of the upright pill's row.
 struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
@@ -151,6 +151,9 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     let openPlace: (AppPlace) -> Void
     let turnChoice: CallTurnChoice?
     let toggleTurn: () -> Void
+    /// Where the camera row and the pill that falls above it center along the edge that is the bottom, from
+    /// the leading edge as the person sees it (`CallHiddenCorners.center`).
+    let rowCenter: CGFloat
     /// How big the pill is drawn, for the previews to keep clear of it.
     @Binding var pillSize: CGSize
     /// A name over a status line, which marks the gap between them (`VerticalAlignment.callTitleMiddle`).
@@ -185,9 +188,8 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
                         alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
                     .padding(EdgeInsets(top: insets.top, leading: insets.leading, bottom: 0, trailing: insets.trailing))
                 row
-                    .padding(EdgeInsets(
-                        top: 0, leading: insets.leading, bottom: insets.bottom, trailing: insets.trailing))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .frame(width: CallHiddenCorners.groupLength(screen: seen))
+                    .position(x: rowCenter, y: seen.height - insets.bottom - CallHiddenCorners.button / 2)
             }
             .frame(width: seen.width, height: seen.height, alignment: .top)
             .coordinateSpace(.named(callTurnedHUDSpace))
@@ -224,12 +226,13 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
         }
     }
 
-    /// The pill falls to the bottom edge, centered, above the slider that stays.
+    /// The pill falls to the bottom edge, centered above the camera group that stays, or in the middle.
     private func pillOffset(in seen: CGSize) -> CGSize {
         guard let fallen, shownPill.width > 0 else { return .zero }
-        let bottom = seen.height - CallHiddenCorners.edge - (fallen.kept.slider ? CallHiddenCorners.sliderRoom : 0)
+        let slider = fallen.kept.slider
+        let bottom = seen.height - CallHiddenCorners.edge - (slider ? CallHiddenCorners.sliderRoom : 0)
             + PresencePlacePill.tapMargin
-        return CGSize(width: seen.width / 2 - shownPill.midX, height: bottom - shownPill.maxY)
+        return CGSize(width: (slider ? rowCenter : seen.width / 2) - shownPill.midX, height: bottom - shownPill.maxY)
     }
 
     /// Where the photo button falls to, the top trailing corner as the person sees it.

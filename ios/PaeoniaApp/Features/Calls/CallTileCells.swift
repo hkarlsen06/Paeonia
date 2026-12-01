@@ -65,6 +65,9 @@ nonisolated extension CallTileArrangement {
         let screen: CGRect
         /// A trailing inset starts under the photo button, which sits in that corner of the screen.
         let trailingTop: CGFloat
+        /// What stays on the bottom edge (`CallHiddenCorners.bottomEdge`), which a bottom inset above it rises
+        /// clear of.
+        var bottomEdge: [CGRect] = []
     }
 
     /// How far in from a picture's edge the controls in it sit, and the inset on its leading side: how far
@@ -220,7 +223,7 @@ nonisolated extension CallTileArrangement {
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
         if let fallen = anchor.fallen {
-            return fallenInset(video, size: size, on: main, clear: room, at: (corner, fallen))
+            return fallenInset(video, size: size, on: main, at: (corner, fallen))
         }
         if let turnedTop = anchor.turnedTop {
             // Inside the room, which keeps clear of the screen's edges and the call's buttons that a wide
@@ -250,22 +253,25 @@ nonisolated extension CallTileArrangement {
     }
 
     /// The inset while the controls hide: in its picture's corner, as far in from the picture's edges as from the
-    /// display's, so it never sits flush on a picture that starts mid-screen, and concentric with that corner.
+    /// display's, so it never sits flush on a picture that starts mid-screen, and concentric with that corner. A
+    /// bottom one rises only over what stays on the bottom edge under it.
     private static func fallenInset(
-        _ video: CallStageVideo, size: CGSize, on main: CGRect, clear room: CGRect,
-        at place: (corner: CallPreviewCorner, fallen: Fallen)
+        _ video: CallStageVideo, size: CGSize, on main: CGRect, at place: (corner: CallPreviewCorner, fallen: Fallen)
     ) -> Cell {
         let fallen = place.fallen
         let top = place.corner.vertical == .top
         let edgeIn = CallHiddenCorners.edge
-        let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(room)
+        let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(fallen.screen.insetBy(dx: edgeIn, dy: edgeIn))
         let corner = clear.isNull || clear.isEmpty ? main : clear
         // The inset keeps its corner, and starts under the photo button where that corner is the screen's.
         let leads = place.corner.horizontal == .leading
         let underPhoto = !leads && main.maxX >= fallen.screen.maxX - 1
+        let x = leads ? corner.minX : corner.maxX - size.width
+        let below = fallen.bottomEdge.filter { $0.minX < x + size.width + gap && x < $0.maxX + gap }
+        let bottom = below.map { $0.minY - CallHiddenCorners.clearance }.reduce(corner.maxY, min)
         let frame = CGRect(
-            x: leads ? corner.minX : corner.maxX - size.width,
-            y: !top ? corner.maxY - size.height : underPhoto ? max(corner.minY, fallen.trailingTop) : corner.minY,
+            x: x,
+            y: !top ? bottom - size.height : underPhoto ? max(corner.minY, fallen.trailingTop) : corner.minY,
             width: size.width, height: size.height)
         // Concentric with its picture's corner, which is the display's where the picture reaches it.
         let mainRadii = CallDisplayCorner.radii(

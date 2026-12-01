@@ -85,6 +85,50 @@ struct CallStageLayoutTests {
         #expect(sides[0] == sides[1])
     }
 
+    /// This person sends both, back camera main, beside Robin's one camera, on a phone turned left with the
+    /// controls hidden, the camera group and the pill on the bottom edge.
+    private static func turnedHiddenPair(
+        insetCorner: CallPreviewCorner
+    ) throws -> (main: CGRect, inset: CGRect, pill: CGRect) {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        let stage = CallStage(main: .partner, second: .local, previews: [])
+        let turn = CallTurn.left
+        let seen = turn.asSeen(phone.size)
+        let seam = CallStageLayout.seam(stage, session: session, seen: seen, held: turn)
+        let kept = CallKept(
+            capture: true, slider: true,
+            center: CallHiddenCorners.center(seam: seam, seen: seen, room: (21, 140)),
+            pill: CGSize(width: 120, height: 44))
+        let layout = CallStageLayout(
+            stage: stage, session: session, in: phone,
+            margins: CallHiddenCorners.margins(corner: .initial, turn: turn, kept: kept, screen: phone.size),
+            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: turn,
+            sharedScreen: .fitted, insetCorner: insetCorner, kept: kept)
+        func asSeen(_ tile: CallStageLayout.VideoTile) -> CGRect {
+            let center = turn.asSeen(CGPoint(x: tile.center.x - phone.midX, y: tile.center.y - phone.midY))
+            let middle = CGPoint(x: center.x + seen.width / 2, y: center.y + seen.height / 2)
+            return CGRect(
+                x: middle.x - tile.size.width / 2, y: middle.y - tile.size.height / 2,
+                width: tile.size.width, height: tile.size.height)
+        }
+        let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
+        let pill = try #require(CallHiddenCorners.bottomEdge(kept, seen: seen).last)
+        return (asSeen(main), asSeen(inset), pill)
+    }
+
+    /// The group and the pill center on the gap between the two pictures, so the inset thrown to the bottom
+    /// corner away from them sits in that corner, and only the one over the pill rises above it.
+    @Test func aTurnedInsetRisesOnlyOverThePill() throws {
+        let away = try Self.turnedHiddenPair(insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .leading))
+        let over = try Self.turnedHiddenPair(insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .trailing))
+
+        #expect(abs(away.main.maxY - away.inset.maxY - CallHiddenCorners.edge) < 0.5)
+        #expect(abs(over.inset.maxY - (over.pill.minY - CallHiddenCorners.clearance)) < 0.5)
+    }
+
     /// A preview of this person's two cameras shows the main one alone, as FaceTime's own preview does.
     @Test func aPreviewOfBothCamerasShowsTheMainCameraAlone() {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))

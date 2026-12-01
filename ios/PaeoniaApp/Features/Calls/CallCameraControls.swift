@@ -2,17 +2,19 @@ import SwiftUI
 
 /// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight
 /// button, a zoom slider of one compact length centered between them as in the Camera app, and the flip
-/// button at the end, in every camera state, so it is never anywhere else. While the back camera sends, the
-/// three are one group that stays while the controls hide and falls to the bottom edge (`CallHiddenCorners`),
-/// because the flashlight and flip belong with the zoom (the developer, 2026-12-01). Without it, the flip
-/// button hides with the call's buttons. A phone on its side runs the row along the edge that is the bottom to
-/// the person, with the same order (`CallTurnedHUD`). Upright it starts at the mute button's left edge and ends
-/// at the end button's right edge.
+/// button at the end, in every camera state, so it is never anywhere else. While the back camera sends and is
+/// big, the three are one group that stays while the controls hide and falls to the bottom edge
+/// (`CallHiddenCorners`), because the flashlight and flip belong with the zoom (the developer, 2026-12-01).
+/// Otherwise the row hides with the call's buttons. A phone on its side runs the row along the edge that is the
+/// bottom to the person, as long and in the same order as upright (`CallTurnedHUD`). Upright it starts at the
+/// mute button's left edge and ends at the end button's right edge.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
     /// The flashlight and the flip button show with the call's buttons.
     let showsButtons: Bool
+    /// The group stays while the call's buttons hide (`CallKept.slider`).
+    let keepsGroup: Bool
     let onZoomEditingChanged: (Bool) -> Void
     /// The row lines up with the circles of the call's buttons below it. Off, the caller pads it, such as
     /// `CallTurnedHUD` along the edge that is the bottom.
@@ -28,22 +30,20 @@ struct CallCameraControls: View {
 
     @State private var width: CGFloat = 0
 
-    /// The flashlight and flip stay with the zoom slider while the controls hide.
-    private var showsGroup: Bool { showsButtons || backCamera?.zoom != nil }
+    private var showsGroup: Bool { showsButtons || keepsGroup }
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            if let isTorchOn = backCamera?.isTorchOn {
+            // Gone, not faded, like the flip button below.
+            if let isTorchOn = backCamera?.isTorchOn, showsGroup {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
-                    .opacity(showsGroup ? 1 : 0)
-                    .allowsHitTesting(showsGroup)
-                    .accessibilityHidden(!showsGroup)
-            } else if backCamera?.zoom != nil {
+                    .transition(.opacity)
+            } else if backCamera?.isTorchOn != nil || backCamera?.zoom != nil {
                 // Keeps the slider centered between the row's ends.
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
             Spacer(minLength: 0)
-            if let zoom = backCamera?.zoom {
+            if let zoom = backCamera?.zoom, showsGroup {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
                     onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
@@ -54,6 +54,9 @@ struct CallCameraControls: View {
                 // A touch on the slider only zooms. Without this the call screen's tap toggled the controls, and
                 // on a turned phone a drag along the slider was the swipe down that shrinks the call.
                 .gesture(DragGesture(minimumDistance: 0))
+                Spacer(minLength: 0)
+            } else if backCamera?.zoom != nil {
+                Color.clear.frame(maxWidth: Self.sliderLength, maxHeight: Self.buttonSize).layoutPriority(1)
                 Spacer(minLength: 0)
             }
             // Gone, not faded, so the slider keeps the room between the same margins.
