@@ -85,11 +85,16 @@ struct CallStageLayoutTests {
         #expect(sides[0] == sides[1])
     }
 
+    /// Frames as the person sees them on a turned phone.
+    private struct SeenPair {
+        let main: CGRect
+        let inset: CGRect
+        let pill: CGRect
+    }
+
     /// This person sends both, back camera main, beside Robin's one camera, on a phone turned left with the
     /// controls hidden, the camera group and the pill on the bottom edge.
-    private static func turnedHiddenPair(
-        insetCorner: CallPreviewCorner
-    ) throws -> (main: CGRect, inset: CGRect, pill: CGRect) {
+    private static func turnedHiddenPair(insetCorner: CallPreviewCorner) throws -> SeenPair {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.partnerCameras = .oneCamera(.on)
         session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
@@ -116,7 +121,7 @@ struct CallStageLayoutTests {
         }
         let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
         let pill = try #require(CallHiddenCorners.bottomEdge(kept, seen: seen).last)
-        return (asSeen(main), asSeen(inset), pill)
+        return SeenPair(main: asSeen(main), inset: asSeen(inset), pill: pill)
     }
 
     /// The group and the pill center on the gap between the two pictures, so the inset thrown to the bottom
