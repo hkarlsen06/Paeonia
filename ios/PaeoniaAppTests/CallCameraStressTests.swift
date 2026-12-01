@@ -1,0 +1,156 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// The call's cameras under a real phone's start timings (`CallFakeCapture`), with every sequence
+/// played over many seeds. A failure names the seed and replays with it.
+@MainActor
+struct CallCameraStressTests {
+    private static let seeds: [UInt64] = Array(1...150)
+
+    /// Plays `sequence` once for each seed and fails with every seed's violations.
+    private static func sweep(
+        _ phone: CallFakeCapture.Phone = .init(), seeds: [UInt64] = seeds,
+        _ sequence: (CallCameraRig, inout CallSeededRandom) -> Void
+    ) {
+        var failures: [String] = []
+        for seed in seeds {
+            let rig = CallCameraRig(phone: phone, seed: seed)
+            var random = CallSeededRandom(seed: seed &* 7_919)
+            sequence(rig, &random)
+            failures += rig.violations.map { "seed \(seed) at \($0)" }
+        }
+        #expect(failures.isEmpty, "\(failures.count) violations:\n\(failures.prefix(12).joined(separator: "\n"))")
+    }
+
+    private static func pause(_ range: ClosedRange<Double>, _ random: inout CallSeededRandom) -> Double {
+        Double.random(in: range, using: &random)
+    }
+
+    // MARK: Sequences
+
+    @Test func cameraOffAndOnWhileHoldingBoth() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(10)
+            rig.expectBothSend()
+            rig.turnOff()
+            rig.wait(Self.pause(0.1...1.5, &random))
+            rig.turnBackOn()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test(arguments: [0.2...1.0, 1.0...5.0])
+    func leavingTheAppAndComingBack(within away: ClosedRange<Double>) {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(10)
+            rig.leave(pictureInPicture: false)
+            rig.wait(Self.pause(away, &random))
+            rig.comeBack()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test(arguments: [0.2...1.0, 1.0...5.0])
+    func leavingTheAppWithOneCameraAndComingBack(within away: ClosedRange<Double>) {
+        Self.sweep { rig, random in
+            rig.turnOn(.single(.front))
+            rig.wait(10)
+            rig.leave(pictureInPicture: false)
+            rig.wait(Self.pause(away, &random))
+            rig.comeBack()
+            rig.wait(20)
+            rig.expectMainAlone(.front)
+        }
+    }
+
+    @Test func pictureInPictureInAndOut() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(10)
+            rig.leave(pictureInPicture: true)
+            rig.wait(Self.pause(0.5...8, &random))
+            rig.comeBack()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test func fourFlipsWithinTwoSeconds() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...10, &random))
+            for _ in 0..<4 {
+                rig.flip()
+                rig.wait(Self.pause(0.1...0.5, &random))
+            }
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test func aShareStartsAndStops() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...10, &random))
+            rig.share(true)
+            rig.wait(Self.pause(0.5...6, &random))
+            rig.share(false)
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test func thePhoneWarmsAndCools() {
+        Self.sweep { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...10, &random))
+            rig.heat(.warm)
+            rig.wait(10)
+            rig.expectMainAlone(.back)
+            rig.heat(.normal)
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+
+    @Test func aPhoneWithNoPairFormatIsUnsupported() {
+        Self.sweep(CallFakeCapture.Phone(hasPairFormat: false), seeds: [1, 2, 3]) { rig, _ in
+            rig.turnOn()
+            rig.wait(10)
+            rig.expectMainAlone(.back)
+            #expect(rig.plan.bothBlock == .unsupported)
+        }
+    }
+
+    @Test func startsThatFailNowAndThen() {
+        Self.sweep(CallFakeCapture.Phone(startFailures: 0.2)) { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...6, &random))
+            for _ in 0..<4 {
+                rig.flip()
+                rig.wait(Self.pause(0.1...3, &random))
+            }
+            rig.wait(30)
+        }
+    }
+
+    // MARK: Cases from real calls
+
+    /// Tonight's call: the back camera's start queued behind the front camera's restart, so it had
+    /// not started 4 s after the ask (CallStats, 2026-12-01).
+    @Test func aPairStartQueuedBehindARestartKeepsBothCameras() {
+        let phone = CallFakeCapture.Phone(start: 2...2, stop: 0.3...0.3, firstFrame: 0.2...0.2)
+        Self.sweep(phone, seeds: [1]) { rig, _ in
+            rig.turnOn(.single(.front))
+            rig.wait(5)
+            rig.flip()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
+}

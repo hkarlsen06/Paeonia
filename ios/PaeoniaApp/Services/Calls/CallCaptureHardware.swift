@@ -1,0 +1,133 @@
+import AVFoundation
+@preconcurrency import LiveKitWebRTC
+import QuartzCore
+
+/// The capture session and cameras `CallCameras` runs, and the clock it waits on. The phone's are
+/// `CallLiveCapture`. The simulator has no camera, so a test runs a fake with a real phone's
+/// timings instead (`CallCameraStressTests`).
+protocol CallCaptureHardware: AnyObject {
+    /// The phone can run the front and the back camera at once.
+    var canRunBoth: Bool { get }
+    /// True when iOS stops every camera for now, and false when they send again.
+    var onInterruption: ((Bool) -> Void)? { get set }
+
+    /// Starts `lane`'s capturer on the camera and format `capture` wants, at `fps`. Returns the
+    /// start (`CallLaneRun.start`) and the camera, which a fake has none of, or nil when the phone has
+    /// no camera or format for `capture`. `ended` hears when the capture session has carried out the
+    /// start, and `firstFrame` the generation of each first frame (`CallLaneRun.frameArrived`).
+    func start(
+        _ lane: CallCameraLane, _ capture: CallLensCapture, fps: Int,
+        firstFrame: @escaping @MainActor @Sendable (Int) -> Void,
+        ended: @escaping @MainActor @Sendable (_ start: Int, _ failed: Bool) -> Void
+    ) -> (start: Int, device: AVCaptureDevice?)?
+    func stop(_ lane: CallCameraLane)
+    /// Turns the lane's connection off, which pauses its camera without a stop.
+    func pause(_ lane: CallCameraLane)
+    func resume(_ lane: CallCameraLane)
+    /// The lane's run as the main thread last set it, or nil before its first start.
+    func run(of lane: CallCameraLane) -> CallLaneRun?
+    func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane)
+    /// Runs `work` after `delay`, unless the timer is cancelled first.
+    func after(_ delay: Duration, _ work: @escaping () -> Void) -> CallCaptureTimer
+}
+
+/// A wait `CallCaptureHardware.after` started.
+struct CallCaptureTimer {
+    let cancel: () -> Void
+}
+
+/// The phone's capturers (`CallCapturers`), which LiveKit runs on one capture session.
+final class CallLiveCapture: CallCaptureHardware {
+    var canRunBoth: Bool { CallCameras.canRunBoth }
+    var onInterruption: ((Bool) -> Void)?
+
+    private let sources: CallByLane<LKRTCVideoSource>
+    private var observers: [any NSObjectProtocol] = []
+
+    init(sources: CallByLane<LKRTCVideoSource>) {
+        self.sources = sources
+        let session = CallCapturers.session
+        observers = [
+            (AVCaptureSession.wasInterruptedNotification, true),
+            (AVCaptureSession.interruptionEndedNotification, false),
+        ].map { name, isInterrupted in
+            NotificationCenter.default.addObserver(forName: name, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onInterruption?(isInterrupted) }
+            }
+        }
+    }
+
+    isolated deinit {
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    func start(
+        _ lane: CallCameraLane, _ capture: CallLensCapture, fps: Int,
+        firstFrame: @escaping @MainActor @Sendable (Int) -> Void,
+        ended: @escaping @MainActor @Sendable (_ start: Int, _ failed: Bool) -> Void
+    ) -> (start: Int, device: AVCaptureDevice?)? {
+        let trace = CallCameraTrace.shared
+        let found = trace.step("find the camera and format", " of the \(capture.lens) camera") {
+            CallCameras.camera(for: capture)
+        }
+        guard let (device, format) = found else { return nil }
+        let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
+        let askedAt = CACurrentMediaTime()
+        let start = frames.bind(
+            source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession,
+            onFirstFrame: firstFrame
+        )
+        capturer.startCapture(
+            with: device,
+            format: format,
+            fps: CallCameras.frameRate(fps, in: format),
+            completionHandler: { @Sendable error in
+                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
+                CallCameraTrace.note("the \(capture.lens) camera's capture session started \(took) after it was asked")
+                frames.withRun { $0.startEnded(start) }
+                frames.updateConnection()
+                let failed = error != nil
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { ended(start, failed) }
+                }
+            }
+        )
+        return (start, device)
+    }
+
+    func stop(_ lane: CallCameraLane) {
+        guard let (capturer, frames) = CallCapturers.made[lane] else { return }
+        frames.stop()
+        capturer.stopCapture()
+    }
+
+    func pause(_ lane: CallCameraLane) {
+        guard let frames = CallCapturers.made[lane]?.frames else { return }
+        frames.withRun { $0.paused() }
+        frames.updateConnection()
+    }
+
+    func resume(_ lane: CallCameraLane) {
+        guard let frames = CallCapturers.made[lane]?.frames else { return }
+        frames.withRun { $0.resumed() }
+        frames.updateConnection()
+    }
+
+    func run(of lane: CallCameraLane) -> CallLaneRun? {
+        CallCapturers.made[lane]?.frames.withRun { $0 }
+    }
+
+    func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane) {
+        CallCapturers.made[lane]?.frames.setCrop(crop)
+    }
+
+    func after(_ delay: Duration, _ work: @escaping () -> Void) -> CallCaptureTimer {
+        let task = Task {
+            guard (try? await Task.sleep(for: delay)) != nil else { return }
+            work()
+        }
+        return CallCaptureTimer(cancel: task.cancel)
+    }
+}

@@ -3,9 +3,8 @@ import AVFoundation
 import os
 import QuartzCore
 
-/// The phone's cameras for a video call, one per camera lane. Frames go to each lane's video
-/// source. The only code that touches LiveKit's capturers, their capture session and the camera
-/// devices: callers say what to capture with `run`.
+/// The phone's cameras for a video call, one per camera lane, on `CallCaptureHardware`. Callers say
+/// what to capture with `run`.
 final class CallCameras {
     /// Sharp full screen on the partner's iPad. Through TURN, on a hot phone and on a weak
     /// connection, WebRTC sends it smaller (`CallVideoLimits`).
@@ -43,10 +42,10 @@ final class CallCameras {
         var askedAt: CFTimeInterval?
         /// Fails a camera of the pair that sends no first frame in time after its capture session
         /// started (`watchFirstFrame`).
-        var firstFrameWatch: Task<Void, Never>?
+        var firstFrameWatch: CallCaptureTimer?
     }
 
-    private let sources: CallByLane<LKRTCVideoSource>
+    private let hardware: any CallCaptureHardware
     private var lanes = CallByLane(repeating: Lane())
     private var plan = CallCapturePlan.off
     private var isInterrupted = false
@@ -59,25 +58,10 @@ final class CallCameras {
     /// most one lock behind the one that runs.
     private let pendingZoom = OSAllocatedUnfairLock<Double?>(initialState: nil)
     private var torchObservation: NSKeyValueObservation?
-    private var observers: [any NSObjectProtocol] = []
 
-    init(sources: CallByLane<LKRTCVideoSource>) {
-        self.sources = sources
-        let session = CallCapturers.session
-        observers = [
-            (AVCaptureSession.wasInterruptedNotification, true),
-            (AVCaptureSession.interruptionEndedNotification, false),
-        ].map { name, isInterrupted in
-            NotificationCenter.default.addObserver(forName: name, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.setInterrupted(isInterrupted) }
-            }
-        }
-    }
-
-    isolated deinit {
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
-        }
+    init(hardware: any CallCaptureHardware) {
+        self.hardware = hardware
+        hardware.onInterruption = { [weak self] isInterrupted in self?.setInterrupted(isInterrupted) }
     }
 
     /// Captures what `plan` says, from what runs now (`CallCaptureSteps`). Running the same plan
@@ -98,7 +82,7 @@ final class CallCameras {
             take(step)
         }
         for lane in CallCameraLane.allCases {
-            CallCapturers.made[lane]?.frames.setCrop(plan.crops[lane])
+            hardware.setCrop(plan.crops[lane], of: lane)
             // A camera that just started took the rate with its start.
             if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
                let device = lanes[lane].device {
@@ -175,49 +159,27 @@ final class CallCameras {
     }
 
     private func start(_ lane: CallCameraLane, _ capture: CallLensCapture) {
-        let trace = CallCameraTrace.shared
-        let found = trace.step("find the camera and format", " of the \(capture.lens) camera") {
-            Self.camera(for: capture)
+        let askedAt = CACurrentMediaTime()
+        let started = hardware.start(lane, capture, fps: plan.maxFramesPerSecond) { [weak self] generation in
+            self?.firstFrame(lane, generation)
+        } ended: { [weak self] start, failed in
+            self?.startEnded(lane, start, failed: failed)
         }
-        guard let (device, format) = found else {
+        guard let started else {
             CallStatsLog.note("camera \(capture.lens) \(capture.setup) has no device or format, so it does not start")
-            Task { [weak self] in self?.pairFailed(lane, start: nil) }
+            _ = hardware.after(.zero) { [weak self] in self?.pairFailed(lane, start: nil) }
             return
         }
-        let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
         lanes[lane].capture = .running(capture)
-        lanes[lane].device = device
-        let askedAt = CACurrentMediaTime()
+        lanes[lane].device = started.device
         lanes[lane].askedAt = askedAt
-        let start = frames.bind(
-            source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession
-        ) { [weak self] generation in
-            self?.firstFrame(lane, generation)
-        }
-        if capture.lens == .back, device.hasTorch {
+        if capture.lens == .back, let device = started.device, device.hasTorch {
             observeTorch(of: device)
         }
-        capturer.startCapture(
-            with: device,
-            format: format,
-            fps: Self.frameRate(plan.maxFramesPerSecond, in: format),
-            completionHandler: { @Sendable [weak self] error in
-                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
-                CallCameraTrace.note("the \(capture.lens) camera's capture session started \(took) after it was asked")
-                frames.withRun { $0.startEnded(start) }
-                frames.updateConnection()
-                let failed = error != nil
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self?.startEnded(lane, start, failed: failed) }
-                }
-            }
-        )
     }
 
     private func startEnded(_ lane: CallCameraLane, _ start: Int, failed: Bool) {
-        guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start, let device = lanes[lane].device else {
-            return
-        }
+        guard hardware.run(of: lane)?.start == start, lanes[lane].capture != .off else { return }
         if failed, plan.setup == .pair {
             return pairFailed(lane, start: start)
         }
@@ -227,6 +189,7 @@ final class CallCameras {
         if case let .running(capture) = lanes[lane].capture, capture.setup == .pair, lanes[lane].askedAt != nil {
             watchFirstFrame(of: lane, start: start)
         }
+        guard let device = lanes[lane].device else { return }
         let isMultiCam = CallCapturers.session is AVCaptureMultiCamSession
         Self.onDevice(device) { [weak self] device in
             let began = CACurrentMediaTime()
@@ -240,56 +203,51 @@ final class CallCameras {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     CallStatsLog.note(line)
-                    guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start else { return }
-                    self?.onEffects?(effects)
+                    guard let self, self.hardware.run(of: lane)?.start == start else { return }
+                    self.onEffects?(effects)
                 }
             }
         }
     }
 
     private func stop(_ lane: CallCameraLane) {
-        guard let device = lanes[lane].device else { return }
-        if case .running = lanes[lane].capture {
-            Self.onDevice(device) { [weak self] device in
-                let effects = CallCameraEffects(device: device)
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self?.onEffects?(effects) }
+        guard lanes[lane].capture != .off else { return }
+        if let device = lanes[lane].device {
+            if case .running = lanes[lane].capture {
+                Self.onDevice(device) { [weak self] device in
+                    let effects = CallCameraEffects(device: device)
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.onEffects?(effects) }
+                    }
                 }
             }
-        }
-        if device.position == .back {
-            setTorch(false)
-            torchObservation = nil
+            if device.position == .back {
+                setTorch(false)
+                torchObservation = nil
+            }
         }
         lanes[lane].firstFrameWatch?.cancel()
         lanes[lane] = Lane()
-        guard let (capturer, frames) = CallCapturers.made[lane] else { return }
-        frames.stop()
-        capturer.stopCapture()
+        hardware.stop(lane)
     }
 
     private func pause(_ lane: CallCameraLane) {
-        guard case let .running(capture) = lanes[lane].capture, let device = lanes[lane].device else { return }
-        if device.position == .back {
+        guard case let .running(capture) = lanes[lane].capture else { return }
+        if lanes[lane].device?.position == .back {
             setTorch(false)
         }
         lanes[lane].capture = .paused(capture)
-        guard let frames = CallCapturers.made[lane]?.frames else { return }
-        frames.withRun { $0.paused() }
-        frames.updateConnection()
+        hardware.pause(lane)
     }
 
     private func resume(_ lane: CallCameraLane) {
-        guard case let .paused(capture) = lanes[lane].capture, let frames = CallCapturers.made[lane]?.frames else {
-            return
-        }
+        guard case let .paused(capture) = lanes[lane].capture else { return }
         lanes[lane].capture = .running(capture)
-        frames.withRun { $0.resumed() }
-        frames.updateConnection()
+        hardware.resume(lane)
     }
 
     private func firstFrame(_ lane: CallCameraLane, _ generation: Int) {
-        guard CallCapturers.made[lane]?.frames.withRun({ $0.generation }) == generation,
+        guard hardware.run(of: lane)?.generation == generation,
               case let .running(capture) = lanes[lane].capture
         else { return }
         if let askedAt = lanes[lane].askedAt {
@@ -308,7 +266,7 @@ final class CallCameras {
             let state = CallBackCamera(zoom: device.zoom(to: zoom), isTorchOn: device.hasTorch ? false : nil)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, CallCapturers.made[lane]?.frames.withRun({ $0.generation }) == generation else {
+                    guard let self, self.hardware.run(of: lane)?.generation == generation else {
                         return
                     }
                     self.backCameraZoom = state.zoom
@@ -323,7 +281,7 @@ final class CallCameras {
     // MARK: State
 
     private var isCapturing: Bool {
-        lanes.firstLane { $0.device != nil } != nil
+        lanes.firstLane { $0.capture != .off } != nil
     }
 
     /// The back camera while it runs, so the call screen can zoom it.
@@ -350,7 +308,7 @@ final class CallCameras {
         } else {
             for lane in CallCameraLane.allCases {
                 guard lanes[lane].firstFrameWatch != nil, lanes[lane].askedAt != nil,
-                      let start = CallCapturers.made[lane]?.frames.withRun({ $0.start })
+                      let start = hardware.run(of: lane)?.start
                 else { continue }
                 watchFirstFrame(of: lane, start: start)
             }
@@ -374,10 +332,9 @@ extension CallCameras {
 
     /// A camera of the pair whose start `start` sends no frame in time failed. A stop cancels the watch.
     private func watchFirstFrame(of lane: CallCameraLane, start: Int) {
-        lanes[lane].firstFrameWatch = Task { [weak self] in
-            guard (try? await Task.sleep(for: Self.pairFirstFrameDeadline)) != nil, let self,
-                  case .running = lanes[lane].capture, lanes[lane].askedAt != nil,
-                  CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start
+        lanes[lane].firstFrameWatch = hardware.after(Self.pairFirstFrameDeadline) { [weak self] in
+            guard let self, case .running = lanes[lane].capture, lanes[lane].askedAt != nil,
+                  hardware.run(of: lane)?.start == start
             else { return }
             pairFailed(lane, start: start)
         }
@@ -386,7 +343,7 @@ extension CallCameras {
     /// Stops both lanes when a camera of the pair failed its start `start`, or found no format with
     /// `start` nil, unless the lanes have moved on, so the main camera can start alone.
     private func pairFailed(_ lane: CallCameraLane, start: Int?) {
-        guard plan.setup == .pair, start == nil || CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start
+        guard plan.setup == .pair, start == nil || hardware.run(of: lane)?.start == start
         else { return }
         CallStatsLog.note("the \(lane) lane's camera of the pair did not start, so the main camera runs alone")
         for lane in CallCameraLane.allCases {
@@ -423,7 +380,7 @@ extension CallCameras {
         deviceQueue.async { work(device) }
     }
 
-    private static func camera(for capture: CallLensCapture) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
+    static func camera(for capture: CallLensCapture) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         switch capture.setup {
         case .alone: camera(front: capture.lens == .front, small: capture.isSmall)
         case .pair: pairedCamera(capture.lens, small: capture.isSmall)
@@ -526,7 +483,7 @@ extension CallCameras {
 
     /// `rate`, kept inside what the camera's format can do, because a frame duration outside
     /// its range raises an exception.
-    private nonisolated static func frameRate(_ rate: Int, in format: AVCaptureDevice.Format) -> Int {
+    nonisolated static func frameRate(_ rate: Int, in format: AVCaptureDevice.Format) -> Int {
         let ranges = format.videoSupportedFrameRateRanges
         guard let lowest = ranges.map(\.minFrameRate).min(), let highest = ranges.map(\.maxFrameRate).max() else {
             return rate

@@ -14,7 +14,7 @@ final class CallCameraMedia {
     var onLensesChange: (() -> Void)?
     private(set) var sending = CallCameraSending.off
     /// Whether the pair may run now (`CallCameras.onPairFailed`).
-    private(set) var pairTries = CallPairTries(isSupported: CallCameras.canRunBoth)
+    private(set) var pairTries: CallPairTries
     /// `pairTries` changed, so the plan should narrow to the main camera or try both again.
     var onPairTriesChange: (() -> Void)?
     /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
@@ -25,6 +25,7 @@ final class CallCameraMedia {
     }
 
     private let tracks: CallByLane<LKRTCVideoTrack>
+    private let hardware: any CallCaptureHardware
     private let cameras: CallCameras
     private let localFeeds: CallByLane<CallVideoFeed>
     private let partnerFeeds: CallByLane<CallVideoFeed>
@@ -39,11 +40,15 @@ final class CallCameraMedia {
     init(
         factory: LKRTCPeerConnectionFactory,
         localFeeds: CallByLane<CallVideoFeed>,
-        partnerFeeds: CallByLane<CallVideoFeed>
+        partnerFeeds: CallByLane<CallVideoFeed>,
+        hardware makeHardware: @MainActor (CallByLane<LKRTCVideoSource>) -> any CallCaptureHardware
+            = CallLiveCapture.init
     ) {
         let sources = CallByLane { _ in factory.videoSource() }
         tracks = CallByLane { lane in factory.videoTrack(with: sources[lane], trackId: "camera-\(lane)") }
-        cameras = CallCameras(sources: sources)
+        hardware = makeHardware(sources)
+        pairTries = CallPairTries(isSupported: hardware.canRunBoth)
+        cameras = CallCameras(hardware: hardware)
         self.localFeeds = localFeeds
         self.partnerFeeds = partnerFeeds
         for lane in CallCameraLane.allCases {
@@ -123,8 +128,7 @@ final class CallCameraMedia {
     private static let retryDelay: Duration = .seconds(3)
 
     private func retryPair() {
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.retryDelay)
+        _ = hardware.after(Self.retryDelay) { [weak self] in
             guard let self, pairTries.hasFailed else { return }
             pairTries.retry()
             onPairTriesChange?()
