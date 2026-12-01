@@ -232,12 +232,22 @@ final class CallCameraRig {
         else {
             return violate("both cameras do not send, plan \(String(describing: plan.mode))")
         }
+        expectPlannedRates()
     }
 
     /// A pair that can't run leaves the main camera sending alone until the person asks again.
     func expectMainAlone(_ lens: CallCameraLens) {
         guard plan.mode == .single(lens), media.lenses.firstLane(where: { $0 == lens }) != nil else {
             return violate("the \(lens) camera does not send alone, plan \(String(describing: plan.mode))")
+        }
+        expectPlannedRates()
+    }
+
+    /// Every camera that runs captures at the plan's frame rate.
+    private func expectPlannedRates() {
+        for lane in CallCameraLane.allCases {
+            guard let rate = capture.frameRate(of: lane), rate != plan.limits.maxFramesPerSecond else { continue }
+            violate("the \(lane) lane's camera runs at \(rate) fps, not the plan's \(plan.limits.maxFramesPerSecond)")
         }
     }
 }

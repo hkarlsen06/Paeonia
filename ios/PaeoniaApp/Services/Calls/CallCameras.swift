@@ -92,9 +92,8 @@ final class CallCameras {
             hardware.setCrop(plan.crops[lane], of: lane)
             // A camera that just started took the rate with its start.
             if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
-               let device = lanes[lane].device {
-                let rate = plan.maxFramesPerSecond
-                Self.onDevice(device) { Self.lockFrameRate($0, rate) }
+               lanes[lane].capture != .off {
+                hardware.setFrameRate(plan.maxFramesPerSecond, of: lane)
             }
         }
         if isCapturing != wasCapturing {
@@ -483,7 +482,7 @@ extension CallCameras {
     }
 
     /// Caps the frame rate, also when a dim room's longer exposures would lower it.
-    private nonisolated static func lockFrameRate(_ device: AVCaptureDevice, _ rate: Int) {
+    nonisolated static func lockFrameRate(_ device: AVCaptureDevice, _ rate: Int) {
         guard (try? device.lockForConfiguration()) != nil else { return }
         let duration = CMTime(value: 1, timescale: CMTimeScale(frameRate(rate, in: device.activeFormat)))
         device.activeVideoMinFrameDuration = duration

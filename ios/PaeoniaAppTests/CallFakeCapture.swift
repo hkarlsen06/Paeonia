@@ -45,6 +45,7 @@ final class CallFakeCapture: CallCaptureHardware {
         var sends: Duration?
         var isConnected = true
         var deliveredGeneration: Int?
+        var frameRate: Int?
     }
 
     private struct Event {
@@ -181,6 +182,7 @@ final class CallFakeCapture: CallCaptureHardware {
             }
             if !fails {
                 lanes[lane].sessionStart = start
+                lanes[lane].frameRate = fps
                 lanes[lane].isConnected = lanes[lane].run.isEnabled
                 lanes[lane].sends = isSilent ? nil : now + sendsAfter
                 if !isSilent {
@@ -200,6 +202,7 @@ final class CallFakeCapture: CallCaptureHardware {
             guard let self, lanes[lane].sessionStart == start else { return }
             lanes[lane].sessionStart = nil
             lanes[lane].sends = nil
+            lanes[lane].frameRate = nil
         }
     }
 
@@ -227,6 +230,14 @@ final class CallFakeCapture: CallCaptureHardware {
     }
 
     func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane) {}
+
+    /// Locking the camera waits up to 150 ms on the session (CallStats, 2026-12-01).
+    func setFrameRate(_ rate: Int, of lane: CallCameraLane) {
+        onSession(taking: seconds(0...0.15)) { [weak self] in
+            guard let self, lanes[lane].sessionStart != nil else { return }
+            lanes[lane].frameRate = rate
+        }
+    }
 
     /// A frame of the lane's camera, if it sends now.
     private func send(_ lane: CallCameraLane) {
@@ -265,6 +276,11 @@ final class CallFakeCapture: CallCaptureHardware {
             guard let run = current(lane) else { return false }
             return run.capture.setup == .pair && run.sentAt != nil
         }
+    }
+
+    /// The frame rate the lane's camera runs at, while it runs.
+    func frameRate(of lane: CallCameraLane) -> Int? {
+        lanes[lane].frameRate
     }
 
     /// Starts so far.

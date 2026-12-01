@@ -64,7 +64,16 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
         }
     }
 
-    func setCrop(_ crop: CallCameraCrop?) {
+    /// Caps the camera's frame rate on LiveKit's capture session queue, behind the capturer's starts,
+    /// which set a rate of their own.
+    func setFrameRate(_ rate: Int) {
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            guard let device = self.lock.withLock({ self.device }) else { return }
+            CallCameras.lockFrameRate(device, rate)
+        }
+    }
+
+        func setCrop(_ crop: CallCameraCrop?) {
         lock.withLock { self.crop = crop }
     }
 

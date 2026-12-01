@@ -27,6 +27,9 @@ protocol CallCaptureHardware: AnyObject {
     /// The lane's run as the main thread last set it, or nil before its first start.
     func run(of lane: CallCameraLane) -> CallLaneRun?
     func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane)
+    /// Caps the frame rate of the lane's camera, on the capture session behind the starts and stops
+    /// already asked for, so a newer start's rate stays.
+    func setFrameRate(_ rate: Int, of lane: CallCameraLane)
     /// Runs `work` after `delay`, unless the timer is cancelled first.
     func after(_ delay: Duration, _ work: @escaping () -> Void) -> CallCaptureTimer
 }
@@ -121,6 +124,10 @@ final class CallLiveCapture: CallCaptureHardware {
 
     func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane) {
         CallCapturers.made[lane]?.frames.setCrop(crop)
+    }
+
+    func setFrameRate(_ rate: Int, of lane: CallCameraLane) {
+        CallCapturers.made[lane]?.frames.setFrameRate(rate)
     }
 
     func after(_ delay: Duration, _ work: @escaping () -> Void) -> CallCaptureTimer {
