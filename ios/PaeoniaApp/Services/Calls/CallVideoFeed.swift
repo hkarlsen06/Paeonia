@@ -33,6 +33,11 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private var isWaitingForCamera = false
     /// The first frame after `newRun`, such as of a camera that starts again, which `onRunFrame` hears.
     @MainActor var onRunFrame: (() -> Void)?
+    /// The strip this screen asks the partner to cut to, for one of their lanes (`CallEarlyCut`).
+    @MainActor var strip: CGFloat?
+    @MainActor private var earlyCut = CallEarlyCut()
+    @MainActor private var heldFrame: LatestFrame?
+    @MainActor private var earlyCutDeadline: Task<Void, Never>?
     @MainActor private var awaitsRunFrame = false
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
@@ -102,6 +107,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// The sender cuts the frames to a shape (`isCrop`) or stops, from the frame it sends next.
     @MainActor
     func setCrop(_ isCrop: Bool) {
+        earlyCut.hear(isCropped: isCrop, at: ProcessInfo.processInfo.systemUptime)
+        waitForEarlyCut()
         guard let shown = cropFollow.request(isCrop, frameSize: frameSize) else {
             cropWait?.cancel()
             cropWait = isCrop == cropFollow.shown ? nil : Task { [weak self] in
@@ -112,6 +119,21 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             return
         }
         cropShown(shown)
+    }
+
+    /// Shows the held frame when its wait is over, in case no newer frame comes first.
+    @MainActor
+    private func waitForEarlyCut() {
+        earlyCutDeadline?.cancel()
+        guard let release = earlyCut.release else {
+            earlyCutDeadline = nil
+            return
+        }
+        earlyCutDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, release - ProcessInfo.processInfo.systemUptime)))
+            guard !Task.isCancelled, let self, let frame = heldFrame else { return }
+            show(frame.sample, rotation: frame.rotation, size: frame.size)
+        }
     }
 
     /// The views fill their tile even with a cut picture, such as the partner's lone camera on its way back
@@ -176,6 +198,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func clear() {
         awaitsRunFrame = false
+        earlyCut = CallEarlyCut()
+        heldFrame = nil
+        earlyCutDeadline?.cancel()
+        earlyCutDeadline = nil
         cropWait?.cancel()
         cropFollow = CallCropFollow()
         watchForStalls(false)
@@ -268,6 +294,15 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
         }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard earlyCut.frame(isCut: CallEarlyCut.isCut(size, to: strip), at: now) else {
+            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
+            waitForEarlyCut()
+            return
+        }
+        heldFrame = nil
+        earlyCutDeadline?.cancel()
+        earlyCutDeadline = nil
         if size != frameSize {
             frameSize = size
             onFrameSize?(size)

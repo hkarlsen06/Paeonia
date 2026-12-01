@@ -200,7 +200,8 @@
     static let callDualPartnerMotion = DeveloperScenario(
       "call-dual-partner-motion", "Call · Robin turns both cameras on and off",
       "Robin's back camera slides down from the top as their face moves into the strip, and back out again, "
-        + "every few seconds, and their back camera shows a spinner until its first frame comes",
+        + "every few seconds, and their back camera shows a spinner until its first frame comes. Robin's face "
+        + "comes cut to the strip just before their message, as on phones",
       .calls
     ) { _ in
       DeveloperCallScreenHost(
@@ -209,8 +210,11 @@
           $0.runDeveloperCameras()
         },
         timeline: [
+          DeveloperCallStep(after: .seconds(2.85), cutAhead: [.first]),
           DeveloperCallStep(after: .seconds(3)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
+          DeveloperCallStep(after: .seconds(8), cutAhead: []),
           DeveloperCallStep(after: .seconds(8)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
+          DeveloperCallStep(after: .seconds(12.85), cutAhead: [.first]),
           DeveloperCallStep(after: .seconds(13)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
         ])
     }
@@ -250,6 +254,21 @@
   nonisolated struct DeveloperCallStep: Sendable {
     let after: Duration
     let change: @Sendable (inout CallSession) -> Void
+    /// Robin's lanes whose frames come cut to this screen's strip from now on, ahead of the message that says
+    /// so, as video outruns the relay (`CallEarlyCut`). Nil leaves them.
+    var cutAhead: Set<CallCameraLane>?
+
+    init(after: Duration, change: @escaping @Sendable (inout CallSession) -> Void) {
+      self.after = after
+      self.change = change
+    }
+
+    /// Robin's `lanes` send frames cut to the strip, which reach this phone before Robin's message.
+    init(after: Duration, cutAhead lanes: Set<CallCameraLane>) {
+      self.after = after
+      change = { _ in }
+      cutAhead = lanes
+    }
   }
 
   nonisolated extension DeveloperCallFixture {
@@ -361,9 +380,9 @@
   /// (`CallCameraCrop`) while it has one.
   @MainActor
   enum DeveloperCallStills {
-    static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
+    static func image(for video: CallStageVideo, in session: CallSession?, cutTo strip: CGFloat? = nil) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
-      let shape = session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
+      let shape = strip ?? session.flatMap { $0.isCrop(video) ? $0.frameAspectRatio(of: video) : nil }
       let image: UIImage? = switch video {
       case let .local(lane): picture(lane, person: DeveloperAvatarFixture.ownPhoto, place: "scenario-memory-oslo-opera")
       case let .partner(lane):

@@ -9,20 +9,27 @@
   /// Robin's message says it sends (`partnerFirstFrame`). Each picture shows what the app's video view
   /// shows (`DeveloperLaneView`).
   @MainActor
+  @Observable
   final class DeveloperCameraTiming {
     /// Inside the 0.5 to 2.3 s that a phone's second camera takes to its first frame.
     static let cameraStart = Duration.milliseconds(1_200)
     /// A trip to Robin's phone and back with the first frame of Robin's new crop.
     static let partnerReply = Duration.milliseconds(300)
+    /// Robin's lanes whose frames come cut to the strip ahead of Robin's message (`DeveloperCallStep.cutAhead`).
+    var cutAhead: Set<CallCameraLane> = []
     /// Inside the 0.5 to 2.3 s from Robin's `camera` message to the first frame of the camera it starts.
     static let partnerFirstFrame = Duration.milliseconds(1_000)
 
     /// The lens on each lane that has sent a frame, nil until the first change.
+    @ObservationIgnored
     private var sent: CallByLane<CallCameraLens?>?
     /// Whether Robin's phone has heard that this one sends both cameras.
+    @ObservationIgnored
     private var partnerHeardBoth: Bool?
+    @ObservationIgnored
     private var replyWanted: Bool?
     /// Robin's lanes that started and show no frame yet, each with its start.
+    @ObservationIgnored
     private var partnerStarts: [CallCameraLane: UUID] = [:]
 
     /// `session` as the phone has it right after a change, from `before` and what `runDeveloperCameras`
@@ -110,6 +117,9 @@
     private let video: CallStageVideo
     private weak var calls: CallCenter?
     private var forgets: Task<Void, Never>?
+    /// Robin's frames cut ahead of their message wait for it, as the app's feeds do (`CallEarlyCut`).
+    private var earlyCut = CallEarlyCut()
+    private var earlyCutDeadline: Task<Void, Never>?
 
     init(_ video: CallStageVideo, center: CallCenter?) {
       self.video = video
@@ -152,7 +162,23 @@
       if session.partnerCameras.states[lane] != .off {
         forgets?.cancel()
         forgets = nil
-        image = DeveloperCallStills.image(for: video, in: session)
+        let timing = (calls?.engine as? DeveloperCallEngine)?.timing
+        let ahead = timing?.cutAhead.contains(lane) == true && !session.isCrop(video)
+        let now = ProcessInfo.processInfo.systemUptime
+        earlyCut.hear(isCropped: session.partnerCameras.isCropped, at: now)
+        guard earlyCut.frame(isCut: ahead || session.isCrop(video), at: now) else {
+          earlyCutDeadline?.cancel()
+          let wait = (earlyCut.release ?? now) - now
+          earlyCutDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            show(calls?.session)
+          }
+          return
+        }
+        earlyCutDeadline?.cancel()
+        earlyCutDeadline = nil
+        image = DeveloperCallStills.image(for: video, in: session, cutTo: ahead ? session.stripShape : nil)
       } else if image != nil, forgets == nil {
         forgets = Task { [weak self] in
           try? await Task.sleep(for: PaeoniaMotion.callSlideDuration)

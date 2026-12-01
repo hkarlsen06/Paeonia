@@ -216,3 +216,68 @@ struct CallTileSlideTests {
         #expect(CallTileSlide.offset(of: right, in: stage) == CGSize(width: 590, height: 0))
     }
 }
+
+/// The partner's frames cut to this screen's strip can come before their `camera` message.
+struct CallEarlyCutTests {
+    private static let slide = CallEarlyCut.slide, deadline = CallEarlyCut.deadline
+
+    @Test func cutFramesBeforeTheMessageWaitUntilItsSlideHasMadeRoom() {
+        var cut = CallEarlyCut()
+        let shows1 = cut.frame(isCut: false, at: 0)
+        #expect(shows1)
+
+        let shows2 = cut.frame(isCut: true, at: 1)
+        #expect(!shows2)
+        cut.hear(isCropped: true, at: 1.15)
+        let shows3 = cut.frame(isCut: true, at: 1.2)
+        #expect(!shows3)
+        #expect(cut.release == 1.15 + Self.slide)
+        let shows4 = cut.frame(isCut: true, at: 1.15 + Self.slide)
+        #expect(shows4)
+        #expect(cut.release == nil)
+    }
+
+    @Test func cutFramesAfterTheMessageWaitOnlyForWhatIsLeftOfTheSlide() {
+        var cut = CallEarlyCut()
+        _ = cut.frame(isCut: false, at: 0)
+        cut.hear(isCropped: true, at: 1)
+
+        let shows5 = cut.frame(isCut: true, at: 1.1)
+        #expect(!shows5)
+        let shows6 = cut.frame(isCut: true, at: 1 + Self.slide)
+        #expect(shows6)
+        let shows7 = cut.frame(isCut: true, at: 5)
+        #expect(shows7, "a cut frame shows at once once one has")
+    }
+
+    @Test func withNoMessageCutFramesShowAfterTheDeadline() {
+        var cut = CallEarlyCut()
+        _ = cut.frame(isCut: false, at: 0)
+
+        let shows8 = cut.frame(isCut: true, at: 1)
+        #expect(!shows8)
+        #expect(cut.release == 1 + Self.deadline)
+        let shows9 = cut.frame(isCut: true, at: 1.3)
+        #expect(!shows9)
+        let shows10 = cut.frame(isCut: true, at: 1 + Self.deadline)
+        #expect(shows10)
+    }
+
+    @Test func stillCutFramesAfterAMessageOfUncutPicturesKeepShowing() {
+        var cut = CallEarlyCut()
+        cut.hear(isCropped: true, at: 0)
+        _ = cut.frame(isCut: true, at: 1)
+
+        cut.hear(isCropped: false, at: 2)
+        let shows11 = cut.frame(isCut: true, at: 2.1)
+        #expect(shows11)
+        let shows12 = cut.frame(isCut: false, at: 2.2)
+        #expect(shows12)
+    }
+
+    @Test func aFrameIsCutWhenItHasTheStripsShape() {
+        #expect(CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: 1.22))
+        #expect(!CallEarlyCut.isCut(CGSize(width: 1_080, height: 1_920), to: 1.22))
+        #expect(!CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: nil))
+    }
+}

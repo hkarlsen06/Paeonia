@@ -88,6 +88,9 @@ extension CallEngine: CallEngineActions {
         let shape = CallStripShape.sent(ratio)
         stripShape = shape
         center?.session?.stripShape = shape
+        for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].strip = shape
+        }
         run?.media?.setStripShape(shape)
     }
 
