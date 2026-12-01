@@ -275,9 +275,6 @@ nonisolated struct CallPicture: Equatable, Sendable {
     /// The lane sends, but no new frame has arrived for a moment, so the last one would stand
     /// still. The screens show it blurred instead.
     var isStalled = false
-    /// A frame of the lane's current run has shown here, since the lane last went off. A frame the
-    /// stage keeps while it closes the lane's picture belongs to the run before.
-    var showsRun = false
     /// The lane turned on with no frame of its run, and its first one has not come. On a phone it comes 0.5
     /// to 2.3 s after the `camera` message, so the stage covers the picture until then, as it covers this
     /// person's own camera while it starts.
@@ -286,15 +283,14 @@ nonisolated struct CallPicture: Equatable, Sendable {
 
 nonisolated extension CallSession {
     /// The partner's `camera` message, which the stage slides to at once (`CallTileSlide`), so the slide
-    /// answers their flip. A lane that turns on before a frame of its run has shown starts, until
-    /// `partnerFrameShown`. A frame can come before the message, and then the lane shows it from the start.
+    /// answers their flip. A lane that turns on starts, until the first frame of its run shows
+    /// (`partnerFrameShown`). A frame that comes while the lane is off is no frame of its run.
     /// A pair that gives way to the partner's (`ownPairGivingWay`) goes with this message.
     mutating func hearPartnerCameras(_ sending: CallCameraSending) {
         for lane in CallCameraLane.allCases {
-            if sending.states[lane] == .off { partnerPictures[lane].showsRun = false }
             let isOn = sending.states[lane] == .on
             let wasStarting = partnerPictures[lane].isStarting || partnerCameras.states[lane] == .off
-            partnerPictures[lane].isStarting = isOn && wasStarting && !partnerPictures[lane].showsRun
+            partnerPictures[lane].isStarting = isOn && wasStarting
         }
         partnerCameras = sending
         if sending.sendsBoth { ownPairGivingWay = nil }
@@ -302,7 +298,6 @@ nonisolated extension CallSession {
 
     /// The first frame of the partner's `lane` since it last went off shows here.
     mutating func partnerFrameShown(on lane: CallCameraLane) {
-        partnerPictures[lane].showsRun = true
         partnerPictures[lane].isStarting = false
     }
 

@@ -33,7 +33,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private var isWaitingForCamera = false
     /// The first frame after `newRun`, such as of a camera that starts again, which `onRunFrame` hears.
     @MainActor var onRunFrame: (() -> Void)?
-    @MainActor private var awaitsRunFrame = true
+    @MainActor private var awaitsRunFrame = false
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
     @MainActor var onFrameSize: ((CGSize) -> Void)?
@@ -165,7 +165,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Empties every view, such as when a call ends.
     @MainActor
     func clear() {
-        awaitsRunFrame = true
+        awaitsRunFrame = false
         cropWait?.cancel()
         cropFollow = CallCropFollow()
         watchForStalls(false)
@@ -231,8 +231,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    /// The lane's camera stopped, so its next frame is the first of a new run (`onRunFrame`), whatever
-    /// frame the views keep meanwhile.
+    /// The lane's camera turned on, so its next frame is the first of a new run (`onRunFrame`). A frame
+    /// that comes while it is off, such as a late one of the run that stopped, is none.
     @MainActor
     func newRun() {
         awaitsRunFrame = true

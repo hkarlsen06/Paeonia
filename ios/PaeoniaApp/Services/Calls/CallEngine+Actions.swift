@@ -248,7 +248,7 @@ extension CallEngine: CallEngineActions {
         CallCameraTrace.shared.watch("the partner's camera message: \(sending.states), main \(sending.main)")
         center.session?.hearPartnerCameras(sending)
         for lane in CallCameraLane.allCases {
-            if sending.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
+            if sending.states[lane] != .off, shown.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
             partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
             // A paused camera shows its own symbol instead of a blur.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
@@ -272,7 +272,7 @@ extension CallEngine: CallEngineActions {
     }
 
     /// Empties the lanes that send nothing, so a camera that starts again later does not first show a
-    /// picture from before. A lane that stops keeps its last frame until the stage has slid its picture
+    /// picture or take a shape from before. A lane that stops keeps its last frame until the stage has slid its picture
     /// away or faded it (`PaeoniaMotion.callSlideDuration`), so it never shows as a black tile.
     private func forgetPartnerLanesOff(except shown: CallCameraLane?) {
         Task { [weak self] in
@@ -280,6 +280,7 @@ extension CallEngine: CallEngineActions {
             guard let self, let states = center?.session?.partnerCameras.states else { return }
             for lane in CallCameraLane.allCases where lane != shown && states[lane] == .off {
                 partnerCameraFeeds.lanes[lane].forgetLatestFrame()
+                center?.session?.partnerPictures[lane].aspectRatio = nil
             }
         }
     }

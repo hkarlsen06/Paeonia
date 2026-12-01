@@ -135,15 +135,6 @@ struct CallPartnerCamerasHeardTests {
         #expect(session.partnerCamerasShowingFrames == Self.both)
     }
 
-    @Test func aFrameBeforeTheMessageShowsFromTheStart() {
-        var session = Self.oneCamera()
-        session.partnerFrameShown(on: .second)
-
-        session.hearPartnerCameras(Self.both)
-
-        #expect(!session.partnerPictures.second.isStarting)
-    }
-
     @Test func aRepeatedMessageKeepsTheCoverUntilTheFrame() {
         var session = Self.oneCamera()
         session.hearPartnerCameras(Self.both)
