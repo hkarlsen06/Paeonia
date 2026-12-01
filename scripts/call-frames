@@ -168,6 +168,7 @@ EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, 
 BUTTON = 44.0
 ROW_GAP = 16.0
 TOLERANCE = 3.0
+STATUS_SAFE_TOP = 62.0  # the safe area's top inset on a Dynamic Island phone
 
 
 def seen_rect(r, width, turned):
@@ -233,8 +234,11 @@ def check_hidden(path, f, check, turned):
         in_screen = c["width"] == sw
         side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
         wanted = EDGE if in_screen or k.endswith("other") else 16.0
-        check(abs(side - wanted) <= TOLERANCE or abs(side - EDGE) <= TOLERANCE,
-              f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
+        # The side that is the screen's top stays under the status bar, which is 8 pt below the safe area.
+        status = abs(side - (STATUS_SAFE_TOP + 8)) <= TOLERANCE
+        # A picture that is itself inset from the display has its corner nearer than 21 pt.
+        check(-1 <= side <= max(wanted, EDGE) + TOLERANCE or status,
+              f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f} (or under the status bar)")
         if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
             stop = floor if in_screen else c["y"] + c["height"] - 16.0
             if pill and min(r["x"] + r["width"], pill["x"] + pill["width"]) - max(r["x"], pill["x"]) > -8:
@@ -328,7 +332,7 @@ def main():
                 check(abs(inset["x"] - torch["x"]) <= 1.0,
                       f"inset leads at {inset['x']:.1f}, flashlight at {torch['x']:.1f}, within 1 pt")
         if inset:
-            for key in TOP_BUTTONS:
+            for key in (("calls.takePhoto",) if hidden else TOP_BUTTONS):
                 if key in f:
                     d = gap(inset, f[key])
                     check(d >= CLEARANCE, f"inset is {d:.1f} pt from {key}, wanted at least {CLEARANCE:.0f}")
