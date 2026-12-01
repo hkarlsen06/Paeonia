@@ -77,11 +77,6 @@ nonisolated extension CallSession {
         }
     }
 
-    /// This person's cameras as the stage draws them (`CallStageCameras.ownShown`).
-    var shownLocalCameras: CallCameraSending {
-        CallStageCameras.shown(localCameras.staged, beside: partnerCameras)
-    }
-
     /// The lens whose frames `video` shows, which is the lane's whatever the stage draws as main. Nil
     /// for a picture that is not this person's camera, or whose camera is off.
     func lens(of video: CallStageVideo) -> CallCameraLens? {

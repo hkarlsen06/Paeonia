@@ -105,8 +105,9 @@ final class CallEngine {
     /// after the call screen said it.
     var stripShape = CallStripShape.fallback
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
-    /// (`CallSession.ownPairGivingWay`), longer than their second camera takes to its first frame.
-    static let ownPairWait = Duration.seconds(3)
+    /// (`CallSession.ownPairGivingWay`): as long as the partner's second camera may take to its first
+    /// frame, and a slow round trip through the relay.
+    static let ownPairWait = CallCameras.pairFirstFrameDeadline + .seconds(1)
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?

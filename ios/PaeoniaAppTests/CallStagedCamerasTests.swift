@@ -183,6 +183,16 @@ struct CallPartnerCamerasHeardTests {
         #expect(gaveWay.pairs == .init(own: true, partner: false) && after.pairs == .init(own: false, partner: true))
         #expect(session.ownPairGivingWay == nil)
     }
+
+    /// The call screen's place pill and photo read the session as the stage draws it.
+    @Test func aPairGivingWayStillShowsAsAPairUntilThePartnersArrives() {
+        var session = Self.sendingBoth()
+        session.ownPairGivingWay = session.localCameras
+        session.localCameras = CallLocalCameras()
+
+        #expect(session.shownLocalCameras.sendsBoth)
+        #expect(session.arrangement(of: .local) == .inset(main: .local(.second), inset: .local(.first)))
+    }
 }
 
 /// A phone's second camera slides in from beyond the screen's nearer end along its longer side.

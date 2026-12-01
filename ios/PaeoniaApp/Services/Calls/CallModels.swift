@@ -291,6 +291,12 @@ nonisolated extension CallSession {
         if sending.sendsBoth { ownPairGivingWay = nil }
     }
 
+    /// This person's cameras as the stage draws them, with a pair that gives way still drawn
+    /// (`CallStageCameras.ownShown`), so the call screen's pill and photo agree with the stage.
+    var shownLocalCameras: CallCameraSending {
+        CallStageCameras.shown((ownPairGivingWay ?? localCameras).staged, beside: partnerCameras)
+    }
+
     /// The first frame of the partner's `lane` since it last went off shows here.
     mutating func partnerFrameShown(on lane: CallCameraLane) {
         partnerPictures[lane].isStarting = false

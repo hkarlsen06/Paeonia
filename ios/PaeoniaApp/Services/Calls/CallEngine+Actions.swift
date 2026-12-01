@@ -77,10 +77,12 @@ extension CallEngine: CallEngineActions {
         changeCamera(in: run) { $0.giveUpBoth() }
         if let cameras, cameras.staged.sendsBoth {
             center.session?.ownPairGivingWay = cameras
+            fillPartnersCutPictures()
             Task { [weak self] in
                 try? await Task.sleep(for: Self.ownPairWait)
                 guard let self, self.run === run, self.center?.session?.ownPairGivingWay == cameras else { return }
                 self.center?.session?.ownPairGivingWay = nil
+                fillPartnersCutPictures()
             }
         }
     }
