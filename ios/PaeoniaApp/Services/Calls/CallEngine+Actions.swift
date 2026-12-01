@@ -322,6 +322,7 @@ extension CallEngine: CallEngineActions {
         let fills = !session.shownLocalCameras.sendsBoth && !session.partnerCameras.sendsBoth
         for lane in CallCameraLane.allCases {
             partnerCameraFeeds.lanes[lane].fillsCutPictures = fills
+            partnerCameraFeeds.lanes[lane].isInStrip = session.laysOutInStrip(lane)
         }
     }
 

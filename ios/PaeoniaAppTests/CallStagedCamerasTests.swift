@@ -238,7 +238,7 @@ struct CallEarlyCutTests {
 
         let shows2 = cut.frame(isCut: true, at: 1)
         #expect(!shows2)
-        cut.hear(isCropped: true, at: 1.15)
+        cut.layOut(inStrip: true, at: 1.15)
         let shows3 = cut.frame(isCut: true, at: 1.2)
         #expect(!shows3)
         #expect(cut.release == 1.15 + Self.slide)
@@ -250,7 +250,7 @@ struct CallEarlyCutTests {
     @Test func cutFramesAfterTheMessageWaitOnlyForWhatIsLeftOfTheSlide() {
         var cut = CallEarlyCut()
         _ = cut.frame(isCut: false, at: 0)
-        cut.hear(isCropped: true, at: 1)
+        cut.layOut(inStrip: true, at: 1)
 
         let shows5 = cut.frame(isCut: true, at: 1.1)
         #expect(!shows5)
@@ -273,21 +273,60 @@ struct CallEarlyCutTests {
         #expect(shows10)
     }
 
-    @Test func stillCutFramesAfterAMessageOfUncutPicturesKeepShowing() {
+    @Test func stillCutFramesAfterTheStageLeavesTheStripKeepShowing() {
         var cut = CallEarlyCut()
-        cut.hear(isCropped: true, at: 0)
+        cut.layOut(inStrip: true, at: 0)
         _ = cut.frame(isCut: true, at: 1)
 
-        cut.hear(isCropped: false, at: 2)
+        cut.layOut(inStrip: false, at: 2)
         let shows11 = cut.frame(isCut: true, at: 2.1)
         #expect(shows11)
         let shows12 = cut.frame(isCut: false, at: 2.2)
         #expect(shows12)
     }
 
+    /// This person flipped to both cameras, so the stage pressed Robin's lone camera into the strip at the tap,
+    /// before Robin's cut frames came.
+    @Test func cutFramesForALaneTheStageAlreadySlidIntoTheStripWaitOnlyForTheSlide() {
+        var cut = CallEarlyCut()
+        _ = cut.frame(isCut: false, at: 0)
+        cut.layOut(inStrip: true, at: 1)
+
+        let shows13 = cut.frame(isCut: true, at: 1 + Self.slide + 0.01)
+        #expect(shows13)
+    }
+
+    @Test func theHoldArmsAgainForEachChange() {
+        var cut = CallEarlyCut()
+        cut.layOut(inStrip: true, at: 0)
+        _ = cut.frame(isCut: true, at: 0.5)
+        cut.layOut(inStrip: false, at: 1)
+        _ = cut.frame(isCut: false, at: 1.1)
+
+        let shows14 = cut.frame(isCut: true, at: 2)
+        #expect(!shows14)
+        cut.layOut(inStrip: true, at: 2.1)
+        #expect(cut.release == 2.1 + Self.slide)
+    }
+
+    @Test func aNewRunHoldsNothingFromTheRunBefore() {
+        var cut = CallEarlyCut()
+        _ = cut.frame(isCut: false, at: 0)
+        _ = cut.frame(isCut: true, at: 1)
+
+        cut.forget()
+
+        #expect(cut.release == nil)
+    }
+
     @Test func aFrameIsCutWhenItHasTheStripsShape() {
         #expect(CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: 1.22))
         #expect(!CallEarlyCut.isCut(CGSize(width: 1_080, height: 1_920), to: 1.22))
         #expect(!CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: nil))
+    }
+
+    /// A camera shown small sends 640x480 uncut, which on an iPad whose strip is about 4:3 has the strip's shape.
+    @Test func aStripInACamerasOwnShapeSaysNothingAboutACut() {
+        #expect(!CallEarlyCut.isCut(CGSize(width: 640, height: 480), to: 1.33))
     }
 }

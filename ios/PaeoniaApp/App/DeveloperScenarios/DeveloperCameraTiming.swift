@@ -163,10 +163,11 @@
         forgets?.cancel()
         forgets = nil
         let timing = (calls?.engine as? DeveloperCallEngine)?.timing
-        let ahead = timing?.cutAhead.contains(lane) == true && !session.isCrop(video)
+        let inStrip = session.laysOutInStrip(lane)
+        let ahead = timing?.cutAhead.contains(lane) == true && !inStrip
         let now = ProcessInfo.processInfo.systemUptime
-        earlyCut.hear(isCropped: session.partnerCameras.isCropped, at: now)
-        guard earlyCut.frame(isCut: ahead || session.isCrop(video), at: now) else {
+        earlyCut.layOut(inStrip: inStrip, at: now)
+        guard earlyCut.frame(isCut: ahead || (inStrip && session.isCrop(video)), at: now) else {
           earlyCutDeadline?.cancel()
           let wait = (earlyCut.release ?? now) - now
           earlyCutDeadline = Task { [weak self] in

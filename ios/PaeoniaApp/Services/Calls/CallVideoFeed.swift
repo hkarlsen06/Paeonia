@@ -35,6 +35,15 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor var onRunFrame: (() -> Void)?
     /// The strip this screen asks the partner to cut to, for one of their lanes (`CallEarlyCut`).
     @MainActor var strip: CGFloat?
+    /// The stage lays this partner lane out in the strip (`CallSession.laysOutInStrip`), so frames cut to it
+    /// fit as they come once its slide is over (`CallEarlyCut`).
+    @MainActor var isInStrip = false {
+        didSet {
+            guard isInStrip != oldValue else { return }
+            earlyCut.layOut(inStrip: isInStrip, at: ProcessInfo.processInfo.systemUptime)
+            waitForEarlyCut()
+        }
+    }
     @MainActor private var earlyCut = CallEarlyCut()
     @MainActor private var heldFrame: LatestFrame?
     @MainActor private var earlyCutDeadline: Task<Void, Never>?
@@ -107,8 +116,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// The sender cuts the frames to a shape (`isCrop`) or stops, from the frame it sends next.
     @MainActor
     func setCrop(_ isCrop: Bool) {
-        earlyCut.hear(isCropped: isCrop, at: ProcessInfo.processInfo.systemUptime)
-        waitForEarlyCut()
         guard let shown = cropFollow.request(isCrop, frameSize: frameSize) else {
             cropWait?.cancel()
             cropWait = isCrop == cropFollow.shown ? nil : Task { [weak self] in
@@ -198,10 +205,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func clear() {
         awaitsRunFrame = false
-        earlyCut = CallEarlyCut()
-        heldFrame = nil
-        earlyCutDeadline?.cancel()
-        earlyCutDeadline = nil
+        isInStrip = false
         cropWait?.cancel()
         cropFollow = CallCropFollow()
         watchForStalls(false)
@@ -213,6 +217,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func forgetLatestFrame(keepingViews: Bool = false) {
         if !keepingViews { for view in liveViews { view.flush() } }
+        dropHeldFrame()
         frameSize = .zero
         latest = nil
         history?.clear()
@@ -272,6 +277,16 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func newRun() {
         awaitsRunFrame = true
+        dropHeldFrame()
+    }
+
+    /// A frame held from before a new run or a forget would show a stale picture and count as the run's first.
+    @MainActor
+    private func dropHeldFrame() {
+        earlyCut.forget()
+        heldFrame = nil
+        earlyCutDeadline?.cancel()
+        earlyCutDeadline = nil
     }
 
     /// Holds the picture still while the camera switches.

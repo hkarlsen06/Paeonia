@@ -105,6 +105,14 @@ nonisolated extension CallSession {
         return !shownLocalCameras.sendsBoth && isCrop(video)
     }
 
+    /// The stage lays the partner's `lane` out in the strip: the other of their two cameras, or their lone
+    /// camera beside this person's two.
+    func laysOutInStrip(_ lane: CallCameraLane) -> Bool {
+        partnerCameras.sendsBoth
+            ? lane != partnerCameras.main
+            : lane == partnerCameras.main && shownLocalCameras.sendsBoth
+    }
+
     /// The shape the partner's lone camera sends uncut, as their phone is held.
     var partnerUncutRatio: CGFloat { partnerIsTurned ? 16 / 9 : 9 / 16 }
 
