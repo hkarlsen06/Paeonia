@@ -12,8 +12,9 @@ import Foundation
 /// strip in a shape a camera sends uncut says nothing (`isCut`).
 nonisolated struct CallEarlyCut: Equatable, Sendable {
     static let deadline: TimeInterval = 0.4
-    /// How long the slide takes to give the tile the strip's shape (`PaeoniaMotion.callSlide`).
-    static let slide: TimeInterval = 0.35
+    /// How long the slide takes to give the tile the strip's shape (`PaeoniaMotion.callSlide`). A held
+    /// frame shows then, so its reframe (`CallReframe`) eases in with the end of the slide, not after it.
+    static let slide = PaeoniaMotion.callSlideShaped
     /// The shapes a camera sends uncut, upright and on its side: 16:9, and 4:3 while it captures small.
     private static let uncutShapes: [CGFloat] = [9 / 16, 16 / 9, 3 / 4, 4 / 3]
 
