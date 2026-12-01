@@ -24,6 +24,7 @@ extension MainTabView {
                 .accessibilityIdentifier("mainTab.\(tab.rawValue)")
             }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .revealedAfterPassThrough(self)
         .paeoniaBanner(
             bannerCenter,
