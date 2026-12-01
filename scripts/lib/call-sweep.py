@@ -191,11 +191,13 @@ def label(path, identifier):
 
 
 def check_text_cover(path, f, fail):
-    """No small picture covers a line of text it does not hold, such as the partner's name, time or place."""
+    """No small picture covers a line of text it does not hold, such as the partner's name, time or place. A
+    picture that spans the screen's width or height is big, even a narrow one shown whole, and lies under the
+    text, as call-frames --hidden counts small pictures."""
     width, height = screen(path)
     texts = [n for n in nodes(path) if n.get("type") == "StaticText" and not n.get("identifier") and "rect" in n]
     for k, r in pictures(f).items():
-        if area(r) >= 0.3 * width * height:
+        if area(r) >= 0.3 * width * height or r["width"] >= 0.9 * width or r["height"] >= 0.9 * height:
             continue
         for n in texts:
             t = n["rect"]
