@@ -214,7 +214,10 @@ nonisolated extension CallTileArrangement {
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
         if let fallen = anchor.fallen {
-            let clear = main.intersection(room)
+            // As far in from its picture's edges as from the display's, so it never sits flush on a picture
+            // that starts mid-screen.
+            let edgeIn = CallHiddenCorners.edge
+            let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(room)
             let corner = clear.isNull || clear.isEmpty ? main : clear
             // The corner that is nearer the display's side. A picture that reaches both takes `edge`.
             let gapBefore = main.minX - fallen.screen.minX, gapAfter = fallen.screen.maxX - main.maxX
@@ -223,9 +226,13 @@ nonisolated extension CallTileArrangement {
                 x: leads ? corner.minX : corner.maxX - size.width,
                 y: leads ? corner.minY : max(corner.minY, fallen.trailingTop),
                 width: size.width, height: size.height)
+            // Concentric with its picture's top corner, which is the display's where the picture reaches it.
+            let mainRadii = CallDisplayCorner.radii(
+                of: main, in: fallen.screen, display: fallen.displayRadius, small: Self.splitRadius)
             let radii = CallDisplayCorner.radii(
-                of: frame, in: fallen.screen, display: fallen.displayRadius, small: size.width * insetRadiusShare)
-            let radius = max(radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing)
+                of: frame, in: main, display: leads ? mainRadii.topLeading : mainRadii.topTrailing,
+                small: size.width * insetRadiusShare)
+            let radius = leads ? radii.topLeading : radii.topTrailing
             let rounded = min(radius, min(size.width, size.height) / 2)
             return Cell(video: video, frame: frame, cornerRadius: rounded, isInset: true)
         }
