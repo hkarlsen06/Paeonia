@@ -7,21 +7,24 @@ import UIKit
 /// show sits where the frame before drew it, and then eases to its own framing with the call's spring. Without it
 /// the face changed size in one frame. Reduce Motion fades instead.
 nonisolated struct CallReframe: Equatable, Sendable {
-    /// Width over height of a picture as it stands upright, and whether its view shows it whole or fills.
+    /// Width over height of a picture as it stands upright, whether its view shows it whole or fills, and
+    /// whether it is cut.
     struct Picture: Equatable, Sendable {
         var shape: CGFloat
         var showsWhole: Bool
+        var isCut: Bool
     }
 
     let old: Picture
     let new: Picture
-    /// The shape of the camera's uncut picture, of which a cut one is a window.
+    /// The shape of the camera's uncut picture, of which a cut one is a window: the uncut picture's own, or
+    /// between two cuts the `camera`'s whole picture as the new one stands.
     let uncut: CGFloat
 
-    init(_ old: Picture, _ new: Picture, uncut: CGFloat) {
+    init(_ old: Picture, _ new: Picture, camera: CGFloat) {
         self.old = old
         self.new = new
-        self.uncut = uncut
+        uncut = !old.isCut ? old.shape : !new.isCut ? new.shape : camera
     }
 
     /// How much larger than its own framing the new picture first draws in a view of `size`.

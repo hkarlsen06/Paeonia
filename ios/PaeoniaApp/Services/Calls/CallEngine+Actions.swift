@@ -94,6 +94,7 @@ extension CallEngine: CallEngineActions {
         for lane in CallCameraLane.allCases {
             partnerCameraFeeds.lanes[lane].strip = shape
         }
+        followPartnerCrops()
         run?.media?.setStripShape(shape)
     }
 
@@ -265,10 +266,10 @@ extension CallEngine: CallEngineActions {
         fillPartnersCutPictures()
         for lane in CallCameraLane.allCases {
             if sending.states[lane] != .off, shown.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
-            partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
             // A paused camera shows its own symbol instead of a blur.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
         }
+        followPartnerCrops()
         // A lane that sends no frames, such as a paused one, has none to wait for.
         if sending.states[sending.main] == .on {
             // The lane on screen keeps its last frame until the new main lane's first one replaces it.
@@ -285,6 +286,16 @@ extension CallEngine: CallEngineActions {
         updatePictureInPicture()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
+    }
+
+    /// The partner's lanes take the crops of their `camera` message and this screen's strip, so a swap or a new
+    /// strip eases the face into its new cut (`CallReframe`).
+    private func followPartnerCrops() {
+        guard let sending = center?.session?.partnerCameras else { return }
+        let crops = sending.crops(strip: stripShape)
+        for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].setCrop(crops[lane])
+        }
     }
 
     /// Empties the lanes that send nothing, so a camera that starts again later does not first show a
@@ -316,8 +327,9 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
         CallCameraTrace.shared.mark("this phone's cameras changed on screen")
         center.session?.localCameras = cameras
+        let crops = cameras.crops
         for lane in CallCameraLane.allCases {
-            localCameraFeeds.lanes[lane].setCrop(cameras.sending.isCropped)
+            localCameraFeeds.lanes[lane].setCrop(crops[lane])
         }
         localCameraFeeds.setMainLane(cameras.sending.main)
         fillPartnersCutPictures()

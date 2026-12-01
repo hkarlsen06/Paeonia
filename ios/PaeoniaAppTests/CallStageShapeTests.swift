@@ -322,54 +322,106 @@ struct CallDisplayCornerTests {
 }
 
 struct CallCropFollowTests {
+    private typealias Change = CallCropFollow.Change
+    private static let strip = CallCameraCrop.strip(1.22)
     private static let cut = CGSize(width: 1_080, height: 1_440)
     private static let whole = CGSize(width: 1_080, height: 1_920)
+    private static let stripCut = CGSize(width: 1_080, height: 886)
 
     @Test func aChangeWithNoFrameShowingAppliesAtOnce() {
         var follow = CallCropFollow()
 
-        #expect(follow.request(true, frameSize: .zero) == true)
-        #expect(follow.shown)
+        #expect(follow.request(.main, frameSize: .zero) == Change(old: nil, new: .main))
+        #expect(follow.shown == .main)
     }
 
-    @Test func aChangeWaitsForTheFirstFrameOfAnotherShape() {
+    @Test func uncutFramesTurnCutWithTheFirstFrameOfAnotherShape() {
         var follow = CallCropFollow()
-        _ = follow.request(true, frameSize: .zero)
 
-        #expect(follow.request(false, frameSize: Self.cut) == nil)
-        #expect(follow.shown)
+        #expect(follow.request(Self.strip, frameSize: Self.whole) == nil)
+        #expect(follow.frameShown(size: Self.whole) == nil)
+        #expect(follow.shown == nil)
+        #expect(follow.frameShown(size: Self.stripCut) == Change(old: nil, new: Self.strip))
+        #expect(follow.shown == Self.strip)
+    }
+
+    @Test func cutFramesTurnUncutWithTheFirstFrameOfAnotherShape() {
+        var follow = CallCropFollow()
+        _ = follow.request(.main, frameSize: .zero)
+
+        #expect(follow.request(nil, frameSize: Self.cut) == nil)
+        #expect(follow.shown == .main)
         #expect(follow.frameShown(size: Self.cut) == nil)
-        #expect(follow.frameShown(size: Self.whole) == false)
-        #expect(!follow.shown)
+        #expect(follow.frameShown(size: Self.whole) == Change(old: .main, new: nil))
+        #expect(follow.shown == nil)
+    }
+
+    /// A tap on the inset swaps the main camera, so each lane goes from one cut to the other and stays cut.
+    @Test func aSwapFromOneCutToAnotherChangesWithTheFirstFrameOfTheNewCut() {
+        var follow = CallCropFollow()
+        _ = follow.request(.main, frameSize: .zero)
+
+        #expect(follow.request(Self.strip, frameSize: Self.cut) == nil)
+        #expect(follow.frameShown(size: Self.cut) == nil)
+        #expect(follow.shown == .main)
+        #expect(follow.frameShown(size: Self.stripCut) == Change(old: .main, new: Self.strip))
+        #expect(follow.shown == Self.strip)
+    }
+
+    /// A strip of another shape is a new cut too, such as the partner's after this screen turns.
+    @Test func aNewStripIsAChangeOfCut() {
+        var follow = CallCropFollow()
+        _ = follow.request(.strip(4.0 / 3), frameSize: .zero)
+
+        #expect(follow.request(Self.strip, frameSize: CGSize(width: 1_080, height: 810)) == nil)
+        #expect(follow.frameShown(size: Self.stripCut) == Change(old: .strip(4.0 / 3), new: Self.strip))
+    }
+
+    /// The sender stalls after the swap, so no frame of the new cut comes. The next frame applies the cut once
+    /// the wait is over and draws at its own framing, because it shows the same part of the camera as before.
+    @Test func aCutWhoseFrameNeverComesAppliesAtTheNextFramesOwnScale() {
+        var follow = CallCropFollow()
+        _ = follow.request(.main, frameSize: .zero)
+        _ = follow.request(Self.strip, frameSize: Self.cut)
+
+        follow.waitIsOver()
+        let change = follow.frameShown(size: Self.cut)
+
+        #expect(change == Change(old: .main, new: Self.strip))
+        let picture = CallReframe.Picture(shape: 0.75, showsWhole: true, isCut: true)
+        let reframe = CallReframe(picture, picture, camera: 9.0 / 16)
+        #expect(reframe.scale(in: CGSize(width: 402, height: 330)) == 1)
+        #expect(follow.frameShown(size: Self.stripCut) == nil)
     }
 
     @Test func aSmallerFrameOfTheOldShapeKeepsWaiting() {
         var follow = CallCropFollow()
-        _ = follow.request(true, frameSize: .zero)
-        _ = follow.request(false, frameSize: Self.cut)
+        _ = follow.request(.main, frameSize: .zero)
+        _ = follow.request(nil, frameSize: Self.cut)
 
         #expect(follow.frameShown(size: CGSize(width: 540, height: 720)) == nil)
-        #expect(follow.shown)
+        #expect(follow.shown == .main)
     }
 
     @Test func aWaitThatIsOverAppliesWithTheNextFrameNotTheOneShowing() {
         var follow = CallCropFollow()
-        _ = follow.request(true, frameSize: .zero)
-        _ = follow.request(false, frameSize: Self.cut)
+        _ = follow.request(.main, frameSize: .zero)
+        _ = follow.request(nil, frameSize: Self.cut)
 
         follow.waitIsOver()
-        #expect(follow.shown)
-        #expect(follow.frameShown(size: Self.cut) == false)
-        #expect(!follow.shown)
+        #expect(follow.shown == .main)
+        #expect(follow.frameShown(size: Self.cut) == Change(old: .main, new: nil))
+        #expect(follow.shown == nil)
     }
 
     @Test func aChangeBackBeforeItAppliesCancelsTheWait() {
         var follow = CallCropFollow()
-        _ = follow.request(true, frameSize: .zero)
-        _ = follow.request(false, frameSize: Self.cut)
-        _ = follow.request(true, frameSize: Self.cut)
+        _ = follow.request(.main, frameSize: .zero)
+        _ = follow.request(Self.strip, frameSize: Self.cut)
+        _ = follow.request(.main, frameSize: Self.cut)
 
-        #expect(follow.frameShown(size: Self.whole) == nil)
-        #expect(follow.shown)
+        #expect(follow.intended == .main)
+        #expect(follow.frameShown(size: Self.stripCut) == nil)
+        #expect(follow.shown == .main)
     }
 }

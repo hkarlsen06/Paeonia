@@ -290,6 +290,14 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
     var sendsBoth: Bool {
         states.firstLane { $0 == .off } == nil
     }
+
+    /// The crop of each lane's pictures (`CallCameraPlan.crop`), as the screen that asked for `strip` knows it.
+    func crops(strip: CGFloat) -> CallByLane<CallCameraCrop?> {
+        CallByLane { lane in
+            guard isCropped else { return nil }
+            return sendsBoth ? .ofBothCameras(isMain: lane == main, strip: strip) : .strip(strip)
+        }
+    }
 }
 
 /// This phone's cameras: what they do under the conditions, and what each lane sends.
@@ -317,6 +325,11 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
         }
         staged.main = planned.firstLane { $0 == main } ?? sending.main
         return staged
+    }
+
+    /// The crop each lane's frames come in (`CallCameraPlan.crops`).
+    var crops: CallByLane<CallCameraCrop?> {
+        plan.crops(of: CallByLane { CallOwnLane(planned: planned[$0], sending: lenses[$0]) })
     }
 
     /// The plan puts a lens on `lane` that has sent no frame there yet.

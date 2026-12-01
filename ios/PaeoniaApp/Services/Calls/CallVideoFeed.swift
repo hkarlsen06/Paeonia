@@ -17,9 +17,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     private var poolFormat: OSType = 0
 
     @MainActor private var views: [WeakVideoView] = []
-    /// The pictures on screen come from a crop the sender chose (`CallCameraPlan.cropsPictures`,
-    /// `CallCameraSending.isCropped`), so the views show each whole instead of filling their tile. A change
-    /// of intent shows with the first frame of the new shape (`CallCropFollow`), and `onCropShown` says it.
+    /// The crop the sender cut the pictures on screen to (`CallCameraPlan.crops`, `CallCameraSending.crops`), so
+    /// the views show each whole instead of filling their tile. A change of crop shows with the first frame of
+    /// the new shape (`CallCropFollow`), and `onCropShown` says when the pictures turn cut or uncut.
     @MainActor private var cropFollow = CallCropFollow()
     @MainActor var onCropShown: ((Bool) -> Void)?
     @MainActor private var cropWait: Task<Void, Never>?
@@ -63,6 +63,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let sample: CallVideoSample
         let rotation: LKRTCVideoRotation
         let size: CGSize
+        /// Width over height of the camera's whole picture as the frame stands (`CallReframe`).
+        let camera: CGFloat
     }
 
     /// True when frames stop for longer than `CallFrameGaps` allows, false when they come again.
@@ -113,19 +115,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return CGPoint(x: min(max(unturned.x, 0), 1), y: min(max(unturned.y, 0), 1))
     }
 
-    /// The sender cuts the frames to a shape (`isCrop`) or stops, from the frame it sends next.
+    /// The sender cuts the frames to `crop`, or stops cutting them, from the frame it sends next.
     @MainActor
-    func setCrop(_ isCrop: Bool) {
-        guard let shown = cropFollow.request(isCrop, frameSize: frameSize) else {
-            cropWait?.cancel()
-            cropWait = isCrop == cropFollow.shown ? nil : Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, let self else { return }
-                cropFollow.waitIsOver()
-            }
+    func setCrop(_ crop: CallCameraCrop?) {
+        guard crop != cropFollow.intended else { return }
+        cropWait?.cancel()
+        cropWait = nil
+        if let change = cropFollow.request(crop, frameSize: frameSize) {
+            cropShown(change)
             return
         }
-        cropShown(shown)
+        guard cropFollow.intended != cropFollow.shown else { return }
+        cropWait = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            cropFollow.waitIsOver()
+        }
     }
 
     /// Shows the held frame when its wait is over, in case no newer frame comes first.
@@ -139,7 +144,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         earlyCutDeadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, release - ProcessInfo.processInfo.systemUptime)))
             guard !Task.isCancelled, let self, let frame = heldFrame else { return }
-            show(frame.sample, rotation: frame.rotation, size: frame.size)
+            show(frame)
         }
     }
 
@@ -151,15 +156,25 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    @MainActor private var showsWhole: Bool { cropFollow.shown && !fillsCutPictures }
+    @MainActor private var showsWhole: Bool { cropFollow.shown != nil && !fillsCutPictures }
+
+    /// The newest frame as the views show it (`CallReframe`).
+    @MainActor private var shownPicture: CallReframe.Picture? {
+        latest.map {
+            CallReframe.Picture(
+                shape: $0.size.width / $0.size.height, showsWhole: showsWhole, isCut: cropFollow.shown != nil)
+        }
+    }
 
     @MainActor
-    private func cropShown(_ isCrop: Bool?) {
-        guard let isCrop else { return }
+    private func cropShown(_ change: CallCropFollow.Change?) {
+        guard let change else { return }
         cropWait?.cancel()
         cropWait = nil
         for view in liveViews { view.showsWhole = showsWhole }
-        onCropShown?(isCrop)
+        if (change.old != nil) != (change.new != nil) {
+            onCropShown?(change.new != nil)
+        }
     }
 
     @MainActor
@@ -265,11 +280,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let size = isQuarterTurn
             ? CGSize(width: Int(frame.height), height: Int(frame.width))
             : CGSize(width: Int(frame.width), height: Int(frame.height))
+        let camera = Self.cameraShape(of: frame, quarterTurn: isQuarterTurn)
+        let next = LatestFrame(sample: sample, rotation: rotation, size: size, camera: camera)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                self.show(sample, rotation: rotation, size: size)
+                self.show(next)
             }
         }
+    }
+
+    /// This phone's own frames are a window of the camera's buffer (`CallCameraCrop.crop`), so the buffer gives
+    /// the camera's whole picture. The partner's come cut, so theirs is the 16:9 the capture picks
+    /// (`CallCameras.format`), tall while the frame stands turned.
+    private static func cameraShape(of frame: LKRTCVideoFrame, quarterTurn: Bool) -> CGFloat {
+        let whole = (frame.buffer as? LKRTCCVPixelBuffer).flatMap { $0.requiresCropping() ? $0.pixelBuffer : nil }
+        let shape = whole.map { CGFloat(CVPixelBufferGetWidth($0)) / CGFloat(CVPixelBufferGetHeight($0)) } ?? 16 / 9
+        return quarterTurn ? 1 / shape : shape
     }
 
     /// The lane's camera turned on, so its next frame is the first of a new run (`onRunFrame`). A frame
@@ -303,37 +329,36 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     }
 
     @MainActor
-    private func show(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, size: CGSize) {
+    private func show(_ frame: LatestFrame) {
         guard !isWaitingForCamera else { return }
         if stallWatch != nil {
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
         }
         let now = ProcessInfo.processInfo.systemUptime
+        let size = frame.size
         guard earlyCut.frame(isCut: CallEarlyCut.isCut(size, to: strip), at: now) else {
-            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
+            heldFrame = frame
             waitForEarlyCut()
             return
         }
         heldFrame = nil
         earlyCutDeadline?.cancel()
         earlyCutDeadline = nil
-        let before = latest.map { CallReframe.Picture(shape: $0.size.width / $0.size.height, showsWhole: showsWhole) }
+        let before = shownPicture
         if size != frameSize {
             frameSize = size
             onFrameSize?(size)
         }
-        latest = LatestFrame(sample: sample, rotation: rotation, size: size)
-        let crop = cropFollow.frameShown(size: size)
-        cropShown(crop)
-        let reframe = crop.flatMap { cuts in
-            before.map { before in
-                let after = CallReframe.Picture(shape: size.width / size.height, showsWhole: showsWhole)
-                return CallReframe(before, after, uncut: cuts ? before.shape : after.shape)
-            }
+        latest = frame
+        let change = cropFollow.frameShown(size: size)
+        cropShown(change)
+        var reframe: CallReframe?
+        if change != nil, let before, let after = shownPicture {
+            reframe = CallReframe(before, after, camera: frame.camera)
         }
         for view in liveViews {
-            view.enqueue(sample, rotation: rotation, reframe: reframe)
+            view.enqueue(frame.sample, rotation: frame.rotation, reframe: reframe)
         }
         if awaitsRunFrame {
             awaitsRunFrame = false

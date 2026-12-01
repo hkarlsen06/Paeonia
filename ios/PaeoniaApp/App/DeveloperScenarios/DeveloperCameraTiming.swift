@@ -210,9 +210,9 @@
             old.size.height > 0, image.size.height > 0, uncut.size.height > 0
       else { return }
       let reframe = CallReframe(
-        CallReframe.Picture(shape: old.size.width / old.size.height, showsWhole: false),
-        CallReframe.Picture(shape: image.size.width / image.size.height, showsWhole: false),
-        uncut: uncut.size.width / uncut.size.height)
+        CallReframe.Picture(shape: old.size.width / old.size.height, showsWhole: false, isCut: shownCut != nil),
+        CallReframe.Picture(shape: image.size.width / image.size.height, showsWhole: false, isCut: cut != nil),
+        camera: uncut.size.width / uncut.size.height)
       reframe.play(on: layer, in: picture.layer.presentation()?.bounds.size ?? picture.bounds.size)
     }
   }
