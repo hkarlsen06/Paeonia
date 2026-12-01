@@ -35,6 +35,15 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
         }
     }
 
+    /// The lane's camera stopped. Frames still on their way go nowhere, and the call's source is let go.
+    func stop() {
+        lock.withLock {
+            run.stopped()
+            source = nil
+            onFirstFrame = nil
+        }
+    }
+
     func withRun<Result>(_ body: (inout CallLaneRun) -> Result) -> Result {
         lock.withLock { body(&run) }
     }

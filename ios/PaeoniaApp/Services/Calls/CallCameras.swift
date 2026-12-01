@@ -231,7 +231,7 @@ final class CallCameras {
         }
         lanes[lane] = Lane()
         guard let (capturer, frames) = CallCapturers.made[lane] else { return }
-        frames.withRun { $0.stopped() }
+        frames.stop()
         capturer.stopCapture()
     }
 
