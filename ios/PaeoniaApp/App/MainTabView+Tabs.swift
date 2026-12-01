@@ -24,7 +24,8 @@ extension MainTabView {
                 .accessibilityIdentifier("mainTab.\(tab.rawValue)")
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // Us keeps the whole bar while scrolling, at the developer's request (2026-12-01).
+        .tabBarMinimizeBehavior(selection.wrappedValue == .us ? .never : .onScrollDown)
         .revealedAfterPassThrough(self)
         .paeoniaBanner(
             bannerCenter,
