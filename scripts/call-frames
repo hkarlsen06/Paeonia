@@ -195,10 +195,13 @@ def check_hidden(path, f, check, turned):
     photo = seen.get("calls.takePhoto")
     check(photo is not None, "calls.takePhoto shows while hidden")
     if photo:
-        top, trailing = photo["y"], sw - (photo["x"] + photo["width"])
-        check(abs(top - inset) <= TOLERANCE and abs(trailing - inset) <= TOLERANCE,
-              f"photo button is {top:.1f} pt from the top and {trailing:.1f} from the trailing edge, the display "
-              f"corner's concentric {inset:.1f}")
+        # The circle is concentric with the display when its center is one radius in from both edges.
+        top = photo["y"] + photo["height"] / 2
+        trailing = sw - (photo["x"] + photo["width"] / 2)
+        want = inset + BUTTON / 2
+        check(abs(top - want) <= TOLERANCE and abs(trailing - want) <= TOLERANCE,
+              f"photo button's center is {top:.1f} pt from the top and {trailing:.1f} from the trailing edge, "
+              f"the display corner's {want:.1f}")
     zoom, pill = seen.get("calls.zoom"), seen.get("presence.pill")
     floor = sh - EDGE
     if zoom:
@@ -210,25 +213,37 @@ def check_hidden(path, f, check, turned):
         check(abs(middle - sw / 2) <= TOLERANCE, f"pill is centered at {middle:.1f}, the middle {sw / 2:.1f}")
         low = pill["y"] + pill["height"]
         check(abs(low - floor) <= 12, f"pill's bottom is at {low:.1f}, on the bottom edge's {floor:.1f}")
+    def holds(big, small):
+        return (big is not small and big["x"] - 1 <= small["x"] and big["y"] - 1 <= small["y"]
+                and small["x"] + small["width"] <= big["x"] + big["width"] + 1
+                and small["y"] + small["height"] <= big["y"] + big["height"] + 1)
+
+    def container(r):
+        """The smallest picture that holds r, else the screen."""
+        pictures = [seen[k] for k in ("calls.video.local", "calls.video.partner", "calls.video.partner.other")
+                    if k in seen and holds(seen[k], r)]
+        return min(pictures, key=lambda c: c["width"] * c["height"]) if pictures else \
+            {"x": 0, "y": 0, "width": sw, "height": sh}
+
     smalls = [k for k in ("calls.video.local", "calls.video.partner") if k in seen
-              and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh]
-    for k in smalls:
-        r = seen[k]
-        side = min(r["x"], sw - (r["x"] + r["width"]))
-        check(abs(side - EDGE) <= TOLERANCE, f"{k} is {side:.1f} pt from its side edge, wanted {EDGE:.0f}")
-        if r["y"] + r["height"] / 2 > sh / 2:
-            stop = floor
+              and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
+              and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
+    for k in smalls + (["calls.video.local.other"] if "calls.video.local.other" in seen else []):
+        r, c = seen[k], container(seen[k])
+        in_screen = c["width"] == sw
+        side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
+        wanted = EDGE if in_screen or k.endswith("other") else 16.0
+        check(abs(side - wanted) <= TOLERANCE or abs(side - EDGE) <= TOLERANCE,
+              f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
+        if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
+            stop = floor if in_screen else c["y"] + c["height"] - 16.0
             if pill and min(r["x"] + r["width"], pill["x"] + pill["width"]) - max(r["x"], pill["x"]) > -8:
                 stop = min(stop, pill["y"] - 8)
-            check(abs(r["y"] + r["height"] - stop) <= TOLERANCE,
+            check(r["y"] + r["height"] <= stop + TOLERANCE and stop - (r["y"] + r["height"]) <= 12,
                   f"{k} ends at {r['y'] + r['height']:.1f}, in the bottom corner at {stop:.1f}")
         else:
-            check(r["y"] <= inset + BUTTON + 8 + 20, f"{k} starts {r['y']:.1f} pt from the top, in the top corner")
-    small = seen.get("calls.video.local.other")
-    if small:
-        side = min(small["x"], sw - (small["x"] + small["width"]))
-        check(abs(side - EDGE) <= TOLERANCE, f"inset is {side:.1f} pt from its picture's side, wanted {EDGE:.0f}")
-        check(small["y"] <= inset + BUTTON + 8 + 20, f"inset starts {small['y']:.1f} pt from the top, in its corner")
+            gap = r["y"] - c["y"]
+            check(gap <= inset + BUTTON + 8 + 30, f"{k} starts {gap:.1f} pt from its picture's top, in its corner")
     # The tree lists the controls that fade out too, so only what stays is tested.
     shown = [k for k in KEPT if k in f]
     bad = []

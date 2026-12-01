@@ -138,8 +138,15 @@ struct CallScreen: View {
             pillClearance: pillClearance)
     }
 
+    /// The whole display: `screenSize` leaves out the safe area.
+    private var displaySize: CGSize {
+        CGSize(
+            width: screenSize.width + safeArea.leading + safeArea.trailing,
+            height: screenSize.height + safeArea.top + safeArea.bottom)
+    }
+
     private var displayRadius: CGFloat {
-        CallDisplayCorner.radius(of: screenSize)
+        CallDisplayCorner.radius(of: displaySize)
     }
 
     /// A pill that would share the bottom edge with a preview in a bottom corner lifts the preview above it.
@@ -148,7 +155,7 @@ struct CallScreen: View {
               placePillSize.width > 0
         else { return 0 }
         let width = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways).width }.max() ?? 0
-        let room = turn.asSeen(screenSize).width / 2 - CallHiddenCorners.edge - width
+        let room = turn.asSeen(displaySize).width / 2 - CallHiddenCorners.edge - width
         let overlaps = placePillSize.width / 2 + PaeoniaSpacing.space8 > room
         return overlaps ? placePillSize.height + PaeoniaSpacing.space8 : 0
     }

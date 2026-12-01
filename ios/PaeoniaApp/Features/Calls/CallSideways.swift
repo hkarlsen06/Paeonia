@@ -207,13 +207,16 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
                 .opacity(showsHUD ? 1 : 0)
                 .accessibilityHidden(!showsHUD)
             if let placePill {
-                CallPlacePill(content: placePill, open: openPlace)
-                    .transition(.opacity)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(callTurnedHUDSpace)) } action: {
-                        shownPill = $0
-                        pillSize = $0.size
-                    }
-                    .offset(pillOffset(in: seen))
+                // The slot measures where the bar puts the pill, which the offset does not move.
+                ZStack {
+                    CallPlacePill(content: placePill, open: openPlace)
+                        .offset(pillOffset(in: seen))
+                }
+                .transition(.opacity)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(callTurnedHUDSpace)) } action: {
+                    shownPill = $0
+                    pillSize = $0.size
+                }
             }
             Spacer(minLength: 0)
             buttons(captureOffset(trailing: insets.trailing, top: insets.top))
