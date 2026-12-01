@@ -24,7 +24,8 @@ they send both, sits in that corner as seen: of the screen for a preview, of the
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left): the photo button within 3 pt of the display corner's concentric
-inset from the top and trailing edges, no flip or turn button, the zoom slider 21 pt from the bottom edge, the pill
+inset from the top and trailing edges, no turn button, the flip button and the flashlight only beside the back camera's
+zoom slider, which is 21 pt from the bottom edge, the pill
 centered above it, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
 is low, the inset 21 pt in its picture, and none of these overlapping.
 --same-flip: the flip button is at one frame, within 1 pt, in every file given. Pass the files of one
@@ -51,7 +52,8 @@ PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.oth
             "calls.video.partnerScreen")
 
 # What stays on screen while the controls are hidden.
-KEPT = ("calls.takePhoto", "calls.zoom", "presence.pill", "calls.turnWithPhone", "calls.video.local.other")
+KEPT = ("calls.takePhoto", "calls.zoom", "calls.flashlight", "calls.flip", "presence.pill", "calls.turnWithPhone",
+        "calls.video.local.other")
 
 CLEARANCE = 16.0
 # The circle of a call button (CallControlButton.size), centered in the button's column.
@@ -224,7 +226,9 @@ def check_hidden(path, f, check, turned):
     radius = DISPLAY_RADII.get((short, long), short * 0.14)
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, turned) for k, r in f.items()}
-    check("calls.flip" not in f, "the flip button is gone while hidden")
+    check(("calls.flip" in f) == ("calls.zoom" in f),
+          "the flip button stays while hidden exactly while the back camera's zoom slider does")
+    check("calls.flashlight" not in f or "calls.zoom" in f, "the flashlight stays only beside the zoom slider")
     check("calls.turnWithPhone" not in f, "the turn button is gone while hidden")
     inset = max(EDGE, radius - BUTTON / 2)
     photo = seen.get("calls.takePhoto")
