@@ -117,8 +117,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var partnerSendsBoth: Bool
     /// The strip the partner's screen has for this phone's second picture.
     var partnerStrip = CallStripShape.fallback
-    /// The person wants both cameras, so one the policy stops for now pauses and comes back at once.
-    /// One the person turned off stops, so its camera stops using power.
+    /// The person wants both cameras and only a share stops one for now, so it pauses and comes back
+    /// at once. A paused camera's sensor keeps running, so under heat or sleep mode, which last, and
+    /// once the person turns it off, it stops.
     var holdsBoth = false
 
     static let off = CallCameraPlan(
@@ -182,7 +183,7 @@ nonisolated enum CallCameraPolicy {
             capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
             partnerSendsBoth: conditions.partnerSendsBoth,
             partnerStrip: conditions.partnerStrip,
-            holdsBoth: choice.isOn && choice.mode.isBoth
+            holdsBoth: choice.isOn && choice.mode.isBoth && (block == nil || block == .sharingScreen)
         )
     }
 

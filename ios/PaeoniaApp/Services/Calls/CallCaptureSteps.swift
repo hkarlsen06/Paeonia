@@ -34,8 +34,7 @@ nonisolated enum CallLaneCapture: Equatable, Sendable {
 nonisolated struct CallCapturePlan: Equatable, Sendable {
     var lanes: CallByLane<CallCameraLens?>
     var isSmall: Bool
-    /// The person wants both cameras, so one the policy stops for now pauses and comes back at once.
-    /// One the person turned off stops, so its camera stops using power.
+    /// A camera the plan stops for now pauses (`CallCameraPlan.holdsBoth`).
     var holdsBoth: Bool
     var maxFramesPerSecond: Int
     /// The shape each lane's camera sends in, which needs no new capture (`CallCameraCrop`).
