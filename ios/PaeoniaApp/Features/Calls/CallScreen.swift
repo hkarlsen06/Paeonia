@@ -231,7 +231,7 @@ struct CallScreen: View {
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { screenSize = $0 })
         .contentShape(.rect)
-        // Full-screen video hides it, so the photo button's corner stays clear, and it comes back with the controls.
+        // Hides with the controls, as in full-screen video, so the photo button's corner is clear.
         .statusBarHidden(!makesRoomForControls)
         .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
         .callSleepScreen(
@@ -401,8 +401,7 @@ struct CallScreen: View {
             center: center, session: session, showsButtons: showsHUD,
             onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
         )
-            // The slider falls to the bottom edge, below the call's buttons' room, which only an upright
-            // bar does. A turned one has its row there already.
+            // Upright, the slider falls to the bottom edge. A turned row is along it already.
             .offset(y: makesRoomForControls || isTurnedHUD ? 0 : controlsRowHeight + PaeoniaSpacing.space16
                 + Self.bottomPadding + safeArea.bottom - CallHiddenCorners.edge)
             .transition(.opacity)
