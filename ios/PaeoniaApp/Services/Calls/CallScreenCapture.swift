@@ -257,9 +257,12 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     /// phone. It is to learn whether anything tells a landscape app on screen from a person lying on
     /// their side with a portrait one (2026-12-01).
     private static func noteFrameInfo(_ attachments: [SCStreamFrameInfo: Any], _ pixelBuffer: CVPixelBuffer) {
-        let skipped: Set<SCStreamFrameInfo> = [.displayTime, .status, .dirtyRects]
+        // The iOS SDK marks `.dirtyRects` unavailable, though frames still carry it.
+        let skipped: Set<String> = [
+            SCStreamFrameInfo.displayTime.rawValue, SCStreamFrameInfo.status.rawValue, "SCStreamUpdateFrameDirtyRects",
+        ]
         let info = attachments
-            .filter { !skipped.contains($0.key) }
+            .filter { !skipped.contains($0.key.rawValue) }
             .map { "\($0.key.rawValue)=\(String(describing: $0.value).replacingOccurrences(of: "\n", with: " "))" }
             .sorted()
             .joined(separator: ", ")
