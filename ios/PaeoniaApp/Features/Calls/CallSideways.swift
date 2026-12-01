@@ -60,6 +60,12 @@ nonisolated enum CallTurn: Int, Equatable, Sendable {
         }
     }
 
+    /// Where `corner`, a corner as the person sees the screen, is on the screen.
+    func onScreen(_ corner: CallPreviewCorner) -> CallPreviewCorner {
+        let seen = CGPoint(x: corner.horizontal == .leading ? -1 : 1, y: corner.vertical == .top ? -1 : 1)
+        return CallPreviewCorner(nearest: onScreen(seen))
+    }
+
     /// The screen's size, as the person sees it.
     func asSeen(_ size: CGSize) -> CGSize {
         isSideways ? CGSize(width: size.height, height: size.width) : size

@@ -177,14 +177,19 @@ struct CallScreen: View {
     }
 
     /// How far the name's block keeps from the top bar or the controls while no video fills the screen: clear of
-    /// the column of previews in that corner, which sits a gap in from them, so the block moves aside as the
-    /// partner's tile does in FaceTime with their camera off.
+    /// the column of previews at that edge of the screen, which sits a gap in from them, so the block moves aside
+    /// as the partner's tile does in FaceTime with their camera off. The previews are laid out as the person holds
+    /// the phone, so on a turned phone their corner and their column turn onto the screen.
     private func identityClearance(from edge: VerticalEdge) -> CGFloat {
-        guard !hasMainVideo, previewCorner.vertical == edge, !stage.previews.isEmpty else {
+        let corner = turn.onScreen(previewCorner)
+        guard !hasMainVideo, corner.vertical == edge, !stage.previews.isEmpty else {
             return PaeoniaSpacing.space24
         }
-        let heights = stage.previews.map { $0.previewSize(in: session, sideways: false).height }
-        let column = heights.reduce(0, +) + CallStageLayout.previewGap * CGFloat(heights.count - 1)
+        let sizes = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
+        let gaps = CallStageLayout.previewGap * CGFloat(sizes.count - 1)
+        let column = turn.isSideways
+            ? sizes.map(\.width).max() ?? 0
+            : sizes.map(\.height).reduce(0, +) + gaps
         return column + 2 * PaeoniaSpacing.space16
     }
 
