@@ -230,7 +230,8 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// Each camera while both send, the main 1440x1080 or 1080x1440 and the other as wide as its strip asks
     /// for in up to 1080 lines (`CallCameraCrop`), so the two together
     /// send 3 Mbps, under one camera's 4. A first guess for a phone to measure. Both run only on a
-    /// cool phone with no share and no sleep mode (`CallCameraPolicy`), so this has no table.
+    /// cool phone with no share and no sleep mode (`CallCameraPolicy`), so this has no table, and a
+    /// pair the partner shows small sends `small`'s cool row each.
     static let eachOfBothCameras = CallVideoLimits(1_500_000, 1, 30)
 
     /// The shared screen comes first in a share. It sends up to 30 frames a second, so scrolling

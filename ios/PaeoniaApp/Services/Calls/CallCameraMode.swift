@@ -200,7 +200,9 @@ nonisolated enum CallCameraPolicy {
     /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
     /// sleep mode, so the two meet only until the engine has turned it off.
     private static func limits(of mode: CallCameraMode?, _ conditions: CallCameraConditions) -> CallVideoLimits {
-        if mode?.isBoth == true { return .eachOfBothCameras }
+        if mode?.isBoth == true {
+            return shown(conditions) == .small ? CallVideoLimits(shown: .small) : .eachOfBothCameras
+        }
         return conditions.isSleepModeOn
             ? .sleep
             : CallVideoLimits(heat: conditions.heat, shown: shown(conditions))
