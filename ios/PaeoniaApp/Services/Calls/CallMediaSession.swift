@@ -364,8 +364,8 @@ final class CallMediaSession {
             }
         case let .bothCameras(turn):
             guard !isHeld else { return }
-            bothTurns.partnerChanged(to: turn)
-            if bothTurns.partnerTakesOver(isCaller: role == .offerer) {
+            if bothTurns.partnerTakesOver(
+                turn, isCaller: role == .offerer, canRun: cameraPlan.bothBlock != .unsupported) {
                 onBothCamerasTaken?()
             }
         case let .connection(isWeak):
@@ -678,7 +678,7 @@ extension CallMediaSession {
         if bothTurns.ownRuns(plan.mode?.isBoth == true) {
             send(.bothCameras(turn: bothTurns.own))
         }
-        cameras.apply(plan, choice: choice)
+        cameras.apply(plan)
         screen.limit(to: screenLimits)
         guard plan != previous else { return }
         let limits = plan.limits

@@ -62,9 +62,8 @@ final class CallCameraMedia {
         partnerTracks[lane]?.add(partnerFeeds[lane])
     }
 
-    /// Runs the cameras of `plan`. The person's `choice` says whether one the policy stops for now
-    /// pauses, to come back at once.
-    func apply(_ plan: CallCameraPlan, choice: CallCameraChoice) {
+    /// Runs the cameras of `plan`.
+    func apply(_ plan: CallCameraPlan) {
         self.plan = plan
         let assigned = lanes.map(\.planned).assigning(plan.mode)
         for lane in CallCameraLane.allCases where assigned[lane] != lanes[lane].planned {
@@ -84,7 +83,7 @@ final class CallCameraMedia {
             }
         }
         capture = CallCapturePlan(
-            lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
+            lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: plan.holdsBoth,
             maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: crops)
         cameras.run(capture)
         let (senders, limits) = (transceivers, plan.limits)
@@ -150,10 +149,8 @@ final class CallCameraMedia {
         update()
     }
 
-    /// Each lane's shape as the lenses that send carry the plan out (`CallCameraPlan.carriedOut`).
     private var crops: CallByLane<CallCameraCrop?> {
-        let carried = plan.carriedOut(by: lanes.map(\.sending))
-        return lanes.map { $0.planned.flatMap(carried.crop(of:)) }
+        plan.crops(of: lanes)
     }
 
     private func update() {

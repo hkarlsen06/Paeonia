@@ -117,6 +117,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var partnerSendsBoth: Bool
     /// The strip the partner's screen has for this phone's second picture.
     var partnerStrip = CallStripShape.fallback
+    /// The person wants both cameras, so one the policy stops for now pauses and comes back at once.
+    /// One the person turned off stops, so its camera stops using power.
+    var holdsBoth = false
 
     static let off = CallCameraPlan(
         mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
@@ -129,6 +132,12 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
         case .single: partnerSendsBoth ? .strip(partnerStrip) : nil
         case nil: nil
         }
+    }
+
+    /// Each lane's shape as the lenses that send carry the plan out (`carriedOut`).
+    func crops(of lanes: CallByLane<CallOwnLane>) -> CallByLane<CallCameraCrop?> {
+        let carried = carriedOut(by: lanes.map(\.sending))
+        return lanes.map { $0.planned.flatMap(carried.crop(of:)) }
     }
 
     /// Whether the pictures this phone sends are cut to a shape the plan chose, which the partner is
@@ -172,7 +181,8 @@ nonisolated enum CallCameraPolicy {
             limits: limits(of: mode, conditions),
             capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
             partnerSendsBoth: conditions.partnerSendsBoth,
-            partnerStrip: conditions.partnerStrip
+            partnerStrip: conditions.partnerStrip,
+            holdsBoth: choice.isOn && choice.mode.isBoth
         )
     }
 
