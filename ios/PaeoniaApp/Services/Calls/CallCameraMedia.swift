@@ -13,10 +13,10 @@ final class CallCameraMedia {
     /// the lens of a lone camera starts after a flip.
     var onLensesChange: (() -> Void)?
     private(set) var sending = CallCameraSending.off
-    /// The phone can run both cameras, until a pair fails to start in this call (`CallCameras.onPairFailed`).
-    private(set) var canRunBoth = CallCameras.canRunBoth
-    /// Then the plan should narrow to the main camera.
-    var onPairFailed: (() -> Void)?
+    /// Whether the pair may run now (`CallCameras.onPairFailed`).
+    private(set) var pairTries = CallPairTries(isSupported: CallCameras.canRunBoth)
+    /// `pairTries` changed, so the plan should narrow to the main camera or try both again.
+    var onPairTriesChange: (() -> Void)?
     /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
     private(set) var lenses = CallByLane<CallCameraLens?>(repeating: nil)
     /// The lens the plan puts on each lane (`CallLocalCameras.planned`).
@@ -50,15 +50,17 @@ final class CallCameraMedia {
             tracks[lane].add(localFeeds[lane])
         }
         cameras.onStarted = { [weak self] lane, lens, backCamera in self?.started(lane, lens, backCamera) }
-        cameras.onPairFailed = { [weak self] in
+        cameras.onPairFailed = { [weak self] hasFormat in
             guard let self else { return }
             // Both cameras stopped, so the main one sends again only from its new first frame.
             for lane in CallCameraLane.allCases where lanes[lane].sending != nil {
                 lanes[lane].sending = nil
                 localFeeds[lane].cameraWillStart()
             }
-            canRunBoth = false
-            onPairFailed?()
+            if pairTries.failed(hasFormat: hasFormat) {
+                retryPair()
+            }
+            onPairTriesChange?()
         }
         cameras.onInterruption = { [weak self] isInterrupted in
             self?.isInterrupted = isInterrupted
@@ -112,6 +114,23 @@ final class CallCameraMedia {
         update()
     }
 
+    /// The person asked for both cameras again, so a pair that failed tries again.
+    func askedForBoth() {
+        pairTries.askedForBoth()
+    }
+
+    /// After the main camera alone has had time to start, so the try does not pile onto its start.
+    private static let retryDelay: Duration = .seconds(3)
+
+    private func retryPair() {
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.retryDelay)
+            guard let self, pairTries.hasFailed else { return }
+            pairTries.retry()
+            onPairTriesChange?()
+        }
+    }
+
     func close() {
         cameras.stop()
         for lane in CallCameraLane.allCases {
@@ -160,6 +179,9 @@ final class CallCameraMedia {
         if lens == .back {
             isBackCameraSending = true
             onBackCamera?(backCamera)
+        }
+        if plan.mode?.isBoth == true, lanes.firstLane(where: { $0.sending == nil }) == nil {
+            pairTries.ran()
         }
         update()
     }

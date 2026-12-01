@@ -38,11 +38,12 @@ struct CallCameraPlanTests {
         }
     }
 
-    @Test func bothCamerasCaptureSmallTogetherAndKeepTheirCrops() {
+    /// Restarting both cameras froze them for 1 to 4 s at each look at another app (CallStats, 2026-12-01).
+    @Test func bothCamerasShownSmallKeepTheirFormatAndCropsAndSendLess() {
         let large = Self.plan(.both(main: .back))
         let small = Self.plan(.both(main: .back)) { $0.shownByPartner = .small }
         #expect(small.mode == .both(main: .back))
-        #expect(small.capturesSmall)
+        #expect(!small.capturesSmall)
         for lens in [CallCameraLens.front, .back] {
             #expect(small.crop(of: lens) == large.crop(of: lens))
         }
@@ -50,7 +51,9 @@ struct CallCameraPlanTests {
     }
 
     @Test func aShareOnlyPausesTheSecondCameraAndHeatOrSleepModeStopsIt() {
-        #expect(Self.plan(.both(main: .back)) { $0.isSharingScreen = true }.holdsBoth)
+        let sharing = Self.plan(.both(main: .back)) { $0.isSharingScreen = true }
+        #expect(sharing.holdsBoth)
+        #expect(!sharing.capturesSmall, "the main camera keeps the pair's format, so it does not restart")
         #expect(!Self.plan(.both(main: .back)) { $0.heat = .warm }.holdsBoth)
         #expect(!Self.plan(.both(main: .back)) { $0.isSleepModeOn = true }.holdsBoth)
         #expect(!Self.plan(.both(main: .back), isOn: false).holdsBoth)
@@ -87,6 +90,13 @@ struct CallCameraPlanTests {
             #expect(plan.mode == .single(.front), "the main camera keeps running alone")
             #expect(plan.bothBlock == block)
         }
+    }
+
+    @Test func aFailedPairRunsTheMainCameraAloneUntilItTriesAgain() {
+        let failed = Self.plan(.both(main: .back)) { $0.hasPairFailed = true }
+        #expect(failed.mode == .single(.back))
+        #expect(failed.bothBlock == .pairFailed)
+        #expect(!failed.holdsBoth)
     }
 
     @Test func theFirstBlockInTheListIsTheOneReported() {
@@ -294,5 +304,83 @@ struct CallCameraSendingTests {
                 first: CallOwnLane(planned: .front, sending: .front), second: CallOwnLane(planned: .back)),
             main: .front, isPaused: true)
         #expect(paused.states == CallByLane(first: .paused, second: .off))
+    }
+}
+
+/// A pair that fails on a phone that can run both tries again, so one bad start never costs the call
+/// its second camera (CallStats on two phones, 2026-12-01).
+struct CallPairTriesTests {
+    @Test func aFailedPairTriesOnceOnItsOwnAndThenWaitsForThePerson() {
+        var tries = CallPairTries(isSupported: true)
+
+        let first = tries.failed(hasFormat: true)
+        #expect(first && tries.hasFailed)
+        tries.retry()
+        #expect(!tries.hasFailed)
+        let second = tries.failed(hasFormat: true)
+        #expect(!second, "a second failure in a row waits for the person")
+        tries.askedForBoth()
+        #expect(!tries.hasFailed && tries.isSupported)
+        let afterAsk = tries.failed(hasFormat: true)
+        #expect(afterAsk, "the person's ask brings its own try")
+    }
+
+    @Test func aPairThatRanTriesOnItsOwnAgainAfterALaterFailure() {
+        var tries = CallPairTries(isSupported: true)
+        _ = tries.failed(hasFormat: true)
+        tries.retry()
+        tries.ran()
+        let retries = tries.failed(hasFormat: true)
+
+        #expect(retries)
+    }
+
+    @Test func onlyACameraWithNoFormatForAPairMakesThePhoneUnsupported() {
+        var tries = CallPairTries(isSupported: true)
+
+        let retries = tries.failed(hasFormat: false)
+        #expect(!retries)
+        tries.askedForBoth()
+        #expect(!tries.isSupported)
+    }
+}
+
+/// Turning the camera on, and a look at another app, each restarted the camera twice within
+/// milliseconds (CallStats, 2026-12-01).
+struct CallShownHereTests {
+    private static func captures(_ choice: CallCameraChoice, _ here: CallShownHere) -> Bool {
+        CallCameraPolicy.plan(choice, CallCameraConditions(
+            canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .small,
+            shownHere: here.size, partnerSendsBoth: false)).capturesSmall
+    }
+
+    @Test func turningTheCameraOnStartsItOnceWhileTheScreenSettlesItsSize() {
+        var here = CallShownHere(isCameraOn: true, shown: .large)
+        var choice = CallCameraChoice(isOn: true)
+        choice.isOn = false
+        here.cameraTurned(on: false)
+        _ = here.show(.small)
+
+        choice.isOn = true
+        here.cameraTurned(on: true)
+        let atTurnOn = Self.captures(choice, here)
+        let settled = here.show(.large)
+        #expect(!settled)
+        #expect(atTurnOn == Self.captures(choice, here))
+    }
+
+    @Test func aSmallerSizeWaitsAndALargerOneAppliesAtOnce() {
+        var here = CallShownHere(isCameraOn: true, shown: .large)
+        _ = here.show(.small)
+        #expect(here.size == .large && here.waitsToShrink)
+        let shrank = here.shrink()
+        #expect(shrank && here.size == .small)
+        let grew = here.show(.large)
+        #expect(grew && here.size == .large)
+
+        _ = here.show(.small)
+        _ = here.show(.large)
+        let shrankAfterALookAway = here.shrink()
+        #expect(!shrankAfterALookAway, "a quick look away is over before the wait")
     }
 }

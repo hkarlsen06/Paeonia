@@ -33,15 +33,16 @@ final class CallCameras {
     /// The effects iOS draws on a camera, read once it starts and again before it stops.
     var onEffects: ((CallCameraEffects) -> Void)?
     /// A camera of the pair failed to start, or sent no first frame in time, so both lanes stopped and
-    /// the main camera should run alone.
-    var onPairFailed: (() -> Void)?
+    /// the main camera should run alone. False when the camera found no format to run beside the other.
+    var onPairFailed: ((_ hasFormat: Bool) -> Void)?
 
     private struct Lane {
         var capture = CallLaneCapture.off
         var device: AVCaptureDevice?
-        /// When the lane's capturer was asked to start, for `camera timing`.
+        /// When the lane's capturer was asked to start, for `camera timing`, until its first frame.
         var askedAt: CFTimeInterval?
-        /// Fails a camera of the pair that sends no first frame in time (`watchFirstFrame`).
+        /// Fails a camera of the pair that sends no first frame in time after its capture session
+        /// started (`watchFirstFrame`).
         var firstFrameWatch: Task<Void, Never>?
     }
 
@@ -211,9 +212,6 @@ final class CallCameras {
                 }
             }
         )
-        if capture.setup == .pair {
-            watchFirstFrame(of: lane, start: start, askedAt: askedAt)
-        }
     }
 
     private func startEnded(_ lane: CallCameraLane, _ start: Int, failed: Bool) {
@@ -222,6 +220,12 @@ final class CallCameras {
         }
         if failed, plan.setup == .pair {
             return pairFailed(lane, start: start)
+        }
+        // A capture session waits behind the starts and stops before it, 4 s and more on a phone
+        // whose cameras restarted again and again (CallStats, 2026-12-01), so the deadline counts
+        // from here.
+        if case let .running(capture) = lanes[lane].capture, capture.setup == .pair, lanes[lane].askedAt != nil {
+            watchFirstFrame(of: lane, start: start)
         }
         let isMultiCam = CallCapturers.session is AVCaptureMultiCamSession
         Self.onDevice(device) { [weak self] device in
@@ -257,6 +261,7 @@ final class CallCameras {
             setTorch(false)
             torchObservation = nil
         }
+        lanes[lane].firstFrameWatch?.cancel()
         lanes[lane] = Lane()
         guard let (capturer, frames) = CallCapturers.made[lane] else { return }
         frames.stop()
@@ -344,11 +349,10 @@ final class CallCameras {
             }
         } else {
             for lane in CallCameraLane.allCases {
-                guard case let .running(capture) = lanes[lane].capture, capture.setup == .pair,
-                      let askedAt = lanes[lane].askedAt,
+                guard lanes[lane].firstFrameWatch != nil, lanes[lane].askedAt != nil,
                       let start = CallCapturers.made[lane]?.frames.withRun({ $0.start })
                 else { continue }
-                watchFirstFrame(of: lane, start: start, askedAt: askedAt)
+                watchFirstFrame(of: lane, start: start)
             }
             // A new size waited for the cameras to run again.
             run(plan)
@@ -368,11 +372,12 @@ extension CallCameras {
         }
     }
 
-    /// A camera of the pair that sends no frame in time failed.
-    private func watchFirstFrame(of lane: CallCameraLane, start: Int, askedAt: CFTimeInterval) {
+    /// A camera of the pair whose start `start` sends no frame in time failed. A stop cancels the watch.
+    private func watchFirstFrame(of lane: CallCameraLane, start: Int) {
         lanes[lane].firstFrameWatch = Task { [weak self] in
             guard (try? await Task.sleep(for: Self.pairFirstFrameDeadline)) != nil, let self,
-                  case .running = lanes[lane].capture, lanes[lane].askedAt == askedAt
+                  case .running = lanes[lane].capture, lanes[lane].askedAt != nil,
+                  CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start
             else { return }
             pairFailed(lane, start: start)
         }
@@ -387,7 +392,7 @@ extension CallCameras {
         for lane in CallCameraLane.allCases {
             stop(lane)
         }
-        onPairFailed?()
+        onPairFailed?(start != nil)
     }
 }
 

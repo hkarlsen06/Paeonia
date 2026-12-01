@@ -75,6 +75,9 @@ nonisolated struct CallCameraChoice: Equatable, Sendable {
 nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
     /// The phone can't run two cameras at once (`CallCameras.canRunBoth`).
     case unsupported
+    /// A camera of the pair failed to start, so the main camera runs alone until the next try
+    /// (`CallPairTries`).
+    case pairFailed
     case sharingScreen
     case sleepMode
     /// `CallHeat.warm` or hotter, which Low Power Mode also gives.
@@ -84,6 +87,7 @@ nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
 /// Everything besides the person's choice that decides what the cameras do.
 nonisolated struct CallCameraConditions: Equatable, Sendable {
     var canRunBoth: Bool
+    var hasPairFailed = false
     var isSharingScreen: Bool
     var isSleepModeOn: Bool
     var heat: CallHeat
@@ -111,8 +115,10 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// What each camera that runs may send.
     var limits: CallVideoLimits
     /// Each camera captures the format nearest 640x480 in its full size's shape, and the crop still
-    /// applies after: beside a shared screen, in sleep mode, and while the partner shows the cameras
-    /// small and this person doesn't show their own big.
+    /// applies after: in sleep mode, and for a lone camera beside a shared screen and while the partner
+    /// shows the cameras small and this person doesn't show their own big. A pair keeps its format
+    /// whatever the size, because restarting both cameras freezes them for 1 to 4 s, so its limits
+    /// alone follow the size.
     var capturesSmall: Bool
     var partnerSendsBoth: Bool
     /// The strip the partner's screen has for this phone's second picture.
@@ -169,6 +175,8 @@ nonisolated enum CallCameraPolicy {
     static func plan(_ choice: CallCameraChoice, _ conditions: CallCameraConditions) -> CallCameraPlan {
         let block: CallBothCamerasBlock? = if !conditions.canRunBoth {
             .unsupported
+        } else if conditions.hasPairFailed {
+            .pairFailed
         } else if conditions.isSharingScreen {
             .sharingScreen
         } else if conditions.isSleepModeOn {
@@ -179,15 +187,16 @@ nonisolated enum CallCameraPolicy {
             nil
         }
         let mode = choice.isOn ? (block == nil ? choice.mode : .single(choice.mode.main)) : nil
+        let holdsBoth = choice.isOn && choice.mode.isBoth && conditions.canRunBoth && !conditions.hasPairFailed
+            && !conditions.isSleepModeOn && conditions.heat == .normal
         return CallCameraPlan(
             mode: mode,
             bothBlock: block,
             limits: limits(of: mode, conditions),
-            capturesSmall: conditions.isSleepModeOn || shown(conditions) == .small,
+            capturesSmall: conditions.isSleepModeOn || (!holdsBoth && shown(conditions) == .small),
             partnerSendsBoth: conditions.partnerSendsBoth,
             partnerStrip: conditions.partnerStrip,
-            holdsBoth: choice.isOn && choice.mode.isBoth && conditions.canRunBoth && !conditions.isSleepModeOn
-                && conditions.heat == .normal
+            holdsBoth: holdsBoth
         )
     }
 

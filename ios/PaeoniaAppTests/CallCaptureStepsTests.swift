@@ -57,14 +57,6 @@ struct CallCaptureStepsTests {
         #expect(Self.steps(both, Self.plan(nil, .back)) == [.stop(.first)])
     }
 
-    @Test func aShareKeepsThePairsFormatAndOnlyPausesTheSecondCamera() {
-        let both = Lanes(first: .running(Self.pair(.front)), second: .running(Self.pair(.back)))
-        #expect(Self.steps(both, Self.plan(.front, nil, small: true, holdsBoth: true)) == [.pause(.second)])
-
-        let paused = Lanes(first: .running(Self.pair(.front)), second: .paused(Self.pair(.back)))
-        #expect(Self.steps(paused, Self.plan(.front, .back, holdsBoth: true)) == [.resume(.second)])
-    }
-
     @Test func aPausedCameraStopsBeforeTheOtherRestarts() {
         let paused = Lanes(first: .running(Self.pair(.back)), second: .paused(Self.pair(.front)))
         #expect(Self.steps(paused, Self.plan(.back, nil, small: true)) == [

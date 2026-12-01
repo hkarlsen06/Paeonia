@@ -116,6 +116,10 @@ final class CallMediaSession {
     private var camerasShownByPartner = CallShownSize.large
     /// Waits before the cameras follow the partner's phone to small (`shrinkDelay`).
     private var camerasShrink: Task<Void, Never>?
+    /// How big this phone shows its own cameras, as the cameras' plan follows it.
+    private var shownHere: CallShownHere
+    /// Waits before the cameras follow this phone's screen to small (`CallShownHere.shrinkDelay`).
+    private var ownShrink: Task<Void, Never>?
     /// The number of the newest offer: the one this phone sent, whose answer alone applies, or on
     /// the answering phone the one it took.
     private var offerNumber = Int.random(in: 1...1_000_000_000)
@@ -173,6 +177,7 @@ final class CallMediaSession {
         isHeld = role == .answerer
         self.heat = heat
         self.camerasShown = camerasShown
+        shownHere = CallShownHere(isCameraOn: camera.isOn, shown: camerasShown.own)
         relay = CallRelay(callID: callID, devicesVersion: devicesVersion, backend: backend)
         audioTrack = factory.audioTrack(
             with: factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
@@ -190,7 +195,7 @@ final class CallMediaSession {
         observer.session = self
         cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
         cameras.onLensesChange = { [weak self] in self?.reportCameras() }
-        cameras.onPairFailed = { [weak self] in self?.applyVideo() }
+        cameras.onPairTriesChange = { [weak self] in self?.applyVideo() }
         CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
         isTurned = CallHoldSensor.shared.isHeldSideways
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
@@ -250,6 +255,7 @@ final class CallMediaSession {
         CallHoldSensor.shared.stopFollowing()
         cameras.close()
         camerasShrink?.cancel()
+        ownShrink?.cancel()
         screen.close()
         statsLog.stop()
         pathMonitor.cancel()
@@ -667,8 +673,9 @@ extension CallMediaSession {
     /// limits the screen.
     private func applyVideo() {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
-            canRunBoth: cameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
-            heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own,
+            canRunBoth: cameras.pairTries.isSupported, hasPairFailed: cameras.pairTries.hasFailed,
+            isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
+            heat: heat, shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
             partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerStrip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.limits)
@@ -687,7 +694,7 @@ extension CallMediaSession {
             cameras \(mode)\(plan.bothBlock.map { ", not both for \($0)" } ?? ""), each \
             \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
             \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
-            \(camerasShownByPartner) on the partner's phone and \(camerasShown.own) here\
+            \(camerasShownByPartner) on the partner's phone and \(shownHere.size) here\
             \(plan.partnerSendsBoth ? ", the partner sends both" : "")\
             , strip \(plan.partnerStrip)
             """)
@@ -775,9 +782,15 @@ extension CallMediaSession {
 
     func setCamera(_ choice: CallCameraChoice) {
         guard choice != self.choice else { return }
+        let asksForBoth = choice.isOn && choice.mode.isBoth
+        if asksForBoth, !(self.choice.isOn && self.choice.mode.isBoth) {
+            cameras.askedForBoth()
+        }
         self.choice = choice
+        shownHere.cameraTurned(on: choice.isOn)
         CallCameraTrace.shared.watch("cameras asked for \(choice.isOn ? "\(choice.mode)" : "off")")
         CallCameraTrace.shared.step("plan and apply the cameras") { applyVideo() }
+        followShownHere()
     }
 
     /// Returns the zoom the back camera took, or nil when it is not running.
@@ -806,7 +819,29 @@ extension CallMediaSession {
             send(.shown(shown.partner))
         }
         if shown.own != old.own {
-            applyVideo()
+            if shownHere.show(shown.own) {
+                applyVideo()
+            }
+            followShownHere()
+        }
+    }
+
+    /// Shrinks what the own cameras capture once the call screen has shown them small for
+    /// `CallShownHere.shrinkDelay`.
+    private func followShownHere() {
+        guard shownHere.waitsToShrink else {
+            ownShrink?.cancel()
+            ownShrink = nil
+            return
+        }
+        guard ownShrink == nil else { return }
+        ownShrink = Task { [weak self] in
+            try? await Task.sleep(for: CallShownHere.shrinkDelay)
+            guard let self, !Task.isCancelled else { return }
+            ownShrink = nil
+            if shownHere.shrink() {
+                applyVideo()
+            }
         }
     }
 

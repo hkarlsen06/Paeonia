@@ -171,7 +171,7 @@ nonisolated struct CallCamerasShown: Equatable, Sendable {
 nonisolated struct CallVideoLimits: Equatable, Sendable {
     var maxBitsPerSecond: Int
     /// How much WebRTC shrinks the picture before it encodes it. The camera captures 1080p, or
-    /// about 640x480 while the partner shows it small and in sleep mode (`CallCameras`), and the
+    /// about 640x480 for a lone camera shown small and in sleep mode (`CallCameras`), and the
     /// screen about 1280x720's pixel count (`CallScreenCapture`).
     var scaleDown: Double
     /// Also the camera's capture rate, because capturing costs heat too, and the most frames a
