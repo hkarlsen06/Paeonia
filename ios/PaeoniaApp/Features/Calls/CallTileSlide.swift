@@ -21,18 +21,19 @@ struct CallTileSlide: ViewModifier, Animatable {
         content.offset(offset)
     }
 
-    static func transition(of frame: CGRect, in stage: CGSize) -> AnyTransition {
-        .modifier(active: Self(offset: offset(of: frame, in: stage)), identity: Self(offset: .zero))
+    static func transition(of frame: CGRect, beside side: CGRect, in stage: CGSize) -> AnyTransition {
+        .modifier(active: Self(offset: offset(of: frame, beside: side, in: stage)), identity: Self(offset: .zero))
     }
 
-    /// How far `frame`, on screen, moves to lie just past the end of `stage` that is nearer to it along the
-    /// stage's longer side.
-    static func offset(of frame: CGRect, in stage: CGSize) -> CGSize {
+    /// How far `frame`, on screen, moves to lie just past the end of `stage` that is nearer to `side` along
+    /// the stage's longer side. `side` is the picture's own frame, or for an inset its main picture's, because
+    /// an inset can sit in a corner on the far side of its picture's middle.
+    static func offset(of frame: CGRect, beside side: CGRect, in stage: CGSize) -> CGSize {
         if stage.height >= stage.width {
-            let height = frame.midY < stage.height / 2 ? -frame.maxY : stage.height - frame.minY
+            let height = side.midY < stage.height / 2 ? -frame.maxY : stage.height - frame.minY
             return CGSize(width: 0, height: height)
         }
-        let width = frame.midX < stage.width / 2 ? -frame.maxX : stage.width - frame.minX
+        let width = side.midX < stage.width / 2 ? -frame.maxX : stage.width - frame.minX
         return CGSize(width: width, height: 0)
     }
 }

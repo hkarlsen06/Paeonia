@@ -66,7 +66,8 @@ struct CallStageView: View {
             ForEach(stage.videos(in: session), id: \.self) { video in
                 if let cell = layout.videos[video] {
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
-                    self.tile(video, at: cell, isHidden: isHidden)
+                    let main = cell.isInset ? layout.videos[session.arrangement(of: video.source).main] : nil
+                    self.tile(video, at: cell, beside: main ?? cell, isHidden: isHidden)
                 }
             }
             if let placePill, let slot = layout.pill {
@@ -91,7 +92,8 @@ struct CallStageView: View {
     /// One structure for the big video and a preview, so a swap moves the same view instead of
     /// building a new one. The picture that fills its video's tile carries the video's controls.
     private func tile(
-        _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, isHidden: Bool
+        _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, beside side: CallStageLayout.VideoTile,
+        isHidden: Bool
     ) -> some View {
         let source = video.source
         let isBig = stage.fills(source)
@@ -129,18 +131,23 @@ struct CallStageView: View {
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden)
             .accessibilityHidden(isHidden)
-            .transition(transition(of: video, at: cell))
+            .transition(transition(of: video, at: cell, beside: side))
     }
 
     /// A phone's second camera slides in and out (`CallTileSlide`). A scale here would grow the whole
     /// stage around its middle, so any other picture only fades.
-    private func transition(of video: CallStageVideo, at cell: CallStageLayout.VideoTile) -> AnyTransition {
+    private func transition(
+        of video: CallStageVideo, at cell: CallStageLayout.VideoTile, beside side: CallStageLayout.VideoTile
+    ) -> AnyTransition {
         guard !reduceMotion, !session.arrangement(of: video.source).isWhole else { return .opacity }
+        return CallTileSlide.transition(of: onScreen(cell), beside: onScreen(side), in: frame.size)
+    }
+
+    private func onScreen(_ cell: CallStageLayout.VideoTile) -> CGRect {
         let size = turn.isSideways ? CGSize(width: cell.size.height, height: cell.size.width) : cell.size
-        let onScreen = CGRect(
+        return CGRect(
             x: cell.center.x - size.width / 2, y: cell.center.y - size.height / 2, width: size.width,
             height: size.height)
-        return CallTileSlide.transition(of: onScreen, in: frame.size)
     }
 
     /// Each camera picture's shape, as its latest frame has it, to the hundredth.

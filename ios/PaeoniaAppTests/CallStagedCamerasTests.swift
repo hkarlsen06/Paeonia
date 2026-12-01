@@ -202,7 +202,7 @@ struct CallTileSlideTests {
     @Test func ownBackCameraComesUpFromBelowTheBottomEdge() {
         let back = CGRect(x: 0, y: 338, width: 402, height: 536)
 
-        let offset = CallTileSlide.offset(of: back, in: Self.phone)
+        let offset = CallTileSlide.offset(of: back, beside: back, in: Self.phone)
 
         #expect(offset == CGSize(width: 0, height: 874 - 338))
         #expect(back.offsetBy(dx: 0, dy: offset.height).minY == Self.phone.height)
@@ -211,19 +211,30 @@ struct CallTileSlideTests {
     @Test func thePartnersBackCameraComesDownFromAboveTheTopEdge() {
         let back = CGRect(x: 0, y: 0, width: 402, height: 536)
 
-        let offset = CallTileSlide.offset(of: back, in: Self.phone)
+        let offset = CallTileSlide.offset(of: back, beside: back, in: Self.phone)
 
         #expect(back.offsetBy(dx: 0, dy: offset.height).maxY == 0)
         #expect(offset.width == 0)
+    }
+
+    /// After a swap the front camera is the inset, high in its corner, and still leaves the way its main
+    /// picture lies, below Robin's face.
+    @Test func anInsetLeavesTheWayItsMainPictureLies() {
+        let main = CGRect(x: 0, y: 338, width: 402, height: 536)
+        let inset = CGRect(x: 21, y: 353, width: 110, height: 100)
+
+        let offset = CallTileSlide.offset(of: inset, beside: main, in: Self.phone)
+
+        #expect(offset == CGSize(width: 0, height: 874 - 353))
     }
 
     @Test func aWideStageSlidesFromTheSideThePictureSitsOn() {
         let stage = CGSize(width: 1_366, height: 1_024)
         let left = CGRect(x: 0, y: 0, width: 768, height: 1_024)
 
-        #expect(CallTileSlide.offset(of: left, in: stage) == CGSize(width: -768, height: 0))
+        #expect(CallTileSlide.offset(of: left, beside: left, in: stage) == CGSize(width: -768, height: 0))
         let right = CGRect(x: 776, y: 0, width: 590, height: 1_024)
-        #expect(CallTileSlide.offset(of: right, in: stage) == CGSize(width: 590, height: 0))
+        #expect(CallTileSlide.offset(of: right, beside: right, in: stage) == CGSize(width: 590, height: 0))
     }
 }
 
