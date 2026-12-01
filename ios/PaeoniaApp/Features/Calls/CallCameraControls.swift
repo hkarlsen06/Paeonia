@@ -38,6 +38,7 @@ struct CallCameraControls: View {
                     onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
                 )
                 .frame(maxWidth: .infinity)
+                .transition(.opacity)
                 // A touch on the slider only zooms. Without this the call screen's tap toggled the controls, and
                 // on a turned phone a drag along the slider was the swipe down that shrinks the call.
                 .gesture(DragGesture(minimumDistance: 0))
@@ -54,6 +55,8 @@ struct CallCameraControls: View {
         }
         .padding(.horizontal, alignsToCallButtons ? CallControls.circleInset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The slider comes with the back camera's first frame, which can be while the controls hide.
+        .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
