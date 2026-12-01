@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Walks every combination of the call screen (the call-sweep scenario) on one simulator and checks each with
+# scripts/call-frames and the sweep's own predicates. Run it after any change to the call screen.
+#
+#   AD=<agent-device command from device_open> scripts/call-sweep [--quick] [--case <id>]... [--settle <s>] [--no-build]
+#
+# A case is <own>.<partner>.<hold>.<controls>.<place> (DeveloperCallSweepCase): each camera off, front, back,
+# both-back or both-front, the phone upright, left or right, the controls shown or hidden, a place or none.
+# The full matrix is 300 cases; --quick is a smaller set that holds every pair of axis values. In each case it
+# throws the preview or inset to each corner and taps it, and checks the screen after the tap too.
+#
+# Hold the simulator first: SIM="$(scripts/lock acquire simulator)", open it with the Device panel's
+# device_open, and pass the agent-device command it returns as AD. The app launches once; the scenario
+# switches case live. Output goes to ~/agent-shots/paeonia/<date>-sweep/: a folder per case, one contact sheet
+# per pair of axes, and failures.txt. Exits 1 with each failing case and predicate.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+[[ -n ${AD:-} && -x ${AD%% *} ]] || {
+  echo "Set AD to the agent-device command device_open returned for a simulator this worktree holds." >&2
+  exit 64
+}
+build=1
+args=()
+for arg in "$@"; do
+  if [[ $arg == --no-build ]]; then build=0; else args+=("$arg"); fi
+done
+# shellcheck source=lib/paeonia-xcode.sh
+source "$root/scripts/lib/paeonia-xcode.sh"
+# shellcheck source=lib/xcode-agent-throttle.sh
+source "$root/scripts/lib/xcode-agent-throttle.sh"
+destination='generic/platform=iOS Simulator'
+if [[ $build == 1 ]]; then
+  "$root/scripts/xcode-build-agent.sh" >&2
+fi
+app=$("${XA_XCODEBUILD[@]}" -project "$root/ios/Paeonia.xcodeproj" -scheme App -configuration Debug \
+  -destination "$destination" -showBuildSettings 2>/dev/null |
+  awk -F' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)/PaeoniaApp.app
+[[ -d $app ]] || { echo "No build at $app. Run without --no-build." >&2; exit 1; }
+note=$(xa_build_note Debug "$destination")
+if [[ ! -f $note || $(cat "$note") != "$(xa_sources)" ]]; then
+  echo "This worktree's last build is older than its sources under ios/. Run without --no-build." >&2
+  exit 1
+fi
+launcher=${AD%% *}
+udid=$(grep -oE '"--udid","[0-9A-Fa-f-]{36}"' "${launcher%/agent-device}/agent-device-launcher.mjs" | cut -d'"' -f4 || true)
+[[ -n $udid ]] || udid=$(grep -oE -- '--udid[ =]+[0-9A-Fa-f-]{36}' <<<"$AD" | grep -oE '[0-9A-Fa-f-]{36}$' || true)
+[[ -n $udid ]] || { echo "Can't tell which simulator AD drives." >&2; exit 64; }
+xcrun simctl install "$udid" "$app"
+exec python3 "$root/scripts/lib/call-sweep.py" --udid "$udid" ${args[@]+"${args[@]}"}
