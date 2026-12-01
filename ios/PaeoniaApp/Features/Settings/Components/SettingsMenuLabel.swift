@@ -27,18 +27,23 @@ struct SettingsMenuLabel: View {
     }
 
     var body: some View {
-        if let value {
+        if let value, isProminent {
+            // Not LabeledContent, which drops a value that doesn't fit below the icon.
+            // The title wraps instead, so the capsule stays at the end of the row.
+            HStack(spacing: PaeoniaSpacing.space12) {
+                label
+                Spacer(minLength: 0)
+                value
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextInverse)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(Color.paeoniaAccentPrimary, in: .capsule)
+                    .fixedSize()
+            }
+        } else if let value {
             LabeledContent {
-                if isProminent {
-                    value
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextInverse)
-                        .padding(.horizontal, PaeoniaSpacing.space12)
-                        .padding(.vertical, PaeoniaSpacing.space4)
-                        .background(Color.paeoniaAccentPrimary, in: .capsule)
-                } else {
-                    value.foregroundStyle(.paeoniaTextSecondary)
-                }
+                value.foregroundStyle(.paeoniaTextSecondary)
             } label: {
                 label
             }
