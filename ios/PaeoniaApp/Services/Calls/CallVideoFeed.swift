@@ -209,10 +209,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     }
 
     /// Empties every view and forgets the newest frame, so a camera that turns on again later does
-    /// not first show a picture from before.
+    /// not first show a picture from before. `keepingViews` forgets the frames only for photos.
     @MainActor
-    func forgetLatestFrame() {
-        for view in liveViews { view.flush() }
+    func forgetLatestFrame(keepingViews: Bool = false) {
+        if !keepingViews { for view in liveViews { view.flush() } }
         frameSize = .zero
         latest = nil
         history?.clear()

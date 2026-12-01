@@ -69,8 +69,9 @@ final class CallCameraMedia {
         for lane in CallCameraLane.allCases where assigned[lane] != lanes[lane].planned {
             if assigned[lane] == nil {
                 lanes[lane] = CallOwnLane()
-                // A photo shows a camera only while it sends, so its last seconds can go.
-                localFeeds[lane].history?.clear()
+                // A photo shows a camera only while it sends, so its last frames can go. The views keep
+                // theirs while the stage still draws the camera leaving.
+                localFeeds[lane].forgetLatestFrame(keepingViews: true)
             } else {
                 // The picture keeps the old camera's last frame and mirroring until the new one
                 // sends, so a flip never shows the old picture mirrored the new way.
