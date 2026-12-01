@@ -238,6 +238,9 @@ final class CallCameras {
             setTorch(false)
         }
         lanes[lane].capture = .paused(capture)
+        // A paused camera sends no frame, so its deadline starts again when it resumes.
+        lanes[lane].firstFrameWatch?.cancel()
+        lanes[lane].firstFrameWatch = nil
         hardware.pause(lane)
     }
 
@@ -245,6 +248,7 @@ final class CallCameras {
         guard case let .paused(capture) = lanes[lane].capture else { return }
         lanes[lane].capture = .running(capture)
         hardware.resume(lane)
+        watchFirstFrame(of: lane)
     }
 
     private func firstFrame(_ lane: CallCameraLane, _ generation: Int) {

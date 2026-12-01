@@ -142,6 +142,20 @@ struct CallCameraStressTests {
         }
     }
 
+    /// A share pauses the second camera before its first frame; once the share ends, a second camera
+    /// that never sends still fails the pair in time.
+    @Test func aSharePausesTheSecondCameraBeforeItsFirstFrame() {
+        Self.sweep(CallFakeCapture.Phone(silentInPair: [.front])) { rig, random in
+            rig.turnOn()
+            rig.wait(Self.pause(0...0.3, &random))
+            rig.share(true)
+            rig.wait(Self.pause(5...8, &random))
+            rig.share(false)
+            rig.wait(60)
+            rig.expectMainAlone(.back)
+        }
+    }
+
     @Test func aPhoneWithNoPairFormatIsUnsupported() {
         Self.sweep(CallFakeCapture.Phone(hasPairFormat: false), seeds: [1, 2, 3]) { rig, _ in
             rig.turnOn()
