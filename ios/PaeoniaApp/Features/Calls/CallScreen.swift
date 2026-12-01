@@ -99,9 +99,6 @@ struct CallScreen: View {
     /// Between the controls and the bottom of the safe area.
     nonisolated static let bottomPadding = PaeoniaSpacing.space24
 
-    /// How far a drag goes before letting go shrinks the screen.
-    private static let minimizeDistance: CGFloat = 120
-
     private var isEnded: Bool {
         if case .ended = session.phase { return true }
         return false
@@ -196,17 +193,18 @@ struct CallScreen: View {
         ZStack {
             // A video covers it, so it stops drifting meanwhile.
             CallScreenBackground(isMoving: !hasMainVideo)
+                .gesture(swipeDown, including: swipeMask)
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
-                makesRoomForControls: makesRoomForControls,
+                partnerPhoto: participants.partnerProfilePhotoAssetID, makesRoomForControls: makesRoomForControls,
                 controlsHeight: bottomHeight ?? 0, makesRoomForTitle: isTurnedHUD,
                 makesRoomForRow: isTurnedHUD && hasCameraRow, kept: kept, safeArea: safeArea,
                 turn: turn, corner: $previewCorner, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) },
-                placePill: hasMainVideo ? placePill : nil, openPlace: openPlace)
+                onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) })
             .opacity(stageOpacity)
+            .gesture(swipeDown, including: swipeMask)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
                 scrims.callHUD(isShown: showsHUD)
@@ -238,9 +236,6 @@ struct CallScreen: View {
             session: session, engine: center.engine, partnerName: participants.partnerName,
             partnerTimeZone: center.partnerTimeZone, minimize: shrink)
         .offset(y: dragOffset)
-        // A pinch and a recording on the no-answer screen keep the swipe down off, so they end only
-        // by their own buttons and fingers.
-        .gesture(swipeDown, including: isPinching || followUp?.isBusy == true ? .subviews : .all)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: placePill)
@@ -333,7 +328,7 @@ struct CallScreen: View {
         CallTurnedHUD(
             turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
             fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
-            placePill: stageHoldsPill ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
+            placePill: showsHUD ? nil : placePill, openPlace: openPlace, turnChoice: shownTurnChoice,
             toggleTurn: toggleTurn, pillSize: $placePillSize
         ) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
@@ -348,11 +343,13 @@ struct CallScreen: View {
         }
     }
 
-    /// Pointing down the screen as the person sees it, because the call shrinks down.
+    /// Pointing at the charging port, because the call shrinks down the screen there, so on a turned phone it
+    /// turns back against the top bar it sits in.
     private var minimizeButton: some View {
         Button(action: shrink) {
             Image(systemName: "chevron.down")
                 .font(.system(size: 17, weight: .semibold))
+                .rotationEffect(isTurnedHUD ? -turn.angle : .zero)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
         .accessibilityLabel(Text(.callsMinimize))
@@ -451,10 +448,8 @@ struct CallScreen: View {
 
     /// Above the controls, with no height of its own, so nothing on the screen moves for it. While the
     /// controls are hidden it moves down into their room, like the previews, and back up when they
-    /// show again. In a video call the pill that says where the partner is sits under the notices, in
-    /// the middle, where no preview goes, and it stays while the controls hide. Beside the flip button
-    /// alone, it sits at the flip button's height rather than above it. Beside a fitted shared screen, and
-    /// while either phone sends both cameras, the stage holds it.
+    /// show again. While the controls hide, the pill that says where the partner is sits under the notices,
+    /// in the middle, on the bottom edge.
     private var noticesView: some View {
         let placement = pillPlacement
         return ZStack {
@@ -470,14 +465,10 @@ struct CallScreen: View {
         }
     }
 
-    /// The pill above the controls in a video call, unless the stage holds it beside a fitted shared screen.
+    /// The pill on the bottom edge of a video call while the controls hide. While they show, the place is in
+    /// the top bar's status line (`CallTitlePlace`), in every layout.
     private var hudPlacePill: PresencePlacePill.Content? {
-        hasMainVideo && !stageHoldsPill && !turn.isSideways ? placePill : nil
-    }
-
-    private var stageHoldsPill: Bool {
-        CallStageLayout.holdsPill(
-            stage, session: session, sharedScreen: sharedScreen, turn: turn, isHidden: !makesRoomForControls)
+        hasMainVideo && !showsHUD && !turn.isSideways ? placePill : nil
     }
 
     private var pillPlacement: CallPlacePillPlacement {
@@ -548,9 +539,15 @@ extension CallScreen {
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
                 .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
-            CallStatusLine(
-                phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                font: PaeoniaTypography.caption)
+            HStack(spacing: PaeoniaSpacing.space8) {
+                CallStatusLine(
+                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                    font: PaeoniaTypography.caption)
+                if showsHUD, let placePill {
+                    CallTitlePlace(content: placePill, open: openPlace)
+                        .transition(.opacity)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("calls.title")
@@ -600,14 +597,21 @@ extension CallScreen {
 // MARK: - Minimizing
 
 extension CallScreen {
+    /// The swipe down that shrinks the call starts on the stage or the background, never on a control. A
+    /// pinch, a recording on the no-answer screen and a turned phone keep it off: turned, a drag down the
+    /// screen runs sideways to the person, and the call went away at a drag across the picture.
+    private var swipeMask: GestureMask {
+        isPinching || followUp?.isBusy == true || isTurnedHUD ? .subviews : .all
+    }
+
     private var swipeDown: some Gesture {
-        DragGesture(minimumDistance: 20)
+        DragGesture(minimumDistance: CallMinimizeSwipe.start)
             .onChanged { value in
                 dragOffset = max(0, value.translation.height)
             }
             .onEnded { value in
-                if value.translation.height > Self.minimizeDistance
-                    || value.predictedEndTranslation.height > Self.minimizeDistance * 2 {
+                let predicted = value.predictedEndTranslation
+                if CallMinimizeSwipe.minimizes(translation: value.translation, predicted: predicted) {
                     shrink()
                 } else {
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }

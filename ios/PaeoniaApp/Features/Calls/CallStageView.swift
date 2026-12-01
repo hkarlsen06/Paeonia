@@ -7,17 +7,17 @@ import SwiftUI
 /// own tile (`CallTileArrangement`).
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
-/// as in FaceTime, and a fitted shared screen moves to the side they leave. Each video keeps its one view
-/// through every swap, so a paused partner's last frame stays on screen. A pinch on the picture of their
-/// back camera zooms it. A tap on their own camera while it is the big video focuses it there
-/// (`CallFocusRing`). Beside a fitted shared screen, and in the partner's picture while either phone sends
-/// both cameras, the pill that says where the partner is sits where the layout puts it
-/// (`CallStageLayout.holdsPill`).
+/// as in FaceTime, and a fitted shared screen moves to the side they leave. A drag throws the inset of this
+/// person's two cameras to any corner of their main picture. Each video keeps its one view through every
+/// swap, so a paused partner's last frame stays on screen. A pinch on the picture of their back camera zooms
+/// it. A tap on their own camera while it is the big video focuses it there (`CallFocusRing`).
 struct CallStageView: View {
     let engine: any CallEngineActions
     let session: CallSession
     let stage: CallStage
     let partnerName: String
+    /// The partner's photo, which their tile shows while their camera is off.
+    let partnerPhoto: UUID?
     /// Where the stage shows in the window.
     let frame: CGRect
     /// The room the previews leave at the stage's edges, on screen, such as for the controls.
@@ -41,12 +41,12 @@ struct CallStageView: View {
     /// A tap on the person's own camera while it is the big video, where it landed on the video, and
     /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
     let onCameraTap: (CGPoint, Bool) -> Void
-    let placePill: PresencePlacePill.Content?
-    let openPlace: (AppPlace) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
-    @State private var pillSize = CGSize.zero
+    /// Where the person threw the inset, or nil while it sits where it starts.
+    @State private var insetCorner: CallPreviewCorner?
+    @State private var insetOffset = CGSize.zero
     /// The zoom when the pinch began, while one runs. A gesture state, so a pinch that is cancelled
     /// also lets go.
     @GestureState private var pinchStart: Double?
@@ -54,12 +54,9 @@ struct CallStageView: View {
     static let space = "callStage"
 
     var body: some View {
-        let holdsPill = placePill != nil
-            && CallStageLayout.holdsPill(
-                stage, session: session, sharedScreen: sharedScreen, turn: turn, isHidden: kept != nil)
         let layout = CallStageLayout(
             stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen, pill: holdsPill ? pillSize : nil, kept: kept)
+            turn: turn, sharedScreen: sharedScreen, insetCorner: insetCorner, kept: kept)
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
@@ -69,16 +66,6 @@ struct CallStageView: View {
                     let main = cell.isInset ? layout.videos[session.arrangement(of: video.source).main] : nil
                     self.tile(video, at: cell, beside: main ?? cell, isHidden: isHidden)
                 }
-            }
-            if let placePill, let slot = layout.pill {
-                // Measured inside the width it gets, so a wrapped pill reports all its lines.
-                CallPlacePill(content: placePill, open: openPlace, wraps: true)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { pillSize = $0 }
-                    .frame(maxWidth: slot.maxWidth)
-                    .rotationEffect(turn.angle)
-                    .position(slot.center)
-                    .zIndex(2)
-                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,7 +85,8 @@ struct CallStageView: View {
         let source = video.source
         let isBig = stage.fills(source)
         let isPrimary = session.arrangement(of: source).main == video
-        let offset = isBig ? .zero : dragOffset
+        let throwsInset = isBig && cell.isInset
+        let offset = throwsInset ? insetOffset : isBig ? .zero : dragOffset
         let swaps = isBig ? GestureMask.none : .all
         let toggles = stage.main == source && source == .partnerScreen ? toggleSharedScreen : nil
         // A preview, and the big shared screen while it can toggle, get the button trait below. The
@@ -106,7 +94,8 @@ struct CallStageView: View {
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
         // swiftlint:disable:next accessibility_trait_for_button
-        return CallStageTile(engine: engine, video: video, session: session, partnerName: partnerName)
+        return CallStageTile(
+            engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
@@ -116,6 +105,7 @@ struct CallStageView: View {
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
             .gesture(TapGesture().onEnded { swap() }, including: swapsPictures ? .all : .subviews)
             .gesture(drag, including: swaps)
+            .gesture(insetDrag(in: onScreen(side)), including: throwsInset ? .all : .subviews)
             // Before the drag and the call screen's swipe down, which see only one finger.
             .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
             .modifier(CallStageTileAccessibility(
@@ -190,6 +180,20 @@ struct CallStageView: View {
                 let from = start ?? zoom.factor
                 start = from
                 engine.setBackCameraZoom(zoom.clamped(from * value.magnification))
+            }
+    }
+
+    /// Moves the inset over its main picture at `main`, on screen, and settles it in the corner of that picture
+    /// the throw heads for, as the person sees it. Its own gesture, so the call screen's swipe down and the
+    /// main picture's tap to focus never see it.
+    private func insetDrag(in main: CGRect) -> some Gesture {
+        DragGesture(coordinateSpace: .named(Self.space))
+            .onChanged { insetOffset = $0.translation }
+            .onEnded { value in
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) {
+                    insetCorner = CallStageLayout.corner(nearest: value.predictedEndLocation, in: main, turn: turn)
+                    insetOffset = .zero
+                }
             }
     }
 
@@ -309,6 +313,7 @@ private struct CallStageTile: View {
     let video: CallStageVideo
     let session: CallSession
     let partnerName: String
+    let partnerPhoto: UUID?
 
     var body: some View {
         CallStageVideoView(engine: engine, video: video)
@@ -317,10 +322,31 @@ private struct CallStageTile: View {
                 case let .partner(lane):
                     CallPartnerVideoCover(session: session, lane: lane, partnerName: partnerName)
                     CallStartingCameraCover(isStarting: session.partnerPictures[lane].isStarting)
+                    if !session.isPartnerCameraOn {
+                        CallPartnerFaceCard(photo: partnerPhoto, name: partnerName)
+                    }
                 case .partnerScreen: CallPartnerScreenCover(session: session)
                 case let .local(lane): CallStartingCameraCover(isStarting: session.localCameras.isStarting(lane))
                 }
             }
+    }
+}
+
+/// The partner's face in their tile while their camera is off and this person's own camera fills the screen
+/// (`CallStageOrder.ownFillsAlone`), so a tap on it brings the call's face back.
+private struct CallPartnerFaceCard: View {
+    let photo: UUID?
+    let name: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            PaeoniaCoupleAvatar(
+                mediaAssetID: photo, name: name, tint: .paeoniaPartnerTwo,
+                size: min(proxy.size.width, proxy.size.height) * 0.6, isCurrentUser: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.2))
+        .accessibilityHidden(true)
     }
 }
 

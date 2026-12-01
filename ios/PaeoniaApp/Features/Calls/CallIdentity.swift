@@ -3,7 +3,8 @@ import ThinkingOrbsKit
 
 /// The partner's face, their name, what the call is doing and their time, in the middle of the call
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
-/// The call covers the partner's avatar, so the pill that says where they are sits under the name.
+/// The call covers the partner's avatar, so where they are shows in the line with the call's timer
+/// (`CallTitlePlace`), in the name's block rather than as a pill of its own beside the previews.
 /// A double-tap on the face sends the partner a heart, which pulses over it (`CallHeartPulse`).
 /// While the call is under way a ring around the face grows with the partner's voice (`CallVoiceRing`).
 struct CallIdentity: View {
@@ -39,15 +40,20 @@ struct CallIdentity: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
                     .callMorph(.name)
-                CallStatusLine(
-                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                    font: PaeoniaTypography.callStatus)
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    CallStatusLine(
+                        phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+                        font: PaeoniaTypography.callStatus)
+                    if let placePill, !isEnded {
+                        CallTitlePlace(content: placePill, open: openPlace, font: PaeoniaTypography.callStatus)
+                            .transition(.opacity)
+                    }
+                }
                 partnerTime
             }
             .accessibilityElement(children: .combine)
             // On the combined element, because the children it merges are not exposed.
             .accessibilityIdentifier("calls.status")
-            placePillView
         }
     }
 
@@ -85,14 +91,6 @@ struct CallIdentity: View {
         // The frame holds the glow at its largest in every phase, so it never reaches the name
         // and the name stays put when the call connects.
         .frame(width: Self.glowSize, height: Self.glowSize)
-    }
-
-    @ViewBuilder
-    private var placePillView: some View {
-        if let placePill, !isEnded {
-            CallPlacePill(content: placePill, open: openPlace, scale: 1.2)
-                .transition(.scale.combined(with: .opacity))
-        }
     }
 
     /// A soft glow that breathes while the call rings. While the phones connect, a web of

@@ -49,14 +49,19 @@ nonisolated extension CallStageLayout {
         }
     }
 
-    /// The corner the inset takes, on the side away from the previews while any are in a corner, and on
-    /// a phone on its side away from the top bar.
-    static func insetEdge(_ stage: CallStage, corner: CallPreviewCorner, held: CallTurn) -> HorizontalEdge {
+    /// The corner the inset starts in, until the person throws it to another: the top one on the side away
+    /// from the previews while any are in a corner, and on a phone on its side away from the top bar.
+    static func insetCorner(_ stage: CallStage, corner: CallPreviewCorner, held: CallTurn) -> CallPreviewCorner {
         // The call's top bar is the left edge of the person's tile when the phone's top is to the left,
         // and the right edge when it is to the right.
-        if held.isSideways { return held == .left ? .trailing : .leading }
-        guard !stage.previews.isEmpty else { return .leading }
-        return corner.horizontal == .leading ? .trailing : .leading
+        let edge: HorizontalEdge = if held.isSideways {
+            held == .left ? .trailing : .leading
+        } else if stage.previews.isEmpty {
+            .leading
+        } else {
+            corner.horizontal == .leading ? .trailing : .leading
+        }
+        return CallPreviewCorner(vertical: .top, horizontal: edge)
     }
 
     /// How far in the call's buttons start their row above (`CallControls.circleInset`), so on an upright
@@ -129,14 +134,15 @@ nonisolated extension CallStageLayout {
 
     /// Each region's pictures, mapped onto the screen.
     static func place(  // swiftlint:disable:this function_parameter_count
-        _ regions: [Region], session: CallSession, sideways: Bool, insetEdge: HorizontalEdge, seen: Seen,
+        _ regions: [Region], session: CallSession, sideways: Bool, insetCorner: CallPreviewCorner, seen: Seen,
         fills: (CallStageVideo) -> Bool
     ) -> [CallStageVideo: VideoTile] {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
             let arrangement = session.arrangement(of: region.source)
             let cells = arrangement.cells(
-                in: region.rect, role: region.role, insetEdge: insetEdge, room: seen.room,
+                in: region.rect, role: region.role, insetEdge: insetCorner.horizontal,
+                insetVertical: insetCorner.vertical, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
                     fallen: seen.fallen),
@@ -156,27 +162,6 @@ nonisolated extension CallStageLayout {
             }
         }
         return videos
-    }
-
-    /// The room the previews take: while the partner's two cameras fill the screen, the corners of the
-    /// smaller picture inside `room`, where FaceTime puts the person's own camera. Otherwise all of
-    /// `room`.
-    static func previewRoom(  // swiftlint:disable:this function_parameter_count
-        _ stage: CallStage, session: CallSession, seen: CGSize, room: CGRect, sideways: Bool,
-        fills: (CallStageVideo) -> Bool
-    ) -> CGRect {
-        let arrangement = session.arrangement(of: .partner)
-        guard stage.main == .partner, stage.second == nil, case let .split(_, other) = arrangement else {
-            return room
-        }
-        let cells = arrangement.cells(
-            in: CGRect(origin: .zero, size: seen), role: .fill, insetEdge: .leading, fills: fills
-        ) {
-            session.layoutAspectRatio(of: $0, sideways: sideways)
-        }
-        guard let picture = cells.first(where: { $0.video == other })?.frame else { return room }
-        let corners = room.intersection(picture.insetBy(dx: PaeoniaSpacing.space16, dy: PaeoniaSpacing.space16))
-        return corners.isEmpty ? room : corners
     }
 
     /// A picture that shares the screen with another has corners concentric with the display. One that

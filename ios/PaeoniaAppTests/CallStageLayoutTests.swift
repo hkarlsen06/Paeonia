@@ -39,6 +39,31 @@ struct CallStageLayoutTests {
         #expect(session.layoutAspectRatio(of: .partner(.first), sideways: false) == 1.22)
     }
 
+    /// The own preview floats over the whole screen, not only Robin's strip.
+    @Test func theOwnPreviewReachesATopCornerOverThePartnersPair() throws {
+        let corner = CallPreviewCorner(vertical: .top, horizontal: .leading)
+        let layout = Self.layout(CallStage(main: .partner, previews: [.local]), Self.partnerSendsBoth(), corner: corner)
+
+        let preview = try #require(layout.videos[.local(.first)])
+        #expect(preview.center.x < Self.phone.midX && preview.center.y < Self.phone.midY)
+    }
+
+    /// This person sends both, and threw the inset to the bottom trailing corner of their main picture.
+    @Test func theInsetStaysInTheCornerItWasThrownTo() throws {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        let layout = CallStageLayout(
+            stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
+            margins: EdgeInsets(top: 120, leading: 21, bottom: 220, trailing: 21),
+            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: .none,
+            sharedScreen: .fitted, insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .trailing))
+
+        let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
+        #expect(inset.center.x > main.center.x && inset.center.y > main.center.y)
+    }
+
     @Test func thePartnersPairShownAsAPreviewKeepsAPreviewsCorners() throws {
         let layout = Self.layout(CallStage(main: .local, previews: [.partner]), Self.partnerSendsBoth())
 
@@ -46,5 +71,22 @@ struct CallStageLayoutTests {
             let tile = try #require(layout.videos[.partner(lane)])
             #expect(tile.corners == RectangleCornerRadii(uniform: tile.cornerRadius))
         }
+    }
+}
+
+/// A pull down the call screen shrinks the call only when it is deliberate.
+struct CallMinimizeSwipeTests {
+    @Test func aLongPullStraightDownShrinksTheCall() {
+        #expect(CallMinimizeSwipe.minimizes(translation: CGSize(width: 10, height: 200), predicted: .zero))
+    }
+
+    @Test func aShortFlickDoesNot() {
+        #expect(!CallMinimizeSwipe.minimizes(
+            translation: CGSize(width: 0, height: 60), predicted: CGSize(width: 0, height: 400)))
+    }
+
+    @Test func aDragAcrossThePictureDoesNot() {
+        #expect(!CallMinimizeSwipe.minimizes(
+            translation: CGSize(width: 150, height: 200), predicted: CGSize(width: 300, height: 500)))
     }
 }

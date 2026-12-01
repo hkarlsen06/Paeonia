@@ -75,13 +75,13 @@ nonisolated extension CallTileArrangement {
 
     /// Where each picture sits in `tile`. `fills` says which pictures take all the room the others leave,
     /// shown whole in it because their sender cut them to its shape (`CallStripShape`), and none do
-    /// without it. The inset takes the top corner at `insetEdge` of the part of
-    /// its picture inside `room`, such as clear of the call screen's top bar. On a phone on its side the
-    /// call's top bar runs down the tile's outer edge, so the inset takes the corner away from it, level
-    /// with the bar's first button and as far in from the tile's edge as the controls along its bottom.
-    /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
+    /// without it. The inset takes the corner at `insetEdge` and `insetVertical` of the part of its picture
+    /// inside `room`, such as clear of the call screen's top bar. On a phone on its side a top inset sits level
+    /// with the top bar's first button. Upright a leading inset's edge is the controls' (`controlsInset`).
+    /// `ratio` is the width of a picture over its height.
     func cells(
-        in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
+        in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, insetVertical: VerticalEdge = .top,
+        room: CGRect = .infinite,
         anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false },
         ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
@@ -102,7 +102,8 @@ nonisolated extension CallTileArrangement {
             let frame = CGRect(
                 x: tile.midX - size.width / 2, y: tile.midY - size.height / 2, width: size.width, height: size.height)
             var small = Self.insetCell(
-                inset, on: frame, clear: room, at: (insetEdge, anchor), ratio: ratio(inset))
+                inset, on: frame, clear: room, at: CallPreviewCorner(vertical: insetVertical, horizontal: insetEdge),
+                anchor: anchor, ratio: ratio(inset))
             let trade = small.frame.width...max(small.frame.width, frame.width)
             small.trade = trade
             return [Cell(video: main, frame: frame, cornerRadius: shownWhole, trade: trade), small]
@@ -206,43 +207,26 @@ nonisolated extension CallTileArrangement {
             x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width, height: size.height)
     }
 
-    private static func insetCell(
-        _ video: CallStageVideo, on main: CGRect, clear room: CGRect,
-        at place: (edge: HorizontalEdge, anchor: InsetAnchor), ratio: CGFloat
+    private static func insetCell(  // swiftlint:disable:this function_parameter_count
+        _ video: CallStageVideo, on main: CGRect, clear room: CGRect, at corner: CallPreviewCorner,
+        anchor: InsetAnchor, ratio: CGFloat
     ) -> Cell {
-        let (edge, anchor) = place
+        let edge = corner.horizontal
+        let top = corner.vertical == .top
         let side = min(main.width, main.height) * insetShare
         let size = CallStageLayout.fit(ratio, in: CGSize(width: side, height: side))
         if let fallen = anchor.fallen {
-            // As far in from its picture's edges as from the display's, so it never sits flush on a picture
-            // that starts mid-screen.
-            let edgeIn = CallHiddenCorners.edge
-            let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(room)
-            let corner = clear.isNull || clear.isEmpty ? main : clear
-            // The corner that is nearer the display's side. A picture that reaches both takes `edge`.
-            let gapBefore = main.minX - fallen.screen.minX, gapAfter = fallen.screen.maxX - main.maxX
-            let leads = abs(gapBefore - gapAfter) < 1 ? edge == .leading : gapBefore < gapAfter
-            let frame = CGRect(
-                x: leads ? corner.minX : corner.maxX - size.width,
-                y: leads ? corner.minY : max(corner.minY, fallen.trailingTop),
-                width: size.width, height: size.height)
-            // Concentric with its picture's top corner, which is the display's where the picture reaches it.
-            let mainRadii = CallDisplayCorner.radii(
-                of: main, in: fallen.screen, display: fallen.displayRadius, small: Self.splitRadius)
-            let radii = CallDisplayCorner.radii(
-                of: frame, in: main, display: leads ? mainRadii.topLeading : mainRadii.topTrailing,
-                small: size.width * insetRadiusShare)
-            let radius = leads ? radii.topLeading : radii.topTrailing
-            let rounded = min(radius, min(size.width, size.height) / 2)
-            return Cell(video: video, frame: frame, cornerRadius: rounded, isInset: true)
+            return fallenInset(video, size: size, on: main, clear: room, at: (corner, fallen))
         }
         if let turnedTop = anchor.turnedTop {
-            let inset = PaeoniaSpacing.screenHorizontalPadding
-            // Clear of the call's buttons, which a wide screen's picture reaches under.
+            // Inside the room, which keeps clear of the screen's edges and the call's buttons that a wide
+            // screen's picture reaches under, and at least a margin in from the picture's own edge.
+            let margin = PaeoniaSpacing.space16
             let x = edge == .leading
-                ? max(main.minX, room.minX) + inset : min(main.maxX, room.maxX) - inset - size.width
+                ? max(main.minX + margin, room.minX) : min(main.maxX - margin, room.maxX) - size.width
+            let y = top ? max(main.minY, turnedTop) : min(main.maxY - margin, room.maxY) - size.height
             return Cell(
-                video: video, frame: CGRect(x: x, y: max(main.minY, turnedTop), width: size.width, height: size.height),
+                video: video, frame: CGRect(x: x, y: y, width: size.width, height: size.height),
                 cornerRadius: size.width * insetRadiusShare, isInset: true)
         }
         let margin = min(insetMargin, side / 4)
@@ -251,8 +235,47 @@ nonisolated extension CallTileArrangement {
         let corner = clear.width >= size.width + 2 * margin && clear.height >= size.height + 2 * margin ? clear : main
         let leading = main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX)) + anchor.leadingAlignment
         let x = edge == .leading ? leading : corner.maxX - margin - size.width
+        let y = top ? corner.minY + margin : corner.maxY - margin - size.height
         return Cell(
-            video: video, frame: CGRect(x: x, y: corner.minY + margin, width: size.width, height: size.height),
+            video: video, frame: CGRect(x: x, y: y, width: size.width, height: size.height),
             cornerRadius: size.width * insetRadiusShare, isInset: true)
+    }
+
+    /// The inset while the controls hide: in its picture's corner, as far in from the picture's edges as from the
+    /// display's, so it never sits flush on a picture that starts mid-screen, and concentric with that corner.
+    private static func fallenInset(
+        _ video: CallStageVideo, size: CGSize, on main: CGRect, clear room: CGRect,
+        at place: (corner: CallPreviewCorner, fallen: Fallen)
+    ) -> Cell {
+        let fallen = place.fallen
+        let top = place.corner.vertical == .top
+        let edgeIn = CallHiddenCorners.edge
+        let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(room)
+        let corner = clear.isNull || clear.isEmpty ? main : clear
+        // The corner that is nearer the display's side. A picture that reaches both takes the chosen one.
+        let gapBefore = main.minX - fallen.screen.minX, gapAfter = fallen.screen.maxX - main.maxX
+        let leads = abs(gapBefore - gapAfter) < 1 ? place.corner.horizontal == .leading : gapBefore < gapAfter
+        let frame = CGRect(
+            x: leads ? corner.minX : corner.maxX - size.width,
+            y: !top ? corner.maxY - size.height : leads ? corner.minY : max(corner.minY, fallen.trailingTop),
+            width: size.width, height: size.height)
+        // Concentric with its picture's corner, which is the display's where the picture reaches it.
+        let mainRadii = CallDisplayCorner.radii(
+            of: main, in: fallen.screen, display: fallen.displayRadius, small: splitRadius)
+        let display = mainRadii.at(top: top, leading: leads)
+        let radii = CallDisplayCorner.radii(of: frame, in: main, display: display, small: size.width * insetRadiusShare)
+        let rounded = min(radii.at(top: top, leading: leads), min(size.width, size.height) / 2)
+        return Cell(video: video, frame: frame, cornerRadius: rounded, isInset: true)
+    }
+}
+
+private nonisolated extension RectangleCornerRadii {
+    func at(top: Bool, leading: Bool) -> CGFloat {
+        switch (top, leading) {
+        case (true, true): topLeading
+        case (true, false): topTrailing
+        case (false, true): bottomLeading
+        case (false, false): bottomTrailing
+        }
     }
 }

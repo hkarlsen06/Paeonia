@@ -107,13 +107,7 @@ struct PresencePlacePill: View {
             .multilineTextAlignment(.center)
     }
 
-    private var title: String {
-        switch content {
-        case let .place(_, title): title
-        case .withYou: String(localized: .presenceStatusWithYou)
-        case .notInApp: String(localized: .presencePlaceNotInApp)
-        }
-    }
+    private var title: String { content.title }
 
     private var hasIcon: Bool {
         content != .notInApp
@@ -165,6 +159,17 @@ struct PresencePlaceIcon: View {
         case .round: "text.bubble.fill"
         case .todaysQuestion: "bubble.left.and.bubble.right.fill"
         case .call: "phone.fill"
+        }
+    }
+}
+
+extension PresencePlacePill.Content {
+    /// The words a pill or the call's status line says.
+    var title: String {
+        switch self {
+        case let .place(_, title): title
+        case .withYou: String(localized: .presenceStatusWithYou)
+        case .notInApp: String(localized: .presencePlaceNotInApp)
         }
     }
 }
