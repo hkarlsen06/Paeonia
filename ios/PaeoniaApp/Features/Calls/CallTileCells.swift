@@ -10,8 +10,9 @@ nonisolated enum CallTileRole: Equatable, Sendable {
 }
 
 /// The one geometry that places a video's pictures in its tile, as the person sees the screen. The
-/// call screen, Picture in Picture and the photos take their pictures' places from it, so none of them can disagree about where a picture sits. Pictures of both cameras show whole in their
-/// crop's shape (`CallCameraCrop`), never cropped to a place, with the stage's background around them.
+/// call screen, Picture in Picture and the photos take their pictures' places from it, so none of them
+/// can disagree about where a picture sits. Pictures of both cameras show whole in their crop's shape
+/// (`CallCameraCrop`), never cropped to a place, with the stage's background around them.
 nonisolated extension CallTileArrangement {
     struct Cell: Equatable, Sendable {
         let video: CallStageVideo
@@ -81,7 +82,8 @@ nonisolated extension CallTileArrangement {
     /// Upright its leading edge is the controls' (`controlsInset`). `ratio` is the width of a picture over its height.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, room: CGRect = .infinite,
-        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false }, ratio: (CallStageVideo) -> CGFloat
+        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false },
+        ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
         switch self {
