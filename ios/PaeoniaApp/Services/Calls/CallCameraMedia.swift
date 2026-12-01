@@ -51,8 +51,14 @@ final class CallCameraMedia {
         }
         cameras.onStarted = { [weak self] lane, lens, backCamera in self?.started(lane, lens, backCamera) }
         cameras.onPairFailed = { [weak self] in
-            self?.canRunBoth = false
-            self?.onPairFailed?()
+            guard let self else { return }
+            // Both cameras stopped, so the main one sends again only from its new first frame.
+            for lane in CallCameraLane.allCases where lanes[lane].sending != nil {
+                lanes[lane].sending = nil
+                localFeeds[lane].cameraWillStart()
+            }
+            canRunBoth = false
+            onPairFailed?()
         }
         cameras.onInterruption = { [weak self] isInterrupted in
             self?.isInterrupted = isInterrupted
