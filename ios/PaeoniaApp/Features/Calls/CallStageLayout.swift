@@ -78,9 +78,10 @@ nonisolated struct CallStageLayout {
     ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
-        let title = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
+        // The turned top bar keeps what sits under it as far off as the upright one does.
+        let title = topBar
         // The person's camera row runs along the edge that is the bottom to them.
-        let row = title
+        let row = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
         return EdgeInsets(
             top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
             leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
