@@ -13,6 +13,10 @@ final class CallCameraMedia {
     /// the lens of a lone camera starts after a flip.
     var onLensesChange: (() -> Void)?
     private(set) var sending = CallCameraSending.off
+    /// The phone can run both cameras, until a pair fails to start in this call (`CallCameras.onPairFailed`).
+    private(set) var canRunBoth = CallCameras.canRunBoth
+    /// Then the plan should narrow to the main camera.
+    var onPairFailed: (() -> Void)?
     /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
     private(set) var lenses = CallByLane<CallCameraLens?>(repeating: nil)
     /// The lens the plan puts on each lane (`CallLocalCameras.planned`).
@@ -46,6 +50,10 @@ final class CallCameraMedia {
             tracks[lane].add(localFeeds[lane])
         }
         cameras.onStarted = { [weak self] lane, lens, backCamera in self?.started(lane, lens, backCamera) }
+        cameras.onPairFailed = { [weak self] in
+            self?.canRunBoth = false
+            self?.onPairFailed?()
+        }
         cameras.onInterruption = { [weak self] isInterrupted in
             self?.isInterrupted = isInterrupted
             self?.update()

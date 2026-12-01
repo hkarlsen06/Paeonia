@@ -190,6 +190,7 @@ final class CallMediaSession {
         observer.session = self
         cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
         cameras.onLensesChange = { [weak self] in self?.reportCameras() }
+        cameras.onPairFailed = { [weak self] in self?.applyVideo() }
         CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
         isTurned = CallHoldSensor.shared.isHeldSideways
         screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
@@ -362,8 +363,7 @@ final class CallMediaSession {
             if shareTurns.ownGivesWay(isCaller: role == .offerer) {
                 screen.stop()
             }
-        case let .bothCameras(turn):
-            guard !isHeld else { return }
+        case let .bothCameras(turn) where !isHeld:
             if bothTurns.partnerTakesOver(
                 turn, isCaller: role == .offerer, canRun: cameraPlan.bothBlock != .unsupported) {
                 onBothCamerasTaken?()
@@ -392,7 +392,7 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .hold, .capture, .heart, .together, .sleep, .rest, .shown:
+        case .offer, .answer, .restart, .hold, .bothCameras, .capture, .heart, .together, .sleep, .rest, .shown:
             break
         }
     }
@@ -667,7 +667,7 @@ extension CallMediaSession {
     /// limits the screen.
     private func applyVideo() {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
-            canRunBoth: CallCameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
+            canRunBoth: cameras.canRunBoth, isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
             heat: heat, shownByPartner: camerasShownByPartner, shownHere: camerasShown.own,
             partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerStrip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
