@@ -3,7 +3,7 @@ import Observation
 import UIKit
 
 /// Report a problem: a draft with optional screenshots, and the reports this person sent with
-/// the developer's status and reply. More owns it, so a draft survives leaving the screen.
+/// the developer's status and reply. The You tab owns it, so a draft survives leaving the screen.
 @Observable
 final class ProblemReportViewModel {
     static let maxScreenshots = 4
@@ -52,7 +52,7 @@ final class ProblemReportViewModel {
 
     var screenshotsLeft: Int { Self.maxScreenshots - screenshots.count }
 
-    /// Reads the reports, and marks new replies as seen, which clears the badge on More.
+    /// Reads the reports, and marks new replies as seen, which clears the badge on the You tab.
     func load() async {
         guard let gateway else { return }
         do {

@@ -4,10 +4,10 @@ import { problemReportsDeepLink } from "./deepLinks";
 import { queueOrphanedMediaAssetForDelete } from "./mediaOrphans";
 import { enqueueNotificationForUser } from "./notifications";
 
-// Problem reports: what someone tells the developer about a bug from More, with up to
+// Problem reports: what someone tells the developer about a bug from the You tab, with up to
 // `MAX_PROBLEM_REPORT_SCREENSHOTS` screenshots and the facts the app adds about the phone. The
 // developer sets a status and can reply (`admin.ts`). The reply reaches the person as a push and a
-// badge on More until they open their reports.
+// badge on the You tab until they open their reports.
 
 export const MAX_PROBLEM_REPORT_LENGTH = 4000;
 export const MAX_PROBLEM_REPORT_SCREENSHOTS = 4;

@@ -6,7 +6,7 @@ import SwiftUI
 /// put on theirs, which they can save or report.
 struct WidgetPhotoView: View {
     /// Whether the photo button shows on the Us tab's drawing tile. The person can take it off from
-    /// this screen when it opened from that button, and the screen stays in More.
+    /// this screen when it opened from that button, and the screen stays in the You tab.
     static let homeButtonHiddenKey = "paeonia.widgetPhoto.homeButtonHidden"
 
     @State var viewModel: WidgetPhotoViewModel

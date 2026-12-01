@@ -41,7 +41,7 @@ Each needs a real device.
 
 ## Failure Mode QA
 
-- [ ] StoreKit product loading fails. Offline on 2026-11-28, More > Subscription said it could not load the subscription and offered Try again. The paywall's own failure was not seen, because the test couple is subscribed.
+- [ ] StoreKit product loading fails. Offline on 2026-11-28, You > Subscription said it could not load the subscription and offered Try again. The paywall's own failure was not seen, because the test couple is subscribed.
 
 ## Needs the developer
 
@@ -66,7 +66,7 @@ Each needs a real device.
 
 There is no external beta. Internal TestFlight builds go straight to App Review once these pass.
 
-- [x] Feedback collection path exists. Report a problem in More sends a report with screenshots and phone details, and the reply shows there (`Features/Settings/ProblemReports/`). Open reports wait in Admin and in `admin:operator_inbox`.
+- [x] Feedback collection path exists. Report a problem in the You tab sends a report with screenshots and phone details, and the reply shows there (`Features/Settings/ProblemReports/`). Open reports wait in Admin and in `admin:operator_inbox`.
 - [ ] Crash reports are monitored.
 
 ## After launch

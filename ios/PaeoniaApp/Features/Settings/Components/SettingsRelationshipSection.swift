@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The More tab's relationship section: the partner's nickname, the couple's dates, the widget
+/// The You tab's relationship section: the partner's nickname, the couple's dates, the widget
 /// photo, and the switches for location, "Show when I'm here", the battery and the partner in
 /// Contacts. A birthday that isn't set yet leads the section and stands out, because reminders and
 /// countdowns need it. An unset start date gets its own row too. Set dates move to the Important

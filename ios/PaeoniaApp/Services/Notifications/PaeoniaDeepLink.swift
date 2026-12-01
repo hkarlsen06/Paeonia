@@ -63,7 +63,7 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     /// `paeonia://settings/data-export`: the download of the person's data is ready. Opens its screen.
     case dataExport
     /// `paeonia://settings/problem-reports`: the developer replied to a problem report. Opens Report a
-    /// problem in More. Mirrors `problemReportsDeepLink` in `backend/convex/lib/deepLinks.ts`.
+    /// problem in the You tab. Mirrors `problemReportsDeepLink` in `backend/convex/lib/deepLinks.ts`.
     case problemReports
 
     static let scheme = "paeonia"

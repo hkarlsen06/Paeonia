@@ -14,7 +14,7 @@ A sound marks something that happened: a move landed, the partner did something,
 
 ## Switches
 
-More, Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game sounds covers everything in `Features/Games`. Sound effects covers every other `GameSound` and the pairing celebration, and code outside `Features/Games` must say `play(in: .app)` (`scripts/check-repo-rules.mjs`). Call sounds have no switch, because a call needs its ringback and its connected and ended cues.
+The You tab's Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game sounds covers everything in `Features/Games`. Sound effects covers every other `GameSound` and the pairing celebration, and code outside `Features/Games` must say `play(in: .app)` (`scripts/check-repo-rules.mjs`). Call sounds have no switch, because a call needs its ringback and its connected and ended cues.
 
 ## Files
 

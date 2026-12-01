@@ -3,7 +3,7 @@ import Foundation
 import OSLog
 import UIKit
 
-/// The partner in Contacts, which the person adds from More or after a call (`docs/calling-plan.md`,
+/// The partner in Contacts, which the person adds from the You tab or after a call (`docs/calling-plan.md`,
 /// "Partner in Contacts"). Paeonia either makes a card with the partner's name and Paeonia photo,
 /// or adds its rows to the card the person already has for them, which keeps that card's own name
 /// and photo (`PartnerContactCard`). While the card exists, calls name the partner by the address
@@ -275,7 +275,7 @@ final class PartnerContact {
         return true
     }
 
-    /// Either answer is final for the question after a call. More still has the switch.
+    /// Either answer is final for the question after a call. The You tab still has the switch.
     func answerOffer() {
         UserDefaults.standard.set(true, forKey: Key.offerAnswered)
         offerIsDue = false

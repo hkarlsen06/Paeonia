@@ -470,7 +470,7 @@ const problemReportDecision = v.union(v.literal("investigating"), v.literal("sol
 
 /**
  * Sets a problem report's status, adds a reply, or both, for the admin screen and the operator
- * command alike. A new reply sends the person a push, and More shows a badge until they read it.
+ * command alike. A new reply sends the person a push, and the You tab shows a badge until they read it.
  * Solved and skipped close the report, which starts the year it is kept. Returns false when
  * nothing changed.
  */

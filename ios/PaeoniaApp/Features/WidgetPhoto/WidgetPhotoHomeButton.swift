@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The way into the photo screen from the Us tab: a small round button on the drawing tile's
 /// corner, since both put something on the partner's Home Screen. It goes once the person takes it
-/// off from the photo screen, which More still opens.
+/// off from the photo screen, which the You tab still opens.
 struct WidgetPhotoHomeButton: View {
     let action: () -> Void
 

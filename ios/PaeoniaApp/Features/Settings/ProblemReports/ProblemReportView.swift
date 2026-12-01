@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Report a problem, pushed from More. One field and Send, with optional screenshots, and
+/// Report a problem, pushed from the You tab. One field and Send, with optional screenshots, and
 /// below them the reports this person sent with the developer's status and reply.
 struct ProblemReportView: View {
     @Bindable var viewModel: ProblemReportViewModel

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The photo screen's place in More, which stays when the person takes the button off the Us tab.
+/// The photo screen's place in the You tab, which stays when the person takes the button off the Us tab.
 struct WidgetPhotoSettingsRow: View {
     let currentUserID: UUID?
     let coupleID: UUID

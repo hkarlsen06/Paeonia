@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Pushed from the More tab, and shown in a sheet from the stories on Home.
+/// Pushed from the You tab, and shown in a sheet from the stories on Home.
 ///
 /// Pushed, it works like the nickname screen: while the choice is unsaved, Cancel takes
 /// the back button's place, so a stray swipe never drops it. A sheet always shows Cancel,
@@ -78,7 +78,7 @@ struct AvatarDecorationPicker: View {
             .disabled(model.isSaving || selection == model.decorations.own)
             .accessibilityIdentifier("avatarDecoration.save")
             .padding(PaeoniaSpacing.screenHorizontalPadding)
-            // Pushed on the More tab, Save sits above the tab bar, and the choices
+            // Pushed on the You tab, Save sits above the tab bar, and the choices
             // would show between the two.
             .background {
                 LinearGradient(

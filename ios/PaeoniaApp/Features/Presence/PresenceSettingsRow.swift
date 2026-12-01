@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Show when I'm here", the switch under the widget photo in the More tab's Relationship
+/// "Show when I'm here", the switch under the widget photo in the You tab's Relationship
 /// section. Off, the partner no longer sees this person's avatar and where they are, and this
 /// person no longer sees the partner's. Hidden outside a couple's tabs, which own the presence
 /// model.

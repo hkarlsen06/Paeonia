@@ -1,6 +1,6 @@
 # Privacy and data export
 
-"Download my data" (More tab, Privacy and safety) answers the right of access (GDPR Art. 15) and portability (Art. 20) in the app. It is free, needs no email, and works without a subscription and for a banned account. The old manual `access` and `export` privacy requests are gone. Correction and deletion remain requests.
+"Download my data" (You tab, Privacy and safety) answers the right of access (GDPR Art. 15) and portability (Art. 20) in the app. It is free, needs no email, and works without a subscription and for a banned account. The old manual `access` and `export` privacy requests are gone. Correction and deletion remain requests.
 
 ## The scope rule
 

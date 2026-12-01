@@ -122,7 +122,7 @@ extension RootView {
         }
     }
 
-    /// App Store subscription management, the data download screen, or Report a problem in More.
+    /// App Store subscription management, the data download screen, or Report a problem in the You tab.
     @MainActor
     private func openAccountLink(_ deepLink: PaeoniaDeepLink) {
         switch deepLink {

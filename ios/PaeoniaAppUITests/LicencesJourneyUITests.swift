@@ -1,6 +1,6 @@
 import XCTest
 
-/// More > Licences in the paired local flow. The list comes from a text file in the
+/// You > Licences in the paired local flow. The list comes from a text file in the
 /// app bundle, so an empty list means the file did not ship.
 final class LicencesJourneyUITests: XCTestCase {
 
@@ -15,12 +15,12 @@ final class LicencesJourneyUITests: XCTestCase {
         app.launch()
 
         // With five tabs the system tab bar drops the tabs' accessibility identifiers, so
-        // the More tab is found by its place, the last one.
+        // the You tab is found by its place, the last one.
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
-        let moreTab = tabBar.buttons.element(boundBy: 4)
-        XCTAssertTrue(moreTab.waitForExistence(timeout: 5))
-        moreTab.tap()
+        let youTab = tabBar.buttons.element(boundBy: 4)
+        XCTAssertTrue(youTab.waitForExistence(timeout: 5))
+        youTab.tap()
 
         // The row is the last on the menu, and list rows off screen may not exist yet.
         let licencesRow = app.buttons["settings.licences"]

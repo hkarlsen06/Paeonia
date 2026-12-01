@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The explanation of the partner in Contacts and what its answers do: pick the card the person has
-/// for the partner, make a new one, or not now. More and the question after a call both use it.
+/// for the partner, make a new one, or not now. The You tab and the question after a call both use it.
 struct PartnerContactAsking: ViewModifier {
     @Binding var isPresented: Bool
     /// Nil while there is no partner, and nothing shows.

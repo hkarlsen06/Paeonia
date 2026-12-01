@@ -42,7 +42,7 @@
       widgetDrawing, widgetDrawingColors, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,
-      notificationPrimer, locationPrimer, contactPrimer, moreTab, settings, settingsPartnerPays,
+      notificationPrimer, locationPrimer, contactPrimer, youTab, settings, settingsPartnerPays,
       settingsNotificationsDenied, privacySafety, reportAndLeave, licences,
       deepLinkDailyToday, deepLinkDailyReveal, deepLinkWidget, deepLinkStreak, deepLinkSubscription,
     ]
@@ -458,8 +458,8 @@
     static let contactPrimer = settingsScreen(
       "contact-primer", "Contacts · primer", "What adding the partner to Contacts does, before iOS asks"
     )
-    static let moreTab = pairedApp(
-      "more-tab", "More tab", "The real paired tabs on More, with no birthdays set", .settings
+    static let youTab = pairedApp(
+      "you-tab", "You tab", "The real paired tabs on the You tab, with no birthdays set", .settings
     )
     static let settings = settingsScreen(
       "settings", "Settings", "Paired settings; Alex pays and is in the free trial"

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Share my battery", the switch under "Show when I'm here" in the More tab's Relationship
+/// "Share my battery", the switch under "Show when I'm here" in the You tab's Relationship
 /// section. Off, the partner no longer sees how much battery this person's phone has. Hidden
 /// outside a couple's tabs, which own the status model.
 struct BatterySettingsRow: View {

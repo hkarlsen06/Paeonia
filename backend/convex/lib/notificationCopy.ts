@@ -454,7 +454,7 @@ export function notificationAlertBody(
         : `Paeonia renews on ${date}. You can cancel any time in Settings, under Subscriptions.`;
     }
     case "admin_case_opened":
-      return nb ? "Åpne Admin i Mer-fanen for å gå gjennom den." : "Open Admin in the More tab to review it.";
+      return nb ? "Åpne Admin i Deg-fanen for å gå gjennom den." : "Open Admin in the You tab to review it.";
     case "problem_report_replied":
       return nb ? "Trykk for å lese det." : "Tap to read it.";
     default:

@@ -17,7 +17,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 - Put primary actions near the bottom when that helps thumb reach. Pin a bottom bar with `paeoniaBottomBar`, not a bare `safeAreaInset`, so the keyboard covers the bar instead of pushing it up into the keyboard's Done button. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
 - A text-only action in a bottom cluster still gets a button-sized hit target and button spacing.
-- Chats, Games and Memories use inline navigation titles. More has no toolbar title. Us keeps its custom map header.
+- Chats, Games and Memories use inline navigation titles. You has no toolbar title. Us keeps its custom map header.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
 - Sheets are for focused tasks. Do not nest sheets more than one level.
 - The root decides the shell: signed out, onboarding, unpaired, paired or paywalled. A feature screen never decides auth, pairing or paywall state.
@@ -36,7 +36,7 @@ Every control takes taps over at least 44 by 44 points, and `AccessibilityReleas
 
 ## List rows
 
-Rows use primary text and tint their icons `paeoniaAccentPrimary`. The More menu draws its rows with `SettingsMenuLabel`, which lays out its own icon tile, because a system `Label` puts its icon column 4 points off the row's content inset. Pushed settings screens use plain glyphs. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red. Do not use system blue, warning colors or per-row accents.
+Rows use primary text and tint their icons `paeoniaAccentPrimary`. The You menu draws its rows with `SettingsMenuLabel`, which lays out its own icon tile, because a system `Label` puts its icon column 4 points off the row's content inset. Pushed settings screens use plain glyphs. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red. Do not use system blue, warning colors or per-row accents.
 
 ## Long lists
 

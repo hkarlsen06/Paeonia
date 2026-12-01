@@ -36,7 +36,7 @@ export type BadgeCounts = {
   games: number;
   /** The partner's stories still on the Us tab that this person has not opened, and their delivered unopened letters. */
   us: number;
-  /** Replies to this person's problem reports that they have not read, shown on More. */
+  /** Replies to this person's problem reports that they have not read, shown on the You tab. */
   more: number;
   /** The tabs' items of the kinds whose alerts are on in Notifications. */
   icon: number;

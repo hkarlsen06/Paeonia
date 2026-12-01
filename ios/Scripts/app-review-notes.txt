@@ -7,8 +7,8 @@ Paeonia has no free tier. One monthly or yearly auto-renewing subscription cover
 
 The demo partner plays back only in board games like Ludo. Calls, drawing together and live games need two accounts on two devices. On one, tap "I'm inviting", subscribe and share the invite code. On the other, tap "I was invited" and enter it.
 
-Sign-in uses Apple, Google or a 6-digit email code because two accounts share everything. Delete an account under More > Your profile > Delete account.
+Sign-in uses Apple, Google or a 6-digit email code because two accounts share everything. Delete an account under You > Your profile > Delete account.
 
 Location is optional and off by default. It shares only the latest location with the partner and keeps no history. Once sharing is on, Paeonia asks for "Always" so it can update while the app is closed. It then sends a new location only after a significant move.
 
-There is no public content. Either partner can report and block under More > Privacy and safety > Report and leave to close the shared space at once. We review reports within 3 working days. Contact: support@paeonia.no.
+There is no public content. Either partner can report and block under You > Privacy and safety > Report and leave to close the shared space at once. We review reports within 3 working days. Contact: support@paeonia.no.

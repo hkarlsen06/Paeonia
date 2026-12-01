@@ -1552,7 +1552,7 @@ export default defineSchema({
     .index("by_closed_at", ["closed_at"])
     .index("by_user_id_requested_at", ["user_id", "requested_at"]),
 
-  // A problem someone told the developer about from More, with what the app adds about the phone
+  // A problem someone told the developer about from the You tab, with what the app adds about the phone
   // (lib/problemReports.ts). The developer answers with a status and a reply the person reads in the
   // app. Deleted with the account, and a year after it closed (`retention.ts`).
   // FK: user_id -> users cascade.
@@ -1564,7 +1564,7 @@ export default defineSchema({
     status: problemReportStatus,
     reply: optString,
     replied_at: optTs,
-    // Set with each reply: false until the person opens their reports, which the More tab counts.
+    // Set with each reply: false until the person opens their reports, which the You tab counts.
     reply_seen: v.optional(v.boolean()),
     // When the status became solved or skipped. The year the report is kept counts from here.
     closed_at: optTs,

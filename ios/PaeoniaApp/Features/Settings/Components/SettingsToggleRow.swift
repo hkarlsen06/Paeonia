@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A switch on the More tab's menu: the plum icon tile, the title with an optional line of
+/// A switch on the You tab's menu: the plum icon tile, the title with an optional line of
 /// state under it, a button right after the title, and the switch at the end. The button opens
 /// a popover that says what the switch shares, or holds the switch's other settings, so the
 /// switch needs no screen of its own.

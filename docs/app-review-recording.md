@@ -10,8 +10,8 @@ Phone A records. Phone B is the partner and stays off camera.
 
 ### The build
 
-- Install the exact build you submit, from TestFlight, on both phones. An Xcode build shows a different build number in More.
-- Write down the build number from App Store Connect, to match it against the More footer.
+- Install the exact build you submit, from TestFlight, on both phones. An Xcode build shows a different build number in the You tab.
+- Write down the build number from App Store Connect, to match it against the You tab's footer.
 - Deploy the backend that build expects.
 - The in-app purchases must be set up in App Store Connect, or the paywall loads no prices. Open the paywall once on a spare account to check.
 - Phone A's Apple ID must have no Paeonia subscription still running from earlier TestFlight testing, so the paywall shows a new purchase.
@@ -108,12 +108,12 @@ Keep each one short.
 2. Games: play a few moves of Four in a Row with B.
 3. Memories: add one memory.
 
-### 9. More (A)
+### 9. You (A)
 
-1. Open More and scroll to the bottom. The footer reads "Version 1.0.0 (build)". Hold on it for 2 seconds.
+1. Open the You tab and scroll to the bottom. The footer reads "Version 1.0.0 (build)". Hold on it for 2 seconds.
 2. Open Subscription to show the active plan.
 3. Open Privacy and safety and show Report and leave. Either confirm it, which ends the couple, or stop at the last confirmation.
-4. Go to More > Your profile > Delete account and delete the account.
+4. Go to You > Your profile > Delete account and delete the account.
 
 Stop recording.
 

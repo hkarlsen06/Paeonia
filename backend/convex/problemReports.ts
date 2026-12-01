@@ -15,7 +15,7 @@ import { consumeRateLimit } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 import { problemReportDiagnostics } from "./lib/validators";
 
-// Report a problem, in More. The person writes what went wrong, can attach screenshots, and sees
+// Report a problem, in the You tab. The person writes what went wrong, can attach screenshots, and sees
 // their reports with the developer's status and reply. `lib/problemReports.ts` has the rules.
 
 /** The most of a person's reports the app lists, newest first. */
@@ -124,7 +124,7 @@ export const list_my_problem_reports = query({
   },
 });
 
-/** Marks every reply the caller has not seen as seen, which clears the badge on More. */
+/** Marks every reply the caller has not seen as seen, which clears the badge on the You tab. */
 export const mark_problem_report_replies_seen = mutation({
   args: {},
   handler: async (ctx) => {

@@ -297,7 +297,7 @@ extension MainTabView {
 
     /// RootView opens App Store subscription management and the data download screen, then
     /// consumes the link, so acting on those here as well would race the root task. A reply to a
-    /// problem report opens Report a problem in More.
+    /// problem report opens Report a problem in the You tab.
     private func openAccountLink(_ deepLink: PaeoniaDeepLink) {
         guard deepLink == .problemReports else { return }
         selection.wrappedValue = .settings

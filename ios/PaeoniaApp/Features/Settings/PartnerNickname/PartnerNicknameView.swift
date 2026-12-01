@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The screen behind the More tab's nickname row: one field for what the person calls their partner.
+/// The screen behind the You tab's nickname row: one field for what the person calls their partner.
 ///
 /// While there are unsaved edits the back button steps aside for Cancel, like the profile screen, so a
 /// stray swipe never throws away typed text. Save sits at the bottom within thumb reach, under the
-/// keyboard while it is open, so Done saves too. The More tab shows the banner for the result, so it
+/// keyboard while it is open, so Done saves too. The You tab shows the banner for the result, so it
 /// still appears if the person has moved on.
 struct PartnerNicknameView: View {
     let editor: PartnerNicknameEditorModel

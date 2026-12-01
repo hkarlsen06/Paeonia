@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The More tab's last section: the subscription, privacy and safety, support, reporting a
+/// The You tab's last section: the subscription, privacy and safety, support, reporting a
 /// problem and the open source licences, with the legal links and the app version in its footer.
 struct SettingsSubscriptionHelpSection: View {
     let viewModel: SettingsViewModel
@@ -90,7 +90,7 @@ struct SettingsSubscriptionHelpSection: View {
         .accessibilityIdentifier("settings.licences")
     }
 
-    /// Counts the developer's replies this person has not read, like the badge on the More tab.
+    /// Counts the developer's replies this person has not read, like the badge on the You tab.
     private var problemReportRow: some View {
         NavigationLink {
             ProblemReportView(viewModel: problemReports)

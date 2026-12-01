@@ -3,7 +3,7 @@ import Foundation
 /// Keeps the couple's countdowns and birthdays current while the app is open. Each
 /// result of `countdowns:get_countdowns` goes into the cache, then the timeline re-reads.
 nonisolated struct CoupleDatesLiveFeed: LiveFeed {
-    /// Home shows the dates and the More tab edits them.
+    /// Home shows the dates and the You tab edits them.
     var activation: LiveFeedActivation {
         .whileNeeded([.usTab, .settingsTab])
     }

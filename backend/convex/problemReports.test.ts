@@ -136,7 +136,7 @@ describe("the developer's side", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("a reply reaches the person as a push and a badge on More until they open their reports", async () => {
+  test("a reply reaches the person as a push and a badge on the You tab until they open their reports", async () => {
     const t = newTest();
     const admin = await createSignedInUser(t, { subject: ADMIN_SUBJECT, name: "Admin" });
     const couple = await createCouple(t);

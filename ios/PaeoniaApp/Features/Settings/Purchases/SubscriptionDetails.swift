@@ -90,7 +90,7 @@ nonisolated struct SubscriptionDetails: Equatable, Sendable {
 }
 
 extension SubscriptionDetails.Status {
-    /// The status in a word or two, for the subscription screen and the More tab's Subscription row.
+    /// The status in a word or two, for the subscription screen and the You tab's Subscription row.
     var title: LocalizedStringResource {
         switch self {
         case .active:

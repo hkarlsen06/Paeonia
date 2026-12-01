@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The More tab row that opens the nickname screen. It shows the nickname once one is set.
+/// The You tab row that opens the nickname screen. It shows the nickname once one is set.
 struct PartnerNicknameSettingsRow: View {
     let editor: PartnerNicknameEditorModel
     let partner: PartnerName?

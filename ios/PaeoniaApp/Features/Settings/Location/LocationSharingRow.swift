@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// "Share my location", the switch in the More tab's Relationship section. Its more button
+/// "Share my location", the switch in the You tab's Relationship section. Its more button
 /// holds the rest of location sharing: what the switch does, sharing while Paeonia is closed,
 /// the pause, and what to do while iOS holds back location access.
 struct LocationSharingRow: View {

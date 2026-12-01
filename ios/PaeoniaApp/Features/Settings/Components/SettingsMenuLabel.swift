@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The label of a row on the More tab's menu: the title beside a plum icon tile, and
+/// The label of a row on the You tab's menu: the title beside a plum icon tile, and
 /// the row's current state in secondary text at the end when it has one. Pushed
 /// settings screens draw plain glyphs instead.
 ///

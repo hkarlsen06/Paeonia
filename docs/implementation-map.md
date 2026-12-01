@@ -12,7 +12,7 @@ The developer names screens the way users see them. Code names often differ. Thi
 | Chats (Chatter) | `questions` | `DailyChallengeScreen` in `DailyChallengeView.swift` | `Features/DailyChallenge/Challenge/` |
 | Games (Spill) | `games` | `GamesRootView`, `GamesHubView` | `Features/Games/Hub/` |
 | Memories (Minner) | `memories` | `MemoriesScreen` | `Features/Memories/Timeline/` |
-| More (Mer) | `settings` | `SettingsView` | `Features/Settings/` |
+| You (Deg) | `settings` | `SettingsView` | `Features/Settings/` |
 
 Code and comments call the Us screen Home. Deep links, badges, analytics and live-feed topics name the tab `us`. The screen's own views and element IDs keep `home`.
 
@@ -57,7 +57,7 @@ The rest (Consensio, Piccante, Dots and Boxes, Ultimate Tic-Tac-Toe, Ludo) use t
 - A memory's page and its form: `Features/Memories/Detail/`, `Features/Memories/Editor/`.
 - Our places (Stedene våre): `Features/Memories/Map/`.
 
-## More
+## You
 
 Profile, partner nickname, notifications, location, sounds, accessibility, subscription and licences each have a folder in `Features/Settings/`. Elsewhere:
 

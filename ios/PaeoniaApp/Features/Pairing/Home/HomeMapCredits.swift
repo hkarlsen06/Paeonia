@@ -3,7 +3,7 @@ import SwiftUI
 /// Who made Home's map, which OpenStreetMap's and OpenMapTiles' licences ask Paeonia to show.
 /// OpenStreetMap's attribution guidelines want a credit people see without tapping anything,
 /// and allow one shown at startup that then fades, as long as the licences stay easy to find.
-/// The line above the tab bar (`homeMapCreditLine`) is the first, and More > Licences, which
+/// The line above the tab bar (`homeMapCreditLine`) is the first, and You > Licences, which
 /// links each one (`LicencesView`), is the second.
 nonisolated enum HomeMapCredit: CaseIterable, Identifiable {
     case openStreetMap

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Show in Contacts", the switch at the end of the More tab's Relationship section. On opens the
+/// "Show in Contacts", the switch at the end of the You tab's Relationship section. On opens the
 /// explanation, which adds Paeonia to the person's card for the partner or makes one. Off takes
 /// Paeonia's rows off that card, or deletes the one Paeonia made.
 struct PartnerContactSettingsRow: View {

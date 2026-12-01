@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The More tab: the couple at the top, then a menu rather than a control panel.
+/// The You tab: the couple at the top, then a menu rather than a control panel.
 ///
 /// Every switch lives one push away on its own screen, so this stays short enough
 /// to scan. The account actions are on the profile screen, and each one only opens
@@ -160,7 +160,7 @@ struct SettingsView: View {
         .paeoniaGroupedList(showsTabBackdrop: true)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        // A reply push opens Report a problem over More.
+        // A reply push opens Report a problem over the You tab.
         .navigationDestination(isPresented: $viewModel.isShowingProblemReports) {
             ProblemReportView(viewModel: problemReports)
                 .analyticsScreen("problem_report")

@@ -3,7 +3,7 @@ import UIKit
 
 /// The name and photo editor's state and async work.
 ///
-/// The More tab owns one instance, so a save keeps running and keeps showing its
+/// The You tab owns one instance, so a save keeps running and keeps showing its
 /// progress if the user leaves the profile screen and comes back.
 @Observable
 final class ProfileEditorViewModel {

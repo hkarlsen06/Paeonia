@@ -51,7 +51,7 @@ final class AccountJourneyUITests: XCTestCase {
         app.launch()
 
         // With five tabs the system tab bar drops the tabs' accessibility identifiers, so
-        // the More tab is found by its place: the last of us, questions, games, memories, settings.
+        // the You tab is found by its place: the last of us, questions, games, memories, settings.
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
         let settingsTab = tabBar.buttons.element(boundBy: 4)

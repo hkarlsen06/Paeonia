@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collects the licence files of the app's Swift packages into the text file that the More tab
+"""Collects the licence files of the app's Swift packages into the text file that the You tab
 shows under Licences.
 
     ios/Scripts/collect-package-licences.py

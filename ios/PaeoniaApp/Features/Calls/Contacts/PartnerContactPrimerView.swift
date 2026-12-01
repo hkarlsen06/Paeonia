@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Explains the partner in Contacts before iOS asks about contacts, from More and once after a
+/// Explains the partner in Contacts before iOS asks about contacts, from the You tab and once after a
 /// call (`PartnerContactAsking`). Every answer looks the same, like the location primer's.
 struct PartnerContactPrimerView: View {
     let partnerName: String

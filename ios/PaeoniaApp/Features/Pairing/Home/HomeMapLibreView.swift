@@ -10,7 +10,7 @@ import UIKit
 /// so OpenFreeMap gets requests from Cloudflare and never from the phone.
 /// Its camera fits both partners inside `framedBox`. The coordinator reports their projected
 /// positions as the camera moves, so SwiftUI's avatars follow the map.
-/// Its data credit shows above the tab bar at launch and stays in More > Licences (`HomeMapCredits`).
+/// Its data credit shows above the tab bar at launch and stays in You > Licences (`HomeMapCredits`).
 /// Before both places are known, it shows the world faintly instead (`HomeMapLibreView+Preview`).
 struct HomeMapLibreView: UIViewRepresentable {
     /// Both places, or nil while the map shows the world as a preview.

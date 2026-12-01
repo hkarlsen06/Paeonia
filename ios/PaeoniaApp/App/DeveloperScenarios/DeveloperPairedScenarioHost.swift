@@ -360,10 +360,10 @@
   }
 
   extension DeveloperPairedScenarioHost {
-    /// The root loads the location model in the app. Here only More reads it before the map does.
+    /// The root loads the location model in the app. Here only the You tab reads it before the map does.
     fileprivate func prepareTabs() async {
       await seedUnreadChats()
-      guard scenario == .moreTab else { return }
+      guard scenario == .youTab else { return }
       await locationViewModel.configure(
         identity: LocationIdentity(
           currentUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
@@ -371,9 +371,9 @@
       )
     }
 
-    /// More is left out unless the scenario is about it.
+    /// The You tab is left out unless the scenario is about it.
     fileprivate static func tabs(for scenario: DeveloperScenario) -> [MainTab] {
-      scenario == .moreTab ? MainTab.allCases : [.us, .questions, .games, .memories]
+      scenario == .youTab ? MainTab.allCases : [.us, .questions, .games, .memories]
     }
 
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
@@ -388,7 +388,7 @@
         .gamesHubPartnerHere, .exquisiteCorpseHubYourTurn, .exquisiteCorpseHubPartnerDrawing,
         .exquisiteCorpseHubReveal, .exquisiteCorpseHubNotStarted, .gamesHubBoardGames, .gamesHubQuiet:
         .games
-      case .moreTab:
+      case .youTab:
         .settings
       default:
         .us
