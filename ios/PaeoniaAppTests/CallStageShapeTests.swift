@@ -29,7 +29,7 @@ struct CallStageShapeTests {
 
     @Test func theStageKeepsTheOldShapesUntilTheFadeHasRun() {
         let spin = CallStageSpin()
-        spin.follow(Self.session(3.0 / 4), reducesMotion: true) { _ in }
+        spin.follow(Self.session(3.0 / 4), reducesMotion: true, fade: { _ in }, reached: { _ in })
 
         let shown = spin.shown(Self.session(1), reducesMotion: true)
 

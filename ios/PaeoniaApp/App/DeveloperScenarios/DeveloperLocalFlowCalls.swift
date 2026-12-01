@@ -161,6 +161,8 @@
 
     func setStripShape(_: CGFloat) {}
 
+    func partnerCamerasDrawn(through _: Int) {}
+
     func swapCameras() {
       center?.developerCameras { $0.camera.swapMain() }
       updateBackCamera()

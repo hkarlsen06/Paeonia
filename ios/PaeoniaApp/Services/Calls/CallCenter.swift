@@ -26,6 +26,9 @@ protocol CallEngineActions: AnyObject {
     /// The shape of the strip this screen shows the partner's second picture in (`CallStripShape`),
     /// which the partner crops that picture to. The call screen says it whenever its layout changes.
     func setStripShape(_ ratio: CGFloat)
+    /// The stage draws the partner's cameras as of their `serial`th `camera` message
+    /// (`CallSession.partnerCamerasHeard`), edge on while they turn, so their frames held until then show.
+    func partnerCamerasDrawn(through serial: Int)
     /// With both cameras running, makes the small one the main one and the main one the small one.
     func swapCameras()
     /// Shows the system's screen sharing picker. Sharing starts once the person chooses there, and

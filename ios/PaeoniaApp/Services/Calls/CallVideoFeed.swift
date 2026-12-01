@@ -33,7 +33,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private var isWaitingForCamera = false
     /// The newest frame while the views hold the one they show (`holdFrames`).
     @MainActor private var heldFrame: LatestFrame?
-    @MainActor private var holds: Task<Void, Never>?
+    @MainActor private var isHolding = false
+    /// The first frame after `newRun`, such as of a camera that starts again, which `onRunFrame` hears.
+    @MainActor var onRunFrame: (() -> Void)?
+    @MainActor private var awaitsRunFrame = true
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
     @MainActor var onFrameSize: ((CGSize) -> Void)?
@@ -165,9 +168,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Empties every view, such as when a call ends.
     @MainActor
     func clear() {
-        holds?.cancel()
-        holds = nil
+        isHolding = false
         heldFrame = nil
+        awaitsRunFrame = true
         cropWait?.cancel()
         cropFollow = CallCropFollow()
         watchForStalls(false)
@@ -233,21 +236,29 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    /// The views keep the frame they show for `duration`, and then show the newest, as if it had just come.
-    /// The partner's pictures hold while their tile turns away (`CallStageSpin`), so frames cut to a new
-    /// shape for the arrangement it turns to land edge on, not on the picture as it starts to turn.
+    /// The views keep the frame they show until `releaseFrames`, and then show the newest, as if it had
+    /// just come. The partner's pictures hold until their tile is edge on (`CallStageSpin`), so frames cut
+    /// to a new shape for the arrangement it turns to land out of sight.
     @MainActor
-    func holdFrames(for duration: Duration) {
-        holds?.cancel()
-        holds = Task { [weak self] in
-            try? await Task.sleep(for: duration)
-            guard !Task.isCancelled, let self else { return }
-            holds = nil
-            if let frame = heldFrame {
-                heldFrame = nil
-                show(frame.sample, rotation: frame.rotation, size: frame.size)
-            }
+    func holdFrames() {
+        isHolding = true
+    }
+
+    @MainActor
+    func releaseFrames() {
+        guard isHolding else { return }
+        isHolding = false
+        if let frame = heldFrame {
+            heldFrame = nil
+            show(frame.sample, rotation: frame.rotation, size: frame.size)
         }
+    }
+
+    /// The lane's camera stopped, so its next frame is the first of a new run (`onRunFrame`), whatever
+    /// frame the views keep meanwhile.
+    @MainActor
+    func newRun() {
+        awaitsRunFrame = true
     }
 
     /// Holds the picture still while the camera switches.
@@ -266,13 +277,13 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     private func show(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, size: CGSize) {
         guard !isWaitingForCamera else { return }
-        guard holds == nil else {
-            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
-            return
-        }
         if stallWatch != nil {
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
+        }
+        guard !isHolding else {
+            heldFrame = LatestFrame(sample: sample, rotation: rotation, size: size)
+            return
         }
         if size != frameSize {
             frameSize = size
@@ -282,6 +293,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         cropShown(cropFollow.frameShown(size: size))
         for view in liveViews {
             view.enqueue(sample, rotation: rotation)
+        }
+        if awaitsRunFrame {
+            awaitsRunFrame = false
+            onRunFrame?()
         }
         if let onNextFrame {
             self.onNextFrame = nil

@@ -59,10 +59,10 @@ struct CallScreenStage: View {
         }
         .ignoresSafeArea()
         .onChange(of: CallStageCameras(session), initial: true) {
-            spin.follow(session, reducesMotion: reduceMotion, fade: fade)
+            spin.follow(session, reducesMotion: reduceMotion, fade: fade, reached: engine.partnerCamerasDrawn)
         }
         .onChange(of: reduceMotion) {
-            spin.follow(session, reducesMotion: reduceMotion, fade: fade)
+            spin.follow(session, reducesMotion: reduceMotion, fade: fade, reached: engine.partnerCamerasDrawn)
         }
         .onDisappear { spin.stop() }
     }

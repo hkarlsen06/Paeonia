@@ -70,8 +70,17 @@ extension CallEngine: CallEngineActions {
 
     /// The partner started sending both cameras after this phone, so only theirs runs and this phone goes
     /// back to its front camera, as a screen share that was taken over stops.
+    /// The stage keeps drawing the pair until the partner's `camera` message, so both turn in one motion.
     func bothCamerasTaken(in run: CallRun) {
-        guard run === self.run, !run.isFinished else { return }
+        guard run === self.run, !run.isFinished, let center else { return }
+        if let cameras = center.session?.localCameras, cameras.staged.sendsBoth {
+            center.session?.ownPairGivingWay = cameras
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.ownPairWait)
+                guard let self, self.run === run, self.center?.session?.ownPairGivingWay == cameras else { return }
+                self.center?.session?.ownPairGivingWay = nil
+            }
+        }
         changeCamera(in: run) { $0.giveUpBoth() }
     }
 
@@ -237,13 +246,12 @@ extension CallEngine: CallEngineActions {
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
         guard run === self.run, let center, let shown = center.session?.partnerCameras, shown != sending else { return }
         CallCameraTrace.shared.watch("the partner's camera message: \(sending.states), main \(sending.main)")
-        if shown.sendsBoth != sending.sendsBoth {
-            for lane in CallCameraLane.allCases {
-                partnerCameraFeeds.lanes[lane].holdFrames(for: PaeoniaMotion.callTurnAwayDuration)
-            }
+        center.session?.hearPartnerCameras(sending)
+        if shown.sendsBoth != sending.sendsBoth, let message = center.session?.partnerCamerasHeard {
+            holdPartnerFrames(until: message)
         }
-        center.session?.hearPartnerCameras(sending, showsFrame: partnerCameraFeeds.lanes.map(\.hasFrame))
         for lane in CallCameraLane.allCases {
+            if sending.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
             partnerCameraFeeds.lanes[lane].setCrop(sending.isCropped)
             // A paused camera shows its own symbol instead of a blur.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
@@ -302,15 +310,41 @@ extension CallEngine: CallEngineActions {
 
     /// A lane of the partner's frames changed size, such as when they turn their phone. A new
     /// resolution in the same shape changes nothing on screen.
-    /// The first frame after a lane forgot its last one always reports its size, so a lane that starts
-    /// hears of its first frame here.
+    /// The partner's frames wait while their tile turns, until the stage draws `message` edge on
+    /// (`partnerCamerasDrawn`), so a picture cut for the arrangement it turns to never shows before it.
+    private func holdPartnerFrames(until message: Int) {
+        partnerFramesHeldFor?.wait.cancel()
+        for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].holdFrames()
+        }
+        let wait = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.partnerCamerasDrawn(through: message)
+        }
+        partnerFramesHeldFor = (message, wait)
+    }
+
+    func partnerCamerasDrawn(through serial: Int) {
+        guard let held = partnerFramesHeldFor, serial >= held.message else { return }
+        held.wait.cancel()
+        partnerFramesHeldFor = nil
+        for lane in CallCameraLane.allCases {
+            partnerCameraFeeds.lanes[lane].releaseFrames()
+        }
+    }
+
+    func partnerRunFrameShown(on lane: CallCameraLane) {
+        guard let session = center?.session else { return }
+        if session.partnerPictures[lane].isStarting {
+            CallCameraTrace.note("the partner's \(lane) lane showed its first frame")
+        }
+        center?.session?.partnerFrameShown(on: lane)
+        if session.partnerPictures[lane].isStarting { updatePictureInPicture() }
+    }
+
     func partnerVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
         CallCameraTrace.shared.mark("the partner's \(lane) lane showed \(Int(size.width))x\(Int(size.height))")
-        if center?.session?.partnerPictures[lane].isStarting == true {
-            CallCameraTrace.note("the partner's \(lane) lane showed its first frame")
-            center?.session?.partnerFrameShown(on: lane)
-            updatePictureInPicture()
-        }
         if lane == partnerCameraFeeds.mainLane {
             pictureInPicture.setVideoSize(size, of: .partner)
         }

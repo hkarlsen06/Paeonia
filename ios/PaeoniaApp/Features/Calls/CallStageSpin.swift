@@ -9,6 +9,8 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     /// Each camera picture's shape as its latest frame has it, nil before its first.
     var localShapes: CallByLane<CGFloat?>
     var partnerShapes: CallByLane<CGFloat?>
+    /// The partner's `camera` messages heard so far (`CallSession.partnerCamerasHeard`).
+    var partnerHeard: Int
 
     /// This person's cameras as the stage draws them. Only one phone sends both (`CallTurns`), so for the
     /// moment before this phone has given way to a partner who sends both, the stage draws the main camera
@@ -26,10 +28,11 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     }
 
     init(_ session: CallSession) {
-        own = session.localCameras
+        own = session.ownPairGivingWay ?? session.localCameras
         partner = session.partnerCameras
         localShapes = session.localAspectRatios
         partnerShapes = session.partnerPictures.map(\.aspectRatio)
+        partnerHeard = session.partnerCamerasHeard
     }
 
     /// Whether a picture changes shape, such as when a phone turns. Under Reduce Motion
@@ -105,14 +108,16 @@ final class CallStageSpin {
     private var isRunning = false
     private var reducesMotion = false
     private var fade: (@escaping () -> Void) -> Void = { $0() }
+    private var reached: (Int) -> Void = { _ in }
     /// Tells a change's steps from an older one's.
     private var serial = 0
 
     /// `session` as the stage draws it.
     func shown(_ session: CallSession, reducesMotion: Bool) -> CallSession {
-        guard let drawn else { return session }
-        let new = CallStageCameras(session)
         var shown = session
+        if let held = session.ownPairGivingWay { shown.localCameras = held }
+        guard let drawn else { return shown }
+        let new = CallStageCameras(session)
         if drawn.changesOwn(to: new, reducesMotion: reducesMotion) { shown.localCameras = drawn.own }
         if drawn.changesPartner(to: new, reducesMotion: reducesMotion) { shown.partnerCameras = drawn.partner }
         if drawn.changesShape(to: new, reducesMotion: reducesMotion) {
@@ -125,14 +130,17 @@ final class CallStageSpin {
     }
 
     /// Takes the session's cameras as they are now. `fade` runs a change out of sight under Reduce Motion.
-    /// A turn that is running when Reduce Motion goes on stops at once, and what it had left to change
-    /// fades in instead.
+    /// `reached` hears how many of the partner's messages the stage draws, edge on for a turn, so their
+    /// frames held for it can show (`CallEngineActions.partnerCamerasDrawn`). A turn that is running when
+    /// Reduce Motion goes on stops at once, and what it had left to change fades in instead.
     func follow(
-        _ session: CallSession, reducesMotion: Bool, fade: @escaping (@escaping () -> Void) -> Void
+        _ session: CallSession, reducesMotion: Bool, fade: @escaping (@escaping () -> Void) -> Void,
+        reached: @escaping (Int) -> Void
     ) {
         let startsReducing = reducesMotion && !self.reducesMotion
         self.reducesMotion = reducesMotion
         self.fade = fade
+        self.reached = reached
         latest = CallStageCameras(session)
         if isRunning, startsReducing { cancel() }
         if !isRunning { next() }
@@ -145,6 +153,7 @@ final class CallStageSpin {
         holds = false
         turning = []
         drawn = latest
+        reportDrawn()
     }
 
     /// Lays the tile flat where it is and drops the turn's steps, which are out of date.
@@ -171,6 +180,7 @@ final class CallStageSpin {
     private func next() {
         guard changesArrangement, let drawn, let latest else {
             drawn = latest
+            reportDrawn()
             return
         }
         isRunning = true
@@ -208,6 +218,7 @@ final class CallStageSpin {
             drawn = target
             holds = true
         }
+        reportDrawn()
         DispatchQueue.main.async { [weak self] in
             guard let self, run == serial else { return }
             withAnimation(Self.comeRound, completionCriteria: .logicallyComplete) {
@@ -217,6 +228,10 @@ final class CallStageSpin {
                 self?.settle(run)
             }
         }
+    }
+
+    private func reportDrawn() {
+        if let drawn { reached(drawn.partnerHeard) }
     }
 
     private func settle(_ run: Int) {
@@ -229,6 +244,7 @@ final class CallStageSpin {
             turning = []
             drawn = target
         }
+        reportDrawn()
         isRunning = false
         next()
     }

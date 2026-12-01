@@ -216,8 +216,10 @@
     }
   }
 
-  /// For a recording: you send both cameras, and Robin starts sending both after you, so your pair gives way
-  /// and Robin's opens in the same turn (`CallTurns`). Robin stops a few seconds later.
+  /// For a recording: you send both cameras, and Robin starts sending both after you. Robin's `both` message
+  /// comes first, and your phone gives up its back camera at once (`CallTurns`). Robin's `camera` message comes
+  /// 1.5 s later, after their back camera's first frame, and your pair gives way as Robin's opens, in one turn.
+  /// Robin stops a few seconds later.
   nonisolated extension DeveloperScenario {
     static let callDualTakeoverMotion = DeveloperScenario(
       "call-dual-takeover-motion", "Call · Robin starts both cameras while you send both",
@@ -234,10 +236,11 @@
         backCamera: DeveloperCallFixture.backCamera,
         timeline: [
           DeveloperCallStep(after: .seconds(4)) {
+            $0.ownPairGivingWay = $0.localCameras
             $0.camera.giveUpBoth()
-            DeveloperCallFixture.partnerSendsBothCameras(&$0)
           },
-          DeveloperCallStep(after: .seconds(10)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
+          DeveloperCallStep(after: .seconds(5.5)) { DeveloperCallFixture.partnerSendsBothCameras(&$0) },
+          DeveloperCallStep(after: .seconds(11)) { DeveloperCallFixture.partnerSendsOneCamera(&$0) },
         ])
     }
   }
@@ -261,7 +264,7 @@
     /// Robin sends both cameras, the back camera on the second lane as the main one, and this
     /// phone's lone camera answers with their strip.
     static func partnerSendsBothCameras(_ session: inout CallSession) {
-      session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
+      heard(CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true), &session)
       session.shownCrops.partner = CallByLane(repeating: true)
       let (stripShape, partnerIsTurned) = (session.stripShape, session.partnerIsTurned)
       session.partnerPictures = CallByLane {
@@ -269,6 +272,15 @@
           .aspectRatio(sideways: partnerIsTurned))
       }
       session.runDeveloperCameras()
+    }
+
+    /// Robin's `camera` message, with a frame of each camera that sends already shown here. A recording's
+    /// timing makes a camera that starts wait for its first frame (`DeveloperCameraTiming`).
+    private static func heard(_ sending: CallCameraSending, _ session: inout CallSession) {
+      session.hearPartnerCameras(sending)
+      for lane in CallCameraLane.allCases where sending.states[lane] == .on {
+        session.partnerFrameShown(on: lane)
+      }
     }
 
     /// Robin holds their phone on its side or upright, as the media session would hear it.
@@ -292,7 +304,7 @@
 
     /// Robin's second camera stops, and the front camera on the first lane shows as it did.
     static func partnerSendsOneCamera(_ session: inout CallSession) {
-      session.partnerCameras = .oneCamera(.on)
+      heard(.oneCamera(.on), &session)
       session.shownCrops.partner = CallByLane(repeating: false)
       session.partnerPictures = CallByLane { $0 == .first ? CallPicture(aspectRatio: 9.0 / 16) : CallPicture() }
       session.runDeveloperCameras()
