@@ -231,9 +231,12 @@ nonisolated extension CallTileArrangement {
         if let fallen = anchor.fallen {
             let clear = main.intersection(room)
             let corner = clear.isNull || clear.isEmpty ? main : clear
+            // The corner that is nearer the display's side. A picture that reaches both takes `edge`.
+            let gapBefore = main.minX - fallen.screen.minX, gapAfter = fallen.screen.maxX - main.maxX
+            let leads = abs(gapBefore - gapAfter) < 1 ? edge == .leading : gapBefore < gapAfter
             let frame = CGRect(
-                x: edge == .leading ? corner.minX : corner.maxX - size.width,
-                y: edge == .trailing ? max(corner.minY, fallen.trailingTop) : corner.minY,
+                x: leads ? corner.minX : corner.maxX - size.width,
+                y: leads ? corner.minY : max(corner.minY, fallen.trailingTop),
                 width: size.width, height: size.height)
             let radii = CallDisplayCorner.radii(
                 of: frame, in: fallen.screen, display: fallen.displayRadius, small: size.width * insetRadiusShare)

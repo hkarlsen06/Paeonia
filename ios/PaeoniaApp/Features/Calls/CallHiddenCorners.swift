@@ -39,19 +39,19 @@ nonisolated enum CallHiddenCorners {
     }
 
     /// The room the previews leave while the controls hide, on screen: `edge` from the display's sides and
-    /// bottom, under the status bar at the top, clear of the photo button when the previews are in the top
-    /// trailing corner, and above the zoom slider and any pill they would share the bottom with. All as the
-    /// person sees the screen, then turned onto it. `corner` is the previews' corner as the person sees it.
+    /// bottom, under the status bar at the top, and then, as the person sees the screen, clear of the photo
+    /// button when the previews are in the top trailing corner, and above the zoom slider and any pill they
+    /// would share the bottom with. `corner` is the previews' corner as the person sees it.
     static func margins(
         safeArea: EdgeInsets, turn: CallTurn, corner: CallPreviewCorner, kept: CallKept, screen: CGSize
     ) -> EdgeInsets {
-        let safe = turn.asSeen(safeArea)
-        var top = max(safe.top + gap, edge)
+        var seen = turn.asSeen(EdgeInsets(
+            top: max(safeArea.top + gap, edge), leading: safeArea.leading + edge, bottom: edge,
+            trailing: safeArea.trailing + edge))
         if kept.capture, corner == CallPreviewCorner(vertical: .top, horizontal: .trailing) {
-            top = max(top, captureInset(displayRadius: CallDisplayCorner.radius(of: screen)) + button + gap)
+            seen.top = max(seen.top, captureInset(displayRadius: CallDisplayCorner.radius(of: screen)) + button + gap)
         }
-        return turn.onScreen(EdgeInsets(
-            top: top, leading: safe.leading + edge,
-            bottom: edge + (kept.slider ? sliderRoom : 0) + kept.pillClearance, trailing: safe.trailing + edge))
+        seen.bottom += (kept.slider ? sliderRoom : 0) + kept.pillClearance
+        return turn.onScreen(seen)
     }
 }
