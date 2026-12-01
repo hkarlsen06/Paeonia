@@ -149,8 +149,10 @@ nonisolated extension CallSession {
     /// from the moment the plan changes, its crop's (`CallCameraCrop`), so the stage lands in it as it
     /// turns and a camera that restarts into the crop changes nothing after. An uncut camera takes its
     /// frames' shape, and before its first one a camera's capture shape, which is wide while the phone
-    /// is on its side (`sideways`). The partner's pictures take their frames' shape, or before the first
-    /// the shape the partner's camera sends in.
+    /// is on its side (`sideways`). The partner's pair takes the shapes their `camera` message says, because
+    /// on a swap their phone cuts both lanes at once and the frames come before the message, so tiles
+    /// shaped from the frames reshaped in place and then traded places. The partner's lone camera takes its
+    /// frames' shape, or before the first the shape it sends in.
     func layoutAspectRatio(of video: CallStageVideo, sideways: Bool) -> CGFloat {
         if case let .local(lane) = video {
             let plan = localCameras.plan
@@ -161,14 +163,16 @@ nonisolated extension CallSession {
             let crop = plan.mode.flatMap { plan.crop(of: $0.main) }
             return crop?.aspectRatio(sideways: isTurned) ?? (sideways ? 16 / 9 : 9 / 16)
         }
+        if case let .partner(lane) = video, partnerCameras.sendsBoth {
+            return CallCameraCrop.ofBothCameras(isMain: lane == partnerCameras.main, strip: stripShape)
+                .aspectRatio(sideways: partnerIsTurned)
+        }
         if let known = isUncutting(video) ? partnerUncutRatio : frameAspectRatio(of: video) { return known }
         switch video {
         case .local:
             return sideways ? 16 / 9 : 9 / 16
-        case let .partner(lane):
-            guard partnerCameras.sendsBoth else { return 104 / 152 }
-            return CallCameraCrop.ofBothCameras(isMain: lane == partnerCameras.main, strip: stripShape)
-                .aspectRatio(sideways: partnerIsTurned)
+        case .partner:
+            return 104 / 152
         case .partnerScreen:
             return CallVideoSource.phoneScreenAspectRatio
         }
