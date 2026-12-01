@@ -12,8 +12,9 @@ import SwiftUI
 /// where it stays while the controls hide. During video the controls fade out after a few seconds without a touch, so
 /// nothing covers the video, and a tap brings them back. A tap hides them at once too, and a second brings them back,
 /// except on the person's own back camera, where it focuses. What stays while the rest hides, the photo button, the
-/// zoom slider, the previews and the pill, falls to the corners and the bottom edge (`CallHiddenCorners`). While the person's own camera fills the screen alone, the controls never hide, because a tap
-/// there focuses. The partner's shared screen is the other exception to the wait. While it is the
+/// zoom slider, the previews and the pill, falls to the corners and the bottom edge (`CallHiddenCorners`).
+/// While the person's own camera fills the screen alone, the controls never hide, because a tap there focuses.
+/// The partner's shared screen is the other exception to the wait. While it is the
 /// big video the controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
 /// display, with the partner's camera still in the corner (`CallSharedScreenMode`). Over any video, the
 /// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera
