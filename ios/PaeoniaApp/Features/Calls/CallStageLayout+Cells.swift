@@ -185,7 +185,7 @@ nonisolated extension CallStageLayout {
     private static func corners(
         of cell: CallTileArrangement.Cell, in region: Region, arrangement: CallTileArrangement, seen: Seen
     ) -> RectangleCornerRadii {
-        let shares = region.role == .split || arrangement.isSplit
+        let shares = region.role == .split || (region.role == .fill && arrangement.isSplit)
         guard shares, !cell.isInset else {
             return RectangleCornerRadii(uniform: cell.cornerRadius)
         }
