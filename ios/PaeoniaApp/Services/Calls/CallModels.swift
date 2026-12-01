@@ -109,11 +109,6 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         partnerPictures[partnerMainLane]
     }
 
-    /// The shape of this person's main camera lane, which their viewfinder shows.
-    var localMainAspectRatio: CGFloat? {
-        localAspectRatios[localCameras.sending.main]
-    }
-
     /// A voice call on the phone's own earpiece or speaker, which the person may hold to their ear.
     /// The screen turns off there, so their cheek cannot press anything, and `CallEngine` moves the
     /// speaker's sound to the earpiece. An incoming ring is not held to the ear.
