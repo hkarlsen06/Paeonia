@@ -222,6 +222,31 @@ struct CallPhotoTests {
     }
 
     @Test
+    func theClosedTileBesideThePartnersLoneCameraIsLeftOutOfThePhoto() throws {
+        let layout = try Self.layout(main: .partner, previews: [], arrangement: Arrangement(corner: .initial)) {
+            $0.partnerPictures.second.aspectRatio = CallStripShape.fallback
+        }
+
+        #expect(layout.tiles.map(\.video) == [.partner(.first)])
+    }
+
+    @Test
+    func anOwnCameraThatIsStillStartingIsLeftOutOfThePhoto() throws {
+        let layout = try Self.layout(
+            main: .partner, second: .local, previews: [], arrangement: Arrangement(corner: .initial)
+        ) { session in
+            Self.localSendsBothCameras(&session)
+            session.localCameras.sending = .oneCamera(.on)
+            session.localCameras.lenses.second = nil
+            session.localCameras.planned = CallByLane(first: .front, second: .back)
+        }
+        let videos = layout.tiles.map(\.video)
+
+        #expect(videos.contains(.local(.first)))
+        #expect(!videos.contains(.local(.second)))
+    }
+
+    @Test
     func noPhotoWhileNoVideoHasAPicture() {
         let session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
 

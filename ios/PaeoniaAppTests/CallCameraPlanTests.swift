@@ -46,6 +46,22 @@ struct CallCameraPlanTests {
         for lens in [CallCameraLens.front, .back] {
             #expect(small.crop(of: lens) == large.crop(of: lens))
         }
+        #expect(small.limits == CallVideoLimits(shown: .small), "a pair shown small sends what one camera would")
+    }
+
+    @Test func aShareOnlyPausesTheSecondCameraAndHeatOrSleepModeStopsIt() {
+        #expect(Self.plan(.both(main: .back)) { $0.isSharingScreen = true }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) { $0.heat = .warm }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) { $0.isSleepModeOn = true }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back), isOn: false).holdsBoth)
+    }
+
+    @Test func aCameraThatJoinsTheOtherSendsThePairsCropFromItsFirstFrame() {
+        let plan = Self.plan(.both(main: .back))
+        let crops = plan.crops(of: CallByLane(
+            first: CallOwnLane(planned: .front, sending: .front), second: CallOwnLane(planned: .back, sending: nil)))
+        #expect(crops.first == nil, "the camera that sends keeps its shape until the other's first frame")
+        #expect(crops.second == .main)
     }
 
     @Test func bothCamerasRunOnlyOnACoolPhoneThatCanWithNoShareAndNoSleepMode() {

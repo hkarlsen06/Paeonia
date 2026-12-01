@@ -80,22 +80,25 @@ struct CallTurnsTests {
     }
 }
 
-/// Two phones that each send both cameras when their person flips to them, and tell the other with the
-/// `both` message (`CallSignal.Message.bothCameras`), as `CallMediaSession` does. A message crosses when
-/// the test says so, so every order of arrival can be tried.
+/// Two phones that each send both cameras when their person flips to them and their plan
+/// (`CallCameraPolicy`) lets them, and tell the other with the `both` message
+/// (`CallSignal.Message.bothCameras`), as `CallMediaSession` does. A message crosses when the test says
+/// so, so every order of arrival can be tried.
 struct CallBothCamerasTakeoverTests {
     private struct Phone {
         var turns = CallTurns()
         var choice = CallCameraChoice(isOn: true)
         let isCaller: Bool
         var sent: [Int?] = []
-        /// Heat, a share or sleep mode holds both cameras back (`CallBothCamerasBlock`).
-        var isBlocked = false
+        var conditions = CallCameraConditions(
+            canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .large,
+            shownHere: .large, partnerSendsBoth: false)
 
-        var sendsBoth: Bool { choice.mode.isBoth && !isBlocked }
+        var plan: CallCameraPlan { CallCameraPolicy.plan(choice, conditions) }
+        var sendsBoth: Bool { plan.mode?.isBoth == true }
 
-        mutating func setBlocked(_ isBlocked: Bool) {
-            self.isBlocked = isBlocked
+        mutating func setHeat(_ heat: CallHeat) {
+            conditions.heat = heat
             claim()
         }
 
@@ -105,11 +108,15 @@ struct CallBothCamerasTakeoverTests {
         }
 
         mutating func hear(_ turn: Int?) {
-            turns.partnerChanged(to: turn)
-            if turns.partnerTakesOver(isCaller: isCaller) {
+            if turns.partnerTakesOver(turn, isCaller: isCaller, canRun: plan.bothBlock != .unsupported) {
                 choice.giveUpBoth()
                 claim()
             }
+        }
+
+        /// Says its turn again, as a phone does each time the other rejoins the relay or answers.
+        mutating func sayAgain() {
+            sent.append(turns.own)
         }
 
         private mutating func claim() {
@@ -198,16 +205,40 @@ struct CallBothCamerasTakeoverTests {
         var call = Call()
         call.caller.flip()
         call.deliver()
-        call.caller.setBlocked(true)
+        call.caller.setHeat(.warm)
         call.deliver()
 
         call.called.flip()
         call.deliver()
-        call.caller.setBlocked(false)
+        call.caller.setHeat(.normal)
         call.deliver()
         #expect(call.caller.choice.mode == .single(.front))
         #expect(call.called.sendsBoth)
         #expect(call.senders == 1)
+    }
+
+    @Test func aTurnSaidAgainDoesNotTakeOverAWishThatWaits() {
+        var call = Call()
+        call.called.flip()
+        call.deliver()
+        call.caller.setHeat(.warm)
+        call.caller.flip()
+        #expect(call.caller.plan.mode == .single(.back))
+
+        call.called.sayAgain()
+        call.deliver()
+        #expect(call.caller.choice.mode == .bothCameras)
+        #expect(call.caller.plan.mode == .single(.back))
+    }
+
+    @Test func aPhoneThatCantRunBothKeepsItsBackCameraWhenThePartnerStartsBoth() {
+        var call = Call()
+        call.caller.conditions.canRunBoth = false
+        call.caller.flip()
+        call.called.flip()
+        call.deliver()
+        #expect(call.caller.plan.mode == .single(.back))
+        #expect(call.called.sendsBoth)
     }
 
     @Test func aPartnerThatSendsOneCameraChangesNothing() {
