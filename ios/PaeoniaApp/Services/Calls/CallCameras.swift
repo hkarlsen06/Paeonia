@@ -12,7 +12,7 @@ final class CallCameras {
     /// For a small capture (`CallCameraPlan.capturesSmall`).
     private static let smallPixels = 640 * 480
 
-    static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported && pairedBackCamera() != nil
+    static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported && pairedBackCamera != nil
 
     /// True when iOS stops the running cameras for now, such as when the app leaves the screen
     /// without Picture in Picture or another app takes the camera, and false when they send again.
@@ -355,7 +355,7 @@ extension CallCameras {
     private static func pairedCamera(
         _ lens: CallCameraLens, small: Bool
     ) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
-        guard let device = lens == .front ? frontCamera() : pairedBackCamera() else { return nil }
+        guard let device = lens == .front ? frontCamera() : pairedBackCamera else { return nil }
         let formats = device.formats.filter { format in
             format.isMultiCamSupported && format.isVideoBinned
                 && format.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 30 }
@@ -371,8 +371,10 @@ extension CallCameras {
 
     /// The back camera with the most lenses that runs beside the front one. The triple camera is
     /// in no such set on an iPhone 18 Pro Max, and started beside the front one it delivered no
-    /// frames while LiveKit reported success, so there this is the dual wide (0.5× and 1×).
-    private static func pairedBackCamera() -> AVCaptureDevice? {
+    /// frames while LiveKit reported success, so there this is the dual wide (0.5× and 1×). Found
+    /// once, because the discovery asks the media server on the main thread each time, and every
+    /// flip to both cameras started the back camera with it.
+    private static let pairedBackCamera: AVCaptureDevice? = {
         let order: [AVCaptureDevice.DeviceType] = [
             .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
         ]
@@ -385,7 +387,7 @@ extension CallCameras {
             }
             .flatMap { $0.filter { $0.position == .back } }
         return order.lazy.compactMap { type in pairable.first { $0.deviceType == type } }.first
-    }
+    }()
 
     private static func nearest(_ target: Int, in formats: [AVCaptureDevice.Format]) -> AVCaptureDevice.Format? {
         formats.min { lhs, rhs in
@@ -418,9 +420,12 @@ extension CallCameras {
     }
 }
 
-/// The app's two camera capturers, one per lane, each made the first time its lane runs. LiveKit
-/// runs every capturer on one shared multi-camera session and never removes the output a new
-/// capturer adds to it, so the app makes no others (spike, 2026-11-30).
+/// The app's two camera capturers, one per lane. LiveKit runs every capturer on one shared
+/// multi-camera session and never removes the output a new capturer adds to it, so the app makes no
+/// others (spike, 2026-11-30). A phone that can run both makes both with the first, before the session
+/// runs: a capturer's init sets the session's preset and adds its output on the calling thread with no
+/// `beginConfiguration`, which on the running session reconfigured it there, on the main thread and
+/// under the other camera, at the first flip to both cameras.
 private enum CallCapturers {
     static var made = CallByLane<(capturer: LKRTCCameraVideoCapturer, frames: CallCameraFrames)?>(repeating: nil)
 
@@ -430,6 +435,9 @@ private enum CallCapturers {
 
     static func capturer(_ lane: CallCameraLane) -> (capturer: LKRTCCameraVideoCapturer, frames: CallCameraFrames) {
         if let made = made[lane] { return made }
+        for other in CallCameraLane.allCases where other != lane && CallCameras.canRunBoth && made[other] == nil {
+            made[other] = make()
+        }
         let made = make()
         self.made[lane] = made
         return made
