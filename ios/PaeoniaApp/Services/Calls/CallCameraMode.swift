@@ -135,10 +135,13 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
         }
     }
 
-    /// Each lane's shape as the lenses that send carry the plan out (`carriedOut`).
+    /// Each lane's shape as the lenses that send carry the plan out (`carriedOut`). A lens that has
+    /// sent nothing yet takes the plan's own shape, so its first frame goes out in it.
     func crops(of lanes: CallByLane<CallOwnLane>) -> CallByLane<CallCameraCrop?> {
         let carried = carriedOut(by: lanes.map(\.sending))
-        return lanes.map { $0.planned.flatMap(carried.crop(of:)) }
+        return lanes.map { lane in
+            lane.planned.flatMap { lane.sending == $0 ? carried.crop(of: $0) : crop(of: $0) }
+        }
     }
 
     /// Whether the pictures this phone sends are cut to a shape the plan chose, which the partner is
