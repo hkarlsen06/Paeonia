@@ -97,6 +97,28 @@ private struct CallTurnedModifier: ViewModifier {
     }
 }
 
+/// Lays out its one view upright to the person on a phone held as `turn`, and turns it as one block: it offers
+/// the view the room with its sides swapped, and takes the turned view's size, so what sits around it makes
+/// room for the block as the person sees it.
+struct CallTurnedBlock: Layout {
+    let turn: CallTurn
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let size = view.sizeThatFits(swapped(proposal))
+        return turn.isSideways ? CGSize(width: size.height, height: size.width) : size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        let middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        subviews.first?.place(at: middle, anchor: .center, proposal: swapped(ProposedViewSize(bounds.size)))
+    }
+
+    private func swapped(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        turn.isSideways ? ProposedViewSize(width: proposal.height, height: proposal.width) : proposal
+    }
+}
+
 /// The call screen's turn button while Portrait Orientation Lock keeps the call upright on a phone
 /// held another way (`CallHoldSensor.choice`).
 nonisolated struct CallTurnChoice: Equatable, Sendable {

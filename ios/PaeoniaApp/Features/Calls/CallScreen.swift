@@ -345,15 +345,19 @@ struct CallScreen: View {
                 Spacer(minLength: 0)
             } else {
                 Spacer(minLength: identityClearance(from: .top))
-                CallIdentity(
-                    engine: center.engine,
-                    session: session,
-                    participants: participants,
-                    partnerTimeZone: center.partnerTimeZone,
-                    placePill: isEnded ? nil : shownPlace,
-                    openPlace: openPlace
-                )
-                    .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+                // Everything in it is read, so on a turned phone it turns as one block, as the symbols do.
+                CallTurnedBlock(turn: turn) {
+                    CallIdentity(
+                        engine: center.engine,
+                        session: session,
+                        participants: participants,
+                        partnerTimeZone: center.partnerTimeZone,
+                        placePill: isEnded ? nil : shownPlace,
+                        openPlace: openPlace
+                    )
+                        .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+                        .rotationEffect(turn.angle)
+                }
                 Spacer(minLength: identityClearance(from: .bottom))
             }
             bottom
