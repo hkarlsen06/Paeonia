@@ -63,6 +63,17 @@ nonisolated struct CallStageLayout {
 
     /// Each picture's place, which the call screen draws.
     let videos: [CallStageVideo: VideoTile]
+    /// A camera that fills the screen alone but shows whole in a band of it, such as an upright phone's on a
+    /// turned one, with the screen around it to fill with that video blurred (`CallVideoBackdrop`).
+    let backdrop: Backdrop?
+
+    struct Backdrop: Equatable {
+        let video: CallStageVideo
+        /// The screen's middle, on screen.
+        let center: CGPoint
+        /// The screen as the person sees it.
+        let size: CGSize
+    }
 
     /// The room the previews and a fitted shared screen leave around `safeArea`, on screen. With
     /// `controlsHeight`, the height of the controls' stack, which sits `CallScreen.bottomPadding` above the
@@ -137,8 +148,10 @@ nonisolated struct CallStageLayout {
             let fitted = Self.screen(ratio, in: box, nearest: CGPoint(x: around.midX, y: around.midY))
             regions = [Region(source: .partnerScreen, rect: fitted, role: .fill)]
         } else {
-            regions = Self.mainRegions(
-                stage, session: session, seen: seen, held: held, fills: fills)
+            regions = Self.mainRegions(stage, session: session, seen: seen, held: held, fills: fills)
+        }
+        backdrop = Self.band(in: regions, session: session, seen: seen).map {
+            Backdrop(video: $0, center: onScreen(CGPoint(x: seen.width / 2, y: seen.height / 2)), size: seen)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
         videos = Self.place(
@@ -149,6 +162,15 @@ nonisolated struct CallStageLayout {
                 displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
                 kept: kept, onScreen: onScreen),
             fills: fills)
+    }
+
+    /// The camera shown whole in a band of `seen` while it fills the screen alone, or nil.
+    private static func band(in regions: [Region], session: CallSession, seen: CGSize) -> CallStageVideo? {
+        guard regions.count == 1, let region = regions.first, region.role == .fill, region.source != .partnerScreen,
+              case let .whole(video) = session.arrangement(of: region.source),
+              region.rect.width < seen.width - 1 || region.rect.height < seen.height - 1
+        else { return nil }
+        return video
     }
 
     /// How previews of `sizes` sit in `room`: in a column as over a camera, or beside a fitted shared

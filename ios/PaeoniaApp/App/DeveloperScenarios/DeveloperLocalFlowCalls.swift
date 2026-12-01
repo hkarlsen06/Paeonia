@@ -243,6 +243,10 @@
       stills.makeVideoView(video)
     }
 
+    func makeBackdropView(_ video: CallStageVideo) -> UIView {
+      stills.makeVideoView(video)
+    }
+
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {
       UIView()
     }

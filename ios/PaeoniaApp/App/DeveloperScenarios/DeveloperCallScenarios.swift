@@ -675,6 +675,10 @@
       DeveloperLaneView(video, center: center)
     }
 
+    func makeBackdropView(_ video: CallStageVideo) -> UIView {
+      DeveloperLaneView(video, center: center)
+    }
+
     func makePictureInPictureAnchor(partnerPhoto _: UUID?, partnerName _: String) -> UIView {
       UIView()
     }

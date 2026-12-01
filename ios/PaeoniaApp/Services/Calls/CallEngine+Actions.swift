@@ -186,6 +186,14 @@ extension CallEngine: CallEngineActions {
         }
     }
 
+    func makeBackdropView(_ video: CallStageVideo) -> UIView {
+        switch video {
+        case let .local(lane): localCameraFeeds.lanes[lane].makeView()
+        case let .partner(lane): partnerCameraFeeds.lanes[lane].makeView()
+        case .partnerScreen: partnerScreen.makeView()
+        }
+    }
+
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView {
         let anchor = CallPictureInPictureAnchor()
         pictureInPicture.trackPhoto(anchor, assetID: partnerPhoto, name: partnerName)

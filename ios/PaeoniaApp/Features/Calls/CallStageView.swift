@@ -60,6 +60,14 @@ struct CallStageView: View {
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
+            if let backdrop = layout.backdrop {
+                CallVideoBackdrop(engine: engine, video: backdrop.video)
+                    .id(backdrop.video)
+                    .modifier(CallTilePlacement(
+                        center: backdrop.center, size: backdrop.size, degrees: turn.angle.degrees,
+                        corners: RectangleCornerRadii(), isOutlined: false, layer: -1, trade: nil))
+                    .transition(.opacity)
+            }
             ForEach(stage.videos(in: session), id: \.self) { video in
                 if let cell = layout.videos[video] {
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)

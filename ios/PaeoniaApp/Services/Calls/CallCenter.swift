@@ -79,6 +79,9 @@ protocol CallEngineActions: AnyObject {
     func makeVideoView(_ source: CallVideoSource) -> UIView
     /// A view that shows one picture of the call screen's stage, always the same camera lane or screen.
     func makeVideoView(_ video: CallStageVideo) -> UIView
+    /// Another view of the same frames of `video`, to blur around it, which Picture in Picture never takes as
+    /// its source.
+    func makeBackdropView(_ video: CallStageVideo) -> UIView
     /// A clear view to put behind the partner's photo, which Picture in Picture grows out of while
     /// the partner shows no video.
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView
