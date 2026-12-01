@@ -36,6 +36,8 @@ final class CallCameraMedia {
     private var capture = CallCapturePlan.off
     private var isInterrupted = false
     private var isBackCameraSending = false
+    /// The pair's own try after its newest failure (`retryPair`).
+    private var retry: CallCaptureTimer?
 
     init(
         factory: LKRTCPeerConnectionFactory,
@@ -62,6 +64,7 @@ final class CallCameraMedia {
                 lanes[lane].sending = nil
                 localFeeds[lane].cameraWillStart()
             }
+            cancelRetry()
             if pairTries.failed(hasFormat: hasFormat) {
                 retryPair()
             }
@@ -122,6 +125,7 @@ final class CallCameraMedia {
 
     /// The person asked for both cameras again, so a pair that failed tries again.
     func askedForBoth() {
+        cancelRetry()
         pairTries.askedForBoth()
     }
 
@@ -129,14 +133,22 @@ final class CallCameraMedia {
     private static let retryDelay: Duration = .seconds(3)
 
     private func retryPair() {
-        _ = hardware.after(Self.retryDelay) { [weak self] in
-            guard let self, pairTries.hasFailed else { return }
+        retry = hardware.after(Self.retryDelay) { [weak self] in
+            guard let self else { return }
+            retry = nil
             pairTries.retry()
             onPairTriesChange?()
         }
     }
 
+    /// A retry belongs to the failure that started it, so a later failure or ask replaces it.
+    private func cancelRetry() {
+        retry?.cancel()
+        retry = nil
+    }
+
     func close() {
+        cancelRetry()
         cameras.stop()
         for lane in CallCameraLane.allCases {
             tracks[lane].remove(localFeeds[lane])

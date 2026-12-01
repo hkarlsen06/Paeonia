@@ -177,4 +177,20 @@ struct CallCameraStressTests {
             rig.expectBothSend()
         }
     }
+
+    /// A pair's retry belongs to its newest failure: one from an earlier failure must not cut the
+    /// wait of a later one short.
+    @Test func aRetryWaitsForTheNewestFailure() {
+        let phone = CallFakeCapture.Phone(
+            failingBackPairStarts: 2, start: 0.5...0.5, stop: 0.1...0.1, firstFrame: 0.2...0.2)
+        Self.sweep(phone, seeds: [1]) { rig, _ in
+            rig.turnOn()
+            rig.wait(1.5)
+            rig.flip()
+            rig.wait(0.5)
+            rig.flip()
+            rig.wait(20)
+            rig.expectBothSend()
+        }
+    }
 }
