@@ -242,7 +242,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         }
         let picture = LKRTCCVPixelBuffer(pixelBuffer: pixelBuffer)
         let marked = attachments[.videoOrientation] as? UInt32
-        noteMarkedOrientation(marked)
+        noteFrameInfo(attachments, pixelBuffer)
         if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
             return (picture, rotation(for: orientation))
         }
@@ -252,15 +252,29 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         return (picture, isUpright ? CallHoldSensor.screenHold.screenRotation : ._0)
     }
 
-    /// Logs each change in the orientation ScreenCaptureKit marks, -1 for none, under `CallStats`,
-    /// to learn whether it ever marks a turned screen.
-    private static func noteMarkedOrientation(_ marked: UInt32?) {
-        let value = marked.map(Int.init) ?? -1
-        guard markedOrientation.exchange(value, ordering: .relaxed) != value else { return }
-        log.info("Screen frames marked orientation \(value, privacy: .public)")
+    /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
+    /// to a frame besides its time and status, with the buffer's size and the way gravity holds the
+    /// phone. It is to learn whether anything tells a landscape app on screen from a person lying on
+    /// their side with a portrait one (2026-12-01).
+    private static func noteFrameInfo(_ attachments: [SCStreamFrameInfo: Any], _ pixelBuffer: CVPixelBuffer) {
+        let skipped: Set<SCStreamFrameInfo> = [.displayTime, .status, .dirtyRects]
+        let info = attachments
+            .filter { !skipped.contains($0.key) }
+            .map { "\($0.key.rawValue)=\(String(describing: $0.value).replacingOccurrences(of: "\n", with: " "))" }
+            .sorted()
+            .joined(separator: ", ")
+        let line = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)), "
+            + "gravity \(CallHoldSensor.screenHold), \(info.isEmpty ? "nothing else attached" : info)"
+        let changed = lastFrameInfo.withLock { last in
+            guard last != line else { return false }
+            last = line
+            return true
+        }
+        guard changed else { return }
+        log.notice("screen orientation probe: \(line, privacy: .public)")
     }
 
-    private static let markedOrientation = Atomic(Int.min)
+    private static let lastFrameInfo = Mutex("")
     private static let log = Logger(subsystem: "no.paeonia.app", category: "CallStats")
 
     /// The turns LiveKit applies to ReplayKit's frames, which carry the same orientation values.
