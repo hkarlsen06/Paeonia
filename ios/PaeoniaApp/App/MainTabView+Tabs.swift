@@ -18,7 +18,7 @@ extension MainTabView {
                             gameChatReturn.layout.chatBottom = bottom
                         }
                 } label: {
-                    Label(tab.title, systemImage: tab.systemImage)
+                    tabLabel(for: tab)
                 }
                 .badge(badgeCount(for: tab))
                 .accessibilityIdentifier("mainTab.\(tab.rawValue)")

@@ -1065,7 +1065,7 @@
       }
     },
     "admin.entry.title" : {
-      "comment" : "Row in the More tab that opens the admin tools. Only the developer sees it.",
+      "comment" : "Row in the You tab that opens the admin tools. Only the developer sees it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -2217,7 +2217,7 @@
       }
     },
     "appLock.rowTitle" : {
-      "comment" : "Title of the More tab row that opens the app lock settings. The row shows Face ID, Touch ID, On or Off after it.",
+      "comment" : "Title of the You tab row that opens the app lock settings. The row shows Face ID, Touch ID, On or Off after it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -26168,7 +26168,7 @@
       }
     },
     "home.map.credits.line" : {
-      "comment" : "Small line above the tab bar on the Us tab, shown for a few seconds when the map first appears after the app opens. It credits who made the map, which also stays in More > Licences. Keep both © signs and the names OpenMapTiles and OpenStreetMap.",
+      "comment" : "Small line above the tab bar on the Us tab, shown for a few seconds when the map first appears after the app opens. It credits who made the map, which also stays in You > Licences. Keep both © signs and the names OpenMapTiles and OpenStreetMap.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -29404,19 +29404,19 @@
       }
     },
     "location.permissionPrimer.footnote" : {
-      "comment" : "Small text at the bottom of the location-sharing explanation. More is the name of the last tab, and Location is a screen there.",
+      "comment" : "Small text at the bottom of the location-sharing explanation. You is the name of the last tab, and Location is a screen there.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause or stop sharing anytime in More → Location."
+            "value" : "Pause or stop sharing anytime in You → Location."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan sette delingen på pause eller slå den av når som helst under Mer → Posisjon."
+            "value" : "Du kan sette delingen på pause eller slå den av når som helst under Deg → Posisjon."
           }
         }
       }
@@ -32290,19 +32290,19 @@
       }
     },
     "mainTab.settings" : {
-      "comment" : "Title for the last tab in the main tab bar, which has a gear icon, and of the screen it opens. It shows both partners at the top, then the relationship, profile, and app settings. Keep it short, it shares the tab bar with four other tabs.",
+      "comment" : "Title for the last tab in the main tab bar, and of the screen it opens. The tab shows the person's own profile photo as its icon. The screen shows both partners at the top, then the relationship, profile, and app settings. Keep it short, it shares the tab bar with four other tabs.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "More"
+            "value" : "You"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mer"
+            "value" : "Deg"
           }
         }
       }
@@ -46542,7 +46542,7 @@
       }
     },
     "settings.account.logoutButton" : {
-      "comment" : "More tab: sign out of the app on this device",
+      "comment" : "You tab: sign out of the app on this device",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46614,7 +46614,7 @@
       }
     },
     "settings.battery.footer" : {
-      "comment" : "Text in the popover that the info button after Share my battery opens, on the More tab. %@ is the partner's name.",
+      "comment" : "Text in the popover that the info button after Share my battery opens, on the You tab. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46632,7 +46632,7 @@
       }
     },
     "settings.battery.toggle" : {
-      "comment" : "Switch in the More tab's Relationship section, under Show when I'm here. On, the partner sees this person's battery level and whether it charges.",
+      "comment" : "Switch in the You tab's Relationship section, under Show when I'm here. On, the partner sees this person's battery level and whether it charges.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46650,7 +46650,7 @@
       }
     },
     "settings.birthday.add" : {
-      "comment" : "Value on a birthday row in the More tab while no birthday is set; tapping it opens the birthday picker",
+      "comment" : "Value on a birthday row in the You tab while no birthday is set; tapping it opens the birthday picker",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46668,7 +46668,7 @@
       }
     },
     "settings.coupleHeader.partner.label" : {
-      "comment" : "VoiceOver label for the partner's photo at the top of the More tab. Tapping it opens the nickname screen. %@ is the partner's own name.",
+      "comment" : "VoiceOver label for the partner's photo at the top of the You tab. Tapping it opens the nickname screen. %@ is the partner's own name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46686,7 +46686,7 @@
       }
     },
     "settings.gameMark.title" : {
-      "comment" : "Row in the More tab that opens the sheet where the person draws the small mark shown on their pieces in every board game.",
+      "comment" : "Row in the You tab that opens the sheet where the person draws the small mark shown on their pieces in every board game.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46704,7 +46704,7 @@
       }
     },
     "settings.info.label" : {
-      "comment" : "VoiceOver label of the info button after a switch's title on the More tab. %@ is the switch's title, such as Share my battery. The button opens a short explanation of what the switch does.",
+      "comment" : "VoiceOver label of the info button after a switch's title on the You tab. %@ is the switch's title, such as Share my battery. The button opens a short explanation of what the switch does.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46740,7 +46740,7 @@
       }
     },
     "settings.licences.map.openFreeMap" : {
-      "comment" : "Link in More > Licences to OpenFreeMap, the service that sends the Us tab's map. Keep the name OpenFreeMap.",
+      "comment" : "Link in You > Licences to OpenFreeMap, the service that sends the Us tab's map. Keep the name OpenFreeMap.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46758,7 +46758,7 @@
       }
     },
     "settings.licences.map.openMapTiles" : {
-      "comment" : "Link in More > Licences to OpenMapTiles, for the Us tab's map design. Keep the © sign and the name OpenMapTiles.",
+      "comment" : "Link in You > Licences to OpenMapTiles, for the Us tab's map design. Keep the © sign and the name OpenMapTiles.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46776,7 +46776,7 @@
       }
     },
     "settings.licences.map.openStreetMap" : {
-      "comment" : "Link in More > Licences to OpenStreetMap's copyright page, for the map on the Us tab. Keep the © sign and the name OpenStreetMap.",
+      "comment" : "Link in You > Licences to OpenStreetMap's copyright page, for the map on the Us tab. Keep the © sign and the name OpenStreetMap.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46794,7 +46794,7 @@
       }
     },
     "settings.licences.map.title" : {
-      "comment" : "Section header in More > Licences above the links to who made the map on the Us tab.",
+      "comment" : "Section header in You > Licences above the links to who made the map on the Us tab.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46812,7 +46812,7 @@
       }
     },
     "settings.licences.title" : {
-      "comment" : "More tab row and title of the screen that lists the open source software Paeonia uses, with each licence",
+      "comment" : "You tab row and title of the screen that lists the open source software Paeonia uses, with each licence",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46830,7 +46830,7 @@
       }
     },
     "settings.location.accessOff.message" : {
-      "comment" : "Note in the Share my location popover on the More tab when sharing is on but iOS location access is off. %@ is the partner's name. A button to open Settings follows.",
+      "comment" : "Note in the Share my location popover on the You tab when sharing is on but iOS location access is off. %@ is the partner's name. A button to open Settings follows.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46848,7 +46848,7 @@
       }
     },
     "settings.location.pause.button" : {
-      "comment" : "Button in the Share my location popover on the More tab, and map menu label, that pauses location sharing for a while.",
+      "comment" : "Button in the Share my location popover on the You tab, and map menu label, that pauses location sharing for a while.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46938,7 +46938,7 @@
       }
     },
     "settings.location.pause.resume" : {
-      "comment" : "Button in the Share my location popover on the More tab that ends a pause now.",
+      "comment" : "Button in the Share my location popover on the You tab that ends a pause now.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46956,7 +46956,7 @@
       }
     },
     "settings.location.pause.status" : {
-      "comment" : "Line under the Share my location switch on the More tab while sharing is paused. %@ is the time the pause ends, such as 22:00 or Thursday 08:00.",
+      "comment" : "Line under the Share my location switch on the You tab while sharing is paused. %@ is the time the pause ends, such as 22:00 or Thursday 08:00.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47082,7 +47082,7 @@
       }
     },
     "settings.location.sharing.subtitle" : {
-      "comment" : "First line of the popover that the more button after Share my location opens, on the More tab.",
+      "comment" : "First line of the popover that the more button after Share my location opens, on the You tab.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47100,7 +47100,7 @@
       }
     },
     "settings.location.sharing.title" : {
-      "comment" : "Switch in the More tab's Relationship section that shares this person's location with their partner.",
+      "comment" : "Switch in the You tab's Relationship section that shares this person's location with their partner.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47190,7 +47190,7 @@
       }
     },
     "settings.location.whileClosed.title" : {
-      "comment" : "Switch in the Share my location popover on the More tab that keeps sharing location after the app is closed.",
+      "comment" : "Switch in the Share my location popover on the You tab that keeps sharing location after the app is closed.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47208,7 +47208,7 @@
       }
     },
     "settings.more.label" : {
-      "comment" : "VoiceOver label of the more button after the Share my location switch on the More tab. %@ is the switch's title. The button opens location sharing's other settings: sharing while the app is closed and pausing.",
+      "comment" : "VoiceOver label of the more button after the Share my location switch on the You tab. %@ is the switch's title. The button opens location sharing's other settings: sharing while the app is closed and pausing.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47820,7 +47820,7 @@
       }
     },
     "settings.partnerContact.title" : {
-      "comment" : "More tab row in the Relationship section, the title of the screen it opens, and its switch. On, the partner is a contact in the iPhone's Contacts app, so their calls show their photo.",
+      "comment" : "You tab row in the Relationship section, the title of the screen it opens, and its switch. On, the partner is a contact in the iPhone's Contacts app, so their calls show their photo.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47928,7 +47928,7 @@
       }
     },
     "settings.partnerNickname.row.empty" : {
-      "comment" : "Value on the More tab nickname row while no nickname is set.",
+      "comment" : "Value on the You tab nickname row while no nickname is set.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -47946,7 +47946,7 @@
       }
     },
     "settings.partnerNickname.row.title" : {
-      "comment" : "More tab row that opens the nickname screen. The nickname itself shows as the row's value.",
+      "comment" : "You tab row that opens the nickname screen. The nickname itself shows as the row's value.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48108,7 +48108,7 @@
       }
     },
     "settings.presence.footer" : {
-      "comment" : "Text in the popover that the info button after Show when I'm here opens, on the More tab. It covers the floating picture, where the person is in the app, and how long ago they were last in the app, shown under their picture on the Us tab. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
+      "comment" : "Text in the popover that the info button after Show when I'm here opens, on the You tab. It covers the floating picture, where the person is in the app, and how long ago they were last in the app, shown under their picture on the Us tab. The typing dots in a chat and a game's own words about who is here still show. %1$@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48126,7 +48126,7 @@
       }
     },
     "settings.presence.toggle" : {
-      "comment" : "Switch in the More tab's Relationship section, under Share my location. On, the partner sees this person's picture floating over their screen and where they are in the app while both have Paeonia open.",
+      "comment" : "Switch in the You tab's Relationship section, under Share my location. On, the partner sees this person's picture floating over their screen and where they are in the app while both have Paeonia open.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48144,7 +48144,7 @@
       }
     },
     "settings.problemReport.title" : {
-      "comment" : "Row in the More tab, next to Support, that opens a screen where the person tells the developer about a bug.",
+      "comment" : "Row in the You tab, next to Support, that opens a screen where the person tells the developer about a bug.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48431,7 +48431,7 @@
       }
     },
     "settings.profile.sectionTitle" : {
-      "comment" : "Title of the More tab row that opens the user's own profile, and of the screen it opens",
+      "comment" : "Title of the You tab row that opens the user's own profile, and of the screen it opens",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48953,7 +48953,7 @@
       }
     },
     "settings.purchases.sectionTitle" : {
-      "comment" : "Title of the More tab row and screen for the subscription: manage it in the App Store or restore a purchase.",
+      "comment" : "Title of the You tab row and screen for the subscription: manage it in the App Store or restore a purchase.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -48988,7 +48988,7 @@
       }
     },
     "settings.relationship.dates.title" : {
-      "comment" : "Row on the More tab that opens the screen with the day the couple got together and both birthdays. Also that screen's title.",
+      "comment" : "Row on the You tab that opens the screen with the day the couple got together and both birthdays. Also that screen's title.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49041,7 +49041,7 @@
       }
     },
     "settings.section.subscriptionHelp" : {
-      "comment" : "Header of the last More tab section, with the subscription, privacy and safety, and support rows.",
+      "comment" : "Header of the last You tab section, with the subscription, privacy and safety, and support rows.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49059,7 +49059,7 @@
       }
     },
     "settings.section.you" : {
-      "comment" : "Header of the More tab section with your profile, your photo decoration and your mark in games.",
+      "comment" : "Header of the You tab section with your profile, your photo decoration and your mark in games.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49491,7 +49491,7 @@
       }
     },
     "settings.value.off" : {
-      "comment" : "Short value at the end of a More tab row when a setting is off, such as location sharing, notifications or the app lock.",
+      "comment" : "Short value at the end of a You tab row when a setting is off, such as location sharing, notifications or the app lock.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49509,7 +49509,7 @@
       }
     },
     "settings.value.on" : {
-      "comment" : "Short value at the end of a More tab row when a setting is on, such as location sharing or the app lock.",
+      "comment" : "Short value at the end of a You tab row when a setting is on, such as location sharing or the app lock.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49527,7 +49527,7 @@
       }
     },
     "settings.version" : {
-      "comment" : "Small line under the legal links at the bottom of the More tab. The first %@ is the app version, such as 1.2. The second %@ is the build number, such as 345.",
+      "comment" : "Small line under the legal links at the bottom of the You tab. The first %@ is the app version, such as 1.2. The second %@ is the build number, such as 345.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -55979,13 +55979,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The switch is in More → Privacy and safety."
+            "value" : "The switch is in You → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bryteren finner du under Mer → Personvern og trygghet."
+            "value" : "Bryteren finner du under Deg → Personvern og trygghet."
           }
         }
       }
@@ -57155,13 +57155,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change this anytime in More → Privacy and safety."
+            "value" : "Change this anytime in You → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan endre valget når som helst under Mer → Personvern og trygghet."
+            "value" : "Du kan endre valget når som helst under Deg → Personvern og trygghet."
           }
         }
       }
@@ -59420,19 +59420,19 @@
       }
     },
     "widgetPhoto.homeButtonHidden" : {
-      "comment" : "Banner after the person removed the photo button from the Us tab. More is the name of the last tab, and Widget photo is the row's name there.",
+      "comment" : "Banner after the person removed the photo button from the Us tab. You is the name of the last tab, and Widget photo is the row's name there.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You'll find Widget photo under More."
+            "value" : "You'll find Widget photo in the You tab."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du finner Widgetbilde under Mer."
+            "value" : "Du finner Widgetbilde i Deg-fanen."
           }
         }
       }

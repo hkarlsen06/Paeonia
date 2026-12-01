@@ -240,13 +240,17 @@ struct MainTabView: View {
     /// stories change and when an unseen story leaves Home.
     @State var storyBadgeDate = Date()
     @State var todaysQuestionVisit = TodaysQuestionVisit.starting
-    /// The signed-in user's photo, cropped to a circle for the You tab icon.
+    /// The signed-in user's photo, cropped to a circle for the You tab icon, and the asset
+    /// it was made from (`MainTabProfileIcon.swift`).
+    @State var profileTabIcon: UIImage?
+    @State var profileTabIconAssetID: UUID?
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
     @Environment(\.accessibilitySwitchControlEnabled) var switchControlEnabled
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.profilePhotoImageProvider) var environmentPhotoProvider
     @Environment(\.homeIsCovered) var rootCoversHome
     @Environment(CallCenter.self) var callCenter: CallCenter?
     /// False while the cold-launch intro still covers the app. The streak milestone
@@ -348,6 +352,7 @@ struct MainTabView: View {
         tabsUnderOverlays
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
+        .task(id: identity.currentProfilePhotoAssetID) { await loadProfileTabIcon() }
         // Key the load on the signed-in user alone. The partner id, display names,
         // and profile photos all populate/refresh shortly after launch; if they were
         // in this id, every one of those changes would cancel and restart the task,
