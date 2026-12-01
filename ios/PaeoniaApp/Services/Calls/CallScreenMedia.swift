@@ -45,8 +45,8 @@ final class CallScreenMedia {
 
     func limit(to limits: CallVideoLimits) {
         capture.setMaxFramesPerSecond(limits.maxFramesPerSecond)
-        if let sender = transceiver?.sender {
-            CallCodecs.limitScreen(sender, to: limits)
+        if let transceiver {
+            CallSenders.change("the screen's limits") { CallCodecs.limitScreen(transceiver.sender, to: limits) }
         }
     }
 
@@ -58,7 +58,10 @@ final class CallScreenMedia {
     private func shareChanged(_ share: CallScreenShare) {
         if isSharing != (share == .on) {
             isSharing = share == .on
-            transceiver?.sender.track = isSharing ? track : nil
+            if let transceiver {
+                let track = isSharing ? track : nil
+                CallSenders.change("the screen's track") { transceiver.sender.track = track }
+            }
         }
         onShareChange?(share)
     }

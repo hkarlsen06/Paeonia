@@ -743,7 +743,10 @@ extension CallMediaSession {
 
     /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.
     private func startVideoEstimate(limits: CallVideoLimits) {
-        CallCodecs.startVideoEstimate(peerConnection, available: availableBitsPerSecond, limits: limits)
+        let (connection, available) = (peerConnection, availableBitsPerSecond)
+        CallSenders.change("the video estimate") {
+            CallCodecs.startVideoEstimate(connection, available: available, limits: limits)
+        }
     }
 
     private var screenLimits: CallVideoLimits {

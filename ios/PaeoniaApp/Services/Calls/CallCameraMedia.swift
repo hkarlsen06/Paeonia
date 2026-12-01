@@ -78,15 +78,21 @@ final class CallCameraMedia {
                 localFeeds[lane].cameraWillStart()
                 lanes[lane].planned = assigned[lane]
             }
-            transceivers[lane]?.sender.track = assigned[lane] == nil ? nil : tracks[lane]
+            if let transceiver = transceivers[lane] {
+                let track = assigned[lane] == nil ? nil : tracks[lane]
+                CallSenders.change("the \(lane) camera lane's track") { transceiver.sender.track = track }
+            }
         }
         capture = CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: choice.isOn && choice.mode.isBoth,
             maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: crops)
         cameras.run(capture)
-        for lane in CallCameraLane.allCases {
-            if let sender = transceivers[lane]?.sender {
-                CallCodecs.limitVideo(sender, to: plan.limits)
+        let (senders, limits) = (transceivers, plan.limits)
+        CallSenders.change("the camera lanes' limits") {
+            for lane in CallCameraLane.allCases {
+                if let sender = senders[lane]?.sender {
+                    CallCodecs.limitVideo(sender, to: limits)
+                }
             }
         }
         update()
