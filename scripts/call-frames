@@ -47,7 +47,9 @@ TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.more")
 # What takes a tap or says something, and so must not be covered or cover another.
 CONTROLS = TOP_BUTTONS + (
     "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
-    "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.place", "calls.video.local.other")
+    "calls.together", "calls.end", "calls.turnWithPhone", "presence.pill", "calls.place", "calls.video.local.other",
+    # The name's block, with the place and the partner's time, while no video fills the screen.
+    "calls.status")
 PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.other", "calls.video.local.other",
             "calls.video.partnerScreen")
 
@@ -166,6 +168,8 @@ def check_controls(path, f, check, turned):
     bad = []
     for i, a in enumerate(keys):
         for b in keys[i + 1:]:
+            if {a, b} == {"calls.video.local", "calls.video.local.other"}:
+                continue  # The inset lies in the person's own picture by design.
             w, h = overlap(shown[a], shown[b])
             if w > 1.0 and h > 1.0:
                 bad.append(f"{a} and {b} by {w:.1f} x {h:.1f} pt")
