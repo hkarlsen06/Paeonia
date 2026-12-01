@@ -43,10 +43,6 @@ Each needs a real device.
 
 - [ ] StoreKit product loading fails. Offline on 2026-11-28, You > Subscription said it could not load the subscription and offered Try again. The paywall's own failure was not seen, because the test couple is subscribed.
 
-## Needs the developer
-
-- [ ] one.com confirms in writing that its processing agreement covers order 10668058. The agreement (one.com/en/legal/dpa, 17 June 2025) speaks of customers in the EU. The developer emailed one.com and had no answer on 2026-11-27. Keep the answer with the signed PostHog agreement.
-
 ## Just before launch
 
 - [ ] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then restore the versioning rule in step 4 of `.agents/skills/paeonia-questions/SKILL.md`.

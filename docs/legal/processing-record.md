@@ -49,7 +49,7 @@ Art. 30(1)(g) asks for a general description. [The assessment](dpia.md) cites th
 ## Open points
 
 - iCloud Mail has no data processing agreement, which the controller accepts for a one-person support inbox until support moves (see the assessment). Support mail is deleted by hand 12 months after the conversation ended.
-- one.com's processing agreement applies with its terms, but it is written for customers in the EU. Ask one.com to confirm in writing that it covers this Norwegian order.
+- one.com plans to move its virtual servers from Leipzig to a data centre in Copenhagen (its email of 1 December 2026). When this server moves, update the location and sub-processors here, in the assessment, in the privacy policy and in the export README (`backend/docs/hosted-deployment.md`).
 - Data processing agreements and the Data Privacy Framework entries are on the list at the end of the assessment.
 
 ## Where each table belongs
