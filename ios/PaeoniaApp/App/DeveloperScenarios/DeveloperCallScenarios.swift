@@ -610,7 +610,10 @@
       guard center?.session?.stripShape != ratio else { return }
       center?.developerCameras {
         $0.stripShape = ratio
-        if $0.partnerCameras.sendsBoth { DeveloperCallFixture.partnerSendsBothCameras(&$0) }
+        // Robin's main camera stays the one they chose, as their phone sends the new shape without a flip.
+        if $0.partnerCameras.sendsBoth {
+          DeveloperCallFixture.partnerSendsBothCameras(main: $0.partnerCameras.main, &$0)
+        }
       }
     }
     func refreshCallContext() {}

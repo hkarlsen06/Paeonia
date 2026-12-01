@@ -347,7 +347,7 @@
     static func partnerIsTurned(_ isTurned: Bool, _ session: inout CallSession) {
       session.partnerIsTurned = isTurned
       if session.partnerCameras.sendsBoth {
-        partnerSendsBothCameras(&session)
+        partnerSendsBothCameras(main: session.partnerCameras.main, &session)
       } else {
         session.runDeveloperCameras()
       }
