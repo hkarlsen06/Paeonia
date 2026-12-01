@@ -112,17 +112,20 @@ final class CallCameras {
     /// Focuses and exposes `lens` at `point`, from (0, 0) at the top left of the frame it sends to
     /// (1, 1), before the frame is turned. Returns false when it can do neither or doesn't run.
     func focus(_ lens: CallCameraLens, at point: CGPoint) -> Bool {
-        guard let device = runningDevice(of: lens) else { return false }
+        guard let device = runningDevice(of: lens), device.canFocus else { return false }
         guard let lane = plan.lanes.firstLane(where: { $0 == lens }), let crop = plan.crops[lane] else {
-            return device.focus(at: point)
+            Self.onDevice(device) { _ = $0.focus(at: point) }
+            return true
         }
         let size = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
         let window = crop.window(
             width: Int(size.width), height: Int(size.height), rotation: CallHoldSensor.hold.cameraRotation(lens))
-        return device.focus(at: CGPoint(
+        let inFrame = CGPoint(
             x: (window.minX + point.x * window.width) / CGFloat(size.width),
             y: (window.minY + point.y * window.height) / CGFloat(size.height)
-        ))
+        )
+        Self.onDevice(device) { _ = $0.focus(at: inFrame) }
+        return true
     }
 
     /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
@@ -197,17 +200,30 @@ final class CallCameras {
         guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start, let device = lanes[lane].device else {
             return
         }
-        CallCameraTrace.shared.step("focus and read the effects", " of the \(lane) lane") {
+        let isMultiCam = CallCapturers.session is AVCaptureMultiCamSession
+        Self.onDevice(device) { [weak self] device in
+            let began = CACurrentMediaTime()
             // A tap before the switch left its point on the device.
             _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
-            noteEffects(of: device, on: lane, isStarting: true)
+            let effects = CallCameraEffects(device: device)
+            let line = Self.startLine(of: device, on: lane, effects: effects, isMultiCam: isMultiCam)
+            CallCameraTrace.note(
+                "focus and read the effects of the \(lane) lane took"
+                    + " \(CallCameraTrace.milliseconds(CACurrentMediaTime() - began)) on the camera device queue")
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    CallStatsLog.note(line)
+                    guard CallCapturers.made[lane]?.frames.withRun({ $0.start }) == start else { return }
+                    self?.onEffects?(effects)
+                }
+            }
         }
     }
 
     private func stop(_ lane: CallCameraLane) {
         guard let device = lanes[lane].device else { return }
         if case .running = lanes[lane].capture {
-            noteEffects(of: device, on: lane, isStarting: false)
+            onEffects?(CallCameraEffects(device: device))
         }
         if device.position == .back {
             setTorch(false)
@@ -287,29 +303,35 @@ final class CallCameras {
         let state = CallBackCamera(zoom: backCamera.zoom(to: backZoom), isTorchOn: backCamera.hasTorch ? false : nil)
         return state == CallBackCamera() ? nil : state
     }
-
-    /// Logs the effects at the start, under `CallStats`, with whether the session is the shared
-    /// multi-camera one, which allows only formats that support several cameras at once.
-    private func noteEffects(of device: AVCaptureDevice, on lane: CallCameraLane, isStarting: Bool) {
-        let effects = CallCameraEffects(device: device)
-        if isStarting {
-            let format = device.activeFormat
-            let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            CallStatsLog.note(
-                "camera \(device.position == .front ? "front" : "back") \(size.width)x\(size.height)"
-                    + " on the \(lane) lane"
-                    + ", binned \(format.isVideoBinned), effects supported \(effects.supported.line)"
-                    + ", active \(effects.active.line), multi-camera format \(format.isMultiCamSupported)"
-                    + ", multi-camera session \(CallCapturers.session is AVCaptureMultiCamSession)"
-            )
-        }
-        onEffects?(effects)
-    }
 }
 
 // MARK: Devices and formats
 
 extension CallCameras {
+    /// The `CallStats` line for a camera that started, with whether the session is the shared
+    /// multi-camera one, which allows only formats that support several cameras at once.
+    fileprivate nonisolated static func startLine(
+        of device: AVCaptureDevice, on lane: CallCameraLane, effects: CallCameraEffects, isMultiCam: Bool
+    ) -> String {
+        let format = device.activeFormat
+        let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        return "camera \(device.position == .front ? "front" : "back") \(size.width)x\(size.height)"
+            + " on the \(lane) lane"
+            + ", binned \(format.isVideoBinned), effects supported \(effects.supported.line)"
+            + ", active \(effects.active.line), multi-camera format \(format.isMultiCamSupported)"
+            + ", multi-camera session \(isMultiCam)"
+    }
+
+    /// Locking a running camera for configuration waits on its capture session: 140 to 150 ms on the
+    /// main thread of an iPhone 18 Pro each time the back camera joined the front one (CallStats,
+    /// 2026-12-01), which hitched the stage's motion. So a camera's settings and reads run here.
+    fileprivate static let deviceQueue = DispatchQueue(label: "no.paeonia.calls.camera-device", qos: .userInitiated)
+
+    fileprivate static func onDevice(_ device: AVCaptureDevice, _ work: @escaping @Sendable (AVCaptureDevice) -> Void) {
+        nonisolated(unsafe) let device = device
+        deviceQueue.async { work(device) }
+    }
+
     private static func camera(for capture: CallLensCapture) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
         switch capture.setup {
         case .alone: camera(front: capture.lens == .front, small: capture.isSmall)
@@ -456,6 +478,12 @@ private enum CallCapturers {
 }
 
 private nonisolated extension AVCaptureDevice {
+    /// Whether the camera can move its focus or exposure to a point.
+    var canFocus: Bool {
+        (isFocusPointOfInterestSupported && isFocusModeSupported(.continuousAutoFocus))
+            || (isExposurePointOfInterestSupported && isExposureModeSupported(.continuousAutoExposure))
+    }
+
     /// Keeps focus and exposure on `point` as the scene changes, as they keep on the middle until a
     /// tap. Returns false when the camera can move neither.
     func focus(at point: CGPoint) -> Bool {
