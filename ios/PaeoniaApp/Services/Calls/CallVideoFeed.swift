@@ -318,14 +318,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         heldFrame = nil
         earlyCutDeadline?.cancel()
         earlyCutDeadline = nil
+        let before = latest.map { CallReframe.Picture(shape: $0.size.width / $0.size.height, showsWhole: showsWhole) }
         if size != frameSize {
             frameSize = size
             onFrameSize?(size)
         }
         latest = LatestFrame(sample: sample, rotation: rotation, size: size)
-        cropShown(cropFollow.frameShown(size: size))
+        let crop = cropFollow.frameShown(size: size)
+        cropShown(crop)
+        let reframe = crop.flatMap { cuts in
+            before.map { before in
+                let after = CallReframe.Picture(shape: size.width / size.height, showsWhole: showsWhole)
+                return CallReframe(before, after, uncut: cuts ? before.shape : after.shape)
+            }
+        }
         for view in liveViews {
-            view.enqueue(sample, rotation: rotation)
+            view.enqueue(sample, rotation: rotation, reframe: reframe)
         }
         if awaitsRunFrame {
             awaitsRunFrame = false
@@ -496,7 +504,9 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         CATransaction.commit()
     }
 
-    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation) {
+    /// `reframe` eases a picture of another cut into place from where the one before drew (`CallReframe`).
+    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, reframe: CallReframe? = nil) {
+        reframe?.play(on: layer, in: bounds.size)
         if rotation != self.rotation {
             self.rotation = rotation
             setNeedsLayout()
