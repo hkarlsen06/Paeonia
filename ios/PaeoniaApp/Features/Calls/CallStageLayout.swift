@@ -83,7 +83,8 @@ nonisolated struct CallStageLayout {
         // The person's camera row runs along the edge that is the bottom to them.
         let row = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
         return EdgeInsets(
-            top: insets.top + (controlsHeight == nil ? PaeoniaSpacing.space8 : topBar),
+            // Turned, the top bar runs along another edge, so the screen's top keeps only the safe area.
+            top: insets.top + (controlsHeight == nil || titleTurn.isSideways ? PaeoniaSpacing.space8 : topBar),
             leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
                 + (titleTurn == .right ? title : 0) + (rowTurn == .left ? row : 0),
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
