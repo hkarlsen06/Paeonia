@@ -1,25 +1,45 @@
 import SwiftUI
 import UIKit
 
-/// The You tab's icon: the person's own photo as a circle. A tab bar never resizes a
-/// `UIImage` and tints a template one flat, so the size is baked in here and the
-/// image keeps its own colors.
-enum MainTabProfileIcon {
+/// The You tab's icon: the person's own photo in a ring, drawn the way the other tabs'
+/// symbols are, white and then the accent once the tab is selected. A tab bar never
+/// resizes a `UIImage` and tints a template one flat, so the size and both colors are
+/// baked in here and each image keeps its own colors.
+struct MainTabProfileIcon {
     static let diameter: CGFloat = 26
+    static let ringWidth: CGFloat = 1.5
+    static let gap: CGFloat = 1.5
 
-    static func image(from photo: UIImage) -> UIImage {
+    /// The photo these were drawn from, so a new photo never shows the old one's icon.
+    let assetID: UUID
+    let unselected: UIImage
+    let selected: UIImage
+
+    init(assetID: UUID, photo: UIImage) {
+        self.assetID = assetID
+        unselected = Self.image(from: photo, ring: .white)
+        selected = Self.image(from: photo, ring: .paeoniaAccentPrimary)
+    }
+
+    private static func image(from photo: UIImage, ring: UIColor) -> UIImage {
         let size = CGSize(width: diameter, height: diameter)
-        let side = min(photo.size.width, photo.size.height)
-        guard side > 0 else { return photo }
+        let ringRect = CGRect(origin: .zero, size: size).insetBy(dx: ringWidth / 2, dy: ringWidth / 2)
+        let photoRect = CGRect(origin: .zero, size: size).insetBy(dx: ringWidth + gap, dy: ringWidth + gap)
 
-        // Fills the circle from the middle of the photo.
-        let scale = diameter / side
+        // Fills the inner circle from the middle of the photo.
+        let side = min(photo.size.width, photo.size.height)
+        let scale = side > 0 ? photoRect.width / side : 1
         let drawn = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
         let rendered = UIGraphicsImageRenderer(size: size, format: .preferred()).image { _ in
-            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
+            let outline = UIBezierPath(ovalIn: ringRect)
+            outline.lineWidth = ringWidth
+            ring.setStroke()
+            outline.stroke()
+
+            UIBezierPath(ovalIn: photoRect).addClip()
             photo.draw(in: CGRect(
-                x: (diameter - drawn.width) / 2,
-                y: (diameter - drawn.height) / 2,
+                x: photoRect.midX - drawn.width / 2,
+                y: photoRect.midY - drawn.height / 2,
                 width: drawn.width,
                 height: drawn.height
             ))
@@ -35,12 +55,10 @@ extension MainTabView {
     func loadProfileTabIcon() async {
         guard let assetID = identity.currentProfilePhotoAssetID else {
             profileTabIcon = nil
-            profileTabIconAssetID = nil
             return
         }
-        if profileTabIconAssetID != assetID {
+        if profileTabIcon?.assetID != assetID {
             profileTabIcon = nil
-            profileTabIconAssetID = nil
         }
 
         let photo: UIImage?
@@ -53,8 +71,7 @@ extension MainTabView {
         }
         guard let photo, !Task.isCancelled else { return }
 
-        profileTabIcon = MainTabProfileIcon.image(from: photo)
-        profileTabIconAssetID = assetID
+        profileTabIcon = MainTabProfileIcon(assetID: assetID, photo: photo)
     }
 
     @ViewBuilder
@@ -63,7 +80,9 @@ extension MainTabView {
             Label {
                 Text(tab.title)
             } icon: {
-                Image(uiImage: profileTabIcon).renderingMode(.original)
+                let isSelected = selection.wrappedValue == tab
+                Image(uiImage: isSelected ? profileTabIcon.selected : profileTabIcon.unselected)
+                    .renderingMode(.original)
             }
         } else {
             Label(tab.title, systemImage: tab.systemImage)

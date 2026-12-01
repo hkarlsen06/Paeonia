@@ -240,10 +240,7 @@ struct MainTabView: View {
     /// stories change and when an unseen story leaves Home.
     @State var storyBadgeDate = Date()
     @State var todaysQuestionVisit = TodaysQuestionVisit.starting
-    /// The signed-in user's photo, cropped to a circle for the You tab icon, and the asset
-    /// it was made from (`MainTabProfileIcon.swift`).
-    @State var profileTabIcon: UIImage?
-    @State var profileTabIconAssetID: UUID?
+    @State var profileTabIcon: MainTabProfileIcon?
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
