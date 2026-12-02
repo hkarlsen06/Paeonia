@@ -6,7 +6,8 @@
 #
 # A case is <own>.<partner>.<hold>.<controls>.<extra> (DeveloperCallSweepCase): each camera off, front, back,
 # both-back or both-front, the phone upright, left or right, the controls shown or hidden, and the partner's place,
-# nothing, or the rotate-screen button, which a case with a video pins as the phone held other than the call is.
+# nothing, or the rotate-screen button with the place, which a case with a video pins as the phone held other than
+# the call is.
 # The full matrix is 450 cases; --quick is a smaller set that holds every pair of axis values. In each case it
 # throws the preview or inset to each corner and taps it, and checks the screen after the tap too.
 #

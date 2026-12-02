@@ -14,8 +14,9 @@
   }
 
   /// A case is `<own>.<partner>.<hold>.<controls>.<extra>`, such as `both-back.off.left.hidden.place`. The extra is
-  /// the partner's place, nothing, or the rotate-screen button, which applies while the phone's hold differs from
-  /// the call's: the offer to turn when the call is upright, "turn back" when it follows the phone.
+  /// the partner's place, nothing, or the rotate-screen button with the place too, as the most crowded screen. The
+  /// button applies while the phone's hold differs from the call's: the offer to turn when the call is upright,
+  /// "turn back" when it follows the phone.
   nonisolated struct DeveloperCallSweepCase: Hashable, Sendable {
     enum Camera: String, CaseIterable, Sendable {
       case off, front, back
@@ -61,7 +62,7 @@
         .joined(separator: ".")
     }
 
-    var hasPlace: Bool { extra == .place }
+    var hasPlace: Bool { extra != .none }
 
     var pins: CallScreenPins {
       CallScreenPins(
