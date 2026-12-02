@@ -186,7 +186,7 @@
           prompt: "What small moment made you think of your partner today?",
           ownText: "I walked past the bakery we like.",
           partnerText: "Our song played while I was making dinner.",
-          currentUserID: currentUserID, partnerAnswerDelay: 60
+          currentUserID: currentUserID, partnerAnswerDelay: 60, partnerAnswerSeen: false
         ),
         previewHistoryQuestion(
           localDate: "2026-07-14",

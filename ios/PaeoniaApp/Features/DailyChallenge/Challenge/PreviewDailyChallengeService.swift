@@ -117,7 +117,8 @@ nonisolated func previewDailyQuestion(
 }
 
 /// A fully-answered question for the history preview: both people answered with text
-/// and both replies are revealed, so the read card shows a complete exchange.
+/// and both replies are revealed, so the read card shows a complete exchange. The user
+/// has opened the partner's reply unless `partnerAnswerSeen` is false.
 nonisolated func previewHistoryQuestion(
     localDate: String,
     prompt: String,
@@ -125,7 +126,8 @@ nonisolated func previewHistoryQuestion(
     partnerText: String,
     currentUserID: UUID = PreviewDailyChallengeService.userID,
     partnerUserID: UUID = UUID(),
-    partnerAnswerDelay: TimeInterval = 0
+    partnerAnswerDelay: TimeInterval = 0,
+    partnerAnswerSeen: Bool = true
 ) -> DailyChallengeQuestion {
     let answeredAt = Date()
     let partnerAnsweredAt = answeredAt.addingTimeInterval(partnerAnswerDelay)
@@ -142,7 +144,7 @@ nonisolated func previewHistoryQuestion(
         text: partnerText
     )
 
-    return DailyChallengeQuestion(
+    var question = DailyChallengeQuestion(
         id: UUID(),
         coupleDayID: UUID(),
         coupleID: UUID(),
@@ -164,6 +166,8 @@ nonisolated func previewHistoryQuestion(
         partnerAnswerDetail: partnerDetail,
         isCurrentDay: false
     )
+    if partnerAnswerSeen { question.partnerAnswerSeenAt = partnerAnsweredAt }
+    return question
 }
 
 private nonisolated func previewHistoryAnswerDetail(

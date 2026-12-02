@@ -441,11 +441,12 @@ nonisolated struct DailyChallengeQuestion: Identifiable, Equatable, Hashable, Se
     func hasNewPartnerAnswer(seen: Set<UUID>) -> Bool {
         hasRevealedPartnerAnswer && partnerAnswerSeenAt == nil && !seen.contains(id)
     }
-    /// Only the running daily question and topic answers remain outstanding without a message.
+    /// A partner answer the user hasn't seen waits whatever its day. One still to answer waits
+    /// only on the running daily question or a topic.
     func attentionDate(seen: Set<UUID>, unreadMessageAt: Date?) -> Date? {
         var dates: [Date] = []
-        if isCurrentDay || topicKey != nil, let partnerAnswer,
-           !hasOwnAnswer || hasNewPartnerAnswer(seen: seen) {
+        if let partnerAnswer,
+           hasNewPartnerAnswer(seen: seen) || (!hasOwnAnswer && (isCurrentDay || topicKey != nil)) {
             dates.append(partnerAnswer.answeredAt)
         }
         if isChatAvailable, let unreadMessageAt { dates.append(unreadMessageAt) }

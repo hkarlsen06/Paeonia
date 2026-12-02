@@ -315,8 +315,7 @@ extension DailyChallengeScreen {
                     messageDate: viewModel.threadSummary(for: question.questionID)?.lastMessageAt
                 ),
                 hasUnreadChat: viewModel.hasUnreadChat(for: question.questionID),
-                hasNewPartnerAnswer: (question.isCurrentDay || question.topicKey != nil)
-                    && viewModel.hasNewPartnerAnswer(question),
+                hasNewPartnerAnswer: viewModel.hasNewPartnerAnswer(question),
                 onOpen: { openChat(question, newest: viewModel.hasUnreadChat(for: question.questionID)) },
                 topicTitle: topicsCard?.title(of: question)
             )

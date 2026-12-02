@@ -7,9 +7,9 @@ struct QuestionsTabContentTests {
 
     private func question(
         id: UUID = UUID(), questionID: UUID = UUID(), seededAt: Date,
-        partnerAnsweredAt: Date, ownAnswered: Bool = true, current: Bool = false
+        partnerAnsweredAt: Date, ownAnswered: Bool = true, current: Bool = false, partnerAnswerSeen: Bool = false
     ) -> DailyChallengeQuestion {
-        DailyChallengeQuestion(
+        var question = DailyChallengeQuestion(
             id: id, coupleDayID: UUID(), coupleID: TestDailyChallengeIDs.couple,
             localDate: "2026-06-27", effectiveLocalDate: "2026-06-27",
             startsAt: seededAt, endsAt: TestDailyChallengeIDs.endsAt,
@@ -20,6 +20,8 @@ struct QuestionsTabContentTests {
             canViewPartnerAnswer: ownAnswered, ownAnswerDetail: nil, partnerAnswerDetail: nil,
             isCurrentDay: current
         )
+        if partnerAnswerSeen { question.partnerAnswerSeenAt = partnerAnsweredAt }
+        return question
     }
 
     private func content(
@@ -59,8 +61,12 @@ struct QuestionsTabContentTests {
 
     @Test func aRecurringQuestionHasOneConversationCardFromItsNewestRound() {
         let questionID = UUID()
-        let oldLateAnswer = question(questionID: questionID, seededAt: now - 3 * 86_400, partnerAnsweredAt: now)
-        let newestRound = question(questionID: questionID, seededAt: now - 86_400, partnerAnsweredAt: now - 600)
+        let oldLateAnswer = question(
+            questionID: questionID, seededAt: now - 3 * 86_400, partnerAnsweredAt: now, partnerAnswerSeen: true
+        )
+        let newestRound = question(
+            questionID: questionID, seededAt: now - 86_400, partnerAnsweredAt: now - 600, partnerAnswerSeen: true
+        )
         let result = content(history: [oldLateAnswer, newestRound], messageAt: now + 60)
 
         #expect(result.recent.map(\.id) == [newestRound.id])
@@ -68,8 +74,7 @@ struct QuestionsTabContentTests {
     }
 
     @Test func olderAnsweredQuestionsStayInTheConversationList() {
-        let old = question(seededAt: now - 86_400, partnerAnsweredAt: now - 600)
-        #expect(old.hasNewPartnerAnswer(seen: []))
+        let old = question(seededAt: now - 86_400, partnerAnsweredAt: now - 600, partnerAnswerSeen: true)
         #expect(content(history: [old]).waitingForYou.isEmpty)
         #expect(content(history: [old], messageAt: now).recent.map(\.id) == [old.id])
         #expect(content(history: [old], messageAt: now, unread: true).waitingForYou.map(\.id) == [old.id])
@@ -77,9 +82,13 @@ struct QuestionsTabContentTests {
 
     @Test func aLateAnswerToAnOlderRoundDeterminesTheConversationCard() {
         let questionID = UUID()
-        let late = question(questionID: questionID, seededAt: now - 3 * 86_400, partnerAnsweredAt: now)
-        let newerRound = question(questionID: questionID, seededAt: now - 86_400, partnerAnsweredAt: now - 600)
-        let other = question(seededAt: now - 300, partnerAnsweredAt: now - 60)
+        let late = question(
+            questionID: questionID, seededAt: now - 3 * 86_400, partnerAnsweredAt: now, partnerAnswerSeen: true
+        )
+        let newerRound = question(
+            questionID: questionID, seededAt: now - 86_400, partnerAnsweredAt: now - 600, partnerAnswerSeen: true
+        )
+        let other = question(seededAt: now - 300, partnerAnsweredAt: now - 60, partnerAnswerSeen: true)
         let result = content(history: [late, newerRound, other])
         #expect(result.recent.map(\.id) == [late.id, other.id])
     }
