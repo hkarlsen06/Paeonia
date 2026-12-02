@@ -96,8 +96,9 @@ class Device:
         while True:
             snapshot = self.run("snapshot", "-i", "--json")
             # Digits are left out of the labels, because the call's clock ticks every second.
+            shown = json.loads(snapshot)["data"]["nodes"]
             rects = sorted((n.get("identifier") or "", json.dumps(n.get("rect"), sort_keys=True),
-                            re.sub(r"\d", "#", n.get("label") or "")) for n in json.loads(snapshot)["data"]["nodes"])
+                            re.sub(r"\d", "#", n.get("label") or "")) for n in shown)
             if rects == previous or time.time() > deadline:
                 break
             previous = rects
@@ -187,7 +188,10 @@ def face(r):
 
 
 def label(path, identifier):
-    return next((n.get("label") or "" for n in nodes(path) if n.get("identifier") == identifier), "")
+    return next((n.get("label") or "" for n in nodes(path) if n.get("identifier") == identifier), "") or (
+        # Some snapshots list the scenario's marker without its identifier, as a bare element labelled with its state.
+        next((n["label"] for n in nodes(path) if n.get("type") == "Other" and n.get("label") in ("shown", "hidden")),
+             "") if identifier == "calls.hud" else "")
 
 
 def check_text_cover(path, f, fail):

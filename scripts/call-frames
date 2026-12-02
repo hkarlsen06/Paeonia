@@ -272,7 +272,10 @@ def check_hidden(path, f, check, turned, turn_button=False):
     the photo button in the top trailing corner, concentric with the display, no flip button, the zoom slider and
     the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
     picture's corner, and nothing overlapping."""
-    marker = next((n for n in json.load(open(path))["data"]["nodes"] if n.get("identifier") == "calls.hud"), None)
+    nodes = json.load(open(path))["data"]["nodes"]
+    # Some snapshots list the marker without its identifier, as a bare element labelled with its state.
+    marker = next((n for n in nodes if n.get("identifier") == "calls.hud"), None) or next(
+        (n for n in nodes if n.get("type") == "Other" and n.get("label") in ("shown", "hidden")), None)
     check(marker is not None and marker.get("label") == "hidden", "the app says the controls are hidden")
     width, height = screen_size(path)
     short, long = sorted((round(width), round(height)))
