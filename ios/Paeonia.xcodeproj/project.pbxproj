@@ -564,6 +564,7 @@
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			name = "Collect MapLibre dSYMs";
+			runOnlyForDeploymentPostprocessing = 1;
 			shellPath = /bin/sh;
 			shellScript = (
 				"/usr/bin/python3 \"${SRCROOT}/Scripts/collect-maplibre-symbols.py\"",
