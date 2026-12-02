@@ -15,7 +15,7 @@ On the iPhone and iPad:
 - Install only builds that talk to `api.paeonia.no`. `install` refuses a local-backend build, because it would sign the partner out. When the developer agrees to one for a task, set `PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1`, then reinstall a production build and sign the partner back in when you are done.
 - Change a device setting only when the test needs it, and set it back afterwards.
 
-The DevPhone is a test phone, used like a simulator. Install any build, including a local-backend one, and uninstall, reset, sign in and out and change settings as the test needs.
+The DevPhone is a test phone, used like a simulator. Install any build, including a local-backend one, and uninstall, reset, sign in and out and change settings as the test needs. It has no passcode, so a sleeping DevPhone wakes for `snapshot` or `home`, though not for `open`. Keep it without one.
 
 On all three:
 
