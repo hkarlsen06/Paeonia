@@ -6,8 +6,8 @@ import Foundation
 nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// A wooden tap for picking something: a tile, a word, a board.
     case tap = "Tap"
-    /// Rising chromatic note (G4 to E5) for each letter placed in a row, leading into Chime's F5 release.
-    /// Pass the step as `variation`, from 0. Steps past the top note hold it.
+    /// Rising chromatic note (G4 to E5) for each step of a climb, leading into Chime's F5 release: a letter
+    /// placed in a row, or the streak flame filling. Pass `climbStep(_:of:)` as `variation`.
     case climb = "Climb"
     /// A tiny click for counting up and for sliding between choices.
     case tick = "Tick"
@@ -76,6 +76,15 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
         let gain = (level ?? self.level).rawValue * min(max(intensity, 0), 1)
         GameSoundPlayer.shared.play(self, gain: Float(gain), variation: variation, from: offset)
     }
+
+    /// The `climb` variation for note `index` of `count`, aligned to the end so the last note lands on the
+    /// leading tone (E5) right before Chime resolves it. Notes before the bottom of the climb hold G4.
+    static func climbStep(_ index: Int, of count: Int) -> Int {
+        max(0, climbNotes - count + index)
+    }
+
+    /// How many notes `climb` has, from G4 up to the leading tone.
+    static let climbNotes = 10
 
     /// Fades out this sound wherever it still plays.
     func stop() {
