@@ -8,7 +8,7 @@ import SwiftUI
 /// on the bubble's top corner.
 struct ThreadChatMessageRow: View {
     private static let maximumBubbleWidth: CGFloat = 360
-    private static let avatarSize: CGFloat = 28
+    static let avatarSize: CGFloat = 28
     /// Room above a bubble with reactions, so the badge clears what is above it.
     private static let reactionClearance: CGFloat = 14
 
@@ -89,7 +89,7 @@ struct ThreadChatMessageRow: View {
             HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
                 if !isCurrentUser {
                     avatarSlot
-                        .frame(width: Self.avatarSize * (1 + 2 * (avatarStyling?.decorations.partner.outset ?? 0)))
+                        .frame(width: Self.avatarColumnWidth(avatarStyling?.decorations.partner ?? .none))
                 }
                 VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 3) {
                     payload

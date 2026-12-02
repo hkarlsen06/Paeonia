@@ -1,0 +1,169 @@
+import SwiftUI
+import UIKit
+
+/// The long-press menu: a blurred backdrop, the held row lifted out of the chat, its emoji
+/// above it, and its time and actions under it, lined up with the bubble.
+struct ThreadChatMenuView: View {
+    @Bindable var state: ThreadChatMenuState
+    @State private var contentOrigin = CGPoint.zero
+
+    private nonisolated static let space = "threadChatMenu"
+    private static let actionWidth: CGFloat = 208
+
+    private var content: ThreadChatMenuContent { state.content }
+    private var isOpen: Bool { state.isOpen }
+    private var showsBelow: Bool { isOpen && !state.isSearching }
+    private var grownScale: CGFloat { isOpen || state.reduceMotion ? 1 : 0.8 }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = layout(in: proxy)
+            ZStack {
+                backdrop
+                ScrollView {
+                    layout { parts }
+                        .background {
+                            // Taps between the parts land here, since the scroll view covers the backdrop.
+                            Button(action: backdropTapped) { Color.clear.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(.commonClose))
+                                .accessibilitySortPriority(-1)
+                        }
+                        .onGeometryChange(for: CGPoint.self) {
+                            $0.frame(in: .named(Self.space)).origin
+                        } action: {
+                            contentOrigin = $0
+                        }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .ignoresSafeArea()
+            .coordinateSpace(.named(Self.space))
+        }
+        .accessibilityAction(.escape) { state.choose(nil) }
+    }
+
+    /// The proxy respects the safe area, the keyboard included, and the menu covers the whole window.
+    private func layout(in proxy: GeometryProxy) -> ThreadChatMenuLayout {
+        let insets = proxy.safeAreaInsets
+        return ThreadChatMenuLayout(
+            container: CGSize(
+                width: proxy.size.width + insets.leading + insets.trailing,
+                height: proxy.size.height + insets.top + insets.bottom
+            ),
+            safeArea: insets,
+            rowFrame: state.source.frame,
+            closedRowFrame: state.movesRow ? state.closedRowFrame : nil,
+            contentOrigin: contentOrigin,
+            side: content.side,
+            bubbleInset: state.bubbleInset,
+            isOpen: isOpen,
+            showsBelow: !state.isSearching
+        )
+    }
+
+    private var backdrop: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Color.primary.opacity(0.1))
+            .opacity(isOpen ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var parts: some View {
+        if let reactions = content.reactions {
+            ThreadChatMenuReactionBar(
+                reactions: reactions,
+                isSearching: $state.isSearching.animation(PaeoniaMotion.keyboard)
+            ) { state.choose(.reaction($0)) }
+                .scaleEffect(grownScale, anchor: anchor(vertical: .bottom))
+                .opacity(isOpen ? 1 : 0)
+                .threadChatMenuPart(.reactions)
+        }
+        ThreadChatMenuSnapshot(view: state.source.snapshot)
+            .frame(width: state.source.frame.width, height: state.source.frame.height)
+            .opacity(isOpen || state.movesRow ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .threadChatMenuPart(.row)
+        Text(content.createdAt.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .opacity(showsBelow ? 1 : 0)
+            .accessibilityHidden(!showsBelow)
+            .threadChatMenuPart(.time)
+        if !content.actions.isEmpty {
+            actions
+                .scaleEffect(grownScale, anchor: anchor(vertical: .top))
+                .opacity(showsBelow ? 1 : 0)
+                .accessibilityHidden(!showsBelow)
+                .threadChatMenuPart(.actions)
+        }
+    }
+
+    private var actions: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            ForEach(content.actions, id: \.self) { action in
+                Button {
+                    state.choose(.action(action))
+                } label: {
+                    HStack {
+                        Text(action.title())
+                        Spacer(minLength: PaeoniaSpacing.space8)
+                        action.icon()
+                            .renderingMode(.template)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .frame(width: Self.actionWidth)
+                    .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func anchor(vertical: VerticalEdge) -> UnitPoint {
+        switch (content.side, vertical) {
+        case (.leading, .top): .topLeading
+        case (.leading, .bottom): .bottomLeading
+        case (.trailing, .top): .topTrailing
+        case (.trailing, .bottom): .bottomTrailing
+        }
+    }
+
+    private func backdropTapped() {
+        if state.isSearching {
+            withAnimation(PaeoniaMotion.keyboard) { state.isSearching = false }
+        } else {
+            state.choose(nil)
+        }
+    }
+}
+
+/// The held row's picture, which the list took from the real cell. It keeps the picture's own
+/// size and transform and only centers it.
+private struct ThreadChatMenuSnapshot: UIViewRepresentable {
+    let view: UIView
+
+    func makeUIView(context: Context) -> Container {
+        let container = Container()
+        container.isUserInteractionEnabled = false
+        container.addSubview(view)
+        return container
+    }
+
+    func updateUIView(_ uiView: Container, context: Context) {}
+
+    final class Container: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            subviews.first?.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+    }
+}

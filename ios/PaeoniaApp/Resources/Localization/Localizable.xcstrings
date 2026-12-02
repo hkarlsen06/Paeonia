@@ -9523,6 +9523,24 @@
         }
       }
     },
+    "chat.menu.moreEmoji" : {
+      "comment" : "VoiceOver label of the smiling-face button at the end of the emoji row in a chat message's long-press menu. It opens the emoji keyboard to react with any emoji.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More emoji"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flere emojier"
+          }
+        }
+      }
+    },
     "chat.note.partnerTitle" : {
       "comment" : "Label on the partner's note about a memory, shown at the top of the memory's chat. %@ is the partner's name",
       "extractionState" : "manual",
