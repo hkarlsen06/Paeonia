@@ -18,7 +18,7 @@ AXES = {
     "partner": ["off", "front", "back", "both-back", "both-front"],
     "hold": ["upright", "left", "right"],
     "controls": ["shown", "hidden"],
-    "place": ["place", "none"],
+    "place": ["place", "none", "turn"],
 }
 # The picture that is big: as the case opens, or after a tap on the preview.
 BIG = ["first", "tapped"]
@@ -223,10 +223,12 @@ def drawn_hold(path, hold):
     return "upright" if minimize and minimize["x"] < 40 and minimize["y"] < 120 else hold
 
 
-def call_frames(path, hold, fail, corner=None):
+def call_frames(path, hold, fail, corner=None, turn_button=False):
     """Checks the controls as the app says they are (calls.hud), since a tap or a drag shows hidden ones, and a
     screen without the partner's camera keeps them up."""
     flags = ["--controls" if label(path, "calls.hud") == "shown" else "--hidden"]
+    if turn_button:
+        flags.append("--turn-button")
     hold = drawn_hold(path, hold)
     if hold != "upright":
         flags += ["--turned", hold]
@@ -275,20 +277,28 @@ def center(r):
 
 
 def sweep_case(device, case, out, settle, fail_for):
-    hold = dict(zip(AXES, case.split(".")))["hold"]
+    parts = dict(zip(AXES, case.split(".")))
+    hold = parts["hold"]
+    # The rotate-screen button applies while the phone's hold differs from the call's, and only over a video.
+    turn_button = parts["place"] == "turn" and (parts["own"] != "off" or parts["partner"] != "off")
     folder = os.path.join(out, "cases", case)
     os.makedirs(folder, exist_ok=True)
     device.show(case)
     time.sleep(settle)
     path = device.capture(os.path.join(folder, "first"))
     fail = fail_for(case, "first")
-    call_frames(path, hold, fail)
     f = frames(path)
+    width, height = screen(path)
+    small, box = preview(f, width, height)
+    # Thrown nowhere yet, a preview starts in the bottom corner on the side away from the call's buttons, as seen:
+    # they run down the trailing side of a phone turned left and the leading side turned right.
+    start = None
+    if small and box["width"] == width and small != "calls.video.local.other":
+        start = "bottom-leading" if drawn_hold(path, hold) == "left" else "bottom-trailing"
+    call_frames(path, hold, fail, corner=start, turn_button=turn_button)
     check_faces(f, fail)
     if label(path, "calls.hud") == "shown":
         check_text_cover(path, f, fail)
-    width, height = screen(path)
-    small, box = preview(f, width, height)
     if not small:
         return {"first": path[:-5] + ".png"}
     big, main = big_picture(f), label(path, "calls.strips").split(" main ")[-1]
@@ -303,7 +313,7 @@ def sweep_case(device, case, out, settle, fail_for):
         device.throw(x, y, min(max(x + (tx - x) * reach, 2), width - 2), min(max(y + (ty - y) * reach, 2), height - 2))
         time.sleep(settle)
         thrown = device.capture(os.path.join(folder, f"throw-{corner}"), shot=False)
-        call_frames(thrown, hold, throw_fail, corner=corner)
+        call_frames(thrown, hold, throw_fail, corner=corner, turn_button=turn_button)
         tile, last = frames(thrown).get(small, tile), thrown
         big, main = big_picture(frames(thrown)), label(thrown, "calls.strips").split(" main ")[-1]
     device.tap(*center(tile))
@@ -317,7 +327,7 @@ def sweep_case(device, case, out, settle, fail_for):
         swapped = big_picture(after) != big or area(after.get(small, tile)) > 2 * area(tile)
     if not swapped:
         fail(f"a tap on {small} left {big} big" + (f" and the {main} camera main" if small.endswith("other") else ""))
-    call_frames(tapped, hold, fail)
+    call_frames(tapped, hold, fail, turn_button=turn_button)
     check_faces(after, fail)
     if label(tapped, "calls.hud") == "shown":
         check_text_cover(tapped, after, fail)

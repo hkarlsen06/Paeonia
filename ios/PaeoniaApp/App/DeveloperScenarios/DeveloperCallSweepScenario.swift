@@ -13,7 +13,9 @@
     ) { _ in DeveloperCallSweepHost() }
   }
 
-  /// A case is `<own>.<partner>.<hold>.<controls>.<place>`, such as `both-back.off.left.hidden.place`.
+  /// A case is `<own>.<partner>.<hold>.<controls>.<extra>`, such as `both-back.off.left.hidden.place`. The extra is
+  /// the partner's place, nothing, or the rotate-screen button, which applies while the phone's hold differs from
+  /// the call's: the offer to turn when the call is upright, "turn back" when it follows the phone.
   nonisolated struct DeveloperCallSweepCase: Hashable, Sendable {
     enum Camera: String, CaseIterable, Sendable {
       case off, front, back
@@ -33,11 +35,15 @@
       }
     }
 
+    enum Extra: String, CaseIterable, Sendable {
+      case place, none, turn
+    }
+
     var own = Camera.front
     var partner = Camera.front
     var hold = Hold.upright
     var controls = CallHUDPin.shown
-    var hasPlace = true
+    var extra = Extra.place
 
     init() {}
 
@@ -45,18 +51,22 @@
       let parts = id.split(separator: ".").map(String.init)
       guard parts.count == 5, let own = Camera(rawValue: parts[0]), let partner = Camera(rawValue: parts[1]),
             let hold = Hold(rawValue: parts[2]), let controls = CallHUDPin(rawValue: parts[3]),
-            ["place", "none"].contains(parts[4])
+            let extra = Extra(rawValue: parts[4])
       else { return nil }
-      (self.own, self.partner, self.hold, self.controls, hasPlace) = (own, partner, hold, controls, parts[4] == "place")
+      (self.own, self.partner, self.hold, self.controls, self.extra) = (own, partner, hold, controls, extra)
     }
 
     var id: String {
-      [own.rawValue, partner.rawValue, hold.rawValue, controls.rawValue, hasPlace ? "place" : "none"]
+      [own.rawValue, partner.rawValue, hold.rawValue, controls.rawValue, extra.rawValue]
         .joined(separator: ".")
     }
 
+    var hasPlace: Bool { extra == .place }
+
     var pins: CallScreenPins {
-      CallScreenPins(hud: controls, place: hasPlace ? .withYou : nil)
+      CallScreenPins(
+        turnChoice: extra == .turn ? CallTurnChoice(turn: hold.turn ?? .left, turnsBack: hold.turn != nil) : nil,
+        hud: controls, place: hasPlace ? .withYou : nil)
     }
 
     var session: CallSession {

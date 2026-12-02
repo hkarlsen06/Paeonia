@@ -4,18 +4,25 @@ cannot see in pixels: the control row of this person's own camera, and the small
 the call's top buttons. Frames are in points, as the screen is drawn.
 
   scripts/scenario-record <id> --seconds 2 --then "$AD open no.paeonia.app && $AD snapshot -i --json > frames.json"
-  scripts/call-frames [--pair viewer:sender] [--turned [left|right]] [--controls] [--hidden] [--same-flip] [--corner <corner>] \
+  scripts/call-frames [--pair viewer:sender] [--turned [left|right]] [--controls] [--hidden] [--turn-button] [--same-flip] [--corner <corner>] \
     frames.json...
 
-Upright, the row above the call's buttons holds the flashlight button, the zoom slider and the flip button,
-each only when the camera has it, and the flip button is always there. The ones present share one center
-line within 1 pt, the flip button and the flashlight button are one size, the gaps between neighbours are
-equal within 1 pt, and the flip button's trailing edge is the trailing edge of the circle of the call's last
-button (calls.end). With --turned the row runs down the screen's side, along the edge that is the bottom to
-the person: flip, zoom and flashlight share one center line (x) within 1 pt, and are one group no longer than
-upright, with equal gaps, there and while hidden. The small camera
-(calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the flashlight
-button does.
+The row above the call's buttons holds the flashlight button, the zoom slider and the flip button, each only
+when the camera has it, and the flip button is always there. The row is a row of the screen, upright and turned
+alike (a turned phone sees it as a column beside the call's buttons' column). The ones present share one center
+line within 1 pt, the flip button and the flashlight button are one size, and the gaps between neighbours are
+equal within 1 pt. The flashlight button's center is the mute button's, and the flip button's the end button's
+(calls.mute, calls.end), within 0.5 pt, which the circles of the call's buttons are centered on. While the controls
+hide, with --turned the person's camera group sits along the edge that is the bottom to the person: flip, zoom and
+flashlight share one center line (x) within 1 pt, one group no longer than upright, with equal gaps. The small
+camera (calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the
+flashlight button does.
+
+--turn-button: the phone's hold differs from the call's, so the rotate-screen button (calls.turnWithPhone) is on
+screen, controls shown or hidden. Shown, it is on the center line of the flip button and the end button within
+0.5 pt, stacked above the flip button (or, with no flip button, above the call's buttons) with the same gap as the
+camera row has above the call's buttons. Hidden, it keeps that place, or falls under the photo button, in its
+column with the same gap, when a preview takes its place, and keeps 16 pt from everything else that stays.
 
 --controls: no two controls overlap (the top bar's buttons, the name and timer, the place beside the timer, the
 camera row, the call's buttons, the small camera and the person's own preview), and no place pill lies over any
@@ -25,7 +32,7 @@ they send both, sits in that corner as seen: of the screen for a preview, of the
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left, --turned right the other way): the photo button within 3 pt of the display corner's concentric
-inset from the top and trailing edges, no turn button, the flip button and the flashlight only beside the back camera's
+inset from the top and trailing edges, the turn button only with --turn-button, the flip button and the flashlight only beside the back camera's
 zoom slider, which is 21 pt from the bottom edge and centers on the gap between two pictures side by side or else
 in the middle, the pill centered above it or, without it, in the middle, a preview 21 pt from its side edge and on the bottom edge or the slider or pill when it
 is low, the inset 21 pt in its picture, and none of these overlapping.
@@ -252,7 +259,7 @@ def seen_rect(r, width, height, turned):
     return {"x": r["y"], "y": width - (r["x"] + r["width"]), "width": r["height"], "height": r["width"]}
 
 
-def check_hidden(path, f, check, turned):
+def check_hidden(path, f, check, turned, turn_button=False):
     """The app says the controls are hidden, and what stays has fallen to the corners and the bottom edge as seen:
     the photo button in the top trailing corner, concentric with the display, no flip button, the zoom slider and
     the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
@@ -267,7 +274,8 @@ def check_hidden(path, f, check, turned):
     check(("calls.flip" in f) == ("calls.zoom" in f),
           "the flip button stays while hidden exactly while the back camera's zoom slider does")
     check("calls.flashlight" not in f or "calls.zoom" in f, "the flashlight stays only beside the zoom slider")
-    check("calls.turnWithPhone" not in f, "the turn button is gone while hidden")
+    if not turn_button:
+        check("calls.turnWithPhone" not in f, "no rotate-screen button while the hold is the call's")
     inset = max(EDGE, radius - BUTTON / 2)
     photo = seen.get("calls.takePhoto")
     check(photo is not None, "calls.takePhoto shows while hidden")
@@ -316,6 +324,8 @@ def check_hidden(path, f, check, turned):
     smalls = [k for k in ("calls.video.local", "calls.video.partner") if k in seen
               and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
               and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
+    if turn_button:
+        check_hidden_turn_button(f, seen, photo, smalls, check)
     for k in smalls + (["calls.video.local.other"] if "calls.video.local.other" in seen else []):
         r, c = seen[k], container(seen[k])
         in_screen = c["width"] == sw
@@ -354,6 +364,25 @@ def check_hidden(path, f, check, turned):
                 check(not (w > 1.0 and h > 1.0), f"{k} keeps clear of {other}")
 
 
+def check_hidden_turn_button(f, seen, photo, smalls, check):
+    """While hidden the rotate-screen button stays: where it is with the controls shown, above the call's buttons
+    on the end button's center line, or, when a preview is in its place, in the photo button's column under it. It
+    keeps 16 pt from every other control that stays."""
+    button, end = f.get("calls.turnWithPhone"), f.get("calls.end")
+    check(button is not None, "the rotate-screen button stays while hidden")
+    if not button:
+        return
+    mine = seen["calls.turnWithPhone"]
+    at_place = end is not None and abs(center(button, True) - center(end, True)) <= 0.5 and button["y"] + button["height"] <= end["y"] - ROW_GAP + 1.0
+    under_photo = photo is not None and abs(center(mine, True) - center(photo, True)) <= 1.0 \
+        and abs(mine["y"] - (photo["y"] + photo["height"]) - ROW_GAP) <= 1.0
+    check(at_place or under_photo, "the rotate-screen button keeps its place above the call's buttons or falls "
+          "under the photo button")
+    near = [(k, gap(button, f[k])) for k in KEPT + tuple(smalls) if k != "calls.turnWithPhone" and k in f]
+    bad = [f"{k} at {d:.1f}" for k, d in near if d < CLEARANCE - 0.25]
+    check(not bad, "the rotate-screen button is 16 pt from what else stays" + (f", but {'; '.join(bad)}" if bad else ""))
+
+
 def check_tight_row(row, short, check):
     """The camera row as one tight group: as long as it is upright, never spread along a turned screen's long
     edge, with equal gaps."""
@@ -376,7 +405,7 @@ def seam(seen, height):
 
 def check_upright_row(f, flip, zoom, torch, check):
     """The row above the call's buttons: flashlight, zoom slider, flip, on one center line, one size
-    for the buttons, equal gaps, and flip ending where the call's buttons do."""
+    for the buttons, equal gaps, the flashlight on mute's line and flip on the end button's."""
     row = [r for r in (torch, zoom, flip) if r]
     check(flip is not None, "the flip button is in the row")
     if not flip:
@@ -392,11 +421,36 @@ def check_upright_row(f, flip, zoom, torch, check):
     gaps = [b["x"] - (a["x"] + a["width"]) for a, b in zip(row, row[1:])]
     if len(gaps) > 1:
         check(max(gaps) - min(gaps) <= 1.0, f"gaps {', '.join(f'{g:.1f}' for g in gaps)} are equal within 1 pt")
-    end = f.get("calls.end")
-    if flip and end:
-        circle_end = end["x"] + end["width"] - (end["width"] - CALL_BUTTON_CIRCLE) / 2
-        check(abs((flip["x"] + flip["width"]) - circle_end) <= 1.0,
-              f"flip ends at {flip['x'] + flip['width']:.1f}, the call's last button's circle at {circle_end:.1f}")
+    mute, end = f.get("calls.mute"), f.get("calls.end")
+    if torch and mute:
+        check(abs(center(torch, True) - center(mute, True)) <= 0.5,
+              f"flashlight's center is at {center(torch, True):.1f}, mute's at {center(mute, True):.1f}, within 0.5 pt")
+    if end:
+        check(abs(center(flip, True) - center(end, True)) <= 0.5,
+              f"flip's center is at {center(flip, True):.1f}, the end button's at {center(end, True):.1f}, "
+              "within 0.5 pt")
+
+
+def check_turn_button(f, shown, check):
+    """The rotate-screen button, on screen while the phone's hold differs from the call's. Shown, it is stacked
+    above the flip button on its center line, with the camera row's gap above the call's buttons."""
+    button, flip, end = f.get("calls.turnWithPhone"), f.get("calls.flip"), f.get("calls.end")
+    check(button is not None, "the rotate-screen button is on screen")
+    if not button or not shown:
+        return
+    if end:
+        check(abs(center(button, True) - center(end, True)) <= 0.5,
+              f"rotate button's center is at {center(button, True):.1f}, the end button's at {center(end, True):.1f}")
+    if flip:
+        check(abs(center(button, True) - center(flip, True)) <= 0.5,
+              f"rotate button's center is at {center(button, True):.1f}, flip's at {center(flip, True):.1f}")
+    below = flip or end
+    if below and end:
+        want = end["y"] - (flip["y"] + flip["height"]) if flip else ROW_GAP
+        got = below["y"] - (button["y"] + button["height"])
+        check(abs(got - want) <= 1.0 and got >= ROW_GAP - 1.0,
+              f"rotate button is {got:.1f} pt above {'flip' if flip else 'the end button'}, the camera row's gap "
+              f"above the call's buttons is {want:.1f}")
 
 
 def main():
@@ -415,6 +469,7 @@ def main():
         turned = args[i + 1] if i + 1 < len(args) and args[i + 1] in ("left", "right") else "left"
         args = [a for j, a in enumerate(args) if not (j == i + 1 and a == turned)]
     controls, hidden, same_flip = "--controls" in args, "--hidden" in args, "--same-flip" in args
+    turn_button = "--turn-button" in args
     failed = False
 
     def check(ok, text):
@@ -435,19 +490,9 @@ def main():
         if corner:
             check_corner(path, f, corner, check, turned)
         if hidden:
-            check_hidden(path, f, check, turned)
+            check_hidden(path, f, check, turned, turn_button)
         elif flip is None:
             check("calls.video.local" not in f, "the flip button is on screen while your camera is")
-        elif turned:
-            row = [r for r in (torch, zoom, flip) if r]
-            centers = [center(r, True) for r in row]
-            check(max(centers) - min(centers) <= 1.0,
-                  f"row centers (x) {', '.join(f'{c:.1f}' for c in centers)} agree within 1 pt")
-            sizes = [r["width"] for r in row if r is not zoom]
-            check(max(sizes) - min(sizes) <= 1.0, f"row buttons are one size: {', '.join(f'{s:.1f}' for s in sizes)}")
-            width, height = screen_size(path)
-            check_tight_row(sorted((seen_rect(r, width, height, turned) for r in row), key=lambda r: r["x"]),
-                            min(width, height), check)
         else:
             check_upright_row(f, flip, zoom, torch, check)
             # An inset in a preview is the preview's, not in the column of the camera row.
@@ -459,6 +504,10 @@ def main():
             elif inset and flip:
                 end, flip_end = inset["x"] + inset["width"], flip["x"] + flip["width"]
                 check(abs(end - flip_end) <= 1.0, f"inset ends at {end:.1f}, flip at {flip_end:.1f}, within 1 pt")
+        if turn_button and not hidden:
+            check_turn_button(f, True, check)
+        elif not turn_button and not hidden:
+            check("calls.turnWithPhone" not in f, "no rotate-screen button while the hold is the call's")
         if inset:
             for key in (("calls.takePhoto",) if hidden else TOP_BUTTONS):
                 if key in f:
