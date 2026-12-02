@@ -6,12 +6,14 @@ nonisolated struct CallPreviewCorner: Equatable, Sendable {
     var vertical: VerticalEdge
     var horizontal: HorizontalEdge
 
-    /// The bottom corner on the side away from the call's buttons, until the person throws it elsewhere. Upright
-    /// that is the trailing one, above the row of the person's camera controls. The buttons run down the
-    /// screen's bottom edge, which a phone turned left sees as its trailing side and one turned right as its
-    /// leading side.
-    static func initial(turn: CallTurn) -> CallPreviewCorner {
-        CallPreviewCorner(vertical: .bottom, horizontal: turn == .left ? .leading : .trailing)
+    /// Bottom right, above the row of the person's camera controls, so it never covers the flip button.
+    static let initial = CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
+
+    /// The bottom corner on the side away from the call's buttons, until the person throws it elsewhere. The
+    /// buttons run down the screen's bottom edge, which a phone turned left sees as its trailing side, so the
+    /// previews start in its leading corner. Upright, or turned right, it is the trailing one (`initial`).
+    static func starting(turn: CallTurn) -> CallPreviewCorner {
+        turn == .left ? CallPreviewCorner(vertical: .bottom, horizontal: .leading) : initial
     }
 
     /// The corner that `point`, measured from the middle of what the person sees, is nearest.

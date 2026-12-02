@@ -121,7 +121,7 @@
     /// Scenarios build their sessions on the main actor.
     static func takenPhoto(of session: CallSession) -> CallPhotoNotice {
       let layout = CallPhotoLayout(
-        stage: CallStageOrder().stage(for: session), session: session, corner: .initial(turn: .none), turn: .none,
+        stage: CallStageOrder().stage(for: session), session: session, corner: .initial, turn: .none,
         screen: CGSize(width: 393, height: 852))
       return MainActor.assumeIsolated { layout.map { takenPhoto($0, in: session) } ?? .failed }
     }

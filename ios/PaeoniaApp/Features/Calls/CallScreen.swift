@@ -125,7 +125,7 @@ struct CallScreen: View {
 
     /// Where the previews sit: where the person threw them, or the corner a phone held this way starts them in.
     private var previewCorner: CallPreviewCorner {
-        thrownCorner ?? .initial(turn: turn)
+        thrownCorner ?? .starting(turn: turn)
     }
 
     /// What the shutter takes: the stage as the person arranged it, in the shape the way they hold the phone gives.
