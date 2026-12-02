@@ -1,0 +1,71 @@
+import SwiftUI
+import UIKit
+
+/// Puts the overlay in a window of its own above the app's, below the app lock's cover. The
+/// window takes touches only on the bubble, the ring pill or the partner's avatar while the call is
+/// small or there is none, so the app under it works.
+@MainActor
+final class CallOverlayWindowController {
+    private var window: CallOverlayWindow?
+    private var hideTask: Task<Void, Never>?
+
+    func install(_ root: some View, model: CallOverlayModel) {
+        guard window == nil,
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { return }
+        let host = UIHostingController(rootView: root)
+        host.view.backgroundColor = .clear
+        host.overrideUserInterfaceStyle = .dark
+        let window = CallOverlayWindow(windowScene: scene)
+        window.model = model
+        window.windowLevel = .normal + 1
+        window.backgroundColor = .clear
+        window.rootViewController = host
+        window.isHidden = true
+        self.window = window
+    }
+
+    func show(_ layer: CallOverlayModel.Layer) {
+        guard let window, let model = window.model else { return }
+        hideTask?.cancel()
+        if layer == .hidden || !window.isHidden {
+            model.shownLayer = layer
+        } else {
+            // The window shows first, so the layer's entrance animates.
+            DispatchQueue.main.async { if model.layer == layer { model.shownLayer = layer } }
+        }
+        window.rootViewController?.view.accessibilityViewIsModal = layer == .screen
+        switch layer {
+        case .hidden:
+            // After the screen, the bubble or the pill has left. A full screen slides the
+            // whole height, and its spring is still settling at 400 ms.
+            hideTask = Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+                window.isHidden = true
+            }
+        case .screen:
+            // The keyboard sits above every window.
+            PaeoniaKeyboard.dismiss()
+            window.isHidden = false
+            UIAccessibility.post(notification: .screenChanged, argument: window.rootViewController?.view)
+        case .bubble, .ring, .rejoin, .presence:
+            window.isHidden = false
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+
+    func remove() {
+        hideTask?.cancel()
+        window?.isHidden = true
+        window = nil
+    }
+}
+
+private final class CallOverlayWindow: UIWindow {
+    var model: CallOverlayModel?
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        model?.touchArea.contains(point) ?? false
+    }
+}
