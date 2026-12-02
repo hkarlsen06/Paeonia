@@ -132,5 +132,7 @@
     ) throws -> ThreadChatMessageResponse {
       throw ThreadChatServiceError.unavailable
     }
+
+    func setReaction(on _: ThreadChatItemID, emoji _: String?) {}
   }
 #endif

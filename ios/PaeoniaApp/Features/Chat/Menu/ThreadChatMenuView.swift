@@ -7,7 +7,6 @@ struct ThreadChatMenuView: View {
     @Bindable var state: ThreadChatMenuState
     @State private var contentOrigin = CGPoint.zero
 
-    private nonisolated static let space = "threadChatMenu"
     private static let actionWidth: CGFloat = 208
 
     private var content: ThreadChatMenuContent { state.content }
@@ -30,7 +29,8 @@ struct ThreadChatMenuView: View {
                                 .accessibilitySortPriority(-1)
                         }
                         .onGeometryChange(for: CGPoint.self) {
-                            $0.frame(in: .named(Self.space)).origin
+                            // The menu fills its window from the window's origin, so global is the window's space.
+                            $0.frame(in: .global).origin
                         } action: {
                             contentOrigin = $0
                         }
@@ -38,7 +38,6 @@ struct ThreadChatMenuView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .ignoresSafeArea()
-            .coordinateSpace(.named(Self.space))
         }
         .accessibilityAction(.escape) { state.choose(nil) }
     }
@@ -63,10 +62,8 @@ struct ThreadChatMenuView: View {
     }
 
     private var backdrop: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay(Color.primary.opacity(0.1))
-            .opacity(isOpen ? 1 : 0)
+        ThreadChatMenuBlur(isOpen: isOpen)
+            .overlay(Color.primary.opacity(isOpen ? 0.1 : 0))
             .accessibilityHidden(true)
     }
 
@@ -143,6 +140,19 @@ struct ThreadChatMenuView: View {
         } else {
             state.choose(nil)
         }
+    }
+}
+
+/// The blur behind the menu. It grows and fades by its radius, on the menu's own animation,
+/// since a material's opacity jumps instead of animating.
+private struct ThreadChatMenuBlur: UIViewRepresentable {
+    let isOpen: Bool
+
+    func makeUIView(context: Context) -> UIVisualEffectView { UIVisualEffectView(effect: nil) }
+
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {
+        let effect = isOpen ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
+        context.animate { view.effect = effect }
     }
 }
 

@@ -48,13 +48,15 @@ final class ThreadChatMenuPresenter {
         isPresented = true
 
         window.addSubview(host.view)
-        // Lays the menu out closed, over the row, so the opening below animates from there
-        // in the same frame.
-        host.view.layoutIfNeeded()
-        withAnimation(reduceMotion ? PaeoniaMotion.stateChange : Self.openSpring) {
-            state.isOpen = true
+        // The menu draws closed, over the row, before it opens, so the opening has a frame to
+        // animate from. Opened in the same turn, it appears already open.
+        DispatchQueue.main.async { [weak self, weak session] in
+            guard let self, let session, self.session === session, !session.isClosing else { return }
+            withAnimation(reduceMotion ? PaeoniaMotion.stateChange : Self.openSpring) {
+                state.isOpen = true
+            }
+            UIAccessibility.post(notification: .screenChanged, argument: host.view)
         }
-        UIAccessibility.post(notification: .screenChanged, argument: host.view)
     }
 
     /// Closes it, for example when the row disappears or the screen leaves.
