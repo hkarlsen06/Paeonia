@@ -337,7 +337,7 @@
       partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
       busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil,
-      turn: CallTurn? = nil
+      turn: CallTurn? = nil, partnerTimeZone: TimeZone? = DeveloperCallEngine.partnerTimeZone
     ) {
       self.turn = turn
       _topics = State(initialValue: topicRound.map(DeveloperTopicRoundFixture.topics))
@@ -351,7 +351,7 @@
         : DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld))))
       let center = CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
-      center.partnerTimeZone = DeveloperCallEngine.partnerTimeZone
+      center.partnerTimeZone = partnerTimeZone
       center.callToRejoin = callToRejoin
       _center = State(initialValue: center)
       let starter = CallStarter(center: center, nightPrompt: nightPrompt, busyPrompt: busyPrompt)

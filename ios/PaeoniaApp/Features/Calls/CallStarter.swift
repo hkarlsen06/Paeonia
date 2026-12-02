@@ -55,6 +55,9 @@ final class CallStarter {
         /// Set when the start came from outside the app's screens. It must still stand when the
         /// call rings.
         var request: CallStartRequest?
+        /// The person tapped Voice or Video under the call menu's night header, so they already saw
+        /// the partner's time and the night question stays down.
+        var sawNight = false
     }
 
     let center: CallCenter
@@ -94,9 +97,12 @@ final class CallStarter {
     /// Answers the partner's ringing call, and opens the call screen while any other call is live.
     /// Rejoins a call the person is still in at once. Otherwise asks first when it is night for the
     /// partner, then calls. With `video` the call is a video call, and this person's camera turns
-    /// on when the start answers or rejoins a call instead, because they tapped Video.
-    func start(partnerName: String, video: Bool = false, now: @escaping () -> Date = Date.init) {
-        begin(Start(video: video), partnerName: partnerName, now: now)
+    /// on when the start answers or rejoins a call instead, because they tapped Video. `sawNight` is
+    /// for a tap under the call menu's night header (`CallButton`), which skips the night question.
+    func start(
+        partnerName: String, video: Bool = false, sawNight: Bool = false, now: @escaping () -> Date = Date.init
+    ) {
+        begin(Start(video: video, sawNight: sawNight), partnerName: partnerName, now: now)
     }
 
     /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
@@ -189,8 +195,8 @@ final class CallStarter {
     }
 
     /// Calls, after the busy question while the partner shows as busy, or the night question when
-    /// it is night for the partner. A busy partner said so themselves, so that question comes first
-    /// and alone.
+    /// it is night for the partner and the person did not already see that. A busy partner said so
+    /// themselves, so that question comes first and alone.
     private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
         // The engine refuses a call back to a name that is no longer the partner's, so the night
         // question would ask about a call that cannot start.
@@ -208,7 +214,7 @@ final class CallStarter {
         let timeZone = await center.engine.partnerTimeZone()
         guard stands(start) else { return }
         let date = now()
-        if let timeZone, CallNightCheck.isNight(at: date, in: timeZone) {
+        if let timeZone, !start.sawNight, CallNightCheck.isNight(at: date, in: timeZone) {
             asked = start
             nightPrompt = NightPrompt(
                 partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone),

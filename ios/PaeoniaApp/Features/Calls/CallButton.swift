@@ -2,9 +2,11 @@ import SwiftUI
 
 /// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
 /// tap opens a menu: "Voice call", "Video call", "Ask to talk", "Plan a call" and "Show me as
-/// busy", so a stray tap never rings the partner (2026-11-22, the developer's choice). While a call
-/// is live a tap opens the call screen instead, and the phone fills in green. It fills in too while
-/// the person is in a call the app runs no call for, and a tap then rejoins it.
+/// busy". At night for the partner the menu asks the night question in place: a header with their
+/// time, Voice and Video that ring without the alert, and "Ask to talk at 07:00". So a stray tap
+/// never rings the partner (2026-11-22, the developer's choice). While a call is live a tap opens
+/// the call screen instead, and the phone fills in green. It fills in too while the person is in a
+/// call the app runs no call for, and a tap then rejoins it.
 struct CallButton: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
@@ -40,20 +42,36 @@ struct CallButton: View {
 
     @ViewBuilder
     private func menuItems(_ starter: CallStarter) -> some View {
-        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
-            starter.start(partnerName: partnerName)
-        }
-        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
-            starter.start(partnerName: partnerName, video: true)
-        }
-        menuItem(.callsMenuAskToTalk, systemImage: "bubble.left", identifier: "calls.talk.ask") {
-            starter.askToTalk(partnerName: partnerName)
+        if let night = NightMenu(partner: starter.center.partnerTimeZone, partnerName: partnerName) {
+            Section(night.title) {
+                callItems(starter, sawNight: true)
+                menuItem(
+                    .callsNightMenuAskAt(night.askAtTime), systemImage: "bubble.left", identifier: "calls.talk.ask"
+                ) {
+                    starter.askToTalk(partnerName: partnerName, at: night.askAt)
+                }
+            }
+        } else {
+            callItems(starter, sawNight: false)
+            menuItem(.callsMenuAskToTalk, systemImage: "bubble.left", identifier: "calls.talk.ask") {
+                starter.askToTalk(partnerName: partnerName)
+            }
         }
         menuItem(.callsMenuPlanCall, systemImage: "calendar.badge.clock", identifier: "calls.plan.new") {
             starter.planEditor = .new
         }
         if let status {
             busyMenu(status)
+        }
+    }
+
+    @ViewBuilder
+    private func callItems(_ starter: CallStarter, sawNight: Bool) -> some View {
+        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
+            starter.start(partnerName: partnerName, sawNight: sawNight)
+        }
+        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
+            starter.start(partnerName: partnerName, video: true, sawNight: sawNight)
         }
     }
 
@@ -117,6 +135,21 @@ struct CallButton: View {
             .font(.system(size: 19, weight: .medium))
             .contentShape(Rectangle())
             .accessibilityHidden(true)
+    }
+}
+
+/// What the menu shows when it is night for the partner: their time, and the next good time for
+/// "Ask to talk at ...", on the person's own clock.
+private struct NightMenu {
+    let title: String
+    let askAt: Date
+    let askAtTime: String
+
+    init?(partner: TimeZone?, partnerName: String, now: Date = .now) {
+        guard let partner, CallNightCheck.isNight(at: now, in: partner) else { return nil }
+        title = String(localized: .callsNightMenuTitle(CallNightCheck.localTime(at: now, in: partner), partnerName))
+        askAt = CallStarter.NextGoodTime(after: now, partnerName: partnerName, partner: partner).at
+        askAtTime = CallNightCheck.localTime(at: askAt, in: .current)
     }
 }
 

@@ -6769,6 +6769,42 @@
         }
       }
     },
+    "calls.night.menuAskAt" : {
+      "comment" : "Call menu item at night where the partner is. Asks the partner to talk, and the ask alerts them at the next good time. %@ is that time on the caller's clock, such as 07:00.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to talk at %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør om å prate kl. %@"
+          }
+        }
+      }
+    },
+    "calls.night.menuTitle" : {
+      "comment" : "Header of the call menu when it is night where the partner is. %1$@ is the partner's local time, such as 02:14. %2$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's %1$@ for %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klokka er %1$@ hos %2$@"
+          }
+        }
+      }
+    },
     "calls.night.partnerMorning" : {
       "comment" : "Line under the night question when the next good time is the partner's morning (07:00 on their clock). %1$@ is the partner's name, %2$@ that time on the caller's clock.",
       "extractionState" : "manual",

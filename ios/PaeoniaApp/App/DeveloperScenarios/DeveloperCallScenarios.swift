@@ -19,7 +19,8 @@
       callScreenVoicePartnerPlays,
       callScreenVideoPartnerPlays, callScreenGameYourTurn, callScreenGameYourTurnZoom,
       callScreenPartnerMessage,
-      callBubbleJustUs, callNightCheck, callGameToolbar, callUsTab, callJustUsRows, callJustUsReplies, callCard,
+      callBubbleJustUs, callNightCheck, callNightMenu, callGameToolbar, callUsTab, callJustUsRows,
+      callJustUsReplies, callCard,
       callJustUsTalk,
       callVideoScreenShare, callVideoScreenShareWide, callScreenSharePartnerAway, callVoiceScreenShare,
       callSharingScreen, callShareStarting, callShareFailed, callPhotoTaken, callPartnerTookPhoto,
@@ -291,6 +292,13 @@
       DeveloperCallLocalFlow(game: true, nightPrompt: DeveloperCallFixture.nightPrompt)
     }
 
+    static let callNightMenu = DeveloperScenario(
+      "call-night-menu", "Call · night menu", "The phone menu with Robin's time, 02:14 for Robin, in its header",
+      .calls
+    ) { _ in
+      DeveloperCallLocalFlow(game: true, partnerTimeZone: DeveloperCallFixture.zoneWhereItIsNight)
+    }
+
     static let callGameToolbar = DeveloperScenario(
       "call-game-toolbar", "Call · game toolbar", "Score, call, chat and the menu in Four in a Row", .calls
     ) { _ in DeveloperCallLocalFlow(game: true) }
@@ -364,6 +372,16 @@
       components.timeZone = utc
       let date = Calendar(identifier: .gregorian).date(from: components) ?? .now
       return CallStarter.NightPrompt(partnerName: "Robin", localTime: CallNightCheck.localTime(at: date, in: utc))
+    }
+
+    /// A time zone where it is 02:14 right now, so the call menu always shows the night header.
+    static var zoneWhereItIsNight: TimeZone? {
+      let target = 2 * 3_600 + 14 * 60
+      let utcSeconds = Int(Date.now.timeIntervalSince1970) % 86_400
+      var offset = (target - utcSeconds) % 86_400
+      if offset > 12 * 3_600 { offset -= 86_400 }
+      if offset < -12 * 3_600 { offset += 86_400 }
+      return TimeZone(secondsFromGMT: offset)
     }
 
     /// Both cameras on, Robin's held upright.
