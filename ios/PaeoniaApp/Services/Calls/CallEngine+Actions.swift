@@ -86,15 +86,19 @@ extension CallEngine: CallEngineActions {
     }
 
     func setStripShape(_ ratio: CGFloat) {
+                self.updatePictureInPicture()
         let shape = CallStripShape.sent(ratio)
         stripShape = shape
         center?.session?.stripShape = shape
         run?.media?.setStripShape(shape)
+    /// Picture in Picture shows the partner's cameras in the strip too (`CallSession.crop(of:)`), and their
+    /// whole frames keep their size, so no new frame size redraws it.
     }
 
     func swapCameras() {
         guard let run, !run.isFinished else { return }
         changeCamera(in: run) { $0.swapMain() }
+        updatePictureInPicture()
     }
 
     private func changeCamera(in run: CallRun, _ change: (inout CallCameraChoice) -> Void) {
@@ -316,6 +320,8 @@ extension CallEngine: CallEngineActions {
     func partnerRunFrameShown(on lane: CallCameraLane) {
         guard let session = center?.session else { return }
         if session.partnerPictures[lane].isStarting {
+        // The partner's lone camera takes the strip beside this person's pair.
+        updatePictureInPicture()
             CallCameraTrace.note("the partner's \(lane) lane showed its first frame")
         }
         center?.session?.partnerFrameShown(on: lane)

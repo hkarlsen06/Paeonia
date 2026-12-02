@@ -442,6 +442,8 @@ private extension CallEngine {
             guard let self else { return }
             center?.session?.isTurned = isTurned
             center?.session?.partnerIsTurned = partnerIsTurned
+            // The main of the partner's two cameras is wide while their phone is on its side.
+            updatePictureInPicture()
         }
         media.onBothCamerasTaken = { [weak self, weak run] in
             guard let self, let run else { return }
