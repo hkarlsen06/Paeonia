@@ -26,6 +26,12 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The full call screen covers the whole app (`CallOverlayModel.coversApp`), so what animates
+    /// on the app's screens can stop until it leaves.
+    @Entry var callScreenCoversApp = false
+}
+
 struct CallBubbleBottomEdgeKey: PreferenceKey {
     static let defaultValue: CGFloat? = nil
 
@@ -92,6 +98,7 @@ private struct CallOverlayHost: ViewModifier {
 
     func body(content: Content) -> some View {
         showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
+            .environment(\.callScreenCoversApp, model.coversApp)
             .environment(starter)
             .callNightCheck(starter)
             .callBusyCheck(starter)

@@ -37,10 +37,9 @@ final class CallOverlayWindowController {
         window.rootViewController?.view.accessibilityViewIsModal = layer == .screen
         switch layer {
         case .hidden:
-            // After the screen, the bubble or the pill has left. A full screen slides the
-            // whole height, and its spring is still settling at 400 ms.
+            // After the screen, the bubble or the pill has left.
             hideTask = Task {
-                try? await Task.sleep(for: .milliseconds(700))
+                try? await Task.sleep(for: CallOverlayModel.layerSettles)
                 guard !Task.isCancelled else { return }
                 window.isHidden = true
             }
@@ -67,5 +66,14 @@ private final class CallOverlayWindow: UIWindow {
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         model?.touchArea.contains(point) ?? false
+    }
+
+    /// Before any gesture sees the touch, because a finger on the full call screen can drag it down
+    /// and show the app under it.
+    override func sendEvent(_ event: UIEvent) {
+        if event.type == .touches, let touches = event.touches(for: self) {
+            model?.windowTouched(touches.contains { [.began, .moved, .stationary].contains($0.phase) })
+        }
+        super.sendEvent(event)
     }
 }

@@ -2,16 +2,18 @@ import SwiftUI
 
 /// A game card's backdrop: a 3 by 3 mesh of the colors from the card's own picture that
 /// drifts slowly, like the background behind a song in Apple Music. The bottom row is
-/// darker, since the card's text sits there. It stands still with Reduce Motion and while
-/// the app is not active, and it crossfades when the palette changes.
+/// darker, since the card's text sits there. It stands still with Reduce Motion, while
+/// the app is not active, and under the full call screen. It crossfades when the palette
+/// changes.
 struct GameHubFluidBackdrop: View {
     let palette: GameHubPalette
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.callScreenCoversApp) private var callScreenCoversApp
 
     var body: some View {
-        let isMoving = !reduceMotion && scenePhase == .active
+        let isMoving = !reduceMotion && scenePhase == .active && !callScreenCoversApp
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isMoving)) { context in
             let time = isMoving ? context.date.timeIntervalSinceReferenceDate : 0
             ZStack {

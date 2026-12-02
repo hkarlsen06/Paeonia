@@ -117,7 +117,9 @@ final class CallOverlayModel {
     /// after the engine clears the call.
     private(set) var lastSession: CallSession?
     /// Opened by a `paeonia://call` deep link while no call runs, waiting for the person's tap.
-    private(set) var readyToCall: CallReadyPrompt?
+    private(set) var readyToCall: CallReadyPrompt? {
+        didSet { followCallScreen() }
+    }
     /// The no-answer screen's recorder and the partner's reply.
     let followUp: CallFollowUpModel
     /// Who sends from the call's screens: a voice message after no answer, and the message a
@@ -128,7 +130,9 @@ final class CallOverlayModel {
     /// The person writes their own message to decline with, so the ringing screen stays for it
     /// even after the ring stops.
     fileprivate var isWritingReply = false
-    private(set) var presentation: CallPresentation
+    private(set) var presentation: CallPresentation {
+        didSet { followCallScreen() }
+    }
     /// The layer the window draws. It follows `layer` once the window shows, because a view that
     /// appears in a hidden window skips its transition.
     var shownLayer = Layer.hidden {
@@ -139,8 +143,18 @@ final class CallOverlayModel {
                 screenWindow?.isTucked = false
             }
             if shownLayer == .ring, oldValue != .ring { ringAnchor = currentRingAnchor }
+            followCallScreen()
         }
     }
+    /// How long a layer takes to arrive or leave. The full screen slides the whole height, and its
+    /// spring (`PaeoniaMotion.callOverlay`) is still settling at 400 ms.
+    static let layerSettles = Duration.milliseconds(700)
+    /// The call's own full screen has arrived over the whole app and no finger is on it, so nothing
+    /// of the app shows. The app's screens stop animating meanwhile (`callScreenCoversApp`).
+    private(set) var coversApp = false
+    @ObservationIgnored private var coverTask: Task<Void, Never>?
+    /// A finger is on the window. On the full screen it may drag the screen down over the app.
+    @ObservationIgnored private var isTouched = false
     /// The layer the window drew before, so the call screen and the ring pill can tell a morph
     /// between them from an entrance.
     private(set) var previousShownLayer = Layer.hidden
@@ -167,6 +181,7 @@ final class CallOverlayModel {
     /// Each new call starts over with its videos in their first order.
     private func sessionChanged(from old: CallSession?, to new: CallSession?) {
         followNoAnswer(new)
+        defer { followCallScreen() }
         guard let new else { return }
         lastSession = new
         if !new.isEnded { readyToCall = nil }
@@ -375,6 +390,36 @@ final class CallOverlayModel {
         CallBubblePlacement(
             size: proxy.size, globalMinY: proxy.frame(in: .global).minY, controlsTop: controlsTop, panelTop: panelTop,
             keyboardIsUp: keyboardIsUp)
+    }
+}
+
+// MARK: Covering the app
+
+extension CallOverlayModel {
+    /// A finger landed on the window, or the last one lifted.
+    func windowTouched(_ isTouched: Bool) {
+        guard isTouched != self.isTouched else { return }
+        self.isTouched = isTouched
+        followCallScreen()
+    }
+
+    /// Covers the app once the call screen has arrived and nothing has moved it since. Called in
+    /// the same change as anything that takes the screen away, before any view draws it, so the app
+    /// is back before the screen starts to leave.
+    fileprivate func followCallScreen() {
+        guard shownLayer == .screen, layer == .screen, readyToCall == nil, !isTouched else {
+            coverTask?.cancel()
+            coverTask = nil
+            if coversApp { coversApp = false }
+            return
+        }
+        guard !coversApp, coverTask == nil else { return }
+        coverTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.layerSettles)
+            guard let self, !Task.isCancelled else { return }
+            coverTask = nil
+            coversApp = true
+        }
     }
 }
 

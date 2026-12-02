@@ -30,6 +30,8 @@ struct HomeMapLibreView: UIViewRepresentable {
     let tiles: HomeMapTileStatus
     var onProjection: (HomeMapProjection) -> Void
 
+    @Environment(\.callScreenCoversApp) private var callScreenCoversApp
+
     struct Places {
         let current: CLLocationCoordinate2D
         let partner: CLLocationCoordinate2D
@@ -74,6 +76,10 @@ struct HomeMapLibreView: UIViewRepresentable {
     }
 
     func updateUIView(_ map: FramingMapView, context: Context) {
+        // A hidden MapLibre view pauses its display link, which otherwise wakes it at 120 Hz to ask
+        // whether it must draw. Shown again, it draws whatever changed meanwhile. Its `isHidden`
+        // setter also starts the link, even while the app is inactive, so only a change sets it.
+        if map.isHidden != callScreenCoversApp { map.isHidden = callScreenCoversApp }
         context.coordinator.parent = self
         context.coordinator.reloadIfTilesReturned(map)
         context.coordinator.frameIfNeeded(map)

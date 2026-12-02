@@ -137,7 +137,8 @@ enum KissMath {
 /// Draws every blown heart, the low-frequency ambient kiss plus any tap-spawned
 /// ones, in a single timeline so there is just one display-link driver. Hidden
 /// under Reduce Motion. The timeline pauses whenever no heart is in flight, so the
-/// card does not redraw every frame while it sits idle.
+/// card does not redraw every frame while it sits idle, and while the full call
+/// screen covers the app.
 struct KissLayer: View {
     let start: CGPoint
     let end: CGPoint
@@ -147,6 +148,7 @@ struct KissLayer: View {
     var showsAmbient = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.callScreenCoversApp) private var callScreenCoversApp
 
     /// True while the ambient heart is inside (or just around) its flight window.
     @State private var ambientActive = false
@@ -159,7 +161,7 @@ struct KissLayer: View {
     private static let wakeMargin: TimeInterval = 0.1
 
     private var isIdle: Bool {
-        tapKisses.isEmpty && !ambientActive
+        callScreenCoversApp || (tapKisses.isEmpty && !ambientActive)
     }
 
     var body: some View {
@@ -177,8 +179,8 @@ struct KissLayer: View {
                     }
                 }
             }
-            .task {
-                if showsAmbient { await trackAmbientWindow() }
+            .task(id: callScreenCoversApp) {
+                if showsAmbient, !callScreenCoversApp { await trackAmbientWindow() }
             }
         }
     }
@@ -266,7 +268,7 @@ struct KissLayer: View {
                 ambientActive = false
             }
         } catch {
-            // Cancelled: the view is going away or the layer was hidden.
+            // Cancelled: the view is going away, or the call screen covers it.
         }
     }
 
