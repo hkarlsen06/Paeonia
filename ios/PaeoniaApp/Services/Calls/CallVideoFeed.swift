@@ -6,8 +6,8 @@ import UIKit
 @preconcurrency import LiveKitWebRTC
 
 /// One side's video. WebRTC hands it frames on its own thread, and it shows each frame in every
-/// view made from it. The views draw with `AVSampleBufferDisplayLayer`, which keeps drawing in the
-/// background, so the same frames can feed system Picture in Picture.
+/// view made from it that is in a window. The views draw with `AVSampleBufferDisplayLayer`, which
+/// keeps drawing in the background, so the same frames can feed system Picture in Picture.
 nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked Sendable {
     /// The last few seconds, for a photo that moves. Nil for a feed no one photographs.
     let history: CallFrameHistory?
@@ -36,8 +36,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor var onNextFrame: (() -> Void)?
     /// The upright size of the latest frame, or zero before one comes.
     @MainActor private(set) var frameSize: CGSize = .zero
-    /// The newest frame, which a view made later shows at once. Without it a view made while frames
-    /// stand still, such as for a paused camera after the call shrank to its bubble, stayed black.
+    /// The newest frame, which a view shows at once as it enters a window. Without it a view made while
+    /// frames stand still, such as for a paused camera after the call shrank to its bubble, stayed black.
     @MainActor private var latest: LatestFrame?
 
     private struct LatestFrame {
@@ -113,12 +113,17 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
-        if let latest {
-            view.enqueue(latest.sample, rotation: latest.rotation)
-        }
+        view.feed = self
         views.removeAll { $0.view == nil }
         views.append(WeakVideoView(view: view))
         return view
+    }
+
+    /// A view that enters a window took no frames outside it, so it shows the newest at once.
+    @MainActor
+    fileprivate func showLatestFrame(in view: CallVideoLayerView) {
+        guard let latest else { return }
+        view.enqueue(latest.sample, rotation: latest.rotation)
     }
 
     /// The newest frame upright and mirrored the way the views show it, for a photo of the call.
@@ -278,7 +283,9 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             onFrameSize?(frame.size)
         }
         latest = frame
-        for view in liveViews {
+        // Every frame a view takes crosses to mediaplaybackd, so a view outside a window, such as Picture in
+        // Picture's while it is closed, takes none until it enters one (`CallVideoLayerView.didMoveToWindow`).
+        for view in liveViews where view.window != nil {
             view.enqueue(frame.sample, rotation: frame.rotation)
         }
     }
@@ -385,6 +392,8 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
     var isMirrored = false {
         didSet { setNeedsLayout() }
     }
+    /// The feed that made it, which hands it the newest frame as it enters a window.
+    fileprivate weak var feed: CallVideoFeed?
 
     private let displayLayer: CallDisplayLayer
     /// The display layer's renderer takes frames only through a synchronizer's receiver.
@@ -413,6 +422,9 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window != nil {
+            feed?.showLatestFrame(in: self)
+        }
         onWindowChange?()
     }
 

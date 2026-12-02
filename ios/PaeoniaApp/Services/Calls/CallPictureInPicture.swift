@@ -48,12 +48,10 @@ final class CallPictureInPicture {
 
     private let contentController = AVPictureInPictureVideoCallViewController()
     private var controller: AVPictureInPictureController?
+    private let partner: CallCameraFeeds
     /// The window's content. Showing another keeps the running Picture in Picture and its source,
     /// which a new source would end.
-    private let partner: CallCameraFeeds
-    private let cameraView: UIView
-    private let camerasView: CallPartnerCamerasView
-    private let screenView: UIView
+    private let video: CallPictureInPictureVideo
     /// Over the video: the partner's photo while the window shows it, and their place badge.
     private let overlay = UIHostingController(rootView: CallPictureInPictureOverlay())
     /// Over the camera while it is paused. A UIKit view, because the window's content is UIKit.
@@ -84,25 +82,22 @@ final class CallPictureInPicture {
         let overlay = overlay
         restoreDelegate = RestoreDelegate(callout: { overlay.rootView.callout }, restored: restored)
         self.partner = partner
-        cameraView = partner.makeView()
-        camerasView = CallPartnerCamerasView(feeds: partner)
-        camerasView.isHidden = true
-        screenView = partnerScreen.makeView()
-        screenView.isHidden = true
+        video = CallPictureInPictureVideo(partner: partner, partnerScreen: partnerScreen)
         let overlayView: UIView = overlay.view
         overlayView.backgroundColor = .clear
         contentController.addChild(overlay)
-        for video in [cameraView, camerasView, screenView, pauseCover, overlayView] {
-            video.translatesAutoresizingMaskIntoConstraints = false
-            contentController.view.addSubview(video)
+        for view in [video, pauseCover, overlayView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            contentController.view.addSubview(view)
             NSLayoutConstraint.activate([
-                video.leadingAnchor.constraint(equalTo: contentController.view.leadingAnchor),
-                video.trailingAnchor.constraint(equalTo: contentController.view.trailingAnchor),
-                video.topAnchor.constraint(equalTo: contentController.view.topAnchor),
-                video.bottomAnchor.constraint(equalTo: contentController.view.bottomAnchor),
+                view.leadingAnchor.constraint(equalTo: contentController.view.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: contentController.view.trailingAnchor),
+                view.topAnchor.constraint(equalTo: contentController.view.topAnchor),
+                view.bottomAnchor.constraint(equalTo: contentController.view.bottomAnchor),
             ])
         }
         overlay.didMove(toParent: contentController)
+        video.show(shown)
         // The call screen and the bubble swap with animations that end after the last change
         // to window membership, so just before the app leaves, a source that has left the screen
         // is replaced.
@@ -157,12 +152,7 @@ final class CallPictureInPicture {
         }
         guard content != shown else { return }
         shown = content
-        if case let .camera(arrangement, shapes) = content {
-            camerasView.show(arrangement, shapes: shapes)
-        }
-        cameraView.isHidden = !content.isCamera || content.showsBothCameras
-        camerasView.isHidden = !content.showsBothCameras
-        screenView.isHidden = content != .screen
+        video.show(content)
         pauseCover.isHidden = !isCameraPaused || !content.isCamera
         contentController.preferredContentSize = contentSize
         update()
@@ -351,6 +341,48 @@ final class CallPictureInPicture {
                 open?()
             }
         }
+    }
+}
+
+/// The window's video: the partner's camera, both their cameras, or their shared screen. Only the one it
+/// shows is in it, because a video view takes frames only while it is in a window (`CallVideoFeed`), so
+/// the others cost nothing while the window is open.
+private final class CallPictureInPictureVideo: UIView {
+    private let camera: UIView
+    private let cameras: CallPartnerCamerasView
+    private let screen: UIView
+    private var shown: UIView?
+
+    init(partner: CallCameraFeeds, partnerScreen: CallVideoFeed) {
+        camera = partner.makeView()
+        cameras = CallPartnerCamerasView(feeds: partner)
+        screen = partnerScreen.makeView()
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func show(_ content: CallPictureInPicture.Content) {
+        let video: UIView?
+        switch content {
+        case let .camera(arrangement, shapes):
+            cameras.show(arrangement, shapes: shapes)
+            video = content.showsBothCameras ? cameras : camera
+        case .screen:
+            video = screen
+        case .photo:
+            video = nil
+        }
+        guard video !== shown else { return }
+        shown?.removeFromSuperview()
+        shown = video
+        guard let video else { return }
+        video.frame = bounds
+        video.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(video)
     }
 }
 
