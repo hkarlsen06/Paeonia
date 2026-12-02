@@ -4,11 +4,11 @@ import Testing
 import UIKit
 @testable import PaeoniaApp
 
-/// A picture that changed its video gravity glided in from its top left corner, because the display
-/// layer animated its content's place on its own (a probe of the layer tree, 2026-12-02).
+/// The display layer animated its content's place and size on its own at a first frame or a frame of another
+/// size, so a picture glided in from its tile's top left corner (a probe of the layer tree, 2026-12-02).
 @MainActor
 struct CallVideoLayerViewTests {
-    @Test func aPictureMovesOnlyWithItsTileAndNeverAnimatesOnItsOwn() throws {
+    @Test func aPictureMovesOnlyWithItsTileAndNeverAnimatesOnItsOwn() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
@@ -16,32 +16,39 @@ struct CallVideoLayerViewTests {
         defer { window.isHidden = true }
         let view = CallVideoLayerView(frame: CGRect(x: 0, y: 0, width: 402, height: 330))
         window.addSubview(view)
-        view.enqueue(try Self.frame(), rotation: ._90)
         view.layoutIfNeeded()
-        CATransaction.flush()
 
-        view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        view.isMirrored = true
-        view.enqueue(try Self.frame(), rotation: ._0)
-        view.layoutIfNeeded()
-        view.layer.layoutIfNeeded()
-
-        #expect(Self.layers(under: view.layer).count > 2)
-        #expect(Self.layers(under: view.layer).allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        let changes: [(String, () throws -> Void)] = [
+            ("the first frame", { view.enqueue(try Self.frame(1_280, 720), rotation: ._90) }),
+            ("a frame of another size", { view.enqueue(try Self.frame(640, 480), rotation: ._90) }),
+            ("a turn", { view.enqueue(try Self.frame(640, 480), rotation: ._0) }),
+            ("a mirror", { view.isMirrored = true }),
+            ("a taller tile", { view.frame = CGRect(x: 0, y: 0, width: 402, height: 874) }),
+        ]
+        for (change, make) in changes {
+            try make()
+            view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            let animated = Self.layers(under: view.layer).filter { !($0.animationKeys() ?? []).isEmpty }
+            #expect(animated.isEmpty, "\(change) animated \(animated.map { "\(type(of: $0))" })")
+        }
     }
 
     private static func layers(under layer: CALayer) -> [CALayer] {
         [layer] + (layer.sublayers ?? []).flatMap { layers(under: $0) }
     }
 
-    private static func frame() throws -> CallVideoSample {
+    private static func frame(_ width: Int, _ height: Int) throws -> CallVideoSample {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(
-            nil, 1_280, 720, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        guard let buffer else { throw NoPixelBuffer() }
         var sample = CMReadySampleBuffer(
-            pixelBuffer: CVReadOnlyPixelBuffer(unsafeBuffer: try #require(buffer)), presentationTimeStamp: .zero)
+            pixelBuffer: CVReadOnlyPixelBuffer(unsafeBuffer: buffer), presentationTimeStamp: .zero)
         sample.sampleAttachments.displayImmediately = true
         return CallVideoSample(sample)
     }
+
+    private struct NoPixelBuffer: Error {}
 }

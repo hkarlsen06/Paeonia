@@ -347,14 +347,14 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         didSet { setNeedsLayout() }
     }
 
-    private let displayLayer: AVSampleBufferDisplayLayer
+    private let displayLayer: CallDisplayLayer
     /// The display layer's renderer takes frames only through a synchronizer's receiver.
     private let synchronizer: AVSampleBufferRenderSynchronizer
     private let receiver: AVSampleBufferVideoRenderer.Receiver
     private var rotation: LKRTCVideoRotation = ._0
 
     override init(frame: CGRect) {
-        let displayLayer = AVSampleBufferDisplayLayer()
+        let displayLayer = CallDisplayLayer()
         let synchronizer = AVSampleBufferRenderSynchronizer()
         receiver = synchronizer.sampleBufferReceiver(adding: displayLayer.sampleBufferRenderer)
         self.displayLayer = displayLayer
@@ -412,5 +412,18 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
 
     func flush() {
         Task { await receiver.flush(removingDisplayedImage: true) }
+    }
+}
+
+/// Places its picture at once. At a first frame or a frame of another size the display layer lays out its
+/// content with a 0.25 s animation of its own, which ignores disabled actions and starts from the picture
+/// unscaled at the top left corner, so the picture glided in from there (a probe of the layer tree,
+/// 2026-12-02).
+private nonisolated final class CallDisplayLayer: AVSampleBufferDisplayLayer {
+    override func layoutSublayers() {
+        super.layoutSublayers()
+        for content in sublayers ?? [] {
+            content.removeAllAnimations()
+        }
     }
 }
