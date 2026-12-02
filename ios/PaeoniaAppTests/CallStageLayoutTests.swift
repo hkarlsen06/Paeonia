@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+@preconcurrency import LiveKitWebRTC
 import SwiftUI
 import Testing
 @testable import PaeoniaApp
@@ -12,7 +13,7 @@ struct CallStageLayoutTests {
     /// Robin sends both cameras, the back camera main on the second lane, and this person sends the front one.
     private static func partnerSendsBoth() -> CallSession {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
-        session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
+        session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
         session.camera = CallCameraChoice(isOn: true, mode: .single(.front))
         session.localCameras.sending = CallCameraSending(states: CallByLane { $0 == .first ? .on : .off }, main: .first)
         return session
@@ -154,6 +155,95 @@ struct CallStageLayoutTests {
             let tile = try #require(layout.videos[.partner(lane)])
             #expect(tile.corners == RectangleCornerRadii(uniform: tile.cornerRadius))
         }
+    }
+}
+
+/// Every view of a camera lane shows the same crop of its whole frames on both phones: this person's own
+/// pictures on their screen, and the same lanes on the partner's, which is another size.
+@MainActor
+struct CallSharedCropTests {
+    private static let alexScreen = CGSize(width: 402, height: 874)
+    private static let robinScreen = CGSize(width: 440, height: 956)
+    /// A camera's whole frame on an upright phone, as the views get it.
+    private static let frame = CGSize(width: 1_080, height: 1_920)
+
+    private static func conditions(partnerSendsBoth: Bool, partnerStrip: CGFloat) -> CallCameraConditions {
+        CallCameraConditions(
+            canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .large,
+            shownHere: .large, partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerStrip)
+    }
+
+    /// Alex sends both cameras, the back one main on the second lane, and Robin sends their front camera. Each
+    /// screen's strip is what its own layout gives it, which it tells the other phone.
+    private static func phones() -> (alex: CallSession, robin: CallSession) {
+        let alexStrip = CallTileArrangement.stripShape(onScreen: alexScreen, mainRatio: 3.0 / 4)
+        let robinStrip = CallTileArrangement.stripShape(onScreen: robinScreen, mainRatio: 3.0 / 4)
+        let alexChoice = CallCameraChoice(isOn: true, mode: .bothCameras)
+        let alexLenses = CallByLane<CallCameraLens?>(first: .front, second: .back)
+        var alex = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        alex.camera = alexChoice
+        alex.stripShape = alexStrip
+        alex.localCameras = CallLocalCameras(
+            plan: CallCameraPolicy.plan(alexChoice, conditions(partnerSendsBoth: false, partnerStrip: robinStrip)),
+            sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second),
+            lenses: alexLenses, planned: alexLenses)
+        alex.localAspectRatios = CallByLane(repeating: frame.width / frame.height)
+        alex.partnerCameras = .oneCamera(.on)
+        alex.partnerPictures.first.aspectRatio = frame.width / frame.height
+
+        let robinChoice = CallCameraChoice(isOn: true)
+        let robinLenses = CallByLane<CallCameraLens?>(first: .front, second: nil)
+        var robin = CallSession(id: UUID(), direction: .incoming, phase: .active(since: .now))
+        robin.camera = robinChoice
+        robin.stripShape = robinStrip
+        robin.localCameras = CallLocalCameras(
+            plan: CallCameraPolicy.plan(robinChoice, conditions(partnerSendsBoth: true, partnerStrip: alexStrip)),
+            sending: .oneCamera(.on), lenses: robinLenses, planned: robinLenses)
+        robin.localAspectRatios.first = frame.width / frame.height
+        robin.hearPartnerCameras(alex.localCameras.staged)
+        robin.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: frame.width / frame.height))
+        return (alex, robin)
+    }
+
+    private static func layout(_ session: CallSession, on screen: CGSize) -> CallStageLayout {
+        CallStageLayout(
+            stage: CallStageOrder().stage(for: session), session: session, in: CGRect(origin: .zero, size: screen),
+            margins: EdgeInsets(top: 120, leading: 21, bottom: 220, trailing: 21),
+            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: .none,
+            sharedScreen: .fitted)
+    }
+
+    /// The part of the whole frame a view of `video` fills its tile with, from (0, 0) at its top left to (1, 1),
+    /// mapped as a tap to focus maps it (`CallVideoFeed.framePoint`).
+    private static func shown(_ video: CallStageVideo, in layout: CallStageLayout) throws -> CGRect {
+        let size = try #require(layout.videos[video]).size
+        let corners = try [CGPoint.zero, CGPoint(x: size.width, y: size.height)].map { point in
+            try #require(CallVideoFeed.framePoint(
+                at: point, in: size, upright: frame, rotation: ._0, isMirrored: false))
+        }
+        return CGRect(x: corners[0].x, y: corners[0].y, width: corners[1].x - corners[0].x,
+                      height: corners[1].y - corners[0].y)
+    }
+
+    private static func isSame(_ one: CGRect, _ other: CGRect) -> Bool {
+        [one.minX - other.minX, one.minY - other.minY, one.maxX - other.maxX, one.maxY - other.maxY]
+            .allSatisfy { abs($0) < 0.01 }
+    }
+
+    @Test func eachLaneShowsTheSameCropOnBothPhones() throws {
+        let (alex, robin) = Self.phones()
+        let alexLayout = Self.layout(alex, on: Self.alexScreen)
+        let robinLayout = Self.layout(robin, on: Self.robinScreen)
+
+        for lane in CallCameraLane.allCases {
+            let own = try Self.shown(.local(lane), in: alexLayout)
+            let seen = try Self.shown(.partner(lane), in: robinLayout)
+            #expect(Self.isSame(own, seen), "Alex's \(lane) lane: \(own) on Alex's phone, \(seen) on Robin's")
+            #expect(own.height < 1, "a lane of a pair shows a crop of its whole frame")
+        }
+        let robinOwn = try Self.shown(.local(.first), in: robinLayout)
+        let robinSeen = try Self.shown(.partner(.first), in: alexLayout)
+        #expect(Self.isSame(robinOwn, robinSeen), "Robin's lone camera: \(robinOwn) on Robin's, \(robinSeen) on Alex's")
     }
 }
 

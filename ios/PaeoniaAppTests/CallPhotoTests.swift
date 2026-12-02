@@ -141,8 +141,7 @@ struct CallPhotoTests {
         ) { session in
             Self.partnerSendsBothCameras(&session)
             session.partnerIsTurned = true
-            session.partnerPictures = CallByLane(
-                first: CallPicture(aspectRatio: 0.8), second: CallPicture(aspectRatio: 4.0 / 3))
+            session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: 16.0 / 9))
             session.stripShape = 0.8
         }
         let main = try #require(Self.frame(of: .partner(.second), in: layout))
@@ -157,28 +156,20 @@ struct CallPhotoTests {
         }
     }
 
-    /// The partner's lone camera changes between strips as a phone turns, and the clip holds frames of
-    /// both shapes, so filling the tile would cut one of them.
-    @Test(arguments: [CallStripShape.fallback, 0.8])
-    func theLoneCameraBesideBothCamerasShowsWholeInEitherShape(aspectRatio: CGFloat) throws {
+    /// The partner's lone camera beside this person's two shows the crop the call screen's strip shows, the
+    /// shape this screen asked for, whichever way their phone sends its whole frames.
+    @Test(arguments: [9.0 / 16, 16.0 / 9])
+    func theLoneCameraBesideBothCamerasShowsTheStripsCrop(aspectRatio: CGFloat) throws {
         let layout = try Self.layout(
             main: .partner, second: .local, previews: [], arrangement: Arrangement(corner: .initial)
         ) { session in
             Self.localSendsBothCameras(&session)
             session.partnerPictures.first.aspectRatio = aspectRatio
-            session.shownCrops.partner = CallByLane(repeating: true)
+            session.stripShape = 1.22
         }
-        let lone = try #require(layout.tiles.first { $0.video == .partner(.first) })
+        let lone = try #require(Self.frame(of: .partner(.first), in: layout))
 
-        #expect(lone.showsWhole)
-    }
-
-    @Test
-    func aCameraThatDoesNotComeFromACropFillsItsTile() throws {
-        let layout = try Self.layout(main: .partner, previews: [], arrangement: Arrangement(corner: .initial))
-        let partner = try #require(layout.tiles.first { $0.video == .partner(.first) })
-
-        #expect(!partner.showsWhole)
+        #expect(abs(lone.width / lone.height - 1.22) < 0.01)
     }
 
     /// On its side the call's buttons take the screen's bottom end, so this person's cameras take the other.
@@ -285,29 +276,23 @@ struct CallPhotoTests {
 extension CallPhotoTests {
     private static let screen = CGSize(width: 393, height: 852)
 
-    /// Each lane's picture in its crop's shape while both cameras send, the second lane main.
-    private static let bothCameras = CallByLane<CGFloat?>(
-        first: CallStripShape.fallback, second: CallCameraCrop.main.aspectRatio(sideways: false))
+    /// Each lane's whole frames while both cameras send from an upright phone.
+    private static let bothCameras = CallByLane<CGFloat?>(repeating: 9.0 / 16)
 
     /// The partner sends both cameras, the one on the second lane main.
     private static func partnerSendsBothCameras(_ session: inout CallSession) {
-        session.partnerCameras = CallCameraSending(
-            states: CallByLane(repeating: .on), main: .second, isCropped: true)
+        session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
         session.partnerPictures = bothCameras.map { CallPicture(aspectRatio: $0) }
-        session.shownCrops.partner = CallByLane(repeating: true)
     }
 
-    /// This person sends both cameras, the one on the second lane main, and the partner's lone camera
-    /// answers with its wide shape.
+    /// This person sends both cameras, the one on the second lane main, beside the partner's lone camera.
     private static func localSendsBothCameras(_ session: inout CallSession) {
         var plan = CallCameraPlan.off
         plan.mode = .both(main: .back)
         session.localCameras = CallLocalCameras(
-            plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true),
+            plan: plan, sending: CallCameraSending(states: CallByLane(repeating: .on), main: .second),
             lenses: CallByLane(first: .front, second: .back))
         session.localAspectRatios = bothCameras
-        session.partnerPictures.first.aspectRatio = CallStripShape.fallback
-        session.shownCrops = CallShownCrops(local: CallByLane(repeating: true), partner: CallByLane(repeating: true))
     }
 
     /// `configure` changes the call before the photo is laid out, such as to send both cameras.

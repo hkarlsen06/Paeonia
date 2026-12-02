@@ -89,7 +89,6 @@ final class CallCameras {
             take(step)
         }
         for lane in CallCameraLane.allCases {
-            hardware.setCrop(plan.crops[lane], of: lane)
             // A camera that just started took the rate with its start.
             if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
                lanes[lane].capture != .off {
@@ -128,22 +127,11 @@ final class CallCameras {
         return applied
     }
 
-    /// Focuses and exposes `lens` at `point`, from (0, 0) at the top left of the frame it sends to
+    /// Focuses and exposes `lens` at `point`, from (0, 0) at the top left of the whole frame it sends to
     /// (1, 1), before the frame is turned. Returns false when it can do neither or doesn't run.
     func focus(_ lens: CallCameraLens, at point: CGPoint) -> Bool {
         guard let device = runningDevice(of: lens), device.canFocus else { return false }
-        guard let lane = plan.lanes.firstLane(where: { $0 == lens }), let crop = plan.crops[lane] else {
-            Self.onDevice(device) { _ = $0.focus(at: point) }
-            return true
-        }
-        let size = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
-        let window = crop.window(
-            width: Int(size.width), height: Int(size.height), rotation: CallHoldSensor.hold.cameraRotation(lens))
-        let inFrame = CGPoint(
-            x: (window.minX + point.x * window.width) / CGFloat(size.width),
-            y: (window.minY + point.y * window.height) / CGFloat(size.height)
-        )
-        Self.onDevice(device) { _ = $0.focus(at: inFrame) }
+        Self.onDevice(device) { _ = $0.focus(at: point) }
         return true
     }
 

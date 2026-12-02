@@ -2,14 +2,13 @@ import AVFoundation
 @preconcurrency import LiveKitWebRTC
 import QuartzCore
 
-/// Hands one lane's frames to its video source, turned the way the phone is held (`CallHold`) and
-/// cropped to the plan's shape (`CallCameraCrop`). It belongs to its capturer for the app's life, and
-/// each call binds its own source.
+/// Hands one lane's whole frames to its video source, turned the way the phone is held (`CallHold`).
+/// Every view shows the same crop of them (`CallCameraCrop`). It belongs to its capturer for the app's
+/// life, and each call binds its own source.
 nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var source: LKRTCVideoSource?
     private var lens = CallCameraLens.front
-    private var crop: CallCameraCrop?
     private var device: AVCaptureDevice?
     private var session: AVCaptureSession?
     private var run = CallLaneRun()
@@ -73,15 +72,11 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
         }
     }
 
-        func setCrop(_ crop: CallCameraCrop?) {
-        lock.withLock { self.crop = crop }
-    }
-
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
         let now = CACurrentMediaTime()
-        let (source, lens, crop, first, gap) = lock.withLock {
+        let (source, lens, first, gap) = lock.withLock {
             defer { lastFrameAt = now }
-            return (source, lens, crop, run.frameArrived().flatMap { generation in
+            return (source, lens, run.frameArrived().flatMap { generation in
                 onFirstFrame.map { ($0, generation) }
             }, lastFrameAt.map { now - $0 })
         }
@@ -95,12 +90,7 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
         let rotation = CallHoldSensor.hold.cameraRotation(lens)
-        guard let crop, let pixels = frame.buffer as? LKRTCCVPixelBuffer else {
-            source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
-                buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
-            return
-        }
-        source.capturer(capturer, didCapture: LKRTCVideoFrame(
-            buffer: crop.crop(pixels, rotation: rotation), rotation: rotation, timeStampNs: frame.timeStampNs))
+        source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
+            buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
     }
 }

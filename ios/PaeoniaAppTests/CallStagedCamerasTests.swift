@@ -16,7 +16,7 @@ struct CallStagedCamerasTests {
             plan: plan,
             sending: CallCameraSending(
                 lanes: CallByLane { CallOwnLane(planned: $0 == .first ? .front : .back, sending: lenses[$0]) },
-                main: .back, isPaused: false, isCropped: true),
+                main: .back, isPaused: false),
             lenses: lenses, planned: CallByLane(first: .front, second: .back))
         return session
     }
@@ -28,6 +28,15 @@ struct CallStagedCamerasTests {
         #expect(session.arrangement(of: .local) == .inset(main: .local(.second), inset: .local(.first)))
         #expect(session.localCameras.isStarting(.second))
         #expect(!session.localCameras.isStarting(.first))
+    }
+
+    /// The partner's stage slides the back camera in from the same tap, under a cover until its first frame.
+    @Test func thePartnerHearsTheBackCameraStartFromTheTap() {
+        let asked = Self.flippedToBoth(backSends: false).localCameras.staged
+        let sending = Self.flippedToBoth(backSends: true).localCameras.staged
+
+        #expect(asked == CallCameraSending(states: CallByLane(first: .on, second: .starting), main: .second))
+        #expect(sending == CallCameraSending(states: CallByLane(repeating: .on), main: .second))
     }
 
     @Test func theSlideStartsOnTheTapAndNotAgainAtTheFirstFrame() {
@@ -59,34 +68,13 @@ struct CallStagedCamerasTests {
     }
 }
 
-/// The camera that sends alone keeps its shape until the second one sends.
-struct CallCarriedOutPlanTests {
-    private static let both: CallCameraPlan = {
-        var plan = CallCameraPlan.off
-        plan.mode = .bothCameras
-        return plan
-    }()
-
-    @Test func theFrontCameraStaysUncutWhileTheBackOneStarts() {
-        let carried = Self.both.carriedOut(by: CallByLane(first: .front, second: nil))
-
-        #expect(carried.crop(of: .front) == nil)
-        #expect(!carried.cropsPictures)
-    }
-
-    @Test func bothCamerasTakeTheirCropsWithTheSecondOnesFirstFrame() {
-        let carried = Self.both.carriedOut(by: CallByLane(first: .front, second: .back))
-
-        #expect(carried == Self.both)
-        #expect(carried.cropsPictures)
-    }
-}
-
 /// The partner's stage turns on their `camera` message, and a camera of theirs that starts is covered until its
 /// first frame, whichever of the two comes first.
 @MainActor
 struct CallPartnerCamerasHeardTests {
-    private static let both = CallCameraSending(states: CallByLane(repeating: .on), main: .second, isCropped: true)
+    private static let both = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+    /// The partner tapped flip, and their back camera has sent no frame yet.
+    private static let starting = CallCameraSending(states: CallByLane(first: .on, second: .starting), main: .second)
 
     /// The partner sends their front camera, which shows here.
     private static func oneCamera() -> CallSession {
@@ -135,6 +123,56 @@ struct CallPartnerCamerasHeardTests {
         #expect(session.partnerCamerasShowingFrames == Self.both)
     }
 
+    /// The message comes on the partner's tap, so their stage slides here at once and the back camera's
+    /// cover lifts with its first frame here, before or after the message that says it sends.
+    @Test(arguments: [false, true])
+    func aCameraThatStartsSlidesInOnTheTapAndIsCoveredUntilItsFirstFrame(frameFirst: Bool) {
+        var session = Self.oneCamera()
+        let before = CallStageCameras(session)
+
+        session.hearPartnerCameras(Self.starting)
+
+        #expect(CallStageCameras(session).pairs == .init(own: false, partner: true))
+        #expect(before.pairs != CallStageCameras(session).pairs)
+        #expect(session.arrangement(of: .partner) == .split(main: .partner(.second), other: .partner(.first)))
+        #expect(session.partnerPictures.second.isStarting)
+        #expect(!session.partnerPictures.first.isStarting)
+
+        if frameFirst {
+            session.partnerFrameShown(on: .second)
+            session.hearPartnerCameras(Self.both)
+        } else {
+            session.hearPartnerCameras(Self.both)
+            #expect(session.partnerPictures.second.isStarting)
+            session.partnerFrameShown(on: .second)
+        }
+
+        #expect(!session.partnerPictures.second.isStarting)
+        #expect(CallStageCameras(session).pairs == .init(own: false, partner: true))
+    }
+
+    /// A pair that failed restarts its main camera alone, which starts again.
+    @Test func aCameraThatStartsAgainIsCoveredAgain() {
+        var session = Self.oneCamera()
+        session.hearPartnerCameras(Self.both)
+        session.partnerFrameShown(on: .second)
+
+        session.hearPartnerCameras(CallCameraSending(states: CallByLane(first: .off, second: .starting), main: .second))
+
+        #expect(session.partnerPictures.second.isStarting)
+    }
+
+    /// A start that fails slides the camera back out.
+    @Test func aStartThatFailsSlidesBackOut() {
+        var session = Self.oneCamera()
+        session.hearPartnerCameras(Self.starting)
+
+        session.hearPartnerCameras(.oneCamera(.on))
+
+        #expect(CallStageCameras(session).pairs == .init(own: false, partner: false))
+        #expect(!session.partnerPictures.second.isStarting)
+    }
+
     @Test func aRepeatedMessageKeepsTheCoverUntilTheFrame() {
         var session = Self.oneCamera()
         session.hearPartnerCameras(Self.both)
@@ -167,8 +205,8 @@ struct CallPartnerCamerasHeardTests {
         #expect(session.partnerPictures.second.isStarting)
     }
 
-    /// The partner's `both` message comes before their `camera` message, which waits for their second
-    /// camera's first frame. This phone gives way at once, and its stage slides once, with the partner's.
+    /// The partner's `both` message comes before their `camera` message. This phone gives way at once, and its
+    /// stage slides once, with the partner's.
     @Test func onePhonesPairGivingWayToTheOthersSlidesBothInOneMotion() {
         var session = Self.sendingBoth()
         let before = CallStageCameras(session)
@@ -236,109 +274,5 @@ struct CallTileSlideTests {
         #expect(CallTileSlide.offset(of: left, beside: left, in: stage) == CGSize(width: -768, height: 0))
         let right = CGRect(x: 776, y: 0, width: 590, height: 1_024)
         #expect(CallTileSlide.offset(of: right, beside: right, in: stage) == CGSize(width: 590, height: 0))
-    }
-}
-
-/// The partner's frames cut to this screen's strip can come before their `camera` message.
-struct CallEarlyCutTests {
-    private static let slide = CallEarlyCut.slide, deadline = CallEarlyCut.deadline
-
-    @Test func cutFramesBeforeTheMessageWaitUntilItsSlideHasMadeRoom() {
-        var cut = CallEarlyCut()
-        let shows1 = cut.frame(isCut: false, at: 0)
-        #expect(shows1)
-
-        let shows2 = cut.frame(isCut: true, at: 1)
-        #expect(!shows2)
-        cut.layOut(inStrip: true, at: 1.15)
-        let shows3 = cut.frame(isCut: true, at: 1.2)
-        #expect(!shows3)
-        #expect(cut.release == 1.15 + Self.slide)
-        let shows4 = cut.frame(isCut: true, at: 1.15 + Self.slide)
-        #expect(shows4)
-        #expect(cut.release == nil)
-    }
-
-    @Test func cutFramesAfterTheMessageWaitOnlyForWhatIsLeftOfTheSlide() {
-        var cut = CallEarlyCut()
-        _ = cut.frame(isCut: false, at: 0)
-        cut.layOut(inStrip: true, at: 1)
-
-        let shows5 = cut.frame(isCut: true, at: 1.1)
-        #expect(!shows5)
-        let shows6 = cut.frame(isCut: true, at: 1 + Self.slide)
-        #expect(shows6)
-        let shows7 = cut.frame(isCut: true, at: 5)
-        #expect(shows7, "a cut frame shows at once once one has")
-    }
-
-    @Test func withNoMessageCutFramesShowAfterTheDeadline() {
-        var cut = CallEarlyCut()
-        _ = cut.frame(isCut: false, at: 0)
-
-        let shows8 = cut.frame(isCut: true, at: 1)
-        #expect(!shows8)
-        #expect(cut.release == 1 + Self.deadline)
-        let shows9 = cut.frame(isCut: true, at: 1.3)
-        #expect(!shows9)
-        let shows10 = cut.frame(isCut: true, at: 1 + Self.deadline)
-        #expect(shows10)
-    }
-
-    @Test func stillCutFramesAfterTheStageLeavesTheStripKeepShowing() {
-        var cut = CallEarlyCut()
-        cut.layOut(inStrip: true, at: 0)
-        _ = cut.frame(isCut: true, at: 1)
-
-        cut.layOut(inStrip: false, at: 2)
-        let shows11 = cut.frame(isCut: true, at: 2.1)
-        #expect(shows11)
-        let shows12 = cut.frame(isCut: false, at: 2.2)
-        #expect(shows12)
-    }
-
-    /// This person flipped to both cameras, so the stage pressed Robin's lone camera into the strip at the tap,
-    /// before Robin's cut frames came.
-    @Test func cutFramesForALaneTheStageAlreadySlidIntoTheStripWaitOnlyForTheSlide() {
-        var cut = CallEarlyCut()
-        _ = cut.frame(isCut: false, at: 0)
-        cut.layOut(inStrip: true, at: 1)
-
-        let shows13 = cut.frame(isCut: true, at: 1 + Self.slide + 0.01)
-        #expect(shows13)
-    }
-
-    @Test func theHoldArmsAgainForEachChange() {
-        var cut = CallEarlyCut()
-        cut.layOut(inStrip: true, at: 0)
-        _ = cut.frame(isCut: true, at: 0.5)
-        cut.layOut(inStrip: false, at: 1)
-        _ = cut.frame(isCut: false, at: 1.1)
-
-        let shows14 = cut.frame(isCut: true, at: 2)
-        #expect(!shows14)
-        cut.layOut(inStrip: true, at: 2.1)
-        #expect(cut.release == 2.1 + Self.slide)
-    }
-
-    @Test func aNewRunHoldsNothingFromTheRunBefore() {
-        var cut = CallEarlyCut()
-        _ = cut.frame(isCut: false, at: 0)
-        _ = cut.frame(isCut: true, at: 1)
-
-        cut.forget()
-
-        #expect(cut.release == nil)
-    }
-
-    @Test func aFrameIsCutWhenItHasTheStripsShape() {
-        #expect(CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: 1.22))
-        #expect(!CallEarlyCut.isCut(CGSize(width: 1_080, height: 1_920), to: 1.22))
-        #expect(!CallEarlyCut.isCut(CGSize(width: 1_220, height: 1_000), to: nil))
-    }
-
-    /// A camera shown small sends 640x480 uncut, which on an iPad whose strip is about 4:3 has the strip's shape.
-    @Test func aStripInACamerasOwnShapeSaysNothingAboutACut() {
-        #expect(!CallEarlyCut.isCut(CGSize(width: 640, height: 480), to: 1.33))
     }
 }

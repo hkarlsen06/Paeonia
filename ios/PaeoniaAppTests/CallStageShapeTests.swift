@@ -188,10 +188,10 @@ struct CallStripShapeTests {
         let ratios: [CallStageVideo: CGFloat] = [.partner(.first): 3.0 / 4, .partner(.second): 1.5]
         let preview = CGRect(x: 0, y: 0, width: 86, height: 185)
         let cells = arrangement.cells(
-            in: preview, role: .preview, insetEdge: .leading, fills: { _ in true }, ratio: { ratios[$0] ?? 1 })
+            in: preview, role: .preview, insetEdge: .leading, stripsFill: true, ratio: { ratios[$0] ?? 1 })
         let screen = arrangement.cells(
             in: CGRect(x: 0, y: 0, width: 402, height: 874), role: .split, insetEdge: .leading,
-            fills: { _ in true }, ratio: { ratios[$0] ?? 1 })
+            stripsFill: true, ratio: { ratios[$0] ?? 1 })
 
         #expect(abs(cells[1].frame.width / cells[1].frame.height - 1.5) < 0.001)
         #expect(abs(cells[0].frame.width / cells[0].frame.height - 3.0 / 4) < 0.001)
@@ -204,21 +204,21 @@ struct CallStripShapeTests {
         #expect(CallStripShape.sent(.nan) == CallStripShape.fallback)
     }
 
-    @Test(arguments: [(true, true), (true, false), (false, true)])
-    func aCutPictureFillsTheRoomOnAScreenAndKeepsItsShapeOnAPhotoCanvas(isCropped: Bool, onScreen: Bool) {
+    /// The partner's lone camera beside this person's two fills the strip on the screen, which is the shape this
+    /// screen asked for, and keeps that shape on a photo's canvas, whatever shape its whole frames have.
+    @Test(arguments: [true, false])
+    func theStripFillsTheRoomOnAScreenAndKeepsItsShapeOnAPhotoCanvas(onScreen: Bool) {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
-        session.partnerCameras = CallCameraSending(
-            states: CallByLane(first: .on, second: .off), main: .first, isCropped: isCropped)
-        session.shownCrops.partner = CallByLane(repeating: isCropped)
+        session.partnerCameras = .oneCamera(.on)
+        session.partnerPictures.first.aspectRatio = 9.0 / 16
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        session.stripShape = 1.22
         let video = CallStageVideo.partner(.first)
-        let fillsRoom = session.fillsRoom(stripsFill: onScreen)
 
-        #expect(session.isCrop(video) == isCropped)
-        let fills = onScreen || !isCropped
-        #expect(fillsRoom(video) == fills)
         let want = CallTileArrangement.whole(video)
-            .want(fills: fillsRoom) { session.layoutAspectRatio(of: $0, sideways: false) }
-        #expect((want == .fill) == fills)
+            .want(stripsFill: onScreen) { session.layoutAspectRatio(of: $0, sideways: false) }
+
+        #expect(want == (onScreen ? .fill : .whole(1.22)))
     }
 
     @Test func theMainPictureOfBothCamerasIsWideOnlyWhileThatPhoneIsOnItsSide() {
@@ -262,27 +262,21 @@ struct CallStripShapeTests {
         }
     }
 
-    /// After this phone stops sending both, the partner's lone camera is cut to the strip until they hear it.
-    @Test func thePartnersCutCameraTakesItsUncutShapeOnceThisPhoneDrawsNoPair() {
-        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
-        session.partnerCameras = CallCameraSending(
-            states: CallByLane(first: .on, second: .off), main: .first, isCropped: true)
-        session.shownCrops.partner = CallByLane(repeating: true)
-        session.partnerPictures.first.aspectRatio = 1.22
-        let video = CallStageVideo.partner(.first)
-
-        #expect(session.isUncutting(video))
-        #expect(session.layoutAspectRatio(of: video, sideways: false) == 9.0 / 16)
-        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
-        #expect(!session.isUncutting(video), "while this phone sends both, the strip is the partner's shape")
-    }
-
-    @Test func anUncutPictureOfAnyShapeIsNotTakenForACut() {
+    /// The partner's lone camera takes the strip's crop from the moment this stage draws its own pair, and fills
+    /// the screen in its frames' own shape from the moment it stops, whatever the frames' shape says.
+    @Test func thePartnersLoneCameraTakesTheStripOnlyWhileThisStageDrawsItsPair() {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
         session.partnerCameras = .oneCamera(.on)
         session.partnerPictures.first.aspectRatio = 4.0 / 3
+        session.stripShape = 1.22
+        let video = CallStageVideo.partner(.first)
 
-        #expect(!session.isCrop(.partner(.first)))
+        #expect(session.crop(of: video) == nil)
+        #expect(session.layoutAspectRatio(of: video, sideways: false) == 4.0 / 3)
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
+        #expect(session.crop(of: video) == .strip(1.22))
+        session.localCameras.sending = .oneCamera(.on)
+        #expect(session.crop(of: video) == nil)
     }
 }
 
@@ -318,110 +312,5 @@ struct CallDisplayCornerTests {
         let moved = CallDisplayCorner.radii(
             of: square.offsetBy(dx: 10, dy: 0), in: CGRect(x: 0, y: 0, width: 874, height: 402), display: 62, small: 16)
         #expect(moved.topLeading == 21 && moved.bottomLeading == 21)
-    }
-}
-
-struct CallCropFollowTests {
-    private typealias Change = CallCropFollow.Change
-    private static let strip = CallCameraCrop.strip(1.22)
-    private static let cut = CGSize(width: 1_080, height: 1_440)
-    private static let whole = CGSize(width: 1_080, height: 1_920)
-    private static let stripCut = CGSize(width: 1_080, height: 886)
-
-    @Test func aChangeWithNoFrameShowingAppliesAtOnce() {
-        var follow = CallCropFollow()
-
-        #expect(follow.request(.main, frameSize: .zero) == Change(old: nil, new: .main))
-        #expect(follow.shown == .main)
-    }
-
-    @Test func uncutFramesTurnCutWithTheFirstFrameOfAnotherShape() {
-        var follow = CallCropFollow()
-
-        #expect(follow.request(Self.strip, frameSize: Self.whole) == nil)
-        #expect(follow.frameShown(size: Self.whole) == nil)
-        #expect(follow.shown == nil)
-        #expect(follow.frameShown(size: Self.stripCut) == Change(old: nil, new: Self.strip))
-        #expect(follow.shown == Self.strip)
-    }
-
-    @Test func cutFramesTurnUncutWithTheFirstFrameOfAnotherShape() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-
-        #expect(follow.request(nil, frameSize: Self.cut) == nil)
-        #expect(follow.shown == .main)
-        #expect(follow.frameShown(size: Self.cut) == nil)
-        #expect(follow.frameShown(size: Self.whole) == Change(old: .main, new: nil))
-        #expect(follow.shown == nil)
-    }
-
-    /// A tap on the inset swaps the main camera, so each lane goes from one cut to the other and stays cut.
-    @Test func aSwapFromOneCutToAnotherChangesWithTheFirstFrameOfTheNewCut() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-
-        #expect(follow.request(Self.strip, frameSize: Self.cut) == nil)
-        #expect(follow.frameShown(size: Self.cut) == nil)
-        #expect(follow.shown == .main)
-        #expect(follow.frameShown(size: Self.stripCut) == Change(old: .main, new: Self.strip))
-        #expect(follow.shown == Self.strip)
-    }
-
-    /// A strip of another shape is a new cut too, such as the partner's after this screen turns.
-    @Test func aNewStripIsAChangeOfCut() {
-        var follow = CallCropFollow()
-        _ = follow.request(.strip(4.0 / 3), frameSize: .zero)
-
-        #expect(follow.request(Self.strip, frameSize: CGSize(width: 1_080, height: 810)) == nil)
-        #expect(follow.frameShown(size: Self.stripCut) == Change(old: .strip(4.0 / 3), new: Self.strip))
-    }
-
-    /// The sender stalls after the swap, so no frame of the new cut comes. The next frame applies the cut once
-    /// the wait is over and draws at its own framing, because it shows the same part of the camera as before.
-    @Test func aCutWhoseFrameNeverComesAppliesAtTheNextFramesOwnScale() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-        _ = follow.request(Self.strip, frameSize: Self.cut)
-
-        follow.waitIsOver()
-        let change = follow.frameShown(size: Self.cut)
-
-        #expect(change == Change(old: .main, new: Self.strip))
-        let picture = CallReframe.Picture(shape: 0.75, showsWhole: true, isCut: true)
-        let reframe = CallReframe(picture, picture, camera: 9.0 / 16)
-        #expect(reframe.scale(in: CGSize(width: 402, height: 330)) == 1)
-        #expect(follow.frameShown(size: Self.stripCut) == nil)
-    }
-
-    @Test func aSmallerFrameOfTheOldShapeKeepsWaiting() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-        _ = follow.request(nil, frameSize: Self.cut)
-
-        #expect(follow.frameShown(size: CGSize(width: 540, height: 720)) == nil)
-        #expect(follow.shown == .main)
-    }
-
-    @Test func aWaitThatIsOverAppliesWithTheNextFrameNotTheOneShowing() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-        _ = follow.request(nil, frameSize: Self.cut)
-
-        follow.waitIsOver()
-        #expect(follow.shown == .main)
-        #expect(follow.frameShown(size: Self.cut) == Change(old: .main, new: nil))
-        #expect(follow.shown == nil)
-    }
-
-    @Test func aChangeBackBeforeItAppliesCancelsTheWait() {
-        var follow = CallCropFollow()
-        _ = follow.request(.main, frameSize: .zero)
-        _ = follow.request(Self.strip, frameSize: Self.cut)
-        _ = follow.request(.main, frameSize: Self.cut)
-
-        #expect(follow.intended == .main)
-        #expect(follow.frameShown(size: Self.stripCut) == nil)
-        #expect(follow.shown == .main)
     }
 }

@@ -96,7 +96,7 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var shownByPartner: CallShownSize
     /// How big this phone shows its own cameras (`CallCamerasShown.own`).
     var shownHere: CallShownSize
-    /// The partner's phone sends both cameras, so a lone camera here sends the partner's strip
+    /// The partner's phone sends both cameras, so a lone camera here shows in the partner's strip
     /// (`CallCameraCrop.strip`).
     var partnerSendsBoth: Bool
     /// The strip the partner's screen shows this phone's second picture in, as it says
@@ -114,9 +114,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var bothBlock: CallBothCamerasBlock?
     /// What each camera that runs may send.
     var limits: CallVideoLimits
-    /// Each camera captures the format nearest 640x480 in its full size's shape, and the crop still
-    /// applies after: in sleep mode, and for a lone camera beside a shared screen and while the partner
-    /// shows the cameras small and this person doesn't show their own big. A pair keeps its format
+    /// Each camera captures the format nearest 640x480 in its full size's shape: in sleep mode, and for a
+    /// lone camera beside a shared screen and while the partner shows the cameras small and this person
+    /// doesn't show their own big. A pair keeps its format
     /// whatever the size, because restarting both cameras freezes them for 1 to 4 s, so its limits
     /// alone follow the size.
     var capturesSmall: Bool
@@ -131,7 +131,7 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     static let off = CallCameraPlan(
         mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
 
-    /// The shape `lens` sends in, or nil for the camera's own: the main of both cameras its own 3:4 picture
+    /// The crop every view shows `lens` in, or nil for none: the main of both cameras its own 3:4 picture
     /// as the phone is held, the other of them and a lone camera beside the partner's two the partner's strip.
     func crop(of lens: CallCameraLens) -> CallCameraCrop? {
         switch mode {
@@ -139,33 +139,6 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
         case .single: partnerSendsBoth ? .strip(partnerStrip) : nil
         case nil: nil
         }
-    }
-
-    /// Each lane's shape as the lenses that send carry the plan out (`carriedOut`). A lens that has
-    /// sent nothing yet takes the plan's own shape, so its first frame goes out in it.
-    func crops(of lanes: CallByLane<CallOwnLane>) -> CallByLane<CallCameraCrop?> {
-        let carried = carriedOut(by: lanes.map(\.sending))
-        return lanes.map { lane in
-            lane.planned.flatMap { lane.sending == $0 ? carried.crop(of: $0) : crop(of: $0) }
-        }
-    }
-
-    /// Whether the pictures this phone sends are cut to a shape the plan chose, which the partner is
-    /// told (`CallCameraSending.isCropped`) and this phone's own views know.
-    var cropsPictures: Bool {
-        mode.map { crop(of: $0.main) != nil } ?? false
-    }
-
-    /// The plan as the lenses that send (`sending`, by lane) carry it out. While both cameras are asked for
-    /// and one sends, that one keeps the shape it sends alone, so neither screen changes before this
-    /// person's stage has turned, and both take their crops with the other one's first frame.
-    func carriedOut(by sending: CallByLane<CallCameraLens?>) -> Self {
-        guard let mode, mode.isBoth else { return self }
-        let sent = mode.lenses.filter { lens in sending.firstLane { $0 == lens } != nil }
-        guard sent.count == 1 else { return self }
-        var plan = self
-        plan.mode = .single(sent[0])
-        return plan
     }
 }
 
@@ -247,22 +220,19 @@ nonisolated struct CallOwnLane: Equatable, Sendable {
     var sending: CallCameraLens?
 }
 
-/// One phone's cameras as the partner hears them: what each lane sends, and the lane of the main
-/// camera, which the partner's stage shows. The relay's `camera` message.
+/// One phone's cameras: what each lane sends, and the lane of the main camera, which the stages show
+/// first. The partner hears them as this phone's stage draws them (`CallLocalCameras.staged`), in the
+/// relay's `camera` message.
 nonisolated struct CallCameraSending: Equatable, Sendable {
     var states: CallByLane<CallCameraState>
     var main: CallCameraLane
-    /// The pictures on the lanes are cut to a shape the sender's plan chose (`CallCameraPlan.crop`),
-    /// so a screen shows them whole and knows it from this, not from their size.
-    var isCropped = false
 
     static let off = Self(states: CallByLane(repeating: .off), main: .first)
 
     /// The main camera's lane once it sends. Until then a lane that sends stays main, so the
     /// partner never switches to a stream with no picture yet. With nothing sending, the lane the
     /// main camera starts on, which this phone's own stage shows while it waits.
-    init(lanes: CallByLane<CallOwnLane>, main: CallCameraLens?, isPaused: Bool, isCropped: Bool = false) {
-        self.isCropped = isCropped
+    init(lanes: CallByLane<CallOwnLane>, main: CallCameraLens?, isPaused: Bool) {
         states = lanes.map { lane in
             lane.sending == nil ? .off : isPaused ? .paused : .on
         }
@@ -272,10 +242,9 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
             ?? .first
     }
 
-    init(states: CallByLane<CallCameraState>, main: CallCameraLane, isCropped: Bool = false) {
+    init(states: CallByLane<CallCameraState>, main: CallCameraLane) {
         self.states = states
         self.main = main
-        self.isCropped = isCropped
     }
 
     /// One camera on the first lane, as a phone that has run no other sends it.
@@ -290,14 +259,6 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
     var sendsBoth: Bool {
         states.firstLane { $0 == .off } == nil
     }
-
-    /// The crop of each lane's pictures (`CallCameraPlan.crop`), as the screen that asked for `strip` knows it.
-    func crops(strip: CGFloat) -> CallByLane<CallCameraCrop?> {
-        CallByLane { lane in
-            guard isCropped else { return nil }
-            return sendsBoth ? .ofBothCameras(isMain: lane == main, strip: strip) : .strip(strip)
-        }
-    }
 }
 
 /// This phone's cameras: what they do under the conditions, and what each lane sends.
@@ -310,9 +271,9 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
     /// The lens the plan puts on each lane, which `lenses` reaches with the lens's first frame.
     var planned = CallByLane<CallCameraLens?>(repeating: nil)
 
-    /// What this person's own stage draws: the lanes the plan runs, from the moment the person asks,
-    /// so the stage slides at once and a camera that is still starting (`isStarting`) shows a cover
-    /// until its first frame, which takes a phone 0.5 to 2.3 s. The partner hears only `sending`.
+    /// What this person's own stage draws and the partner hears: the lanes the plan runs, from the moment
+    /// the person asks, so both stages slide at once and a camera that has sent no frame yet starts
+    /// (`CallCameraState.starting`), under a cover until its first frame, which takes a phone 0.5 to 2.3 s.
     var staged: CallCameraSending {
         guard let main = plan.mode?.main, planned.firstLane(where: { $0 != nil }) != nil else { return sending }
         var staged = sending
@@ -320,16 +281,11 @@ nonisolated struct CallLocalCameras: Equatable, Sendable {
             if planned[lane] == nil {
                 staged.states[lane] = .off
             } else if staged.states[lane] == .off {
-                staged.states[lane] = .on
+                staged.states[lane] = .starting
             }
         }
         staged.main = planned.firstLane { $0 == main } ?? sending.main
         return staged
-    }
-
-    /// The crop each lane's frames come in (`CallCameraPlan.crops`).
-    var crops: CallByLane<CallCameraCrop?> {
-        plan.crops(of: CallByLane { CallOwnLane(planned: planned[$0], sending: lenses[$0]) })
     }
 
     /// The plan puts a lens on `lane` that has sent no frame there yet.

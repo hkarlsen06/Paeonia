@@ -24,7 +24,7 @@ nonisolated enum CallTileArrangement: Equatable, Sendable {
     /// One picture. A camera fills its tile, or shows whole when held the other way from the
     /// screen (`CallStageLayout.camera`).
     case whole(CallStageVideo)
-    /// The partner's two cameras, each whole in its crop's shape (`CallCameraCrop`): `main` above `other`,
+    /// The partner's two cameras, each in its crop's shape (`CallCameraCrop`): `main` above `other`,
     /// which fills the rest of the screen, while the stage is tall and before it while it is wide, as in
     /// FaceTime (`CallTileArrangement.line`).
     case split(main: CallStageVideo, other: CallStageVideo)
@@ -85,25 +85,22 @@ nonisolated extension CallSession {
         return localCameras.lenses[lane]
     }
 
-    /// The pictures of `video` come from a crop the sender chose, which the plan knows for this
-    /// person's cameras and the partner's signal says for theirs, whatever their size.
-    func isCrop(_ video: CallStageVideo) -> Bool {
+    /// The crop every view of `video` shows, on both phones (`CallCameraCrop`), or nil for none: this
+    /// person's lanes as their plan has them, from the tap, and the partner's as this screen lays them out,
+    /// the main of their two cameras in its 3:4 picture and the strip in the shape this screen asked for.
+    func crop(of video: CallStageVideo) -> CallCameraCrop? {
         switch video {
-        case let .local(lane): shownCrops.local[lane]
-        case let .partner(lane): shownCrops.partner[lane]
-        case .partnerScreen: false
+        case let .local(lane):
+            let plan = localCameras.plan
+            return (localCameras.planned[lane] ?? localCameras.lenses[lane]).flatMap { plan.crop(of: $0) }
+        case let .partner(lane):
+            if partnerCameras.sendsBoth {
+                return .ofBothCameras(isMain: lane == partnerCameras.main, strip: stripShape)
+            }
+            return laysOutInStrip(lane) ? .strip(stripShape) : nil
+        case .partnerScreen:
+            return nil
         }
-    }
-
-    /// The partner's lone camera is still cut to the strip this screen asked for while it drew this person's
-    /// pair, which it no longer draws, so the partner's next frames come uncut. Until they do, the stage lays
-    /// it out in their uncut shape (`partnerUncutRatio`) and fills that with the cut picture, so it lands in
-    /// one motion and the uncut frames take over in place.
-    func isUncutting(_ video: CallStageVideo) -> Bool {
-        guard case let .partner(lane) = video, !partnerCameras.sendsBoth, lane == partnerCameras.main else {
-            return false
-        }
-        return !shownLocalCameras.sendsBoth && isCrop(video)
     }
 
     /// The stage lays the partner's `lane` out in the strip: the other of their two cameras, or their lone
@@ -112,16 +109,6 @@ nonisolated extension CallSession {
         partnerCameras.sendsBoth
             ? lane != partnerCameras.main
             : lane == partnerCameras.main && shownLocalCameras.sendsBoth
-    }
-
-    /// The shape the partner's lone camera sends uncut, as their phone is held.
-    var partnerUncutRatio: CGFloat { partnerIsTurned ? 16 / 9 : 9 / 16 }
-
-    /// Which pictures take all the room the others leave on a screen two pictures share: a picture cut to a
-    /// strip, and one that isn't cut at all. A photo's canvas is not the screen (`stripsFill` false), so its
-    /// cut pictures keep their shape.
-    func fillsRoom(stripsFill: Bool) -> (CallStageVideo) -> Bool {
-        { video in stripsFill || !self.isCrop(video) }
     }
 
     /// What the flip button does now, for VoiceOver: from the front camera to both, or to the back
@@ -154,29 +141,15 @@ nonisolated extension CallSession {
         }
     }
 
-    /// The shape to lay `video` out in. This person's own camera takes the shape the plan sends it in
-    /// from the moment the plan changes, its crop's (`CallCameraCrop`), so the stage lands in it as it
-    /// turns and a camera that restarts into the crop changes nothing after. An uncut camera takes its
-    /// frames' shape, and before its first one a camera's capture shape, which is wide while the phone
-    /// is on its side (`sideways`). The partner's pair takes the shapes their `camera` message says, because
-    /// on a swap their phone cuts both lanes at once and the frames come before the message, so tiles
-    /// shaped from the frames reshaped in place and then traded places. The partner's lone camera takes its
-    /// frames' shape, or before the first the shape it sends in.
+    /// The shape to lay `video` out in: its crop's (`crop(of:)`), which this person's own camera takes from the
+    /// moment the plan changes and the partner's from their `camera` message, so both stages land in it as
+    /// they slide, whatever frames show meanwhile. A camera with no crop takes its frames' shape, and before
+    /// its first one a camera's capture shape, which is wide while the phone is on its side (`sideways`).
     func layoutAspectRatio(of video: CallStageVideo, sideways: Bool) -> CGFloat {
-        if case let .local(lane) = video {
-            let plan = localCameras.plan
-            if let lens = localCameras.planned[lane] ?? localCameras.lenses[lane], let crop = plan.crop(of: lens) {
-                return crop.aspectRatio(sideways: isTurned)
-            }
-            if let known = localAspectRatios[lane], !isCrop(video) { return known }
-            let crop = plan.mode.flatMap { plan.crop(of: $0.main) }
-            return crop?.aspectRatio(sideways: isTurned) ?? (sideways ? 16 / 9 : 9 / 16)
+        if let crop = crop(of: video) {
+            return crop.aspectRatio(sideways: video.source == .local ? isTurned : partnerIsTurned)
         }
-        if case let .partner(lane) = video, partnerCameras.sendsBoth {
-            return CallCameraCrop.ofBothCameras(isMain: lane == partnerCameras.main, strip: stripShape)
-                .aspectRatio(sideways: partnerIsTurned)
-        }
-        if let known = isUncutting(video) ? partnerUncutRatio : frameAspectRatio(of: video) { return known }
+        if let known = frameAspectRatio(of: video) { return known }
         switch video {
         case .local:
             return sideways ? 16 / 9 : 9 / 16

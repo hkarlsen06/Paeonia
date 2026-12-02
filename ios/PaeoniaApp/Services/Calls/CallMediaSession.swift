@@ -35,7 +35,7 @@ final class CallMediaSession {
     /// What the partner's cameras send, as their phone says.
     var onPartnerCameras: ((CallCameraSending) -> Void)?
     /// Whether this phone and the partner's are held on their sides, each time either changes, because a
-    /// phone sends its main camera wide then (`CallCameraCrop`).
+    /// phone shows its main camera wide then (`CallCameraCrop`).
     var onHolds: ((_ isTurned: Bool, _ partnerIsTurned: Bool) -> Void)?
     var onPartnerScreen: ((Bool) -> Void)?
     /// The partner started sending both cameras after this phone did, so this phone's person goes back to
@@ -95,8 +95,8 @@ final class CallMediaSession {
     /// This phone and the partner's are held on their sides, by `CallHoldSensor` and the partner's
     /// newest `hold` message.
     private var isTurned = false, partnerIsTurned = false
-    /// The strip this phone's screen shows the partner's second picture in, which the partner crops
-    /// to, and the one the partner's screen shows this phone's in (`CallStripShape`).
+    /// The strip this phone's screen shows the partner's second picture in, which the partner shows it
+    /// in too, and the one the partner's screen shows this phone's in (`CallStripShape`).
     private var stripShape = CallStripShape.fallback
     private var partnerStrip = CallStripShape.fallback
     /// WebRTC's newest estimate of what this phone may send, from the stats.
@@ -193,8 +193,8 @@ final class CallMediaSession {
             addTransceivers()
         }
         observer.session = self
-        cameras.onSending = { [weak self] sending in self?.camerasSent(sending) }
-        cameras.onLensesChange = { [weak self] in self?.reportCameras() }
+        cameras.onStaged = { [weak self] staged in self?.send(.camera(staged)) }
+        cameras.onChange = { [weak self] in self?.reportCameras() }
         cameras.onPairTriesChange = { [weak self] in self?.applyVideo() }
         CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
         isTurned = CallHoldSensor.shared.isHeldSideways
@@ -327,7 +327,7 @@ final class CallMediaSession {
     }
 
     private func sendState() {
-        send(.camera(cameras.sending))
+        send(.camera(cameras.staged))
         sendHold()
         send(.screen(turn: shareTurns.own))
         send(.bothCameras(turn: bothTurns.own))
@@ -701,7 +701,7 @@ extension CallMediaSession {
         reportCameras()
     }
 
-    /// A lone camera here sends the partner's strip while the partner sends both (`CallCameraPlan.crop`).
+    /// A lone camera here shows in the partner's strip while the partner sends both (`CallCameraPlan.crop`).
     private func partnerCamerasHeard(_ sending: CallCameraSending) {
         onPartnerCameras?(sending)
         guard sending.sendsBoth != partnerSendsBoth else { return }
@@ -717,7 +717,7 @@ extension CallMediaSession {
     }
 
     /// The call screen's strip changed, such as when the screen turns or its window resizes. The
-    /// partner crops their second picture to it (`CallCameraCrop.strip`).
+    /// partner shows their second picture in it too (`CallCameraCrop.strip`).
     func setStripShape(_ ratio: CGFloat) {
         let shape = CallStripShape.sent(ratio)
         guard shape != stripShape else { return }
@@ -736,11 +736,6 @@ extension CallMediaSession {
         self.isTurned = isTurned
         sendHold()
         onHolds?(isTurned, partnerIsTurned)
-    }
-
-    private func camerasSent(_ sending: CallCameraSending) {
-        send(.camera(sending))
-        reportCameras()
     }
 
     private func reportCameras() {

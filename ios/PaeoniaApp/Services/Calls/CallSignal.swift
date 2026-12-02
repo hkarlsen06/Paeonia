@@ -14,13 +14,13 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case answer(sdp: String, number: Int)
         case candidate(CallIceCandidate)
         /// What each of the sender's camera lanes sends, and the lane of their main camera, which
-        /// this phone shows, and whether the pictures are cut to a shape the sender's plan chose. Sent as
-        /// `"first": "on", "second": "off", "main": "first", "cropped": false`.
+        /// this phone shows, as the sender's stage draws them from the tap. Sent as
+        /// `"first": "on", "second": "starting", "main": "second"`.
         case camera(CallCameraSending)
         /// Whether the sender holds their phone on its side, which makes their main picture of both
         /// cameras wide, so the receiver's screen splits itself around it (`CallTileArrangement.line`), and
-        /// the shape of the strip the sender's screen shows the receiver's second picture in
-        /// (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
+        /// the shape of the strip the sender's screen shows the receiver's second picture in, which the
+        /// receiver's own views show it in too (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
         case hold(isTurned: Bool, strip: CGFloat)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
@@ -103,7 +103,6 @@ nonisolated extension CallSignal: Codable {
         case mainCamera = "main"
         case isTurned = "turned"
         case strip
-        case isCropped = "cropped"
         case isWeak = "weak"
         case turn
         case together = "what"
@@ -326,8 +325,7 @@ nonisolated extension CallSignal {
             states: CallByLane(
                 first: container.decode(CallCameraState.self, forKey: .firstCamera),
                 second: container.decode(CallCameraState.self, forKey: .secondCamera)),
-            main: container.decode(CallCameraLane.self, forKey: .mainCamera),
-            isCropped: container.decode(Bool.self, forKey: .isCropped))
+            main: container.decode(CallCameraLane.self, forKey: .mainCamera))
     }
 
     private static func encode(
@@ -337,19 +335,19 @@ nonisolated extension CallSignal {
         try container.encode(sending.states.first, forKey: .firstCamera)
         try container.encode(sending.states.second, forKey: .secondCamera)
         try container.encode(sending.main, forKey: .mainCamera)
-        try container.encode(sending.isCropped, forKey: .isCropped)
     }
 }
 
 /// A `shown` message: `{"type": "shown", "size": "small"}`, or `"large"`.
 nonisolated extension CallShownSize: Codable {}
 
-/// Sent as `"off"`, `"on"` or `"paused"`.
+/// Sent as `"off"`, `"starting"`, `"on"` or `"paused"`.
 nonisolated extension CallCameraState: Codable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         switch try container.decode(String.self) {
         case "off": self = .off
+        case "starting": self = .starting
         case "on": self = .on
         case "paused": self = .paused
         case let other:
@@ -361,6 +359,7 @@ nonisolated extension CallCameraState: Codable {
         var container = encoder.singleValueContainer()
         switch self {
         case .off: try container.encode("off")
+        case .starting: try container.encode("starting")
         case .on: try container.encode("on")
         case .paused: try container.encode("paused")
         }

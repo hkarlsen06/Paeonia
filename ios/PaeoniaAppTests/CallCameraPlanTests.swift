@@ -1,5 +1,4 @@
 import CoreGraphics
-@preconcurrency import LiveKitWebRTC
 import Testing
 @testable import PaeoniaApp
 
@@ -65,14 +64,6 @@ struct CallCameraPlanTests {
             $0.isSharingScreen = true
             $0.isSleepModeOn = true
         }.holdsBoth)
-    }
-
-    @Test func aCameraThatJoinsTheOtherSendsThePairsCropFromItsFirstFrame() {
-        let plan = Self.plan(.both(main: .back))
-        let crops = plan.crops(of: CallByLane(
-            first: CallOwnLane(planned: .front, sending: .front), second: CallOwnLane(planned: .back, sending: nil)))
-        #expect(crops.first == nil, "the camera that sends keeps its shape until the other's first frame")
-        #expect(crops.second == .main)
     }
 
     @Test func bothCamerasRunOnlyOnACoolPhoneThatCanWithNoShareAndNoSleepMode() {
@@ -181,7 +172,7 @@ struct CallCameraPlanTests {
         #expect(Self.plan(choice.mode).mode == .both(main: .front))
     }
 
-    @Test func bothCamerasSendTheMainWholeAndTheOtherAndALoneCameraTheStripOnlyForAPartnerWithBoth() {
+    @Test func bothCamerasShowTheMainWholeAndTheOtherAndALoneCameraTheStripOnlyForAPartnerWithBoth() {
         let both = Self.plan(.both(main: .back))
         #expect(both.crop(of: .back) == .main)
         #expect(both.crop(of: .front) == .strip(CallStripShape.fallback))
@@ -196,43 +187,6 @@ struct CallCameraPlanTests {
         #expect(both.crop(of: .back) == .main)
         #expect(both.crop(of: .front) == .strip(1.22))
         #expect(Self.plan(.single(.front)) { asked(&$0); $0.partnerSendsBoth = true }.crop(of: .front) == .strip(1.22))
-    }
-
-    @Test func thePlanSaysWhetherItsPicturesAreCutWithoutLookingAtTheirSize() {
-        #expect(Self.plan(.both(main: .back)).cropsPictures)
-        #expect(Self.plan(.single(.front)) { $0.partnerSendsBoth = true }.cropsPictures)
-        #expect(!Self.plan(.single(.front)).cropsPictures)
-        #expect(!Self.plan(.single(.front), isOn: false) { $0.partnerSendsBoth = true }.cropsPictures)
-    }
-}
-
-struct CallCameraCropTests {
-    /// A 1080p camera upright sends its frames on their side, turned a quarter (`CallHold`).
-    @Test(arguments: [0, 90, 180, 270])
-    func eachStripShowsItsShapeOnceTurnedInEvenPixelsInTheMiddle(degrees: Int) throws {
-        let rotation = try #require(LKRTCVideoRotation(rawValue: degrees))
-        for crop in [CallCameraCrop.strip(4 / 3), .strip(1.22), .strip(2.1), .strip(0.6), .strip(1)] {
-            let window = crop.window(width: 1_920, height: 1_080, rotation: rotation)
-            let turned = rotation == ._90 || rotation == ._270
-            let shown = turned ? window.height / window.width : window.width / window.height
-            #expect(abs(shown - crop.aspectRatio(sideways: false)) < 0.01, "\(crop) at \(degrees)")
-            #expect(window.height == 1_080 || window.width == 1_920)
-            #expect([window.minX, window.minY, window.width, window.height].allSatisfy { Int($0) % 2 == 0 })
-            #expect(abs(window.midX - 960) <= 1)
-        }
-    }
-
-    /// The main picture is the camera's own 4:3, tall while the phone is upright and wide on its side.
-    @Test(arguments: [0, 90, 180, 270])
-    func theMainPictureIsTheSensorsOwnShapeTurnedWithThePhone(degrees: Int) throws {
-        let rotation = try #require(LKRTCVideoRotation(rawValue: degrees))
-        let window = CallCameraCrop.main.window(width: 1_920, height: 1_080, rotation: rotation)
-        let turned = rotation == ._90 || rotation == ._270
-        let shown = turned ? window.height / window.width : window.width / window.height
-
-        #expect(abs(window.width / window.height - 4.0 / 3) < 0.01)
-        #expect(abs(shown - CallCameraCrop.main.aspectRatio(sideways: !turned)) < 0.01)
-        #expect([window.minX, window.minY, window.width, window.height].allSatisfy { Int($0) % 2 == 0 })
     }
 }
 

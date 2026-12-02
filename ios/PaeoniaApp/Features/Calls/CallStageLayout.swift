@@ -123,7 +123,6 @@ nonisolated struct CallStageLayout {
             return CGPoint(x: frame.midX + turned.x, y: frame.midY + turned.y)
         }
 
-        let fills = session.fillsRoom(stripsFill: stripsFill)
         var regions: [Region] = []
         // Over a full shared screen the shown previews stack from the corner, and a hidden one waits
         // after them.
@@ -148,7 +147,7 @@ nonisolated struct CallStageLayout {
             let fitted = Self.screen(ratio, in: box, nearest: CGPoint(x: around.midX, y: around.midY))
             regions = [Region(source: .partnerScreen, rect: fitted, role: .fill)]
         } else {
-            regions = Self.mainRegions(stage, session: session, seen: seen, held: held, fills: fills)
+            regions = Self.mainRegions(stage, session: session, seen: seen, held: held, stripsFill: stripsFill)
         }
         backdrop = Self.band(in: regions, session: session, seen: seen).map {
             Backdrop(video: $0, center: onScreen(CGPoint(x: seen.width / 2, y: seen.height / 2)), size: seen)
@@ -161,7 +160,7 @@ nonisolated struct CallStageLayout {
                 room: room, screen: CGRect(origin: .zero, size: seen),
                 displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
                 kept: kept, onScreen: onScreen),
-            fills: fills)
+            stripsFill: stripsFill)
     }
 
     /// The camera shown whole in a band of `seen` while it fills the screen alone, or nil.
@@ -275,10 +274,15 @@ nonisolated struct CallStageLayout {
     /// The big camera's size on a stage of size `stage`. It fills the stage, cropped at the edges, while
     /// its picture is held the same way as the screen. Held the other way, such as an upright phone's
     /// picture on an iPad on its side, filling showed only a band across the face, so it shows whole.
-    /// So does a picture that comes from a crop (`isCrop`), such as the main camera's while the
-    /// second is still starting, because no cropped picture is cropped further.
-    static func camera(_ aspectRatio: CGFloat?, isCrop: Bool, on stage: CGSize) -> CGSize {
-        guard let aspectRatio, isCrop || (aspectRatio > 1) != (stage.width > stage.height)
+    /// A camera with a crop (`CallSession.crop`), such as a lone one in the partner's strip while the
+    /// partner sends both, shows in its crop's shape, because no view crops a camera further than every
+    /// other view does.
+    static func camera(_ video: CallStageVideo, in session: CallSession, on stage: CGSize) -> CGSize {
+        if session.crop(of: video) != nil {
+            return fit(session.layoutAspectRatio(of: video, sideways: false), in: stage)
+        }
+        guard let aspectRatio = session.frameAspectRatio(of: video),
+              (aspectRatio > 1) != (stage.width > stage.height)
         else { return stage }
         return fit(aspectRatio, in: stage)
     }

@@ -16,10 +16,6 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         /// Measured from the canvas's top left, in points.
         let frame: CGRect
         let cornerRadius: CGFloat
-        /// A picture that comes from a crop (`CallStageVideo.isCrop`) shows whole on plum, such as each of both
-        /// cameras' and the lone camera beside them, because around a flip of the main camera or a turn
-        /// of a phone the clip holds frames of more than one crop's shape and filling would cut one.
-        let showsWhole: Bool
     }
 
     /// The canvas in points, upright as the person sees it.
@@ -49,8 +45,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 frame: CGRect(
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
-                cornerRadius: tile.cornerRadius,
-                showsWhole: session.isCrop(video) && !session.isUncutting(video))
+                cornerRadius: tile.cornerRadius)
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))
@@ -79,7 +74,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             guard tile.video != .partnerScreen else { return tile }
             return Tile(
                 video: tile.video, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
-                cornerRadius: tile.cornerRadius, showsWhole: tile.showsWhole)
+                cornerRadius: tile.cornerRadius)
         }
     }
 
@@ -89,7 +84,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     }
 
     /// The canvas drawn `pixelSize` big, with each tile's `images` filling its place, upright and
-    /// mirrored the way the call screen shows them. A tile without an image stays plum.
+    /// mirrored the way the call screen shows them, so a camera shows the crop every view of it shows
+    /// (`CallCameraCrop`). A tile without an image stays plum.
     func composited(_ images: [CallStageVideo: CIImage], pixelSize: CGSize) -> CIImage {
         let canvas = CGRect(origin: .zero, size: pixelSize)
         let scale = CGSize(width: pixelSize.width / size.width, height: pixelSize.height / size.height)
@@ -102,7 +98,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 width: tile.frame.width * scale.width, height: tile.frame.height * scale.height)
             let widthScale = rect.width / image.extent.width
             let heightScale = rect.height / image.extent.height
-            let fill = tile.showsWhole ? min(widthScale, heightScale) : max(widthScale, heightScale)
+            let fill = max(widthScale, heightScale)
             let placed = image
                 .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
                 .transformed(by: CGAffineTransform(scaleX: fill, y: fill))

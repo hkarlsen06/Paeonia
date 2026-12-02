@@ -229,8 +229,6 @@ final class CallFakeCapture: CallCaptureHardware {
         lanes[lane].run
     }
 
-    func setCrop(_ crop: CallCameraCrop?, of lane: CallCameraLane) {}
-
     /// Locking the camera waits up to 150 ms on the session (CallStats, 2026-12-01).
     func setFrameRate(_ rate: Int, of lane: CallCameraLane) {
         onSession(taking: seconds(0...0.15)) { [weak self] in

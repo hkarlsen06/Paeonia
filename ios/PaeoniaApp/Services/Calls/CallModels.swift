@@ -21,18 +21,14 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// until the lane's first frame. The viewfinder takes the main lane's shape, so it shows what
     /// the partner sees.
     var localAspectRatios = CallByLane<CGFloat?>(repeating: nil)
-    /// The shape of the strip this screen shows the partner's second picture in, which the partner
-    /// crops it to (`CallStripShape`).
+    /// The shape of the strip this screen shows the partner's second picture in, which the partner's
+    /// own screen shows it in too (`CallStripShape`).
     var stripShape = CallStripShape.fallback
     /// This phone and the partner's are held on their sides, so the phone that sends both cameras sends its
     /// main picture wide (`CallCameraCrop.main`). The partner's is as it says (`CallSignal.Message.hold`),
     /// and upright until it has.
     var isTurned = false
     var partnerIsTurned = false
-    /// Whether the frames of each of this person's camera lanes and each of the partner's that show are
-    /// cut to a shape the sender chose, as of the frame shown (`CallCropFollow`), which a view fills or
-    /// shows whole by. The partner's `partnerCameras.isCropped` and the plan say what comes next.
-    var shownCrops = CallShownCrops()
     /// The partner's cameras as their phone reports them.
     var partnerCameras = CallCameraSending.off
     /// This person's two cameras as the stage draws them while they give way to the partner's (`CallTurns`).
@@ -253,9 +249,12 @@ nonisolated enum CallVideoSource: Equatable, Sendable {
     case partnerScreen
 }
 
-/// One of the partner's camera lanes, as their phone reports it over the relay.
+/// One of a phone's camera lanes, as the partner hears it over the relay.
 nonisolated enum CallCameraState: Equatable, Sendable {
     case off
+    /// The phone's person asked for the camera and it has sent no frame yet, which takes a phone 0.5 to
+    /// 2.3 s. Both stages show its picture under a cover from the ask (`CallLocalCameras.staged`).
+    case starting
     case on
     /// The camera is on, but iOS stopped it for now, such as when the partner left the app without
     /// Picture in Picture or another app took the camera. It sends again by itself.
@@ -270,22 +269,25 @@ nonisolated struct CallPicture: Equatable, Sendable {
     /// The lane sends, but no new frame has arrived for a moment, so the last one would stand
     /// still. The screens show it blurred instead.
     var isStalled = false
-    /// The lane turned on with no frame of its run, and its first one has not come. On a phone it comes 0.5
-    /// to 2.3 s after the `camera` message, so the stage covers the picture until then, as it covers this
-    /// person's own camera while it starts.
+    /// The lane started, or turned on with no frame of its run, and its first frame has not come here. The
+    /// stage covers the picture until then, as it covers this person's own camera while it starts.
     var isStarting = false
 }
 
 nonisolated extension CallSession {
     /// The partner's `camera` message, which the stage slides to at once (`CallTileSlide`), so the slide
-    /// answers their flip. A lane that turns on starts, until the first frame of its run shows
-    /// (`partnerFrameShown`). A frame that comes while the lane is off is no frame of its run.
-    /// A pair that gives way to the partner's (`ownPairGivingWay`) goes with this message.
+    /// answers their flip from their tap. A lane that starts, or turns on from off, starts here until the
+    /// first frame of its run shows (`partnerFrameShown`), which can come before the message that says it
+    /// sends. A frame that comes while the lane is off is no frame of its run. A pair that gives way to the
+    /// partner's (`ownPairGivingWay`) goes with this message.
     mutating func hearPartnerCameras(_ sending: CallCameraSending) {
         for lane in CallCameraLane.allCases {
-            let isOn = sending.states[lane] == .on
-            let wasStarting = partnerPictures[lane].isStarting || partnerCameras.states[lane] == .off
-            partnerPictures[lane].isStarting = isOn && wasStarting
+            let was = partnerCameras.states[lane]
+            partnerPictures[lane].isStarting = switch sending.states[lane] {
+            case .off, .paused: false
+            case .starting: was != .starting || partnerPictures[lane].isStarting
+            case .on: was == .off || partnerPictures[lane].isStarting
+            }
         }
         partnerCameras = sending
         if sending.sendsBoth { ownPairGivingWay = nil }
@@ -328,9 +330,4 @@ nonisolated enum CallCameraOffSuggestion: Equatable, Sendable {
     case lowBattery
     /// The phone is hot, and iOS will slow it down.
     case hot
-}
-
-nonisolated struct CallShownCrops: Equatable, Sendable {
-    var local = CallByLane(repeating: false)
-    var partner = CallByLane(repeating: false)
 }

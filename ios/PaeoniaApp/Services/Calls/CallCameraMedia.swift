@@ -5,14 +5,16 @@
 /// `partnerFeeds`. It puts each camera plan's lenses on the lanes (`CallByLane.assigning`), runs
 /// them (`CallCameras`), and says what each lane sends (`CallCameraSending`).
 final class CallCameraMedia {
-    /// What this phone's cameras send changed. The relay's `camera` message says it.
-    var onSending: ((CallCameraSending) -> Void)?
+    /// What the partner hears of this phone's cameras changed (`CallLocalCameras.staged`), from the tap that
+    /// changed the plan. The relay's `camera` message says it.
+    var onStaged: ((CallCameraSending) -> Void)?
     /// The back camera's zoom and flashlight once it sends, and nil while it doesn't.
     var onBackCamera: ((CallBackCamera?) -> Void)?
-    /// A lane carries another lens's frames while what the lanes send stays the same, such as when
-    /// the lens of a lone camera starts after a flip.
-    var onLensesChange: (() -> Void)?
+    /// What the lanes send or the lens whose frames each carries changed, such as when the lens of a lone
+    /// camera starts after a flip.
+    var onChange: (() -> Void)?
     private(set) var sending = CallCameraSending.off
+    private(set) var staged = CallCameraSending.off
     /// Whether the pair may run now (`CallCameras.onPairFailed`).
     private(set) var pairTries: CallPairTries
     /// `pairTries` changed, so the plan should narrow to the main camera or try both again.
@@ -110,7 +112,7 @@ final class CallCameraMedia {
         }
         capture = CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: plan.holdsBoth,
-            maxFramesPerSecond: plan.limits.maxFramesPerSecond, crops: crops)
+            maxFramesPerSecond: plan.limits.maxFramesPerSecond)
         cameras.run(capture)
         let (senders, limits) = (transceivers, plan.limits)
         CallSenders.change("the camera lanes' limits") {
@@ -189,19 +191,11 @@ final class CallCameraMedia {
         guard lanes[lane].planned == lens else { return }
         lanes[lane].sending = lens
         localFeeds[lane].cameraStarted(isMirrored: lens == .front)
-        if crops != capture.crops {
-            capture.crops = crops
-            cameras.run(capture)
-        }
         if lens == .back {
             isBackCameraSending = true
             onBackCamera?(backCamera)
         }
         update()
-    }
-
-    private var crops: CallByLane<CallCameraCrop?> {
-        plan.crops(of: lanes)
     }
 
     private func update() {
@@ -210,17 +204,15 @@ final class CallCameraMedia {
             onBackCamera?(nil)
         }
         isBackCameraSending = isBackSending
-        let sending = CallCameraSending(
-            lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted,
-            isCropped: plan.carriedOut(by: lanes.map(\.sending)).cropsPictures)
+        let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
         let lenses = lanes.map(\.sending)
-        let lensesChanged = lenses != self.lenses
-        self.lenses = lenses
-        guard sending != self.sending else {
-            if lensesChanged { onLensesChange?() }
-            return
+        let staged = CallLocalCameras(plan: plan, sending: sending, lenses: lenses, planned: planned).staged
+        let changed = sending != self.sending || lenses != self.lenses
+        (self.sending, self.lenses) = (sending, lenses)
+        if staged != self.staged {
+            self.staged = staged
+            onStaged?(staged)
         }
-        self.sending = sending
-        onSending?(sending)
+        if changed { onChange?() }
     }
 }

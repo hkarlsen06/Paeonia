@@ -11,8 +11,8 @@ nonisolated enum CallTileRole: Equatable, Sendable {
 
 /// The one geometry that places a video's pictures in its tile, as the person sees the screen. The
 /// call screen, Picture in Picture and the photos take their pictures' places from it, so none of them
-/// can disagree about where a picture sits. Pictures of both cameras show whole in their crop's shape
-/// (`CallCameraCrop`), never cropped to a place, with the stage's background around them.
+/// can disagree about where a picture sits. Pictures of both cameras show in their crop's shape
+/// (`CallCameraCrop`), never cropped further to a place, with the stage's background around them.
 nonisolated extension CallTileArrangement {
     struct Cell: Equatable, Sendable {
         let video: CallStageVideo
@@ -76,16 +76,17 @@ nonisolated extension CallTileArrangement {
         max(overhang, PaeoniaSpacing.space8)
     }
 
-    /// Where each picture sits in `tile`. `fills` says which pictures take all the room the others leave,
-    /// shown whole in it because their sender cut them to its shape (`CallStripShape`), and none do
-    /// without it. The inset takes the corner at `insetEdge` and `insetVertical` of the part of its picture
-    /// inside `room`, such as clear of the call screen's top bar. On a phone on its side a top inset sits level
+    /// Where each picture sits in `tile`. With `stripsFill`, a picture in the strip takes all the room the others
+    /// leave, which is the shape this screen asks the other phone for (`CallStripShape`). Without it, such as on
+    /// a photo's canvas, which is not the screen, it keeps its crop's shape. The inset takes the corner at
+    /// `insetEdge` and `insetVertical` of the part of its picture inside `room`, such as clear of the call
+    /// screen's top bar. On a phone on its side a top inset sits level
     /// with the top bar's first button. Upright a leading inset's edge is the controls' (`controlsInset`).
     /// `ratio` is the width of a picture over its height.
     func cells(
         in tile: CGRect, role: CallTileRole, insetEdge: HorizontalEdge, insetVertical: VerticalEdge = .top,
         room: CGRect = .infinite,
-        anchor: InsetAnchor = InsetAnchor(), fills: (CallStageVideo) -> Bool = { _ in false },
+        anchor: InsetAnchor = InsetAnchor(), stripsFill: Bool = false,
         ratio: (CallStageVideo) -> CGFloat
     ) -> [Cell] {
         let shownWhole = role == .preview ? CallVideoSource.previewRadius : Self.splitRadius
@@ -95,9 +96,9 @@ nonisolated extension CallTileArrangement {
                 ? Self.splitRadius : video.source.cornerRadius(isMain: role == .fill, width: tile.width)
             return [Cell(video: video, frame: tile, cornerRadius: radius)]
         case let .split(main, other):
-            // A preview is too small for a gap to leave a strip of the shape that was cut, so only the
-            // pictures that share the screen fill, and a preview keeps both received shapes whole.
-            let wants: [Want] = [.whole(ratio(main)), role != .preview && fills(other) ? .fill : .whole(ratio(other))]
+            // A preview is too small for a gap to leave a strip of the shape that was asked for, so only the
+            // pictures that share the screen fill, and a preview keeps both crops' shapes.
+            let wants: [Want] = [.whole(ratio(main)), role != .preview && stripsFill ? .fill : .whole(ratio(other))]
             let frames = Self.line(wants, in: tile)
             return zip([main, other], frames).map { Cell(video: $0, frame: $1, cornerRadius: shownWhole) }
         case let .inset(main, _) where role == .preview:
@@ -131,9 +132,9 @@ nonisolated extension CallTileArrangement {
 
     /// What this video asks of its part of a screen that two videos share: its main picture whole
     /// while it shows two, and a lone camera all the room the other leaves, as the partner's does while
-    /// this person sends both, when `fills` says so.
-    func want(fills: (CallStageVideo) -> Bool, ratio: (CallStageVideo) -> CGFloat) -> Want {
-        isWhole && fills(main) ? .fill : .whole(ratio(main))
+    /// this person sends both, with `stripsFill`.
+    func want(stripsFill: Bool, ratio: (CallStageVideo) -> CGFloat) -> Want {
+        isWhole && stripsFill ? .fill : .whole(ratio(main))
     }
 
     /// The shape of the strip that the other of two pictures takes on a `screen` as the person sees it, next

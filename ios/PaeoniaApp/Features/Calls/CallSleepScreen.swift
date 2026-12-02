@@ -113,8 +113,7 @@ struct CallSleepScreen: View {
     /// screen's rule for a big camera.
     private var partnerVideo: some View {
         GeometryReader { proxy in
-            let isCrop = session.isCrop(.partner(session.partnerMainLane))
-            let size = CallStageLayout.camera(session.partnerMainPicture.aspectRatio, isCrop: isCrop, on: proxy.size)
+            let size = CallStageLayout.camera(.partner(session.partnerMainLane), in: session, on: proxy.size)
             CallVideoView(engine: engine, source: .partner)
                 .frame(width: size.width, height: size.height)
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -130,8 +129,7 @@ struct CallSleepScreen: View {
     /// Where the partner's video shows on a screen of `size`, the same frame `partnerVideo` gives it.
     private func videoFrame(on size: CGSize) -> CGRect? {
         guard showsPartnerVideo else { return nil }
-        let video = CallStageLayout.camera(
-            session.partnerMainPicture.aspectRatio, isCrop: session.isCrop(.partner(session.partnerMainLane)), on: size)
+        let video = CallStageLayout.camera(.partner(session.partnerMainLane), in: session, on: size)
         return CGRect(
             x: (size.width - video.width) / 2, y: (size.height - video.height) / 2,
             width: video.width, height: video.height)

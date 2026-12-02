@@ -56,20 +56,19 @@ nonisolated struct CallByLane<Value> {
 nonisolated extension CallByLane: Equatable where Value: Equatable {}
 nonisolated extension CallByLane: Sendable where Value: Sendable {}
 
-/// While both cameras send, the main camera sends the camera's own 3:4 picture as the phone is held: taller
-/// than wide upright and wider than tall on its side, as FaceTime does. The other one fills the strip the
-/// other phone's screen has for it, and a lone camera sends the strip while the partner sends both, so
-/// each shows whole in the strip their screen gives it. Each person sees of themselves what the other sees.
-/// The crop is a centered window in the buffer, which the encoder honors without a copy and the
-/// viewfinder copies out (`CallVideoFeed`).
+/// The shape every view of a camera lane shows its whole frames in, on both phones: the sender's viewfinder,
+/// the sender's inset and the partner's tile, each filled with the frame's centered window of this shape, so
+/// each person sees of themselves what the other sees. While both cameras send, the main one shows the
+/// camera's 3:4 picture as the phone is held, tall upright and wide on its side, as FaceTime does, and the
+/// other one the strip the other phone's screen has for it. A lone camera shows that strip while the partner
+/// sends both. Every other camera has no crop, and each view fills its tile with the whole frame.
 nonisolated enum CallCameraCrop: Equatable, Sendable {
     case main
     /// The shape the receiving screen asked for (`CallStripShape`), width over height.
     case strip(CGFloat)
 
-    /// Width over height as the picture stands upright to the person, which a lane's picture has
-    /// before its first frame. The main picture's is the sensor's, turned with the phone, so it is wide
-    /// while the phone is `sideways`.
+    /// Width over height as the picture stands upright to the person. The main picture's is the sensor's,
+    /// turned with the phone, so it is wide while the phone is `sideways`.
     func aspectRatio(sideways: Bool) -> CGFloat {
         switch self {
         case .main: sideways ? 4 / 3 : 3 / 4
@@ -81,35 +80,6 @@ nonisolated enum CallCameraCrop: Equatable, Sendable {
     /// `strip` the partner's screen has.
     static func ofBothCameras(isMain: Bool, strip: CGFloat) -> Self {
         isMain ? .main : .strip(strip)
-    }
-
-    /// The centered window of a `width` by `height` frame that shows this shape once the frame turns
-    /// by `rotation`, in even pixels, because a 4:2:0 buffer can't start or end on an odd one. A tap
-    /// to focus maps through the same window.
-    func window(width: Int, height: Int, rotation: LKRTCVideoRotation) -> CGRect {
-        let turned = rotation == ._90 || rotation == ._270
-        let ratio = switch self {
-        case .main: CGFloat(4) / 3
-        case let .strip(ratio): turned ? 1 / ratio : ratio
-        }
-        let (across, down) = CGFloat(width) / CGFloat(height) > ratio
-            ? (Int((CGFloat(height) * ratio).rounded()) & ~1, height & ~1)
-            : (width & ~1, Int((CGFloat(width) / ratio).rounded()) & ~1)
-        return CGRect(x: (width - across) / 2 & ~1, y: (height - down) / 2 & ~1, width: across, height: down)
-    }
-
-    func crop(_ buffer: LKRTCCVPixelBuffer, rotation: LKRTCVideoRotation) -> LKRTCCVPixelBuffer {
-        let window = window(width: Int(buffer.cropWidth), height: Int(buffer.cropHeight), rotation: rotation)
-        let (width, height) = (Int32(window.width), Int32(window.height))
-        return LKRTCCVPixelBuffer(
-            pixelBuffer: buffer.pixelBuffer,
-            adaptedWidth: width,
-            adaptedHeight: height,
-            cropWidth: width,
-            cropHeight: height,
-            cropX: buffer.cropX + Int32(window.minX),
-            cropY: buffer.cropY + Int32(window.minY)
-        )
     }
 }
 
@@ -199,16 +169,15 @@ nonisolated struct CallVideoSections {
 }
 
 /// The shape of the strip a screen shows the other phone's second picture in, which the other
-/// phone crops that picture to (`CallCameraCrop.strip`). Each phone tells the other its own with
+/// phone shows that picture in too (`CallCameraCrop.strip`). Each phone tells the other its own with
 /// its hold (`CallSignal.Message.hold`), and the other shows the fallback until it has heard.
 nonisolated enum CallStripShape {
     static let fallback: CGFloat = 4 / 3
-    /// What a camera's picture can be cut to, wider than the widest tablet strip and taller than the
-    /// tallest.
+    /// What a strip can be, wider than the widest tablet strip and taller than the tallest.
     static let allowed: ClosedRange<CGFloat> = 0.5...2.5
 
-    /// `ratio` as sent: to the hundredth, so a layout that moves a point doesn't cut a new crop, and
-    /// within what a picture can be cut to.
+    /// `ratio` as sent: to the hundredth, so a layout that moves a point doesn't reshape the partner's
+    /// pictures, and within what a strip can be.
     static func sent(_ ratio: CGFloat) -> CGFloat {
         guard ratio.isFinite else { return fallback }
         return min(max((ratio * 100).rounded() / 100, allowed.lowerBound), allowed.upperBound)

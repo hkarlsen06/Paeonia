@@ -13,7 +13,7 @@
     static func motion(of image: CGImage) async -> PreparedVideo? {
       let size = CGSize(width: image.width, height: image.height)
       let whole = CallPhotoLayout.Tile(
-        video: .partner(.first), frame: CGRect(origin: .zero, size: size), cornerRadius: 0, showsWhole: false)
+        video: .partner(.first), frame: CGRect(origin: .zero, size: size), cornerRadius: 0)
       return await motion(layout: CallPhotoLayout(size: size, tiles: [whole]), images: [.partner(.first): image])
     }
 

@@ -34,7 +34,7 @@ nonisolated extension CallStageLayout {
     /// other end, where their own controls fit beside them: first when the phone's top is to the left
     /// (`held`).
     static func mainRegions(
-        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, fills: (CallStageVideo) -> Bool
+        _ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn, stripsFill: Bool
     ) -> [Region] {
         guard let main = stage.main else { return [] }
         let bounds = CGRect(origin: .zero, size: seen)
@@ -43,7 +43,7 @@ nonisolated extension CallStageLayout {
         }
         let sources = held == .left && seen.width > seen.height ? [second, main] : [main, second]
         let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: held.isSideways) }
-        let wants = sources.map { session.arrangement(of: $0).want(fills: fills, ratio: ratio) }
+        let wants = sources.map { session.arrangement(of: $0).want(stripsFill: stripsFill, ratio: ratio) }
         return zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
             Region(source: source, rect: rect, role: .split)
         }
@@ -53,8 +53,7 @@ nonisolated extension CallStageLayout {
     /// as the person sees it, or nil.
     static func seam(_ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn) -> CGFloat? {
         guard held.isSideways else { return nil }
-        let fills = session.fillsRoom(stripsFill: true)
-        let rects = mainRegions(stage, session: session, seen: seen, held: held, fills: fills)
+        let rects = mainRegions(stage, session: session, seen: seen, held: held, stripsFill: true)
             .map(\.rect).sorted { $0.minX < $1.minX }
         return rects.count == 2 ? (rects[0].maxX + rects[1].minX) / 2 : nil
     }
@@ -146,7 +145,7 @@ nonisolated extension CallStageLayout {
     /// Each region's pictures, mapped onto the screen.
     static func place(  // swiftlint:disable:this function_parameter_count
         _ regions: [Region], session: CallSession, sideways: Bool, insetCorner: CallPreviewCorner, seen: Seen,
-        fills: (CallStageVideo) -> Bool
+        stripsFill: Bool
     ) -> [CallStageVideo: VideoTile] {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
@@ -157,7 +156,7 @@ nonisolated extension CallStageLayout {
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
                     fallen: seen.fallen),
-                fills: fills
+                stripsFill: stripsFill
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let isFallenPreview = seen.kept != nil && region.role == .preview && !arrangement.isSplit
             for cell in cells {
@@ -193,9 +192,7 @@ nonisolated extension CallStageLayout {
     /// itself and keeps all of `rect`.
     private static func fitted(_ source: CallVideoSource, _ session: CallSession, in rect: CGRect) -> CGRect {
         guard case let .whole(video) = session.arrangement(of: source) else { return rect }
-        let size = session.isUncutting(video)
-            ? camera(session.partnerUncutRatio, isCrop: false, on: rect.size)
-            : camera(session.frameAspectRatio(of: video), isCrop: session.isCrop(video), on: rect.size)
+        let size = camera(video, in: session, on: rect.size)
         return CGRect(
             x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
     }

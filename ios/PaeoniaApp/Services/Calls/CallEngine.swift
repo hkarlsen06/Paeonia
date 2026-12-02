@@ -131,11 +131,8 @@ final class CallEngine {
             partner.onFrameSize = { [weak self] size in self?.partnerVideoSizeChanged(size, on: lane) }
             partner.onRunFrame = { [weak self] in self?.partnerRunFrameShown(on: lane) }
             partner.onStallChange = { [weak self] isStalled in self?.partnerVideoStallChanged(isStalled, on: lane) }
-            partner.strip = stripShape
             let local = localCameraFeeds.lanes[lane]
             local.onFrameSize = { [weak self] size in self?.localVideoSizeChanged(size, on: lane) }
-            partner.onCropShown = { [weak self] isCrop in self?.center?.session?.shownCrops.partner[lane] = isCrop }
-            local.onCropShown = { [weak self] isCrop in self?.center?.session?.shownCrops.local[lane] = isCrop }
         }
         partnerScreen.onFrameSize = { [weak self] size in self?.partnerScreenSizeChanged(size) }
         partnerScreen.onStallChange = { [weak self] isStalled in self?.partnerScreenStallChanged(isStalled) }

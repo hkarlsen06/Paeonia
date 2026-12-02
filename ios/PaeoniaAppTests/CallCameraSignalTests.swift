@@ -9,14 +9,13 @@ struct CallCameraSignalTests {
             Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
         }
         let sending = CallCameraSending(states: CallByLane(first: .paused, second: .on), main: .second)
-        let wire = message(#""first":"paused","second":"on","main":"second","cropped":false"#)
+        let wire = message(#""first":"paused","second":"on","main":"second""#)
         #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .camera(sending))
 
         let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: .camera(sending)))
         #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == .camera(sending))
 
-        for fields in [#""first":"on","second":"off","main":"third""#, #""first":"on","main":"first""#,
-                       #""first":"on","second":"off","main":"first""#] {
+        for fields in [#""first":"on","second":"off","main":"third""#, #""first":"on","main":"first""#] {
             #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: message(fields)) }
         }
     }
@@ -55,11 +54,14 @@ struct CallCameraSignalTests {
         #expect(message == .hold(isTurned: false, strip: CallStripShape.allowed.upperBound))
     }
 
-    @Test func theCameraMessageSaysWhetherItsPicturesAreCut() throws {
+    /// The partner's stage slides a camera in from the tap, before its first frame.
+    @Test func theCameraMessageSaysACameraStartsBeforeItSends() throws {
         let callID = UUID()
-        let fields = #""first":"on","second":"on","main":"first","cropped":true"#
+        let fields = #""first":"on","second":"starting","main":"second""#
         let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
-        let sending = CallCameraSending(states: CallByLane(repeating: .on), main: .first, isCropped: true)
-        #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == .camera(sending))
+        let sending = CallCameraSending(states: CallByLane(first: .on, second: .starting), main: .second)
+        let signal = CallSignal(callID: callID, devicesVersion: 2, message: .camera(sending))
+        #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
+        #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
     }
 }

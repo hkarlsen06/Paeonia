@@ -17,12 +17,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     private var poolFormat: OSType = 0
 
     @MainActor private var views: [WeakVideoView] = []
-    /// The crop the sender cut the pictures on screen to (`CallCameraPlan.crops`, `CallCameraSending.crops`), so
-    /// the views show each whole instead of filling their tile. A change of crop shows with the first frame of
-    /// the new shape (`CallCropFollow`), and `onCropShown` says when the pictures turn cut or uncut.
-    @MainActor private var cropFollow = CallCropFollow()
-    @MainActor var onCropShown: ((Bool) -> Void)?
-    @MainActor private var cropWait: Task<Void, Never>?
     @MainActor private var isMirrored = false {
         didSet {
             for view in liveViews { view.isMirrored = isMirrored }
@@ -33,20 +27,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor private var isWaitingForCamera = false
     /// The first frame after `newRun`, such as of a camera that starts again, which `onRunFrame` hears.
     @MainActor var onRunFrame: (() -> Void)?
-    /// The strip this screen asks the partner to cut to, for one of their lanes (`CallEarlyCut`).
-    @MainActor var strip: CGFloat?
-    /// The stage lays this partner lane out in the strip (`CallSession.laysOutInStrip`), so frames cut to it
-    /// fit as they come once its slide is over (`CallEarlyCut`).
-    @MainActor var isInStrip = false {
-        didSet {
-            guard isInStrip != oldValue else { return }
-            earlyCut.layOut(inStrip: isInStrip, at: ProcessInfo.processInfo.systemUptime)
-            waitForEarlyCut()
-        }
-    }
-    @MainActor private var earlyCut = CallEarlyCut()
-    @MainActor private var heldFrame: LatestFrame?
-    @MainActor private var earlyCutDeadline: Task<Void, Never>?
     @MainActor private var awaitsRunFrame = false
 
     /// Each new `frameSize`, such as for Picture in Picture's window.
@@ -63,8 +43,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let sample: CallVideoSample
         let rotation: LKRTCVideoRotation
         let size: CGSize
-        /// Width over height of the camera's whole picture as the frame stands (`CallReframe`).
-        let camera: CGFloat
     }
 
     /// True when frames stop for longer than `CallFrameGaps` allows, false when they come again.
@@ -115,73 +93,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return CGPoint(x: min(max(unturned.x, 0), 1), y: min(max(unturned.y, 0), 1))
     }
 
-    /// The sender cuts the frames to `crop`, or stops cutting them, from the frame it sends next.
-    @MainActor
-    func setCrop(_ crop: CallCameraCrop?) {
-        guard crop != cropFollow.intended else { return }
-        cropWait?.cancel()
-        cropWait = nil
-        if let change = cropFollow.request(crop, frameSize: frameSize) {
-            cropShown(change)
-            return
-        }
-        guard cropFollow.intended != cropFollow.shown else { return }
-        cropWait = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self else { return }
-            cropFollow.waitIsOver()
-        }
-    }
-
-    /// Shows the held frame when its wait is over, in case no newer frame comes first.
-    @MainActor
-    private func waitForEarlyCut() {
-        earlyCutDeadline?.cancel()
-        guard let release = earlyCut.release else {
-            earlyCutDeadline = nil
-            return
-        }
-        earlyCutDeadline = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, release - ProcessInfo.processInfo.systemUptime)))
-            guard !Task.isCancelled, let self, let frame = heldFrame else { return }
-            show(frame)
-        }
-    }
-
-    /// The views fill their tile even with a cut picture, such as the partner's lone camera on its way back
-    /// to uncut (`CallSession.isUncutting`).
-    @MainActor var fillsCutPictures = false {
-        didSet {
-            for view in liveViews { view.showsWhole = showsWhole }
-        }
-    }
-
-    @MainActor private var showsWhole: Bool { cropFollow.shown != nil && !fillsCutPictures }
-
-    /// The newest frame as the views show it (`CallReframe`).
-    @MainActor private var shownPicture: CallReframe.Picture? {
-        latest.map {
-            CallReframe.Picture(
-                shape: $0.size.width / $0.size.height, showsWhole: showsWhole, isCut: cropFollow.shown != nil)
-        }
-    }
-
-    @MainActor
-    private func cropShown(_ change: CallCropFollow.Change?) {
-        guard let change else { return }
-        cropWait?.cancel()
-        cropWait = nil
-        for view in liveViews { view.showsWhole = showsWhole }
-        if (change.old != nil) != (change.new != nil) {
-            onCropShown?(change.new != nil)
-        }
-    }
-
     @MainActor
     func makeView() -> CallVideoLayerView {
         let view = CallVideoLayerView()
         view.isMirrored = isMirrored
-        view.showsWhole = showsWhole
         if let latest {
             view.enqueue(latest.sample, rotation: latest.rotation)
         }
@@ -220,9 +135,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func clear() {
         awaitsRunFrame = false
-        isInStrip = false
-        cropWait?.cancel()
-        cropFollow = CallCropFollow()
         watchForStalls(false)
         forgetLatestFrame()
     }
@@ -232,7 +144,6 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     @MainActor
     func forgetLatestFrame(keepingViews: Bool = false) {
         if !keepingViews { for view in liveViews { view.flush() } }
-        dropHeldFrame()
         frameSize = .zero
         latest = nil
         history?.clear()
@@ -280,8 +191,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let size = isQuarterTurn
             ? CGSize(width: Int(frame.height), height: Int(frame.width))
             : CGSize(width: Int(frame.width), height: Int(frame.height))
-        let camera = Self.cameraShape(of: frame, quarterTurn: isQuarterTurn)
-        let next = LatestFrame(sample: sample, rotation: rotation, size: size, camera: camera)
+        let next = LatestFrame(sample: sample, rotation: rotation, size: size)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 self.show(next)
@@ -289,30 +199,11 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    /// This phone's own frames are a window of the camera's buffer (`CallCameraCrop.crop`), so the buffer gives
-    /// the camera's whole picture. The partner's come cut, so theirs is the 16:9 the capture picks
-    /// (`CallCameras.format`), tall while the frame stands turned.
-    private static func cameraShape(of frame: LKRTCVideoFrame, quarterTurn: Bool) -> CGFloat {
-        let whole = (frame.buffer as? LKRTCCVPixelBuffer).flatMap { $0.requiresCropping() ? $0.pixelBuffer : nil }
-        let shape = whole.map { CGFloat(CVPixelBufferGetWidth($0)) / CGFloat(CVPixelBufferGetHeight($0)) } ?? 16 / 9
-        return quarterTurn ? 1 / shape : shape
-    }
-
     /// The lane's camera turned on, so its next frame is the first of a new run (`onRunFrame`). A frame
     /// that comes while it is off, such as a late one of the run that stopped, is none.
     @MainActor
     func newRun() {
         awaitsRunFrame = true
-        dropHeldFrame()
-    }
-
-    /// A frame held from before a new run or a forget would show a stale picture and count as the run's first.
-    @MainActor
-    private func dropHeldFrame() {
-        earlyCut.forget()
-        heldFrame = nil
-        earlyCutDeadline?.cancel()
-        earlyCutDeadline = nil
     }
 
     /// Holds the picture still while the camera switches.
@@ -335,30 +226,13 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        let size = frame.size
-        guard earlyCut.frame(isCut: CallEarlyCut.isCut(size, to: strip), at: now) else {
-            heldFrame = frame
-            waitForEarlyCut()
-            return
-        }
-        heldFrame = nil
-        earlyCutDeadline?.cancel()
-        earlyCutDeadline = nil
-        let before = shownPicture
-        if size != frameSize {
-            frameSize = size
-            onFrameSize?(size)
+        if frame.size != frameSize {
+            frameSize = frame.size
+            onFrameSize?(frame.size)
         }
         latest = frame
-        let change = cropFollow.frameShown(size: size)
-        cropShown(change)
-        var reframe: CallReframe?
-        if change != nil, let before, let after = shownPicture {
-            reframe = CallReframe(before, after, camera: frame.camera)
-        }
         for view in liveViews {
-            view.enqueue(frame.sample, rotation: frame.rotation, reframe: reframe)
+            view.enqueue(frame.sample, rotation: frame.rotation)
         }
         if awaitsRunFrame {
             awaitsRunFrame = false
@@ -389,8 +263,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         return nv12Buffer(from: frame.buffer.toI420())
     }
 
-    /// The part of the camera's frame that it sends, such as its crop's shape
-    /// (`CallCameraCrop`), so the viewfinder and a photo show what the partner sees.
+    /// The part of the buffer the frame is, such as where WebRTC's adapter scaled or cut the camera's
+    /// capture to the size it sends.
     private func cropped(_ buffer: LKRTCCVPixelBuffer) -> CVPixelBuffer? {
         let format = CVPixelBufferGetPixelFormatType(buffer.pixelBuffer)
         guard let output = pooledBuffer(width: Int(buffer.cropWidth), height: Int(buffer.cropHeight), format: format),
@@ -463,7 +337,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
 typealias CallVideoSample = CMReadySampleBuffer<CMSampleBuffer.DynamicContent>
 
-/// Shows one side's video, filled to its bounds and turned the way the sender held the phone.
+/// Shows one side's video, filled to its bounds and turned the way the sender held the phone. Cameras send
+/// whole frames, so a tile that changes shape only moves its edges over a picture that stays filled.
 final class CallVideoLayerView: UIView, CallWindowWatching {
     /// Called when the view enters or leaves a window, so Picture in Picture can follow the
     /// partner's video on screen.
@@ -477,15 +352,6 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
     private let synchronizer: AVSampleBufferRenderSynchronizer
     private let receiver: AVSampleBufferVideoRenderer.Receiver
     private var rotation: LKRTCVideoRotation = ._0
-    /// The picture comes from a crop (`CallVideoFeed.isCrop`), so it shows whole: while its tile
-    /// changes shape around it, as when a phone turns, none of it is cut off and the rest is the stage
-    /// behind it. At rest the tile matches the picture. Any other picture fills its tile.
-    var showsWhole = false {
-        didSet {
-            displayLayer.videoGravity = showsWhole ? .resizeAspect : .resizeAspectFill
-            backgroundColor = showsWhole ? .clear : .black
-        }
-    }
 
     override init(frame: CGRect) {
         let displayLayer = AVSampleBufferDisplayLayer()
@@ -529,9 +395,7 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         CATransaction.commit()
     }
 
-    /// `reframe` eases a picture of another cut into place from where the one before drew (`CallReframe`).
-    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation, reframe: CallReframe? = nil) {
-        reframe?.play(on: layer, in: bounds.size)
+    func enqueue(_ sample: CallVideoSample, rotation: LKRTCVideoRotation) {
         if rotation != self.rotation {
             self.rotation = rotation
             setNeedsLayout()

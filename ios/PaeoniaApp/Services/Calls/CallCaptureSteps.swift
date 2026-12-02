@@ -37,12 +37,9 @@ nonisolated struct CallCapturePlan: Equatable, Sendable {
     /// A camera the plan stops for now pauses (`CallCameraPlan.holdsBoth`).
     var holdsBoth: Bool
     var maxFramesPerSecond: Int
-    /// The shape each lane's camera sends in, which needs no new capture (`CallCameraCrop`).
-    var crops: CallByLane<CallCameraCrop?>
 
     static let off = CallCapturePlan(
-        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false, maxFramesPerSecond: 30,
-        crops: CallByLane(repeating: nil))
+        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false, maxFramesPerSecond: 30)
 
     var setup: CallCaptureSetup {
         lanes.first != nil && lanes.second != nil ? .pair : .alone

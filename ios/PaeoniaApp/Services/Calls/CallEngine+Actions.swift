@@ -77,12 +77,10 @@ extension CallEngine: CallEngineActions {
         changeCamera(in: run) { $0.giveUpBoth() }
         if let cameras, cameras.staged.sendsBoth {
             center.session?.ownPairGivingWay = cameras
-            fillPartnersCutPictures()
             Task { [weak self] in
                 try? await Task.sleep(for: Self.ownPairWait)
                 guard let self, self.run === run, self.center?.session?.ownPairGivingWay == cameras else { return }
                 self.center?.session?.ownPairGivingWay = nil
-                fillPartnersCutPictures()
             }
         }
     }
@@ -91,10 +89,6 @@ extension CallEngine: CallEngineActions {
         let shape = CallStripShape.sent(ratio)
         stripShape = shape
         center?.session?.stripShape = shape
-        for lane in CallCameraLane.allCases {
-            partnerCameraFeeds.lanes[lane].strip = shape
-        }
-        followPartnerCrops()
         run?.media?.setStripShape(shape)
     }
 
@@ -260,18 +254,20 @@ extension CallEngine: CallEngineActions {
     /// The partner's `camera` message. The stage slides to it at once, and a lane that starts covers its
     /// picture until its first frame (`CallSession.hearPartnerCameras`).
     func partnerCamerasChanged(_ sending: CallCameraSending, in run: CallRun) {
-        guard run === self.run, let center, let shown = center.session?.partnerCameras, shown != sending else { return }
+        guard run === self.run, let center, let before = center.session?.partnerPictures,
+              center.session?.partnerCameras != sending
+        else { return }
         CallCameraTrace.shared.watch("the partner's camera message: \(sending.states), main \(sending.main)")
         center.session?.hearPartnerCameras(sending)
-        fillPartnersCutPictures()
         for lane in CallCameraLane.allCases {
-            if sending.states[lane] != .off, shown.states[lane] == .off { partnerCameraFeeds.lanes[lane].newRun() }
-            // A paused camera shows its own symbol instead of a blur.
+            if center.session?.partnerPictures[lane].isStarting == true, !before[lane].isStarting {
+                partnerCameraFeeds.lanes[lane].newRun()
+            }
+            // A paused camera shows its own symbol instead of a blur, and a starting one its cover.
             partnerCameraFeeds.lanes[lane].watchForStalls(sending.states[lane] == .on)
         }
-        followPartnerCrops()
         // A lane that sends no frames, such as a paused one, has none to wait for.
-        if sending.states[sending.main] == .on {
+        if sending.states[sending.main] == .on || sending.states[sending.main] == .starting {
             // The lane on screen keeps its last frame until the new main lane's first one replaces it.
             forgetPartnerLanesOff(except: partnerCameraFeeds.mainLane)
             partnerCameraFeeds.setMainLaneAtItsNextFrame(sending.main) { [weak self] in
@@ -286,16 +282,6 @@ extension CallEngine: CallEngineActions {
         updatePictureInPicture()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
-    }
-
-    /// The partner's lanes take the crops of their `camera` message and this screen's strip, so a swap or a new
-    /// strip eases the face into its new cut (`CallReframe`).
-    private func followPartnerCrops() {
-        guard let sending = center?.session?.partnerCameras else { return }
-        let crops = sending.crops(strip: stripShape)
-        for lane in CallCameraLane.allCases {
-            partnerCameraFeeds.lanes[lane].setCrop(crops[lane])
-        }
     }
 
     /// Empties the lanes that send nothing, so a camera that starts again later does not first show a
@@ -327,23 +313,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, let center, center.session?.localCameras != cameras else { return }
         CallCameraTrace.shared.mark("this phone's cameras changed on screen")
         center.session?.localCameras = cameras
-        let crops = cameras.crops
-        for lane in CallCameraLane.allCases {
-            localCameraFeeds.lanes[lane].setCrop(crops[lane])
-        }
         localCameraFeeds.setMainLane(cameras.sending.main)
-        fillPartnersCutPictures()
-    }
-
-    /// The partner cuts their lone camera only to the strip of this phone's pair, so while the stage draws no
-    /// pair a cut picture of theirs is on its way back to uncut, and fills its tile (`CallSession.isUncutting`).
-    private func fillPartnersCutPictures() {
-        guard let session = center?.session else { return }
-        let fills = !session.shownLocalCameras.sendsBoth && !session.partnerCameras.sendsBoth
-        for lane in CallCameraLane.allCases {
-            partnerCameraFeeds.lanes[lane].fillsCutPictures = fills
-            partnerCameraFeeds.lanes[lane].isInStrip = session.laysOutInStrip(lane)
-        }
     }
 
     func partnerRunFrameShown(on lane: CallCameraLane) {

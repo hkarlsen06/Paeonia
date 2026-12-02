@@ -764,11 +764,7 @@
           for step in timeline {
             try? await Task.sleep(for: step.after - elapsed)
             elapsed = step.after
-            if let lanes = step.cutAhead {
-              (center.engine as? DeveloperCallEngine)?.timing.cutAhead = lanes
-            } else {
-              center.developerCameras(step.change)
-            }
+            center.developerCameras(step.change)
           }
         }
         // What this screen told Robin and what Robin told this one, for scripts/call-frames, and which of this
