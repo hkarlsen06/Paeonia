@@ -46,15 +46,16 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// Each frame waits for the next frame of a feed this one follows and shows with it, so the screen composites
     /// once for both. The person's own preview at 24 fps, out of phase with the partner's video at 24, made it
     /// composite about 54 times a second (Instruments on two iPhones in a video call). A newer frame replaces one
-    /// that waits, and once the leads have shown nothing for `leadGap`, such as while the partner's video stalls
-    /// or there is none, frames show as they come.
+    /// that waits. Frames wait only while the leads show a frame at least every `leadGap`, so a slow, stalled or
+    /// absent partner video never makes the preview choppy.
     @MainActor var waitsForLead = false {
         didSet { if !waitsForLead { showWaitingFrame() } }
     }
     @MainActor private var lastLeadFrame = -TimeInterval.infinity
+    @MainActor private var leadInterval = TimeInterval.infinity
     /// `latest` waits for the lead, and the views still show the frame before it.
     @MainActor private var latestWaits = false
-    private static let leadGap: TimeInterval = 0.1
+    private static let leadGap: TimeInterval = 0.06
 
     private struct LatestFrame {
         let sample: CallVideoSample
@@ -299,7 +300,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             onFrameSize?(frame.size)
         }
         latest = frame
-        latestWaits = waitsForLead && ProcessInfo.processInfo.systemUptime - lastLeadFrame < Self.leadGap
+        latestWaits = waitsForLead && leadInterval < Self.leadGap
+            && ProcessInfo.processInfo.systemUptime - lastLeadFrame < Self.leadGap
         if !latestWaits {
             showLatest()
         }
@@ -315,6 +317,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
         let now = ProcessInfo.processInfo.systemUptime
         for follower in followers {
+            follower.leadInterval = now - follower.lastLeadFrame
             follower.lastLeadFrame = now
             follower.showWaitingFrame()
         }
